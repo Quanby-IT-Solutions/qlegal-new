@@ -47,6 +47,7 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 // Lazy require breaks the circular value dependency with RegistryService at module load time.
 const getRegistryService = () =>
@@ -379,6 +380,16 @@ export class MeetingEnbSigningService {
 
 		const toSign = pendingForUser.length > 0 ? pendingForUser : [row]
 		const now = new Date()
+
+		if (
+			(await this.pendingEntriesRequirePresence(apt, ctx.userId, toSign)) &&
+			!(await isPresenceGateOpenForUser(ctx.userId, apt.id))
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Complete today's liveness and your location check near the ENP before signing the notarial book.",
+			})
+		}
 
 		for (const pending of toSign) {
 			const [pendingAct] = await db
@@ -1234,6 +1245,11 @@ export class MeetingEnbSigningService {
 		const canEndSession = await this.isEnbSigningFullyComplete(workingApt.id, workingApt.enpUserId)
 		const ienLiveUsesDoconchainPrincipalSignature =
 			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(workingApt)
+		const myPendingRequiresPresence = await this.pendingEntriesRequirePresence(
+			workingApt,
+			currentUserId,
+			myPending
+		)
 
 		return {
 			appointmentId: workingApt.id,
@@ -1250,7 +1266,45 @@ export class MeetingEnbSigningService {
 			canEndSession,
 			myPending,
 			ienLiveUsesDoconchainPrincipalSignature,
+			myPendingRequiresPresence,
 		}
+	}
+
+	/**
+	 * Pre-signed IEN in-person: parties pass liveness + location near the ENP before signing ENB.
+	 * Parties who already attested (with that check) before the ENP sealed are not asked again.
+	 */
+	private async pendingEntriesRequirePresence(
+		apt: typeof appointments.$inferSelect,
+		userId: string,
+		pending: { registryActId: string }[]
+	): Promise<boolean> {
+		if (!pending.length || apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
+			return false
+		}
+		for (const row of pending) {
+			const [act] = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(eq(registryActs.id, row.registryActId))
+				.limit(1)
+			const fileId = parseFileObjectIdFromDescription(act?.description)
+			if (!fileId || !(await isPreSignedMeetingDocument(apt.id, fileId))) continue
+			const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, fileId, apt.id)
+			if (!qs) return true
+			const [attested] = await db
+				.select({ id: ienNotarialAttestations.id })
+				.from(ienNotarialAttestations)
+				.where(
+					and(
+						eq(ienNotarialAttestations.quicksignProjectId, qs.id),
+						eq(ienNotarialAttestations.userId, userId)
+					)
+				)
+				.limit(1)
+			if (!attested) return true
+		}
+		return false
 	}
 
 	private async hasUserCompletedAllDocumentSignatures(
@@ -1348,7 +1402,8 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!apt) return empty
 
-		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		const notarizableIds = await this.resolveNotarizableMeetingDocumentIds(apt, enpUserId)
+		const fileObjectIds = await this.filterPreSignedDocumentsAwaitingEnpSeal(apt, notarizableIds)
 		if (!fileObjectIds.length) return empty
 
 		const rows = await db
@@ -1411,6 +1466,39 @@ export class MeetingEnbSigningService {
 			allPrincipalsDocumentComplete:
 				assignedPrincipalCount > 0 && principalsFullyDone === assignedPrincipalCount,
 		}
+	}
+
+	/**
+	 * Pre-signed IEN: principals/witnesses are marked signed up front, but ENB only opens once the
+	 * ENP has sealed that document — drop pre-signed documents whose notary row is not signed yet.
+	 */
+	private async filterPreSignedDocumentsAwaitingEnpSeal(
+		apt: typeof appointments.$inferSelect,
+		fileObjectIds: string[]
+	): Promise<string[]> {
+		const kept: string[] = []
+		for (const fileObjectId of fileObjectIds) {
+			const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, fileObjectId, apt.id)
+			const preSigned =
+				qs?.signingMode === "pre_signed" || (await isPreSignedMeetingDocument(apt.id, fileObjectId))
+			if (!preSigned) {
+				kept.push(fileObjectId)
+				continue
+			}
+			const [notaryRow] = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, fileObjectId),
+						eq(meetingSignatureRequests.signerRole, "notary")
+					)
+				)
+				.limit(1)
+			if (notaryRow?.status === "signed") kept.push(fileObjectId)
+		}
+		return kept
 	}
 
 	private async countEnbSignedPrincipalCount(

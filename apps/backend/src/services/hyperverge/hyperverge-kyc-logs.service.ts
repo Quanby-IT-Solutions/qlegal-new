@@ -1,12 +1,24 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, Optional } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { env } from "@/config/env.config"
-import { isHypervergeTxnPermanentlySkippedByHvId } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
+import {
+	loadHypervergeLogsLookupState,
+	markHypervergeTxnNotFound,
+	rememberHypervergeLinkKycModulesAbsent,
+	rememberHypervergeLogsSource,
+	type HypervergeLogsLookupState,
+	type HypervergeLogsSource,
+} from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
 import { hypervergeResultsApiBase, hypervergeResultsFallbackBase } from "./hyperverge-idv-base"
+import { hypervergeLogsRequestTimeoutMs } from "./hyperverge-kyc-logs-retry"
 import {
-	assertHypervergeResultsBudget,
+	acquireHypervergeResultsBudget,
+	HYPERVERGE_RESULTS_WINDOW_MS,
 	HypervergeResultsRateLimitedError,
+	setHypervergeResultsSharedLimiter,
 } from "./hyperverge-results-rate-limit"
 
 export interface HyperVergeLogsApiResponse {
@@ -41,7 +53,7 @@ export class HypervergeRateLimitError extends Error {
 	}
 }
 
-/** Link KYC results 422 this for Web SDK workflow IDs; those live on `/v1/output`. */
+/** Link KYC results can 422 this for IDs it does not hold; those live on `/v1/output`. */
 export function isHypervergeTransactionNotFound(status: number, body: string): boolean {
 	if (status === 404) return true
 	if (!TRANSACTION_NOT_FOUND_RE.test(body)) return false
@@ -62,9 +74,10 @@ export function pickBestFaceImageUrlFromLogs(logs: HyperVergeLogsApiResponse): s
 	const root = logs.result ?? {}
 	const scoreKey = (k: string): number => {
 		const key = k.toLowerCase()
+		// ID card crops also match "cropped"; the KYC selfie is the real face reference.
+		if (key.includes("selfie")) return 130
 		if (key.includes("cropped")) return 120
 		if (key.includes("face")) return 100
-		if (key.includes("selfie")) return 90
 		if (key.includes("startkyc") || key.includes("link")) return -50
 		return 10
 	}
@@ -110,6 +123,7 @@ async function postIdvJson(params: {
 				"appKey": params.appKey,
 			},
 			body: JSON.stringify(params.body),
+			signal: AbortSignal.timeout(hypervergeLogsRequestTimeoutMs()),
 		})
 
 	let response: Response
@@ -150,31 +164,212 @@ export function logsHaveKycPayload(logs: HyperVergeLogsApiResponse | null): bool
 	return false
 }
 
+/** Status-only payloads (e.g. `applicationStatus` alone) lack OCR/module results. */
+export function logsHaveDetailedKycPayload(logs: HyperVergeLogsApiResponse | null): boolean {
+	if (!logs) return false
+	const result = logs.result
+	if (!isRecord(result)) return false
+	if (Array.isArray(result.results) && result.results.length > 0) return true
+	if (Array.isArray(result.details) && result.details.length > 0) return true
+	return isRecord(result.userDetails) && Object.keys(result.userDetails).length > 0
+}
+
+/** Per-module results (`result.results[]`), e.g. the dedupe module; `/v1/output` never has these. */
+export function logsHaveModuleResults(logs: HyperVergeLogsApiResponse | null): boolean {
+	const result = logs?.result
+	return isRecord(result) && Array.isArray(result.results) && result.results.length > 0
+}
+
+const LOGS_CACHE_TTL_MS = 120_000
+const LOGS_CACHE_MAX_ENTRIES = 500
+/** A brand-new transaction can briefly return an empty body while HyperVerge finishes processing. */
+const EMPTY_RESPONSE_PERMANENT_AFTER_MS = 15 * 60_000
+const NOT_FOUND_BODY = '{"error":"Transaction id not found"}'
+
+// Module-level: the service is provided separately in several Nest modules.
+const logsInFlight = new Map<string, Promise<HyperVergeLogsApiResponse>>()
+const logsCache = new Map<string, { logs: HyperVergeLogsApiResponse; at: number }>()
+
+export function resetHypervergeKycLogsCacheForTests(): void {
+	logsInFlight.clear()
+	logsCache.clear()
+}
+
+export type GetKycLogsOptions = {
+	/** Skip the short-lived cache (retry loops waiting for HyperVerge to finish processing). */
+	fresh?: boolean
+	/**
+	 * Prefer Link KYC per-module results (dedupe matches live only there), even when `/v1/output`
+	 * is the remembered source; falls back to the normal lookup when Link KYC has none.
+	 */
+	requireModules?: boolean
+}
+
+function hypervergeAuth(): { appId: string; appKey: string } {
+	const appId = env.HYPERVERGE_APP_ID?.trim()
+	const appKey = env.HYPERVERGE_APP_KEY?.trim()
+	if (!appId || !appKey) {
+		throw new Error("HyperVerge credentials not configured")
+	}
+	return { appId, appKey }
+}
+
+function cacheLogs(transactionId: string, logs: HyperVergeLogsApiResponse): void {
+	logsCache.delete(transactionId)
+	logsCache.set(transactionId, { logs, at: Date.now() })
+	while (logsCache.size > LOGS_CACHE_MAX_ENTRIES) {
+		const oldest = logsCache.keys().next().value
+		if (oldest === undefined) break
+		logsCache.delete(oldest)
+	}
+}
+
 @Injectable()
 export class HypervergeKycLogsService {
 	private readonly logger = new Logger(HypervergeKycLogsService.name)
 
-	async getKycLogs(transactionId: string): Promise<HyperVergeLogsApiResponse> {
-		if (await isHypervergeTxnPermanentlySkippedByHvId(transactionId)) {
+	constructor(@Optional() rateLimit?: SlidingWindowRateLimitService) {
+		if (!rateLimit) return
+		setHypervergeResultsSharedLimiter(async limit => {
+			try {
+				await rateLimit.check("hv:results", {
+					limit,
+					windowMs: HYPERVERGE_RESULTS_WINDOW_MS,
+					message: "HyperVerge Results API budget exhausted",
+				})
+				return true
+			} catch (error) {
+				if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS") return false
+				throw error
+			}
+		})
+	}
+
+	async getKycLogs(
+		transactionId: string,
+		opts: GetKycLogsOptions = {}
+	): Promise<HyperVergeLogsApiResponse> {
+		const key = opts.requireModules ? `${transactionId}#modules` : transactionId
+		if (!opts.fresh) {
+			const cached = logsCache.get(key)
+			if (cached && Date.now() - cached.at < LOGS_CACHE_TTL_MS) return cached.logs
+		}
+		const pending = logsInFlight.get(key)
+		if (pending) return pending
+
+		const request = (
+			opts.requireModules ? this.fetchModuleLogs(transactionId) : this.fetchKycLogs(transactionId)
+		)
+			.then(logs => {
+				cacheLogs(key, logs)
+				return logs
+			})
+			.finally(() => {
+				logsInFlight.delete(key)
+			})
+		logsInFlight.set(key, request)
+		return request
+	}
+
+	private async fetchModuleLogs(transactionId: string): Promise<HyperVergeLogsApiResponse> {
+		const state = await loadHypervergeLogsLookupState(transactionId)
+		if (state.skipped) {
+			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
+		}
+		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, state)
+
+		const res = await this.postLogsEndpoint("link_kyc", transactionId, hypervergeAuth())
+		const logs = parseLogsResponse(res)
+		if (logsHaveModuleResults(logs)) return logs!
+		if (!isHypervergeTransactionNotFound(res.status, res.text)) {
+			return this.fetchKycLogs(transactionId, state)
+		}
+		await rememberHypervergeLinkKycModulesAbsent(transactionId).catch((error: unknown) => {
+			this.logger.warn(
+				`Failed to remember Link KYC modules absent transactionId=${transactionId}: ${String(error)}`
+			)
+		})
+		return this.fetchKycLogs(transactionId, { ...state, source: "output" })
+	}
+
+	private async fetchKycLogs(
+		transactionId: string,
+		preloaded?: HypervergeLogsLookupState
+	): Promise<HyperVergeLogsApiResponse> {
+		const state = preloaded ?? (await loadHypervergeLogsLookupState(transactionId))
+		if (state.skipped) {
+			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
+		}
+		const auth = hypervergeAuth()
+
+		// Output carries OCR and summary fields, so it goes first unless Link KYC is already known
+		// to answer for this transaction. Dedupe reads Link KYC modules via `requireModules`.
+		const order: HypervergeLogsSource[] =
+			state.source === "output"
+				? ["output"]
+				: state.source === "link_kyc"
+					? ["link_kyc", "output"]
+					: ["output", "link_kyc"]
+
+		let partial: { logs: HyperVergeLogsApiResponse; source: HypervergeLogsSource } | null = null
+		let outputMissing = false
+		let linkMissing = state.source === "output"
+		let last: IdvJsonResult | null = null
+
+		for (const source of order) {
+			const res = await this.postLogsEndpoint(source, transactionId, auth)
+			last = res
+			const logs = parseLogsResponse(res)
+			if (logsHaveDetailedKycPayload(logs)) {
+				await this.rememberSource(transactionId, state.source, source)
+				return logs!
+			}
+			if (logsHaveKycPayload(logs) && !partial) partial = { logs: logs!, source }
+			if (isHypervergeTransactionNotFound(res.status, res.text)) {
+				if (source === "output") outputMissing = true
+				else linkMissing = true
+			}
+		}
+
+		if (partial) {
+			await this.rememberSource(
+				transactionId,
+				state.source,
+				linkMissing ? "output" : partial.source
+			)
+			return partial.logs
+		}
+		if (linkMissing) await this.rememberSource(transactionId, state.source, "output")
+
+		if (outputMissing || linkMissing) {
+			const explicitlyMissingEverywhere = outputMissing && linkMissing
+			const ageMs = state.createdAt ? Date.now() - state.createdAt.getTime() : Infinity
+			if (explicitlyMissingEverywhere || ageMs >= EMPTY_RESPONSE_PERMANENT_AFTER_MS) {
+				await markHypervergeTxnNotFound(transactionId).catch((error: unknown) => {
+					this.logger.warn(
+						`Failed to persist HyperVerge not-found transactionId=${transactionId}: ${String(error)}`
+					)
+				})
+			}
 			throw new HypervergeTransactionNotFoundError(
 				transactionId,
-				404,
-				'{"error":"Transaction id not found"}'
+				last?.status ?? 404,
+				last?.text.trim() || NOT_FOUND_BODY
 			)
 		}
 
-		const appId = env.HYPERVERGE_APP_ID?.trim()
-		const appKey = env.HYPERVERGE_APP_KEY?.trim()
-		if (!appId || !appKey) {
-			throw new Error("HyperVerge credentials not configured")
-		}
+		throw new Error(
+			`HyperVerge Logs API error: ${last?.status ?? 0} - ${(last?.text ?? "").slice(0, 400)}`
+		)
+	}
 
-		const idvBase = hypervergeResultsApiBase()
-		const idvFallback = hypervergeResultsFallbackBase()
-		const auth = { appId, appKey }
-
+	private async postLogsEndpoint(
+		source: HypervergeLogsSource,
+		transactionId: string,
+		auth: { appId: string; appKey: string }
+	): Promise<IdvJsonResult> {
 		try {
-			assertHypervergeResultsBudget(1)
+			await acquireHypervergeResultsBudget()
 		} catch (error) {
 			if (error instanceof HypervergeResultsRateLimitedError) {
 				throw new HypervergeRateLimitError(error.message)
@@ -182,7 +377,20 @@ export class HypervergeKycLogsService {
 			throw error
 		}
 
-		const linkKyc = await postIdvJson({
+		const idvBase = hypervergeResultsApiBase()
+		const idvFallback = hypervergeResultsFallbackBase()
+		if (source === "output") {
+			return postIdvJson({
+				...auth,
+				primaryUrl: `${idvBase}/v1/output`,
+				fallbackUrl: `${idvFallback}/v1/output`,
+				body: { transactionId, sendDebugInfo: "yes" },
+				onPrimaryNetworkError: error => {
+					this.logger.warn(`Output API primary failed: ${String(error)}`)
+				},
+			})
+		}
+		return postIdvJson({
 			...auth,
 			primaryUrl: `${idvBase}/v1/link-kyc/results`,
 			fallbackUrl: `${idvFallback}/v1/link-kyc/results`,
@@ -198,55 +406,19 @@ export class HypervergeKycLogsService {
 				this.logger.warn(`Logs API primary failed: ${String(error)}`)
 			},
 		})
+	}
 
-		const fromLinkKyc = parseLogsResponse(linkKyc)
-		if (logsHaveKycPayload(fromLinkKyc)) return fromLinkKyc!
-
-		const linkMissing = isHypervergeTransactionNotFound(linkKyc.status, linkKyc.text)
-		this.logger.warn(
-			linkMissing
-				? `link-kyc/results transaction not found; trying /v1/output transactionId=${transactionId}`
-				: `link-kyc/results has no KYC payload; trying /v1/output transactionId=${transactionId}`
-		)
-
-		try {
-			assertHypervergeResultsBudget(1)
-		} catch (error) {
-			if (error instanceof HypervergeResultsRateLimitedError) {
-				throw new HypervergeRateLimitError(error.message)
-			}
-			throw error
-		}
-
-		const output = await postIdvJson({
-			...auth,
-			primaryUrl: `${idvBase}/v1/output`,
-			fallbackUrl: `${idvFallback}/v1/output`,
-			body: { transactionId, sendDebugInfo: "yes" },
-			onPrimaryNetworkError: error => {
-				this.logger.warn(`Output API primary failed: ${String(error)}`)
-			},
-		})
-
-		const fromOutput = parseLogsResponse(output)
-		if (logsHaveKycPayload(fromOutput)) return fromOutput!
-
-		if (isHypervergeTransactionNotFound(output.status, output.text)) {
-			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
-		}
-
-		// Link KYC often 422s for Web SDK IDs that only exist on /v1/output. If output also
-		// has no usable KYC payload after a missing Link KYC response, treat as permanently gone
-		// (including empty 200 bodies that used to soft-loop as missing_application_status).
-		if (linkMissing && !logsHaveKycPayload(fromOutput)) {
-			throw new HypervergeTransactionNotFoundError(
-				transactionId,
-				output.status,
-				output.text.trim() || '{"error":"Transaction id not found"}'
+	private async rememberSource(
+		transactionId: string,
+		prior: HypervergeLogsSource | null,
+		next: HypervergeLogsSource
+	): Promise<void> {
+		if (prior === next) return
+		await rememberHypervergeLogsSource(transactionId, next).catch((error: unknown) => {
+			this.logger.warn(
+				`Failed to remember HyperVerge logs source transactionId=${transactionId}: ${String(error)}`
 			)
-		}
-
-		throw new Error(`HyperVerge Logs API error: ${output.status} - ${output.text.slice(0, 400)}`)
+		})
 	}
 
 	async fetchImageUrlAsDataUrl(url: string): Promise<string | null> {

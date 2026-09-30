@@ -188,6 +188,17 @@ export function RegistryExpandPanel({
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+	const voidAttachmentId = act.voidRequestAttachmentFileId?.trim() || ""
+	const voidAttachmentLink = voidAttachmentId ? (
+		<a
+			href={`${apiBase}/v1/files/${encodeURIComponent(voidAttachmentId)}`}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="text-primary text-xs font-medium underline underline-offset-2"
+		>
+			View attachment (PDF)
+		</a>
+	) : null
 
 	const handleVoidAct = async () => {
 		if (isVoid || !canConfirmVoid) return
@@ -356,20 +367,6 @@ export function RegistryExpandPanel({
 				</div>
 			) : null}
 
-			{hasPendingVoidRequest ? (
-				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
-					<p className="font-medium">Client void request</p>
-					<p className="mt-1">
-						<span className="font-medium">Reason:</span> {act.voidRequestReason}
-					</p>
-					{act.voidRequestedAt ? (
-						<p className="text-muted-foreground mt-1 text-xs">
-							Requested {formatRegistryDateTime(act.voidRequestedAt)}
-						</p>
-					) : null}
-				</div>
-			) : null}
-
 			{isVoid ? (
 				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
 					<p className="font-medium">This notarial book entry is void.</p>
@@ -383,6 +380,7 @@ export function RegistryExpandPanel({
 							Client request: {act.voidRequestReason}
 						</p>
 					) : null}
+					{voidAttachmentLink ? <p className="mt-2">{voidAttachmentLink}</p> : null}
 				</div>
 			) : (
 				<div className="flex flex-wrap gap-2">
@@ -418,6 +416,12 @@ export function RegistryExpandPanel({
 										Client reason
 									</p>
 									<p className="mt-1">{act.voidRequestReason}</p>
+									{voidAttachmentLink ? <p className="mt-2">{voidAttachmentLink}</p> : null}
+									{act.voidRequestedAt ? (
+										<p className="text-muted-foreground mt-2 text-xs">
+											Requested {formatRegistryDateTime(act.voidRequestedAt)}
+										</p>
+									) : null}
 								</div>
 							) : null}
 							<div className="space-y-2">
@@ -477,7 +481,7 @@ export function RegistryExpandPanel({
 					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">{scMode} notarial acknowledgments</p>
 						<p className="text-muted-foreground text-xs wrap-break-word">
-							Checkbox confirmations recorded during ENB signing.
+							Attestations each party confirmed before notarization.
 						</p>
 					</div>
 					<ul className="space-y-3">

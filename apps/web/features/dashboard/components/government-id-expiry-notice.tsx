@@ -413,7 +413,7 @@ export function GovernmentIdExpiryNotice({
 							</div>
 						</div>
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
-							<p className="text-destructive font-semibold">Complete HyperVerge KYC again</p>
+							<p className="text-destructive font-semibold">Complete verification again</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
 								Use your renewed government-issued ID in identity verification. Your new expiration
 								date will be saved automatically. Meetings, appointments, and notarial actions stay

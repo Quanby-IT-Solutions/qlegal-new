@@ -82,7 +82,77 @@ export const InviteSessionGuestInputSchema = z.object({
 export const InviteSessionGuestOutputSchema = z.object({
 	guestInviteToken: z.string(),
 	expiresAt: z.string(),
+	/** Meeting join URL (REN / hybrid remote) or IEN signing URL (hybrid in-person). */
 	joinMeetingUrl: z.string().url(),
+	/** How the invitee should use the link. */
+	inviteKind: z.enum(["meeting", "signing"]).default("meeting"),
+})
+
+export const HybridSignerSetupInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+})
+
+/** One quoted non-ENP signer seat on a paid hybrid appointment. */
+export const HybridSignerSetupSlotSchema = z.object({
+	role: SessionGuestIntendedRoleSchema,
+	/** The booking client's own principal seat (no email invite needed). */
+	isBookingClient: z.boolean(),
+	email: z.string().nullable(),
+	/** Null while an invited guest has not chosen IEN or REN yet. */
+	appearanceMode: SignerAppearanceModeEnum.nullable(),
+	/** When the invite (choice request or link) was last emailed for this seat. */
+	invitedAt: z.string().nullable(),
+})
+
+export const HybridSignerSetupSchema = z.object({
+	appointmentId: z.string(),
+	/** Locked once the session starts. */
+	editable: z.boolean(),
+	viewerRole: z.enum(["client", "enp"]),
+	/** The ENP's own choice (null until they pick). */
+	enpAppearanceMode: SignerAppearanceModeEnum.nullable(),
+	/** What the ENP actually uses: video whenever any signer chose REN. */
+	effectiveEnpAppearanceMode: SignerAppearanceModeEnum,
+	enpForcedRemote: z.boolean(),
+	slots: z.array(HybridSignerSetupSlotSchema),
+})
+
+export const SaveHybridSignerSetupInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	/** Booking client's own choice (client) or override (ENP). */
+	clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+	/** ENP only. */
+	enpAppearanceMode: SignerAppearanceModeEnum.optional(),
+	/**
+	 * Additional principals/witnesses; omitted seats stay unassigned and can be filled later.
+	 * Guests choose IEN/REN themselves; only the ENP may set `appearanceMode` as an override.
+	 */
+	guests: z
+		.array(
+			z.object({
+				role: SessionGuestIntendedRoleSchema,
+				email: z.string().email(),
+				appearanceMode: SignerAppearanceModeEnum.optional(),
+			})
+		)
+		.max(10),
+})
+
+export const MyHybridSignerChoiceSchema = z.object({
+	appointmentId: z.string(),
+	appointmentTitle: z.string(),
+	enpName: z.string(),
+	scheduledAt: z.string(),
+	role: SessionGuestIntendedRoleSchema,
+	appearanceMode: SignerAppearanceModeEnum.nullable(),
+	editable: z.boolean(),
+	/** Link for the current choice (signing page for IEN, meeting for REN). */
+	link: z.string().nullable(),
+})
+
+export const ChooseMyHybridAppearanceInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	appearanceMode: SignerAppearanceModeEnum,
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -547,6 +617,11 @@ export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigning
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
 export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>
+export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
+export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
+export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>
+export type MyHybridSignerChoice = z.infer<typeof MyHybridSignerChoiceSchema>
+export type ChooseMyHybridAppearanceInput = z.infer<typeof ChooseMyHybridAppearanceInputSchema>
 
 // --- Meeting ENB principal e-signing (Rule §4) ---
 
@@ -598,6 +673,11 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
+	/**
+	 * Pre-signed IEN in-person: the current user must pass today's liveness and the location check
+	 * near the ENP before signing their pending ENB entries.
+	 */
+	myPendingRequiresPresence: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema

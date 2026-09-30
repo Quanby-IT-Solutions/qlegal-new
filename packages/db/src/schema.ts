@@ -34,9 +34,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security. Defaults to off for new users.
+	 * Toggleable from Settings → Security. Defaults to on for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1040,7 +1040,7 @@ export const doconchainSubOrgInviteClaims = createTable(
 	]
 )
 
-/** Invite for a provisioned `sub_org_admin` to set their password (public `/join/sub-org-admin/{token}`). */
+/** Invite / placeholder for a firm admin email until they sign up (or accept the join link). */
 export const subOrgAdminInvites = createTable(
 	"sub_org_admin_invites",
 	t => ({
@@ -1048,15 +1048,15 @@ export const subOrgAdminInvites = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		userId: t
-			.text("user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
+		/** Set when the admin signs up or accepts the invite; null while email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		subOrgId: t
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
 		email: t.text("email").notNull(),
+		/** Display name captured at firm creation (before an account exists). */
+		adminName: t.text("admin_name"),
 		tokenHash: t.text("token_hash").notNull(),
 		expiresAt: t.timestamp("expires_at").notNull(),
 		acceptedAt: t.timestamp("accepted_at"),
@@ -1064,10 +1064,15 @@ export const subOrgAdminInvites = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("sub_org_admin_invites_user_id_unique").on(t.userId),
+		uniqueIndex("sub_org_admin_invites_user_id_unique")
+			.on(t.userId)
+			.where(sql`${t.userId} is not null`),
 		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_admin_invites_email_idx").on(t.email),
 		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+		uniqueIndex("sub_org_admin_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null`),
 	]
 )
 
@@ -1297,6 +1302,7 @@ export const fileObjects = createTable(
 				| "dm_attachment"
 				| "legal_template_upload"
 				| "org_logo"
+				| "void_request_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1508,8 +1514,10 @@ export const clientProfiles = createTable(
 		middleName: t.text("middle_name").notNull().default(""),
 		lastName: t.text("last_name").notNull(),
 		phoneE164: t.text("phone_e164"),
-		/** Principal home / mailing address */
+		/** Principal home / mailing address (SC ENF(P) `principalAddress` shape). */
 		homeStreet: t.text("home_street"),
+		barangay: t.text("barangay"),
+		cityProvince: t.text("city_province"),
 		organization: t.text("organization"),
 		position: t.text("position"),
 		identityStatus: t
@@ -1539,6 +1547,16 @@ export const clientProfiles = createTable(
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		retakeCount: t.integer("retake_count").notNull().default(0),
 		/** Lifetime count of client-initiated appointment cancellations (fee after first). */
 		appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
@@ -1633,6 +1651,16 @@ export const enpProfiles = createTable(
 		latestHypervergeTxnId: t
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		certificateStatus: t
 			.text("certificate_status")
 			.notNull()
@@ -1717,6 +1745,20 @@ export const integrationApiKeys = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY['enps:read']::text[]`),
+		/** Exact-match redirect URIs allowed for partner account linking (`/connect`). */
+		redirectUris: t
+			.text("redirect_uris")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		/** HTTPS endpoint that receives signed partner webhook events. */
+		webhookUrl: t.text("webhook_url"),
+		/** Envelope-encrypted webhook signing secret (`DATA_ENCRYPTION_KEY`). */
+		webhookSecretEncrypted: t.text("webhook_secret_encrypted"),
+		/** Partner endpoint that receives notarized PDFs (`{dmsDocumentId}` is substituted). */
+		documentReturnUrl: t.text("document_return_url"),
+		/** Envelope-encrypted partner API key sent with document returns. */
+		documentReturnApiKeyEncrypted: t.text("document_return_api_key_encrypted"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
@@ -1729,6 +1771,165 @@ export const integrationApiKeys = createTable(
 	t => [
 		index("integration_api_keys_key_prefix_idx").on(t.keyPrefix),
 		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
+	]
+)
+
+/** A QLegal user who authorized a partner (integration API key) to act on their behalf. */
+export const integrationUserLinks = createTable(
+	"integration_user_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** SHA-256 hex of the plaintext user token (`qlu_…`). */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		tokenPrefix: t.text("token_prefix").notNull(),
+		/** How the link was created: consent screen or partner-attributed registration. */
+		source: t.text("source").$type<"connect" | "registration">().notNull().default("connect"),
+		/** Last identity status pushed to the partner (`user.identity-updated`). */
+		lastNotifiedIdentityStatus: t.text("last_notified_identity_status"),
+		/** Server-side Better Auth session attached to delegated requests; never exposed to the partner. */
+		sessionId: t.text("session_id").references(() => sessions.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("integration_user_links_key_user_uidx").on(t.apiKeyId, t.userId),
+		index("integration_user_links_user_idx").on(t.userId),
+	]
+)
+
+/** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
+export const integrationAuthorizationCodes = createTable(
+	"integration_authorization_codes",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		codeHash: t.text("code_hash").notNull().unique(),
+		redirectUri: t.text("redirect_uri").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		usedAt: t.timestamp("used_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("integration_authorization_codes_expires_idx").on(t.expiresAt)]
+)
+
+export const integrationWebhookDeliveries = createTable(
+	"integration_webhook_deliveries",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		event: t.text("event").notNull(),
+		payload: t.jsonb("payload").notNull().$type<Record<string, unknown>>(),
+		status: t
+			.text("status")
+			.$type<"pending" | "succeeded" | "failed">()
+			.notNull()
+			.default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").notNull().defaultNow(),
+		lastStatusCode: t.integer("last_status_code"),
+		lastError: t.text("last_error"),
+		/** Envelope-encrypted secret fields merged into `payload` only at send time (e.g. `userToken`). */
+		payloadSecretEncrypted: t.text("payload_secret_encrypted"),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+		index("integration_webhook_deliveries_key_created_idx").on(t.apiKeyId, t.createdAt),
+	]
+)
+
+/**
+ * Document sent by a partner (DMS) for notarization. The user opens the handoff link,
+ * the file is copied into their account as a review request, and the notarized PDF is
+ * returned to the partner.
+ */
+export const partnerDocumentHandoffs = createTable(
+	"partner_document_handoffs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		/** Partner's own document id, echoed back on return. */
+		externalDocumentId: t.text("external_document_id").notNull(),
+		title: t.text("title").notNull(),
+		note: t.text("note"),
+		sessionMode: t.text("session_mode").$type<"remote" | "in_person">().notNull().default("remote"),
+		/** SHA-256 hex of the handoff link token. */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		/** Uploaded bytes before a user claims them (logical bucket `qlegal-documents`). */
+		stagedS3Key: t.text("staged_s3_key").notNull(),
+		fileName: t.text("file_name").notNull(),
+		mime: t.text("mime").notNull(),
+		sizeBytes: t.bigint("size_bytes", { mode: "number" }).notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		claimedByUserId: t
+			.text("claimed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		claimedAt: t.timestamp("claimed_at"),
+		fileObjectId: t
+			.text("file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		reviewRequestId: t
+			.text("review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		notarizedAt: t.timestamp("notarized_at"),
+		returnStatus: t
+			.text("return_status")
+			.$type<"not_ready" | "pending" | "succeeded" | "failed" | "not_configured">()
+			.notNull()
+			.default("not_ready"),
+		returnAttempts: t.integer("return_attempts").notNull().default(0),
+		nextReturnAt: t.timestamp("next_return_at"),
+		lastReturnStatusCode: t.integer("last_return_status_code"),
+		lastReturnError: t.text("last_return_error"),
+		returnedAt: t.timestamp("returned_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("partner_document_handoffs_key_external_idx").on(t.apiKeyId, t.externalDocumentId),
+		index("partner_document_handoffs_file_object_idx").on(t.fileObjectId),
+		index("partner_document_handoffs_return_due_idx").on(t.returnStatus, t.nextReturnAt),
 	]
 )
 
@@ -2785,6 +2986,10 @@ export const appointments = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: the ENP's own IEN/REN choice (video is still required if any signer is REN). */
+		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
+		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -3340,6 +3545,20 @@ export const meetingSigningScreenShareAcknowledgments = createTable(
 // REGISTRY + SUPREME COURT SYNC (E7)
 // ============================================================================
 
+export type RegistryActPartyAddress = {
+	homeStreet: string
+	barangay: string
+	cityProvince: string
+}
+
+export type RegistryActParty = {
+	name: string
+	role: string
+	userId?: string | null
+	email?: string | null
+	address?: RegistryActPartyAddress | null
+}
+
 export const registryActs = createTable(
 	"registry_acts",
 	t => ({
@@ -3372,7 +3591,7 @@ export const registryActs = createTable(
 				| "other"
 			>(),
 		title: t.text("title").notNull(),
-		parties: t.jsonb("parties").notNull().$type<{ name: string; role: string }[]>(),
+		parties: t.jsonb("parties").notNull().$type<RegistryActParty[]>(),
 		executedAt: t.timestamp("executed_at").notNull(),
 		documentUrl: t.text("document_url"),
 		bookNo: t.text("book_no"),
@@ -3397,6 +3616,13 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
+		scUploadStatus: t
+			.text("sc_upload_status")
+			.$type<"pending" | "uploaded" | "failed" | "missing_pdf">(),
+		scUploadError: t.text("sc_upload_error"),
+		scUploadedAt: t.timestamp("sc_uploaded_at"),
+		scUploadedFileKeys: t.text("sc_uploaded_file_keys").array(),
 		/** Canonical ENB entry number (SC format: doc-page-month-year). */
 		entryNumber: t.text("entry_number"),
 		completionStatus: t
@@ -3413,6 +3639,10 @@ export const registryActs = createTable(
 		voidRequestedByUserId: t
 			.text("void_requested_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Optional client-supplied supporting PDF for the void request. */
+		voidRequestAttachmentFileId: t
+			.text("void_request_attachment_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
 		/** Reason recorded by the ENP when marking the entry void. */
 		voidReason: t.text("void_reason"),
 		/**
@@ -4889,6 +5119,10 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
@@ -6246,6 +6480,10 @@ export const schema: Record<string, unknown> = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,

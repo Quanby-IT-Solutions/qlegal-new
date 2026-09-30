@@ -127,6 +127,7 @@ import {
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
@@ -1107,9 +1108,10 @@ export class AppointmentsService {
 		)!
 	}
 
-	private appointmentsScopeWhere(ctx: QlegalSessionContext) {
-		const roleScope =
-			ctx.role === "enp"
+	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
+		const roleScope = asPrincipal
+			? eq(appointments.clientUserId, ctx.userId)
+			: ctx.role === "enp"
 				? eq(appointments.enpUserId, ctx.userId)
 				: ctx.role === "client"
 					? eq(appointments.clientUserId, ctx.userId)
@@ -1146,7 +1148,7 @@ export class AppointmentsService {
 	}
 
 	private appointmentsListWhere(ctx: QlegalSessionContext, input: ListAppointmentsInput) {
-		const scopeWhere = this.appointmentsScopeWhere(ctx)
+		const scopeWhere = this.appointmentsScopeWhere(ctx, input.asPrincipal === true)
 		const visibilityWhere = and(
 			scopeWhere,
 			this.excludeDocumentReviewStagingAppointments(),
@@ -1216,7 +1218,11 @@ export class AppointmentsService {
 				.limit(limit)
 				.offset(offset),
 			db.select({ total: count() }).from(appointments).where(listWhere),
-			this.countAppointmentsByStatus(this.appointmentsScopeWhere(ctx), ctx, input),
+			this.countAppointmentsByStatus(
+				this.appointmentsScopeWhere(ctx, input.asPrincipal === true),
+				ctx,
+				input
+			),
 		])
 
 		const total = Number(totalRow[0]?.total ?? 0)
@@ -2499,7 +2505,7 @@ export class AppointmentsService {
 				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
-				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+				if (typeof r.feePhp === "number" && r.feePhp >= 0) out.feePhp = r.feePhp
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
@@ -3249,7 +3255,7 @@ export class AppointmentsService {
 			link.notarizationType ?? row.notarizationType
 		)
 
-		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
 			if (!Number.isFinite(nextFee) || nextFee <= 0) {
@@ -3268,7 +3274,7 @@ export class AppointmentsService {
 					)
 				)
 		}
-		if (!feePhp) {
+		if (feePhp === undefined) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Set a notarization fee (PHP) before creating the signing project.",
 			})
@@ -4207,10 +4213,7 @@ export class AppointmentsService {
 			.select()
 			.from(appointments)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
-			.innerJoin(
-				secretarySubOrgMemberships,
-				eq(secretarySubOrgMemberships.subOrgId, enpProfiles.subOrgId)
-			)
+			.innerJoin(secretarySubOrgMemberships, enpInSecretaryOrg())
 			.where(
 				and(
 					eq(appointments.id, input.appointmentId),
@@ -5487,7 +5490,7 @@ export class AppointmentsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
@@ -8104,6 +8107,7 @@ export class AppointmentsService {
 					sessionMode: row.sessionMode,
 					preferred: row.clientAppearanceMode,
 				}),
+				enpAppearanceMode: row.sessionMode === "hybrid" ? (row.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				declineReason: row.declineReason,

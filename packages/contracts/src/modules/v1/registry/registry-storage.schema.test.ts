@@ -14,6 +14,7 @@ describe("RegistryActSchema storage fields", () => {
 		voidRequestReason: null,
 		voidRequestedAt: null,
 		voidRequestedByUserId: null,
+		voidRequestAttachmentFileId: null,
 		voidReason: null,
 		actType: "acknowledgment" as const,
 		title: "Test",

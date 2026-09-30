@@ -1,4 +1,3 @@
-import { env } from "@/config/env.config"
 import { deriveGovernmentIdValidation } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 
 import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
@@ -6,10 +5,13 @@ import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 export type IdentityProfileRow = {
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
 	identityVerifiedAt: Date | null
+	identityLastExpiredAt?: Date | null
 	governmentIdValidUntil: Date | null
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
 	retakeCount: number
+	hypervergeDedupeEnrolledAt?: Date | null
+	hypervergeDedupeUid?: string | null
 }
 
 export type IdentityProfileUpdate =
@@ -22,6 +24,18 @@ export type IdentityProfileUpdate =
 			bumpRetake: boolean
 	  }
 
+/**
+ * True when a KYC transaction started before the profile's identity was last lapsed (new-flow
+ * reset or expired government ID). Such an attempt is stale evidence and must not change identity.
+ */
+export function isKycTxnBeforeIdentityLapse(
+	txnCreatedAt: Date | null | undefined,
+	identityLastExpiredAt: Date | null | undefined
+): boolean {
+	if (!txnCreatedAt || !identityLastExpiredAt) return false
+	return txnCreatedAt.getTime() < identityLastExpiredAt.getTime()
+}
+
 export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 	const x = status.toLowerCase().trim().replace(/\s+/g, "_")
 	return x === "user_cancelled" || x === "user_canceled" || x === "cancelled"
@@ -29,11 +43,6 @@ export function isHypervergeAttemptCancelledStatus(status: string): boolean {
 
 function isVerifiedIdentityStillEffective(profile: IdentityProfileRow, now = new Date()): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
-		return false
-	}
-
-	const validityMs = env.KYC_VERIFICATION_VALIDITY_DAYS * 24 * 60 * 60 * 1000
-	if (now.getTime() - profile.identityVerifiedAt.getTime() >= validityMs) {
 		return false
 	}
 
@@ -56,9 +65,13 @@ export function resolveHypervergeIdentityProfileUpdate(
 		webhookReceivedAt: Date | null
 		sdkCallbackAt: Date | null
 		now?: Date
+		txnBlockedAsDuplicate?: boolean
+		/** Success waits as `pending` until the webhook-driven dedupe check promotes it. */
+		successPendingDedupe?: boolean
+		txnCreatedAt?: Date | null
 	}
 ): IdentityProfileUpdate {
-	if (opts.workflowKind === "liveness") {
+	if (opts.workflowKind === "liveness" || opts.workflowKind === "faceauth") {
 		return { apply: false, bumpRetake: false }
 	}
 
@@ -66,9 +79,29 @@ export function resolveHypervergeIdentityProfileUpdate(
 		return { apply: false, bumpRetake: false }
 	}
 
+	// This attempt was blocked as a duplicate identity: late webhooks / SDK callbacks must not re-open it.
+	if (opts.txnBlockedAsDuplicate) {
+		return { apply: false, bumpRetake: false }
+	}
+
+	// Replays of a pre-lapse attempt (reconcile, late webhooks) must not undo the lapse.
+	if (isKycTxnBeforeIdentityLapse(opts.txnCreatedAt, profile.identityLastExpiredAt)) {
+		return { apply: false, bumpRetake: false }
+	}
+
 	const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 	const bumpRetake =
 		dbStatus === "fail" && opts.webhookReceivedAt === null && opts.sdkCallbackAt === null
+
+	if (dbStatus === "success" && opts.successPendingDedupe) {
+		return {
+			apply: true,
+			identityStatus: "pending",
+			identityVerifiedAt: profile.identityVerifiedAt,
+			clearIdentityLastExpiredAt: false,
+			bumpRetake: false,
+		}
+	}
 
 	if (dbStatus === "success") {
 		const now = opts.now ?? new Date()
@@ -111,7 +144,12 @@ export function identityProfileSetFromUpdate(
 	return {
 		identityStatus: update.identityStatus,
 		identityVerifiedAt: update.identityVerifiedAt,
-		...(update.clearIdentityLastExpiredAt ? { identityLastExpiredAt: null } : {}),
+		// A newer attempt supersedes an earlier duplicate block; dedupe re-blocks if it matches again.
+		identityReviewReason: null,
+		identityReviewMatchedUid: null,
+		...(update.clearIdentityLastExpiredAt
+			? { identityLastExpiredAt: null, identityReverifyReason: null }
+			: {}),
 		updatedAt: now,
 	}
 }

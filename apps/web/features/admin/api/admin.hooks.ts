@@ -50,6 +50,7 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
 	AdminRevealIntegrationApiKeyResult,
+	AdminRotateIntegrationWebhookSecretResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSecretary,
@@ -61,6 +62,7 @@ import type {
 	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
+	AdminUpdateIntegrationApiKeyInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
@@ -90,6 +92,26 @@ export function useAdminUsersQuery(input: AdminListUsersInput) {
 			staleTime: 30 * 1000,
 		}),
 	})
+}
+
+const ADMIN_USERS_EXPORT_PAGE_SIZE = 100
+
+/** Every user matching the filters, paged at the API max `limit` (100). */
+export async function fetchAllAdminUsers(
+	queryClient: ReturnType<typeof useQueryClient>,
+	filters: Omit<AdminListUsersInput, "page" | "limit">
+): Promise<AdminUser[]> {
+	const byId = new Map<string, AdminUser>()
+	for (let page = 0; ; page++) {
+		const result = (await queryClient.fetchQuery(
+			api.admin.listUsers.queryOptions({
+				input: { ...filters, page, limit: ADMIN_USERS_EXPORT_PAGE_SIZE },
+			})
+		)) as AdminListUsersResult
+		for (const user of result.items) byId.set(user.id, user)
+		if (result.items.length < ADMIN_USERS_EXPORT_PAGE_SIZE || byId.size >= result.total) break
+	}
+	return [...byId.values()]
 }
 
 export function useAdminDashboardQuery() {
@@ -1388,5 +1410,43 @@ export function useRevealIntegrationApiKeyMutation() {
 					}
 				}
 			).admin.revealIntegrationApiKey({ id }),
+	})
+}
+
+export function useUpdateIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateIntegrationApiKeyInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateIntegrationApiKey: (
+							input: AdminUpdateIntegrationApiKeyInput
+						) => Promise<AdminIntegrationApiKey>
+					}
+				}
+			).admin.updateIntegrationApiKey(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRotateIntegrationWebhookSecretMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						rotateIntegrationWebhookSecret: (input: {
+							id: string
+						}) => Promise<AdminRotateIntegrationWebhookSecretResult>
+					}
+				}
+			).admin.rotateIntegrationWebhookSecret({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
 	})
 }

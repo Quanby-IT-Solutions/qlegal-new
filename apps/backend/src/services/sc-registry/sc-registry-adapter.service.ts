@@ -1,8 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common"
 
-import { supremeCourtIsConfigured, type ScAddress } from "./supreme-court-client.js"
+import { getSupremeCourtAccessToken, supremeCourtIsConfigured } from "./supreme-court-client.js"
 import {
 	syncNotarialActToSupremeCourt,
+	uploadActDocumentToSupremeCourt,
+	type ScUploadOutcome,
 	type SyncNotarialActInput,
 	type SyncNotarialActParty,
 } from "./sync-notarial-act.js"
@@ -11,7 +13,6 @@ export interface ScRegistryEnpCredentials {
 	npn: string
 	rollNumber: string
 	notaryFacilityNumber: string
-	address: ScAddress
 }
 
 export interface ScRegistrySubmitPayload {
@@ -37,6 +38,7 @@ export interface ScRegistrySubmitResult {
 	externalReference?: string
 	error?: string
 	stub?: boolean
+	upload?: ScUploadOutcome
 }
 
 @Injectable()
@@ -63,7 +65,6 @@ export class ScRegistryAdapterService {
 			notaryFacilityNumber: payload.enp.notaryFacilityNumber,
 			notaryPublicNumber: payload.enp.npn,
 			rollNumber: payload.enp.rollNumber,
-			address: payload.enp.address,
 			documentFile: payload.pdf?.bytes,
 			documentFileName: payload.pdf?.fileName,
 		}
@@ -79,11 +80,33 @@ export class ScRegistryAdapterService {
 				nrid,
 				nrn,
 				externalReference: nrn ? `${nrid}|${nrn}` : nrid,
+				upload: result.upload,
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err)
 			this.log.warn(`SC registry sync error: ${msg}`)
 			return { ok: false, error: msg }
+		}
+	}
+
+	/** Re-run only the document upload for an act SC already registered (no duplicate record). */
+	async uploadActDocument(args: {
+		nrn: string
+		actType: string
+		pdf?: { bytes: Buffer; fileName: string } | null
+	}): Promise<ScUploadOutcome> {
+		try {
+			const token = await getSupremeCourtAccessToken()
+			return await uploadActDocumentToSupremeCourt({
+				token,
+				nrn: args.nrn,
+				actType: args.actType,
+				documentFile: args.pdf?.bytes,
+				documentFileName: args.pdf?.fileName,
+			})
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err)
+			return { status: "failed", error: msg.slice(0, 1000) }
 		}
 	}
 }

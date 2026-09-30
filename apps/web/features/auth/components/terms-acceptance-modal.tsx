@@ -111,7 +111,7 @@ const TABS = [
 			},
 			{
 				heading: "Permanent retention at the NENR",
-				body: "Notarial records at the NENR are permanent official judicial records. qLegal retains its own copies for at least five (5) years from the date of each act.",
+				body: "Notarial records at the NENR are permanent official judicial records. QLegal retains its own copies for at least five (5) years from the date of each act.",
 			},
 		],
 	},
@@ -119,7 +119,7 @@ const TABS = [
 		id: "platform",
 		label: "Platform Terms",
 		shortLabel: "Terms",
-		badge: "qLegal",
+		badge: "QLegal",
 		icon: ShieldUserIcon,
 		title: "QLegal Platform Terms of Use",
 		subtitle: "Quanby Solutions, Inc.",

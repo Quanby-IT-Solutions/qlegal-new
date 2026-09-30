@@ -58,6 +58,7 @@ import {
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import {
@@ -315,6 +316,17 @@ export class DocumentReviewRequestsService {
 				.set({ activeQuicksignProjectId, updatedAt: new Date() })
 				.where(eq(documentReviewRequests.id, row.id))
 		}
+		if (!args.shouldSplit) {
+			await this.quicksign
+				.sendHybridClientIenSigningLink(args.parentAppointmentId)
+				.catch(error =>
+					this.log.warn(
+						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
+				)
+		}
 	}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -528,7 +540,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			canSendAsClient = Boolean(existingClient)
 		}
-		if (!canSendAsClient && ctx.role === "none") {
+		if (!canSendAsClient && (ctx.role === "none" || ctx.role === "enp")) {
 			const [user] = await db
 				.select({ name: users.name })
 				.from(users)
@@ -549,7 +561,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const kyc = await assertProfileKycVerified(ctx.userId, "client", "booking")
+		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
+		const kyc =
+			ctx.role === "enp"
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
+				: await assertProfileKycVerified(ctx.userId, "client", "booking")
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
@@ -559,6 +575,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
+		if (targetEnpId && targetEnpId === ctx.userId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "You cannot send a document to yourself. Choose another notary.",
+			})
+		}
 		const clientFirmId =
 			ctx.activeContext === "firm" ? await firmSubOrgIdForClientUser(ctx.userId) : null
 		if (clientFirmId && !targetEnpId) {
@@ -910,6 +931,9 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!openRow) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		}
+		if (openRow.clientUserId === ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "You cannot claim your own upload" })
 		}
 
 		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
@@ -1452,7 +1476,10 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
-			workspaceSubOrgId: ctx.activeSubOrgId,
+			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
+				ctx,
+				requireAssignedEnpUserId(row)
+			),
 		})
 
 		const bookedTypes = await db
@@ -2550,6 +2577,8 @@ export class DocumentReviewRequestsService {
 					sessionMode: createdAppt.sessionMode,
 					preferred: createdAppt.clientAppearanceMode,
 				}),
+				enpAppearanceMode:
+					createdAppt.sessionMode === "hybrid" ? (createdAppt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: createdAppt.clientRecordingRequested ?? false,
 				enpRecordingRequested: createdAppt.enpRecordingRequested ?? false,
 				kind: createdAppt.kind,
@@ -3608,7 +3637,7 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm") continue
+			if (enp.kind === "firm" || enp.userId === clientId) continue
 			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
@@ -3625,7 +3654,7 @@ export class DocumentReviewRequestsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
@@ -4292,6 +4321,7 @@ export class DocumentReviewRequestsService {
 					sessionMode: apt.sessionMode,
 					preferred: apt.clientAppearanceMode,
 				}),
+				enpAppearanceMode: apt.sessionMode === "hybrid" ? (apt.enpAppearanceMode ?? null) : null,
 				clientRecordingRequested: apt.clientRecordingRequested ?? false,
 				enpRecordingRequested: apt.enpRecordingRequested ?? false,
 				kind: apt.kind,

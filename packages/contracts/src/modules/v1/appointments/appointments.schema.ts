@@ -110,6 +110,8 @@ export const AppointmentSchema = z.object({
 	 * Null for remote / in-person sessions.
 	 */
 	clientAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
+	/** Hybrid only: the ENP's own IEN/REN choice (video still required if any signer is REN). */
+	enpAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	/** Client opted into room recording; requires their tab/screen share in REN. */
 	clientRecordingRequested: z.boolean().default(false),
 	/** ENP opted into room recording; requires their tab/screen share in REN. */
@@ -219,6 +221,8 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** List appointments where the caller is the principal, even when the caller is an ENP. */
+	asPrincipal: BooleanQueryParamSchema.optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
@@ -312,8 +316,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP. */
-	feePhp: z.number().int().positive().optional(),
+	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	feePhp: z.number().int().nonnegative().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
@@ -803,6 +807,8 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
+	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	listing: z.enum(["notaries", "lawyers"]).optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({

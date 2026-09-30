@@ -76,6 +76,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	presignedEnpDoconchain = false,
 	sessionMode,
 	clientUserId,
+	clientAppearanceMode,
 	expectedSessionSignerCount,
 	documentExpectedSessionSignerCount,
 }: {
@@ -106,6 +107,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	presignedEnpDoconchain?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	clientAppearanceMode?: "in_person" | "remote" | null
 	/** Session-level signer cap from the quote. */
 	expectedSessionSignerCount?: number
 	/** Per-document signer cap from the quote. */
@@ -398,7 +400,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 							: currentUserId && signerRoles[currentUserId] === "witness"
 								? "witness"
 								: "principal"
-						if (isInPersonQuickSign) {
+						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
+						const useIenSign =
+							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
+						if (useIenSign) {
 							router.push(
 								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
 							)
@@ -430,6 +435,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					signerAppearances={signerAppearances}
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
+					clientAppearanceMode={clientAppearanceMode}
 					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
 					isOpen={isSignerModalOpen}

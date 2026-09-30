@@ -21,6 +21,7 @@ interface SSOErrorDetails {
 interface AuthSignInCardProps {
 	viewMode: "login" | "register"
 	postAuthRedirectPath?: string | null
+	initialEmail?: string | null
 	onSwitchMode: (next: "login" | "register") => void
 	errorDetails: SSOErrorDetails | null
 	isPending: boolean
@@ -30,6 +31,7 @@ interface AuthSignInCardProps {
 export function AuthSignInCard({
 	viewMode,
 	postAuthRedirectPath,
+	initialEmail = null,
 	onSwitchMode,
 	errorDetails,
 	isPending,
@@ -93,6 +95,7 @@ export function AuthSignInCard({
 		<AuthEmailCredentialsForm
 			mode={viewMode}
 			postAuthRedirectPath={postAuthRedirectPath}
+			initialEmail={initialEmail}
 			googlePending={isPending}
 			onGoogleSignIn={isRegister ? handleGoogleButtonClick : undefined}
 		/>

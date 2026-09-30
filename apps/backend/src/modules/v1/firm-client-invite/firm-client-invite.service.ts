@@ -8,7 +8,14 @@ import {
 } from "@nestjs/common"
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, firmClientInvites, subOrgs, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	firmClientInvites,
+	sessions,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
@@ -539,6 +546,7 @@ export class FirmClientInviteService {
 		}
 
 		const now = new Date()
+		const joiningFirm = client?.firmSubOrgId !== args.subOrgId
 		await db.transaction(async tx => {
 			if (client) {
 				const shouldSetFirm = client.firmSubOrgId !== args.subOrgId
@@ -573,6 +581,17 @@ export class FirmClientInviteService {
 						updatedAt: now,
 					})
 					.where(eq(firmClientInvites.id, args.emailInvite.id))
+			}
+			if (joiningFirm) {
+				// Otherwise the client stays in Personal and uploads go to the public pool, not the firm.
+				await tx
+					.update(users)
+					.set({ activeWorkspace: "firm", updatedAt: now })
+					.where(eq(users.id, args.userId))
+				await tx
+					.update(sessions)
+					.set({ activeWorkspace: "firm", updatedAt: now })
+					.where(eq(sessions.userId, args.userId))
 			}
 		})
 	}
@@ -665,15 +684,16 @@ export class FirmClientInviteService {
 			return { kind: "email", invite }
 		}
 		const [enp] = await db
-			.select({
-				userId: enpProfiles.userId,
-				subOrgId: enpProfiles.subOrgId,
-			})
+			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
 			.where(eq(enpProfiles.clientJoinToken, trimmed))
 			.limit(1)
 		if (enp) {
-			const org = await this.requireFirm(enp.subOrgId)
+			const firmId = await firmSubOrgIdForEnpUser(enp.userId)
+			if (!firmId) {
+				throw new NotFoundException("This notary is no longer part of a law firm")
+			}
+			const org = await this.requireFirm(firmId)
 			return { kind: "qr", org, invitedByEnpUserId: enp.userId }
 		}
 		const [org] = await db

@@ -94,6 +94,8 @@ import {
 	AdminRevealIntegrationApiKeyInputSchema,
 	AdminRevealIntegrationApiKeyResultSchema,
 	AdminRevokeIntegrationApiKeyInputSchema,
+	AdminRotateIntegrationWebhookSecretInputSchema,
+	AdminRotateIntegrationWebhookSecretResultSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminSaveAdobeSignSubOrgCredentialsInputSchema,
@@ -110,6 +112,7 @@ import {
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
 	AdminUpdateEnpPartnerApplicationStatusSchema,
+	AdminUpdateIntegrationApiKeyInputSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
@@ -349,7 +352,6 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
-
 	scSyncStatus: oc
 		.route({
 			method: "GET",
@@ -951,6 +953,26 @@ export const adminContract = {
 		})
 		.input(AdminRevealIntegrationApiKeyInputSchema)
 		.output(AdminRevealIntegrationApiKeyResultSchema),
+
+	updateIntegrationApiKey: oc
+		.route({
+			method: "PUT",
+			path: "/admin/integration-api-keys/{id}",
+			summary: "Update integration key name, scopes, redirect URIs, or webhook URL",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateIntegrationApiKeyInputSchema)
+		.output(AdminIntegrationApiKeySchema),
+
+	rotateIntegrationWebhookSecret: oc
+		.route({
+			method: "POST",
+			path: "/admin/integration-api-keys/{id}/webhook-secret",
+			summary: "Generate a new webhook signing secret (plaintext returned once, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminRotateIntegrationWebhookSecretInputSchema)
+		.output(AdminRotateIntegrationWebhookSecretResultSchema),
 
 	listIntegrationEnps: oc
 		.route({

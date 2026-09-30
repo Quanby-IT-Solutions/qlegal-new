@@ -48,6 +48,13 @@ interface IenPresenceGateProps {
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
 	onBeforeGateOpen?: () => Promise<boolean>
 	onBack?: () => void
+	/**
+	 * `manual`: once acknowledgment, liveness and location all pass, show a Done button instead of
+	 * opening automatically (pre-signed attestation — nothing is signed on this page).
+	 */
+	completion?: "auto" | "manual"
+	/** What opens once the checks pass — only changes the copy. */
+	target?: "document" | "notarial_book"
 }
 
 function presenceBlockedCopy(
@@ -81,7 +88,14 @@ export function IenPresenceGate({
 	attestation = null,
 	onBeforeGateOpen,
 	onBack,
+	completion = "auto",
+	target = "document",
 }: IenPresenceGateProps) {
+	const manual = completion === "manual"
+	const forNotarialBook = target === "notarial_book"
+	const openingCopy = forNotarialBook
+		? "Verification complete — opening the notarial book…"
+		: "Verification complete — opening document to sign…"
 	const [livenessVerified, setLivenessVerified] = React.useState(false)
 	const [lobbyLocationVerified, setLobbyLocationVerified] = React.useState(false)
 	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
@@ -163,9 +177,24 @@ export function IenPresenceGate({
 	)
 
 	React.useEffect(() => {
+		if (manual) return
 		if (!presence?.gateOpen || !acknowledgmentOk) return
 		void finishGateOpen()
-	}, [presence?.gateOpen, acknowledgmentOk, finishGateOpen])
+	}, [manual, presence?.gateOpen, acknowledgmentOk, finishGateOpen])
+
+	const { refetch: refetchPresenceStatus } = presenceStatusQ
+	const waitingOnEnpLocation =
+		manual &&
+		!presence?.gateOpen &&
+		(presence?.blockedReason === "counterpart_absent" ||
+			presence?.blockedReason === "counterpart_stale")
+	React.useEffect(() => {
+		if (!waitingOnEnpLocation) return
+		const timer = window.setInterval(() => void refetchPresenceStatus(), 5000)
+		return () => window.clearInterval(timer)
+	}, [refetchPresenceStatus, waitingOnEnpLocation])
+
+	const readyToComplete = Boolean(presence?.gateOpen && acknowledgmentOk)
 
 	React.useEffect(() => {
 		if (!lobbyLocationVerified) return
@@ -176,21 +205,30 @@ export function IenPresenceGate({
 	const showAttestation = Boolean(attestation)
 	const blockedCopy = presenceBlockedCopy(presence, role)
 
-	const roleHint =
-		role === "enp"
-			? showAttestation
-				? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
-				: "Confirm today's liveness and location before signing as notary (ENP)."
-			: showAttestation
-				? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
-				: "Confirm today's liveness and location before opening the document."
+	const roleHint = manual
+		? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
+		: forNotarialBook
+			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
+			: role === "enp"
+				? showAttestation
+					? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+					: "Confirm today's liveness and location before signing as notary (ENP)."
+				: showAttestation
+					? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+					: "Confirm today's liveness and location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
 			<div className="space-y-3">
 				<header className="space-y-1">
 					<h1 className="text-foreground text-lg font-semibold tracking-tight">
-						{showAttestation ? "Acknowledge & verify before signing" : "Verify before signing"}
+						{manual
+							? "Attest & verify before notarization"
+							: forNotarialBook
+								? "Verify before signing the notarial book"
+								: showAttestation
+									? "Acknowledge & verify before signing"
+									: "Verify before signing"}
 					</h1>
 					<p className="text-muted-foreground text-sm leading-snug">
 						{roleHint}
@@ -235,19 +273,36 @@ export function IenPresenceGate({
 					/>
 				</div>
 
-				{capturingPresence || preparingOpen ? (
+				{capturingPresence || (preparingOpen && !manual) ? (
 					<div className="text-muted-foreground flex items-center gap-2 text-sm">
 						<Spinner className="size-4" />
-						{preparingOpen
-							? "Verification complete — opening document to sign…"
-							: "Recording your verified presence…"}
+						{preparingOpen ? openingCopy : "Recording your verified presence…"}
 					</div>
 				) : null}
 
-				{presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
+				{manual ? (
+					<div className="space-y-2">
+						{readyToComplete ? (
+							<p className="text-sm text-emerald-700 dark:text-emerald-400">
+								All checks passed. Click Done to record your attestation.
+							</p>
+						) : null}
+						<Button
+							type="button"
+							className="w-full"
+							disabled={!readyToComplete || preparingOpen || attestation?.disabled}
+							onClick={() => void finishGateOpen()}
+						>
+							{preparingOpen && <Spinner className="mr-2" />}
+							Done
+						</Button>
+					</div>
+				) : null}
+
+				{!manual && presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
 					<div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
 						<Spinner className="size-4" />
-						Verification complete — opening document to sign…
+						{openingCopy}
 					</div>
 				) : null}
 

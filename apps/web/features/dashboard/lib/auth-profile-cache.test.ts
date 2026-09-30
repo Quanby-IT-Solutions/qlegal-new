@@ -33,7 +33,6 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		dailyLivenessRequired: false,
 		dailyLivenessComplete: true,
 		dailyLivenessValidForDate: null,
-		identityVerificationValidityDays: 14,
 		lastName: "Santos",
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,

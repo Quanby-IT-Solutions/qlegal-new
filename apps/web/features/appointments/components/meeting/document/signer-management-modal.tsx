@@ -14,6 +14,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import { defaultSignerAppearance } from "@repo/contracts"
+
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
@@ -66,6 +68,31 @@ function defaultRoleForParticipant(
 	return "principal"
 }
 
+function resolveAppearanceForParticipant(
+	p: SignerParticipant | undefined,
+	args: {
+		existing?: SignerAppearance
+		sessionMode?: "remote" | "in_person" | "hybrid"
+		clientUserId?: string
+		clientAppearanceMode?: "in_person" | "remote" | null
+	}
+): SignerAppearance {
+	if (args.existing) return args.existing
+	if (p?.appearanceMode === "in_person" || p?.appearanceMode === "remote") {
+		return p.appearanceMode
+	}
+	if (args.sessionMode === "hybrid") {
+		return defaultSignerAppearance({
+			sessionMode: "hybrid",
+			isAppointmentClient: Boolean(
+				p && (p.role === "client" || (args.clientUserId && p.userId === args.clientUserId))
+			),
+			clientPreferredAppearance: args.clientAppearanceMode,
+		})
+	}
+	return "remote"
+}
+
 export type SignerManagementModalProps = {
 	appointmentId: string
 	participants: SignerParticipant[]
@@ -74,6 +101,8 @@ export type SignerManagementModalProps = {
 	signerAppearances?: Record<string, SignerAppearance>
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
+	/** Hybrid: booking principal appearance preference from upload. */
+	clientAppearanceMode?: "in_person" | "remote" | null
 	/** Max signers for this document (includes notary), from the quote. */
 	maxSignerCount?: number
 	/** Max participants for the session (includes notary and principal), from the quote. */
@@ -96,6 +125,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	signerAppearances = {},
 	sessionMode,
 	clientUserId,
+	clientAppearanceMode,
 	maxSignerCount = 99,
 	sessionSignerCap = 99,
 	isOpen,
@@ -295,10 +325,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		for (const userId of ordered) {
 			if (userId === enpUserId) continue
 			const p = participants.find(x => x.userId === userId)
-			finalAppearances[userId] =
-				appearances[userId] ??
-				p?.appearanceMode ??
-				(p?.role === "client" || p?.userId === clientUserId ? "in_person" : "remote")
+			finalAppearances[userId] = resolveAppearanceForParticipant(p, {
+				existing: appearances[userId],
+				sessionMode,
+				clientUserId,
+				clientAppearanceMode,
+			})
 		}
 		setSaving(true)
 		try {
@@ -316,6 +348,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		appearances,
 		enpUserId,
 		clientUserId,
+		clientAppearanceMode,
+		sessionMode,
 		onSignersChange,
 		onOpenChange,
 		participants,
@@ -347,7 +381,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				? `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
 				: step === "roles"
 					? isHybrid
-						? "Confirm Principal or Witness, and whether each signer appears in person or on video."
+						? "Confirm Principal or Witness, and assign each signer IEN (signing link) or REN (meeting link)."
 						: "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
 					: "Order determines signing sequence. The notary always signs last."
 
@@ -518,13 +552,12 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											</Select>
 											{isHybrid ? (
 												<Select
-													value={
-														appearances[userId] ??
-														p.appearanceMode ??
-														(p.role === "client" || p.userId === clientUserId
-															? "in_person"
-															: "remote")
-													}
+													value={resolveAppearanceForParticipant(p, {
+														existing: appearances[userId],
+														sessionMode,
+														clientUserId,
+														clientAppearanceMode,
+													})}
 													onValueChange={v =>
 														setAppearances(prev => ({
 															...prev,
@@ -536,8 +569,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 														<SelectValue />
 													</SelectTrigger>
 													<SelectContent>
-														<SelectItem value="in_person">In person</SelectItem>
-														<SelectItem value="remote">Remote video</SelectItem>
+														<SelectItem value="in_person">IEN (in person)</SelectItem>
+														<SelectItem value="remote">REN (video)</SelectItem>
 													</SelectContent>
 												</Select>
 											) : null}

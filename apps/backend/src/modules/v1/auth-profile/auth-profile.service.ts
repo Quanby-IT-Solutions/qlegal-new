@@ -18,7 +18,10 @@ import {
 	extractDecisionInputsFromLinkKycResults,
 	HypervergeLivenessService,
 } from "@/services/hyperverge/hyperverge-liveness.service"
-import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { ActiveWorkspace, QlegalRole } from "@/common/session/qlegal-session.types"
@@ -49,6 +52,7 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
@@ -225,6 +229,21 @@ function readTxnMeta(raw: unknown): {
 	const confidence = typeof o.confidence === "number" ? o.confidence : null
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, confidence, reason }
+}
+
+/** KYC reference shown to a user whose identity is blocked as a duplicate. */
+async function loadIdentityBlockedReference(
+	row:
+		| { identityReviewReason: "dedupe_match" | null; latestHypervergeTxnId: string | null }
+		| undefined
+): Promise<string | null> {
+	if (row?.identityReviewReason !== "dedupe_match" || !row.latestHypervergeTxnId) return null
+	const [txn] = await db
+		.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
+		.from(hypervergeTransactions)
+		.where(eq(hypervergeTransactions.id, row.latestHypervergeTxnId))
+		.limit(1)
+	return txn?.hvTransactionId ?? null
 }
 
 export type DoconchainParentOrgSyncStatus =
@@ -657,11 +676,10 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		// When `createEnv({ skipValidation })` is on (CI), Zod defaults/coercion are skipped —
-		// `process.env` values stay strings (or missing). Always normalize here.
-		const parsedValidity = Number(env.KYC_VERIFICATION_VALIDITY_DAYS)
-		const validityDays =
-			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
+		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
+			loadIdentityBlockedReference(enpRow),
+			loadIdentityBlockedReference(clientRow),
+		])
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const accountRoleBadge = resolveAccountRoleBadge({
@@ -745,7 +763,10 @@ export class AuthProfileService {
 				subOrgName,
 				enpOnboardingSubOrgLocked: enpRow.onboardingPartnerLocked,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
-				identityVerificationValidityDays: validityDays,
+				identityDedupeEnrolled: isDedupeEnrolled(enpRow),
+				identityReviewReason: enpRow.identityReviewReason ?? null,
+				identityReverifyReason: enpRow.identityReverifyReason ?? null,
+				identityBlockedReference: enpBlockedReference,
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
@@ -815,6 +836,8 @@ export class AuthProfileService {
 				residentialAddress: enpInProgress
 					? (enpRow?.homeStreet ?? null)
 					: (clientRow.homeStreet ?? null),
+				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
+				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
@@ -830,7 +853,10 @@ export class AuthProfileService {
 				subOrgId: clientRow.subOrgId ?? null,
 				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
-				identityVerificationValidityDays: validityDays,
+				identityDedupeEnrolled: isDedupeEnrolled(clientRow),
+				identityReviewReason: clientRow.identityReviewReason ?? null,
+				identityReverifyReason: clientRow.identityReverifyReason ?? null,
+				identityBlockedReference: clientBlockedReference,
 				hasEnpProfile,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
@@ -899,7 +925,10 @@ export class AuthProfileService {
 			subOrgId: membershipFirmId,
 			subOrgName,
 			identityLastExpiredAt: null,
-			identityVerificationValidityDays: validityDays,
+			identityDedupeEnrolled: false,
+			identityReviewReason: null,
+			identityReverifyReason: null,
+			identityBlockedReference: null,
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
 			commissionApplicationsModuleEnabled,
@@ -1187,6 +1216,14 @@ export class AuthProfileService {
 				clientPatch.homeStreet = data.residentialAddress || null
 				clientDirty = true
 			}
+			if (data.residentialBarangay !== undefined) {
+				clientPatch.barangay = data.residentialBarangay.trim() || null
+				clientDirty = true
+			}
+			if (data.residentialCityProvince !== undefined) {
+				clientPatch.cityProvince = data.residentialCityProvince.trim() || null
+				clientDirty = true
+			}
 			if (clientDirty) {
 				await db.update(clientProfiles).set(clientPatch).where(eq(clientProfiles.userId, userId))
 			}
@@ -1340,14 +1377,14 @@ export class AuthProfileService {
 		if (enp) {
 			await db
 				.update(enpProfiles)
-				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.set({ identityLastExpiredAt: null, identityReverifyReason: null, updatedAt: now })
 				.where(eq(enpProfiles.userId, userId))
 			return { ok: true as const }
 		}
 		if (client) {
 			await db
 				.update(clientProfiles)
-				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.set({ identityLastExpiredAt: null, identityReverifyReason: null, updatedAt: now })
 				.where(eq(clientProfiles.userId, userId))
 			return { ok: true as const }
 		}
@@ -1633,7 +1670,7 @@ export class AuthProfileService {
 			.limit(12)
 
 		for (const row of rows) {
-			if (workflowKindFromTxnRaw(row.rawResponseJson) === "liveness") continue
+			if (isLivenessWorkflowKind(workflowKindFromTxnRaw(row.rawResponseJson))) continue
 			if (row.status !== "fail" && row.status !== "needs_review") continue
 			if (isHypervergeTxnPermanentlySkipped(row.rawResponseJson)) continue
 

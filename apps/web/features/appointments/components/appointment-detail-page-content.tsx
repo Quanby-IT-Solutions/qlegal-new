@@ -32,7 +32,7 @@ import {
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -44,6 +44,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
 const STATUS_VARIANT: Record<
@@ -110,9 +111,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		)
 	}
 
-	const usesMeetingLobby = canAccessMeetingLobby(appointment)
+	const usesMeetingLobby = canAccessMeetingLobby(appointment, {
+		viewerUserId: profile?.id,
+	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const showIenSigningAction =
+		clientUsesIenSigning &&
+		kycVerified &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
 	const childAppointmentIds = appointment.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
@@ -160,12 +168,20 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		(isEnpForAppointment || isClientForAppointment) &&
 		kycVerified &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
+	const showHybridSignerSetup =
+		appointment.sessionMode === "hybrid" &&
+		!isConsultation &&
+		!hasSplitRenChildren &&
+		!appointment.parentAppointmentId &&
+		(isEnpForAppointment || isClientForAppointment) &&
+		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const showGuestInviteActions =
 		usesMeetingLobby &&
 		isEnpForAppointment &&
 		kycVerified &&
 		!isConsultation &&
-		(appointment.status === "confirmed" || appointment.status === "in_session")
+		(appointment.status === "in_session" ||
+			(appointment.status === "confirmed" && !showHybridSignerSetup))
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
@@ -188,6 +204,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					appointment={appointment}
 					onCancelled={() => void appointmentQ.refetch()}
 				/>
+			) : null}
+			{showIenSigningAction ? (
+				<Link
+					href={`/appointments/${appointment.id}/ien-sign?role=principal` as Route}
+					className={buttonVariants()}
+				>
+					Open signing link
+				</Link>
 			) : null}
 			{showStartAction ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
@@ -324,6 +348,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									Separate signer meetings are scheduled for this appointment.
 								</p>
 							</div>
+						) : null}
+						{showHybridSignerSetup ? (
+							<HybridSignerSetupCard
+								appointmentId={appointment.id}
+								fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
+							/>
 						) : null}
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions

@@ -4,12 +4,15 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	ChooseMyHybridAppearanceInputSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	HybridSignerSetupInputSchema,
+	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
 	InviteSessionGuestInputSchema,
@@ -36,7 +39,9 @@ import {
 	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
+	MyHybridSignerChoiceSchema,
 	NotarialSessionSchema,
+	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
 	SessionChatMessageSchema,
 	SessionIdSchema,
@@ -196,6 +201,46 @@ export const sessionsContract = {
 		})
 		.input(InviteSessionGuestInputSchema)
 		.output(InviteSessionGuestOutputSchema),
+
+	getHybridSignerSetup: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-setup/{appointmentId}",
+			summary: "Quoted signer seats with IEN/REN choices for a paid hybrid appointment",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
+
+	saveHybridSignerSetup: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-setup",
+			summary: "Client (or ENP override) sets IEN/REN per signer; emails signing or meeting links",
+			tags: ["Sessions"],
+		})
+		.input(SaveHybridSignerSetupInputSchema)
+		.output(HybridSignerSetupSchema),
+
+	getMyHybridSignerChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/hybrid-signer-choice/{appointmentId}",
+			summary: "Invited hybrid signer: current IEN/REN choice and link",
+			tags: ["Sessions"],
+		})
+		.input(HybridSignerSetupInputSchema)
+		.output(MyHybridSignerChoiceSchema),
+
+	chooseMyHybridAppearance: oc
+		.route({
+			method: "POST",
+			path: "/sessions/hybrid-signer-choice",
+			summary: "Invited hybrid signer picks IEN or REN; emails the matching link",
+			tags: ["Sessions"],
+		})
+		.input(ChooseMyHybridAppearanceInputSchema)
+		.output(MyHybridSignerChoiceSchema),
 
 	listSessionChat: oc
 		.route({

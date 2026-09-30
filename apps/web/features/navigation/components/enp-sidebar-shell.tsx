@@ -16,7 +16,9 @@ import {
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
+	SignatureFreeIcons,
 	UnfoldMoreIcon,
+	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -85,6 +87,8 @@ interface EnpSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
+	"/book-appointments": Upload04Icon,
+	"/signed": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
 	"/enb-access": AccessIcon,
@@ -98,7 +102,15 @@ const enpNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
+		hrefs: [
+			"/appointments",
+			"/book-appointments",
+			"/signed",
+			"/recordings",
+			"/registry",
+			"/enb-access",
+			"/legal-templates",
+		],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/messages"] },
@@ -109,7 +121,7 @@ const lawyerNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/recordings", "/legal-templates"],
+		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
 	},
 	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
@@ -191,10 +203,12 @@ function EnpNavLink({
 function EnpSidebarNav({
 	unreadMsgCount,
 	appointmentsEnabled,
+	notarizeEnabled,
 	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
 	appointmentsEnabled: boolean
+	notarizeEnabled: boolean
 	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
@@ -214,6 +228,7 @@ function EnpSidebarNav({
 					.filter((item): item is NavItem => item !== undefined)
 					.filter(item => {
 						if (item.href === "/appointments") return appointmentsEnabled
+						if (item.href === "/book-appointments") return notarizeEnabled
 						return true
 					})
 
@@ -378,6 +393,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<EnpSidebarNav
 							unreadMsgCount={unreadMsgCount}
 							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
+							notarizeEnabled={profile?.notarizeModuleEnabled === true}
 							consultationsOnly={consultationsOnly}
 						/>
 					</SidebarContent>

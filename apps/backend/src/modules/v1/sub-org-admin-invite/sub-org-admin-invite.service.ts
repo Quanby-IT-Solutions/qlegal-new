@@ -13,11 +13,13 @@ import { hashSubOrgAdminInviteToken } from "./lib/invite-token"
 export class SubOrgAdminInviteService {
 	async resolve(token: string) {
 		const invite = await this.findActiveInvite(token)
-		const [user] = await db
-			.select({ name: users.name, email: users.email })
-			.from(users)
-			.where(eq(users.id, invite.userId))
-			.limit(1)
+		const [user] = invite.userId
+			? await db
+					.select({ name: users.name, email: users.email })
+					.from(users)
+					.where(eq(users.id, invite.userId))
+					.limit(1)
+			: [null]
 		const [org] = await db
 			.select({ name: subOrgs.name })
 			.from(subOrgs)
@@ -26,22 +28,37 @@ export class SubOrgAdminInviteService {
 		return {
 			token,
 			email: user?.email ?? invite.email,
-			name: user?.name ?? invite.email,
+			name: user?.name ?? invite.adminName ?? invite.email,
 			orgName: org?.name ?? "Sub-organization",
 		}
 	}
 
 	async accept(input: { token: string; password: string }) {
 		const invite = await this.findActiveInvite(input.token)
-		return this.setPasswordForProvisionedAdmin({
-			userId: invite.userId,
+		const password = input.password.trim()
+		if (password.length < 8) {
+			throw new BadRequestException("Password must be at least 8 characters")
+		}
+
+		if (invite.userId) {
+			return this.setPasswordForExistingUser({
+				userId: invite.userId,
+				inviteId: invite.id,
+				password,
+			})
+		}
+
+		return this.createAccountFromPlaceholderInvite({
 			inviteId: invite.id,
-			password: input.password,
+			subOrgId: invite.subOrgId,
+			email: invite.email,
+			adminName: invite.adminName,
+			password,
 		})
 	}
 
 	/**
-	 * When a sub-org is created, the admin email is reserved as a `users` row
+	 * When a sub-org is created, the admin email may be reserved as a `users` row
 	 * without a credential account. Normal Better Auth sign-up then fails with
 	 * "User already exists". This completes that provisioned account so sign-up /
 	 * sign-in work with the password chosen on the public register form.
@@ -79,17 +96,85 @@ export class SubOrgAdminInviteService {
 			.where(eq(subOrgAdminInvites.userId, user.id))
 			.limit(1)
 
-		const result = await this.setPasswordForProvisionedAdmin({
+		return this.setPasswordForExistingUser({
 			userId: user.id,
 			inviteId: invite && !invite.acceptedAt ? invite.id : null,
 			password: input.password,
 			name: displayName,
 		})
-
-		return result
 	}
 
-	private async setPasswordForProvisionedAdmin(input: {
+	private async createAccountFromPlaceholderInvite(input: {
+		inviteId: string
+		subOrgId: string
+		email: string
+		adminName: string | null | undefined
+		password: string
+	}) {
+		const email = input.email.trim().toLowerCase()
+		const password = input.password.trim()
+		if (password.length < 8) {
+			throw new BadRequestException("Password must be at least 8 characters")
+		}
+
+		const [conflict] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${email}`)
+			.limit(1)
+		if (conflict) {
+			throw new BadRequestException(
+				"An account with this email already exists. Sign in instead, or use the public sign-up page."
+			)
+		}
+
+		const userId = randomUUID()
+		const passwordHash = await hashPassword(password)
+		const now = new Date()
+		const name = input.adminName?.trim() || email
+
+		await db.transaction(async tx => {
+			await tx.insert(users).values({
+				id: userId,
+				name,
+				email,
+				emailVerified: true,
+				platformRole: "sub_org_admin",
+				createdAt: now,
+				updatedAt: now,
+			})
+			await tx.insert(accounts).values({
+				id: randomUUID(),
+				accountId: userId,
+				providerId: "credential",
+				userId,
+				password: passwordHash,
+				createdAt: now,
+				updatedAt: now,
+			})
+			await tx
+				.update(subOrgs)
+				.set({ ownerId: userId, updatedAt: now })
+				.where(
+					and(eq(subOrgs.id, input.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+				)
+			await tx
+				.update(subOrgAdminInvites)
+				.set({
+					userId,
+					acceptedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(subOrgAdminInvites.id, input.inviteId))
+		})
+
+		return {
+			ok: true as const,
+			message: "Account created. You can now sign in to manage your sub-organization.",
+		}
+	}
+
+	private async setPasswordForExistingUser(input: {
 		userId: string
 		inviteId: string | null
 		password: string
@@ -132,18 +217,23 @@ export class SubOrgAdminInviteService {
 			if (input.name) {
 				await tx
 					.update(users)
-					.set({ name: input.name, updatedAt: now })
+					.set({ name: input.name, platformRole: "sub_org_admin", updatedAt: now })
+					.where(eq(users.id, input.userId))
+			} else {
+				await tx
+					.update(users)
+					.set({ platformRole: "sub_org_admin", updatedAt: now })
 					.where(eq(users.id, input.userId))
 			}
 			if (input.inviteId) {
 				await tx
 					.update(subOrgAdminInvites)
-					.set({ acceptedAt: now, updatedAt: now })
+					.set({ acceptedAt: now, updatedAt: now, userId: input.userId })
 					.where(eq(subOrgAdminInvites.id, input.inviteId))
 			} else {
 				await tx
 					.update(subOrgAdminInvites)
-					.set({ acceptedAt: now, updatedAt: now })
+					.set({ acceptedAt: now, updatedAt: now, userId: input.userId })
 					.where(
 						and(eq(subOrgAdminInvites.userId, input.userId), isNull(subOrgAdminInvites.acceptedAt))
 					)

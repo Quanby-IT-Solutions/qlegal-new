@@ -20,15 +20,15 @@ vi.mock("motion/react", () => ({
 			initial?: unknown
 			transition?: unknown
 		}) => <div {...props}>{children}</div>,
-		// AuthModeSegment's active-tab indicator.
 		span: ({
 			children,
 			layoutId: _layoutId,
 			transition: _transition,
 			...props
-		}: React.ComponentProps<"span"> & { layoutId?: string; transition?: unknown }) => (
-			<span {...props}>{children}</span>
-		),
+		}: React.ComponentProps<"span"> & {
+			layoutId?: string
+			transition?: unknown
+		}) => <span {...props}>{children}</span>,
 	},
 	useReducedMotion: () => true,
 }))

@@ -43,6 +43,7 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
 	accountRoleBadgeLongLabel,
 	resolveProfileAccountRoleBadge,
@@ -362,7 +363,7 @@ export function SettingsPageContent() {
 	async function handleSaveAccount() {
 		const nameLocked = profile?.identityStatus === "verified"
 		const nextErrors = validateAccountForm({
-			name: nameLocked ? profile?.name ?? name : name,
+			name: nameLocked ? (profile?.name ?? name) : name,
 			phone,
 		})
 		setAccountErrors(nextErrors)
@@ -620,6 +621,7 @@ export function SettingsPageContent() {
 
 				{activeSection === "security" && (
 					<div className="space-y-6">
+						<ConnectedAppsCard />
 						<Card>
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>

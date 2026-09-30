@@ -870,6 +870,24 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.updateIntegrationApiKey)
+	async updateIntegrationApiKey(@Session() session: UserSession) {
+		return implement(v1.admin.updateIntegrationApiKey).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.updateIntegrationApiKey(input, actorId))
+		})
+	}
+
+	@Implement(v1.admin.rotateIntegrationWebhookSecret)
+	async rotateIntegrationWebhookSecret(@Session() session: UserSession) {
+		return implement(v1.admin.rotateIntegrationWebhookSecret).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.rotateIntegrationWebhookSecret(input.id, actorId))
+		})
+	}
+
 	@Implement(v1.admin.listIntegrationEnps)
 	async listIntegrationEnps() {
 		return implement(v1.admin.listIntegrationEnps).handler(async ({ input }) => {

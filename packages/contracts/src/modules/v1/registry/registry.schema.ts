@@ -45,6 +45,8 @@ export const RegistryActSchema = z.object({
 	voidRequestReason: z.string().nullable(),
 	voidRequestedAt: z.string().nullable(),
 	voidRequestedByUserId: z.string().nullable(),
+	/** Optional client-supplied supporting PDF (`file_objects.id`) for the void request. */
+	voidRequestAttachmentFileId: z.string().nullable(),
 	/** Reason recorded by the ENP when marking the entry void. */
 	voidReason: z.string().nullable(),
 	actType: ActTypeEnum,
