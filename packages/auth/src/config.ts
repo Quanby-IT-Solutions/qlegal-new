@@ -216,6 +216,12 @@ const AUTH_COOKIE_KEYS = [
 	"account_data",
 	"dont_remember",
 ] as const
+const platformIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "platform_id",
+} as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
@@ -833,10 +839,23 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		},
 		session: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,
 			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
 			updateAge: 60 * 60 * 24,
+		},
+		user: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
+		},
+		account: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 		},
 		advanced: {
 			useSecureCookies,
