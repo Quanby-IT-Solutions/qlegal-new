@@ -66,7 +66,9 @@
 		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
 		"db:assert:schema-target": "tsx scripts/assert-schema-target-database.ts",
+		"db:apply:tenant-foundation": "tsx scripts/apply-tenant-foundation.ts",
 		"test:platform-schema": "node --import tsx --test src/schema-platform.test.ts",
+		"test:tenant-foundation-apply": "node --import tsx --test scripts/apply-tenant-foundation.test.ts",
 		"test:schema-target-guard": "node --import tsx --test scripts/assert-schema-target-database.test.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts"
 	},
