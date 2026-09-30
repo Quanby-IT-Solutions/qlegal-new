@@ -1907,6 +1907,23 @@ export const partnerDocumentHandoffs = createTable(
 	]
 )
 
+/**
+ * DMS account created for a QLegal user at email sign-up (`POST /integrations/users` on the DMS).
+ * One row per user; never retried from storage because the plaintext password is not kept.
+ */
+export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	status: t.text("status").$type<"succeeded" | "conflict" | "failed">().notNull(),
+	dmsUserId: t.text("dms_user_id"),
+	lastStatusCode: t.integer("last_status_code"),
+	lastError: t.text("last_error"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
