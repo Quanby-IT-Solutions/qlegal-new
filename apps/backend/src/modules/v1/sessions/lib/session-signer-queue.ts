@@ -37,7 +37,9 @@ export function orderSignersForQueue(args: {
 	})
 }
 
-export function pickNextWaitingOrNext(entries: { id: string; status: SessionSignerQueueStatus; queueNumber: number }[]) {
+export function pickNextWaitingOrNext(
+	entries: { id: string; status: SessionSignerQueueStatus; queueNumber: number }[]
+) {
 	const eligible = entries
 		.filter(e => e.status === "next" || e.status === "waiting")
 		.toSorted((a, b) => {

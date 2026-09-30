@@ -120,7 +120,6 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
-import { enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -156,6 +155,7 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
+import { enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 

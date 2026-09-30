@@ -7,6 +7,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useCallNextSignerMutation,
 	useMarkSignerNoShowMutation,
@@ -14,7 +15,6 @@ import {
 	useSkipSignerMutation,
 	type SessionSignerQueueStatus,
 } from "@/features/sessions/api/session-signer-queue.hooks"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 function statusLabel(status: SessionSignerQueueStatus): string {
 	switch (status) {
@@ -70,9 +70,7 @@ export function SignerQueueEnpPanel({ appointmentId }: { appointmentId: string }
 
 	const busy = callNext.isPending || noShow.isPending || skip.isPending
 	const entries = queueQ.data?.entries ?? []
-	const current = entries.find(
-		e => e.status === "in_notarization" || e.status === "connecting"
-	)
+	const current = entries.find(e => e.status === "in_notarization" || e.status === "connecting")
 
 	async function onCallNext() {
 		try {

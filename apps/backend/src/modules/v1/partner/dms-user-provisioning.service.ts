@@ -69,7 +69,11 @@ export class DmsUserProvisioningService {
 		if (existing) return
 
 		if (!DMS_EXTERNAL_ID_PATTERN.test(user.id)) {
-			await this.record(user.id, { status: "failed", statusCode: null, error: "User id not accepted by DMS" })
+			await this.record(user.id, {
+				status: "failed",
+				statusCode: null,
+				error: "User id not accepted by DMS",
+			})
 			return
 		}
 		if (password.length < 8 || password.length > 128) {
@@ -95,7 +99,10 @@ export class DmsUserProvisioningService {
 			if (result.status !== "retry") break
 			if (attempt < MAX_ATTEMPTS) await sleep(result.retryAfterMs ?? 1000)
 		}
-		const final = { ...result, status: result.status === "retry" ? "failed" : result.status } as const
+		const final = {
+			...result,
+			status: result.status === "retry" ? "failed" : result.status,
+		} as const
 
 		if (final.status === "succeeded") {
 			this.logger.log(`DMS account created for user ${user.id}`)
@@ -144,9 +151,9 @@ export class DmsUserProvisioningService {
 			.limit(1)
 		return Boolean(
 			key &&
-				!key.revokedAt &&
-				(!key.expiresAt || key.expiresAt.getTime() > Date.now()) &&
-				(key.scopes ?? []).includes(INTEGRATION_NOTARIZATION_SCOPE)
+			!key.revokedAt &&
+			(!key.expiresAt || key.expiresAt.getTime() > Date.now()) &&
+			(key.scopes ?? []).includes(INTEGRATION_NOTARIZATION_SCOPE)
 		)
 	}
 
@@ -156,7 +163,7 @@ export class DmsUserProvisioningService {
 			const res = await fetch(url, {
 				method: "POST",
 				headers: {
-					authorization: `Bearer ${env.DMS_API_KEY!.trim()}`,
+					"authorization": `Bearer ${env.DMS_API_KEY!.trim()}`,
 					"content-type": "application/json",
 					"user-agent": "QLegal-UserProvisioning/1.0",
 				},
@@ -200,7 +207,12 @@ export class DmsUserProvisioningService {
 
 	private async record(
 		userId: string,
-		result: { status: ProvisioningStatus; statusCode: number | null; dmsUserId?: string; error?: string }
+		result: {
+			status: ProvisioningStatus
+			statusCode: number | null
+			dmsUserId?: string
+			error?: string
+		}
 	): Promise<void> {
 		const now = new Date()
 		const values = {

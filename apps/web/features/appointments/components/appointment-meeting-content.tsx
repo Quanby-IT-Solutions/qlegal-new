@@ -97,9 +97,6 @@ import {
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
-import {
-	useConfirmSignerConnectedMutation,
-} from "@/features/sessions/api/session-signer-queue.hooks"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
@@ -113,6 +110,7 @@ import {
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
 import {

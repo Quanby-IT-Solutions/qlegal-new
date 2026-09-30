@@ -1,7 +1,6 @@
 import { z } from "zod"
 
-import type { AppointmentSessionMode } from "./session-mode.js"
-import { sessionUsesVideoMeeting } from "./session-mode.js"
+import { sessionUsesVideoMeeting, type AppointmentSessionMode } from "./session-mode.js"
 
 /** How non-ENP signers are admitted to the LiveKit room. */
 export const SignerAdmissionModeEnum = z.enum(["shared_room", "queued_1to1"])

@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
+import { and, asc, eq, ne, sql } from "drizzle-orm"
+
 import {
 	isQueuedSignerAdmission,
 	type SessionSignerQueueSnapshot,
@@ -12,11 +14,10 @@ import {
 	sessionSignerQueue,
 	users,
 } from "@repo/db/schema"
-import { and, asc, eq, ne, sql } from "drizzle-orm"
 
+import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 
 import { EventsService } from "../events/events.service"
 import {
@@ -120,9 +121,7 @@ export class SessionSignerQueueService {
 				.for("update")
 
 			const now = new Date()
-			const current = rows.find(
-				r => r.status === "in_notarization" || r.status === "connecting"
-			)
+			const current = rows.find(r => r.status === "in_notarization" || r.status === "connecting")
 			if (current) {
 				await tx
 					.update(sessionSignerQueue)
@@ -238,9 +237,7 @@ export class SessionSignerQueueService {
 				.where(eq(sessionSignerQueue.id, target.id))
 
 			const after = rows.map(r => (r.id === target.id ? { ...r, status } : r))
-			const hasActive = after.some(
-				r => r.status === "connecting" || r.status === "in_notarization"
-			)
+			const hasActive = after.some(r => r.status === "connecting" || r.status === "in_notarization")
 			if (!hasActive) {
 				const selected = pickNextWaitingOrNext(after)
 				if (selected) {
@@ -385,8 +382,7 @@ export class SessionSignerQueueService {
 		})
 		if (!allowed) {
 			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Wait for the notary to call you before joining the private notarization room.",
+				message: "Wait for the notary to call you before joining the private notarization room.",
 			})
 		}
 	}
@@ -456,7 +452,10 @@ export class SessionSignerQueueService {
 	private async syncNewSignersIntoQueue(appointmentId: string, enpUserId: string): Promise<void> {
 		const [queueRows, sigRows] = await Promise.all([
 			db
-				.select({ signerUserId: sessionSignerQueue.signerUserId, queueNumber: sessionSignerQueue.queueNumber })
+				.select({
+					signerUserId: sessionSignerQueue.signerUserId,
+					queueNumber: sessionSignerQueue.queueNumber,
+				})
 				.from(sessionSignerQueue)
 				.where(eq(sessionSignerQueue.appointmentId, appointmentId)),
 			db

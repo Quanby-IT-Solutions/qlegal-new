@@ -717,9 +717,7 @@ export type {
 	SessionSignerQueueSnapshot,
 	SessionSignerQueueStatus,
 } from "./modules/v1/sessions/session-signer-queue.schema.js"
-export {
-	SessionSignerQueueStatusEnum,
-} from "./modules/v1/sessions/session-signer-queue.schema.js"
+export { SessionSignerQueueStatusEnum } from "./modules/v1/sessions/session-signer-queue.schema.js"
 export type {
 	LivekitUsageAdminListResult,
 	LivekitUsageAppointmentDetailResult,

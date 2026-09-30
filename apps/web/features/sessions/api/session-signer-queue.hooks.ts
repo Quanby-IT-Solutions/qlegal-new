@@ -39,12 +39,8 @@ export interface SessionSignerQueueSnapshot {
 
 type SessionApi = {
 	session: {
-		getSignerQueue: (input: {
-			appointmentId: string
-		}) => Promise<SessionSignerQueueSnapshot>
-		joinSignerWaiting: (input: {
-			appointmentId: string
-		}) => Promise<SessionSignerQueueSnapshot>
+		getSignerQueue: (input: { appointmentId: string }) => Promise<SessionSignerQueueSnapshot>
+		joinSignerWaiting: (input: { appointmentId: string }) => Promise<SessionSignerQueueSnapshot>
 		callNextSigner: (input: {
 			appointmentId: string
 			idempotencyKey?: string

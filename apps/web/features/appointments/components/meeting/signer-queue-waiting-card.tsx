@@ -106,13 +106,7 @@ export function SignerQueueWaitingCard({
 				</p>
 			) : null}
 			{onRefresh ? (
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					disabled={connecting}
-					onClick={onRefresh}
-				>
+				<Button type="button" variant="outline" size="sm" disabled={connecting} onClick={onRefresh}>
 					{connecting ? "Refreshing…" : "Refresh status"}
 				</Button>
 			) : null}

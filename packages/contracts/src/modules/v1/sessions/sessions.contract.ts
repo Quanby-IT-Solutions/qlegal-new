@@ -4,6 +4,12 @@ import { z } from "zod"
 import { locationVerificationContract } from "./location-verification.contract.js"
 import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
+	SessionSignerQueueAppointmentInputSchema,
+	SessionSignerQueueCallNextInputSchema,
+	SessionSignerQueueMarkInputSchema,
+	SessionSignerQueueSnapshotSchema,
+} from "./session-signer-queue.schema.js"
+import {
 	ChooseMyHybridAppearanceInputSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
@@ -60,12 +66,6 @@ import {
 	SyncMeetingTimeBlockResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
-import {
-	SessionSignerQueueAppointmentInputSchema,
-	SessionSignerQueueCallNextInputSchema,
-	SessionSignerQueueMarkInputSchema,
-	SessionSignerQueueSnapshotSchema,
-} from "./session-signer-queue.schema.js"
 
 /** Session room, chat, and in-meeting document signer configuration. */
 export const sessionsContract = {

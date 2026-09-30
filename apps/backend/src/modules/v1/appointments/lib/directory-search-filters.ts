@@ -56,7 +56,10 @@ export function buildDirectoryLawyerOnlyFilter(): SQL {
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
-	const conditions: SQL[] = [eq(enpProfiles.certificateStatus, "certified"), isNull(users.deletedAt)]
+	const conditions: SQL[] = [
+		eq(enpProfiles.certificateStatus, "certified"),
+		isNull(users.deletedAt),
+	]
 
 	/** Client "Find a Lawyer" lists consultation-capable lawyers, not commissioned ENPs. */
 	if (input.listing === "lawyers") {

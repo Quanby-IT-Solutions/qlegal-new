@@ -14,19 +14,19 @@ import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
-import type {
-	CreateEnterpriseIntakeToken,
-	EnterpriseIntakeResolve,
-	EnterpriseIntakeSubmit,
-	EnterpriseIntakeSubmitResult,
-	EnterpriseIntakeToken,
-	EnterpriseIntakeWorkflow,
-	IntakeFieldDefinition,
-	ListEnterpriseIntakeSubmissionsInput,
-	RegisterEnterpriseIntakeTemplate,
-	UpsertEnterpriseIntakeWorkflow,
+import {
+	DEFAULT_SIGNER_ADMISSION_MODE,
+	type CreateEnterpriseIntakeToken,
+	type EnterpriseIntakeResolve,
+	type EnterpriseIntakeSubmit,
+	type EnterpriseIntakeSubmitResult,
+	type EnterpriseIntakeToken,
+	type EnterpriseIntakeWorkflow,
+	type IntakeFieldDefinition,
+	type ListEnterpriseIntakeSubmissionsInput,
+	type RegisterEnterpriseIntakeTemplate,
+	type UpsertEnterpriseIntakeWorkflow,
 } from "@repo/contracts"
-import { DEFAULT_SIGNER_ADMISSION_MODE } from "@repo/contracts"
 import {
 	clientProfiles,
 	documentReviewRequests,

@@ -582,7 +582,8 @@ function emailSignUpHandoffPlugin() {
 						const created = ctx.context.newSession?.user
 						const password = (ctx.body as { password?: unknown } | undefined)?.password
 						if (!handler || !created || typeof password !== "string") return
-						const signupSource = ctx.headers?.get(SIGNUP_SOURCE_HEADER)?.trim().slice(0, 256) || null
+						const signupSource =
+							ctx.headers?.get(SIGNUP_SOURCE_HEADER)?.trim().slice(0, 256) || null
 						// Background: sign-up must not wait on (or fail because of) the handler.
 						void Promise.resolve()
 							.then(() =>

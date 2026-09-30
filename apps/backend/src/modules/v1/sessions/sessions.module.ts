@@ -63,6 +63,11 @@ import { SessionsService } from "./sessions.service"
 		LocationVerificationService,
 		emailAdapterProvider,
 	],
-	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService, SessionSignerQueueService],
+	exports: [
+		SessionsService,
+		MeetingSignersService,
+		MeetingEnbSigningService,
+		SessionSignerQueueService,
+	],
 })
 export class SessionsModule {}

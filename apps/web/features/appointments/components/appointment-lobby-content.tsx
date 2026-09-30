@@ -41,11 +41,6 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
-import {
-	useJoinSignerWaitingMutation,
-	useSessionSignerQueueQuery,
-} from "@/features/sessions/api/session-signer-queue.hooks"
 import {
 	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
@@ -58,6 +53,7 @@ import {
 	lobbyCheckErrorMessage,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
+import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import {
@@ -70,6 +66,10 @@ import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import {
+	useJoinSignerWaitingMutation,
+	useSessionSignerQueueQuery,
+} from "@/features/sessions/api/session-signer-queue.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
@@ -243,10 +243,7 @@ export function AppointmentLobbyContent({
 	)
 	const queueQ = useSessionSignerQueueQuery(
 		appointmentId,
-		!isEnpHint &&
-			(queueWaiting ||
-				isGuestInvite ||
-				aptHint?.signerAdmissionMode === "queued_1to1")
+		!isEnpHint && (queueWaiting || isGuestInvite || aptHint?.signerAdmissionMode === "queued_1to1")
 	)
 	const enterMeetingRef = React.useRef<() => Promise<void>>(async () => undefined)
 
@@ -778,9 +775,7 @@ export function AppointmentLobbyContent({
 			if (!(await persistLobbyAttestations())) return
 			if (isGuestInvite && guestInviteToken) {
 				if (queueWaiting || queueQ.data?.signerAdmissionMode === "queued_1to1") {
-					const myStatus = queueQ.data?.entries.find(
-						e => e.signerUserId === currentUserId
-					)?.status
+					const myStatus = queueQ.data?.entries.find(e => e.signerUserId === currentUserId)?.status
 					if (myStatus !== "connecting" && myStatus !== "in_notarization") {
 						setQueueWaiting(true)
 						try {
@@ -855,9 +850,7 @@ export function AppointmentLobbyContent({
 				setQueueWaiting(true)
 				await joinSignerWaiting.mutateAsync({ appointmentId })
 				const refreshed = await queueQ.refetch()
-				const status = refreshed.data?.entries.find(
-					e => e.signerUserId === currentUserId
-				)?.status
+				const status = refreshed.data?.entries.find(e => e.signerUserId === currentUserId)?.status
 				if (status !== "connecting" && status !== "in_notarization") {
 					return
 				}

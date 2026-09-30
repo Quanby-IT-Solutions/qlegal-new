@@ -1,4 +1,10 @@
-const mockEnv: { DMS_API_BASE_URL?: string; DMS_API_KEY?: string; DMS_INTEGRATION_KEY_ID?: string } = {}
+import { DmsUserProvisioningService } from "./dms-user-provisioning.service"
+
+const mockEnv: {
+	DMS_API_BASE_URL?: string
+	DMS_API_KEY?: string
+	DMS_INTEGRATION_KEY_ID?: string
+} = {}
 /** One entry per `db.select()` call, in order: source lookups, then the existing-row check. */
 const selectQueue: unknown[][] = []
 const upserts: Array<Record<string, unknown>> = []
@@ -18,8 +24,6 @@ jest.mock("@/common/database/database.client", () => ({
 		}),
 	},
 }))
-
-import { DmsUserProvisioningService } from "./dms-user-provisioning.service"
 
 const activeKey = { scopes: ["notarization"], revokedAt: null, expiresAt: null }
 const handoffToken = `qlh_${"a".repeat(43)}`
@@ -63,7 +67,11 @@ describe("DmsUserProvisioningService", () => {
 			password: "Secret-password-42!",
 			name: "Juan Dela Cruz",
 		})
-		expect(upserts[0]).toMatchObject({ userId: "user123abc", status: "succeeded", dmsUserId: "dms-1" })
+		expect(upserts[0]).toMatchObject({
+			userId: "user123abc",
+			status: "succeeded",
+			dmsUserId: "dms-1",
+		})
 	})
 
 	it("provisions sign-ups that came from a live DMS handoff link", async () => {

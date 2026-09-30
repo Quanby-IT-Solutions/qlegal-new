@@ -3539,13 +3539,7 @@ export const sessionSignerQueue = createTable(
 			.notNull()
 			.default("waiting")
 			.$type<
-				| "waiting"
-				| "next"
-				| "connecting"
-				| "in_notarization"
-				| "completed"
-				| "skipped"
-				| "no_show"
+				"waiting" | "next" | "connecting" | "in_notarization" | "completed" | "skipped" | "no_show"
 			>(),
 		joinedWaitingAt: t.timestamp("joined_waiting_at"),
 		calledAt: t.timestamp("called_at"),

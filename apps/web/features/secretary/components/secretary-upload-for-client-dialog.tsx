@@ -313,9 +313,7 @@ export function SecretaryUploadForClientDialog() {
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="shared_room">
-										Shared room (all signers together)
-									</SelectItem>
+									<SelectItem value="shared_room">Shared room (all signers together)</SelectItem>
 									<SelectItem value="queued_1to1">
 										Queued one-at-a-time (one ENP, many signers)
 									</SelectItem>
