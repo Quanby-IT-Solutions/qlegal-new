@@ -278,7 +278,7 @@ export function TalkToSalesContent() {
 								<motion.form
 									className="mt-8"
 									variants={shouldReduceMotion ? undefined : fadeUp}
-									onSubmit={e => {
+									onSubmit={(e: React.FormEvent<HTMLFormElement>) => {
 										e.preventDefault()
 										form.handleSubmit()
 									}}
@@ -485,7 +485,7 @@ export function TalkToSalesContent() {
 										/>
 
 										<form.Subscribe selector={state => state.values.helpTopic}>
-											{helpTopic => (
+											{(helpTopic: string) => (
 												<form.Field
 													name="helpDetails"
 													children={field => {
@@ -548,7 +548,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Terms of Use
 																</Link>
@@ -558,7 +560,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Privacy Policy
 																</Link>
@@ -574,7 +578,7 @@ export function TalkToSalesContent() {
 										/>
 
 										<form.Subscribe selector={state => state.values.acceptedTerms}>
-											{acceptedTerms => (
+											{(acceptedTerms: boolean) => (
 												<Button
 													type="submit"
 													disabled={isSubmitting || !acceptedTerms}

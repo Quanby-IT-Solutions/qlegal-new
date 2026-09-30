@@ -134,7 +134,7 @@ function ScheduleCalendarDayButton({
 				</span>
 			) : hasBookings ? (
 				<div className="mt-0.5 flex min-h-0 w-full flex-col gap-0.5">
-					{visibleBookings.map(booking => (
+					{visibleBookings.map((booking: EnpScheduleBooking) => (
 						<BookingChip
 							key={booking.id}
 							booking={booking}
@@ -187,7 +187,7 @@ function ScheduleCalendarDayButton({
 					{bookings.length} booking{bookings.length === 1 ? "" : "s"}
 				</p>
 				<ul className="mt-2.5 flex list-none flex-col gap-2">
-					{bookings.map(booking => (
+					{bookings.map((booking: EnpScheduleBooking) => (
 						<li key={booking.id} className="flex items-center gap-2">
 							<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[0.65rem] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
 								{booking.initials}
