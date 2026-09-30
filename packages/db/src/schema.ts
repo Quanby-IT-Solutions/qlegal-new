@@ -32,7 +32,7 @@ export const users = createTable(
 		id: t.text("id").primaryKey(),
 		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
-		email: t.text("email").notNull().unique(),
+		email: t.text("email").notNull(),
 		emailVerified: t.boolean("email_verified").default(true).notNull(),
 		image: t.text("image"),
 		/** Platform operators; ENP/client roles still come from profiles */
@@ -77,7 +77,10 @@ export const users = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("users_platform_id_idx").on(t.platformId)]
+	t => [
+		index("users_platform_id_idx").on(t.platformId),
+		uniqueIndex("users_platform_email_uidx").on(t.platformId, sql`lower(${t.email})`),
+	]
 )
 
 export const sessions = createTable(
@@ -148,6 +151,7 @@ export const accounts = createTable(
 	"accounts",
 	t => ({
 		id: t.text("id"),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		accountId: t.text("account_id").notNull(),
 		providerId: t.text("provider_id").notNull(),
 		userId: t
@@ -165,8 +169,9 @@ export const accounts = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		// Composite primary key on provider and account
-		primaryKey({ columns: [t.providerId, t.accountId] }),
+		// Composite primary key is tenant-scoped for merged QLegal/Notario auth data.
+		primaryKey({ columns: [t.platformId, t.providerId, t.accountId] }),
+		index("accounts_platform_id_idx").on(t.platformId),
 		index("account_user_id_idx").on(t.userId),
 	]
 )
@@ -705,6 +710,7 @@ export const onboardingPartners = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		slug: t.text("slug").notNull(),
 		displayName: t.text("display_name").notNull(),
 		/** Opaque token for promo QR URLs (`/join/enp-partner/{token}`). */
@@ -715,8 +721,9 @@ export const onboardingPartners = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("onboarding_partners_slug_unique").on(t.slug),
-		uniqueIndex("onboarding_partners_join_token_unique").on(t.joinToken),
+		uniqueIndex("onboarding_partners_platform_slug_uidx").on(t.platformId, t.slug),
+		uniqueIndex("onboarding_partners_platform_join_token_uidx").on(t.platformId, t.joinToken),
+		index("onboarding_partners_platform_id_idx").on(t.platformId),
 		index("onboarding_partners_is_active_sort_idx").on(t.isActive, t.sortOrder),
 	]
 )
@@ -971,6 +978,7 @@ export const doconchainApiTokens = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		email: t.text("email").notNull(),
 		clientKeyFingerprint: t.text("client_key_fingerprint").notNull(),
 		tokenEncrypted: t.text("token_encrypted").notNull(),
@@ -979,7 +987,12 @@ export const doconchainApiTokens = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(t.email, t.clientKeyFingerprint),
+		uniqueIndex("doconchain_api_tokens_platform_email_client_fp_uidx").on(
+			t.platformId,
+			t.email,
+			t.clientKeyFingerprint
+		),
+		index("doconchain_api_tokens_platform_id_idx").on(t.platformId),
 		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
 	]
 )
@@ -1485,11 +1498,12 @@ export const hypervergeTransactions = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		userId: t
 			.text("user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
-		hvTransactionId: t.text("hv_transaction_id").unique(),
+		hvTransactionId: t.text("hv_transaction_id"),
 		status: t.text("status").notNull().$type<"started" | "success" | "fail" | "needs_review">(),
 		sdkCallbackAt: t.timestamp("sdk_callback_at"),
 		webhookReceivedAt: t.timestamp("webhook_received_at"),
@@ -1509,7 +1523,13 @@ export const hypervergeTransactions = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+	t => [
+		index("hyperverge_transactions_platform_id_idx").on(t.platformId),
+		index("hyperverge_transactions_user_id_idx").on(t.userId),
+		uniqueIndex("hyperverge_transactions_platform_hv_transaction_uidx")
+			.on(t.platformId, t.hvTransactionId)
+			.where(sql`${t.hvTransactionId} is not null`),
+	]
 )
 
 export const clientProfiles = createTable(
@@ -1683,7 +1703,7 @@ export const enpProfiles = createTable(
 			.notNull()
 			.default("none")
 			.$type<"none" | "certified" | "revoked">(),
-		certificateId: t.text("certificate_id").unique(),
+		certificateId: t.text("certificate_id"),
 		/** Stored ENP certification PDF (`file_objects`); legacy column — do not drop. */
 		certificateFileObjectId: t
 			.text("certificate_file_object_id")
@@ -1739,6 +1759,9 @@ export const enpProfiles = createTable(
 	t => [
 		index("enp_profiles_platform_id_idx").on(t.platformId),
 		index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
+		uniqueIndex("enp_profiles_platform_certificate_id_uidx")
+			.on(t.platformId, t.certificateId)
+			.where(sql`${t.certificateId} is not null`),
 	]
 )
 
@@ -4898,8 +4921,9 @@ export const dmConversations = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		/** `min(userA,userB) + ':' + max(userA,userB)` (lexicographic on user ids) */
-		convKey: t.text("conv_key").notNull().unique(),
+		convKey: t.text("conv_key").notNull(),
 		lowUserId: t
 			.text("low_user_id")
 			.notNull()
@@ -4916,8 +4940,10 @@ export const dmConversations = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("dm_conversations_platform_id_idx").on(t.platformId),
 		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
 		index("dm_conversations_high_user_id_idx").on(t.highUserId),
+		uniqueIndex("dm_conversations_platform_conv_key_uidx").on(t.platformId, t.convKey),
 	]
 )
 
