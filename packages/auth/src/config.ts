@@ -220,7 +220,7 @@ const platformIdAuthField = {
 	type: "string",
 	required: false,
 	input: false,
-	fieldName: "platform_id",
+	fieldName: "platformId",
 } as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
@@ -639,6 +639,29 @@ function platformContextPlugin() {
 	}
 }
 
+function tenantAuthSchemaPlugin() {
+	return {
+		id: "tenant-auth-schema",
+		schema: {
+			user: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			session: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			account: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -882,6 +905,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			tenantAuthSchemaPlugin(),
 			platformContextPlugin(),
 			authCookieCleanupPlugin(),
 			emailSignUpHandoffPlugin(),
