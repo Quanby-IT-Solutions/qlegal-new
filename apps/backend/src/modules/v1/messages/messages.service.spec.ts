@@ -98,6 +98,15 @@ function mockSelectOrderLimitOnce(rows: unknown[]) {
 	return { from, where, orderBy, limit }
 }
 
+function mockSelectLeftJoinWhereOnce(rows: unknown[]) {
+	const where = jest.fn().mockResolvedValue(rows)
+	const leftJoin2 = jest.fn().mockReturnValue({ where })
+	const leftJoin1 = jest.fn().mockReturnValue({ leftJoin: leftJoin2 })
+	const from = jest.fn().mockReturnValue({ leftJoin: leftJoin1 })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where }
+}
+
 function mockInsertReturningOnce(rows: unknown[]) {
 	const returning = jest.fn().mockResolvedValue(rows)
 	const values = jest.fn().mockReturnValue({ returning })
@@ -187,6 +196,56 @@ describe("MessagesService content filtering", () => {
 			"conv-1",
 			"dm:message",
 			expect.objectContaining({ content: "hello *******" })
+		)
+	})
+
+	it("stamps new conversations with the active platform", async () => {
+		mockSelectLimitOnce([{ id: "user-2" }])
+		mockSelectLimitOnce([])
+		const insert = mockInsertReturningOnce([
+			{
+				id: "conv-1",
+				platformId: "notarioph",
+				convKey: "user-1:user-2",
+				lowUserId: "user-1",
+				highUserId: "user-2",
+				lastMessagePreview: null,
+				lastMessageAt: null,
+				lowUserLastReadAt: null,
+				highUserLastReadAt: null,
+				createdAt: new Date("2026-06-22T00:00:00.000Z"),
+				updatedAt: new Date("2026-06-22T00:00:00.000Z"),
+			},
+		])
+		mockSelectLeftJoinWhereOnce([
+			{
+				id: "user-1",
+				name: "User One",
+				platformRole: null,
+				emailVerified: true,
+				clientIdentityStatus: "verified",
+				enpIdentityStatus: null,
+				enpCertificateStatus: null,
+			},
+			{
+				id: "user-2",
+				name: "User Two",
+				platformRole: null,
+				emailVerified: true,
+				clientIdentityStatus: "verified",
+				enpIdentityStatus: null,
+				enpCertificateStatus: null,
+			},
+		])
+		mockSelectWhereOnce([])
+
+		await service.openConversation("user-1", "user-2", "notarioph")
+
+		expect(insert.values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				convKey: "user-1:user-2",
+				platformId: "notarioph",
+			})
 		)
 	})
 

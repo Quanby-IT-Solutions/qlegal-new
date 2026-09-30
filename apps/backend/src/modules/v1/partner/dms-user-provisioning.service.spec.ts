@@ -1,5 +1,3 @@
-import { DmsUserProvisioningService } from "./dms-user-provisioning.service"
-
 const mockEnv: {
 	DMS_API_BASE_URL?: string
 	DMS_API_KEY?: string
@@ -24,6 +22,9 @@ jest.mock("@/common/database/database.client", () => ({
 		}),
 	},
 }))
+
+const { DmsUserProvisioningService } =
+	require("./dms-user-provisioning.service") as typeof import("./dms-user-provisioning.service")
 
 const activeKey = { scopes: ["notarization"], revokedAt: null, expiresAt: null }
 const handoffToken = `qlh_${"a".repeat(43)}`

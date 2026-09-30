@@ -56,6 +56,6 @@ describe("MessagesController", () => {
 		)) as unknown as (args: { input: typeof input }) => Promise<unknown>
 		await handler({ input })
 
-		expect(service.sendMessage).toHaveBeenCalledWith("super-admin-1", input)
+		expect(service.sendMessage).toHaveBeenCalledWith("super-admin-1", input, undefined)
 	})
 })

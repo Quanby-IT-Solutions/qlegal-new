@@ -13,6 +13,7 @@ export type QlegalRole =
 export type ActiveWorkspace = "personal" | "firm"
 
 export interface QlegalSessionContext {
+	platformId?: string
 	userId: string
 	sessionId: string
 	role: QlegalRole
@@ -36,6 +37,7 @@ export function qlegalSessionFallback(
 		}
 ): QlegalSessionContext {
 	return {
+		platformId: partial.platformId ?? "qlegal",
 		userId: partial.userId,
 		sessionId: partial.sessionId ?? "unknown",
 		role: partial.role ?? "none",

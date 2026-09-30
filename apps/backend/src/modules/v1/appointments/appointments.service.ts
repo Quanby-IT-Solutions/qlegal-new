@@ -244,6 +244,8 @@ import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instr
 // Lazy require to break circular value dependencies at module evaluation time.
 // The forwardRef closures run at DI-resolution time, after modules have finished loading.
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 const getSessionsService = () =>
 	require("../sessions/sessions.service").SessionsService as typeof SessionsService
 
@@ -1108,7 +1110,29 @@ export class AppointmentsService {
 		)!
 	}
 
+	private appointmentPlatformScope(ctx: QlegalSessionContext) {
+		const platformId = ctx.platformId ?? DEFAULT_PLATFORM_ID
+		const platformUserIds = db
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.platformId, platformId))
+		const platformSubOrgIds = db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(eq(subOrgs.platformId, platformId))
+
+		return and(
+			inArray(appointments.clientUserId, platformUserIds),
+			inArray(appointments.enpUserId, platformUserIds),
+			or(
+				isNull(appointments.workspaceSubOrgId),
+				inArray(appointments.workspaceSubOrgId, platformSubOrgIds)
+			)
+		)!
+	}
+
 	private appointmentsScopeWhere(ctx: QlegalSessionContext, asPrincipal = false) {
+		const platformScope = this.appointmentPlatformScope(ctx)
 		const roleScope = asPrincipal
 			? eq(appointments.clientUserId, ctx.userId)
 			: ctx.role === "enp"
@@ -1117,9 +1141,9 @@ export class AppointmentsService {
 					? eq(appointments.clientUserId, ctx.userId)
 					: or(eq(appointments.enpUserId, ctx.userId), eq(appointments.clientUserId, ctx.userId))!
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
+			return and(roleScope, platformScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
 		}
-		return and(roleScope, this.personalAppointmentWorkspaceScope())!
+		return and(roleScope, platformScope, this.personalAppointmentWorkspaceScope())!
 	}
 
 	/** Workspace filter for appointment joins (same policy as appointmentsScopeWhere). */
@@ -7025,7 +7049,7 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
-		this.assertAppointmentAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row)
 		const isAssignedEnp = ctx.userId === row.enpUserId
 		const isAssignedClient = ctx.userId === row.clientUserId
 
@@ -7462,6 +7486,7 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext,
 		row: typeof appointments.$inferSelect
 	) {
+		await this.assertAppointmentPlatformAccess(ctx, row)
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
 		if (await secretaryCanActForEnp(ctx.userId, row.enpUserId)) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
@@ -7470,14 +7495,16 @@ export class AppointmentsService {
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 
-	private assertAppointmentAccess(
+	private async assertAppointmentPlatformAccess(
 		ctx: QlegalSessionContext,
 		row: typeof appointments.$inferSelect
 	) {
-		// Authorize by ownership first; role hydration can be temporarily stale ("none")
-		// when session context is reconstructed in edge onboarding/auth flows.
-		const ok = ctx.userId === row.enpUserId || ctx.userId === row.clientUserId
-		if (!ok) {
+		const [platformRow] = await db
+			.select({ id: appointments.id })
+			.from(appointments)
+			.where(and(eq(appointments.id, row.id), this.appointmentPlatformScope(ctx)))
+			.limit(1)
+		if (!platformRow) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 		}
 	}
