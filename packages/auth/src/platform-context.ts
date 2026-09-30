@@ -1,9 +1,12 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 export const DEFAULT_PLATFORM_ID = "qlegal"
 export const NOTARIO_PLATFORM_ID = "notarioph"
 export const PLATFORM_ID_HEADER = "x-qlegal-platform-id"
 
 type HeaderValue = string | string[] | undefined
 type HeaderBag = Headers | Record<string, HeaderValue>
+const authPlatformContext = new AsyncLocalStorage<string>()
 
 function headerValue(headers: HeaderBag | undefined, name: string): string | undefined {
 	if (!headers) return undefined
@@ -35,4 +38,19 @@ export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
 	}
 
 	return DEFAULT_PLATFORM_ID
+}
+
+export function runWithAuthPlatformContext<T>(
+	headers: HeaderBag | undefined,
+	callback: () => T
+): T {
+	return authPlatformContext.run(resolvePlatformIdFromHeaders(headers), callback)
+}
+
+export function setCurrentAuthPlatformContext(headers: HeaderBag | undefined): void {
+	authPlatformContext.enterWith(resolvePlatformIdFromHeaders(headers))
+}
+
+export function getCurrentAuthPlatformId(): string {
+	return authPlatformContext.getStore() ?? DEFAULT_PLATFORM_ID
 }

@@ -1,7 +1,5 @@
 import { createEnv } from "@t3-oss/env-core"
-import type { BetterAuthOptions } from "@better-auth/core"
-import { getCurrentAuthContext } from "@better-auth/core/context"
-import { betterAuth } from "better-auth"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
@@ -14,7 +12,11 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
-import { resolvePlatformIdFromHeaders } from "./platform-context.js"
+import {
+	getCurrentAuthPlatformId,
+	resolvePlatformIdFromHeaders,
+	setCurrentAuthPlatformContext,
+} from "./platform-context.js"
 import { withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
 
 /**
@@ -93,8 +95,7 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 }
 
 async function resolveCurrentAuthPlatformId(): Promise<string> {
-	const context = await getCurrentAuthContext().catch(() => null)
-	return resolvePlatformIdFromHeaders(context?.request?.headers)
+	return getCurrentAuthPlatformId()
 }
 
 export type AuthUserCreatedPayload = {
@@ -614,6 +615,24 @@ function emailSignUpHandoffPlugin() {
 	}
 }
 
+function platformContextPlugin() {
+	return {
+		id: "platform-context",
+		hooks: {
+			before: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						setCurrentAuthPlatformContext(ctx.headers)
+					}),
+				},
+			],
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -844,6 +863,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			platformContextPlugin(),
 			authCookieCleanupPlugin(),
 			emailSignUpHandoffPlugin(),
 			openAPI({
