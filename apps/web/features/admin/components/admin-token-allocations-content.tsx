@@ -75,34 +75,40 @@ export function AdminTokenAllocationsContent() {
 	const [tokens, setTokens] = React.useState("100")
 
 	const firmOrgs = React.useMemo((): FirmOption[] => {
-		const fromDc = (dcOrgsQ.data ?? [])
-			.filter(isActiveDoconchainOrg)
-			.map(org => ({
+		const bySelectId = new Map<string, FirmOption>()
+		const linkedQlegalIds = new Set<string>()
+
+		for (const org of dcOrgsQ.data ?? []) {
+			if (!isActiveDoconchainOrg(org)) continue
+			const qlegalSubOrgId = org.qlegalSubOrgId?.trim() || null
+			if (qlegalSubOrgId) linkedQlegalIds.add(qlegalSubOrgId)
+			bySelectId.set(org.uuid, {
 				selectId: org.uuid,
-				qlegalSubOrgId: org.qlegalSubOrgId?.trim() || null,
+				qlegalSubOrgId,
 				name: org.name,
 				doconchain: { uuid: org.uuid, id: org.id, name: org.name },
-			}))
-			.toSorted((a, b) => a.name.localeCompare(b.name))
+			})
+		}
 
-		if (fromDc.length > 0) return fromDc
-
-		// Fallback when DocOnChain is unavailable: QLegal firm workspaces only.
-		return (subOrgsQ.data ?? [])
-			.filter(org => org.kind === "firm" && org.isActive)
-			.map(org => ({
+		// Always include QLegal firm workspaces that are not already linked via DocOnChain.
+		for (const org of subOrgsQ.data ?? []) {
+			if (org.kind !== "firm" || !org.isActive) continue
+			if (linkedQlegalIds.has(org.id) || bySelectId.has(org.id)) continue
+			bySelectId.set(org.id, {
 				selectId: org.id,
 				qlegalSubOrgId: org.id,
 				name: org.name,
-			}))
-			.toSorted((a, b) => a.name.localeCompare(b.name))
+			})
+		}
+
+		return [...bySelectId.values()].toSorted((a, b) => a.name.localeCompare(b.name))
 	}, [dcOrgsQ.data, subOrgsQ.data])
 
 	const selectedFirm = firmOrgs.find(o => o.selectId === selectedId) ?? null
 	const parsedTokens = Math.floor(Number(tokens))
 	const tokensValid = Number.isFinite(parsedTokens) && parsedTokens > 0
 	const expectedPhp = tokensValid ? parsedTokens * TOKEN_PHP_PER_TOKEN : 0
-	const firmsLoading = dcOrgsQ.isPending || (firmOrgs.length === 0 && subOrgsQ.isPending)
+	const firmsLoading = dcOrgsQ.isPending || subOrgsQ.isPending
 	const firmsError = dcOrgsQ.isError && subOrgsQ.isError
 	const submitting = creditM.isPending || ensureInviteM.isPending
 

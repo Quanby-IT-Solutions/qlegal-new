@@ -21,10 +21,14 @@ import { buildDocumentPasswordNoticeEmail } from "./document-password-notice-ema
 import { EMAIL_ADAPTER, type EmailAdapter } from "./email-adapter"
 import { buildNotarizedPdfDeliveryEmail } from "./notarized-pdf-delivery-email"
 
-/** Background retry schedule (~5 min total); avoids blocking HTTP handlers or sync polls. */
+/** Background retry schedule (~30 min total); sealed PDF often lags DocOnChain completion. */
 const DELIVERY_RETRY_DELAYS_MS = [
-	0, 2_000, 4_000, 8_000, 12_000, 20_000, 30_000, 45_000, 60_000, 90_000, 120_000,
+	0, 2_000, 4_000, 8_000, 15_000, 30_000, 45_000, 60_000, 90_000, 120_000, 180_000, 240_000,
+	300_000, 420_000, 600_000,
 ]
+
+/** After a full attempt window fails, wait before accepting another schedule call. */
+const DELIVERY_RESCHEDULE_COOLDOWN_MS = 60_000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -55,6 +59,8 @@ export class NotarizedPdfDeliveryService {
 	private readonly log = new Logger(NotarizedPdfDeliveryService.name)
 	/** One background job per project until success or schedule exhausted. */
 	private readonly activeJobs = new Set<string>()
+	/** Prevents immediate re-queue loops right after a failed attempt window. */
+	private readonly recentExhaustionAt = new Map<string, number>()
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -66,6 +72,8 @@ export class NotarizedPdfDeliveryService {
 	/** Fire-and-forget with idempotent background retries (safe to call from meeting polls). */
 	scheduleDeliveryForQuicksignProject(projectId: string): void {
 		if (this.activeJobs.has(projectId)) return
+		const exhaustedAt = this.recentExhaustionAt.get(projectId)
+		if (exhaustedAt && Date.now() - exhaustedAt < DELIVERY_RESCHEDULE_COOLDOWN_MS) return
 		void this.runDeliveryJob(projectId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Notarized PDF delivery job failed project=${projectId}: ${msg.slice(0, 280)}`)
@@ -84,11 +92,18 @@ export class NotarizedPdfDeliveryService {
 					tryVault: attempt >= 3,
 					checkDoconchainStatus: attempt === 0 || attempt % 4 === 0,
 				})
-				if (outcome === "done") return
-				if (outcome === "abort") return
+				if (outcome === "done") {
+					this.recentExhaustionAt.delete(projectId)
+					return
+				}
+				if (outcome === "abort") {
+					this.recentExhaustionAt.delete(projectId)
+					return
+				}
 			}
+			this.recentExhaustionAt.set(projectId, Date.now())
 			this.log.warn(
-				`Notarized PDF email not sent after ${DELIVERY_RETRY_DELAYS_MS.length} attempts (project ${projectId})`
+				`Notarized PDF email not sent after ${DELIVERY_RETRY_DELAYS_MS.length} attempts (project ${projectId}); will accept reschedule after cooldown`
 			)
 		} finally {
 			this.activeJobs.delete(projectId)

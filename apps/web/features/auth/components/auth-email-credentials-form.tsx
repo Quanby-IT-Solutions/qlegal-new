@@ -20,6 +20,8 @@ import { RegisterSchema } from "@/features/auth/register/api/register.schema"
 interface AuthEmailCredentialsFormProps {
 	mode: "login" | "register"
 	postAuthRedirectPath?: string | null
+	/** Prefill from invite links such as `/register?email=…`. */
+	initialEmail?: string | null
 	className?: string
 	googlePending?: boolean
 	onGoogleSignIn?: () => void
@@ -42,6 +44,7 @@ function AuthFormError({ error, isError }: { error: unknown; isError: boolean })
 export function AuthEmailCredentialsForm({
 	mode,
 	postAuthRedirectPath,
+	initialEmail = null,
 	className,
 	googlePending = false,
 	onGoogleSignIn,
@@ -65,7 +68,7 @@ export function AuthEmailCredentialsForm({
 			middleName: "",
 			lastName: "",
 			suffix: "",
-			email: "",
+			email: initialEmail?.trim() || "",
 			password: "",
 		},
 		validators: {
@@ -77,18 +80,22 @@ export function AuthEmailCredentialsForm({
 			},
 		},
 		onSubmit: async ({ value }) => {
-			if (isRegister) {
-				await registerMutation.mutateAsync({
-					firstName: value.firstName,
-					middleName: value.middleName,
-					lastName: value.lastName,
-					suffix: value.suffix,
-					email: value.email,
-					password: value.password,
-				})
-				return
+			try {
+				if (isRegister) {
+					await registerMutation.mutateAsync({
+						firstName: value.firstName,
+						middleName: value.middleName,
+						lastName: value.lastName,
+						suffix: value.suffix,
+						email: value.email,
+						password: value.password,
+					})
+					return
+				}
+				await loginMutation.mutateAsync({ email: value.email, password: value.password })
+			} catch {
+				// Mutation error state is shown via AuthFormError; avoid uncaught promise noise.
 			}
-			await loginMutation.mutateAsync({ email: value.email, password: value.password })
 		},
 	})
 

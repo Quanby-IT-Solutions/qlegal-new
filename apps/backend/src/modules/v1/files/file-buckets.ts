@@ -21,6 +21,7 @@ export type QlegalFilePurpose =
 	| "dm_attachment"
 	| "legal_template_upload"
 	| "org_logo"
+	| "void_request_attachment"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -37,6 +38,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"dm_attachment",
 		"legal_template_upload",
 		"org_logo",
+		"void_request_attachment",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -70,6 +72,8 @@ export function assertMeetingDocumentRequestTotalBytes(
 }
 
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+export const VOID_REQUEST_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
 export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -148,6 +152,10 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		}
 		throw new BadRequestException(`MIME type "${mime}" is not allowed for firm logos`)
 	}
+	if (purpose === "void_request_attachment") {
+		if (m === "application/pdf") return
+		throw new BadRequestException("Void request attachments must be PDF files")
+	}
 }
 
 export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: number): void {
@@ -160,8 +168,10 @@ export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: num
 }
 
 export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: number): void {
-	if (purpose !== "org_logo") return
-	if (sizeBytes > ORG_LOGO_MAX_BYTES) {
+	if (purpose === "org_logo" && sizeBytes > ORG_LOGO_MAX_BYTES) {
 		throw new PayloadTooLargeException(`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`)
+	}
+	if (purpose === "void_request_attachment" && sizeBytes > VOID_REQUEST_ATTACHMENT_MAX_BYTES) {
+		throw new PayloadTooLargeException("Void request attachment exceeds the 10MB limit")
 	}
 }

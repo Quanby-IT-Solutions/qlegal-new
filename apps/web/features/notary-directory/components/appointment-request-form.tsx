@@ -86,6 +86,9 @@ export function AppointmentRequestForm({
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 	)
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
+	const [clientAppearanceMode, setClientAppearanceMode] = React.useState<"in_person" | "remote">(
+		"in_person"
+	)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
@@ -134,6 +137,7 @@ export function AppointmentRequestForm({
 				/** Booking no longer collects act type; ENP sets act at document upload. */
 				notarizationType: "acknowledgment",
 				sessionMode: apiSessionMode,
+				...(apiSessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				clientRecordingRequested:
 					apiSessionMode === "remote" || apiSessionMode === "hybrid"
 						? clientRecordingRequested
@@ -211,6 +215,29 @@ export function AppointmentRequestForm({
 							</Select>
 						</div>
 					</div>
+
+					{form.mode && toApiSessionMode(form.mode as SessionMode) === "hybrid" ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="req-appearance">Your appearance</Label>
+							<Select
+								value={clientAppearanceMode}
+								onValueChange={v => setClientAppearanceMode(v as "in_person" | "remote")}
+							>
+								<SelectTrigger id="req-appearance" className="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="in_person">I will appear in person</SelectItem>
+									<SelectItem value="remote">I will appear on video</SelectItem>
+								</SelectContent>
+							</Select>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								{clientAppearanceMode === "remote"
+									? "You join the hybrid session remotely while others may appear in person."
+									: "You meet the notary at their office for this session."}
+							</p>
+						</div>
+					) : null}
 
 					{form.mode &&
 					(toApiSessionMode(form.mode as SessionMode) === "remote" ||

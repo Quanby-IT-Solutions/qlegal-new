@@ -3,7 +3,7 @@ import { z } from "zod"
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 
 /** Fixed PHP fee for 2nd+ client cancels and for client no-show after ENP starts a meeting. */
-export const CLIENT_CANCELLATION_FEE_PHP = 75 as const
+export const CLIENT_CANCELLATION_FEE_PHP = 50 as const
 
 export const WalletLedgerEntryTypeEnum = z.enum([
 	"cancel_credit",
@@ -138,7 +138,7 @@ export const ClientCancelPreviewSchema = z.object({
 	 * Always false now — fee is deferred to the next quote.
 	 */
 	requiresCancellationFeePayment: z.boolean(),
-	/** ₱75 (or 0) that will be added to the client's next paid booking quote. */
+	/** ₱50 (or 0) that will be added to the client's next paid booking quote. */
 	deferFeeToNextQuotePhp: z.number().int().nonnegative(),
 	netTokenCreditAfterCancelPhp: z.number().int(),
 	netTokenCreditAfterCancelTokens: z.number().int().nonnegative(),

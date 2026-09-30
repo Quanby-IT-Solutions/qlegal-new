@@ -770,7 +770,7 @@ export class WalletService {
 	}
 
 	/**
-	 * Record a deferred ₱75 fee to bill on the client's next paid quote.
+	 * Record a deferred ₱50 fee to bill on the client's next paid quote.
 	 * Idempotent per source appointment.
 	 */
 	async recordCancellationFeeDebt(input: {

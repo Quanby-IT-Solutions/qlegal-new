@@ -26,9 +26,11 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
+	ENP_NO_SHOW_CANCEL_REASON,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
+	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	sessionUsesVideoMeeting,
@@ -105,6 +107,7 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -353,7 +356,8 @@ export class AppointmentsService {
 		>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly googleCalendar: GoogleCalendarService
+		private readonly googleCalendar: GoogleCalendarService,
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -395,6 +399,45 @@ export class AppointmentsService {
 					)
 				)
 		}
+
+		await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
+	}
+
+	/**
+	 * Ensure sealed-PDF email delivery is armed for every completed document on this meeting.
+	 * Safe to call repeatedly — delivery service is idempotent until notarizedPdfEmailedAt is set.
+	 */
+	private async scheduleNotarizedPdfDeliveryForMeeting(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<void> {
+		const docRows = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+
+		const fileIds = docRows.map(d => d.fileObjectId).filter(Boolean)
+		if (fileIds.length === 0) return
+
+		const projects = await db
+			.select({
+				id: quicksignProjects.id,
+				status: quicksignProjects.status,
+				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.enpUserId, enpUserId),
+					inArray(quicksignProjects.documentFileObjectId, fileIds)
+				)
+			)
+
+		for (const project of projects) {
+			if (project.status !== "completed") continue
+			if (project.notarizedPdfEmailedAt) continue
+			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
+		}
 	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
@@ -414,6 +457,10 @@ export class AppointmentsService {
 				if (created > 0) {
 					this.log.log(
 						`Registry populate (${label}): ${created} act(s) for meeting ${appointmentId} (${skipped} skipped)`
+					)
+				} else if (skipped > 0) {
+					this.log.log(
+						`Registry populate (${label}): finalized ${skipped} existing act(s) for meeting ${appointmentId}`
 					)
 				}
 			} catch (e) {
@@ -454,6 +501,7 @@ export class AppointmentsService {
 
 		if (row.status === "ended") {
 			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+			await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
 			return true
 		}
 
@@ -2341,6 +2389,14 @@ export class AppointmentsService {
 		await this.ensureConsultationMeetingDocumentsFromReview(row)
 
 		try {
+			const linkedReviewPromise = db
+				.select({ signingMode: documentReviewRequests.signingMode })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.limit(1)
+				.then(rows => rows[0])
+			// Settled here so a rejection while the queries below run is not unhandled.
+			void linkedReviewPromise.catch(() => undefined)
 			const links = await db
 				.select({
 					fileObjectId: appointmentDocuments.fileObjectId,
@@ -2408,11 +2464,7 @@ export class AppointmentsService {
 				}
 			}
 
-			const [linkedReview] = await db
-				.select({ signingMode: documentReviewRequests.signingMode })
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
-				.limit(1)
+			const linkedReview = await linkedReviewPromise
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
@@ -3716,6 +3768,10 @@ export class AppointmentsService {
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
 				appointmentPurpose: input.appointmentPurpose ?? "notarization",
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: input.sessionMode,
+					preferred: input.clientAppearanceMode,
+				}),
 				clientRecordingRequested:
 					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
 				enpRecordingRequested: false,
@@ -4104,7 +4160,7 @@ export class AppointmentsService {
 			cancelledBy: "client",
 		})
 
-		/** 2nd+ client cancel: defer ₱75 to the next paid quote (no wallet debit now). */
+		/** 2nd+ client cancel: defer ₱50 to the next paid quote (no wallet debit now). */
 		if (preview.cancellationFeePhp > 0) {
 			await this.wallet.recordCancellationFeeDebt({
 				clientUserId: row.clientUserId,
@@ -4340,6 +4396,7 @@ export class AppointmentsService {
 					notarizationType: source.notarizationType,
 					sessionMode: source.sessionMode,
 					appointmentPurpose: source.appointmentPurpose,
+					clientAppearanceMode: source.clientAppearanceMode ?? null,
 					clientRecordingRequested: source.clientRecordingRequested,
 					enpRecordingRequested: source.enpRecordingRequested,
 					quoteSentAt: source.quoteSentAt,
@@ -4932,6 +4989,174 @@ export class AppointmentsService {
 				appointmentId,
 				hadHeldPayment: Boolean(succeeded) || alreadyDebted,
 				graceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
+			})
+		)
+		return { status: "applied" }
+	}
+
+	/**
+	 * Client confirms ENP no-show after the grace window (no silent auto-cancel).
+	 * Full held payment refunded to the client wallet; no client cancellation fee.
+	 */
+	async applyEnpNoShow(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<Appointment> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned client can cancel this appointment as a notary no-show",
+			})
+		}
+
+		const result = await this.applyEnpNoShowIfEligible(appointmentId)
+		if (result.status === "skipped") {
+			throw new ORPCError("BAD_REQUEST", { message: result.reason })
+		}
+
+		const [updated] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!updated) {
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		}
+		return (await this.shapeMany([updated]))[0]!
+	}
+
+	/**
+	 * Appointments where the session started long enough ago and the ENP never joined LiveKit.
+	 */
+	async listEligibleEnpNoShowAppointmentIds(now = new Date()): Promise<string[]> {
+		const graceMs = env.ENP_NO_SHOW_GRACE_MINUTES * 60_000
+		const cutoff = new Date(now.getTime() - graceMs)
+
+		const rows = await db
+			.select({
+				appointmentId: appointments.id,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.innerJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					isNull(sessionRooms.endedAt),
+					lte(sessionRooms.startedAt, cutoff)
+				)
+			)
+
+		if (rows.length === 0) return []
+
+		const ids = rows.map(r => r.appointmentId)
+		const enpByAppointment = new Map(rows.map(r => [r.appointmentId, r.enpUserId]))
+
+		const joined = await db
+			.select({
+				appointmentId: livekitParticipantSessions.appointmentId,
+				participantUserId: livekitParticipantSessions.participantUserId,
+				participantRole: livekitParticipantSessions.participantRole,
+			})
+			.from(livekitParticipantSessions)
+			.where(inArray(livekitParticipantSessions.appointmentId, ids))
+
+		const joinedSet = new Set<string>()
+		for (const j of joined) {
+			if (j.participantRole === "enp") {
+				joinedSet.add(j.appointmentId)
+				continue
+			}
+			if (j.participantUserId === enpByAppointment.get(j.appointmentId)) {
+				joinedSet.add(j.appointmentId)
+			}
+		}
+
+		return ids.filter(id => !joinedSet.has(id))
+	}
+
+	/**
+	 * Cancel an in-session meeting when the ENP has not joined within the grace window.
+	 * Full held payment → client wallet; no deferred client cancellation fee.
+	 */
+	async applyEnpNoShowIfEligible(
+		appointmentId: string
+	): Promise<{ status: "applied" } | { status: "skipped"; reason: string }> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row || row.status !== "in_session") {
+			return { status: "skipped", reason: "Appointment is not in an active meeting." }
+		}
+
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room || room.endedAt) {
+			return { status: "skipped", reason: "The meeting room is not active." }
+		}
+
+		const graceMs = env.ENP_NO_SHOW_GRACE_MINUTES * 60_000
+		if (room.startedAt.getTime() > Date.now() - graceMs) {
+			return {
+				status: "skipped",
+				reason: `Wait at least ${env.ENP_NO_SHOW_GRACE_MINUTES} minute(s) after starting before cancelling as a notary no-show.`,
+			}
+		}
+
+		const [enpJoin] = await db
+			.select({ id: livekitParticipantSessions.id })
+			.from(livekitParticipantSessions)
+			.where(
+				and(
+					eq(livekitParticipantSessions.appointmentId, appointmentId),
+					or(
+						eq(livekitParticipantSessions.participantRole, "enp"),
+						eq(livekitParticipantSessions.participantUserId, row.enpUserId)
+					)
+				)
+			)
+			.limit(1)
+		if (enpJoin) {
+			return {
+				status: "skipped",
+				reason: "The notary already joined this meeting, so a no-show cancel is not available.",
+			}
+		}
+
+		const reason = ENP_NO_SHOW_CANCEL_REASON
+		const systemCtx: QlegalSessionContext = {
+			userId: row.clientUserId,
+			sessionId: "system:enp-no-show",
+			role: "client",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+			activeContext: "personal" as const,
+			activeSubOrgId: null,
+			availableContexts: { personal: true, firm: null },
+		}
+
+		await this.finalizeCancellation(systemCtx, row, reason, "client", {
+			reasonCode: "enp_unresponsive",
+		})
+
+		this.log.log(
+			JSON.stringify({
+				event: "enp_no_show_applied",
+				appointmentId,
+				graceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,
 			})
 		)
 		return { status: "applied" }
@@ -6919,11 +7144,10 @@ export class AppointmentsService {
 				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId, {
 					jobWorkspaceSubOrgId: row.workspaceSubOrgId,
 				})
-				// Only the assigned ENP may transition confirmed → in_session.
-				// Clients can join only once the notary has opened the session.
-				if (!isAssignedEnp) {
+				// Assigned ENP or client may open video REN/consultation once the schedule window allows.
+				if (!isAssignedEnp && !isAssignedClient) {
 					throw new ORPCError("FORBIDDEN", {
-						message: "Only the notary can start this meeting",
+						message: "Only the assigned notary or client can start this meeting",
 					})
 				}
 				if (sessionUsesVideoMeeting(row.sessionMode)) {
@@ -6949,16 +7173,20 @@ export class AppointmentsService {
 						})
 					}
 				}
-				const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
-				if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-				const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
-				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 				const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
-				if (!isConsultation) {
-					const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-					if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+				if (isAssignedEnp) {
+					const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+					if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+					const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+					if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+					if (!isConsultation) {
+						const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+						if (!enpCommission.ok) {
+							throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+						}
+					}
+					await this.tokens.assertNoTokenDebt(ctx.userId)
 				}
-				await this.tokens.assertNoTokenDebt(ctx.userId)
 
 				const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 				const { notarialFeePhp, breakdown: tokensBreakdown } = await this.resolveMeetingPaymentFees(
@@ -6987,7 +7215,9 @@ export class AppointmentsService {
 						}
 						if (!coveredByTokens && !coveredByCard) {
 							throw new ORPCError("FORBIDDEN", {
-								message: "The client must complete payment before you can start this meeting",
+								message: isAssignedClient
+									? "Complete payment before you can start this meeting"
+									: "The client must complete payment before you can start this meeting",
 							})
 						}
 					}
@@ -7874,6 +8104,10 @@ export class AppointmentsService {
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				kind: row.kind,
+				clientAppearanceMode: resolveClientAppearanceModeForSession({
+					sessionMode: row.sessionMode,
+					preferred: row.clientAppearanceMode,
+				}),
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				declineReason: row.declineReason,

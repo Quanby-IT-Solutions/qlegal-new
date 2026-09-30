@@ -244,7 +244,7 @@ If end users must see their own tickets, pass the session context into the servi
 ```ts
 // packages/auth/src/config.ts:366-388
 user: { create: {
-  before: async user => ({ data: { ...user, emailVerified: true, emailMfaEnabled: false } }),
+  before: async user => ({ data: { ...user, emailVerified: true, emailMfaEnabled: true } }),
   after: async user => { await db.update(users).set({ emailVerified: true, ... }) },
 }},
 // :412-415
@@ -258,7 +258,7 @@ Every account is created already verified, twice over. `EmailVerifiedGuard`'s ch
 **Fix.** Remove the forced flag from both hooks and let verification flow through the existing OTP module:
 
 ```ts
-user: { create: { before: async user => ({ data: { ...user, emailMfaEnabled: false } }) } },
+user: { create: { before: async user => ({ data: { ...user, emailMfaEnabled: true } }) } },
 emailAndPassword: { enabled: true, requireEmailVerification: true },
 ```
 

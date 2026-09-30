@@ -98,6 +98,7 @@ const PURPOSES = [
 	"dm_attachment",
 	"legal_template_upload",
 	"org_logo",
+	"void_request_attachment",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -592,6 +593,70 @@ export class FilesService {
 		}
 	}
 
+	/**
+	 * Client supporting PDF for a void request. Stored under the notarizing ENP's
+	 * sub-org (client stays owner) so both parties can open it via `GET /files/:id`.
+	 */
+	async uploadVoidRequestAttachment(args: {
+		appointmentId: string
+		documentFileId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<FileUploadResult> {
+		const [apt] = await db
+			.select({ enpUserId: appointments.enpUserId, status: appointments.status })
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, args.appointmentId), eq(appointments.clientUserId, args.userId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Void requests are available after the notarization session has ended"
+			)
+		}
+		if (!apt.enpUserId) {
+			throw new BadRequestException("This appointment has no notary assigned")
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, args.appointmentId),
+					eq(appointmentDocuments.fileObjectId, args.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, apt.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("The notary for this session is not available")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "void_request_attachment",
+			storagePersonUserId: apt.enpUserId,
+		})
+	}
+
 	async getActiveRecordForTenant(fileId: string, subOrgIds: string[]) {
 		const [row] = await db
 			.select()
@@ -933,6 +998,16 @@ export class FilesService {
 			throw new BadRequestException("Source review document was not found")
 		}
 
+		try {
+			return await this.copyStoredObjectForEnp(source, args)
+		} catch (error) {
+			this.logger.warn(
+				`Storage-side copy of ${source.id} failed, falling back to re-upload: ${
+					error instanceof Error ? error.message : "unknown"
+				}`
+			)
+		}
+
 		const { stream, contentType } = await this.openDownloadStreamById(args.sourceFileId)
 		const ext = source.mime?.includes("pdf") ? ".pdf" : ""
 		const tmpPath = join(os.tmpdir(), `enp-copy-${randomUUID()}${ext}`)
@@ -962,6 +1037,77 @@ export class FilesService {
 				/* temp cleanup */
 			}
 		}
+	}
+
+	/**
+	 * The source already went through upload validation and compression, so its stored bytes,
+	 * sha256 and size are reused as-is instead of downloading and re-uploading through this process.
+	 */
+	private async copyStoredObjectForEnp(
+		source: typeof fileObjects.$inferSelect,
+		args: {
+			enpUserId: string
+			subOrgId: string
+			displayName?: string
+			purpose: Extract<QlegalFilePurpose, "appointment_attachment" | "qs_original">
+		}
+	): Promise<{ fileObjectId: string }> {
+		const bucket = "qlegal-documents" as const
+		const mime = source.mime || "application/pdf"
+		assertPurposeForBucket(bucket, args.purpose)
+		assertMimeAllowedForBucket(bucket, mime)
+		assertMimeAllowedForPurpose(args.purpose, mime)
+		assertFileSizeForBucket(bucket, source.sizeBytes)
+		assertFileSizeForPurpose(args.purpose, source.sizeBytes)
+
+		const ext = mime.includes("pdf") ? ".pdf" : ""
+		const originalName = safeOriginalFileName(
+			args.displayName?.trim() || basename(source.s3Key) || `document${ext || ".pdf"}`
+		)
+		const objectId = randomUUID()
+		const labels = await resolveDocumentStorageLabels({
+			subOrgId: args.subOrgId,
+			preferredUserId: args.enpUserId,
+		})
+		const s3Key = buildDocumentStorageKey({
+			orgName: labels.orgName,
+			personName: labels.personName,
+			subOrgId: args.subOrgId,
+			objectId,
+			originalName,
+		})
+
+		await this.storage.copyObject({
+			sourceBucket: source.bucket,
+			sourceKey: source.s3Key,
+			bucket,
+			key: s3Key,
+			subOrgId: args.subOrgId,
+			contentType: mime,
+		})
+
+		const row = await db.transaction(async tx => {
+			const [created] = await tx
+				.insert(fileObjects)
+				.values({
+					id: objectId,
+					subOrgId: args.subOrgId,
+					ownerUserId: args.enpUserId,
+					bucket,
+					s3Key,
+					mime,
+					sizeBytes: source.sizeBytes,
+					sha256: source.sha256,
+					purpose: args.purpose,
+					virusScanStatus: "pending",
+				})
+				.returning({ id: fileObjects.id })
+
+			await tx.insert(fileScanJobs).values({ fileObjectId: created!.id })
+			return created
+		})
+
+		return { fileObjectId: row!.id }
 	}
 
 	/** Persist a sealed notarized PDF (from DocOnChain) under the ENP sub-org. */

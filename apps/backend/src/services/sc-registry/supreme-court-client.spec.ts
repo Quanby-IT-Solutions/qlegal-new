@@ -2,8 +2,10 @@ import {
 	clearSupremeCourtTokenCache,
 	formatScDate,
 	getSupremeCourtAccessToken,
+	isCompleteScAddress,
 	mapRegistryActTypeToSc,
 	resolveModeOfNotarization,
+	scAddressFromProfile,
 	supremeCourtRequest,
 	uploadNotarialPdfToSupremeCourt,
 } from "./supreme-court-client"
@@ -122,6 +124,56 @@ describe("supremeCourtRequest", () => {
 			supremeCourtRequest("POST", "/public-use/cs", { npn: "x", rn: "y" }, "tok")
 		).rejects.toThrow(/Invalid Notary Public Number or Roll Number/)
 	})
+
+	it("retries HTTP 429 with backoff, then succeeds", async () => {
+		jest.useFakeTimers()
+		const rateLimited = {
+			...jsonResponse(429, { message: "Too Many Requests" }),
+			headers: new Headers(),
+		}
+		global.fetch = jest
+			.fn()
+			.mockResolvedValueOnce(rateLimited)
+			.mockResolvedValueOnce(rateLimited)
+			.mockResolvedValueOnce(
+				jsonResponse(200, { commissionStatus: "Active" })
+			) as unknown as typeof fetch
+
+		const pending = supremeCourtRequest("POST", "/public-use/cs", { npn: "x", rn: "y" }, "tok")
+		await jest.advanceTimersByTimeAsync(1_000)
+		await jest.advanceTimersByTimeAsync(2_000)
+		await expect(pending).resolves.toEqual({ commissionStatus: "Active" })
+		expect(global.fetch).toHaveBeenCalledTimes(3)
+		jest.useRealTimers()
+	})
+})
+
+describe("isCompleteScAddress / scAddressFromProfile", () => {
+	it("rejects missing parts and placeholders", () => {
+		expect(isCompleteScAddress(null)).toBe(false)
+		expect(
+			isCompleteScAddress({ homeStreet: "N/A", barangay: "N/A", cityProvince: "Philippines" })
+		).toBe(false)
+		expect(
+			isCompleteScAddress({ homeStreet: "1 Rizal", barangay: "", cityProvince: "Makati" })
+		).toBe(false)
+		expect(
+			isCompleteScAddress({ homeStreet: "1 Rizal", barangay: "Poblacion", cityProvince: "Makati" })
+		).toBe(true)
+	})
+
+	it("builds a trimmed address only when complete", () => {
+		expect(
+			scAddressFromProfile({
+				homeStreet: " 1 Rizal ",
+				barangay: "Poblacion",
+				cityProvince: "Makati",
+			})
+		).toEqual({ homeStreet: "1 Rizal", barangay: "Poblacion", cityProvince: "Makati" })
+		expect(
+			scAddressFromProfile({ homeStreet: "1 Rizal", barangay: null, cityProvince: "Makati" })
+		).toBe(null)
+	})
 })
 
 describe("uploadNotarialPdfToSupremeCourt", () => {
@@ -169,14 +221,15 @@ describe("uploadNotarialPdfToSupremeCourt", () => {
 			throw new Error(`Unexpected fetch: ${method} ${u}`)
 		}) as unknown as typeof fetch
 
-		await uploadNotarialPdfToSupremeCourt({
-			token: "id-tok",
-			nrid: "NRID-xyz",
-			nrn: "NRN-abc",
-			pdfBytes: Buffer.from("%PDF-1.4"),
-			fileName: "deed.pdf",
-			notarialDocumentType: "acknowledgments",
-		})
+		await expect(
+			uploadNotarialPdfToSupremeCourt({
+				token: "id-tok",
+				nrn: "NRN-abc",
+				pdfBytes: Buffer.from("%PDF-1.4"),
+				fileName: "deed.pdf",
+				notarialDocumentType: "acknowledgments",
+			})
+		).resolves.toEqual({ fileKeys: [s3Key] })
 
 		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
 		expect(urls).toEqual([
@@ -190,7 +243,6 @@ describe("uploadNotarialPdfToSupremeCourt", () => {
 		await expect(
 			uploadNotarialPdfToSupremeCourt({
 				token: "tok",
-				nrid: "NRID-xyz",
 				nrn: "  ",
 				pdfBytes: Buffer.from("x"),
 				fileName: "a.pdf",

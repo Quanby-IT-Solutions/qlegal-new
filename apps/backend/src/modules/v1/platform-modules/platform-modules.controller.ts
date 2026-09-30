@@ -108,4 +108,23 @@ export class PlatformModulesController {
 			return this.service.setPayments(input, actorId)
 		})
 	}
+
+	@Implement(v1.platformModules.getEnpApproveLimit)
+	@AllowAnonymous()
+	async getEnpApproveLimit() {
+		return implement(v1.platformModules.getEnpApproveLimit).handler(async () => {
+			return this.service.getEnpApproveLimit()
+		})
+	}
+
+	@Implement(v1.platformModules.setEnpApproveLimit)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setEnpApproveLimit(@Session() session: UserSession) {
+		return implement(v1.platformModules.setEnpApproveLimit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setEnpApproveLimit(input, actorId)
+		})
+	}
 }

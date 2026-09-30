@@ -275,7 +275,23 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If the client remains unavailable after the ENP's reasonable waiting period set at 10 minutes after the time of the scheduled appointment, the ENP may close the appointment as a no-show.",
+				text: "If the client remains unavailable after the ENP's reasonable waiting period set at 10 minutes after the session starts, the ENP may close the appointment as a no-show.",
+			},
+			{
+				type: "h",
+				text: "5A. Starting the Session",
+			},
+			{
+				type: "p",
+				text: "For REN and consultation video meetings, either the assigned ENP or the assigned client may open the session once the schedule window allows. After the session is open, both parties may join the LiveKit room.",
+			},
+			{
+				type: "h",
+				text: "5B. ENP No-Show",
+			},
+			{
+				type: "p",
+				text: "If the ENP does not join within 10 minutes after the session starts, the client may close the appointment as a notary no-show. Any held online payment is refunded in full to the client wallet, and no client cancellation fee applies. The client should be offered free rescheduling or a refund consistent with Section 6.",
 			},
 			{
 				type: "h",

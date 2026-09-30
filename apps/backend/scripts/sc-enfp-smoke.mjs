@@ -6,21 +6,22 @@
  *   pnpm sc:smoke              # Cognito IdToken + POST /public-use/cs (safe)
  *   pnpm sc:smoke -- --cs      # same as default
  *   pnpm sc:smoke -- --consolidated   # ALSO creates a real SC registry row (prod!)
+ *   pnpm sc:smoke -- --consolidated --upload   # ...and uploads a 1-page test PDF (presign → PUT → confirm)
  *
  * Required env: SUPREME_COURT_API_URL, SUPREME_COURT_AUTH_URL, SUPREME_COURT_CLIENT_ID,
  *   SUPREME_COURT_USERNAME, SUPREME_COURT_PASSWORD, SUPREME_COURT_NFN
  * For --cs / --consolidated also: SC_SMOKE_NPN, SC_SMOKE_RN (or pass --npn= --rn=)
  */
-
-import { config } from "dotenv"
-import { resolve, dirname } from "node:path"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { config } from "dotenv"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 config({ path: resolve(__dirname, "../.env") })
 
 const args = process.argv.slice(2)
 const wantConsolidated = args.includes("--consolidated")
+const wantUpload = args.includes("--upload")
 const npnArg = args.find(a => a.startsWith("--npn="))?.slice("--npn=".length)
 const rnArg = args.find(a => a.startsWith("--rn="))?.slice("--rn=".length)
 
@@ -69,7 +70,9 @@ async function getIdToken() {
 	const token = json.AuthenticationResult?.IdToken || json.AuthenticationResult?.AccessToken
 	if (!token) throw new Error("Cognito response missing IdToken/AccessToken")
 	const kind = json.AuthenticationResult?.IdToken ? "IdToken" : "AccessToken(fallback)"
-	console.log(`✓ Cognito auth OK (${kind}, expiresIn=${json.AuthenticationResult?.ExpiresIn ?? "?"})`)
+	console.log(
+		`✓ Cognito auth OK (${kind}, expiresIn=${json.AuthenticationResult?.ExpiresIn ?? "?"})`
+	)
 	return token
 }
 
@@ -79,7 +82,7 @@ async function scPost(baseUrl, path, token, body) {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
+			"Authorization": `Bearer ${token}`,
 		},
 		body: JSON.stringify(body),
 	})
@@ -100,7 +103,9 @@ async function main() {
 	const rn = normalizeId(rnArg || optEnv("SC_SMOKE_RN"), "RN-")
 
 	console.log(`SC smoke → ${baseUrl}`)
-	console.log(`Mode: ${wantConsolidated ? "auth + /cs + /consolidated (CREATES RECORD)" : "auth + /cs only"}`)
+	console.log(
+		`Mode: ${wantConsolidated ? "auth + /cs + /consolidated (CREATES RECORD)" : "auth + /cs only"}`
+	)
 
 	const token = await getIdToken()
 
@@ -157,12 +162,77 @@ async function main() {
 		console.error(`✗ /public-use/consolidated ${consolidated.status}:`, consolidated.json)
 		process.exit(1)
 	}
+	const nrn = consolidated.json.notarialRegistryNumber
 	console.log(`✓ /public-use/consolidated →`, {
 		nrid: consolidated.json.notarialRegistryID,
-		nrn: consolidated.json.notarialRegistryNumber,
+		nrn,
 		message: consolidated.json.message,
 	})
-	console.log("\nDone. Upload flow is exercised via app Registry Sync when a PDF is attached.")
+
+	if (!wantUpload) {
+		console.log("\nDone. Add --upload to also test presign → S3 PUT → confirm.")
+		return
+	}
+
+	const documentType = "acknowledgments"
+	const fileName = "qlegal-sc-smoke-test.pdf"
+	const contentType = "application/pdf"
+	const presign = await scPost(baseUrl, "/upload/presign", token, {
+		notarialRegistryNumber: nrn,
+		notarialDocumentType: documentType,
+		files: [{ fileName, contentType }],
+	})
+	const file = presign.json.files?.[0]
+	if (!presign.ok || !file?.uploadUrl || !file?.s3Key) {
+		console.error(`✗ /upload/presign ${presign.status}:`, presign.json)
+		process.exit(1)
+	}
+	console.log(`✓ /upload/presign → s3Key=${file.s3Key}`)
+
+	const put = await fetch(file.uploadUrl, {
+		method: "PUT",
+		headers: { "Content-Type": contentType },
+		body: minimalPdf("QLegal SC smoke test - safe to ignore"),
+	})
+	if (!put.ok) {
+		console.error(`✗ S3 PUT ${put.status}: ${(await put.text()).slice(0, 400)}`)
+		process.exit(1)
+	}
+	console.log(`✓ S3 PUT ${put.status}`)
+
+	const confirm = await scPost(baseUrl, "/upload/confirm", token, {
+		notarialRegistryNumber: nrn,
+		notarialDocumentType: documentType,
+		fileKeys: [file.s3Key],
+	})
+	if (!confirm.ok) {
+		console.error(`✗ /upload/confirm ${confirm.status}:`, confirm.json)
+		process.exit(1)
+	}
+	console.log(`✓ /upload/confirm →`, confirm.json)
+	console.log(`\nDone. Ask SC to verify NRN ${nrn} in the eNotarization Back Office.`)
+}
+
+function minimalPdf(text) {
+	const stream = `BT /F1 18 Tf 72 720 Td (${text.replace(/[()\\]/g, "")}) Tj ET`
+	const objects = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+		`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	]
+	let out = "%PDF-1.4\n"
+	const offsets = []
+	objects.forEach((obj, i) => {
+		offsets.push(out.length)
+		out += `${i + 1} 0 obj\n${obj}\nendobj\n`
+	})
+	const xref = out.length
+	out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+	for (const o of offsets) out += `${String(o).padStart(10, "0")} 00000 n \n`
+	out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+	return Buffer.from(out, "latin1")
 }
 
 main().catch(err => {

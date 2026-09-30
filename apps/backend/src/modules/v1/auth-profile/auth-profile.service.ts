@@ -848,6 +848,8 @@ export class AuthProfileService {
 				residentialAddress: enpInProgress
 					? (enpRow?.homeStreet ?? null)
 					: (clientRow.homeStreet ?? null),
+				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
+				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
@@ -982,8 +984,15 @@ export class AuthProfileService {
 			name: userRow.name,
 		} as typeof users.$inferSelect)
 
-		// Heal ENP firm membership before workspace resolve so firm name / signup counts stick.
-		await this.doconchainInvites.healFirmMembershipFromInviteClaims(userId, userRow.email)
+		// Not awaited: the web layout time-boxes this endpoint, so a healed firm membership
+		// shows up on the next bootstrap instead of delaying (or timing out) this one.
+		void this.doconchainInvites
+			.healFirmMembershipFromInviteClaims(userId, userRow.email)
+			.catch((error: unknown) => {
+				this.log.warn(
+					`Firm membership heal failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
 
 		const [
 			[enpRow],
@@ -1147,8 +1156,12 @@ export class AuthProfileService {
 			normalizedNameParts = { firstName, middleName, lastName }
 			userPatch.name = composeDisplayName(normalizedNameParts)
 		} else if (data.name !== undefined) {
-			normalizedNameParts = splitDisplayName(data.name)
-			userPatch.name = composeDisplayName(normalizedNameParts)
+			const trimmedName = data.name.trim()
+			if (!trimmedName) {
+				throw new BadRequestException("Full name is required.")
+			}
+			normalizedNameParts = splitDisplayName(trimmedName)
+			userPatch.name = trimmedName
 		}
 		if (data.avatarUrl !== undefined) userPatch.image = data.avatarUrl
 
@@ -1217,6 +1230,14 @@ export class AuthProfileService {
 			}
 			if (data.residentialAddress !== undefined) {
 				clientPatch.homeStreet = data.residentialAddress || null
+				clientDirty = true
+			}
+			if (data.residentialBarangay !== undefined) {
+				clientPatch.barangay = data.residentialBarangay.trim() || null
+				clientDirty = true
+			}
+			if (data.residentialCityProvince !== undefined) {
+				clientPatch.cityProvince = data.residentialCityProvince.trim() || null
 				clientDirty = true
 			}
 			if (clientDirty) {

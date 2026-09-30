@@ -52,6 +52,7 @@ import {
 
 import {
 	useCancelDocumentReviewRequestMutation,
+	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestsQuery,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
@@ -69,7 +70,6 @@ import { subscribePrincipalReviewAttention } from "../lib/principal-review-appro
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
 import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
-import { DocumentReviewOffersDialog } from "./document-review-offers-dialog"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
@@ -187,13 +187,13 @@ export function DocumentReviewsContent({
 	}, [listQuery.data, consultationsOnly])
 
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
+	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
 	)
-	const [offersTarget, setOffersTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
@@ -381,10 +381,25 @@ export function DocumentReviewsContent({
 
 	async function cancelRequest(id: string) {
 		try {
-			await cancelMutation.mutateAsync(id)
-			toast.success("Request cancelled")
+			const updated = await cancelMutation.mutateAsync(id)
+			toast.success(
+				updated.status === "open"
+					? "Cancelled — upload returned to the open pool for other notaries"
+					: "Request cancelled"
+			)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Cancellation failed")
+		}
+	}
+
+	async function approveRequest(id: string) {
+		try {
+			const updated = await claimMutation.mutateAsync(id)
+			toast.success("Upload approved — send your quote next")
+			setActiveTab("pending")
+			setQuoteTarget(updated)
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not approve upload")
 		}
 	}
 
@@ -464,7 +479,7 @@ export function DocumentReviewsContent({
 							{isEnp && dateFilter !== "all"
 								? "No uploads match this date range."
 								: activeTab === "open"
-									? "No marketplace uploads waiting for quotes right now. Accepted quotes appear under Approved."
+									? "No open uploads waiting for approval right now. Accepted quotes appear under Approved."
 									: `No ${
 											activeTab === "all"
 												? ""
@@ -487,8 +502,9 @@ export function DocumentReviewsContent({
 									layout={renderLayout}
 									onCancel={id => void cancelRequest(id)}
 									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
+									onApprove={id => void approveRequest(id)}
+									approvePending={claimMutation.isPending && claimMutation.variables === r.id}
 									onReviewQuote={setReviewQuoteTarget}
-									onReviewOffers={setOffersTarget}
 									onSendQuote={setQuoteTarget}
 									onReject={setRejectTarget}
 									onMessageClient={setMessageTarget}
@@ -504,31 +520,7 @@ export function DocumentReviewsContent({
 				open={quoteTarget !== null}
 				onOpenChange={open => !open && setQuoteTarget(null)}
 				onSent={() => {
-					// Marketplace quotes stay `open` until the client picks an offer —
-					// keep Available so the ENP can watch the window. Directed quotes
-					// move to Quoted.
-					if (quoteTarget?.status === "open") {
-						setActiveTab("open")
-						toast.message("Quote sent — waiting for the client to choose an offer", {
-							description: "When they accept, we’ll move you to Approved.",
-						})
-						return
-					}
 					setActiveTab("quote_sent")
-				}}
-			/>
-			<DocumentReviewOffersDialog
-				request={offersTarget}
-				open={offersTarget !== null}
-				onOpenChange={open => !open && setOffersTarget(null)}
-				onOfferSelected={updated => {
-					setOffersTarget(null)
-					setReviewQuoteTarget(updated)
-					setActiveTab("quote_sent")
-				}}
-				onAccepted={() => {
-					setOffersTarget(null)
-					setActiveTab("approved")
 				}}
 			/>
 			<DocumentReviewQuoteDialog

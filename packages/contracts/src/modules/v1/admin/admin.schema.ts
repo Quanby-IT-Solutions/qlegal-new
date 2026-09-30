@@ -363,7 +363,8 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema.extend({
 	inviteEmail: z.string().email(),
 	qlegalSubOrgId: z.string(),
-	adminUserId: z.string(),
+	/** Null while the admin email is only a placeholder pending sign-up. */
+	adminUserId: z.string().nullable(),
 })
 
 export const AdminDoconchainSubOrgCredentialsInputSchema = z.object({

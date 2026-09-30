@@ -28,6 +28,7 @@ import {
 	useMeetingEnbSigningStatusQuery,
 	useSignMeetingEnbEntryMutation,
 } from "@/features/appointments/api/meeting.hooks"
+import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
@@ -59,6 +60,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
 	const hasPending = myEnbPending.length > 0
+	const [presenceVerified, setPresenceVerified] = React.useState(false)
+	const needsPresenceGate =
+		enbSigningData?.myPendingRequiresPresence === true && hasPending && !presenceVerified
 
 	React.useEffect(() => {
 		if (sessionPending || session?.user?.id) return
@@ -77,9 +81,11 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 
 	/** Open the acknowledgment as soon as pending entries are ready (email / Messages lander). */
 	React.useEffect(() => {
-		if (enbSigningStatus !== "active" || !hasPending || dismissedForLater) return
+		if (enbSigningStatus !== "active" || !hasPending || dismissedForLater || needsPresenceGate) {
+			return
+		}
 		setEnbModalOpen(true)
-	}, [dismissedForLater, enbSigningStatus, hasPending, myEnbPending[0]?.id])
+	}, [dismissedForLater, enbSigningStatus, hasPending, needsPresenceGate, myEnbPending[0]?.id])
 
 	async function onSignEnbEntry(
 		requestId: string,
@@ -152,6 +158,18 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 						</CardDescription>
 					</CardHeader>
 				</Card>
+			)
+		}
+
+		if (needsPresenceGate) {
+			return (
+				<IenPresenceGate
+					appointmentId={appointmentId}
+					role={myEnbPending[0]?.signerRole === "witness" ? "witness" : "principal"}
+					returnPath={returnPath}
+					target="notarial_book"
+					onGateOpen={() => setPresenceVerified(true)}
+				/>
 			)
 		}
 

@@ -160,6 +160,8 @@ export const JoinTokenPayloadSchema = z.object({
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
 	clientNoShowGraceMinutes: z.number().int().positive().optional(),
+	/** Minutes after session start before client may cancel as ENP no-show. */
+	enpNoShowGraceMinutes: z.number().int().positive().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({
@@ -586,6 +588,11 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
+	/**
+	 * Pre-signed IEN in-person: the current user must pass today's liveness and the location check
+	 * near the ENP before signing their pending ENB entries.
+	 */
+	myPendingRequiresPresence: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema

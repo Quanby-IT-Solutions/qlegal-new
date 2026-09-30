@@ -509,7 +509,7 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/cancel",
-			summary: "ENP or client cancels an appointment (client: first free, then ₱75 wallet fee)",
+			summary: "ENP or client cancels an appointment (client: first free, then ₱50 wallet fee)",
 			tags: ["Appointments"],
 		})
 		.input(CancelAppointmentSchema)
@@ -519,8 +519,18 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/client-no-show",
+			summary: "ENP cancels an in-session meeting as client no-show after grace (₱50 deferred fee)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
+	applyEnpNoShow: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/enp-no-show",
 			summary:
-				"ENP cancels an in-session meeting as client no-show after grace (₱75 from held payment)",
+				"Client cancels an in-session meeting as ENP no-show after grace (full refund to client wallet)",
 			tags: ["Appointments"],
 		})
 		.input(AppointmentIdSchema)

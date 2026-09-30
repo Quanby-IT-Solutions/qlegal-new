@@ -578,12 +578,13 @@ export function AppointmentLobbyContent({
 	const meetingNotStartedYet =
 		!isGuestInvite &&
 		meetingApt?.status === "confirmed" &&
-		(isCommissionHearing ? isEnpForAppointment : isClientForAppointment)
+		isCommissionHearing &&
+		isEnpForAppointment
 	const hearingOutsideStartWindow =
 		isEnaHost && meetingApt?.status === "confirmed" && meetingApt.canStart === false
 	const renOutsideStartWindow =
 		!isCommissionHearing &&
-		isEnpForAppointment &&
+		(isEnpForAppointment || isClientForAppointment) &&
 		meetingApt?.status === "confirmed" &&
 		meetingApt.canStart === false
 	const canEnterMeeting =
@@ -597,8 +598,9 @@ export function AppointmentLobbyContent({
 			meetingApt.canRejoin) ||
 		(!isCommissionHearing &&
 			!renOutsideStartWindow &&
-			(isEnpForAppointment ||
-				(isClientForAppointment && meetingApt?.status === "in_session" && meetingApt.canRejoin)))
+			(isEnpForAppointment || isClientForAppointment) &&
+			(meetingApt?.status === "confirmed" ||
+				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
 	const enterButtonLabel = busy
@@ -607,7 +609,9 @@ export function AppointmentLobbyContent({
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
-				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
+				: (isEnpForAppointment || isClientForAppointment) &&
+					  meetingApt?.status === "confirmed" &&
+					  !isCommissionHearing
 					? isConsultation
 						? "Start Consultation"
 						: "Start REN"
@@ -651,7 +655,7 @@ export function AppointmentLobbyContent({
 									: !canEnterMeeting && meetingNotStartedYet
 										? isCommissionHearing
 											? "The ENA has not started this hearing yet."
-											: "The notary has not started this meeting yet."
+											: "This meeting is not open yet. Start activates at the scheduled time."
 										: !canEnterMeeting
 											? "You cannot enter this session from the lobby yet."
 											: null
@@ -706,18 +710,26 @@ export function AppointmentLobbyContent({
 			}
 			if (!meetingApt) return
 			if (meetingApt.status === "confirmed") {
-				if (!isCommissionHearing && isEnpForAppointment && meetingApt.canStart === false) {
+				if (
+					!isCommissionHearing &&
+					(isEnpForAppointment || isClientForAppointment) &&
+					meetingApt.canStart === false
+				) {
 					setMeetErr(
-						"This meeting is not open yet. Start activates shortly before the scheduled signing time."
+						isConsultation
+							? "This consultation's scheduled window has ended. Reschedule to continue."
+							: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
 					)
 					return
 				}
-				const canStartSession = isCommissionHearing ? isEnaHost : isEnpForAppointment
+				const canStartSession = isCommissionHearing
+					? isEnaHost
+					: isEnpForAppointment || isClientForAppointment
 				if (!canStartSession) {
 					setMeetErr(
 						isCommissionHearing
 							? "The ENA has not started this hearing yet. Please wait."
-							: "The notary hasn't started this meeting yet. Please wait."
+							: "You cannot start this meeting."
 					)
 					return
 				}
@@ -823,6 +835,7 @@ export function AppointmentLobbyContent({
 										sessionMode: "hybrid",
 										isAppointmentClient: isClientForAppointment,
 										isEnp: isEnpForAppointment,
+										clientPreferredAppearance: meetingApt.clientAppearanceMode,
 									})
 								: undefined
 						}
@@ -899,11 +912,18 @@ export function AppointmentLobbyContent({
 							</p>
 						) : null}
 
+						{renOutsideStartWindow ? (
+							<p className="text-muted-foreground bg-background/60 rounded-lg border p-3 text-sm leading-snug">
+								{isConsultation
+									? "This consultation’s scheduled window has ended. Reschedule to continue."
+									: "This meeting opens shortly before the scheduled signing time. Start activates when the session window opens."}
+							</p>
+						) : null}
+
 						{meetingNotStartedYet ? (
 							<p className="text-muted-foreground bg-background/60 rounded-lg border p-3 text-sm leading-snug">
-								Waiting for {isCommissionHearing ? "the ENA" : enpLabel} to start this{" "}
-								{isCommissionHearing ? "hearing" : "meeting"}. The Enter button will activate once
-								the session is open.
+								Waiting for the ENA to start this hearing. The Enter button will activate once the
+								session is open.
 							</p>
 						) : null}
 

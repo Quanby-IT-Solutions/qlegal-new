@@ -1,6 +1,7 @@
 import { forwardRef, Module } from "@nestjs/common"
 
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
@@ -32,6 +33,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		forwardRef(() => RegistryModule),
 		WalletModule,
 		TokensModule,
+		NotarizedPdfDeliveryModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 		forwardRef(
 			() =>

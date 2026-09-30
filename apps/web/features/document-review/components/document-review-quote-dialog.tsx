@@ -287,7 +287,7 @@ export function DocumentReviewQuoteDialog({
 			{ id: request.id, declineReason: reason },
 			{
 				onSuccess: () => {
-					toast.success("Quote declined")
+					toast.success("Quote declined — upload returned to the open pool for other notaries")
 					onOpenChange(false)
 					onResponded?.()
 				},

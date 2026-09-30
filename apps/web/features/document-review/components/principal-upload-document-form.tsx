@@ -32,7 +32,11 @@ import {
 	useUploadLimitPaymentRealtimeSync,
 	useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
-import type { WizardAppointmentPurpose, WizardSessionMode } from "../lib/constants"
+import type {
+	WizardAppointmentPurpose,
+	WizardClientAppearanceMode,
+	WizardSessionMode,
+} from "../lib/constants"
 import { resolveCreatedDocumentReviewRedirectHref } from "../lib/document-review-detail-route"
 import { canSubmitDocumentUploadWithOfflineSchedule } from "../lib/firm-offline-schedule-gate"
 import {
@@ -171,19 +175,8 @@ export function PrincipalUploadDocumentForm({
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
 		lockConsultationRen ? "remote" : null
 	)
-
-	React.useEffect(() => {
-		if (!lockConsultationRen) return
-		setAppointmentPurpose("consultation")
-		setSessionMode("remote")
-	}, [lockConsultationRen])
-
-	/** Consultation is REN-only — keep session mode in sync when purpose changes. */
-	React.useEffect(() => {
-		if (appointmentPurpose !== "consultation") return
-		if (sessionMode !== "remote") setSessionMode("remote")
-	}, [appointmentPurpose, sessionMode])
-
+	const [clientAppearanceMode, setClientAppearanceMode] =
+		React.useState<WizardClientAppearanceMode>("in_person")
 	const [clientRecordingRequested, setClientRecordingRequested] = React.useState(false)
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
@@ -197,6 +190,22 @@ export function PrincipalUploadDocumentForm({
 	const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
 		null
 	)
+
+	React.useEffect(() => {
+		if (!lockConsultationRen) return
+		setAppointmentPurpose("consultation")
+		setSessionMode("remote")
+	}, [lockConsultationRen])
+
+	/** Consultation is REN-only — keep session mode in sync when purpose changes. */
+	React.useEffect(() => {
+		if (appointmentPurpose !== "consultation") return
+		if (sessionMode !== "remote") setSessionMode("remote")
+	}, [appointmentPurpose, sessionMode])
+
+	React.useEffect(() => {
+		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
+	}, [sessionMode])
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 	const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({
@@ -277,6 +286,7 @@ export function PrincipalUploadDocumentForm({
 				sessionMode,
 				signingMode: "live",
 				appointmentPurpose,
+				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				clientRecordingRequested:
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				documentTypeIds: [],
@@ -378,6 +388,8 @@ export function PrincipalUploadDocumentForm({
 						setHighlightRecording(false)
 						recordingNudgeShownRef.current = false
 					}}
+					clientAppearanceMode={clientAppearanceMode}
+					onClientAppearanceModeChange={setClientAppearanceMode}
 					clientRecordingRequested={clientRecordingRequested}
 					onClientRecordingRequestedChange={checked => {
 						setClientRecordingRequested(checked)

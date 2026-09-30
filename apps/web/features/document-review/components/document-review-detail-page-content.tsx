@@ -39,6 +39,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useCancelDocumentReviewRequestMutation,
+	useClaimDocumentReviewRequestMutation,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
 import {
@@ -62,9 +63,7 @@ import {
 } from "../lib/ren-signer-meeting-schedules"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
-import { DocumentReviewOffersDialog } from "./document-review-offers-dialog"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
-import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
@@ -129,7 +128,11 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 	}
 	if (request.status === "approved") return "The quote has been accepted."
 	if (request.status === "pending") return "The ENP is reviewing this upload."
-	if (request.status === "open") return "Notaries can send competing quotes while the timer runs."
+	if (request.status === "open") {
+		return isEnp
+			? "Approve this upload to review it exclusively, then send a quote."
+			: "Waiting for a certified notary to approve this upload."
+	}
 	return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
 }
 
@@ -146,8 +149,8 @@ function reviewNextAction({
 }): string {
 	if (request.status === "open") {
 		return isEnp
-			? "View the documents and send a quote before the timer ends."
-			: "Wait for notary offers, then accept one to continue."
+			? "Approve the upload, then send a quote."
+			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
 		return isEnp && isAssignedEnp
@@ -250,8 +253,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
+	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
-	const [offersOpen, setOffersOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const claimAndQuoteHandledRef = React.useRef(false)
@@ -306,10 +309,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 
-		claimAndQuoteHandledRef.current = true
-
 		if (!isEnp) {
-			toast.error("Sign in as a certified Electronic Notary to quote this upload.")
+			claimAndQuoteHandledRef.current = true
+			toast.error("Sign in as a certified Electronic Notary to approve this upload.")
 			clearClaimAndQuoteParam()
 			return
 		}
@@ -317,23 +319,43 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
 
 		if (request.status === "open") {
-			setSendQuoteOpen(true)
-		} else if (request.status === "pending" && assignedToMe) {
+			claimAndQuoteHandledRef.current = true
+			void claimMutation
+				.mutateAsync(request.id)
+				.then(() => {
+					toast.success("Upload approved — send your quote")
+					setSendQuoteOpen(true)
+					void requestQ.refetch()
+				})
+				.catch(error => {
+					toast.error(error instanceof Error ? error.message : "Could not approve upload")
+				})
+				.finally(() => {
+					clearClaimAndQuoteParam()
+				})
+			return
+		}
+
+		claimAndQuoteHandledRef.current = true
+
+		if (request.status === "pending" && assignedToMe) {
 			setSendQuoteOpen(true)
 		} else if (assignedToMe) {
 			toast.message("This upload is already past the quote step.")
 		} else {
-			toast.error("This upload is no longer available for quoting.")
+			toast.error("This upload is no longer available for approval.")
 		}
 		clearClaimAndQuoteParam()
 		// Intentionally omit router — run once per claimAndQuote open.
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
 	}, [
 		claimAndQuoteRequested,
+		claimMutation,
 		isEnp,
 		profile?.id,
 		profileQ.isPending,
 		request,
+		requestQ,
 		requestQ.isError,
 		requestQ.isPending,
 		reviewRequestId,
@@ -374,25 +396,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const isClientForApprovedMeeting = Boolean(
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
-	const showClientClaimShare = !isEnp && request.status === "open" && !request.offersOpenUntil
-	const showMarketplaceCountdown = request.status === "open" && Boolean(request.offersOpenUntil)
+	const showClientClaimShare = !isEnp && request.status === "open"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
 	const hasSplitRenChildren = childAppointmentIds.length > 0
 	const meetingEligibleForStart =
-		Boolean(approvedMeetingHref) && isAssignedEnp && !approvedMeetingStarted && !hasSplitRenChildren
+		Boolean(approvedMeetingHref) &&
+		(isAssignedEnp || isClientForApprovedMeeting) &&
+		!approvedMeetingStarted &&
+		!hasSplitRenChildren
 	const startWindowOpen = approvedMeetingQ.data?.canStart === true
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
-	const showPrepareLobby = meetingEligibleForStart && !startWindowOpen
+	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
 		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren
 	)
-	const showWaitingForEnp = Boolean(
+	const showWaitingForSchedule = Boolean(
 		approvedMeetingHref &&
 		approvedMeeting?.status === "confirmed" &&
+		isClientForApprovedMeeting &&
 		!isAssignedEnp &&
 		!approvedMeetingStarted &&
+		!startWindowOpen &&
 		!hasSplitRenChildren
 	)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
@@ -431,11 +457,33 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	async function cancelRequest() {
 		try {
-			await cancelMutation.mutateAsync(request.id)
-			toast.success("Request cancelled")
+			const updated = await cancelMutation.mutateAsync(request.id)
+			toast.success(
+				updated.status === "open"
+					? "Cancelled — upload returned to the open pool for other notaries"
+					: "Request cancelled"
+			)
 			await requestQ.refetch()
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Cancellation failed")
+		}
+	}
+
+	async function approveUpload() {
+		if (
+			claimMutation.isPending ||
+			request.alreadyApprovedByViewer ||
+			request.viewerBusyWithExclusiveUpload
+		) {
+			return
+		}
+		try {
+			await claimMutation.mutateAsync(request.id)
+			toast.success("Upload approved — send your quote next")
+			await requestQ.refetch()
+			setSendQuoteOpen(true)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not approve upload")
 		}
 	}
 
@@ -459,19 +507,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
-			/>
-			<DocumentReviewOffersDialog
-				request={request}
-				open={offersOpen}
-				onOpenChange={setOffersOpen}
-				onOfferSelected={() => {
-					setOffersOpen(false)
-					void requestQ.refetch().then(() => setReviewQuoteOpen(true))
-				}}
-				onAccepted={() => {
-					setOffersOpen(false)
-					void requestQ.refetch()
-				}}
 			/>
 			<SendReviewQuoteDialog
 				request={request}
@@ -504,28 +539,36 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{request.enpName
 								? request.enpName
 								: request.status === "open"
-									? "Open marketplace — waiting for offers"
+									? "Shared pool — waiting for a notary to approve"
 									: "Waiting for ENP assignment"}
 						</p>
 					</div>
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					{!isEnp &&
-					request.status === "open" &&
-					(request.offers ?? []).some(o => o.status === "active") ? (
-						<Button type="button" onClick={() => setOffersOpen(true)}>
-							Review offers
-						</Button>
-					) : null}
 					{!isEnp && request.status === "quote_sent" ? (
 						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 							Review quote
 						</Button>
 					) : null}
 					{isEnp && request.status === "open" ? (
-						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
-							Send quote
+						<Button
+							type="button"
+							onClick={() => void approveUpload()}
+							disabled={
+								claimMutation.isPending ||
+								Boolean(request.alreadyApprovedByViewer) ||
+								Boolean(request.viewerBusyWithExclusiveUpload)
+							}
+							title={
+								request.alreadyApprovedByViewer
+									? "You already approved this upload once"
+									: request.viewerBusyWithExclusiveUpload
+										? "You already have 3 active approvals. Finish or release one before approving another"
+										: undefined
+							}
+						>
+							{claimMutation.isPending ? "Approving…" : "Approve"}
 						</Button>
 					) : null}
 					{isEnp && request.status === "pending" ? (
@@ -572,14 +615,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							Join meeting
 						</Link>
 					) : null}
-					{hasSplitRenChildren && isAssignedEnp ? (
+					{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
 						/>
 					) : null}
-					{showWaitingForEnp ? (
-						<span className="text-muted-foreground text-xs">Waiting for ENP to start</span>
+					{showWaitingForSchedule ? (
+						<span className="text-muted-foreground text-xs">
+							Start opens at the scheduled meeting time
+						</span>
 					) : null}
 					{canOpenIen ? (
 						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
@@ -602,9 +647,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
-					{showMarketplaceCountdown ? (
-						<MarketplaceOfferCountdown offersOpenUntil={request.offersOpenUntil} isEnp={isEnp} />
-					) : null}
 					<Card>
 						<CardHeader>
 							<CardTitle>Upload details</CardTitle>

@@ -1,0 +1,172 @@
+"use client"
+
+import type { ReactNode } from "react"
+import {
+	Calendar03Icon,
+	CheckmarkCircle02Icon,
+	File01Icon,
+	UserIcon,
+	UserMultiple02Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { cn } from "@/core/lib/utils"
+import { EnpProfileHero } from "@/features/profile/components/enp-profile-hero"
+
+function SectionLabel({
+	icon,
+	children,
+	hint,
+}: {
+	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+	children: ReactNode
+	hint?: string
+}) {
+	return (
+		<div className="flex flex-wrap items-end justify-between gap-2">
+			<div className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
+				<HugeiconsIcon icon={icon} className="size-3.5" strokeWidth={2} />
+				{children}
+			</div>
+			{hint ? (
+				<p className="text-muted-foreground max-w-md text-xs leading-relaxed">{hint}</p>
+			) : null}
+		</div>
+	)
+}
+
+function BentoCell({ className, children }: { className?: string; children: ReactNode }) {
+	return <div className={cn("min-h-0 min-w-0", className)}>{children}</div>
+}
+
+/**
+ * ENP profile layout — bento sections with a clear job each:
+ * readiness → account details / feedback → availability → notary toolkit.
+ */
+export function EnpProfileBento({
+	profile,
+	completeCta,
+	identityCard,
+	scheduleCard,
+	personalInformationCard,
+	credentialsCard,
+	reviewsCard,
+	attestationCard,
+	documentTypesCard,
+	firmInviteCard,
+	className,
+}: {
+	profile: UserProfile
+	completeCta: ReactNode
+	identityCard: ReactNode
+	scheduleCard: ReactNode
+	personalInformationCard: ReactNode
+	credentialsCard: ReactNode
+	reviewsCard: ReactNode
+	attestationCard: ReactNode
+	documentTypesCard: ReactNode
+	firmInviteCard?: ReactNode
+	className?: string
+}) {
+	const hasCompleteCta = Boolean(completeCta)
+
+	return (
+		<div className={cn("flex flex-col gap-8", className)}>
+			<header className="border-border/60 from-primary/[0.04] via-background to-background relative overflow-hidden rounded-2xl border bg-gradient-to-br px-5 py-6 sm:px-7 sm:py-7">
+				<div
+					className="pointer-events-none absolute inset-y-0 right-0 w-1/3 opacity-[0.07]"
+					aria-hidden
+					style={{
+						backgroundImage:
+							"radial-gradient(circle at 30% 40%, var(--primary) 0.9px, transparent 1px)",
+						backgroundSize: "18px 18px",
+					}}
+				/>
+				<div className="relative space-y-4">
+					<div className="space-y-1">
+						<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+							ENP portal · Profile
+						</p>
+						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+							Manage credentials, availability, and how clients find you for electronic
+							notarization. Keep Roll Number, NPN, and commission current for your seal and registry
+							sync.
+						</p>
+					</div>
+					<EnpProfileHero profile={profile} />
+				</div>
+			</header>
+
+			<section className="space-y-3" aria-labelledby="enp-profile-readiness">
+				<SectionLabel
+					icon={CheckmarkCircle02Icon}
+					hint="Verify identity and finish notarial credentials"
+				>
+					<span id="enp-profile-readiness">Practice readiness</span>
+				</SectionLabel>
+				<div
+					className={cn(
+						"grid items-start gap-4",
+						hasCompleteCta ? "lg:grid-cols-2" : "lg:grid-cols-1"
+					)}
+				>
+					<BentoCell>{identityCard}</BentoCell>
+					{hasCompleteCta ? <BentoCell>{completeCta}</BentoCell> : null}
+				</div>
+			</section>
+
+			<section className="space-y-3" aria-labelledby="enp-profile-details">
+				<SectionLabel icon={UserIcon} hint="Personal details and credentials on your seal">
+					<span id="enp-profile-details">Your details</span>
+				</SectionLabel>
+				<div className="grid items-start gap-4 lg:grid-cols-12">
+					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
+						<BentoCell>{personalInformationCard}</BentoCell>
+						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+					</div>
+					<aside className="min-w-0 lg:col-span-5">
+						<div className="mb-3 flex items-center gap-2 lg:hidden">
+							<HugeiconsIcon
+								icon={UserMultiple02Icon}
+								className="text-muted-foreground size-3.5"
+								strokeWidth={2}
+							/>
+							<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
+								Client feedback
+							</p>
+						</div>
+						<BentoCell className="lg:sticky lg:top-24">{reviewsCard}</BentoCell>
+					</aside>
+				</div>
+			</section>
+
+			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
+				<SectionLabel
+					icon={Calendar03Icon}
+					hint="Open and block times — clients see these when booking"
+				>
+					<span id="enp-profile-schedule">Notarization availability</span>
+				</SectionLabel>
+				<BentoCell>{scheduleCard}</BentoCell>
+			</section>
+
+			<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
+				<SectionLabel
+					icon={File01Icon}
+					hint="Attestation wording, document prices, and firm client invite"
+				>
+					<span id="enp-profile-toolkit">Notary toolkit</span>
+				</SectionLabel>
+				<div className="grid items-start gap-4 lg:grid-cols-2">
+					<BentoCell>{attestationCard}</BentoCell>
+					<BentoCell>{documentTypesCard}</BentoCell>
+					{firmInviteCard ? (
+						<BentoCell className="lg:col-span-2">{firmInviteCard}</BentoCell>
+					) : null}
+				</div>
+			</section>
+		</div>
+	)
+}

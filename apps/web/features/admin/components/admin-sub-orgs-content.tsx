@@ -854,7 +854,8 @@ export function AdminSubOrgsContent() {
 								placeholder="admin@firm.com"
 							/>
 							<p className="text-muted-foreground text-xs">
-								They will receive an invite to set their own password. Use a unique work email.
+								They can sign up with this email on the public register page to become the sub-org
+								admin. Use a unique work email.
 							</p>
 						</div>
 					</div>

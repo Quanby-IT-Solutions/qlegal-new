@@ -14,8 +14,10 @@ import { Switch } from "@/core/components/ui/switch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAppointmentsModuleStatusQuery,
+	useEnpApproveLimitStatusQuery,
 	useNotarizeModuleStatusQuery,
 	useSetAppointmentsModuleMutation,
+	useSetEnpApproveLimitMutation,
 	useSetNotarizeModuleMutation,
 } from "@/features/platform-modules/api/platform-modules.hooks"
 
@@ -23,8 +25,10 @@ export function AdminNotarizationModulesSettings() {
 	const profileQ = useAuthProfileMeQuery()
 	const notarizeQ = useNotarizeModuleStatusQuery()
 	const appointmentsQ = useAppointmentsModuleStatusQuery()
+	const approveLimitQ = useEnpApproveLimitStatusQuery()
 	const setNotarize = useSetNotarizeModuleMutation()
 	const setAppointments = useSetAppointmentsModuleMutation()
+	const setApproveLimit = useSetEnpApproveLimitMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 
 	if (profileQ.isPending) return null
@@ -32,6 +36,7 @@ export function AdminNotarizationModulesSettings() {
 
 	const notarizeEnabled = notarizeQ.data?.enabled ?? false
 	const appointmentsEnabled = appointmentsQ.data?.enabled ?? false
+	const approveLimitEnabled = approveLimitQ.data?.enabled ?? false
 
 	const applyNotarize = (nextEnabled: boolean) => {
 		void setNotarize
@@ -53,6 +58,22 @@ export function AdminNotarizationModulesSettings() {
 			})
 			.catch((err: unknown) => {
 				const text = err instanceof Error ? err.message : "Could not update Appointments module"
+				toast.error(text)
+			})
+	}
+
+	const applyApproveLimit = (nextEnabled: boolean) => {
+		void setApproveLimit
+			.mutateAsync({ enabled: nextEnabled })
+			.then(() => {
+				toast.success(
+					nextEnabled
+						? "ENP approve limit enabled (max 3 at a time)"
+						: "ENP approve limit disabled (unlimited)"
+				)
+			})
+			.catch((err: unknown) => {
+				const text = err instanceof Error ? err.message : "Could not update ENP approve limit"
 				toast.error(text)
 			})
 	}
@@ -109,6 +130,28 @@ export function AdminNotarizationModulesSettings() {
 						disabled={appointmentsQ.isPending || setAppointments.isPending}
 						onCheckedChange={applyAppointments}
 						aria-label="Toggle Appointments module"
+					/>
+				</div>
+
+				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+					<div className="space-y-0.5">
+						<div className="flex items-center gap-2">
+							<p className="text-sm font-semibold">ENP approve limit (3)</p>
+							<Badge variant={approveLimitEnabled ? "default" : "secondary"}>
+								{approveLimitEnabled ? "ON" : "OFF"}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							{approveLimitEnabled
+								? "ENPs may hold at most 3 open-pool approvals at a time. Finishing or releasing one frees a slot."
+								: "No concurrent cap — ENPs can approve as many open uploads as they want."}
+						</p>
+					</div>
+					<Switch
+						checked={approveLimitEnabled}
+						disabled={approveLimitQ.isPending || setApproveLimit.isPending}
+						onCheckedChange={applyApproveLimit}
+						aria-label="Toggle ENP approve limit of 3"
 					/>
 				</div>
 			</CardContent>
