@@ -127,10 +127,10 @@ import {
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
-import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
 	isSignerScheduleWindowOpen,
@@ -8131,6 +8131,7 @@ export class AppointmentsService {
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: row.sessionSignerSlots ?? [],
+				signerAdmissionMode: row.signerAdmissionMode ?? "shared_room",
 				parentAppointmentId: row.parentAppointmentId ?? null,
 				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
 				createdAt: row.createdAt,

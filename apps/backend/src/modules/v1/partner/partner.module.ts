@@ -6,6 +6,7 @@ import { IntegrationApiKeyGuard } from "@/modules/v1/external-api/integration-ap
 import { FilesModule } from "@/modules/v1/files/files.module"
 import { PartnerWebhooksModule } from "@/modules/v1/partner-webhooks/partner-webhooks.module"
 
+import { DmsUserProvisioningService } from "./dms-user-provisioning.service"
 import { PartnerDocumentsController } from "./partner-documents.controller"
 import { PartnerDocumentsCron } from "./partner-documents.cron"
 import { PartnerDocumentsService } from "./partner-documents.service"
@@ -27,6 +28,8 @@ import { PartnerService } from "./partner.service"
 		PartnerIdentitySyncCron,
 		PartnerDocumentsCron,
 		IntegrationApiKeyGuard,
+		DmsUserProvisioningService,
 	],
+	exports: [DmsUserProvisioningService],
 })
 export class PartnerModule {}

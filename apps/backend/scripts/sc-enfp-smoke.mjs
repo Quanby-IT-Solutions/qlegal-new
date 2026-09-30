@@ -7,19 +7,31 @@
  *   pnpm sc:smoke -- --cs      # same as default
  *   pnpm sc:smoke -- --consolidated   # ALSO creates a real SC registry row (prod!)
  *   pnpm sc:smoke -- --consolidated --upload   # ...and uploads a 1-page test PDF (presign → PUT → confirm)
+ *   pnpm sc:smoke -- --env=staging ...         # overlay apps/backend/.env.sc-staging.local (SC UAT)
  *
  * Required env: SUPREME_COURT_API_URL, SUPREME_COURT_AUTH_URL, SUPREME_COURT_CLIENT_ID,
  *   SUPREME_COURT_USERNAME, SUPREME_COURT_PASSWORD, SUPREME_COURT_NFN
  * For --cs / --consolidated also: SC_SMOKE_NPN, SC_SMOKE_RN (or pass --npn= --rn=)
  */
+import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { config } from "dotenv"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-config({ path: resolve(__dirname, "../.env") })
-
 const args = process.argv.slice(2)
+const envName = args.find(a => a.startsWith("--env="))?.slice("--env=".length)
+
+config({ path: resolve(__dirname, "../.env") })
+if (envName) {
+	const overlayPath = resolve(__dirname, `../.env.sc-${envName}.local`)
+	if (!existsSync(overlayPath)) {
+		console.error(`Missing ${overlayPath}`)
+		process.exit(1)
+	}
+	config({ path: overlayPath, override: true })
+}
+
 const wantConsolidated = args.includes("--consolidated")
 const wantUpload = args.includes("--upload")
 const npnArg = args.find(a => a.startsWith("--npn="))?.slice("--npn=".length)
@@ -28,7 +40,9 @@ const rnArg = args.find(a => a.startsWith("--rn="))?.slice("--rn=".length)
 function reqEnv(name) {
 	const v = process.env[name]?.trim()
 	if (!v) {
-		console.error(`Missing ${name} in apps/backend/.env`)
+		console.error(
+			`Missing ${name} in apps/backend/${envName ? `.env.sc-${envName}.local` : ".env"}`
+		)
 		process.exit(1)
 	}
 	return v
@@ -102,7 +116,7 @@ async function main() {
 	const npn = normalizeId(npnArg || optEnv("SC_SMOKE_NPN"), "NPN-")
 	const rn = normalizeId(rnArg || optEnv("SC_SMOKE_RN"), "RN-")
 
-	console.log(`SC smoke → ${baseUrl}`)
+	console.log(`SC smoke [${envName ?? "default .env"}] → ${baseUrl}`)
 	console.log(
 		`Mode: ${wantConsolidated ? "auth + /cs + /consolidated (CREATES RECORD)" : "auth + /cs only"}`
 	)
@@ -129,7 +143,7 @@ async function main() {
 		return
 	}
 
-	console.warn("\n⚠ Creating a real notarial registry row on SC prod…")
+	console.warn(`\n⚠ Creating a real notarial registry row on ${baseUrl}…`)
 	const now = new Date().toISOString()
 	const consolidated = await scPost(baseUrl, "/public-use/consolidated", token, {
 		notaryFacilityNumber: nfn,

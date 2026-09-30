@@ -604,6 +604,28 @@ export const env = createEnv({
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
 
 		/**
+		 * DMS account provisioning at QLegal email sign-up (`POST {base}/integrations/users`).
+		 * Both unset disables provisioning. Key is the raw `rmis_live_…` secret (scope `users:manage`).
+		 */
+		DMS_API_BASE_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		/**
+		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
+		 * started from this partner's handoff/referral links get a DMS account. Unset = any
+		 * active partner key with the notarization scope.
+		 */
+		DMS_INTEGRATION_KEY_ID: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+
+		/**
 		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
 		 * Optional in dev; leave unset to show a contact-ops fallback in the UI.
 		 */

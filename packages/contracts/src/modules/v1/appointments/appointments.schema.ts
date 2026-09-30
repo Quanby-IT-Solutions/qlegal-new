@@ -22,6 +22,7 @@ import {
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
+import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -152,6 +153,11 @@ export const AppointmentSchema = z.object({
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	/**
+	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
+	 * Default keeps today's shared multi-participant room.
+	 */
+	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
 	parentAppointmentId: z.string().nullable().optional(),
 	/** Child REN meetings when this appointment is the split-schedule parent shell. */

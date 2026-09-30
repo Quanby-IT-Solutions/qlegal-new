@@ -116,6 +116,21 @@ export type AuthLifecycleHandlers = {
 	 * email (Google SSO included) and creates a credential account on reset.
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
+	/**
+	 * Fired after a successful email/password sign-up with the password the user typed
+	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
+	 */
+	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+}
+
+/** Request header the web client sets when a sign-up started from a partner link. */
+export const SIGNUP_SOURCE_HEADER = "x-qlegal-signup-source"
+
+export type AuthEmailSignUpPayload = {
+	user: AuthUserCreatedPayload
+	password: string
+	/** Unverified `SIGNUP_SOURCE_HEADER` value; the handler must validate it. */
+	signupSource: string | null
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -553,6 +568,43 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+function emailSignUpHandoffPlugin() {
+	return {
+		id: "email-sign-up-handoff",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-up/email"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const handler = authLifecycleHandlers.onEmailSignUp
+						const created = ctx.context.newSession?.user
+						const password = (ctx.body as { password?: unknown } | undefined)?.password
+						if (!handler || !created || typeof password !== "string") return
+						const signupSource =
+							ctx.headers?.get(SIGNUP_SOURCE_HEADER)?.trim().slice(0, 256) || null
+						// Background: sign-up must not wait on (or fail because of) the handler.
+						void Promise.resolve()
+							.then(() =>
+								handler({
+									user: {
+										id: created.id,
+										email: created.email,
+										name: created.name?.trim() || "",
+									},
+									password,
+									signupSource,
+								})
+							)
+							.catch(() => undefined)
+					}),
+				},
+			],
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -762,6 +814,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			emailSignUpHandoffPlugin(),
 			openAPI({
 				path: "/reference",
 			}),
