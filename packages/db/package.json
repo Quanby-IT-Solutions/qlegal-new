@@ -60,6 +60,8 @@
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
 		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
 		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
+		"db:force-kyc-reverify": "tsx scripts/force-kyc-reverify-flow-upgrade.ts",
+		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
 		"db:repair-mobile-tables": "node scripts/apply-mobile-table-repair.mjs",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts",
@@ -71,6 +73,7 @@
 		"pg": "catalog:"
 	},
 	"devDependencies": {
+		"@aws-sdk/client-s3": "^3.1041.0",
 		"@repo/eslint-config": "workspace:*",
 		"@repo/prettier-config": "workspace:*",
 		"@repo/tsconfig": "workspace:*",

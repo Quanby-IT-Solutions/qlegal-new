@@ -676,11 +676,6 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		// When `createEnv({ skipValidation })` is on (CI), Zod defaults/coercion are skipped —
-		// `process.env` values stay strings (or missing). Always normalize here.
-		const parsedValidity = Number(env.KYC_VERIFICATION_VALIDITY_DAYS)
-		const validityDays =
-			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
 			loadIdentityBlockedReference(enpRow),
 			loadIdentityBlockedReference(clientRow),
@@ -768,9 +763,9 @@ export class AuthProfileService {
 				subOrgName,
 				enpOnboardingSubOrgLocked: enpRow.onboardingPartnerLocked,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
-				identityVerificationValidityDays: validityDays,
 				identityDedupeEnrolled: isDedupeEnrolled(enpRow),
 				identityReviewReason: enpRow.identityReviewReason ?? null,
+				identityReverifyReason: enpRow.identityReverifyReason ?? null,
 				identityBlockedReference: enpBlockedReference,
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
@@ -858,9 +853,9 @@ export class AuthProfileService {
 				subOrgId: clientRow.subOrgId ?? null,
 				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
-				identityVerificationValidityDays: validityDays,
 				identityDedupeEnrolled: isDedupeEnrolled(clientRow),
 				identityReviewReason: clientRow.identityReviewReason ?? null,
+				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
 				hasEnpProfile,
 				lmsCertificationEnabled,
@@ -930,9 +925,9 @@ export class AuthProfileService {
 			subOrgId: membershipFirmId,
 			subOrgName,
 			identityLastExpiredAt: null,
-			identityVerificationValidityDays: validityDays,
 			identityDedupeEnrolled: false,
 			identityReviewReason: null,
+			identityReverifyReason: null,
 			identityBlockedReference: null,
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
@@ -1382,14 +1377,14 @@ export class AuthProfileService {
 		if (enp) {
 			await db
 				.update(enpProfiles)
-				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.set({ identityLastExpiredAt: null, identityReverifyReason: null, updatedAt: now })
 				.where(eq(enpProfiles.userId, userId))
 			return { ok: true as const }
 		}
 		if (client) {
 			await db
 				.update(clientProfiles)
-				.set({ identityLastExpiredAt: null, updatedAt: now })
+				.set({ identityLastExpiredAt: null, identityReverifyReason: null, updatedAt: now })
 				.where(eq(clientProfiles.userId, userId))
 			return { ok: true as const }
 		}

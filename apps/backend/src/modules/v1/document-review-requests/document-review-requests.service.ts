@@ -6,6 +6,7 @@ import {
 	clampPreSignedSessionSignerCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
+	DEFAULT_SIGNER_ADMISSION_MODE,
 	defaultSessionSignerRoles,
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
@@ -17,6 +18,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	sessionUsesVideoMeeting,
 	validateSessionSignerRolesForSigningMode,
+	validateSignerAdmissionMode,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
 	type AdvanceDocumentReviewQuicksignResponse,
@@ -60,6 +62,7 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	assertSameFirmOrIndependent,
 	enpMayTakeOpenUpload,
@@ -68,6 +71,7 @@ import {
 	firmSubOrgIdForEnpUser,
 	firmSubOrgIdsForClientUsers,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { resolveEnpSubOrgKind } from "@/modules/v1/sub-orgs/lib/resolve-enp-sub-org-kind"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
@@ -647,6 +651,26 @@ export class DocumentReviewRequestsService {
 			}
 		)
 
+		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (signerAdmissionMode === "queued_1to1") {
+			if (!targetEnpId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Queued signer admission requires a designated enterprise ENP",
+				})
+			}
+			const enpSubOrgKind = await resolveEnpSubOrgKind(targetEnpId)
+			const modeError = validateSignerAdmissionMode({
+				mode: signerAdmissionMode,
+				enpSubOrgKind,
+				sessionMode: input.sessionMode,
+			})
+			if (modeError) {
+				throw new ORPCError("BAD_REQUEST", { message: modeError })
+			}
+		} else {
+			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+		}
+
 		const uploadLimitMb = await this.uploadLimitPayment.consumeUpgradeForRequest({
 			userId: ctx.userId,
 			paymentIntentId: input.uploadLimitPaymentIntentId,
@@ -695,6 +719,7 @@ export class DocumentReviewRequestsService {
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				offersOpenUntil: null,
+				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -823,6 +848,21 @@ export class DocumentReviewRequestsService {
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
+		let signerAdmissionMode = input.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (signerAdmissionMode === "queued_1to1") {
+			const enpSubOrgKind = await resolveEnpSubOrgKind(enpId)
+			const modeError = validateSignerAdmissionMode({
+				mode: signerAdmissionMode,
+				enpSubOrgKind,
+				sessionMode: input.sessionMode,
+			})
+			if (modeError) {
+				throw new ORPCError("BAD_REQUEST", { message: modeError })
+			}
+		} else {
+			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+		}
+
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter(doc => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
@@ -862,6 +902,7 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
+				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1480,7 +1521,10 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
-			workspaceSubOrgId: ctx.activeSubOrgId,
+			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
+				ctx,
+				requireAssignedEnpUserId(row)
+			),
 		})
 
 		const bookedTypes = await db
@@ -1589,6 +1633,24 @@ export class DocumentReviewRequestsService {
 			input.notarizationType ?? input.lineItems[0]?.notarizationType ?? row.notarizationType
 		const quoteSigningMode = deriveReviewSigningModeFromQuoteLineItems(input.lineItems)
 
+		let signerAdmissionMode = row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE
+		if (input.signerAdmissionMode !== undefined) {
+			signerAdmissionMode = input.signerAdmissionMode
+			if (signerAdmissionMode === "queued_1to1") {
+				const enpSubOrgKind = await resolveEnpSubOrgKind(requireAssignedEnpUserId(row))
+				const modeError = validateSignerAdmissionMode({
+					mode: signerAdmissionMode,
+					enpSubOrgKind,
+					sessionMode: row.sessionMode,
+				})
+				if (modeError) {
+					throw new ORPCError("BAD_REQUEST", { message: modeError })
+				}
+			} else {
+				signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
+			}
+		}
+
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
@@ -1598,6 +1660,7 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: quoteSignerCount,
 				sessionSignerRoles: quoteSignerRoles,
 				sessionSignerSlots: quoteSignerSlots,
+				signerAdmissionMode,
 				quoteSentAt: now,
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
@@ -1738,7 +1801,9 @@ export class DocumentReviewRequestsService {
 					fallbackScheduledAt: scheduledAt.toISOString(),
 				})
 				const shouldSplitRen =
-					!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+					(current.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
+					!areSignerSchedulesShared(slots) &&
+					nonEnpSessionSignerSlots(slots).length > 0
 				if (shouldSplitRen) {
 					await createRenChildMeetingsForSplitSchedules({
 						parentAppointmentId: current.approvedAppointmentId,
@@ -1913,7 +1978,9 @@ export class DocumentReviewRequestsService {
 				fallbackScheduledAt: scheduledAt.toISOString(),
 			})
 			const shouldSplitRen =
-				!areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0
+				(row.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
+				!areSignerSchedulesShared(slots) &&
+				nonEnpSessionSignerSlots(slots).length > 0
 
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -2446,6 +2513,7 @@ export class DocumentReviewRequestsService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					fallbackScheduledAt: input.scheduledAt.toISOString(),
 				}),
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2593,6 +2661,7 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: createdAppt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: createdAppt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: createdAppt.sessionSignerSlots ?? [],
+				signerAdmissionMode: createdAppt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: createdAppt.parentAppointmentId ?? null,
 				childAppointmentIds: [],
 				createdAt: createdAppt.createdAt,
@@ -3693,7 +3762,7 @@ export class DocumentReviewRequestsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
@@ -4030,6 +4099,7 @@ export class DocumentReviewRequestsService {
 					sessionSignerRoles: row.sessionSignerRoles,
 					fallbackScheduledAt: scheduledAt.toISOString(),
 				}),
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -4371,6 +4441,7 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: apt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: apt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: apt.sessionSignerSlots ?? [],
+				signerAdmissionMode: apt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: apt.parentAppointmentId ?? null,
 				childAppointmentIds: childRows.map(child => child.id),
 				createdAt: apt.createdAt,
@@ -4803,6 +4874,7 @@ export class DocumentReviewRequestsService {
 				offers: offersByRequest.get(row.id) ?? [],
 				alreadyApprovedByViewer: alreadyApprovedIds.has(row.id),
 				viewerBusyWithExclusiveUpload,
+				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
 				createdAt: dateToIsoOrEpoch(row.createdAt),

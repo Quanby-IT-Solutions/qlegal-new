@@ -333,7 +333,8 @@ export function ClientActivityBento({
 										{identityStatusLabel(profile.identityStatus)}
 									</Badge>
 								)}
-								{profile.identityStatus === "verified" ? (
+								{profile.identityStatus === "verified" &&
+								identityReverificationBadgeLabel(profile) ? (
 									<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
 								) : null}
 							</div>

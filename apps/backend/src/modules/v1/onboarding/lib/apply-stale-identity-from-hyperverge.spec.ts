@@ -8,7 +8,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 describe("applyStaleIdentityFromHypervergeOutcome", () => {
@@ -71,6 +71,50 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 			identityStatus: "pending",
 			latestHypervergeTxnId: "txn-1",
 		})
+	})
+
+	it("does not restore a reset profile from a pre-reset KYC replay", async () => {
+		mockDb.select
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								userId: "u1",
+								identityStatus: "unverified",
+								identityVerifiedAt: null,
+								identityLastExpiredAt: new Date("2026-09-29T07:00:00.000Z"),
+								latestHypervergeTxnId: "txn-old",
+								governmentIdValidUntil: null,
+								governmentIdExpiryNoticeDismissals: [],
+								governmentIdExpiryNoticeSnoozeUntil: null,
+								retakeCount: 0,
+							},
+						],
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [],
+					}),
+				}),
+			})
+
+		const applied = await applyStaleIdentityFromHypervergeOutcome({
+			userId: "u1",
+			txnId: "txn-old",
+			hyperStatus: "auto_approved",
+			workflowKind: "onboarding",
+			webhookReceivedAt: new Date("2026-09-21T12:30:00.000Z"),
+			sdkCallbackAt: new Date("2026-09-21T12:25:00.000Z"),
+			txnCreatedAt: new Date("2026-09-21T12:24:00.000Z"),
+			now: new Date("2026-09-29T15:40:00.000Z"),
+		})
+
+		expect(applied).toBe(false)
+		expect(updateSets).toHaveLength(0)
 	})
 
 	it("does not send a profile verified by this attempt back to pending", async () => {

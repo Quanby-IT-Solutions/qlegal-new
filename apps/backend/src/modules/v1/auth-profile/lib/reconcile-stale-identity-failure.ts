@@ -4,14 +4,15 @@ import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/sc
 
 import { db } from "@/common/database/database.client"
 import { dedupeReviewDecisionFromTxnRaw } from "@/modules/v1/onboarding/lib/apply-dedupe-outcome-from-kyc"
+import { isKycTxnBeforeIdentityLapse } from "@/modules/v1/onboarding/lib/resolve-hyperverge-identity-profile-update"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
-import { isInsideKycValidityWindow } from "./kyc-validity-window"
 
 type ProfileRow = {
 	userId: string
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
 	identityVerifiedAt: Date | null
+	identityLastExpiredAt: Date | null
 	governmentIdValidUntil: Date | null
 	governmentIdExpiryNoticeDismissals: string[]
 	governmentIdExpiryNoticeSnoozeUntil: Date | null
@@ -51,9 +52,10 @@ async function reconcileProfileRow(row: ProfileRow, table: "enp" | "client"): Pr
 	if (!lastSuccess) return false
 
 	if (dedupeReviewDecisionFromTxnRaw(lastSuccess.rawResponseJson) === "rejected") return false
+	// A success from before the identity lapsed (new-flow reset or expired ID) can't heal a newer failure.
+	if (isKycTxnBeforeIdentityLapse(lastSuccess.createdAt, row.identityLastExpiredAt)) return false
 
 	const verifiedAt = verifiedAtFromTxn(lastSuccess)
-	if (!isInsideKycValidityWindow(verifiedAt, row)) return false
 
 	const now = new Date()
 	const patch = {
@@ -82,6 +84,7 @@ export async function reconcileStaleIdentityFailure(userId: string): Promise<boo
 				userId,
 				identityStatus: enp.identityStatus,
 				identityVerifiedAt: enp.identityVerifiedAt,
+				identityLastExpiredAt: enp.identityLastExpiredAt ?? null,
 				governmentIdValidUntil: enp.governmentIdValidUntil,
 				governmentIdExpiryNoticeDismissals: enp.governmentIdExpiryNoticeDismissals ?? [],
 				governmentIdExpiryNoticeSnoozeUntil: enp.governmentIdExpiryNoticeSnoozeUntil,
@@ -106,6 +109,7 @@ export async function reconcileStaleIdentityFailure(userId: string): Promise<boo
 			userId,
 			identityStatus: client.identityStatus,
 			identityVerifiedAt: client.identityVerifiedAt,
+			identityLastExpiredAt: client.identityLastExpiredAt ?? null,
 			governmentIdValidUntil: client.governmentIdValidUntil,
 			governmentIdExpiryNoticeDismissals: client.governmentIdExpiryNoticeDismissals ?? [],
 			governmentIdExpiryNoticeSnoozeUntil: client.governmentIdExpiryNoticeSnoozeUntil,

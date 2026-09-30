@@ -671,13 +671,22 @@ function DocumentInstrumentCard({
 	}, [attachment.feePhp])
 
 	function openCreateProjectFlow() {
-		if (attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp > 0) {
-			void submitCreateProject(attachment.feePhp)
+		if (attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0) {
+			void submitCreateProjectWithSavedFee()
 			return
 		}
 		setFeeInput("")
 		setFeeInputError(null)
 		setFeeDialogOpen(true)
+	}
+
+	async function submitCreateProjectWithSavedFee() {
+		try {
+			await createProject.mutateAsync({ fileObjectId: attachment.fileObjectId })
+			toast.success("Signing project created. You can now add signers.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not create the signing project."))
+		}
 	}
 
 	async function submitCreateProject(feePhp: number) {

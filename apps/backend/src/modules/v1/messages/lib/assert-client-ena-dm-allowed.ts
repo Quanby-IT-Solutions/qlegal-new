@@ -14,6 +14,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 
 import {
 	CLIENT_ENA_DM_FORBIDDEN_MESSAGE,
@@ -65,7 +66,7 @@ async function hasAssignedAppointmentClient(
 	const [row] = await db
 		.select({ id: appointments.id })
 		.from(secretarySubOrgMemberships)
-		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
 		.innerJoin(appointments, eq(appointments.enpUserId, enpProfiles.userId))
 		.where(
 			and(
@@ -84,7 +85,7 @@ async function hasAssignedDocumentReviewClient(
 	const [row] = await db
 		.select({ id: documentReviewRequests.id })
 		.from(secretarySubOrgMemberships)
-		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
 		.innerJoin(documentReviewRequests, eq(documentReviewRequests.enpUserId, enpProfiles.userId))
 		.where(
 			and(
@@ -103,7 +104,7 @@ async function hasAssignedEnbAccessClient(
 	const [row] = await db
 		.select({ id: enbAccessRequests.id })
 		.from(secretarySubOrgMemberships)
-		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
 		.innerJoin(enbAccessRequests, eq(enbAccessRequests.enpUserId, enpProfiles.userId))
 		.where(
 			and(
@@ -122,7 +123,7 @@ async function hasAssignedQuicksignPrincipalClient(
 	const [row] = await db
 		.select({ id: quicksignProjects.id })
 		.from(secretarySubOrgMemberships)
-		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enpProfiles, enpInSecretaryOrg())
 		.innerJoin(quicksignProjects, eq(quicksignProjects.enpUserId, enpProfiles.userId))
 		.innerJoin(
 			ienNotarialAttestations,

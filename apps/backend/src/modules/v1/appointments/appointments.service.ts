@@ -130,6 +130,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
 	isSignerScheduleWindowOpen,
@@ -2555,7 +2556,7 @@ export class AppointmentsService {
 				if (typeof r.enpDocumentTypeId === "string" && r.enpDocumentTypeId.trim().length > 0) {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
-				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+				if (typeof r.feePhp === "number" && r.feePhp >= 0) out.feePhp = r.feePhp
 				const edstCount = normalizeEdstCount(r.edstCount)
 				if (edstCount > 0) out.edstCount = edstCount
 				out.expectedSessionSignerCount = Math.max(2, r.expectedSessionSignerCount ?? 2)
@@ -3305,7 +3306,7 @@ export class AppointmentsService {
 			link.notarizationType ?? row.notarizationType
 		)
 
-		let feePhp = typeof link.feePhp === "number" && link.feePhp > 0 ? link.feePhp : undefined
+		let feePhp = typeof link.feePhp === "number" && link.feePhp >= 0 ? link.feePhp : undefined
 		if (input.feePhp !== undefined) {
 			const nextFee = Math.floor(input.feePhp)
 			if (!Number.isFinite(nextFee) || nextFee <= 0) {
@@ -3324,7 +3325,7 @@ export class AppointmentsService {
 					)
 				)
 		}
-		if (!feePhp) {
+		if (feePhp === undefined) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Set a notarization fee (PHP) before creating the signing project.",
 			})
@@ -4263,10 +4264,7 @@ export class AppointmentsService {
 			.select()
 			.from(appointments)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, appointments.enpUserId))
-			.innerJoin(
-				secretarySubOrgMemberships,
-				eq(secretarySubOrgMemberships.subOrgId, enpProfiles.subOrgId)
-			)
+			.innerJoin(secretarySubOrgMemberships, enpInSecretaryOrg())
 			.where(
 				and(
 					eq(appointments.id, input.appointmentId),
@@ -5543,7 +5541,7 @@ export class AppointmentsService {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
-			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
 			.then(rows => {
 				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
@@ -8184,6 +8182,7 @@ export class AppointmentsService {
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: row.sessionSignerSlots ?? [],
+				signerAdmissionMode: row.signerAdmissionMode ?? "shared_room",
 				parentAppointmentId: row.parentAppointmentId ?? null,
 				childAppointmentIds: childIdsByParent.get(row.id) ?? [],
 				createdAt: row.createdAt,

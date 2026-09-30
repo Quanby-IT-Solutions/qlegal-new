@@ -11,7 +11,7 @@ import {
 } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
-	identityExpiryRenewalBannerMessage,
+	identityRenewalCopy,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
@@ -79,7 +79,7 @@ export function collectExpiryHeaderBannerItems(
 	} else if (identityRenewalProfileRoles(profile) && isIdentityRenewalPending(profile)) {
 		items.push({
 			id: "identity-renewal",
-			message: identityExpiryRenewalBannerMessage(profile.identityVerificationValidityDays),
+			message: identityRenewalCopy(profile).bannerMessage,
 			linkHref: profilePath(profile.role, { focus: "kyc" }),
 			linkLabel: "Identity verification",
 		})

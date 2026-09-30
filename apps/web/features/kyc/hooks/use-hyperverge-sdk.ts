@@ -18,6 +18,7 @@ import {
 import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
+	identityRenewalCopy,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
@@ -123,7 +124,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(
-				`Your previous verification period has ended. Open Profile → Identity verification to continue (${profile.identityVerificationValidityDays}-day window).`
+				`${identityRenewalCopy(profile).bannerMessage} Open Profile → Identity verification to continue.`
 			)
 			busyRef.current = false
 			setStatus("done")

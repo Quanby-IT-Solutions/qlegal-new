@@ -96,7 +96,7 @@ export function IdentityVerificationSection({ profile }: { profile: UserProfile 
 							>
 								{duplicateBlocked ? "Blocked" : identityStatusLabel(profile.identityStatus)}
 							</Badge>
-							{isVerified ? (
+							{isVerified && identityReverificationBadgeLabel(profile) ? (
 								<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
 							) : null}
 						</div>

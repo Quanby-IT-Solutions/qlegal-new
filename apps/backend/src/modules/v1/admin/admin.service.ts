@@ -155,6 +155,7 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
+import { enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
@@ -403,7 +404,7 @@ export class AdminService {
 			.select({ value: count() })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(and(enpInSubOrg(subOrgId), isNull(users.deletedAt)))
 		return Number(coveredEnpCount)
 	}
 

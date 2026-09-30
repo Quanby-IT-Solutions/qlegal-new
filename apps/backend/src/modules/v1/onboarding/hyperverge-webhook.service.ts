@@ -168,6 +168,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				workflowKind,
 				webhookReceivedAt: txn.webhookReceivedAt,
 				sdkCallbackAt: txn.sdkCallbackAt,
+				txnCreatedAt: txn.createdAt,
 				now,
 			})
 			if (isLivenessWorkflowKind(workflowKind)) {
@@ -234,6 +235,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				now,
 				txnBlockedAsDuplicate: dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
 				successPendingDedupe: true,
+				txnCreatedAt: txn.createdAt,
 			})
 
 			let auditSubOrgId: string | null = null

@@ -22,6 +22,7 @@ import {
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
 import { EdstCountSchema } from "./edst.schema.js"
+import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -152,6 +153,11 @@ export const AppointmentSchema = z.object({
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
+	/**
+	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
+	 * Default keeps today's shared multi-participant room.
+	 */
+	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
 	parentAppointmentId: z.string().nullable().optional(),
 	/** Child REN meetings when this appointment is the split-schedule parent shell. */
@@ -316,8 +322,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP. */
-	feePhp: z.number().int().positive().optional(),
+	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	feePhp: z.number().int().nonnegative().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
@@ -807,6 +813,8 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
+	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	listing: z.enum(["notaries", "lawyers"]).optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({

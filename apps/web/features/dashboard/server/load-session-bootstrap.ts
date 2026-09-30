@@ -25,6 +25,8 @@ function nestApiBase(): string {
  * four sequential database round trips plus a parallel batch before it answers.
  * Exceeding the budget returns null, and null renders "we could not load your
  * account" — so a slow-but-healthy backend looked like a broken one.
+ *
+ * dev reached the same 8s independently; the reasoning stays recorded here.
  */
 const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 8_000 : 3_000
 

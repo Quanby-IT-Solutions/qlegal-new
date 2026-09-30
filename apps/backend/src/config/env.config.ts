@@ -165,12 +165,6 @@ export const env = createEnv({
 		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
 		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
-		/**
-		 * Identity validity window (days) for profiles not yet enrolled in HyperVerge dedupe.
-		 * Dedupe-enrolled profiles skip this window and rely on face auth + government-ID expiry.
-		 */
-		KYC_VERIFICATION_VALIDITY_DAYS: z.coerce.number().int().positive().default(14),
-
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
@@ -677,6 +671,28 @@ export const env = createEnv({
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
+
+		/**
+		 * DMS account provisioning at QLegal email sign-up (`POST {base}/integrations/users`).
+		 * Both unset disables provisioning. Key is the raw `rmis_live_…` secret (scope `users:manage`).
+		 */
+		DMS_API_BASE_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		/**
+		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
+		 * started from this partner's handoff/referral links get a DMS account. Unset = any
+		 * active partner key with the notarization scope.
+		 */
+		DMS_INTEGRATION_KEY_ID: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
 
 		/**
 		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.

@@ -77,7 +77,6 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		dailyLivenessRequired: false,
 		dailyLivenessComplete: true,
 		dailyLivenessValidForDate: null,
-		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
 		notarizeModuleEnabled: false,

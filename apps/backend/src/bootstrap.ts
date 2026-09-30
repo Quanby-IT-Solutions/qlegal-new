@@ -19,6 +19,7 @@ import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { DmsUserProvisioningService } from "@/modules/v1/partner/dms-user-provisioning.service"
 import { createPartnerDelegationMiddleware } from "@/modules/v1/partner/partner-delegation.middleware"
 
 const logger = new Logger("Bootstrap")
@@ -26,7 +27,17 @@ const logger = new Logger("Bootstrap")
 function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
+	const dmsProvisioning = app.get(DmsUserProvisioningService)
 	setAuthLifecycleHandlers({
+		onEmailSignUp: async payload => {
+			try {
+				await dmsProvisioning.provisionOnSignUp(payload)
+			} catch (error) {
+				logger.error(
+					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
 		 * DM insert is one-shot (content dedupe) and gates the welcome email so

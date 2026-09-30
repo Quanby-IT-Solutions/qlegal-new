@@ -5,7 +5,6 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
-import { isInsideKycValidityWindow } from "./kyc-validity-window"
 
 type IdentitySource = {
 	identityStatus: "unverified" | "pending" | "verified" | "failed"
@@ -21,16 +20,12 @@ type IdentitySource = {
 	hypervergeDedupeUid?: string | null
 }
 
-/** True when client (or any) HyperVerge identity is verified and still inside the validity window. */
+/** True when client (or any) HyperVerge identity is verified and not blocked by an expired government ID. */
 export function isIdentityVerificationStillEffective(
 	profile: IdentitySource,
 	now = new Date()
 ): boolean {
 	if (profile.identityStatus !== "verified" || !profile.identityVerifiedAt) {
-		return false
-	}
-
-	if (!isInsideKycValidityWindow(profile.identityVerifiedAt, profile, now)) {
 		return false
 	}
 
@@ -49,6 +44,7 @@ export type EnpIdentitySeedFromClient = {
 	identityStatus: "verified"
 	identityVerifiedAt: Date
 	identityLastExpiredAt: null
+	identityReverifyReason: null
 	governmentIdValidUntil: Date | null
 	governmentIdType: string | null
 	governmentIdExpiryKind: "dated" | "none" | "unknown"
@@ -69,6 +65,7 @@ export function enpIdentitySeedFromClient(
 		identityStatus: "verified",
 		identityVerifiedAt: client.identityVerifiedAt,
 		identityLastExpiredAt: null,
+		identityReverifyReason: null,
 		governmentIdValidUntil: client.governmentIdValidUntil,
 		governmentIdType: client.governmentIdType,
 		governmentIdExpiryKind: client.governmentIdExpiryKind,
