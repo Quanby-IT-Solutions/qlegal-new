@@ -10,6 +10,11 @@ import { v1 } from "@/config/api-versions.config"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { MessagesService } from "./messages.service"
 
+function readQlegal(context: unknown): QlegalSessionContext | null {
+	if (!context || typeof context !== "object" || !("qlegal" in context)) return null
+	return (context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null
+}
+
 @Controller()
 export class MessagesController {
 	constructor(private readonly service: MessagesService) {}
@@ -23,7 +28,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return []
 				applyCommonScenario(scenario, "Conversations")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.listConversations(userId, qlegal?.platformId)
 			}
 		)
@@ -44,7 +49,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return { items: [], hasMore: false, nextCursor: null }
 				applyCommonScenario(scenario, "Messages")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.getMessages(
 					userId,
 					input.id,
@@ -72,7 +77,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Message")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.sendMessage(userId, input, qlegal?.platformId)
 			}
 		)
@@ -95,7 +100,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.openConversation(userId, input.peerUserId, qlegal?.platformId)
 			}
 		)
@@ -109,7 +114,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.resolvePeerByEmail(userId, input.email, qlegal?.platformId)
 			}
 		)
@@ -123,7 +128,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.searchPeers(userId, input.query, qlegal?.platformId)
 			}
 		)
@@ -138,7 +143,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return []
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.listSupportPeers(userId, qlegal?.platformId)
 			}
 		)
@@ -152,7 +157,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.getPeerProfile(userId, input.peerUserId, qlegal?.platformId)
 			}
 		)
@@ -166,7 +171,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = readQlegal(context)
 				return this.service.markRead(userId, input.id, qlegal?.platformId)
 			}
 		)
