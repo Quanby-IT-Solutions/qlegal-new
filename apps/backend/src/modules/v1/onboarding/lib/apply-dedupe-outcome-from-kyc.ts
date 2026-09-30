@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { eq, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
@@ -241,7 +241,7 @@ export async function applyDedupeOutcomeFromKyc(
 			ownRows.map(r => r.hvTransactionId).filter((v): v is string => Boolean(v))
 		)
 
-		const foreign = foreignDedupeMatches(outcome, ownUids)
+		const rawForeign = foreignDedupeMatches(outcome, ownUids)
 		// Count-only matches: more matches than this user's own earlier KYC records means at least
 		// one belongs to someone else.
 		const ownPriorKycCount = ownRows.filter(
@@ -250,7 +250,6 @@ export async function applyDedupeOutcomeFromKyc(
 				r.hvTransactionId !== args.hvTransactionId &&
 				!isLivenessWorkflowKind(workflowKindFromTxnRaw(r.rawResponseJson))
 		).length
-		const unidentifiedForeign = outcome.unidentifiedMatchCount > ownPriorKycCount
 		const now = new Date()
 
 		const [enp] = await db
@@ -268,6 +267,30 @@ export async function applyDedupeOutcomeFromKyc(
 		const profile = enp ?? client
 		if (!profile) return { kind: "none", reason: "no_record" }
 		const subOrgId = profile.subOrgId ?? null
+		const platformId = profile.platformId ?? null
+
+		let foreign = rawForeign
+		if (platformId && rawForeign.length > 0) {
+			const samePlatformMatches = await db
+				.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
+				.from(hypervergeTransactions)
+				.where(
+					and(
+						eq(hypervergeTransactions.platformId, platformId),
+						inArray(hypervergeTransactions.hvTransactionId, rawForeign)
+					)
+				)
+			const samePlatformUids = new Set(
+				samePlatformMatches
+					.map(r => r.hvTransactionId)
+					.filter((value): value is string => Boolean(value))
+			)
+			foreign = rawForeign.filter(uid => samePlatformUids.has(uid))
+		}
+		// HyperVerge count-only matches do not identify which platform owns the match. Once a row is
+		// tenant-scoped, only concrete same-platform matches should block another account.
+		const unidentifiedForeign =
+			platformId === null && outcome.unidentifiedMatchCount > ownPriorKycCount
 
 		const updateProfile = async (patch: DedupeProfilePatch) => {
 			if (enp) {
@@ -284,7 +307,7 @@ export async function applyDedupeOutcomeFromKyc(
 		}
 
 		if (foreign.length > 0 || outcome.blocklisted || unidentifiedForeign) {
-			const matchedUid = foreign[0] ?? outcome.matchedUids[0] ?? null
+			const matchedUid = foreign[0] ?? (platformId === null ? (outcome.matchedUids[0] ?? null) : null)
 			await updateProfile({
 				identityStatus: "failed",
 				identityVerifiedAt: null,
@@ -326,6 +349,7 @@ export async function applyDedupeOutcomeFromKyc(
 					transactionId: args.hvTransactionId,
 					matchedUids: outcome.matchedUids,
 					foreignMatchedUids: foreign,
+					ignoredCrossPlatformMatchedUids: rawForeign.filter(uid => !foreign.includes(uid)),
 					blocklisted: outcome.blocklisted,
 					unidentifiedMatchCount: outcome.unidentifiedMatchCount,
 					ownPriorKycCount,
