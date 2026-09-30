@@ -38,14 +38,22 @@ Each worktree must use its own untracked `.env` files. Never point both worktree
 pnpm db:assert:schema-target
 ```
 
-3. Generate a migration only through the guarded command:
+3. For restored clone databases without Drizzle migration history, apply the additive tenant foundation through the guarded command:
+
+```bash
+TENANT_PLATFORM_ID=qlegal pnpm --filter @repo/db db:apply:tenant-foundation
+```
+
+Use `TENANT_PLATFORM_ID=notarioph` in the Notario worktree. This command creates `platforms`, adds/backfills only the current branch's tenant foundation `platform_id` columns, and refuses to run unless the clone-host guard passes.
+
+4. Generate a migration only through the guarded command when the target database has trustworthy Drizzle migration history:
 
 ```bash
 pnpm db:generate:tenant
 ```
 
-4. Review generated SQL before applying it. Backfills for `platform_id` must be explicit and must run before non-null constraints.
-5. Apply only through the guarded command:
+5. Review generated SQL before applying it. Backfills for `platform_id` must be explicit and must run before non-null constraints.
+6. Apply only through the guarded command:
 
 ```bash
 pnpm db:migrate:tenant
@@ -72,9 +80,12 @@ select current_database();
 select count(*) from platforms;
 select count(*) from users where platform_id is null;
 select count(*) from sub_orgs where platform_id is null;
-select count(*) from appointments where platform_id is null;
+select count(*) from client_profiles where platform_id is null;
+select count(*) from enp_profiles where platform_id is null;
 select count(*) from platform_token_wallets;
 ```
+
+`appointments.platform_id` is intentionally not part of this first tenant foundation apply command until the branch schema adds it.
 
 The expected platform assignment during this phase is:
 
