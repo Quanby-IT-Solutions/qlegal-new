@@ -83,6 +83,8 @@ type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
 type SwitchWorkspaceInput = V1Inputs["authProfile"]["switchWorkspace"]
 type DismissCommissionExpiryWarningInput = V1Inputs["authProfile"]["dismissCommissionExpiryWarning"]
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 type IdentityStatusApi = UserProfileDto["identityStatus"]
 type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
@@ -286,13 +288,23 @@ export class AuthProfileService {
 		return { items: rows }
 	}
 
-	private async resolveFirmSubOrgForEnpOnboarding(subOrgId: string | undefined | null) {
+	private async resolveFirmSubOrgForEnpOnboarding(
+		subOrgId: string | undefined | null,
+		platformId = DEFAULT_PLATFORM_ID
+	) {
 		const trimmed = subOrgId?.trim()
 		if (!trimmed) return null
 		const [row] = await db
 			.select({ id: subOrgs.id, name: subOrgs.name })
 			.from(subOrgs)
-			.where(and(eq(subOrgs.id, trimmed), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.where(
+				and(
+					eq(subOrgs.id, trimmed),
+					eq(subOrgs.platformId, platformId),
+					eq(subOrgs.kind, "firm"),
+					isNull(subOrgs.deletedAt)
+				)
+			)
 			.limit(1)
 		return row ?? null
 	}
@@ -414,7 +426,10 @@ export class AuthProfileService {
 		}
 	}
 
-	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
+	async ensureClientProfile(
+		userId: string,
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -434,6 +449,7 @@ export class AuthProfileService {
 				const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 				const now = new Date()
 				await db.insert(clientProfiles).values({
+					platformId,
 					userId,
 					firstName,
 					middleName,
@@ -448,12 +464,16 @@ export class AuthProfileService {
 		return this.getProfile(userId, "none")
 	}
 
-	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
+	async bootstrapRole(
+		userId: string,
+		input: BootstrapRoleInput,
+		platformId = DEFAULT_PLATFORM_ID
+	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		if (input.role === "client") {
-			return this.ensureClientProfile(userId)
+			return this.ensureClientProfile(userId, platformId)
 		}
 
 		const [enpBefore] = await db
@@ -463,7 +483,8 @@ export class AuthProfileService {
 			.limit(1)
 		if (enpBefore) {
 			const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
-				input.enpOnboardingSubOrgId
+				input.enpOnboardingSubOrgId,
+				platformId
 			)
 			if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 				throw new BadRequestException("Unknown or inactive ENP onboarding group")
@@ -511,7 +532,7 @@ export class AuthProfileService {
 			)
 		}
 
-		await this.ensureClientProfile(userId)
+		await this.ensureClientProfile(userId, platformId)
 
 		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
 		if (!kyc.ok) {
@@ -528,7 +549,10 @@ export class AuthProfileService {
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
-		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
+		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
+			input.enpOnboardingSubOrgId,
+			platformId
+		)
 		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 			throw new BadRequestException("Unknown or inactive ENP onboarding group")
 		}
@@ -544,6 +568,7 @@ export class AuthProfileService {
 				const [sub] = await tx
 					.insert(subOrgs)
 					.values({
+						platformId,
 						ownerId: userId,
 						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
 						kind: "personal",
@@ -556,6 +581,7 @@ export class AuthProfileService {
 			}
 
 			await tx.insert(enpProfiles).values({
+				platformId,
 				userId,
 				subOrgId,
 				firstName,
