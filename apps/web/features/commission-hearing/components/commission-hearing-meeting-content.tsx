@@ -254,7 +254,9 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 						onDisconnected={() => {
 							if (!endedRef.current) redirectToLobby()
 						}}
-						onError={e => setError(getOrpcMutationErrorMessage(e, "Hearing connection error."))}
+						onError={(e: unknown) =>
+							setError(getOrpcMutationErrorMessage(e, "Hearing connection error."))
+						}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<ConnectionStateToast />
