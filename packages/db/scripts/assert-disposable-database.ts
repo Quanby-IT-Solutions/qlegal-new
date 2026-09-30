@@ -54,6 +54,57 @@ function parseLocalDatabaseUrl(connectionString: string | undefined): URL {
 	return databaseUrl
 }
 
+/** Set this to `1` to let `pnpm push` run against a database that is not on this machine. */
+export const REMOTE_PUSH_OPT_IN = "ALLOW_REMOTE_PUSH"
+
+/**
+ * Refuses `drizzle-kit push` against a database this machine does not own, unless asked.
+ *
+ * **Push deletes.** It diffs `src/schema.ts` against the target and drops whatever the
+ * schema does not declare — so a checkout whose branch has not got a table yet removes that
+ * table from whichever database it is pointed at. The team shares one Supabase database and
+ * `DATABASE_URL` points at it by default, so the accident needs no mistake beyond being on
+ * the wrong branch: `upload_sessions`, `push_device_tokens`, `consent_records` and
+ * `data_subject_requests` were dropped from it twice in three days that way, each time
+ * taking mobile document upload down with them.
+ *
+ * Not a refusal, because push **is** how schema reaches that database — `drizzle-kit
+ * migrate` has never run there and `drizzle.__drizzle_migrations` is empty, so blocking it
+ * outright would leave no way to apply a schema change at all. An opt-in only asks that
+ * dropping tables from the database everyone shares be something somebody meant to do.
+ *
+ * `seed` needs this too, and needs it *first*: it is `pnpm push && tsx src/seed.ts`, so its
+ * own non-local guard could only ever fire after push had already dropped the tables.
+ */
+export function assertPushTargetAllowed(
+	connectionString: string | undefined,
+	optIn: string | undefined
+): void {
+	if (!connectionString?.trim()) {
+		throw new Error("DATABASE_URL is required before pushing a schema")
+	}
+
+	let databaseUrl: URL
+	try {
+		databaseUrl = new URL(connectionString)
+	} catch {
+		throw new Error("DATABASE_URL must be a valid URL before pushing a schema")
+	}
+
+	if (SAFE_DATABASE_HOSTS.has(databaseUrl.hostname)) return
+
+	const asked = optIn?.trim().toLowerCase()
+	if (asked === "1" || asked === "true" || asked === "yes") return
+
+	throw new Error(
+		`Refusing to push a schema to "${databaseUrl.hostname}", which is not this machine.\n` +
+			"`drizzle-kit push` drops every table src/schema.ts does not declare, and this " +
+			"database is shared.\n" +
+			`Check your branch has the schema you expect, then re-run with ${REMOTE_PUSH_OPT_IN}=1 ` +
+			"if you meant it."
+	)
+}
+
 export async function assertDisposableDatabaseConnection(connectionString: string): Promise<void> {
 	assertDisposableDatabaseUrl(connectionString)
 
