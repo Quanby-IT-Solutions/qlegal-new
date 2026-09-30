@@ -114,8 +114,15 @@ export function EventsComparisonChart({ events }: { events: SalesEventListRow[] 
 										<Cell key={row.id} fill={row.fill} />
 									))}
 									<Label
-										content={({ viewBox }) => {
-											if (!viewBox || !("cx" in viewBox) || !("cy" in viewBox)) return null
+										content={({ viewBox }: { viewBox?: unknown }) => {
+											if (
+												typeof viewBox !== "object" ||
+												viewBox === null ||
+												!("cx" in viewBox) ||
+												!("cy" in viewBox)
+											) {
+												return null
+											}
 											const { cx, cy } = viewBox
 											if (typeof cx !== "number" || typeof cy !== "number") return null
 											return (
