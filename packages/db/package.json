@@ -53,6 +53,8 @@
 		"studio": "pnpm build && drizzle-kit studio",
 		"generate": "pnpm build && drizzle-kit generate",
 		"migrate": "pnpm build && drizzle-kit migrate",
+		"generate:tenant": "tsx scripts/assert-schema-target-database.ts && pnpm build && drizzle-kit generate",
+		"migrate:tenant": "tsx scripts/assert-schema-target-database.ts && pnpm build && drizzle-kit migrate",
 		"push:enb-backup": "pnpm build && drizzle-kit push --config drizzle.enb-backup.config.ts",
 		"seed": "pnpm push && tsx src/seed.ts",
 		"seed:exam": "tsx src/seed-exam-content.ts",
@@ -63,6 +65,8 @@
 		"db:force-kyc-reverify": "tsx scripts/force-kyc-reverify-flow-upgrade.ts",
 		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
+		"db:assert:schema-target": "tsx scripts/assert-schema-target-database.ts",
+		"test:schema-target-guard": "node --import tsx --test scripts/assert-schema-target-database.test.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts"
 	},
 	"dependencies": {
