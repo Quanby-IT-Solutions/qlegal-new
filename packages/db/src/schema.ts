@@ -2702,6 +2702,38 @@ export type ClientTokenLedgerEntryType =
 	| "sub_org_grant"
 	| "storage_upgrade"
 	| "ren_reschedule"
+	| "voucher_redeem"
+
+/** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
+export const qreditVouchers = createTable(
+	"qredit_vouchers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** 6-char uppercase code (unambiguous alphabet). */
+		code: t.text("code").notNull(),
+		qredits: t.integer("qredits").notNull(),
+		/** Codes generated together share a batch id. */
+		batchId: t.text("batch_id").notNull(),
+		label: t.text("label"),
+		createdByUserId: t.text("created_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		redeemedByUserId: t.text("redeemed_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		redeemedAt: t.timestamp("redeemed_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qredit_vouchers_code_uidx").on(t.code),
+		index("qredit_vouchers_batch_id_idx").on(t.batchId),
+		index("qredit_vouchers_created_at_idx").on(t.createdAt),
+	]
+)
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(

@@ -71,6 +71,8 @@ export function AppointmentRow({
 	const needsQuote = a.status === "pending" && a.documentsCount > 0
 	const isCalendar = variant === "calendar"
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const startMeetingLabel = isConsultation ? "Start consultation" : "Start meeting"
+	const joinMeetingLabel = isConsultation ? "Join consultation" : "Join meeting"
 	const canReschedule = Boolean(onReschedule) && canEnpRescheduleRenAppointment(a)
 	const showStartOrJoin =
 		canAccessMeetingLobby(a as Appointment) && (a.status !== "confirmed" || a.canStart === true)
@@ -206,7 +208,7 @@ export function AppointmentRow({
 										: undefined
 								}
 							>
-								{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
+								{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
 							</Button>
 						) : null}
 						{showStartOrJoin && !kycVerified ? (

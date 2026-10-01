@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation"
 import {
 	BookOpen01Icon,
 	Chart01Icon,
+	Coupon01FreeIcons,
 	CreditCardIcon,
 	FileEditIcon,
 	Home01Icon,
@@ -96,6 +97,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
 	"/admin/token-allocations": Chart01Icon,
+	"/admin/vouchers": Coupon01FreeIcons,
 	"/admin/tokens": Chart01Icon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
@@ -146,6 +148,7 @@ const adminNavGroups = [
 			"/admin/payments",
 			"/admin/token-transactions",
 			"/admin/token-allocations",
+			"/admin/vouchers",
 			"/admin/tokens",
 			"/admin/session-usage",
 			"/admin/cancellation-analytics",
