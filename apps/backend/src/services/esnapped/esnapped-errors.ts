@@ -32,6 +32,11 @@ export class EsnappedApiError extends Error {
 	get duplicateMerchantReference(): boolean {
 		return this.status === 409 || (this.status === 422 && /merchant reference/i.test(this.message))
 	}
+
+	/** Login or HMAC signature rejected — the stored account credentials are wrong. */
+	get credentialsRejected(): boolean {
+		return this.status === 401 || this.status === 403
+	}
 }
 
 export function parseEsnappedProblem(text: string): EsnappedProblem | null {

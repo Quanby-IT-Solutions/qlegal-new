@@ -17,7 +17,10 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { QuoteEinvoiceRequirementNotice } from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import { useSendCtcQuoteMutation } from "@/features/registry/api/registry.hooks"
 
 interface SendCtcQuoteDialogProps {
@@ -40,6 +43,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 		)
 		setError(null)
 	}, [open, request])
+	const esnappedBlocked = useEsnappedQuoteBlocked()
 
 	if (!request) return null
 	const activeRequest = request
@@ -77,7 +81,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 
 				{activeRequest.registryActTitle ? (
 					<p
-						className="bg-muted/40 text-foreground wrap-break-word rounded-lg px-3 py-2 text-xs font-medium [overflow-wrap:anywhere]"
+						className="bg-muted/40 text-foreground rounded-lg px-3 py-2 text-xs font-medium [overflow-wrap:anywhere] wrap-break-word"
 						title={activeRequest.registryActTitle}
 					>
 						{activeRequest.registryActTitle}
@@ -104,7 +108,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 					) : null}
 				</div>
 
-				<QuoteEinvoiceRequirementNotice error={quoteMutation.error} />
+				<QuoteEinvoiceRequirementNotice error={quoteMutation.error} blocked={esnappedBlocked} />
 
 				<DialogFooter>
 					<Button
@@ -119,7 +123,7 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 					<Button
 						type="button"
 						size="sm"
-						disabled={quoteMutation.isPending}
+						disabled={quoteMutation.isPending || esnappedBlocked}
 						onClick={() => void submit()}
 					>
 						{quoteMutation.isPending ? "Sending…" : "Send quote"}

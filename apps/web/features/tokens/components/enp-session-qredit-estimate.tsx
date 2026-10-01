@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
@@ -10,6 +11,8 @@ import {
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
@@ -255,14 +258,41 @@ export function AppointmentQreditEstimate({
 		? consultationQreditCountLabel(isEstimate, resolvedDuration)
 		: sessionSignerCountLabel(count, isEstimate)
 
+	const vouchers = preview?.billerooAvailableVouchers
+	const vouchersShort =
+		typeof vouchers === "number" &&
+		preview &&
+		!preview.alreadyCharged &&
+		vouchers < preview.totalTokens
+
 	return (
-		<SessionQreditEstimateCard
-			className={className}
-			preview={preview}
-			isLoading={previewQ.isLoading}
-			isError={previewQ.isError}
-			signerCountLabel={signerCountLabel}
-			isConsultation={isConsultation}
-		/>
+		<>
+			<SessionQreditEstimateCard
+				className={className}
+				preview={preview}
+				isLoading={previewQ.isLoading}
+				isError={previewQ.isError}
+				signerCountLabel={signerCountLabel}
+				isConsultation={isConsultation}
+			/>
+			{vouchersShort ? (
+				<Alert variant="destructive" className={className}>
+					<AlertTitle>Not enough Qredits on Billeroo</AlertTitle>
+					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+						<p>
+							This session needs {preview.totalTokens} Qredit{preview.totalTokens === 1 ? "" : "s"}{" "}
+							but your Billeroo account has {vouchers}. You won&apos;t be able to end the session
+							until you buy more.
+						</p>
+						<Link
+							href={profilePath("enp", { focus: "tokens" })}
+							className="font-medium underline underline-offset-2"
+						>
+							Buy Qredits
+						</Link>
+					</AlertDescription>
+				</Alert>
+			) : null}
+		</>
 	)
 }
