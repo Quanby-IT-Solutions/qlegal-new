@@ -767,6 +767,12 @@ export type {
 	EmailMfaStatus,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
+export {
+	ConnectEsnappedAccountInputSchema,
+	EsnappedAccountStatusSchema,
+	type ConnectEsnappedAccountInput,
+	type EsnappedAccountStatus,
+} from "./modules/v1/esnapped/esnapped-account.schema.js"
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
