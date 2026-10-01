@@ -56,6 +56,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 	const [lastName, setLastName] = React.useState(initialNames.lastName)
 	const [phone, setPhone] = React.useState(localMobileDigitsFromPhone(profile.phone))
 	const [localErr, setLocalErr] = React.useState<string | null>(null)
+	const legalNameLocked = profile.identityStatus === "verified"
 
 	React.useEffect(() => {
 		const next = namePartsFromProfile(profile)
@@ -95,10 +96,14 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 
 		void update
 			.mutateAsync({
-				name,
-				firstName: trimmedFirst,
-				middleName: trimmedMiddle,
-				lastName: trimmedLast,
+				...(legalNameLocked
+					? {}
+					: {
+							name,
+							firstName: trimmedFirst,
+							middleName: trimmedMiddle,
+							lastName: trimmedLast,
+						}),
 				namePrefix: namePrefix.trim() || undefined,
 				phone: normalizedPhone,
 			})
@@ -137,6 +142,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 							value={firstName}
 							onChange={e => setFirstName(e.target.value)}
 							autoComplete="given-name"
+							disabled={legalNameLocked}
 						/>
 					</div>
 					<div className="space-y-2">
@@ -147,6 +153,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 							value={middleName}
 							onChange={e => setMiddleName(e.target.value)}
 							autoComplete="additional-name"
+							disabled={legalNameLocked}
 						/>
 					</div>
 					<div className="space-y-2">
@@ -157,9 +164,15 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 							value={lastName}
 							onChange={e => setLastName(e.target.value)}
 							autoComplete="family-name"
+							disabled={legalNameLocked}
 						/>
 					</div>
 				</div>
+				{legalNameLocked ? (
+					<p className="text-muted-foreground -mt-3 text-xs">
+						Your legal name is locked after identity verification.
+					</p>
+				) : null}
 				<div className="space-y-2">
 					<Label htmlFor="phone">Phone</Label>
 					<InputGroup className="bg-background h-8 overflow-hidden">
