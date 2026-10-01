@@ -1,0 +1,296 @@
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/services/api/api_client.dart';
+
+final enpAppointmentsClientProvider = Provider<EnpAppointmentsClient>(
+  (ref) => EnpAppointmentsClient(ref.watch(dioProvider)),
+);
+
+enum UploadPeriod { all, today, yesterday, week }
+
+const reviewStatuses = <String, String>{
+  'all': 'All',
+  'for_approval': 'For approval',
+  'open': 'Available',
+  'pending': 'Pending',
+  'quote_sent': 'Quoted',
+  'approved': 'Approved',
+  'rejected': 'Rejected',
+  'declined': 'Declined',
+  'cancelled': 'Cancelled',
+};
+const sessionStatuses = <String, String>{
+  'all': 'All',
+  'pending': 'Pending',
+  'quote_sent': 'Quote sent',
+  'confirmed': 'Confirmed',
+  'in_session': 'In session',
+  'ended': 'Ended',
+  'declined': 'Declined',
+  'cancelled': 'Cancelled',
+};
+
+/// Keeps optional contract fields intact for details and per-document quoting.
+class EnpRecord {
+  EnpRecord(Map<String, dynamic> data) : data = Map.unmodifiable(data) {
+    if (text('id').isEmpty) throw const FormatException('Missing record ID');
+  }
+  final Map<String, dynamic> data;
+  String text(String key, [String fallback = '']) =>
+      data[key] is String ? data[key] as String : fallback;
+  bool flag(String key) => data[key] == true;
+  int number(String key, [int fallback = 0]) =>
+      (data[key] as num?)?.toInt() ?? fallback;
+  List<Map<String, dynamic>> objects(String key) => mapList(data[key] ?? []);
+  String get id => text('id');
+  String get title => text('title', 'Untitled request');
+  String get status => text('status');
+  String get clientName => text('clientName');
+  bool get isConsultation => text('appointmentPurpose') == 'consultation';
+  bool get canClaim =>
+      status == 'open' &&
+      !flag('alreadyApprovedByViewer') &&
+      !flag('viewerBusyWithExclusiveUpload');
+  bool ownedBy(String id) => text('enpId') == id;
+  DateTime? date(String key) => DateTime.tryParse(text(key))?.toLocal();
+  String get modeLabel => switch (text('sessionMode')) {
+    'remote' => 'Remote (Online)',
+    'in_person' => 'In-Person',
+    'hybrid' => 'Hybrid',
+    _ => 'In-Person',
+  };
+  String get statusLabel => status == 'open'
+      ? 'Awaiting notary'
+      : reviewStatuses[status] ??
+            sessionStatuses[status] ??
+            status.replaceAll('_', ' ');
+}
+
+List<Map<String, dynamic>> mapList(Object? value) {
+  if (value is! List) throw const FormatException('Expected a list');
+  return value.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+}
+
+List<EnpRecord> filterReviews(
+  List<EnpRecord> rows, {
+  String status = 'all',
+  UploadPeriod period = UploadPeriod.all,
+  DateTime? now,
+}) {
+  final clock = now ?? DateTime.now();
+  final today = DateTime(clock.year, clock.month, clock.day);
+  return rows.where((r) {
+    final matches =
+        status == 'all' ||
+        r.status == status ||
+        (status == 'for_approval' &&
+            (r.status == 'open' || r.status == 'pending'));
+    if (!matches) return false;
+    if (period == UploadPeriod.all) return true;
+    final date = r.date('createdAt');
+    if (date == null) return false;
+    final start = switch (period) {
+      UploadPeriod.today => today,
+      UploadPeriod.yesterday => DateTime(
+        today.year,
+        today.month,
+        today.day - 1,
+      ),
+      UploadPeriod.week => DateTime(today.year, today.month, today.day - 6),
+      UploadPeriod.all => today,
+    };
+    final end = period == UploadPeriod.yesterday
+        ? today
+        : DateTime(today.year, today.month, today.day + 1);
+    return !date.isBefore(start) && date.isBefore(end);
+  }).toList();
+}
+
+/// Mirrors the web session list: shared REN schedules get one parent row;
+/// split schedules show individual child meetings.
+List<EnpRecord> sessionsForDisplay(List<EnpRecord> rows) {
+  final byId = {for (final r in rows) r.id: r};
+  final children = <String, List<EnpRecord>>{};
+  final hidden = <String>{};
+  final replacements = <String, EnpRecord>{};
+  String minute(String value) {
+    final date = DateTime.tryParse(value);
+    return date == null
+        ? value
+        : (date.toUtc().millisecondsSinceEpoch ~/ 60000).toString();
+  }
+
+  bool sameSchedules(List<EnpRecord> records) =>
+      records.map((r) => minute(r.text('scheduledAt'))).toSet().length <= 1;
+  for (final row in rows) {
+    final parent = row.text('parentAppointmentId');
+    if (parent.isNotEmpty) (children[parent] ??= []).add(row);
+  }
+  for (final row in rows) {
+    final ids =
+        (row.data['childAppointmentIds'] as List?)?.cast<String>() ?? [];
+    if (ids.isEmpty || row.text('parentAppointmentId').isNotEmpty) continue;
+    final slots = row.objects('sessionSignerSlots');
+    final listed = ids.map((id) => byId[id]).whereType<EnpRecord>().toList();
+    final shared = slots.isNotEmpty
+        ? slots
+                  .where((s) => s['role'] != 'enp')
+                  .map((s) => minute(s['scheduledAt'] as String? ?? ''))
+                  .toSet()
+                  .length <=
+              1
+        : listed.isNotEmpty && sameSchedules(listed);
+    if (shared) {
+      hidden.addAll(ids);
+    } else {
+      hidden.add(row.id);
+    }
+  }
+  for (final entry in children.entries) {
+    final parent = byId[entry.key];
+    if (parent != null) {
+      if (!hidden.contains(parent.id) && sameSchedules(entry.value)) {
+        hidden.addAll(entry.value.map((r) => r.id));
+      }
+    } else if (entry.value.length >= 2 && sameSchedules(entry.value)) {
+      final siblings = [...entry.value]..sort((a, b) => a.id.compareTo(b.id));
+      final first = siblings.first;
+      hidden.addAll(siblings.skip(1).map((r) => r.id));
+      replacements[first.id] = EnpRecord({
+        ...first.data,
+        'id': entry.key,
+        'title': first.title.replaceFirst(
+          RegExp(r'\s·\s(Client|Witness)(\s\d+)?$', caseSensitive: false),
+          '',
+        ),
+        'parentAppointmentId': null,
+        'childAppointmentIds': siblings.map((r) => r.id).toList(),
+      });
+    }
+  }
+  return rows
+      .where((r) => !hidden.contains(r.id))
+      .map((r) => replacements[r.id] ?? r)
+      .toList();
+}
+
+class EnpSessionPage {
+  EnpSessionPage(Map<String, dynamic> json)
+    : items = mapList(json['items']).map(EnpRecord.new).toList(),
+      totalPages =
+          ((json['meta'] as Map?)?['totalPages'] as num?)?.toInt() ?? 1,
+      counts = Map<String, int>.from((json['statusCounts'] as Map?) ?? {});
+  final List<EnpRecord> items;
+  final int totalPages;
+  final Map<String, int> counts;
+}
+
+class EnpAppointmentsClient {
+  EnpAppointmentsClient(this.dio);
+  final Dio dio;
+  String get base => ApiConstants.versionedUrl;
+  String reviewPath(String id) =>
+      '$base/document-review-requests/${Uri.encodeComponent(id)}';
+  Future<List<EnpRecord>> reviews() async => mapList(
+    (await dio.get<Object?>('$base/document-review-requests')).data,
+  ).map(EnpRecord.new).toList();
+  Future<EnpRecord> review(String id) async => EnpRecord(
+    Map<String, dynamic>.from(
+      (await dio.get<Object?>(reviewPath(id))).data as Map,
+    ),
+  );
+  Future<EnpRecord> claim(String id) => reviewAction(id, 'claim', {});
+  Future<EnpRecord> reviewAction(
+    String id,
+    String action,
+    Map<String, dynamic> body,
+  ) async => EnpRecord(
+    Map<String, dynamic>.from(
+      (await dio.post<Object?>('${reviewPath(id)}/$action', data: body)).data
+          as Map,
+    ),
+  );
+  Future<EnpSessionPage> sessions({
+    int page = 1,
+    String status = 'all',
+  }) async => EnpSessionPage(
+    Map<String, dynamic>.from(
+      (await dio.get<Object?>(
+            '$base/appointments',
+            queryParameters: {
+              'page': page,
+              'limit': 20,
+              'excludeInPersonQuicksign': true,
+              if (status != 'all') 'status': status,
+            },
+          )).data
+          as Map,
+    ),
+  );
+  Future<List<Map<String, dynamic>>> attachments(String id) async => mapList(
+    (await dio.get<Object?>(
+      '$base/appointments/${Uri.encodeComponent(id)}/attachments',
+    )).data,
+  );
+  Future<void> confirmSession(String id) async {
+    await dio.put<Object?>(
+      '$base/appointments/${Uri.encodeComponent(id)}/status',
+      data: {'status': 'confirmed'},
+    );
+  }
+
+  Future<void> cancelSession(String id, String reason) async {
+    await dio.post<Object?>(
+      '$base/appointments/${Uri.encodeComponent(id)}/cancel',
+      data: {'reason': reason, 'reasonCode': 'other'},
+    );
+  }
+
+  Future<void> quoteSession(String id, Map<String, dynamic> body) async {
+    await dio.post<Object?>(
+      '$base/appointments/${Uri.encodeComponent(id)}/booking-quote',
+      data: body,
+    );
+  }
+
+  Future<List<EnpRecord>> inPerson() async => mapList(
+    (await dio.get<Object?>('$base/quicksign/in-person-sessions')).data,
+  ).map(EnpRecord.new).toList();
+  Future<Map<String, dynamic>> estimate(String id) async =>
+      Map<String, dynamic>.from(
+        (await dio.get<Object?>(
+              '$base/tokens/review-request-estimate/${Uri.encodeComponent(id)}',
+            )).data
+            as Map,
+      );
+  Future<Uint8List> file(String id) async {
+    final result = await dio.get<List<int>>(
+      '$base/files/${Uri.encodeComponent(id)}',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(result.data!);
+  }
+}
+
+String enpError(Object error) {
+  if (error is DioException) {
+    final body = error.response?.data;
+    final message = body is Map
+        ? (body['message'] ??
+              (body['error'] is Map ? body['error']['message'] : null))
+        : null;
+    if (message is String && message.isNotEmpty) return message;
+    if (error.response?.statusCode == 401) {
+      return 'Your session expired. Sign in again.';
+    }
+    if (error.response?.statusCode == 403) {
+      return 'Your account cannot perform this action.';
+    }
+    if (error.response?.statusCode == 409) {
+      return 'This request has changed. Refresh and try again.';
+    }
+  }
+  return 'Could not complete the request. Check your connection and try again.';
+}

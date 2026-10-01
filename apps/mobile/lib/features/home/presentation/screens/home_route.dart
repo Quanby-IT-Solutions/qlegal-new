@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,6 +30,17 @@ class HomeRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(currentProfileProvider);
+    if (profile.value?.isEnp == true) {
+      return EnpAppointmentsScreen(
+        key: ValueKey(profile.value!.id),
+        profile: profile.value!,
+      );
+    }
+    if (profile.isLoading && profile.value == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     // **The list Home never had** (`WN-190`-shaped: built, and joined to nothing). This
     // route set only a greeting and a verification flag, so `documents` fell through to its
     // empty default and a user with notarised documents was told "Nothing here yet".
