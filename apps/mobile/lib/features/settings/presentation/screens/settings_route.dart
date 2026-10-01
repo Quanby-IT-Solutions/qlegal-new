@@ -347,44 +347,52 @@ class _NotificationPreferencesRouteState
         .value;
     final bool mayAsk =
         policy?.mayPrompt(PermissionMoment.preferenceEnabled) ?? false;
-    return ref
-        .watch(notificationPreferencesControllerProvider)
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (Object error, StackTrace stack) => QErrorView(
-            failure: FailureMapper.map(error),
-            onRetry: () =>
-                ref.invalidate(notificationPreferencesControllerProvider),
-            // SF-26: an `alternative` recovery without these asserts, so a preferences
-            // load that failed offline took the app down instead of offering a way out.
-            alternativeLabel: context.l10n.commonBack,
-            onAlternative: widget.onBack,
-          ),
-          data: (NotificationPreferences preferences) =>
-              NotificationPreferencesScreen(
-                preferences: preferences,
-                onBack: widget.onBack,
-                onCategoryChanged: (NotificationCategory category, bool on) {
-                  if (on) setState(() => _switchedOn = category);
-                  ref
+    return RecheckNotificationPermissionOnResume(
+      child: ref
+          .watch(notificationPreferencesControllerProvider)
+          .when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (Object error, StackTrace stack) => QErrorView(
+              failure: FailureMapper.map(error),
+              onRetry: () =>
+                  ref.invalidate(notificationPreferencesControllerProvider),
+              // SF-26: an `alternative` recovery without these asserts, so a preferences
+              // load that failed offline took the app down instead of offering a way out.
+              alternativeLabel: context.l10n.commonBack,
+              onAlternative: widget.onBack,
+            ),
+            data: (NotificationPreferences preferences) =>
+                NotificationPreferencesScreen(
+                  preferences: preferences,
+                  onBack: widget.onBack,
+                  onCategoryChanged: (NotificationCategory category, bool on) {
+                    if (on) setState(() => _switchedOn = category);
+                    ref
+                        .read(
+                          notificationPreferencesControllerProvider.notifier,
+                        )
+                        .setCategory(category, on);
+                  },
+                  onQuietHoursChanged: (QuietHours? quiet) => ref
                       .read(notificationPreferencesControllerProvider.notifier)
-                      .setCategory(category, on);
-                },
-                onQuietHoursChanged: (QuietHours? quiet) => ref
-                    .read(notificationPreferencesControllerProvider.notifier)
-                    .setQuietHours(quiet),
-                onOverrideChanged: (bool allowed) => ref
-                    .read(notificationPreferencesControllerProvider.notifier)
-                    .setOverride(allowed),
-                prePromptCategory: mayAsk ? _switchedOn : null,
-                onAllowNotifications: () => ref
-                    .read(notificationPrePromptStateProvider.notifier)
-                    .allow(),
-                onDeclineNotifications: () => ref
-                    .read(notificationPrePromptStateProvider.notifier)
-                    .decline(),
-              ),
-        );
+                      .setQuietHours(quiet),
+                  onOverrideChanged: (bool allowed) => ref
+                      .read(notificationPreferencesControllerProvider.notifier)
+                      .setOverride(allowed),
+                  prePromptCategory: mayAsk ? _switchedOn : null,
+                  onAllowNotifications: () => ref
+                      .read(notificationPrePromptStateProvider.notifier)
+                      .allow(),
+                  onDeclineNotifications: () => ref
+                      .read(notificationPrePromptStateProvider.notifier)
+                      .decline(),
+                  onOpenNotificationSettings:
+                      policy?.authorization == NotificationAuthorization.denied
+                      ? () => openNotificationSettings(ref)
+                      : null,
+                ),
+          ),
+    );
   }
 }
 

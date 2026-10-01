@@ -5886,6 +5886,24 @@ abstract class AppL10n {
   /// **'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.'**
   String get notUnavailableBody;
 
+  /// NTF-4 / FR-NOT-02 — the OS permission was refused. The user's setting, not ours: distinct from notUnavailableTitle, which says the app cannot send.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are turned off'**
+  String get notBlockedTitle;
+
+  /// NTF-4 — the only way back from a refused OS prompt is the system settings screen; this says so plainly (SF-15).
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is blocking notifications from this app. To get them, turn them on in your phone\'s settings.'**
+  String get notBlockedBody;
+
+  /// NTF-4 — opens this app's page in the phone's settings (NotificationPermission.openSettings).
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get notOpenSystemSettings;
+
   /// DEL-1 — adapted from Annex A-2 screen 9 with the legacy emoji removed.
   ///
   /// In en, this message translates to:

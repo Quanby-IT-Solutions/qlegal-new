@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
+import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -26,6 +27,7 @@ class NotificationPreferencesScreen extends StatelessWidget {
     this.prePromptCategory,
     this.onAllowNotifications,
     this.onDeclineNotifications,
+    this.onOpenNotificationSettings,
   });
 
   final NotificationPreferences preferences;
@@ -36,6 +38,11 @@ class NotificationPreferencesScreen extends StatelessWidget {
   final NotificationCategory? prePromptCategory;
   final VoidCallback? onAllowNotifications;
   final VoidCallback? onDeclineNotifications;
+
+  /// Non-null when the phone is refusing this app's notifications (NTF-4). Draws the
+  /// blocked notice **above** the switches: they are inert while the OS refuses, and the
+  /// user should learn that before flipping them.
+  final VoidCallback? onOpenNotificationSettings;
   final void Function(NotificationCategory category, bool on) onCategoryChanged;
   final void Function(QuietHours? quietHours) onQuietHoursChanged;
   final ValueChanged<bool> onOverrideChanged;
@@ -111,6 +118,12 @@ class NotificationPreferencesScreen extends StatelessWidget {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  if (onOpenNotificationSettings != null) ...<Widget>[
+                    NotificationsBlockedNotice(
+                      onOpenSettings: onOpenNotificationSettings!,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   categoryGroup,
                   if (prePromptCategory != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.md),

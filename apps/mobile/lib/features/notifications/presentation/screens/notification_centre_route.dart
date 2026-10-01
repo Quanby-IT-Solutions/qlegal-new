@@ -462,6 +462,57 @@ class NotificationCentre extends _$NotificationCentre {
   }
 }
 
+/// Opens this app's page in the phone's settings (NTF-4).
+///
+/// A `false` answer (the platform could not open it) and a thrown one are both ignored:
+/// there is nothing more the app can offer, and an error dialog about a settings screen
+/// would be noise on top of the notice that is already explaining the situation.
+void openNotificationSettings(WidgetRef ref) {
+  unawaited(
+    ref
+        .read(notificationPermissionProvider)
+        .openSettings()
+        .then<bool>((bool opened) => opened, onError: (Object _) => false),
+  );
+}
+
+/// Re-reads the OS permission whenever the app returns to the foreground (NTF-4).
+///
+/// The policy is read once and kept alive, so without this a user who turned
+/// notifications on in the phone's settings came back to a screen still saying they are
+/// off. Same shape as the identity screen's camera re-check (`identity_route.dart`).
+class RecheckNotificationPermissionOnResume extends ConsumerStatefulWidget {
+  const RecheckNotificationPermissionOnResume({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<RecheckNotificationPermissionOnResume> createState() =>
+      _RecheckNotificationPermissionOnResumeState();
+}
+
+class _RecheckNotificationPermissionOnResumeState
+    extends ConsumerState<RecheckNotificationPermissionOnResume> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(notificationPrePromptStateProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Registers the device each time a session begins (NTF-2, FR-NOT-01).
 ///
 /// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
@@ -551,53 +602,59 @@ class NotificationCentreRoute extends ConsumerWidget {
       notificationPrePromptStateProvider,
     );
 
-    return inbox.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, StackTrace stack) => QErrorView(
-        failure: FailureMapper.map(error),
-        onRetry: () => ref.invalidate(notificationCentreProvider),
-        // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
-        // to go back to. Home is the honest destination, and `navHome` is already the
-        // approved word for it rather than copy invented for a ticket that is not ours.
-        alternativeLabel: context.l10n.navHome,
-        onAlternative: () => context.go(AppRoutes.home),
-      ),
-      data: (NotificationInbox value) => NotificationCentreScreen(
-        // The refetch the tabs used to get by accident (`WN-183`).
-        onRefresh: () async => ref.invalidate(notificationCentreProvider),
-        inbox: value,
-        now: DateTime.now(),
-        // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
-        // it is a moment at which asking is not an interruption. First launch is not a
-        // `PermissionMoment` at all, so no code path can ask there.
-        prePromptMoment:
-            policy.value?.mayPrompt(
-                  PermissionMoment.notificationCentreOpened,
-                ) ==
-                true
-            ? PermissionMoment.notificationCentreOpened
-            : null,
-        onAllowNotifications: () =>
-            ref.read(notificationPrePromptStateProvider.notifier).allow(),
-        onDeclineNotifications: () =>
-            ref.read(notificationPrePromptStateProvider.notifier).decline(),
-        isPushUnavailable:
-            policy.value?.authorization == NotificationAuthorization.unknown,
-        onMarkAllRead: () =>
-            ref.read(notificationCentreProvider.notifier).markAllRead(),
-        // The header avatar reaches Settings the same way the documents list does — Annex
-        // A-2's four-destination bar has no Profile tab (`WN-059`).
-        onOpenProfile: () => context.push(AppRoutes.settings),
-        initials: QScreenHeader.initialsFrom(
-          ref.watch(currentProfileProvider).value?.name,
+    return RecheckNotificationPermissionOnResume(
+      child: inbox.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (Object error, StackTrace stack) => QErrorView(
+          failure: FailureMapper.map(error),
+          onRetry: () => ref.invalidate(notificationCentreProvider),
+          // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
+          // to go back to. Home is the honest destination, and `navHome` is already the
+          // approved word for it rather than copy invented for a ticket that is not ours.
+          alternativeLabel: context.l10n.navHome,
+          onAlternative: () => context.go(AppRoutes.home),
         ),
-        onOpen: (AppNotification notification) {
-          ref
-              .read(notificationCentreProvider.notifier)
-              .markRead(notification.id);
-          final String? path = destinationOf(notification);
-          if (path != null) onFollowDeepLink(path);
-        },
+        data: (NotificationInbox value) => NotificationCentreScreen(
+          // The refetch the tabs used to get by accident (`WN-183`).
+          onRefresh: () async => ref.invalidate(notificationCentreProvider),
+          inbox: value,
+          now: DateTime.now(),
+          // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
+          // it is a moment at which asking is not an interruption. First launch is not a
+          // `PermissionMoment` at all, so no code path can ask there.
+          prePromptMoment:
+              policy.value?.mayPrompt(
+                    PermissionMoment.notificationCentreOpened,
+                  ) ==
+                  true
+              ? PermissionMoment.notificationCentreOpened
+              : null,
+          onAllowNotifications: () =>
+              ref.read(notificationPrePromptStateProvider.notifier).allow(),
+          onDeclineNotifications: () =>
+              ref.read(notificationPrePromptStateProvider.notifier).decline(),
+          isPushUnavailable:
+              policy.value?.authorization == NotificationAuthorization.unknown,
+          onOpenNotificationSettings:
+              policy.value?.authorization == NotificationAuthorization.denied
+              ? () => openNotificationSettings(ref)
+              : null,
+          onMarkAllRead: () =>
+              ref.read(notificationCentreProvider.notifier).markAllRead(),
+          // The header avatar reaches Settings the same way the documents list does — Annex
+          // A-2's four-destination bar has no Profile tab (`WN-059`).
+          onOpenProfile: () => context.push(AppRoutes.settings),
+          initials: QScreenHeader.initialsFrom(
+            ref.watch(currentProfileProvider).value?.name,
+          ),
+          onOpen: (AppNotification notification) {
+            ref
+                .read(notificationCentreProvider.notifier)
+                .markRead(notification.id);
+            final String? path = destinationOf(notification);
+            if (path != null) onFollowDeepLink(path);
+          },
+        ),
       ),
     );
   }

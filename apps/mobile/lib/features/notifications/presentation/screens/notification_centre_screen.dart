@@ -9,6 +9,7 @@ import 'package:mobile/features/notifications/data/notification_permission.dart'
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
+import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A-2 screen 11 — the notification centre (NOT-1, FR-NOT-04).
@@ -24,6 +25,7 @@ class NotificationCentreScreen extends StatefulWidget {
     this.onAllowNotifications,
     this.onDeclineNotifications,
     this.isPushUnavailable = false,
+    this.onOpenNotificationSettings,
     this.onOpenProfile,
     this.initials,
   }) : assert(
@@ -53,6 +55,10 @@ class NotificationCentreScreen extends StatefulWidget {
 
   /// Whether push has no transport at all (INT-08).
   final bool isPushUnavailable;
+
+  /// Non-null when the phone is refusing this app's notifications (NTF-4): draws the
+  /// blocked notice, whose action opens the system settings screen.
+  final VoidCallback? onOpenNotificationSettings;
 
   /// Opens the signed-in account's profile from the header avatar. Null draws no avatar.
   final VoidCallback? onOpenProfile;
@@ -210,6 +216,13 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                         moment: widget.prePromptMoment!,
                         onAllow: widget.onAllowNotifications!,
                         onDecline: widget.onDeclineNotifications!,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    if (widget.onOpenNotificationSettings != null) ...<Widget>[
+                      NotificationsBlockedNotice(
+                        onOpenSettings: widget.onOpenNotificationSettings!,
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
