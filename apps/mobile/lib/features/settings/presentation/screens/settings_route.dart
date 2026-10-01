@@ -28,6 +28,8 @@ import 'package:mobile/features/settings/presentation/screens/legal_screen.dart'
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
+import 'package:mobile/features/liveness/presentation/widgets/daily_liveness_tile.dart';
+import 'package:mobile/features/settings/presentation/widgets/mfa_preference_tile.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 part 'settings_route.g.dart';
@@ -178,6 +180,13 @@ class SettingsRoute extends ConsumerWidget {
       // not a reason to interrupt someone changing their text size.
       accountName: ref.watch(currentProfileProvider).value?.name,
       accountEmail: ref.watch(currentProfileProvider).value?.email,
+      // The daily selfie check (`WN-278`). Collapses to nothing for an account the rule
+      // does not apply to, so this is passed unconditionally rather than guarded here —
+      // the condition is the server's and belongs with the widget that reads it.
+      dailyLiveness: const DailyLivenessTile(),
+      // The email-code switch (`WN-279`). The transport shipped with `WN-038` and nothing
+      // ever called it, so a phone was the one place MFA could not be turned off.
+      signInSecurity: const MfaPreferenceTile(),
       onAppearance: onAppearance,
       onLanguage: onLanguage,
       onNotifications: onNotifications,

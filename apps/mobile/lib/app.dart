@@ -9,6 +9,7 @@ import 'package:mobile/core/launch/launch_orbit.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
+import 'package:mobile/features/liveness/presentation/daily_liveness_gate.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 
 /// Root widget for the application.
@@ -99,7 +100,14 @@ class App extends ConsumerWidget {
                 // support wrapper would take it away at exactly the moment it is needed.
                 child: SupportScope(
                   child: OperationalGate(
-                    child: child ?? const SizedBox.shrink(),
+                    // `WN-278` — the daily liveness prompt, and the only place a hosted
+                    // check finished in the browser can be settled. *Inside*
+                    // `OperationalGate`, so maintenance and forced-update screens are not
+                    // interrupted by a notice about a meeting the user cannot reach
+                    // anyway; inside `SupportScope`, so help still paints over it.
+                    child: DailyLivenessGate(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

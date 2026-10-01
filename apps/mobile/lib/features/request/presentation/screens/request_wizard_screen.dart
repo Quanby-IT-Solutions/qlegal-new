@@ -7,9 +7,11 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/widgets/request_choice_steps.dart';
 import 'package:mobile/features/request/presentation/widgets/request_document_step.dart';
+import 'package:mobile/features/request/presentation/widgets/request_purpose_step.dart';
 import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -124,6 +126,14 @@ class RequestWizardScreen extends StatelessWidget {
   }
 
   Widget _body() => switch (step) {
+    RequestStep.purpose => RequestPurposeStep(
+      selected: draft.purpose,
+      // `withPurpose`, not `copyWith`: choosing one clears what the other answered — see
+      // the method's own note (NPR-2).
+      onChosen: (AppointmentPurpose purpose) =>
+          onDraftChanged(draft.withPurpose(purpose)),
+      onContinue: onAdvance,
+    ),
     RequestStep.document => RequestDocumentStep(
       draft: draft,
       onAdvance: onAdvance,
@@ -133,6 +143,14 @@ class RequestWizardScreen extends StatelessWidget {
     ),
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
+      purpose: draft.effectivePurpose,
+      consultationDurationMinutes: draft.consultationDurationMinutes,
+      onConsultationDurationChanged:
+          draft.effectivePurpose == AppointmentPurpose.consultation
+          ? (int minutes) => onDraftChanged(
+              draft.copyWith(consultationDurationMinutes: minutes),
+            )
+          : null,
       recordingRequested: draft.clientRecordingRequested,
       // Records the choice and nothing else; Continue is what moves on. Same reasoning
       // as the act step above.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
@@ -70,7 +71,9 @@ class RequestReviewStep extends StatelessWidget {
       ),
       children: <Widget>[
         Text(
-          l10n.reqEyebrow,
+          draft.effectivePurpose == AppointmentPurpose.consultation
+              ? l10n.reqEyebrowNeutral
+              : l10n.reqEyebrow,
           style: theme.textTheme.labelLarge?.copyWith(
             color: theme.colorScheme.primary,
           ),
@@ -79,7 +82,9 @@ class RequestReviewStep extends StatelessWidget {
         Text(l10n.reqReviewTitle, style: theme.textTheme.displaySmall),
         const SizedBox(height: AppSpacing.xxs),
         Text(
-          l10n.reqReviewIntro,
+          draft.effectivePurpose == AppointmentPurpose.consultation
+              ? l10n.reqReviewIntroConsultation
+              : l10n.reqReviewIntro,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -90,6 +95,18 @@ class RequestReviewStep extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
+              // **Only when it is not the default** (NPR-2). Every other row on this
+              // screen already reads as a notarisation — the document, the notary, the
+              // fee — so a row saying so adds a line without adding an answer. A
+              // consultation is the departure, and says so.
+              if (draft.effectivePurpose == AppointmentPurpose.consultation)
+                _ReviewRow(
+                  label: l10n.reqPurposeTitle,
+                  step: RequestStep.purpose,
+                  onEdit: onEdit,
+                  value: draft.effectivePurpose.labelOf(l10n),
+                  icon: QIcons.consent,
+                ),
               _ReviewRow(
                 label: l10n.reqReviewDocument,
                 step: RequestStep.document,
@@ -97,6 +114,19 @@ class RequestReviewStep extends StatelessWidget {
                 value: draft.documentTitle,
                 icon: QIcons.file,
               ),
+              if (draft.effectivePurpose == AppointmentPurpose.consultation)
+                _ReviewRow(
+                  label: l10n.reqConsultationLengthTitle,
+                  step: RequestStep.mode,
+                  onEdit: onEdit,
+                  value: draft.consultationDurationMinutes == null
+                      ? null
+                      : ConsultationDuration.labelOf(
+                          l10n,
+                          draft.consultationDurationMinutes!,
+                        ),
+                  icon: QIcons.clock,
+                ),
               _ReviewRow(
                 label: l10n.reqReviewMode,
                 step: RequestStep.mode,
@@ -135,7 +165,49 @@ class RequestReviewStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (fee == null)
+        // **A consultation already has a price; a notarisation does not** (NPR-2).
+        //
+        // The length the client chose *is* the fee — ₱50 per 30 minutes, the same
+        // arithmetic the server runs into `quoteFeePhp` — so the figure can be shown
+        // before any notary answers. A notarisation's fee is the ENP's to quote, which is
+        // why that branch still says the estimate is unavailable rather than inventing one.
+        if (draft.effectivePurpose == AppointmentPurpose.consultation &&
+            draft.consultationDurationMinutes != null)
+          QCard(
+            key: const Key('request-review-consultation-fee'),
+            tone: QCardTone.tinted,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        l10n.reqConsultationTotal,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    Text(
+                      PhFormats.currency(
+                        ConsultationDuration.feePhpFor(
+                          draft.consultationDurationMinutes!,
+                        ),
+                      ),
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  l10n.reqConsultationFeeNote,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (fee == null)
           QCard(
             tone: QCardTone.tinted,
             child: Text(

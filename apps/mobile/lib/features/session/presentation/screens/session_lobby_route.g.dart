@@ -179,53 +179,12 @@ final class SessionJoinClientProvider
 
 String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 
-@ProviderFor(hostedCheckOpener)
-const hostedCheckOpenerProvider = HostedCheckOpenerProvider._();
-
-final class HostedCheckOpenerProvider
-    extends
-        $FunctionalProvider<
-          HostedCheckOpener,
-          HostedCheckOpener,
-          HostedCheckOpener
-        >
-    with $Provider<HostedCheckOpener> {
-  const HostedCheckOpenerProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'hostedCheckOpenerProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$hostedCheckOpenerHash();
-
-  @$internal
-  @override
-  $ProviderElement<HostedCheckOpener> $createElement(
-    $ProviderPointer pointer,
-  ) => $ProviderElement(pointer);
-
-  @override
-  HostedCheckOpener create(Ref ref) {
-    return hostedCheckOpener(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(HostedCheckOpener value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<HostedCheckOpener>(value),
-    );
-  }
-}
-
-String _$hostedCheckOpenerHash() => r'86c57481ec64c83eff9ca6b4e3dc1b30ee35e33d';
-
+/// Opens the provider's hosted check in the browser.
+///
+/// **Its own provider so a test can prove the round trip without a plugin** — the same
+/// seam, and the same reason, as `supportDialler`. Moved to
+/// `features/liveness/data/hosted_check_opener.dart` by `WN-278`, so the daily check can
+/// use it without this route and that controller importing each other.
 /// The lobby's identity check (`WN-191`).
 ///
 /// **Separate from the join client on purpose.** That one holds the rule that a token is
@@ -236,6 +195,12 @@ String _$hostedCheckOpenerHash() => r'86c57481ec64c83eff9ca6b4e3dc1b30ee35e33d';
 @ProviderFor(sessionLivenessClient)
 const sessionLivenessClientProvider = SessionLivenessClientProvider._();
 
+/// Opens the provider's hosted check in the browser.
+///
+/// **Its own provider so a test can prove the round trip without a plugin** — the same
+/// seam, and the same reason, as `supportDialler`. Moved to
+/// `features/liveness/data/hosted_check_opener.dart` by `WN-278`, so the daily check can
+/// use it without this route and that controller importing each other.
 /// The lobby's identity check (`WN-191`).
 ///
 /// **Separate from the join client on purpose.** That one holds the rule that a token is
@@ -251,6 +216,12 @@ final class SessionLivenessClientProvider
           SessionLivenessClient
         >
     with $Provider<SessionLivenessClient> {
+  /// Opens the provider's hosted check in the browser.
+  ///
+  /// **Its own provider so a test can prove the round trip without a plugin** — the same
+  /// seam, and the same reason, as `supportDialler`. Moved to
+  /// `features/liveness/data/hosted_check_opener.dart` by `WN-278`, so the daily check can
+  /// use it without this route and that controller importing each other.
   /// The lobby's identity check (`WN-191`).
   ///
   /// **Separate from the join client on purpose.** That one holds the rule that a token is

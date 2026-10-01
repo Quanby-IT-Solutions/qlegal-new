@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/presentation/widgets/consultation_length_picker.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -128,6 +130,9 @@ class RequestModeStep extends StatelessWidget {
     required this.onRecordingChanged,
     this.selected,
     this.recordingRequested,
+    this.purpose = AppointmentPurpose.notarization,
+    this.consultationDurationMinutes,
+    this.onConsultationDurationChanged,
   });
 
   final void Function(SessionMode mode) onChosen;
@@ -156,6 +161,16 @@ class RequestModeStep extends StatelessWidget {
 
   final ValueChanged<bool> onRecordingChanged;
 
+  /// What is being booked (NPR-2). A consultation offers one mode and asks a question a
+  /// notarisation does not: how long.
+  final AppointmentPurpose purpose;
+
+  /// The chosen length, or null until the picker writes one.
+  final int? consultationDurationMinutes;
+
+  /// Null for a notarisation, where the ENP sets the duration at quote time.
+  final ValueChanged<int>? onConsultationDurationChanged;
+
   /// A second channel for each mode, never the only one (SF-07, DES-27).
   static String iconFor(SessionMode mode) => switch (mode) {
     SessionMode.remote => QIcons.videoSession,
@@ -174,7 +189,11 @@ class RequestModeStep extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              l10n.reqEyebrow,
+              // A consultation is not a notarisation request, and the eyebrow must not
+              // say it is (NPR-2).
+              purpose == AppointmentPurpose.consultation
+                  ? l10n.reqEyebrowNeutral
+                  : l10n.reqEyebrow,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                 color: Theme.of(context).colorScheme.primary,
               ),
@@ -186,7 +205,9 @@ class RequestModeStep extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(
-              l10n.reqModeIntro,
+              purpose == AppointmentPurpose.consultation
+                  ? l10n.reqModeIntroConsultation
+                  : l10n.reqModeIntro,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -197,7 +218,10 @@ class RequestModeStep extends StatelessWidget {
             // `isComplete` refuses it, so offering "Either" here handed the client a third
             // option that silently made their request unsendable. The domain comment on
             // `principalSelectable` names this exact loop as the cause.
-            for (final SessionMode mode in SessionMode.principalSelectable)
+            // **The purpose decides the list** (NPR-2). `reviewSessionModesForPurpose`
+            // allows remote alone for a consultation; drawing In person as well would
+            // offer a booking no lawyer can accept.
+            for (final SessionMode mode in purpose.selectableModes)
               Padding(
                 padding: const EdgeInsets.only(
                   bottom: AppSizing.minNeighbourSpacing,
@@ -211,6 +235,26 @@ class RequestModeStep extends StatelessWidget {
                   onTap: () => onChosen(mode),
                 ),
               ),
+            if (purpose == AppointmentPurpose.consultation) ...<Widget>[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                l10n.reqPurposeConsultationRemoteOnly,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (onConsultationDurationChanged
+                  case final ValueChanged<int> set) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                ConsultationLengthPicker(
+                  key: const Key('request-consultation-length'),
+                  selectedMinutes:
+                      consultationDurationMinutes ??
+                      ConsultationDuration.defaultMinutes,
+                  onChanged: set,
+                ),
+              ],
+            ],
             // Only where there is a video meeting to record — web shows its checkbox
             // under the same condition.
             if (selected?.usesVideoMeeting ?? false) ...<Widget>[

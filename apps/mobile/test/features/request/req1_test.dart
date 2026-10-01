@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -32,6 +33,7 @@ void main() {
   });
 
   final RequestDraft filled = RequestDraft(
+    purpose: AppointmentPurpose.notarization,
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',
@@ -51,6 +53,7 @@ void main() {
   /// [filled] with the recording preference unanswered — the one thing the client still
   /// has to decide. Built rather than derived: `copyWith` cannot clear a field.
   final RequestDraft modeUnanswered = RequestDraft(
+    purpose: AppointmentPurpose.notarization,
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',
@@ -105,18 +108,22 @@ void main() {
       // flow the backend does not implement: documents go to an open pool and the ENP
       // that claims them sets services and times at quote time. The create contract
       // carries no signers field at all.
-      expect(RequestStep.values, hasLength(3));
-      expect(RequestStep.total, 3);
-      expect(RequestStep.document.position, 1);
-      expect(RequestStep.review.position, 3);
+      //
+      // `purpose` joined them (NPR-2): notarisation or consultation decides whether the
+      // document step may be skipped and which modes the one after it offers, so it is a
+      // question the wizard has to ask first rather than a field on another step.
+      expect(RequestStep.values, hasLength(4));
+      expect(RequestStep.total, 4);
+      expect(RequestStep.purpose.position, 1);
+      expect(RequestStep.review.position, 4);
       expect(
         RequestStep.values.map((RequestStep s) => s.name),
-        <String>['document', 'mode', 'review'],
+        <String>['purpose', 'document', 'mode', 'review'],
         reason:
             'a client is never asked to choose a notary — nor the notarial act, which '
             'the ENP sets on the create contract when they send the quote',
       );
-      expect(RequestStep.document.previous, isNull);
+      expect(RequestStep.purpose.previous, isNull);
       expect(RequestStep.review.next, isNull);
     });
 
@@ -135,8 +142,9 @@ void main() {
             'carry, not the bar this screen used to draw alone',
       );
       final QStepDots dots = tester.widget<QStepDots>(find.byType(QStepDots));
-      expect(dots.currentStep, 2);
-      expect(dots.totalSteps, 3);
+      // Mode is the third of four now that the purpose is asked first (NPR-2).
+      expect(dots.currentStep, 3);
+      expect(dots.totalSteps, 4);
     });
 
     testWidgets('every step reports itself to the funnel', (
@@ -332,9 +340,19 @@ void main() {
     });
 
     test('a resumed wizard opens at the first thing still missing', () {
-      expect(const RequestDraft().firstIncomplete, RequestStep.document);
+      // A draft that has answered nothing opens on the question asked first (NPR-2).
+      expect(const RequestDraft().firstIncomplete, RequestStep.purpose);
       expect(
-        const RequestDraft(documentId: 'd').firstIncomplete,
+        const RequestDraft(
+          purpose: AppointmentPurpose.notarization,
+        ).firstIncomplete,
+        RequestStep.document,
+      );
+      expect(
+        const RequestDraft(
+          purpose: AppointmentPurpose.notarization,
+          documentId: 'd',
+        ).firstIncomplete,
         RequestStep.mode,
         reason:
             'a file is the whole of the first step now — `documentType` is the ENP\'s to '
@@ -350,10 +368,15 @@ void main() {
       // half an answer. The ENP sets it when they send the quote — a client naming the
       // instrument was making a legal characterisation they are not qualified to make —
       // so the file is the whole of the step, and nothing is deferred to submit.
-      const RequestDraft fileOnly = RequestDraft(documentId: 'file_1');
+      const RequestDraft fileOnly = RequestDraft(
+        purpose: AppointmentPurpose.notarization,
+        documentId: 'file_1',
+      );
       expect(fileOnly.isComplete(RequestStep.document), isTrue);
       expect(
-        const RequestDraft().isComplete(RequestStep.document),
+        const RequestDraft(
+          purpose: AppointmentPurpose.notarization,
+        ).isComplete(RequestStep.document),
         isFalse,
         reason: 'no file is still no answer',
       );

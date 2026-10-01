@@ -1,0 +1,109 @@
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
+
+/// What the client is booking (REQ-1, NPR-2).
+///
+/// **Transcribed from `AppointmentPurposeEnum`** in
+/// `packages/contracts/src/modules/v1/appointments/appointments.schema.ts`, which the
+/// create-request contract defaults to `notarization`. The two share one request, one
+/// quote and one payment; what differs is what happens in the session — a notarisation
+/// signs an instrument, a consultation is a lawyer reading a document with you, and its
+/// REN room is view-only.
+enum AppointmentPurpose {
+  notarization('notarization'),
+  consultation('consultation');
+
+  const AppointmentPurpose(this.wireName);
+
+  final String wireName;
+
+  static AppointmentPurpose fromWire(String? value) {
+    for (final AppointmentPurpose purpose in values) {
+      if (purpose.wireName == value) return purpose;
+    }
+    return AppointmentPurpose.notarization;
+  }
+
+  /// Whether a document must be attached before the request can be sent.
+  ///
+  /// `CreateDocumentReviewRequestSchema` refuses a notarisation with no documents and
+  /// allows a consultation with none: there may be nothing to read yet, and the client is
+  /// buying the lawyer's time rather than an act on a file.
+  bool get requiresDocument => this == AppointmentPurpose.notarization;
+
+  /// The session modes this purpose can be booked in.
+  ///
+  /// `reviewSessionModesForPurpose` on the web client: a consultation is remote only —
+  /// there is no in-person consultation product, and offering one would create a booking
+  /// the ENP cannot accept.
+  List<SessionMode> get selectableModes =>
+      this == AppointmentPurpose.consultation
+      ? const <SessionMode>[SessionMode.remote]
+      : SessionMode.principalSelectable;
+
+  String labelOf(AppL10n l10n) => switch (this) {
+    AppointmentPurpose.notarization => l10n.reqPurposeNotarization,
+    AppointmentPurpose.consultation => l10n.reqPurposeConsultation,
+  };
+
+  String descriptionOf(AppL10n l10n) => switch (this) {
+    AppointmentPurpose.notarization => l10n.reqPurposeNotarizationBody,
+    AppointmentPurpose.consultation => l10n.reqPurposeConsultationBody,
+  };
+}
+
+/// The title a documentless consultation is filed under.
+///
+/// **English on both clients, by design.** `resolveUploadRequestTitle` sends this exact
+/// word from web, and the title is what the lawyer reads in their queue — so it is wire
+/// data, not display copy, and translating it would file one client's requests under a
+/// name the other cannot search for. What the *user* reads is localised everywhere else.
+const String consultationRequestTitle = 'Consultation';
+
+/// How long a consultation runs, and what it costs (NPR-2).
+///
+/// **Transcribed from `consultation-duration.ts`**, the shared contract both clients price
+/// against. The arithmetic is the Client's product rule, not a mobile invention: the same
+/// `durationMinutes` the app sends is what the server stores as `quoteDurationMinutes` and
+/// prices into `quoteFeePhp`, so a figure computed differently here would be a quote the
+/// user agreed to and the server never issued.
+abstract final class ConsultationDuration {
+  const ConsultationDuration._();
+
+  /// `CONSULTATION_DURATION_STEP_MINUTES`.
+  static const int stepMinutes = 30;
+
+  /// `CONSULTATION_RATE_PHP_PER_STEP` — ₱50 per 30 minutes.
+  static const int ratePhpPerStep = 50;
+
+  /// `CONSULTATION_DURATION_OPTIONS_MINUTES` — 30 minutes to 3 hours.
+  static const List<int> options = <int>[30, 60, 90, 120, 150, 180];
+
+  /// `DEFAULT_CONSULTATION_DURATION_MINUTES`.
+  static const int defaultMinutes = 30;
+
+  static bool isAllowed(int minutes) => options.contains(minutes);
+
+  /// `consultationFeePhpForDuration` — whole pesos, never a double (see [FeeBreakdown]).
+  static int feePhpFor(int minutes) {
+    final int steps = (minutes / stepMinutes).ceil();
+    return (steps < 1 ? 1 : steps) * ratePhpPerStep;
+  }
+
+  /// The length in words, from the catalogue.
+  ///
+  /// `formatConsultationDurationLabel` builds the same four shapes by concatenating
+  /// English fragments. Here each shape is its own catalogue entry instead: a sentence
+  /// assembled from parts is a sentence no translator can reorder (NFR-LOC-01).
+  static String labelOf(AppL10n l10n, int minutes) {
+    if (minutes < 60) return l10n.reqConsultationLengthMinutes(minutes);
+    final int hours = minutes ~/ 60;
+    final int rest = minutes % 60;
+    if (rest == 0) {
+      return hours == 1
+          ? l10n.reqConsultationLengthHour
+          : l10n.reqConsultationLengthHours(hours);
+    }
+    return l10n.reqConsultationLengthHoursMinutes(hours, rest);
+  }
+}

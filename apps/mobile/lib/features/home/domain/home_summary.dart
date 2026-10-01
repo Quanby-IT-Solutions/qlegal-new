@@ -36,6 +36,38 @@ class HomeDocument {
   /// Null for a row built before DOC-2 had an opinion, which falls back to that constant.
   final PlainStatus? plainStatus;
 
+  /// The badge, in DOC-2's words whenever Home knows them.
+  ///
+  /// **Reported from a device: Home said "In Progress" while Documents said "Join now"**
+  /// about the same document, in the same second. The two-value vocabulary below cannot
+  /// say that a notary is sitting in a session waiting — it flattens every unfinished
+  /// state into one word, and the one state that asks the user to move *right now* reads
+  /// identically to the one that asks them to wait.
+  ///
+  /// This is the same correction [detailOf] already made to the sentence, applied to the
+  /// label: two screens reading one document must not disagree, and the one with the full
+  /// vocabulary is right. [HomeDocumentStatus] stays as the fallback for a row built
+  /// before DOC-2 had an opinion, and as what the badge's two tones are drawn from when
+  /// there is nothing better.
+  ///
+  /// **This does deviate from Annex A-2 screen 1**, which draws "In Progress" and
+  /// "Completed". The annex draws a summary card; it does not have an opinion about a
+  /// session that is live while the user is looking at the home screen. Where the two
+  /// conflict, the user being told to join a session they are late for wins.
+  ///
+  /// The offer count is deliberately not passed: `labelOf` documents that a summary should
+  /// show the plain label rather than "3 notaries have quoted", which is a sentence about
+  /// one document's offers.
+  String labelOf(AppL10n l10n) =>
+      plainStatus?.labelOf(l10n) ?? status.labelOf(l10n);
+
+  /// The badge's tone, from the same source as its words (SF-07).
+  ///
+  /// Taken together with [labelOf] rather than separately: a row that says "Join now" in
+  /// the in-progress tone is a label and a colour disagreeing about urgency, which is the
+  /// defect this fixes wearing different clothes.
+  QStatusTone get tone => plainStatus?.tone ?? status.tone;
+
   /// The plain-language line beneath the status.
   ///
   /// Says what is happening, not what state a machine is in: Annex A-2 shows "Waiting for

@@ -2760,6 +2760,114 @@ abstract class AppL10n {
   /// **'Not right now'**
   String get verifyNeededLater;
 
+  /// Daily liveness — the Settings card's heading. Named for the day it covers, because the whole point is that one check covers every meeting until midnight in Manila.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s liveness'**
+  String get livenessDailyTitle;
+
+  /// Daily liveness — what the check is and why it is only asked once. Says what the user gets, not which table the server writes.
+  ///
+  /// In en, this message translates to:
+  /// **'A quick selfie, once per day. Every meeting you join today uses that one check.'**
+  String get livenessDailyBody;
+
+  /// Daily liveness — the status badge when today's check is still outstanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get livenessDailyBadgeRequired;
+
+  /// Daily liveness — the status badge once today's check has passed.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get livenessDailyBadgeComplete;
+
+  /// Daily liveness — the status badge while the server is being asked. Not 'Required': an unanswered question is not a refusal, and showing one would ask the user for a check they may already have taken.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get livenessDailyBadgeChecking;
+
+  /// Daily liveness — shown when the pass exists but the server sent no date with it.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re verified for today.'**
+  String get livenessDailyDone;
+
+  /// Daily liveness — the pass and the calendar day it covers. The date is the server's Asia/Manila day, shown rather than computed: a phone set to another timezone would otherwise draw a different date beside the same pass.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re verified for {date}.'**
+  String livenessDailyDoneOn(Object date);
+
+  /// Daily liveness — the action. Names the day so it does not read as a repeat of onboarding's one-time liveness check.
+  ///
+  /// In en, this message translates to:
+  /// **'Start today\'s check'**
+  String get livenessDailyStart;
+
+  /// Daily liveness — the action while the hosted provider is being opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get livenessDailyStarting;
+
+  /// Daily liveness — the provider ran and said no. Distinct from 'not done yet' (FND-6): the user has already tried, and a remedy beats a restatement.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s check didn\'t pass. Try again somewhere brighter, with your face fully in frame.'**
+  String get livenessDailyRefused;
+
+  /// Daily liveness — confirmation after a pass. Stated as a fact about today, so a user who sees it tomorrow is not misled into thinking they are done.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s check is complete.'**
+  String get livenessDailyPassed;
+
+  /// Daily liveness — the server refuses to start the check for an unverified account (PRECONDITION_FAILED). Two different requirements with two different remedies, so they get two different sentences.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your identity first, then take today\'s check.'**
+  String get livenessDailyNeedsIdentity;
+
+  /// Daily liveness — the launch prompt's eyebrow, matching the web notice's label.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily liveness'**
+  String get livenessPromptEyebrow;
+
+  /// Daily liveness — the launch prompt's heading. Mirrors apps/web's DailyLivenessNotice so a user on both platforms meets the same requirement in the same words.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete today\'s liveness check'**
+  String get livenessPromptTitle;
+
+  /// Daily liveness — the launch prompt's body: who it applies to, how often, and what is blocked without it. The consequence is stated up front rather than discovered at a lobby (NPR-2).
+  ///
+  /// In en, this message translates to:
+  /// **'Notaries and principals take a quick selfie once per day. You won\'t be able to join a meeting until today\'s check passes.'**
+  String get livenessPromptBody;
+
+  /// Daily liveness — declining the launch prompt. Returns the user to what they were doing rather than trapping them in it (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me later'**
+  String get livenessPromptLater;
+
+  /// Daily liveness — what 'Remind me later' does and, just as importantly, what it does not do. Dismissing a notice never dismisses the requirement.
+  ///
+  /// In en, this message translates to:
+  /// **'This hides the reminder for 24 hours. Joining a meeting still needs today\'s check.'**
+  String get livenessPromptLaterNote;
+
+  /// Daily liveness — the launch prompt's way to the Settings card, for a user who would rather see the check in context than start it from a dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get livenessPromptOpenSettings;
+
   /// NAV-1 — document status, verbatim from Annex A-2 screen 1. DOC-2 owns the full vocabulary; NAV-1 shows the two the annex draws.
   ///
   /// In en, this message translates to:
@@ -6078,6 +6186,72 @@ abstract class AppL10n {
   /// **'Notifications and privacy'**
   String get setSectionAccount;
 
+  /// SET-1 — groups the controls that decide what happens when the user signs in. Plain language, like every other heading in this screen: web calls the equivalent tab "Security", which is the word a security team uses rather than the one a client would.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in'**
+  String get setSectionSignIn;
+
+  /// SET-1 / FR-AU-03 — the email-MFA switch. Named for what the user experiences rather than for the mechanism; "MFA" appears nowhere a client can read it.
+  ///
+  /// In en, this message translates to:
+  /// **'Email code at sign-in'**
+  String get setMfaTitle;
+
+  /// SET-1 / FR-AU-03 — the switch's subtitle when email MFA is on. States the consequence, matching web's "You will be asked for a code on each new sign-in."
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll be asked for a code by email each time you sign in.'**
+  String get setMfaOn;
+
+  /// SET-1 / FR-AU-03 — the subtitle when it is off. Says plainly what is no longer happening, so turning it off is an informed choice rather than a silent weakening.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in won\'t ask for an email code.'**
+  String get setMfaOff;
+
+  /// SET-1 / FR-AU-03 — shown while the server is being asked. Not "off": an unanswered question is not a setting, and drawing it as off would invite a user to turn on something already on.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking this setting…'**
+  String get setMfaChecking;
+
+  /// SET-1 / FR-AU-03 — the read failed. The switch is not drawn at all in this state: a control that cannot report its own position is one whose next tap does something the user did not predict.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t read this setting just now.'**
+  String get setMfaUnavailable;
+
+  /// SET-1 / FR-AU-03 — this session has already passed its code check. Mirrors web's "Verified this session" badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified for this sign-in.'**
+  String get setMfaVerifiedNow;
+
+  /// SET-1 / FR-AU-03 — MFA is on and this session has not passed it. Mobile raises the challenge from the interceptor, so there is nothing to tap here; the next request sends the user to the code screen on its own.
+  ///
+  /// In en, this message translates to:
+  /// **'A code is still needed for this sign-in.'**
+  String get setMfaVerifyNeeded;
+
+  /// SET-1 / FR-AU-03 — confirmation after enabling. Matches web's toast.
+  ///
+  /// In en, this message translates to:
+  /// **'Email codes are on.'**
+  String get setMfaTurnedOn;
+
+  /// SET-1 / FR-AU-03 — confirmation after disabling. Said as plainly as the opposite, rather than softened: the user has reduced their own protection and the app should not be coy about it.
+  ///
+  /// In en, this message translates to:
+  /// **'Email codes are off.'**
+  String get setMfaTurnedOff;
+
+  /// SET-1 / FR-AU-03 — the write was refused. The switch returns to the position the server still holds, so the message explains a control that visibly moved back.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t change that setting. Please try again.'**
+  String get setMfaChangeFailed;
+
   /// SET-1 / FR-SET-05 — groups legal documents, version and contact.
   ///
   /// In en, this message translates to:
@@ -8249,6 +8423,126 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'No one is on chat and we can\'t take calls right now. Go back and choose “{action}” — we\'ll come back to you.'**
   String helpNoEscalation(String action);
+
+  /// REQ-1 / NPR-2 — the wizard's first step, named for the question it asks. The step counter reads 'Step 1 of 4' from here.
+  ///
+  /// In en, this message translates to:
+  /// **'What you need'**
+  String get reqStepPurpose;
+
+  /// REQ-1 / NPR-2 — the eyebrow on the steps that run before the purpose is known, and on a consultation. `reqEyebrow` says 'New notarization request', which is a claim about an answer the user has not given yet.
+  ///
+  /// In en, this message translates to:
+  /// **'New request'**
+  String get reqEyebrowNeutral;
+
+  /// REQ-1 / NPR-2 / SF-08 — why Continue is unavailable on the first step. Repeating the heading there said nothing the user had not just read.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one to continue.'**
+  String get reqPurposeChoose;
+
+  /// REQ-1 / NPR-2 — the mode step's line for a consultation. `reqModeIntro` talks about the notarization and the document type, neither of which is what this booking is.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultations happen on video. Choose how long you need with the lawyer.'**
+  String get reqModeIntroConsultation;
+
+  /// REQ-1 / NPR-2 — the review line for a consultation. `reqReviewIntro` calls it a notarization request, which this is not.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the details below before sending your consultation request.'**
+  String get reqReviewIntroConsultation;
+
+  /// REQ-1 / NPR-2 — heads the notarisation-or-consultation choice, the first thing the request asks now that both exist.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you need?'**
+  String get reqPurposeTitle;
+
+  /// REQ-1 / NPR-2 — `appointmentPurpose: notarization`, labelled as the web client labels it.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization'**
+  String get reqPurposeNotarization;
+
+  /// REQ-1 / NPR-2 — says what the choice leads to, in the user's terms.
+  ///
+  /// In en, this message translates to:
+  /// **'A notary checks your document and notarizes it.'**
+  String get reqPurposeNotarizationBody;
+
+  /// REQ-1 / NPR-2 — `appointmentPurpose: consultation`.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get reqPurposeConsultation;
+
+  /// REQ-1 / NPR-2 — names the two things that differ from a notarization: it is a conversation, and the document is optional.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to a lawyer on video. Bring a document to go through, or none at all.'**
+  String get reqPurposeConsultationBody;
+
+  /// REQ-1 / NPR-2 — the document step for a consultation. The create contract allows a consultation with no files, and a step that still demanded one would block a booking the server accepts.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Attach a document if you want the lawyer to read it first.'**
+  String get reqPurposeConsultationDocumentOptional;
+
+  /// REQ-1 / NPR-2 — why the mode step offers only Online for a consultation: `reviewSessionModesForPurpose` allows remote alone, and an in-person booking would be one no lawyer can accept.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultations are online video sessions.'**
+  String get reqPurposeConsultationRemoteOnly;
+
+  /// REQ-1 / NPR-2 — heads the length picker, same question the web client asks.
+  ///
+  /// In en, this message translates to:
+  /// **'How long do you need?'**
+  String get reqConsultationLengthTitle;
+
+  /// REQ-1 / NPR-2 — labels the price on the review step. A consultation is priced by the client's own choice of length, so the figure is known before the lawyer answers.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation fee'**
+  String get reqConsultationTotal;
+
+  /// REQ-1 / NPR-2 — the quote still comes from the lawyer, so this says the number is not a charge yet (FR-REQ-05).
+  ///
+  /// In en, this message translates to:
+  /// **'This is what the lawyer\'s time costs. You pay after they accept.'**
+  String get reqConsultationFeeNote;
+
+  /// REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural.
+  ///
+  /// In en, this message translates to:
+  /// **'1 hour'**
+  String get reqConsultationLengthHour;
+
+  /// REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} per 30 minutes. You can book up to 3 hours.'**
+  String reqConsultationLengthRate(String amount);
+
+  /// REQ-1 / NPR-2 — a length under an hour. Its own entry rather than a fragment joined to a number, so the order is the translator's to choose.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} minutes'**
+  String reqConsultationLengthMinutes(int minutes);
+
+  /// REQ-1 / NPR-2 — a whole number of hours above one.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} hours'**
+  String reqConsultationLengthHours(int hours);
+
+  /// REQ-1 / NPR-2 — hours and a remainder, e.g. 1 hour 30 minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} hours {minutes} minutes'**
+  String reqConsultationLengthHoursMinutes(int hours, int minutes);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

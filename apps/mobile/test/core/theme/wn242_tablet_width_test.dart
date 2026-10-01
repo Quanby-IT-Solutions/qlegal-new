@@ -245,6 +245,15 @@ void main() {
         'lib/features/settings/presentation/widgets/settings_group.dart',
         'lib/features/settings/presentation/widgets/privacy_right_widgets.dart',
         'lib/features/settings/presentation/widgets/settings_profile_summary.dart',
+        // `WN-279` — the email-code switch is another row in that same Settings column,
+        // inside a SettingsGroup like every other row there.
+        'lib/features/settings/presentation/widgets/mfa_preference_tile.dart',
+        // `WN-278` — the daily liveness card sits in that same Settings column, beside
+        // `settings_profile_summary.dart` and under the same QReadableWidth.
+        'lib/features/liveness/presentation/widgets/daily_liveness_card.dart',
+        // The prompt is an AlertDialog, which Material already constrains to a dialog
+        // width — the same exemption `verification_required_sheet.dart` holds above.
+        'lib/features/liveness/presentation/widgets/daily_liveness_prompt.dart',
       ]..sort(),
       reason:
           'a field on one of these runs the full width of an iPad; wrap its content in '

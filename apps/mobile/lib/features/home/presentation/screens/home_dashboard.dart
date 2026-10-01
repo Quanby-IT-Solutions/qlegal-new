@@ -374,7 +374,8 @@ class _DocumentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
-    final String status = document.status.labelOf(l10n);
+    // DOC-2's word for it when Home knows it — see `HomeDocument.labelOf`.
+    final String status = document.labelOf(l10n);
     final String? detail = document.detailOf(l10n);
 
     final ThemeData theme = Theme.of(context);
@@ -427,7 +428,7 @@ class _DocumentRow extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xxs),
                 // **Wrapped, not a fixed row.** At 200% the badge and the chevron
                 // together are wider than the row, and SF-03 asks for reflow.
-                QStatusBadge(label: status, tone: document.status.tone),
+                QStatusBadge(label: status, tone: document.tone),
               ],
             ),
           ),

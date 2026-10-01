@@ -9,10 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/liveness/data/hosted_check_opener.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
-import 'package:mobile/features/session/data/pending_liveness_store.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -23,23 +25,32 @@ import 'package:mobile/services/storage/theme_storage_service.dart';
 /// route-level test at all, which is how it shipped running four checks while the server
 /// demanded a fifth. These assertions pump the real route over a fake network and watch
 /// which endpoints it actually calls.
+///
+/// **`WN-278` repointed it at the endpoint the gate actually reads.** Asking was never
+/// enough: `WN-191` wired this row to `/sessions/liveness/status`, which answers for
+/// `liveness_validations` — a pass per user *per appointment*. `lobbyCheck` calls
+/// `assertAppointmentLivenessOk(mode: "daily")` for an ENP or a client and consults
+/// `daily_liveness_validations` alone; the appointment-scoped table is for guests on an
+/// invite token, and mobile never sends one. So the check this screen ran could not
+/// satisfy the gate it was run for, and the endpoint assertions below are the point of the
+/// file rather than decoration.
+///
+/// The attempt's survival across the browser hand-off moved out with it: that is
+/// `DailyLivenessGate`'s job now, and `test/features/liveness/wn278_daily_liveness_test.dart`
+/// owns those assertions. A route that no longer holds the attempt cannot be the place
+/// they are made.
 class _Routes implements HttpClientAdapter {
   _Routes({
     this.livenessVerified = false,
     this.lobbyKind = 'identity_required',
-    this.completeFails = false,
   });
 
   final bool livenessVerified;
   final String lobbyKind;
 
-  /// The provider has not finished, so `complete` answers with an error rather than a
-  /// verdict — what a user who glances back at the app mid-check actually produces.
-  final bool completeFails;
-
   final List<String> called = <String>[];
 
-  /// Every body posted to `/sessions/liveness/complete`, so a test can say *which*
+  /// Every body posted to `/sessions/liveness/daily/complete`, so a test can say *which*
   /// attempt was finished rather than only that one was.
   final List<Object?> completed = <Object?>[];
 
@@ -53,30 +64,21 @@ class _Routes implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     called.add(options.path);
-    if (options.path.endsWith('/sessions/liveness/complete')) {
+    if (options.path.endsWith('/sessions/liveness/daily/complete')) {
       completed.add(options.data);
-      if (completeFails) {
-        return ResponseBody.fromString(
-          '{"message":"Transaction is still in progress"}',
-          409,
-          headers: <String, List<String>>{
-            Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-          },
-        );
-      }
     }
     final String body = switch (options.path) {
-      final String p when p.endsWith('/sessions/liveness/status') =>
+      final String p when p.endsWith('/sessions/liveness/daily/status') =>
         '{"isVerified":$livenessVerified,"verifiedAt":null,"transactionId":null}',
-      final String p when p.endsWith('/sessions/liveness/start') =>
+      final String p when p.endsWith('/sessions/liveness/daily/start') =>
         '{"redirectUrl":"https://provider.example/check","transactionId":"tx-1",'
             '"workflowId":"workflow_liveness"}',
-      final String p when p.endsWith('/sessions/liveness/complete') =>
+      final String p when p.endsWith('/sessions/liveness/daily/complete') =>
         '{"transactionId":"tx-1","status":"VERIFIED","decision":{"isLive":true,'
             '"actionPassed":true,"isApproved":true,"message":"","qualityIssues":[],'
             '"liveFaceValue":"yes","summaryAction":"pass"}}',
       final String p when p.endsWith('/sessions/lobby-check') =>
-        '{"kind":"$lobbyKind","detail":"Complete the session liveness check in the lobby."}',
+        '{"kind":"$lobbyKind","detail":"Complete today\'s liveness check on your Profile before joining."}',
       _ => '{}',
     };
     return ResponseBody.fromString(
@@ -137,6 +139,21 @@ void main() {
         batteryProbeProvider.overrideWithValue(const _BatteryOk()),
         sharedPreferencesProvider.overrideWithValue(prefs),
         hostedCheckOpenerProvider.overrideWithValue(openHostedCheck),
+        // **The requirement is the server's, and the controller reads it off the
+        // profile.** `currentProfile` is derived from the session, and this test has no
+        // session — so without this the controller answers `notRequired`, the row reports
+        // a pass, and every assertion below would be made about a check that was never
+        // asked for.
+        currentProfileProvider.overrideWith(
+          (Ref ref) async => const UserProfile(
+            id: 'u1',
+            name: 'Maria Santos',
+            email: 'maria@example.ph',
+            identityStatus: IdentityStatus.verified,
+            dailyLivenessRequired: true,
+            dailyLivenessComplete: false,
+          ),
+        ),
       ],
       child: MaterialApp(
         theme: AppTheme.light(),
@@ -160,10 +177,19 @@ void main() {
 
       expect(
         routes.called.any(
-          (String p) => p.endsWith('/sessions/liveness/status'),
+          (String p) => p.endsWith('/sessions/liveness/daily/status'),
         ),
         isTrue,
         reason: 'the lobby ran four checks and the server demanded a fifth',
+      );
+      expect(
+        routes.called.any(
+          (String p) => p.endsWith('/sessions/liveness/status'),
+        ),
+        isFalse,
+        reason:
+            'the appointment-scoped table is read for guests on an invite token; a '
+            'pass written there can never satisfy this gate',
       );
     });
 
@@ -204,108 +230,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        routes.called.any((String p) => p.endsWith('/sessions/liveness/start')),
+        routes.called.any(
+          (String p) => p.endsWith('/sessions/liveness/daily/start'),
+        ),
         isTrue,
       );
       expect(
         routes.called.any((String p) => p.endsWith('/sessions/join-token')),
         isFalse,
         reason: 'no token is minted for a gate that has not passed',
-      );
-    });
-  });
-
-  group('WN191-T02 — an attempt outlives the browser', () {
-    testWidgets('starting the check records it where a restart can find it', (
-      WidgetTester tester,
-    ) async {
-      // The attempt lived in a `State` field, and the hosted check runs in a browser over
-      // a backgrounded app that Android is free to kill. Held only in memory, the id died
-      // with the process — and only `complete` promotes the server's pending row to a
-      // pass, so the user's successful selfie was discarded.
-      await tester.pumpWidget(lobby(_Routes()));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('Verify my identity'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verify my identity'));
-      await tester.pumpAndSettle();
-
-      expect(
-        opened,
-        hasLength(1),
-        reason: 'the provider must actually be opened',
-      );
-      expect(
-        PrefsPendingLivenessStore(prefs).read('appt-1'),
-        'tx-1',
-        reason:
-            'an attempt only the running process knows about is one a killed '
-            'process loses',
-      );
-    });
-
-    testWidgets('the attempt belongs to one appointment', (
-      WidgetTester tester,
-    ) async {
-      // Liveness is per appointment. Completing this transaction against a different
-      // session would claim a pass the server never granted for it.
-      await tester.pumpWidget(lobby(_Routes()));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Verify my identity'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Verify my identity'));
-      await tester.pumpAndSettle();
-
-      expect(PrefsPendingLivenessStore(prefs).read('appt-2'), isNull);
-    });
-
-    testWidgets('a cold start finishes the attempt it comes back to', (
-      WidgetTester tester,
-    ) async {
-      // The case with no lifecycle event to hang off: the process was killed while the
-      // browser had the screen, so nothing was ever paused and nothing resumes. Without
-      // this the outstanding attempt is never collected at all.
-      await PrefsPendingLivenessStore(
-        prefs,
-      ).write(appointmentId: 'appt-1', transactionId: 'tx-1');
-
-      final _Routes routes = _Routes();
-      await tester.pumpWidget(lobby(routes));
-      await tester.pumpAndSettle();
-
-      expect(
-        routes.completed,
-        hasLength(1),
-        reason:
-            'the selfie passed at the provider and the server was never told',
-      );
-      expect(routes.completed.single, containsPair('transactionId', 'tx-1'));
-      expect(
-        PrefsPendingLivenessStore(prefs).read('appt-1'),
-        isNull,
-        reason:
-            'an answered attempt is finished, and must not be completed twice',
-      );
-    });
-
-    testWidgets('an attempt still in flight is kept, not thrown away', (
-      WidgetTester tester,
-    ) async {
-      // A user who glances back at the app mid-check used to discard their own result:
-      // the id was cleared whatever the server said, so the real return moments later had
-      // nothing left to complete.
-      await PrefsPendingLivenessStore(
-        prefs,
-      ).write(appointmentId: 'appt-1', transactionId: 'tx-1');
-
-      await tester.pumpWidget(lobby(_Routes(completeFails: true)));
-      await tester.pumpAndSettle();
-
-      expect(
-        PrefsPendingLivenessStore(prefs).read('appt-1'),
-        'tx-1',
-        reason: 'the provider is still working; the attempt is not over',
       );
     });
   });
