@@ -1156,6 +1156,15 @@ export const enterpriseIntakeWorkflows = createTable(
 			.notNull()
 			.default("document_review")
 			.$type<"document_review" | "appointment">(),
+		/**
+		 * Enterprise-only: admit non-ENP signers one-at-a-time into the LiveKit room.
+		 * `shared_room` keeps today's multi-participant meeting behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		isActive: t.boolean("is_active").notNull().default(true),
 		lastRoundRobinEnpUserId: t.text("last_round_robin_enp_user_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -1934,6 +1943,23 @@ export const partnerDocumentHandoffs = createTable(
 	]
 )
 
+/**
+ * DMS account created for a QLegal user at email sign-up (`POST /integrations/users` on the DMS).
+ * One row per user; never retried from storage because the plaintext password is not kept.
+ */
+export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	status: t.text("status").$type<"succeeded" | "conflict" | "failed">().notNull(),
+	dmsUserId: t.text("dms_user_id"),
+	lastStatusCode: t.integer("last_status_code"),
+	lastError: t.text("last_error"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 export const auditEvents = createTable(
 	"audit_events",
 	t => ({
@@ -2092,6 +2118,176 @@ export const maintenanceWindows = createTable(
 )
 
 /**
+ * Resumable upload sessions (BEN-5, FR-DOC-03, NFR-OFF-02).
+ *
+ * `POST /files/for-open-upload` is a single multipart POST with no ranged variant, so a
+ * part-sent upload cannot be continued and a large document on a slow connection starts
+ * again from zero. This is the state a resumed upload needs: where the fragment lives, and
+ * how much of it has arrived.
+ *
+ * `receivedBytes` is the **server's** count, never the client's claim. A client that could
+ * assert its own offset could assert one past a gap, and the assembled file would be
+ * quietly wrong — which for a notarised instrument is the worst possible kind of wrong.
+ */
+export const uploadSessions = createTable(
+	"upload_sessions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		filename: t.text("filename").notNull(),
+		mime: t.text("mime").notNull(),
+		/** What the client says it will send. Checked against the assembled size at completion. */
+		totalBytes: t.bigint("total_bytes", { mode: "number" }).notNull(),
+		receivedBytes: t.bigint("received_bytes", { mode: "number" }).notNull().default(0),
+		/** The fragment on local disk, in the same temp directory multer already uses. */
+		tempPath: t.text("temp_path").notNull(),
+		/** Set once the fragment has become a `file_objects` row. */
+		completedFileObjectId: t.text("completed_file_object_id"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("upload_sessions_user_idx").on(t.userId),
+		// Abandoned fragments are found by age. A part-sent document nobody finished is
+		// still the user's data sitting on a disk.
+		index("upload_sessions_updated_idx").on(t.updatedAt),
+	]
+)
+
+/**
+ * Per-purpose consent records (BEN-3, SEC-08, SEC-12, RA 10173).
+ *
+ * **One row per purpose, not one flag per user.** `users.termsAcceptedAt` is a single
+ * timestamp covering terms and data-privacy consent together, which means "view your
+ * consents" has nothing granular to show and "withdraw one" has nothing granular to
+ * withdraw. RA 10173 consent is per purpose, and so is this.
+ *
+ * Withdrawal is `withdrawnAt` rather than a delete: a consent that was given and later
+ * withdrawn is a different fact from one never given, and only the first is auditable.
+ * The `lawfulBasis` is recorded alongside because consent is not the only basis a
+ * processing purpose can rest on — and where the basis is not consent, withdrawal does not
+ * stop the processing, which is a thing the user must be told rather than discover.
+ */
+export const consentRecords = createTable(
+	"consent_records",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Machine-readable purpose key, e.g. `identity_verification`. */
+		purpose: t.text("purpose").notNull(),
+		/** The wording agreed to. A consent to a notice nobody can identify is not auditable. */
+		noticeVersion: t.text("notice_version").notNull(),
+		lawfulBasis: t
+			.text("lawful_basis")
+			.notNull()
+			.default("consent")
+			.$type<"consent" | "contract" | "legal_obligation" | "legitimate_interest">(),
+		agreedAt: t.timestamp("agreed_at").notNull().defaultNow(),
+		withdrawnAt: t.timestamp("withdrawn_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("consent_records_user_purpose_idx").on(t.userId, t.purpose),
+		index("consent_records_user_idx").on(t.userId),
+	]
+)
+
+/**
+ * Data-subject requests — a copy, or erasure (BEN-3, SEC-12, FR-SET-04).
+ *
+ * A **reference** is the point of the row. "We got it" with nothing to quote is an
+ * animation, not a receipt, and a person following up on a deletion request needs
+ * something to say on the phone.
+ *
+ * `idempotencyKey` is unique per user, so a resubmitted request records once. Without it a
+ * user who taps twice on a slow connection files two deletion requests, and somebody has to
+ * work out whether that was deliberate.
+ */
+export const dataSubjectRequests = createTable(
+	"data_subject_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<"copy" | "deletion">(),
+		/** What the user quotes. Short, opaque and stable. */
+		reference: t.text("reference").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "completed" | "refused">(),
+		idempotencyKey: t.text("idempotency_key"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("data_subject_requests_reference_idx").on(t.reference),
+		uniqueIndex("data_subject_requests_idempotency_idx").on(t.userId, t.idempotencyKey),
+		index("data_subject_requests_user_idx").on(t.userId),
+	]
+)
+
+/**
+ * Push notification device tokens (BEN-2, FR-NOT-01, INT-08).
+ *
+ * **One row per device, never accumulating.** `deviceId` is the app's own stable
+ * installation identifier, and it is what `register` and `refresh` upsert on: a phone whose
+ * FCM token rotates must replace its row, not add one. Accumulating rows is how a user ends
+ * up receiving four copies of every notification, and how a handed-on handset keeps
+ * receiving the previous owner's.
+ *
+ * `retiredAt` rather than a delete, so de-registration is idempotent: a token already
+ * retired is a success and not a 404, which is what makes sign-out reliable even when the
+ * app calls it twice. See `docs/integrations/not-1-push-contract.md`.
+ */
+export const pushDeviceTokens = createTable(
+	"push_device_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** The app's stable per-installation id. Unique per user — the upsert key. */
+		deviceId: t.text("device_id").notNull(),
+		platform: t.text("platform").notNull().$type<"ios" | "android">(),
+		/** The FCM or APNs token. Rotates; replaced in place rather than appended. */
+		token: t.text("token").notNull(),
+		/** Set on de-registration. Never deleted, so retiring twice still succeeds. */
+		retiredAt: t.timestamp("retired_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("push_device_tokens_user_device_idx").on(t.userId, t.deviceId),
+		index("push_device_tokens_user_idx").on(t.userId),
+		index("push_device_tokens_retired_idx").on(t.retiredAt),
+	]
+)
+
+/**
  * Live maintenance-mode kill switch (single row, id = "singleton").
  * When `enabled` is true, the web middleware locks non-admins to `/maintenance`
  * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
@@ -2101,6 +2297,18 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	enabled: t.boolean("enabled").notNull().default(false),
 	message: t.text("message"),
+	/**
+	 * BEN-4 — the oldest mobile build still allowed to run, per platform (NFR-REL-02).
+	 *
+	 * On the singleton row rather than a table of its own, because it is read on the same
+	 * public call as the kill switch: a locked-out user cannot authenticate to find out
+	 * they are locked out, and two fetches would be two chances to fail.
+	 *
+	 * Null means **no minimum**, which is the shipped state. An absent value must let the
+	 * app run: refusing over an unset field would be a total outage for every user at once.
+	 */
+	minimumIosVersion: t.text("minimum_ios_version"),
+	minimumAndroidVersion: t.text("minimum_android_version"),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -3099,6 +3307,15 @@ export const appointments = createTable(
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
 		/**
+		 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
+		 * Default `shared_room` preserves multi-participant REN behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
+		/**
 		 * When REN signer schedules differ, child meetings point at the parent booking/quote appointment.
 		 */
 		parentAppointmentId: t
@@ -3555,6 +3772,48 @@ export const meetingSignatureRequests = createTable(
 			t.documentFileObjectId,
 			t.signerUserId
 		),
+	]
+)
+
+/**
+ * Enterprise queued 1:1 admission: unique non-ENP participants waiting to join the LiveKit room.
+ * Work remaining is derived from meeting_signature_requests (dynamic docs per signer).
+ */
+export const sessionSignerQueue = createTable(
+	"session_signer_queue",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		queueNumber: t.integer("queue_number").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("waiting")
+			.$type<
+				"waiting" | "next" | "connecting" | "in_notarization" | "completed" | "skipped" | "no_show"
+			>(),
+		joinedWaitingAt: t.timestamp("joined_waiting_at"),
+		calledAt: t.timestamp("called_at"),
+		notarizationStartedAt: t.timestamp("notarization_started_at"),
+		notarizationEndedAt: t.timestamp("notarization_ended_at"),
+		version: t.integer("version").notNull().default(1),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
+		index("session_signer_queue_appt_status_idx").on(t.appointmentId, t.status),
+		index("session_signer_queue_appt_queue_number_idx").on(t.appointmentId, t.queueNumber),
 	]
 )
 
@@ -4061,6 +4320,12 @@ export const documentReviewRequests = createTable(
 		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
+		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -5182,6 +5447,10 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -5234,6 +5503,7 @@ export const relations = defineRelations(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
@@ -6041,6 +6311,7 @@ export const relations = defineRelations(
 				to: r.googleCalendarEventLinks.appointmentId,
 			}),
 			googleCalendarJobs: r.many.googleCalendarJobs(),
+			signerQueue: r.many.sessionSignerQueue(),
 		},
 		appointmentReassignmentProposals: {
 			appointment: r.one.appointments({
@@ -6111,6 +6382,16 @@ export const relations = defineRelations(
 			}),
 			signer: r.one.users({
 				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		sessionSignerQueue: {
+			appointment: r.one.appointments({
+				from: r.sessionSignerQueue.appointmentId,
+				to: r.appointments.id,
+			}),
+			signer: r.one.users({
+				from: r.sessionSignerQueue.signerUserId,
 				to: r.users.id,
 			}),
 		},
@@ -6543,6 +6824,10 @@ export const schema: Record<string, unknown> = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -6595,6 +6880,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,

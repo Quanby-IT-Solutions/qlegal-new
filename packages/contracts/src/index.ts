@@ -193,6 +193,13 @@ export type {
 	SignerAppearanceMode,
 } from "./modules/v1/appointments/session-mode.js"
 export {
+	DEFAULT_SIGNER_ADMISSION_MODE,
+	isQueuedSignerAdmission,
+	SignerAdmissionModeEnum,
+	validateSignerAdmissionMode,
+} from "./modules/v1/appointments/signer-admission-mode.js"
+export type { SignerAdmissionMode } from "./modules/v1/appointments/signer-admission-mode.js"
+export {
 	canAccessRenSessionRecording,
 	requireMeetingScreenShareForParticipant,
 	shouldAutoStartRenRoomRecording,
@@ -727,6 +734,12 @@ export {
 	BillerooVoucherWebhookAckSchema,
 } from "./modules/v1/vouchers/vouchers.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
+export type {
+	SessionSignerQueueEntry,
+	SessionSignerQueueSnapshot,
+	SessionSignerQueueStatus,
+} from "./modules/v1/sessions/session-signer-queue.schema.js"
+export { SessionSignerQueueStatusEnum } from "./modules/v1/sessions/session-signer-queue.schema.js"
 export type {
 	LivekitUsageAdminListResult,
 	LivekitUsageAppointmentDetailResult,

@@ -23,6 +23,7 @@ import {
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
 	type SessionSignerSlot,
+	type SignerAdmissionMode,
 	type SigningMode,
 } from "@repo/contracts"
 
@@ -121,6 +122,8 @@ export function SendReviewQuoteDialog({
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [signerAdmissionMode, setSignerAdmissionMode] =
+		React.useState<SignerAdmissionMode>("shared_room")
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
@@ -179,6 +182,7 @@ export function SendReviewQuoteDialog({
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct])
@@ -237,6 +241,9 @@ export function SendReviewQuoteDialog({
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 					? enpRecordingRequested
 					: false,
+				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+					? signerAdmissionMode
+					: "shared_room",
 				lineItems: draft.lineItems as never,
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
@@ -793,6 +800,40 @@ export function SendReviewQuoteDialog({
 										className="min-h-20 resize-none"
 									/>
 								</section>
+
+								{isVideoMeeting ? (
+									<div className="space-y-2">
+										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
+										<Select
+											value={signerAdmissionMode}
+											onValueChange={value => {
+												if (value === "shared_room" || value === "queued_1to1") {
+													setSignerAdmissionMode(value)
+												}
+											}}
+										>
+											<SelectTrigger id="rq-signer-admission" className="w-full">
+												<span className="truncate">
+													{signerAdmissionMode === "queued_1to1"
+														? "Queued one-at-a-time (one ENP, many signers)"
+														: "Shared room (all signers together)"}
+												</span>
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="shared_room">
+													Shared room (all signers together)
+												</SelectItem>
+												<SelectItem value="queued_1to1">
+													Queued one-at-a-time (one ENP, many signers)
+												</SelectItem>
+											</SelectContent>
+										</Select>
+										<p className="text-muted-foreground text-xs">
+											Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
+											Firm (enterprise) ENPs only.
+										</p>
+									</div>
+								) : null}
 
 								{isVideoMeeting ? (
 									<RenRecordingPreferenceCheckbox

@@ -61,10 +61,10 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db

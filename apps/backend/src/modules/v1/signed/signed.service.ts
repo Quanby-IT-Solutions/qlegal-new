@@ -59,11 +59,7 @@ export class SignedService {
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		// ENPs may also book as principals; every query below is scoped to clientUserId = ctx.userId.
 		if (ctx.role === "client" || ctx.role === "enp") return
-		if (
-			ctx.role === "admin" ||
-			ctx.role === "super_admin" ||
-			ctx.role === "sub_org_admin"
-		) {
+		if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "sub_org_admin") {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Signed documents are available to clients only",
 			})

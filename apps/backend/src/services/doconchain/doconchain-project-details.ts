@@ -8,6 +8,8 @@ export type DoconchainSignerSnapshot = {
 	signedAt: Date | null
 	sequence: number
 	role: string
+	/** DocOnChain `Viewer` participants never sign and must not gate completion. */
+	isViewer?: boolean
 	/** DocOnChain signer signature image URL (S3), when the signer has signed. */
 	signatureUrl: string | null
 	signatureSource: string | null
@@ -93,6 +95,10 @@ function normalizeDoconchainSigners(raw: unknown): DoconchainSignerSnapshot[] {
 			sequence,
 			role:
 				pickString(row, ["role", "signer_role", "signerRole", "signer_type", "signerType"]) ?? "",
+			isViewer: ["role", "signer_role", "signerRole"].some(key => {
+				const value = row[key]
+				return typeof value === "string" && value.trim().toLowerCase() === "viewer"
+			}),
 			signatureUrl: pickString(row, ["signature", "signature_url", "signatureUrl"]),
 			signatureSource: pickString(row, [
 				"signature_source",
@@ -155,7 +161,10 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
 	const status = normalizeDoconchainProjectStatus(details.projectStatus)
 	if (status === "COMPLETED" || status === "COMPLETE") return true
 	if (details.completedAt) return true
-	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true
+	const signingParticipants = details.signers.filter(s => !s.isViewer)
+	if (signingParticipants.length > 0 && signingParticipants.every(s => s.signedAt !== null)) {
+		return true
+	}
 	return false
 }
 
