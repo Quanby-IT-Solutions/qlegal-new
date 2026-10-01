@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl } from "@/core/lib/utils"
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
@@ -137,6 +137,7 @@ export function FullPageSocialAuth({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
 				errorCallbackURL: getOAuthErrorUrl(),
+				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (result?.error) {
 				setErrorDetails(

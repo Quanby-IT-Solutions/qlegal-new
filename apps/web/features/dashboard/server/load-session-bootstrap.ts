@@ -5,6 +5,7 @@ import { cache } from "react"
 import type { SessionBootstrap } from "@repo/contracts"
 
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -23,7 +24,7 @@ function nestApiBase(): string {
  * Role UI must not treat timeout/`null` as `client` or as Access Denied
  * (see SiteNav + BootstrapUnavailable in admin/warehouse layouts).
  */
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 5_000
+const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 5_000 : 5_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.
@@ -42,7 +43,7 @@ export const loadSessionBootstrap = cache(async (): Promise<SessionBootstrap | n
 
 	try {
 		const res = await fetch(url, {
-			headers: { cookie },
+			headers: { cookie, [PLATFORM_ID_HEADER]: getPlatformId() },
 			cache: "no-store",
 			signal: AbortSignal.timeout(BOOTSTRAP_FETCH_TIMEOUT_MS),
 		})

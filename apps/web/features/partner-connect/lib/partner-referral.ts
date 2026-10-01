@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { orpcClient } from "@/services/orpc/client"
 
 const STORAGE_KEY = "qlegal-partner-referral"
@@ -83,7 +84,9 @@ export function partnerSignUpFetchOptions(): { headers: Record<string, string> }
 	const handoffToken = readHandoffToken()
 	const clientId = handoffToken ? null : readPartnerReferral()
 	const source = handoffToken ? `handoff:${handoffToken}` : clientId ? `partner:${clientId}` : null
-	return source ? { headers: { [SIGNUP_SOURCE_HEADER]: source } } : undefined
+	return source
+		? { headers: { [SIGNUP_SOURCE_HEADER]: source, [PLATFORM_ID_HEADER]: getPlatformId() } }
+		: undefined
 }
 
 function clearPartnerReferral() {

@@ -10,7 +10,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { Input } from "@/core/components/ui/input"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getApiUrl } from "@/core/lib/utils"
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 import { PasswordInput } from "@/features/auth/components/password-input"
@@ -74,6 +74,7 @@ export function AdminSignInForm() {
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
 				errorCallbackURL: getOAuthErrorUrl(),
+				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (result?.error) {
 				setGoogleError(result.error.message || "Google sign-in failed. Please try again.")

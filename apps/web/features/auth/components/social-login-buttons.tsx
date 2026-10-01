@@ -2,7 +2,7 @@
 
 import { Button } from "@/core/components/ui/button"
 import { Field } from "@/core/components/ui/field"
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
@@ -31,6 +31,7 @@ export function SocialLoginButtons({
 			provider: "google",
 			callbackURL: getOAuthCallbackUrl(),
 			errorCallbackURL: getOAuthErrorUrl(),
+			fetchOptions: platformAuthFetchOptions(),
 		})
 	}
 
