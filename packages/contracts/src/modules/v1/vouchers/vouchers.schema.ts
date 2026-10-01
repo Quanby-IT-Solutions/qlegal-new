@@ -10,18 +10,19 @@ export const BillerooVoucherRedeemWebhookSchema = z.object({
 	timestamp: z.string().min(1),
 	transactionReference: z.string().min(1),
 	companyCode: z.string().min(1),
-	voucherAmount: z.number().optional(),
-	voucherReference: z.string().min(1).optional(),
+	/** Billeroo sends a number here but a string on Inquire Redeem; accept both. */
+	voucherAmount: z.union([z.number(), z.string()]).optional(),
+	voucherReference: z.union([z.string().min(1), z.array(z.string())]).optional(),
 	statusCode: z.string().min(1),
-	statusDescription: z.string().min(1),
+	statusDescription: z.string().optional(),
 })
 
 /** POST Notification Webhook for Generate Voucher — Billeroo → integrator. */
 export const BillerooVoucherGenerateWebhookSchema = z.object({
 	timestamp: z.string().min(1),
 	invoiceReference: z.string().min(1),
-	invoiceAmount: z.number(),
-	voucherCount: z.number(),
+	invoiceAmount: z.coerce.number(),
+	voucherCount: z.coerce.number(),
 	companyCode: z.string().min(1),
 })
 
