@@ -219,6 +219,52 @@ describe("AppointmentDetailPageContent", () => {
 		)
 	})
 
+	it("labels the start action Start consultation for consultations", () => {
+		appointmentData = {
+			...appointmentFixture,
+			appointmentPurpose: "consultation",
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 30,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Start consultation" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+	})
+
+	it("labels the join action Join consultation for consultations in session", () => {
+		appointmentData = {
+			...appointmentFixture,
+			appointmentPurpose: "consultation",
+			status: "in_session",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: true,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 30,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Join consultation" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+	})
+
 	it("shows start meeting for the ENP on a paid confirmed appointment", () => {
 		profileData = {
 			id: "enp_123",

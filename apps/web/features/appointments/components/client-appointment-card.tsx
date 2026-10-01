@@ -77,6 +77,8 @@ export function ClientAppointmentCard({
 			? SESSION_MODE_LABELS.in_person
 			: SESSION_MODE_LABELS[a.sessionMode]
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const startMeetingLabel = isConsultation ? "Start consultation" : "Start meeting"
+	const joinMeetingLabel = isConsultation ? "Join consultation" : "Join meeting"
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
@@ -177,7 +179,7 @@ export function ClientAppointmentCard({
 							"inline-flex"
 						)}
 					>
-						Join meeting
+						{joinMeetingLabel}
 					</Link>
 				) : showClientStart ? (
 					<Link
@@ -187,7 +189,7 @@ export function ClientAppointmentCard({
 							"inline-flex"
 						)}
 					>
-						Start meeting
+						{startMeetingLabel}
 					</Link>
 				) : showClientWaitingForWindow ? (
 					<TooltipProvider delay={150}>
@@ -202,7 +204,7 @@ export function ClientAppointmentCard({
 											"inline-flex cursor-not-allowed opacity-50"
 										)}
 									>
-										Start meeting
+										{startMeetingLabel}
 									</button>
 								}
 							/>
