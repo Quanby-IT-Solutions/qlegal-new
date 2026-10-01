@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
@@ -29,6 +29,16 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
+import {
+	BILLEROO_REDEEM_OK_STATUS,
+	billerooInquireRedeem,
+	billerooRedeemReference,
+	billerooRedeemVouchers,
+	billerooVoucherCount,
+	type BillerooRedeemResult,
+} from "@/services/billeroo/billeroo-vouchers"
+import { BillerooService } from "@/services/billeroo/billeroo.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -40,8 +50,6 @@ import {
 	extractTlpeTransactionIdFromCheckoutUrl,
 	resolveTlpeCheckoutExternalId,
 } from "@/services/tlpe/tlpe-sync-transaction-ids"
-import { BillerooService } from "@/services/billeroo/billeroo.service"
-import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
@@ -93,6 +101,44 @@ import { assertAndRecordTokenPurchaseSupplementAcknowledgement } from "./lib/tok
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type TokenLedgerRow = typeof clientTokenLedger.$inferSelect
+
+export const SESSION_QREDIT_REDEEM_FAILED_MESSAGE =
+	"Not enough Qredits on your Billeroo account to complete this session. Buy Qredits, then end the session again."
+
+type SessionChargeComputation = {
+	alreadyCharged: boolean
+	legacyCharged: boolean
+	documentCount: number
+	chargeDurationMinutes: number | null
+	debits: SessionTokenDebit[]
+	summary: ReturnType<typeof summarizeSessionTokenDebits>
+}
+
+export type SessionQreditRedeem = {
+	transactionReference: string
+	companyCode: string
+	voucherCount: number
+	voucherReferences: string[]
+	voucherAmount: number | null
+}
+
+export type PreparedSessionCharge = {
+	appointmentId: string
+	row: {
+		id: string
+		enpUserId: string
+		clientUserId: string
+		sessionMode: "remote" | "in_person" | "hybrid"
+		appointmentPurpose: "notarization" | "consultation" | null
+		clientRecordingRequested: boolean | null
+		enpRecordingRequested: boolean | null
+		durationMinutes: number | null
+	}
+	workspaceSubOrgId: string
+	computed: SessionChargeComputation
+	/** Null when Billeroo is not configured, nothing is owed, or the session was already charged. */
+	redeem: SessionQreditRedeem | null
+}
 
 function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 	const knownTypes = new Set([
@@ -210,6 +256,8 @@ const PENDING_PURCHASE_SYNC_COOLDOWN_MS = 45_000
 /** Abandoned checkouts older than this are cancelled instead of synced. */
 const TOKEN_PURCHASE_STALE_MS = 45 * 60_000
 const lastPendingPurchaseSyncAt = new Map<string, number>()
+const BILLEROO_VOUCHER_COUNT_TTL_MS = 60_000
+const billerooVoucherCountCache = new Map<string, { available: number; expiresAt: number }>()
 
 @Injectable()
 export class TokensService {
@@ -1152,7 +1200,12 @@ export class TokensService {
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, walletUserId)
-		const wallet = await this.loadWalletState(walletUserId, workspaceSubOrgId)
+		const [wallet, billerooAvailableVouchers] = await Promise.all([
+			this.loadWalletState(walletUserId, workspaceSubOrgId),
+			row.clientUserId === ctx.userId || computed.alreadyCharged
+				? Promise.resolve(null)
+				: this.billerooAvailableVouchersFor(row.enpUserId, workspaceSubOrgId),
+		])
 
 		return {
 			appointmentId,
@@ -1170,6 +1223,7 @@ export class TokensService {
 			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
+			billerooAvailableVouchers,
 		}
 	}
 
@@ -1283,21 +1337,43 @@ export class TokensService {
 	 * (or scheduled) meeting length. Shortfall increases ENP token_debt; idempotent
 	 * per (appointment, user, entryType).
 	 */
-	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
+	async chargeEnpTokensForCompletedSession(
+		appointmentId: string,
+		prepared?: PreparedSessionCharge | null
+	): Promise<{
 		charged: boolean
 		totalTokens: number
 		availableTokens: number
 		tokenDebt: number
 	}> {
-		return this.chargeSessionTokensForCompletedSession(appointmentId)
+		return this.chargeSessionTokensForCompletedSession(appointmentId, prepared)
 	}
 
-	async chargeSessionTokensForCompletedSession(appointmentId: string): Promise<{
-		charged: boolean
-		totalTokens: number
-		availableTokens: number
-		tokenDebt: number
-	}> {
+	/**
+	 * Compute the session Qredits and redeem the same number of vouchers on the wallet
+	 * owner's Billeroo company. Call BEFORE marking the appointment ended, then pass the
+	 * result to `chargeEnpTokensForCompletedSession` so the local debit matches the redeem.
+	 * Throws PRECONDITION_FAILED when Billeroo refuses (not enough vouchers / unknown company).
+	 */
+	async prepareSessionCharge(appointmentId: string): Promise<PreparedSessionCharge | null> {
+		const loaded = await this.prepareSessionChargeWithoutRedeem(appointmentId)
+		if (!loaded) return null
+		const { computed } = loaded
+		const voucherCount = computed.alreadyCharged
+			? 0
+			: computed.debits.reduce((sum, d) => sum + Math.max(0, d.amountTokens), 0)
+		const redeem = await this.redeemSessionQreditsOnBilleroo({
+			appointmentId,
+			enpUserId: loaded.row.enpUserId,
+			workspaceSubOrgId: loaded.workspaceSubOrgId,
+			voucherCount,
+		})
+		return { ...loaded, redeem }
+	}
+
+	private async prepareSessionChargeWithoutRedeem(
+		appointmentId: string
+	): Promise<PreparedSessionCharge | null> {
 		const [row] = await db
 			.select({
 				id: appointments.id,
@@ -1312,17 +1388,140 @@ export class TokensService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) {
-			this.log.warn(`Token session charge skipped: appointment ${appointmentId} not found`)
-			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
-		}
+		if (!row) return null
 
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
 			appointmentId,
 			row.enpUserId
 		)
-
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
+		return { appointmentId, row, workspaceSubOrgId, computed, redeem: null }
+	}
+
+	/** Best-effort voucher balance for the session-start warning; never throws. */
+	private async billerooAvailableVouchersFor(
+		enpUserId: string,
+		workspaceSubOrgId: string
+	): Promise<number | null> {
+		if (!this.billeroo.isConfigured()) return null
+		try {
+			const company = await this.billeroo.ensureCompanyForQuote(enpUserId, workspaceSubOrgId)
+			const cached = billerooVoucherCountCache.get(company.companyCode)
+			if (cached && cached.expiresAt > Date.now()) return cached.available
+			const { available } = await billerooVoucherCount(company.companyCode)
+			billerooVoucherCountCache.set(company.companyCode, {
+				available,
+				expiresAt: Date.now() + BILLEROO_VOUCHER_COUNT_TTL_MS,
+			})
+			return available
+		} catch (e) {
+			this.log.warn(
+				`Billeroo voucher count failed for ENP ${enpUserId}: ${e instanceof Error ? e.message : String(e)}`
+			)
+			return null
+		}
+	}
+
+	private async redeemSessionQreditsOnBilleroo(input: {
+		appointmentId: string
+		enpUserId: string
+		workspaceSubOrgId: string
+		voucherCount: number
+	}): Promise<SessionQreditRedeem | null> {
+		if (input.voucherCount <= 0 || !this.billeroo.isConfigured()) return null
+
+		const company = await this.billeroo.ensureCompanyForQuote(
+			input.enpUserId,
+			input.workspaceSubOrgId
+		)
+		const transactionReference = billerooRedeemReference(input.appointmentId, "session_qredits")
+
+		let result: BillerooRedeemResult | null
+		try {
+			result = await billerooInquireRedeem(transactionReference).catch(e => {
+				this.log.warn(
+					`Billeroo inquire ${transactionReference} failed; redeeming: ${e instanceof Error ? e.message : String(e)}`
+				)
+				return null
+			})
+			if (!result?.ok) {
+				result = await billerooRedeemVouchers({
+					transactionReference,
+					companyCode: company.companyCode,
+					voucherCount: input.voucherCount,
+				})
+			}
+		} catch (e) {
+			this.log.error(
+				`Billeroo redeem ${transactionReference} for appointment ${input.appointmentId} failed: ${e instanceof Error ? e.message : String(e)}`
+			)
+			throw new ORPCError("BAD_GATEWAY", {
+				message:
+					"Could not reach Billeroo to redeem this session's Qredits. End the session again.",
+			})
+		}
+
+		if (!result.ok) {
+			this.log.warn(
+				`Billeroo refused redeem ${transactionReference} (${input.voucherCount} vouchers, company ${company.companyCode}): ${result.statusCode} ${result.statusDescription ?? ""}`
+			)
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: SESSION_QREDIT_REDEEM_FAILED_MESSAGE,
+				data: {
+					reason: "billeroo_redeem_failed",
+					statusCode: result.statusCode,
+					qredits: input.voucherCount,
+				},
+			})
+		}
+
+		return {
+			transactionReference,
+			companyCode: company.companyCode,
+			voucherCount: input.voucherCount,
+			voucherReferences: result.voucherReferences,
+			voucherAmount: result.voucherAmount,
+		}
+	}
+
+	async chargeSessionTokensForCompletedSession(
+		appointmentId: string,
+		preparedInput?: PreparedSessionCharge | null
+	): Promise<{
+		charged: boolean
+		totalTokens: number
+		availableTokens: number
+		tokenDebt: number
+	}> {
+		let prepared = preparedInput ?? null
+		if (!prepared) {
+			try {
+				prepared = await this.prepareSessionCharge(appointmentId)
+			} catch (e) {
+				// Session already ended on a path that didn't redeem first; charge locally anyway.
+				this.log.error(
+					`Billeroo redeem after end failed for appointment ${appointmentId}: ${e instanceof Error ? e.message : String(e)}`
+				)
+				prepared = await this.prepareSessionChargeWithoutRedeem(appointmentId)
+			}
+		}
+		if (!prepared) {
+			this.log.warn(`Token session charge skipped: appointment ${appointmentId} not found`)
+			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
+		}
+
+		const { row, workspaceSubOrgId, computed, redeem } = prepared
+		const redeemMetadata = redeem
+			? {
+					billerooRedeemReference: redeem.transactionReference,
+					billerooCompanyCode: redeem.companyCode,
+					billerooVoucherCount: redeem.voucherCount,
+					billerooVoucherReferences: redeem.voucherReferences,
+					billerooVoucherAmount: redeem.voucherAmount,
+					billerooRedeemConfirmed: false,
+				}
+			: {}
+
 		if (computed.alreadyCharged) {
 			const wallet = await this.loadWalletState(row.enpUserId, workspaceSubOrgId)
 			return { charged: false, totalTokens: 0, ...wallet }
@@ -1385,6 +1584,7 @@ export class TokensService {
 							tokenDebtAfter: applied.tokenDebt,
 							documentCount:
 								debit.entryType === "session_documents" ? computed.documentCount : undefined,
+							...redeemMetadata,
 						},
 						createdAt: now,
 					})
@@ -1896,14 +2096,7 @@ export class TokensService {
 			enpRecordingRequested?: boolean | null
 			durationMinutes?: number | null
 		}
-	): Promise<{
-		alreadyCharged: boolean
-		legacyCharged: boolean
-		documentCount: number
-		chargeDurationMinutes: number | null
-		debits: SessionTokenDebit[]
-		summary: ReturnType<typeof summarizeSessionTokenDebits>
-	}> {
+	): Promise<SessionChargeComputation> {
 		const existingRows = await db
 			.select({ id: clientTokenLedger.id, entryType: clientTokenLedger.entryType })
 			.from(clientTokenLedger)
@@ -2118,6 +2311,66 @@ export class TokensService {
 			await this.creditFromSucceededPurchase(finalRow)
 		}
 		return finalRow
+	}
+
+	/**
+	 * Billeroo redeem webhook: confirms a session voucher redemption we started in
+	 * `prepareSessionCharge`, matched by `transactionReference` on the ledger debit metadata.
+	 */
+	async confirmSessionRedeemFromWebhook(payload: {
+		transactionReference: string
+		companyCode: string
+		statusCode: string
+		voucherReference?: string | string[]
+		voucherAmount?: number | string
+	}): Promise<{ matched: boolean; confirmed: boolean; companyMismatch?: boolean }> {
+		const reference = payload.transactionReference.trim()
+		const rows = await db
+			.select({ id: clientTokenLedger.id, metadata: clientTokenLedger.metadata })
+			.from(clientTokenLedger)
+			.where(sql`${clientTokenLedger.metadata} ->> 'billerooRedeemReference' = ${reference}`)
+		if (rows.length === 0) return { matched: false, confirmed: false }
+
+		const ok = payload.statusCode.trim().toUpperCase() === BILLEROO_REDEEM_OK_STATUS
+		const expectedCode = String(
+			(rows[0]!.metadata as Record<string, unknown> | null)?.billerooCompanyCode ?? ""
+		)
+			.trim()
+			.toUpperCase()
+		const companyMismatch =
+			Boolean(expectedCode) && expectedCode !== payload.companyCode.trim().toUpperCase()
+		if (!ok || companyMismatch) {
+			this.log.warn(
+				`Billeroo redeem webhook for ${reference} not confirmed: status=${payload.statusCode} company=${payload.companyCode} expected=${expectedCode || "?"}`
+			)
+			return { matched: true, confirmed: false, companyMismatch }
+		}
+
+		const voucherReferences = Array.isArray(payload.voucherReference)
+			? payload.voucherReference
+			: payload.voucherReference
+				? [payload.voucherReference]
+				: []
+		const voucherAmount = payload.voucherAmount === undefined ? null : Number(payload.voucherAmount)
+		const confirmedAt = new Date().toISOString()
+		for (const row of rows) {
+			const meta = (row.metadata ?? {}) as Record<string, unknown>
+			await db
+				.update(clientTokenLedger)
+				.set({
+					metadata: {
+						...meta,
+						billerooRedeemConfirmed: true,
+						billerooRedeemConfirmedAt: confirmedAt,
+						...(voucherReferences.length ? { billerooVoucherReferences: voucherReferences } : {}),
+						...(voucherAmount !== null && Number.isFinite(voucherAmount)
+							? { billerooVoucherAmount: voucherAmount }
+							: {}),
+					},
+				})
+				.where(eq(clientTokenLedger.id, row.id))
+		}
+		return { matched: true, confirmed: true }
 	}
 
 	/**

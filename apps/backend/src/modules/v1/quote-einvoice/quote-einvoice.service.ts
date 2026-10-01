@@ -36,6 +36,7 @@ import {
 	sumEsnappedItems,
 	type EsnappedQuoteDocumentLine,
 } from "@/services/esnapped/esnapped-mapping"
+import type { EsnappedCredentials } from "@/services/esnapped/esnapped.client"
 import { EsnappedService } from "@/services/esnapped/esnapped.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -44,6 +45,10 @@ import {
 	estimateAppointmentQreditsConsumed,
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
+import {
+	ESNAPPED_NOT_CONNECTED_MESSAGE,
+	EsnappedAccountsService,
+} from "@/modules/v1/esnapped-accounts/esnapped-accounts.service"
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
@@ -71,8 +76,10 @@ export type EsnappedIntentMetadata = {
 	needsManualVoid?: boolean
 	/** Set once a paid superseded invoice has been refunded to the client wallet. */
 	supersededPaidHandledAt?: string
-	billerooTransactionReference?: string
-	billerooVoucherReference?: string
+	/** `esnapped_accounts.id` of the quoting ENP; create/send/poll always use this account. */
+	esnappedAccountId?: string
+	/** Set when the issuing account was disconnected or rejected — needs manual follow-up. */
+	accountUnavailable?: boolean
 }
 
 export type EsnappedPollResult = {
@@ -125,7 +132,8 @@ export class QuoteEinvoiceService {
 
 	constructor(
 		private readonly esnapped: EsnappedService,
-		private readonly billeroo: BillerooService
+		private readonly billeroo: BillerooService,
+		private readonly accounts: EsnappedAccountsService
 	) {}
 
 	isEnabled(): boolean {
@@ -133,11 +141,18 @@ export class QuoteEinvoiceService {
 	}
 
 	/**
-	 * Quote-send gate: the ENP (or firm) must have a Billeroo company (email + phone on file)
-	 * before a paid quote can be invoiced. No-op when e-Snapped is disabled.
+	 * Quote-send gate: the ENP must have a connected e-Snapped account, and the ENP (or firm)
+	 * a Billeroo company (email + phone on file), before a paid quote can be invoiced.
+	 * No-op when e-Snapped is disabled.
 	 */
 	async assertCanInvoiceQuote(enpUserId: string, workspaceSubOrgId: string | null | undefined) {
 		if (!this.isEnabled()) return
+		if (!(await this.accounts.isReadyForQuote(enpUserId))) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: ESNAPPED_NOT_CONNECTED_MESSAGE,
+				data: { reason: "esnapped_not_connected" },
+			})
+		}
 		try {
 			await this.billeroo.ensureCompanyForQuote(enpUserId, workspaceSubOrgId)
 		} catch (e) {
@@ -294,14 +309,28 @@ export class QuoteEinvoiceService {
 		if (meta.sentAt && intent.status === "processing") return intent
 
 		const attempts = (meta.issueAttempts ?? 0) + 1
+		let accountId: string | null = meta.esnappedAccountId ?? null
 		try {
 			const ctx = await this.loadIssueContext(intent)
+			const creds = await this.issuingCredentials(meta, ctx.enpUserId)
+			if (!creds) {
+				this.log.warn(`e-Snapped issue blocked intent=${intent.id}: ENP has no connected account`)
+				return this.patchIntent(intent.id, {
+					metadata: {
+						accountUnavailable: true,
+						lastError: "The notary has no connected e-Snapped account",
+					},
+				})
+			}
+			accountId = creds.accountId
 			let invoiceId = meta.esnappedInvoiceId ?? null
 			let patch: EsnappedIntentMetadata = {
 				billerooCompanyCode: ctx.company.companyCode,
 				billerooCompanyName: ctx.company.companyName,
 				billerooCompanyOwner: ctx.company.owner,
 				firmSubOrgId: ctx.company.firmSubOrgId,
+				esnappedAccountId: creds.accountId,
+				accountUnavailable: false,
 				issueAttempts: attempts,
 			}
 
@@ -315,7 +344,7 @@ export class QuoteEinvoiceService {
 					dueDate: esnappedDueDate(env.ESNAPPED_INVOICE_DUE_DAYS ?? 3),
 					notes: ctx.notes,
 				})
-				const invoice = await this.createOrAdoptInvoice(request, intent.id)
+				const invoice = await this.createOrAdoptInvoice(creds, request, intent.id)
 				invoiceId = invoice.id
 				patch = {
 					...patch,
@@ -333,7 +362,7 @@ export class QuoteEinvoiceService {
 				await this.patchIntent(intent.id, { externalId: invoice.id, metadata: patch })
 			}
 
-			const esnappedStatus = await this.sendOrConfirmSent(invoiceId)
+			const esnappedStatus = await this.sendOrConfirmSent(creds, invoiceId)
 			const sentAt = new Date().toISOString()
 			const updated = await this.patchIntent(intent.id, {
 				status: "processing",
@@ -347,6 +376,7 @@ export class QuoteEinvoiceService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			const transient = e instanceof EsnappedApiError ? e.transient : true
+			if (accountId) await this.accounts.noteRequestFailure(accountId, e)
 			this.log.warn(
 				`e-Snapped issue failed intent=${intent.id} attempt=${attempts} transient=${transient}: ${msg}`
 			)
@@ -362,14 +392,18 @@ export class QuoteEinvoiceService {
 	 * adopt it by merchantReference.
 	 */
 	private async createOrAdoptInvoice(
+		creds: EsnappedCredentials,
 		request: EsnappedCreateInvoiceRequest,
 		idempotencyKey: string
 	): Promise<EsnappedInvoice> {
 		try {
-			return await this.esnapped.createInvoice(request, idempotencyKey)
+			return await this.esnapped.createInvoice(creds, request, idempotencyKey)
 		} catch (e) {
 			if (!(e instanceof EsnappedApiError) || !e.duplicateMerchantReference) throw e
-			const existing = await this.esnapped.findInvoiceByMerchantReference(request.merchantReference)
+			const existing = await this.esnapped.findInvoiceByMerchantReference(
+				creds,
+				request.merchantReference
+			)
 			if (!existing) throw e
 			this.log.warn(
 				`e-Snapped create rejected a duplicate reference (${e.status}); adopting existing invoice ${existing.referenceNo} for ${request.merchantReference}`
@@ -378,14 +412,33 @@ export class QuoteEinvoiceService {
 		}
 	}
 
+	/**
+	 * An intent sticks to the account that issued it; new intents use the quoting ENP's
+	 * connected account. Null when that account is gone, invalid, or unreadable.
+	 */
+	private async issuingCredentials(
+		meta: EsnappedIntentMetadata,
+		enpUserId: string
+	): Promise<EsnappedCredentials | null> {
+		if (meta.esnappedAccountId) {
+			const account = await this.accounts.forEnp(enpUserId)
+			if (account?.id !== meta.esnappedAccountId || account.status !== "connected") return null
+			return this.accounts.credentialsFor(meta.esnappedAccountId)
+		}
+		return (await this.accounts.connectedCredentialsForEnp(enpUserId))?.creds ?? null
+	}
+
 	/** Send, treating a 409 on an invoice that is already out (EMAIL_SENT/OVERDUE/PAID) as success. */
-	private async sendOrConfirmSent(invoiceId: string): Promise<EsnappedInvoiceStatus> {
+	private async sendOrConfirmSent(
+		creds: EsnappedCredentials,
+		invoiceId: string
+	): Promise<EsnappedInvoiceStatus> {
 		try {
-			const sent = await this.esnapped.sendInvoice(invoiceId)
+			const sent = await this.esnapped.sendInvoice(creds, invoiceId)
 			return sent.status || "EMAIL_SENT"
 		} catch (e) {
 			if (!(e instanceof EsnappedApiError) || e.status !== 409) throw e
-			const remote = await this.esnapped.getInvoiceStatus(invoiceId)
+			const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
 			if (!ESNAPPED_ALREADY_SENT_STATUSES.has(remote.status)) throw e
 			return remote.status
 		}
@@ -481,8 +534,23 @@ export class QuoteEinvoiceService {
 		const existing = this.inflightPolls.get(intent.id)
 		if (existing) return existing
 		const run = (async (): Promise<EsnappedPollResult | null> => {
+			const creds = meta.esnappedAccountId
+				? await this.accounts.credentialsFor(meta.esnappedAccountId)
+				: null
+			if (!creds) {
+				if (!meta.accountUnavailable) {
+					this.log.warn(
+						`e-Snapped poll skipped intent=${intent.id}: issuing account ${meta.esnappedAccountId ?? "(none)"} is unavailable — needs manual follow-up`
+					)
+				}
+				await this.patchIntent(intent.id, {
+					metadata: { accountUnavailable: true, lastPolledAt: new Date().toISOString() },
+				})
+				this.inflightPolls.delete(intent.id)
+				return null
+			}
 			try {
-				const remote = await this.esnapped.getInvoiceStatus(invoiceId)
+				const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
 				const voidedAfterSupersede = remote.status === "CANCELLED" && intent.status === "cancelled"
 				const updated = await this.patchIntent(intent.id, {
 					metadata: {
@@ -496,6 +564,7 @@ export class QuoteEinvoiceService {
 				return { status: remote.status, paid: remote.status === "PAID", intent: updated ?? intent }
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
+				await this.accounts.noteRequestFailure(creds.accountId, e)
 				this.log.warn(`e-Snapped status poll failed intent=${intent.id}: ${msg}`)
 				await this.patchIntent(intent.id, { metadata: { lastPolledAt: new Date().toISOString() } })
 				return null
@@ -572,51 +641,6 @@ export class QuoteEinvoiceService {
 		await this.patchIntent(intentId, {
 			metadata: { supersededPaidHandledAt: new Date().toISOString() },
 		})
-	}
-
-	async recordBillerooReferences(
-		intentId: string,
-		refs: { transactionReference: string; voucherReference?: string | null }
-	): Promise<void> {
-		await this.patchIntent(intentId, {
-			metadata: {
-				billerooTransactionReference: refs.transactionReference,
-				...(refs.voucherReference ? { billerooVoucherReference: refs.voucherReference } : {}),
-				esnappedStatus: "PAID",
-			},
-		})
-	}
-
-	/**
-	 * Find the esnapped intent a Billeroo redeem webhook refers to. The reference may be our
-	 * merchantReference, the e-Snapped referenceNo, or the e-Snapped invoice id (pending AltPayNet).
-	 */
-	async findIntentByReference(references: string[]): Promise<PaymentIntentRow | null> {
-		const refs = [...new Set(references.map(r => r.trim()).filter(Boolean))]
-		if (refs.length === 0) return null
-		const refList = sql.join(
-			refs.map(r => sql`${r}`),
-			sql`, `
-		)
-		const [row] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.provider, "esnapped"),
-					sql`(
-						upper(${paymentIntents.metadata} ->> 'merchantReference') in (${sql.join(
-							refs.map(r => sql`${r.toUpperCase()}`),
-							sql`, `
-						)})
-						or ${paymentIntents.metadata} ->> 'esnappedReferenceNo' in (${refList})
-						or ${paymentIntents.externalId} in (${refList})
-					)`
-				)
-			)
-			.orderBy(desc(paymentIntents.createdAt))
-			.limit(1)
-		return row ?? null
 	}
 
 	// ---------------------------------------------------------------------------
@@ -727,6 +751,7 @@ export class QuoteEinvoiceService {
 	}
 
 	private async loadIssueContext(intent: PaymentIntentRow): Promise<{
+		enpUserId: string
 		company: EnsuredQuoteBillerooCompany
 		customer: ReturnType<typeof buildEsnappedCustomer>
 		billing: ReturnType<typeof buildEsnappedBilling>
@@ -837,6 +862,7 @@ export class QuoteEinvoiceService {
 		}
 
 		return {
+			enpUserId,
 			company,
 			customer: buildEsnappedCustomer({
 				email: client.email,

@@ -5,30 +5,61 @@ import Link from "next/link"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useEsnappedAccountStatusQuery } from "@/features/profile/api/esnapped-account.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
-const EINVOICE_REQUIREMENT_PATTERN = /e-invoice/i
+const EINVOICE_REQUIREMENT_PATTERN = /e-invoice|e-snapped/i
+const ESNAPPED_NOT_CONNECTED_MESSAGE =
+	"Add your e-Snapped credentials in your Profile before sending quotes."
 
 /**
- * Shown in quote-send dialogs when the server refuses a paid quote because the ENP's Billeroo
- * company (phone + email) is incomplete — clients are billed through e-Snapped e-invoices.
+ * True when a paid quote can't be sent because the ENP hasn't connected a working e-Snapped
+ * account. Pass `requiresInvoice: false` for ₱0 or cash quotes, which are never invoiced.
  */
-export function QuoteEinvoiceRequirementNotice({ error }: { error: unknown }) {
+export function useEsnappedQuoteBlocked(requiresInvoice = true): boolean {
+	const statusQ = useEsnappedAccountStatusQuery()
+	const data = statusQ.data
+	return requiresInvoice && Boolean(data?.enabled) && data?.status !== "connected"
+}
+
+/**
+ * Shown in quote-send dialogs when a paid quote can't be invoiced: no connected e-Snapped
+ * account (`blocked`), or the server refused because the ENP's Billeroo company is incomplete.
+ */
+export function QuoteEinvoiceRequirementNotice({
+	error,
+	blocked = false,
+}: {
+	error: unknown
+	blocked?: boolean
+}) {
 	const profileQ = useAuthProfileMeQuery()
-	if (!error) return null
-	const message = getOrpcMutationErrorMessage(error, "")
-	if (!EINVOICE_REQUIREMENT_PATTERN.test(message)) return null
+	const errorMessage = error ? getOrpcMutationErrorMessage(error, "") : ""
+	const message = EINVOICE_REQUIREMENT_PATTERN.test(errorMessage)
+		? errorMessage
+		: blocked
+			? ESNAPPED_NOT_CONNECTED_MESSAGE
+			: null
+	if (!message) return null
+	const esnapped = /e-snapped/i.test(message)
 
 	return (
 		<Alert variant="destructive">
-			<AlertTitle>Complete your profile to send paid quotes</AlertTitle>
+			<AlertTitle>
+				{esnapped
+					? "Connect e-Snapped to send paid quotes"
+					: "Complete your profile to send paid quotes"}
+			</AlertTitle>
 			<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
 				<p>{message}</p>
 				<Link
-					href={profilePath(profileQ.data?.role ?? "enp")}
+					href={profilePath(
+						profileQ.data?.role ?? "enp",
+						esnapped ? { focus: "esnapped" } : undefined
+					)}
 					className="font-medium underline underline-offset-2"
 				>
-					Go to Profile
+					{esnapped ? "Add your e-Snapped credentials in Profile" : "Go to Profile"}
 				</Link>
 			</AlertDescription>
 		</Alert>

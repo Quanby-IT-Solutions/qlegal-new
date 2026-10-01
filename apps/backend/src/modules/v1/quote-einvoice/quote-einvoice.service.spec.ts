@@ -5,6 +5,8 @@ import { QuoteEinvoiceService } from "./quote-einvoice.service"
 jest.mock("@/config/env.config", () => ({ env: { ESNAPPED_ENABLED: "true" } }))
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
+const CREDS = { accountId: "acct-1", username: "enp@example.com", password: "pw", hmacSecret: "s" }
+
 function makeIntent(
 	metadata: Record<string, unknown> = {},
 	overrides: Record<string, unknown> = {}
@@ -16,7 +18,7 @@ function makeIntent(
 		status: "processing",
 		amount: 1500,
 		externalId: "inv-1",
-		metadata: { esnappedInvoiceId: "inv-1", ...metadata },
+		metadata: { esnappedInvoiceId: "inv-1", esnappedAccountId: "acct-1", ...metadata },
 		...overrides,
 	} as never
 }
@@ -30,14 +32,18 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		getInvoiceStatus: jest.fn(),
 	}
 	type Internals = {
-		createOrAdoptInvoice(req: unknown, key: string): Promise<unknown>
-		sendOrConfirmSent(id: string): Promise<string>
+		createOrAdoptInvoice(creds: unknown, req: unknown, key: string): Promise<unknown>
+		sendOrConfirmSent(creds: unknown, id: string): Promise<string>
 	}
 	let service: Internals
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		service = new QuoteEinvoiceService(esnapped as never, {} as never) as unknown as Internals
+		service = new QuoteEinvoiceService(
+			esnapped as never,
+			{} as never,
+			{} as never
+		) as unknown as Internals
 	})
 
 	it("adopts the existing invoice when create returns 409 for our merchantReference", async () => {
@@ -46,9 +52,9 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		esnapped.findInvoiceByMerchantReference.mockResolvedValue(existing)
 
 		await expect(
-			service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")
+			service.createOrAdoptInvoice(CREDS, { merchantReference: "A1B-0123" }, "k")
 		).resolves.toBe(existing)
-		expect(esnapped.findInvoiceByMerchantReference).toHaveBeenCalledWith("A1B-0123")
+		expect(esnapped.findInvoiceByMerchantReference).toHaveBeenCalledWith(CREDS, "A1B-0123")
 	})
 
 	it("adopts the existing invoice on the 422 duplicate-reference error the API actually returns", async () => {
@@ -64,7 +70,7 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		esnapped.findInvoiceByMerchantReference.mockResolvedValue(existing)
 
 		await expect(
-			service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")
+			service.createOrAdoptInvoice(CREDS, { merchantReference: "A1B-0123" }, "k")
 		).resolves.toBe(existing)
 	})
 
@@ -77,34 +83,34 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		)
 		esnapped.createInvoice.mockRejectedValue(validation)
 
-		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
-			validation
-		)
+		await expect(
+			service.createOrAdoptInvoice(CREDS, { merchantReference: "A1B-0123" }, "k")
+		).rejects.toBe(validation)
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
 	it("returns the status e-Snapped reports after sending", async () => {
 		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT" })
 
-		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
 	})
 
 	it("rethrows the 409 when no invoice carries our merchantReference", async () => {
 		esnapped.createInvoice.mockRejectedValue(conflict)
 		esnapped.findInvoiceByMerchantReference.mockResolvedValue(null)
 
-		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
-			conflict
-		)
+		await expect(
+			service.createOrAdoptInvoice(CREDS, { merchantReference: "A1B-0123" }, "k")
+		).rejects.toBe(conflict)
 	})
 
 	it("does not look up invoices for non-409 create errors", async () => {
 		const serverError = new EsnappedApiError("boom", 500, "INTERNAL_ERROR", null)
 		esnapped.createInvoice.mockRejectedValue(serverError)
 
-		await expect(service.createOrAdoptInvoice({ merchantReference: "A1B-0123" }, "k")).rejects.toBe(
-			serverError
-		)
+		await expect(
+			service.createOrAdoptInvoice(CREDS, { merchantReference: "A1B-0123" }, "k")
+		).rejects.toBe(serverError)
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
@@ -112,14 +118,14 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
 		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
 
-		await expect(service.sendOrConfirmSent("inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
 	})
 
 	it("rethrows a 409 on send when the invoice was cancelled", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
 		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
 
-		await expect(service.sendOrConfirmSent("inv-1")).rejects.toBe(conflict)
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).rejects.toBe(conflict)
 	})
 })
 
@@ -128,12 +134,16 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 		isConfigured: jest.fn(() => true),
 		getInvoiceStatus: jest.fn(),
 	}
+	const accounts = {
+		credentialsFor: jest.fn(async (id: string) => (id === "acct-1" ? CREDS : null)),
+		noteRequestFailure: jest.fn(),
+	}
 	let service: QuoteEinvoiceService
 	let patchIntent: jest.SpyInstance
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		service = new QuoteEinvoiceService(esnapped as never, {} as never)
+		service = new QuoteEinvoiceService(esnapped as never, {} as never, accounts as never)
 		patchIntent = jest.spyOn(service as never, "patchIntent").mockImplementation((async (
 			id: string,
 			patch: { metadata: unknown }
@@ -162,7 +172,7 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 
 		const result = await service.pollIntent(makeIntent())
 
-		expect(esnapped.getInvoiceStatus).toHaveBeenCalledWith("inv-1")
+		expect(esnapped.getInvoiceStatus).toHaveBeenCalledWith(CREDS, "inv-1")
 		expect(result).toMatchObject({ status: "PAID", paid: true })
 		expect(patchIntent).toHaveBeenCalledWith(
 			"intent-1",
@@ -233,11 +243,60 @@ describe("QuoteEinvoiceService.pollIntent", () => {
 	})
 
 	it("records the poll time and returns null when the status call fails", async () => {
-		esnapped.getInvoiceStatus.mockRejectedValue(new Error("timeout"))
+		const failure = new Error("timeout")
+		esnapped.getInvoiceStatus.mockRejectedValue(failure)
 
 		await expect(service.pollIntent(makeIntent())).resolves.toBeNull()
 		expect(patchIntent).toHaveBeenCalledWith("intent-1", {
 			metadata: { lastPolledAt: expect.any(String) },
 		})
+		expect(accounts.noteRequestFailure).toHaveBeenCalledWith("acct-1", failure)
+	})
+
+	it("flags the intent for follow-up when its issuing account is gone", async () => {
+		await expect(
+			service.pollIntent(makeIntent({ esnappedAccountId: "acct-deleted" }))
+		).resolves.toBeNull()
+		expect(esnapped.getInvoiceStatus).not.toHaveBeenCalled()
+		expect(patchIntent).toHaveBeenCalledWith("intent-1", {
+			metadata: { accountUnavailable: true, lastPolledAt: expect.any(String) },
+		})
+	})
+})
+
+describe("QuoteEinvoiceService.assertCanInvoiceQuote", () => {
+	const esnapped = { isEnabled: jest.fn(() => true) }
+	const billeroo = { ensureCompanyForQuote: jest.fn() }
+	const accounts = { isReadyForQuote: jest.fn() }
+	let service: QuoteEinvoiceService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new QuoteEinvoiceService(esnapped as never, billeroo as never, accounts as never)
+	})
+
+	it("blocks paid quotes until the ENP connects an e-Snapped account", async () => {
+		accounts.isReadyForQuote.mockResolvedValue(false)
+
+		await expect(service.assertCanInvoiceQuote("enp-1", null)).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			data: { reason: "esnapped_not_connected" },
+		})
+		expect(billeroo.ensureCompanyForQuote).not.toHaveBeenCalled()
+	})
+
+	it("passes once the account is connected and the Billeroo company exists", async () => {
+		accounts.isReadyForQuote.mockResolvedValue(true)
+		billeroo.ensureCompanyForQuote.mockResolvedValue({ companyCode: "A1Z" })
+
+		await expect(service.assertCanInvoiceQuote("enp-1", "firm-1")).resolves.toBeUndefined()
+		expect(billeroo.ensureCompanyForQuote).toHaveBeenCalledWith("enp-1", "firm-1")
+	})
+
+	it("is a no-op when e-Snapped is disabled", async () => {
+		esnapped.isEnabled.mockReturnValueOnce(false)
+
+		await expect(service.assertCanInvoiceQuote("enp-1", null)).resolves.toBeUndefined()
+		expect(accounts.isReadyForQuote).not.toHaveBeenCalled()
 	})
 })

@@ -10,11 +10,15 @@ jest.mock("@/config/env.config", () => ({
 	env: {
 		ESNAPPED_ENABLED: "true",
 		ESNAPPED_API_URL: "https://test-api.e-snapped.com/",
-		ESNAPPED_USERNAME: "merchant@example.com",
-		ESNAPPED_PASSWORD: "pw",
-		ESNAPPED_HMAC_SECRET: "secret",
 	},
 }))
+
+const CREDS = {
+	accountId: "acct-1",
+	username: "merchant@example.com",
+	password: "pw",
+	hmacSecret: "secret",
+}
 
 function jsonResponse(status: number, body: unknown): Response {
 	return new Response(JSON.stringify(body), {
@@ -38,11 +42,11 @@ describe("esnappedRequest", () => {
 			.mockResolvedValueOnce(jsonResponse(201, { id: "inv-1" }))
 			.mockResolvedValueOnce(jsonResponse(200, { id: "inv-1", status: "GENERATED" }))
 
-		await esnappedRequest("POST", "/api/v1/invoices", {
+		await esnappedRequest(CREDS, "POST", "/api/v1/invoices", {
 			body: { b: 1.0, a: "x" },
 			idempotencyKey: "idem-1",
 		})
-		await esnappedRequest("GET", "/api/v1/invoices/inv-1/status")
+		await esnappedRequest(CREDS, "GET", "/api/v1/invoices/inv-1/status")
 
 		expect(fetchMock).toHaveBeenCalledTimes(3)
 		const [authUrl, authInit] = fetchMock.mock.calls[0]!
@@ -76,7 +80,7 @@ describe("esnappedRequest", () => {
 			.mockResolvedValueOnce(jsonResponse(200, { access_token: "new", expires_in: 900 }))
 			.mockResolvedValueOnce(jsonResponse(200, { ok: true }))
 
-		await expect(esnappedRequest("GET", "/api/v1/invoices")).resolves.toEqual({ ok: true })
+		await expect(esnappedRequest(CREDS, "GET", "/api/v1/invoices")).resolves.toEqual({ ok: true })
 		expect((fetchMock.mock.calls[3]![1].headers as Record<string, string>).Authorization).toBe(
 			"Bearer new"
 		)
@@ -94,7 +98,7 @@ describe("esnappedRequest", () => {
 				})
 			)
 
-		const err = (await esnappedRequest("POST", "/api/v1/invoices", { body: {} }).catch(
+		const err = (await esnappedRequest(CREDS, "POST", "/api/v1/invoices", { body: {} }).catch(
 			(e: unknown) => e
 		)) as EsnappedApiError
 		expect(err).toBeInstanceOf(EsnappedApiError)
@@ -104,7 +108,39 @@ describe("esnappedRequest", () => {
 		expect(err.message).toContain("Duplicate merchantReference")
 	})
 
-	it("reports enabled when flag and credentials are set", () => {
+	it("caches bearer tokens per account and signs with each account's secret", async () => {
+		const other = { accountId: "acct-2", username: "b@example.com", password: "pw2", hmacSecret: "s2" }
+		fetchMock
+			.mockResolvedValueOnce(jsonResponse(200, { access_token: "tok-a", expires_in: 900 }))
+			.mockResolvedValueOnce(jsonResponse(200, { ok: 1 }))
+			.mockResolvedValueOnce(jsonResponse(200, { access_token: "tok-b", expires_in: 900 }))
+			.mockResolvedValueOnce(jsonResponse(200, { ok: 2 }))
+			.mockResolvedValueOnce(jsonResponse(200, { ok: 3 }))
+
+		await esnappedRequest(CREDS, "GET", "/api/v1/invoices")
+		await esnappedRequest(other, "GET", "/api/v1/invoices")
+		await esnappedRequest(CREDS, "GET", "/api/v1/invoices")
+
+		expect(fetchMock).toHaveBeenCalledTimes(5)
+		expect(JSON.parse(fetchMock.mock.calls[2]![1].body)).toEqual({
+			username: "b@example.com",
+			password: "pw2",
+		})
+		const h = (i: number) => fetchMock.mock.calls[i]![1].headers as Record<string, string>
+		expect(h(3).Authorization).toBe("Bearer tok-b")
+		expect(h(3)["X-Signature"]).toBe(
+			signEsnappedRequest({
+				method: "GET",
+				path: "/api/v1/invoices",
+				body: "",
+				timestamp: h(3)["X-Timestamp"]!,
+				secret: "s2",
+			})
+		)
+		expect(h(4).Authorization).toBe("Bearer tok-a")
+	})
+
+	it("reports enabled when the flag and API URL are set", () => {
 		expect(esnappedEnabled()).toBe(true)
 	})
 })

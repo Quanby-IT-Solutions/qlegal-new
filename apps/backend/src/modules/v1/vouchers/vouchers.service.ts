@@ -11,7 +11,6 @@ import { timingSafeEqual } from "node:crypto"
 import type { BillerooVoucherGenerateWebhook, BillerooVoucherRedeemWebhook } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
-import { QuoteEinvoiceSyncService } from "@/modules/v1/quote-einvoice/quote-einvoice-sync.service"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
@@ -32,8 +31,7 @@ export class VouchersService implements OnModuleInit {
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => SubOrgTokensService))
-		private readonly subOrgTokens: SubOrgTokensService,
-		private readonly quoteEinvoiceSync: QuoteEinvoiceSyncService
+		private readonly subOrgTokens: SubOrgTokensService
 	) {}
 
 	onModuleInit(): void {
@@ -91,20 +89,22 @@ export class VouchersService implements OnModuleInit {
 	}
 
 	/**
-	 * Redeem notification = AltPayNet approved a client payment into the ENP's Billeroo account
-	 * (e-Snapped quote e-invoice, AltPayNet "Case 2"). Always acknowledged; failures are logged
-	 * and the e-Snapped status cron remains the backup.
+	 * Redeem notification = Billeroo confirming a session Qredit redemption we started when the
+	 * session ended. Always acknowledged; unmatched or failed notifications are only logged.
 	 */
 	async handleRedeemWebhook(payload: BillerooVoucherRedeemWebhook): Promise<{ ok: true }> {
+		const voucherRefs = [payload.voucherReference ?? []].flat().join(",") || "n/a"
 		this.log.log(
-			`Billeroo redeem webhook: company=${payload.companyCode} trx=${payload.transactionReference} voucher=${payload.voucherReference ?? "n/a"} status=${payload.statusCode}`
+			`Billeroo redeem webhook: company=${payload.companyCode} trx=${payload.transactionReference} voucher=${voucherRefs} status=${payload.statusCode}`
 		)
 		try {
-			const result = await this.quoteEinvoiceSync.handleRedeemWebhook(payload)
-			if (result.matched) {
-				this.log.log(
-					`Billeroo redeem webhook trx=${payload.transactionReference} intent=${result.intentId} outcome=${result.outcome}`
+			const result = await this.tokens.confirmSessionRedeemFromWebhook(payload)
+			if (!result.matched) {
+				this.log.warn(
+					`Billeroo redeem webhook trx=${payload.transactionReference} matches no session charge`
 				)
+			} else if (result.confirmed) {
+				this.log.log(`Billeroo redeem confirmed trx=${payload.transactionReference}`)
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)

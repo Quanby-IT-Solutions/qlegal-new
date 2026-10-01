@@ -18,16 +18,15 @@ jest.mock("@/modules/v1/sub-org-tokens/sub-org-tokens.service", () => ({
 	SubOrgTokensService: class SubOrgTokensService {},
 }))
 
-jest.mock("@/modules/v1/quote-einvoice/quote-einvoice-sync.service", () => ({
-	QuoteEinvoiceSyncService: class QuoteEinvoiceSyncService {},
-}))
-
 describe("VouchersService webhook auth", () => {
 	const tokens = {
 		settleTokenPurchaseFromBillerooGenerate: jest.fn().mockResolvedValue({
 			matched: false,
 			credited: false,
 		}),
+		confirmSessionRedeemFromWebhook: jest
+			.fn()
+			.mockResolvedValue({ matched: false, confirmed: false }),
 	}
 	const subOrgTokens = {
 		settleRestockFromBillerooGenerate: jest.fn().mockResolvedValue({
@@ -35,14 +34,7 @@ describe("VouchersService webhook auth", () => {
 			credited: false,
 		}),
 	}
-	const quoteEinvoiceSync = {
-		handleRedeemWebhook: jest.fn().mockResolvedValue({ matched: false, reason: "unmatched" }),
-	}
-	const service = new VouchersService(
-		tokens as never,
-		subOrgTokens as never,
-		quoteEinvoiceSync as never
-	)
+	const service = new VouchersService(tokens as never, subOrgTokens as never)
 
 	beforeEach(() => {
 		;(
@@ -50,7 +42,7 @@ describe("VouchersService webhook auth", () => {
 		).BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION = undefined
 		tokens.settleTokenPurchaseFromBillerooGenerate.mockClear()
 		subOrgTokens.settleRestockFromBillerooGenerate.mockClear()
-		quoteEinvoiceSync.handleRedeemWebhook.mockClear()
+		tokens.confirmSessionRedeemFromWebhook.mockClear()
 	})
 
 	it("allows requests when webhook authorization is unset", () => {
@@ -127,19 +119,21 @@ describe("VouchersService webhook auth", () => {
 		statusDescription: "Success",
 	}
 
-	it("forwards redeem webhook to e-Snapped quote confirmation", async () => {
-		quoteEinvoiceSync.handleRedeemWebhook.mockResolvedValueOnce({
-			matched: true,
-			intentId: "intent-1",
-			outcome: "confirmed",
-		})
+	it("forwards redeem webhook to session Qredit redeem confirmation", async () => {
+		tokens.confirmSessionRedeemFromWebhook.mockResolvedValueOnce({ matched: true, confirmed: true })
 		const ack = await service.handleRedeemWebhook(redeemPayload)
 		expect(ack).toEqual({ ok: true })
-		expect(quoteEinvoiceSync.handleRedeemWebhook).toHaveBeenCalledWith(redeemPayload)
+		expect(tokens.confirmSessionRedeemFromWebhook).toHaveBeenCalledWith(redeemPayload)
+	})
+
+	it("accepts Inquire-style string amounts and reference arrays", async () => {
+		const payload = { ...redeemPayload, voucherAmount: "60.00", voucherReference: ["V1", "V2"] }
+		await expect(service.handleRedeemWebhook(payload)).resolves.toEqual({ ok: true })
+		expect(tokens.confirmSessionRedeemFromWebhook).toHaveBeenCalledWith(payload)
 	})
 
 	it("acknowledges redeem webhook even when confirmation throws", async () => {
-		quoteEinvoiceSync.handleRedeemWebhook.mockRejectedValueOnce(new Error("db down"))
+		tokens.confirmSessionRedeemFromWebhook.mockRejectedValueOnce(new Error("db down"))
 		await expect(service.handleRedeemWebhook(redeemPayload)).resolves.toEqual({ ok: true })
 	})
 })

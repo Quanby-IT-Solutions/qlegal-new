@@ -7,11 +7,20 @@ export { summarizeBillerooErrorBody } from "./billeroo-errors"
 
 export const BILLEROO_REQUEST_TIMEOUT_MS = 15_000
 
+export class BillerooHttpError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly detail: string
+	) {
+		super(message)
+		this.name = "BillerooHttpError"
+	}
+}
+
 /** Outbound Billeroo calls need API URL + Authorization. */
 export function billerooConfigured(): boolean {
-	return Boolean(
-		env.BILLEROO_VOUCHER_API_URL?.trim() && env.BILLEROO_VOUCHER_AUTHORIZATION?.trim()
-	)
+	return Boolean(env.BILLEROO_VOUCHER_API_URL?.trim() && env.BILLEROO_VOUCHER_AUTHORIZATION?.trim())
 }
 
 export function billerooApiBaseUrl(): string {
@@ -59,7 +68,11 @@ export async function billerooRequest<T>(
 		if (!response.ok) {
 			const errorText = await response.text()
 			const detail = summarizeBillerooErrorBody(errorText)
-			throw new Error(`Billeroo ${method} ${path} failed (${response.status}): ${detail}`)
+			throw new BillerooHttpError(
+				`Billeroo ${method} ${path} failed (${response.status}): ${detail}`,
+				response.status,
+				detail
+			)
 		}
 
 		const text = await response.text()

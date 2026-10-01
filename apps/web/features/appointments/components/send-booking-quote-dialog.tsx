@@ -42,7 +42,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
-import { QuoteEinvoiceRequirementNotice } from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -202,7 +205,7 @@ export function SendBookingQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!appointment || sendQuote.isPending) return
+		if (!appointment || sendQuote.isPending || esnappedBlocked) return
 
 		const lineItems = []
 		for (const line of lines) {
@@ -282,11 +285,14 @@ export function SendBookingQuoteDialog({
 		qreditsConsumed,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
+	const esnappedBlocked = useEsnappedQuoteBlocked(
+		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
+				<div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4">
 					<DialogHeader>
 						<DialogTitle>Send booking quote</DialogTitle>
 						<DialogDescription>
@@ -315,7 +321,7 @@ export function SendBookingQuoteDialog({
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="break-all text-sm font-medium leading-snug">{line.label}</p>
+												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
@@ -497,7 +503,7 @@ export function SendBookingQuoteDialog({
 							<p className="text-sm font-medium">
 								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
 							</p>
-							<QuoteEinvoiceRequirementNotice error={sendQuote.error} />
+							<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 						</form>
 					)}
 				</div>
@@ -507,7 +513,11 @@ export function SendBookingQuoteDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
-						<Button type="submit" form="send-booking-quote-form" disabled={sendQuote.isPending}>
+						<Button
+							type="submit"
+							form="send-booking-quote-form"
+							disabled={sendQuote.isPending || esnappedBlocked}
+						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}
 						</Button>
 					</DialogFooter>

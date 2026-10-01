@@ -10,17 +10,21 @@ export const ESNAPPED_REQUEST_TIMEOUT_MS = 20_000
 /** Refresh the bearer this long before `expires_in` elapses. */
 const TOKEN_REFRESH_SKEW_MS = 60_000
 
-/** Outbound calls need base URL + merchant login + HMAC secret. */
-export function esnappedConfigured(): boolean {
-	return Boolean(
-		env.ESNAPPED_API_URL?.trim() &&
-		env.ESNAPPED_USERNAME?.trim() &&
-		env.ESNAPPED_PASSWORD?.trim() &&
-		env.ESNAPPED_HMAC_SECRET?.trim()
-	)
+/** Per-ENP e-Snapped merchant login (decrypted from `esnapped_accounts`). */
+export type EsnappedCredentials = {
+	/** Cache key for the bearer token (the `esnapped_accounts.id`, or any stable id). */
+	accountId: string
+	username: string
+	password: string
+	hmacSecret: string
 }
 
-/** Feature flag + credentials: quotes are billed through e-Snapped instead of the wallet. */
+/** Outbound calls need the API base URL; credentials are per ENP account. */
+export function esnappedConfigured(): boolean {
+	return Boolean(env.ESNAPPED_API_URL?.trim())
+}
+
+/** Feature flag + API URL: quotes are billed through each ENP's e-Snapped account. */
 export function esnappedEnabled(): boolean {
 	return env.ESNAPPED_ENABLED === "true" && esnappedConfigured()
 }
@@ -31,19 +35,19 @@ function esnappedBaseUrl(): string {
 	return raw.replace(/\/$/, "")
 }
 
-function requireEnv(name: "ESNAPPED_USERNAME" | "ESNAPPED_PASSWORD" | "ESNAPPED_HMAC_SECRET") {
-	const value = env[name]?.trim()
-	if (!value) throw new Error(`${name} is not configured`)
-	return value
-}
-
 type CachedToken = { token: string; expiresAtMs: number }
-let cachedToken: CachedToken | null = null
-let inflightAuth: Promise<string> | null = null
+const tokenCache = new Map<string, CachedToken>()
+const inflightAuth = new Map<string, Promise<string>>()
 
 export function resetEsnappedTokenCacheForTests(): void {
-	cachedToken = null
-	inflightAuth = null
+	tokenCache.clear()
+	inflightAuth.clear()
+}
+
+/** Drop the cached bearer for an account (e.g. after its credentials change). */
+export function forgetEsnappedAccountToken(accountId: string): void {
+	tokenCache.delete(accountId)
+	inflightAuth.delete(accountId)
 }
 
 type AuthResponse = {
@@ -53,29 +57,37 @@ type AuthResponse = {
 	scope?: string
 }
 
-async function authenticate(): Promise<string> {
-	const body = JSON.stringify({
-		username: requireEnv("ESNAPPED_USERNAME"),
-		password: requireEnv("ESNAPPED_PASSWORD"),
-	})
+async function authenticate(creds: EsnappedCredentials): Promise<string> {
+	const body = JSON.stringify({ username: creds.username, password: creds.password })
 	const data = await rawRequest<AuthResponse>("POST", "/api/v1/auth", body, {})
 	const token = data.access_token?.trim()
 	if (!token) throw new EsnappedApiError("e-Snapped auth returned no access_token", 502, null, null)
 	const ttlMs = Math.max(30, data.expires_in ?? 900) * 1000
-	cachedToken = { token, expiresAtMs: Date.now() + ttlMs - TOKEN_REFRESH_SKEW_MS }
+	tokenCache.set(creds.accountId, {
+		token,
+		expiresAtMs: Date.now() + ttlMs - TOKEN_REFRESH_SKEW_MS,
+	})
 	return token
 }
 
-async function getAccessToken(forceRefresh = false): Promise<string> {
-	if (!forceRefresh && cachedToken && cachedToken.expiresAtMs > Date.now()) {
-		return cachedToken.token
+/** Fresh `POST /api/v1/auth` for these credentials (checks username + password only). */
+export function authenticateEsnapped(creds: EsnappedCredentials): Promise<string> {
+	return getAccessToken(creds, true)
+}
+
+async function getAccessToken(creds: EsnappedCredentials, forceRefresh = false): Promise<string> {
+	const cached = tokenCache.get(creds.accountId)
+	if (!forceRefresh && cached && cached.expiresAtMs > Date.now()) {
+		return cached.token
 	}
-	if (!inflightAuth) {
-		inflightAuth = authenticate().finally(() => {
-			inflightAuth = null
+	let pending = inflightAuth.get(creds.accountId)
+	if (!pending) {
+		pending = authenticate(creds).finally(() => {
+			inflightAuth.delete(creds.accountId)
 		})
+		inflightAuth.set(creds.accountId, pending)
 	}
-	return inflightAuth
+	return pending
 }
 
 async function rawRequest<T>(
@@ -129,12 +141,13 @@ async function rawRequest<T>(
  * signed are exactly the bytes sent. Retries once with a fresh token on 401 token errors.
  */
 export async function esnappedRequest<T>(
+	creds: EsnappedCredentials,
 	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
 	path: string,
 	options: { body?: unknown; idempotencyKey?: string } = {}
 ): Promise<T> {
 	const body = options.body === undefined ? "" : canonicalizeJson(options.body)
-	const secret = requireEnv("ESNAPPED_HMAC_SECRET")
+	const secret = creds.hmacSecret
 
 	const send = async (token: string) => {
 		const timestamp = esnappedTimestamp()
@@ -148,14 +161,14 @@ export async function esnappedRequest<T>(
 	}
 
 	try {
-		return await send(await getAccessToken())
+		return await send(await getAccessToken(creds))
 	} catch (e) {
 		if (
 			e instanceof EsnappedApiError &&
 			e.status === 401 &&
 			(e.code === "EXPIRED_TOKEN" || e.code === "INVALID_TOKEN")
 		) {
-			return send(await getAccessToken(true))
+			return send(await getAccessToken(creds, true))
 		}
 		throw e
 	}

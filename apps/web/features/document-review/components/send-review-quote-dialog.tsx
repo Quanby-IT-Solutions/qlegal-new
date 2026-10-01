@@ -39,7 +39,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { QuoteEinvoiceRequirementNotice } from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -261,7 +264,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending) return
+		if (!request || sendQuote.isPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -423,12 +426,13 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const esnappedBlocked = useEsnappedQuoteBlocked(totalPhp > 0)
 
 	return (
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">Send quote</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -538,7 +542,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
@@ -826,7 +830,7 @@ export function SendReviewQuoteDialog({
 										}
 									/>
 								) : null}
-								<QuoteEinvoiceRequirementNotice error={sendQuote.error} />
+								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 							</form>
 						)}
 					</div>
@@ -851,6 +855,7 @@ export function SendReviewQuoteDialog({
 								form="send-review-quote-form"
 								disabled={
 									sendQuote.isPending ||
+									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}

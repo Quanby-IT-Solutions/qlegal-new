@@ -31,6 +31,19 @@ describe("Billeroo voucher webhook schemas", () => {
 		expect(parsed.statusCode).toBe("OK.00.00")
 	})
 
+	it("accepts Inquire-style string amounts and reference arrays on redeem", () => {
+		const parsed = BillerooVoucherRedeemWebhookSchema.parse({
+			timestamp: "2026-06-01 08:47:42 +0000",
+			transactionReference: "QLABC",
+			companyCode: "ABC",
+			voucherAmount: "60.00",
+			voucherReference: ["100000FA0BJ5"],
+			statusCode: "OK.00.00",
+		})
+		expect(parsed.voucherAmount).toBe("60.00")
+		expect(parsed.voucherReference).toEqual(["100000FA0BJ5"])
+	})
+
 	it("rejects generate payloads missing invoiceReference", () => {
 		expect(() =>
 			BillerooVoucherGenerateWebhookSchema.parse({

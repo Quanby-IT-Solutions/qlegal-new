@@ -1,4 +1,5 @@
-import { esnappedRequest } from "./esnapped.client"
+import { EsnappedApiError } from "./esnapped-errors"
+import { authenticateEsnapped, esnappedRequest, type EsnappedCredentials } from "./esnapped.client"
 
 export type EsnappedInvoiceStatus =
 	| "GENERATED"
@@ -68,18 +69,26 @@ export type EsnappedInvoiceStatusResponse = {
 
 /** POST /api/v1/invoices — idempotent per key for 24h on e-Snapped. */
 export function createEsnappedInvoice(
+	creds: EsnappedCredentials,
 	body: EsnappedCreateInvoiceRequest,
 	idempotencyKey: string
 ): Promise<EsnappedInvoice> {
-	return esnappedRequest<EsnappedInvoice>("POST", "/api/v1/invoices", { body, idempotencyKey })
+	return esnappedRequest<EsnappedInvoice>(creds, "POST", "/api/v1/invoices", {
+		body,
+		idempotencyKey,
+	})
 }
 
 /**
  * POST /api/v1/invoices/{id}/send — emails the invoice (status becomes EMAIL_SENT). In the
  * OpenAPI spec but not yet on the developer portal; 409 when already sent or not sendable.
  */
-export function sendEsnappedInvoice(invoiceId: string): Promise<EsnappedInvoice> {
+export function sendEsnappedInvoice(
+	creds: EsnappedCredentials,
+	invoiceId: string
+): Promise<EsnappedInvoice> {
 	return esnappedRequest<EsnappedInvoice>(
+		creds,
 		"POST",
 		`/api/v1/invoices/${encodeURIComponent(invoiceId)}/send`
 	)
@@ -95,12 +104,14 @@ type EsnappedInvoicePage = {
  * Used to adopt an invoice whose create succeeded remotely but was not recorded locally.
  */
 export async function findEsnappedInvoiceByMerchantReference(
+	creds: EsnappedCredentials,
 	merchantReference: string,
 	maxPages = 5
 ): Promise<EsnappedInvoice | null> {
 	const wanted = merchantReference.trim().toUpperCase()
 	for (let page = 0; page < maxPages; page++) {
 		const res = await esnappedRequest<EsnappedInvoicePage>(
+			creds,
 			"GET",
 			`/api/v1/invoices?page=${page}&size=100&sortBy=createdDate&sortDir=desc`
 		)
@@ -112,10 +123,53 @@ export async function findEsnappedInvoiceByMerchantReference(
 }
 
 export function getEsnappedInvoiceStatus(
+	creds: EsnappedCredentials,
 	invoiceId: string
 ): Promise<EsnappedInvoiceStatusResponse> {
 	return esnappedRequest<EsnappedInvoiceStatusResponse>(
+		creds,
 		"GET",
 		`/api/v1/invoices/${encodeURIComponent(invoiceId)}/status`
+	)
+}
+
+/**
+ * Proves a merchant login + HMAC secret: auth (password) then one signed read (secret).
+ * Throws {@link EsnappedCredentialsCheckError} naming the step that was rejected.
+ */
+export async function verifyEsnappedCredentials(creds: EsnappedCredentials): Promise<void> {
+	try {
+		await authenticateEsnapped(creds)
+	} catch (e) {
+		throw EsnappedCredentialsCheckError.wrap("login", e)
+	}
+	try {
+		await signedProbe(creds)
+	} catch (e) {
+		throw EsnappedCredentialsCheckError.wrap("signature", e)
+	}
+}
+
+export class EsnappedCredentialsCheckError extends Error {
+	constructor(
+		readonly stage: "login" | "signature",
+		readonly rejected: boolean,
+		readonly cause: unknown
+	) {
+		super(cause instanceof Error ? cause.message : String(cause))
+		this.name = "EsnappedCredentialsCheckError"
+	}
+
+	static wrap(stage: "login" | "signature", e: unknown): EsnappedCredentialsCheckError {
+		const rejected = e instanceof EsnappedApiError && e.credentialsRejected
+		return new EsnappedCredentialsCheckError(stage, rejected, e)
+	}
+}
+
+function signedProbe(creds: EsnappedCredentials): Promise<EsnappedInvoicePage> {
+	return esnappedRequest<EsnappedInvoicePage>(
+		creds,
+		"GET",
+		"/api/v1/invoices?page=0&size=1&sortBy=createdDate&sortDir=desc"
 	)
 }
