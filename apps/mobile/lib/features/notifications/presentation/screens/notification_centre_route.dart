@@ -96,6 +96,33 @@ NotificationPresenter notificationPresenter(Ref ref) {
   return presenter;
 }
 
+/// The banner for a support or notary message, from the socket event (`WN-150`).
+///
+/// Top-level so NTF-5's test can hold it beside `supportReplyNotification`, the card for
+/// the same reply: the two must carry one category, or the user's Messages switch governs
+/// half of one event.
+PushPayload supportMessagePayload(
+  String conversationId,
+  DateTime at,
+  AppL10n l10n,
+) {
+  return PushPayload(
+    // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
+    // reply are one card rather than two deliveries of the same message competing in
+    // the same list.
+    id: supportConversationNotificationId(conversationId),
+    category: NotificationCategory.message,
+    title: l10n.notMessageArrivedTitle,
+    body: l10n.notMessageArrivedBody,
+    sentAt: at,
+    // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
+    // so a "New message" card in the centre marked itself read on tap and did nothing
+    // else — the one notification whose entire purpose is to take you to the message.
+    // The id is right here in the event; it was simply being dropped.
+    deepLinkPath: helpConversationDeepLink(conversationId),
+  );
+}
+
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
 /// The gateway could rule on a message and nothing acted on the ruling — it has had no
@@ -137,24 +164,11 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       return true;
     }
   },
-  buildPayload: (String conversationId, DateTime at) {
-    final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
-    return PushPayload(
-      // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
-      // reply are one card rather than two deliveries of the same message competing in
-      // the same list.
-      id: supportConversationNotificationId(conversationId),
-      category: NotificationCategory.message,
-      title: l10n.notMessageArrivedTitle,
-      body: l10n.notMessageArrivedBody,
-      sentAt: at,
-      // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
-      // so a "New message" card in the centre marked itself read on tap and did nothing
-      // else — the one notification whose entire purpose is to take you to the message.
-      // The id is right here in the event; it was simply being dropped.
-      deepLinkPath: helpConversationDeepLink(conversationId),
-    );
-  },
+  buildPayload: (String conversationId, DateTime at) => supportMessagePayload(
+    conversationId,
+    at,
+    lookupAppL10n(ref.read(localeControllerProvider)),
+  ),
 );
 
 @Riverpod(keepAlive: true)
@@ -370,7 +384,7 @@ class NotificationCentre extends _$NotificationCentre {
     // WIR-19 — an unread support reply belongs in the one place the user already looks
     // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
     // stops appearing here on the next read without a second write to keep in step.
-    return stored.merge(await _supportReplies());
+    return withCanonicalSupportCards(stored).merge(await _supportReplies());
   }
 
   /// Unread support conversations, as inbox entries.
