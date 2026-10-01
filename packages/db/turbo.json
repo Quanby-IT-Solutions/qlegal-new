@@ -10,7 +10,8 @@
 		},
 		"push": {
 			"cache": false,
-			"interactive": true
+			"interactive": true,
+			"passThroughEnv": ["ALLOW_REMOTE_PUSH"]
 		},
 		"studio": {
 			"cache": false,
