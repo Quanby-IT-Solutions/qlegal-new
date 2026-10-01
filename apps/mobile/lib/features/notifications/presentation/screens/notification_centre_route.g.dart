@@ -120,6 +120,71 @@ final class NotificationStoreProvider
 
 String _$notificationStoreHash() => r'd2e33686e6d9ce9c9f6a269c418745e1bbc1172c';
 
+/// Where the push token comes from (INT-08).
+///
+/// BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+/// credentials, so this half refuses and `register()` therefore still fails. Its own
+/// provider so the registration lifecycle can be tested against a source that produces and
+/// rotates tokens (NTF-2), and so the day credentials land only this line changes
+/// (`docs/integrations/ntf-1-push-determination.md`).
+
+@ProviderFor(pushTokenSource)
+const pushTokenSourceProvider = PushTokenSourceProvider._();
+
+/// Where the push token comes from (INT-08).
+///
+/// BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+/// credentials, so this half refuses and `register()` therefore still fails. Its own
+/// provider so the registration lifecycle can be tested against a source that produces and
+/// rotates tokens (NTF-2), and so the day credentials land only this line changes
+/// (`docs/integrations/ntf-1-push-determination.md`).
+
+final class PushTokenSourceProvider
+    extends
+        $FunctionalProvider<PushTokenSource, PushTokenSource, PushTokenSource>
+    with $Provider<PushTokenSource> {
+  /// Where the push token comes from (INT-08).
+  ///
+  /// BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+  /// credentials, so this half refuses and `register()` therefore still fails. Its own
+  /// provider so the registration lifecycle can be tested against a source that produces and
+  /// rotates tokens (NTF-2), and so the day credentials land only this line changes
+  /// (`docs/integrations/ntf-1-push-determination.md`).
+  const PushTokenSourceProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pushTokenSourceProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pushTokenSourceHash();
+
+  @$internal
+  @override
+  $ProviderElement<PushTokenSource> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  PushTokenSource create(Ref ref) {
+    return pushTokenSource(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(PushTokenSource value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<PushTokenSource>(value),
+    );
+  }
+}
+
+String _$pushTokenSourceHash() => r'c3d247d75741f81e5a0aa24ad7d40ec69f6870d5';
+
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 
 @ProviderFor(pushRegistrar)
@@ -164,7 +229,7 @@ final class PushRegistrarProvider
   }
 }
 
-String _$pushRegistrarHash() => r'419346a513d649d6ea2eaafd8502815dc0348013';
+String _$pushRegistrarHash() => r'da6cef3438d3db82b7c226362865b54556c1559c';
 
 /// The OS permission seam (SEC-10) — **real since `WN-141`**.
 ///
@@ -707,7 +772,7 @@ final class PushRegistrationProvider
   PushRegistration create() => PushRegistration();
 }
 
-String _$pushRegistrationHash() => r'79455e27b2753e92f59fa084e081900084b742a6';
+String _$pushRegistrationHash() => r'9f42f10a21bc003bfa22b201e0badd1976de33bc';
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///
@@ -788,6 +853,69 @@ abstract class _$NotificationCentre extends $AsyncNotifier<NotificationInbox> {
     element.handleValue(ref, created);
   }
 }
+
+/// Registers the device each time a session begins (NTF-2, FR-NOT-01).
+///
+/// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
+/// immediately as well, because a cold start that restores a session is a session start.
+/// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
+/// is paused, and a paused provider's `ref.listen` hears nothing.
+
+@ProviderFor(pushRegistrationFollowsSession)
+const pushRegistrationFollowsSessionProvider =
+    PushRegistrationFollowsSessionProvider._();
+
+/// Registers the device each time a session begins (NTF-2, FR-NOT-01).
+///
+/// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
+/// immediately as well, because a cold start that restores a session is a session start.
+/// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
+/// is paused, and a paused provider's `ref.listen` hears nothing.
+
+final class PushRegistrationFollowsSessionProvider
+    extends $FunctionalProvider<void, void, void>
+    with $Provider<void> {
+  /// Registers the device each time a session begins (NTF-2, FR-NOT-01).
+  ///
+  /// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
+  /// immediately as well, because a cold start that restores a session is a session start.
+  /// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
+  /// is paused, and a paused provider's `ref.listen` hears nothing.
+  const PushRegistrationFollowsSessionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pushRegistrationFollowsSessionProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pushRegistrationFollowsSessionHash();
+
+  @$internal
+  @override
+  $ProviderElement<void> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  void create(Ref ref) {
+    return pushRegistrationFollowsSession(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void>(value),
+    );
+  }
+}
+
+String _$pushRegistrationFollowsSessionHash() =>
+    r'275ec15353cda446dcea5c4271de82cd789fd241';
 
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
 

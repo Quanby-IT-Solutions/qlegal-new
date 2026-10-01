@@ -26,6 +26,8 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -359,6 +361,17 @@ class RequestWizardRoute extends ConsumerWidget {
                 ref.invalidate(requestSubmissionControllerProvider);
                 context.go(AppRoutes.home);
               },
+              askForNotifications:
+                  ref
+                      .watch(notificationPrePromptStateProvider)
+                      .value
+                      ?.mayPrompt(PermissionMoment.requestSubmitted) ??
+                  false,
+              onAllowNotifications: () =>
+                  ref.read(notificationPrePromptStateProvider.notifier).allow(),
+              onDeclineNotifications: () => ref
+                  .read(notificationPrePromptStateProvider.notifier)
+                  .decline(),
             ),
           );
         }

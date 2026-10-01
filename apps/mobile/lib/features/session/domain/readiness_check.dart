@@ -43,7 +43,7 @@ enum AudioOnlyReason {
   /// The link carries voice but not video.
   ///
   /// **Nothing in the app can produce this today**, because `ConnectionCheck.measure()`
-  /// returns offline or unknown and never `connectionWeak` (QA-SESS-1 F5). It is kept
+  /// checks reachability and never `connectionWeak` (QA-SESS-1 F5). It is kept
   /// because NFR-OFF-05 names it and because the join it triggers is now genuinely
   /// different from the camera one — see [SessionReadiness.canJoinAudioOnly].
   weakConnection;
@@ -138,7 +138,10 @@ class CheckResult {
   /// The state, in words. Paired with an icon on screen — never colour alone (SF-07).
   String stateLabelOf(AppL10n l10n) => switch (state) {
     CheckState.checking => l10n.vidCheckChecking,
-    CheckState.passed => l10n.vidCheckPassed,
+    CheckState.passed =>
+      check == ReadinessCheck.connection
+          ? l10n.vidConnectionReachable
+          : l10n.vidCheckPassed,
     CheckState.failed => l10n.vidCheckFailed,
     CheckState.unknown => l10n.vidCheckUnknown,
   };

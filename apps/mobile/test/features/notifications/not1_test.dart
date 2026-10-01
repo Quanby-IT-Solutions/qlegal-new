@@ -149,7 +149,6 @@ void main() {
       expect(
         PermissionMoment.values.map((PermissionMoment m) => m.name),
         <String>[
-          'onboardingComplete',
           'requestSubmitted',
           'notificationCentreOpened',
           'preferenceEnabled',
@@ -1059,7 +1058,7 @@ void main() {
           now: now,
           onOpen: (AppNotification _) {},
           onMarkAllRead: () {},
-          prePromptMoment: PermissionMoment.onboardingComplete,
+          prePromptMoment: PermissionMoment.requestSubmitted,
           onAllowNotifications: () {},
           onDeclineNotifications: () {},
           isPushUnavailable: true,

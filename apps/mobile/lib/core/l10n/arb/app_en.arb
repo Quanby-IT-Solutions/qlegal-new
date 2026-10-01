@@ -3616,6 +3616,8 @@
   "@vidCheckMicrophone": {
     "description": "VID-1 / FR-VID-01 — check name."
   },
+  "vidConnectionReachable": "Connected",
+  "@vidConnectionReachable": {"description": "Session lobby: the service is reachable; not a video bandwidth measurement."},
   "vidCheckConnection": "Connection",
   "@vidCheckConnection": {
     "description": "VID-1 / FR-VID-01 — check name."
@@ -4356,6 +4358,18 @@
   "notUnavailableBody": "Sending notifications isn't switched on yet. Keep an eye on your documents list — everything shows up there too.",
   "@notUnavailableBody": {
     "description": "NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing."
+  },
+  "notBlockedTitle": "Notifications are turned off",
+  "@notBlockedTitle": {
+    "description": "NTF-4 / FR-NOT-02 — the OS permission was refused. The user's setting, not ours: distinct from notUnavailableTitle, which says the app cannot send."
+  },
+  "notBlockedBody": "Your phone is blocking notifications from this app. To get them, turn them on in your phone's settings.",
+  "@notBlockedBody": {
+    "description": "NTF-4 — the only way back from a refused OS prompt is the system settings screen; this says so plainly (SF-15)."
+  },
+  "notOpenSystemSettings": "Open settings",
+  "@notOpenSystemSettings": {
+    "description": "NTF-4 — opens this app's page in the phone's settings (NotificationPermission.openSettings)."
   },
   "delCompletedTitle": "Your document has been notarized!",
   "@delCompletedTitle": {

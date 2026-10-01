@@ -62,29 +62,28 @@ class UnavailableBatteryProbe implements BatteryProbe {
       const CheckResult.unknown(ReadinessCheck.battery);
 }
 
-/// The connection check (FR-VID-01, NFR-OFF-05).
-///
-/// **Built on FND-6's monitor rather than a second probe.** The monitor already knows
-/// whether the device is reachable and does it reactively; what it cannot say is whether
-/// the connection is good enough for *video*, which is a different question and needs a
-/// bandwidth measurement the provider SDK supplies.
+/// Checks current service reachability. This does not measure video bandwidth.
 class ConnectionCheck {
   const ConnectionCheck(this._connectivity);
 
   final ConnectivityMonitor _connectivity;
 
-  /// Offline is reported as a failure with its own reason; a live connection is reported
-  /// as **unknown** rather than passed, because "reachable" is not "good enough for
-  /// video" and saying otherwise is the claim that fails in front of the notary.
   Future<CheckResult> measure() async {
-    if (_connectivity.isOffline) {
+    try {
+      if (await _connectivity.check()) {
+        return const CheckResult.passed(ReadinessCheck.connection);
+      }
+      if (_connectivity.status.isServiceOutage) {
+        return const CheckResult.unknown(ReadinessCheck.connection);
+      }
       return const CheckResult(
         check: ReadinessCheck.connection,
         state: CheckState.failed,
         failure: CheckFailure.offline,
       );
+    } on Object {
+      return const CheckResult.unknown(ReadinessCheck.connection);
     }
-    return const CheckResult.unknown(ReadinessCheck.connection);
   }
 }
 

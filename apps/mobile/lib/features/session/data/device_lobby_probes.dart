@@ -21,20 +21,20 @@ class DeviceMediaDeviceProbe implements MediaDeviceProbe {
     ph.Permission permission,
   ) async {
     try {
-      final ph.PermissionStatus status = await permission.status;
+      ph.PermissionStatus status = await permission.status;
+      if (status.isDenied) status = await permission.request();
       if (status.isGranted || status.isLimited || status.isProvisional) {
         return CheckResult.passed(check);
       }
-      if (status.isPermanentlyDenied || status.isRestricted) {
+      if (status.isDenied ||
+          status.isPermanentlyDenied ||
+          status.isRestricted) {
         return CheckResult(
           check: check,
           state: CheckState.failed,
           failure: CheckFailure.permissionDenied,
         );
       }
-      // Not yet asked. **Not a failure**: the lobby asks for these in its own flow, and
-      // reporting `failed` here would show a fix-it line for something the user has not
-      // been given the chance to allow.
       return CheckResult.unknown(check);
     } on Object {
       return CheckResult.unknown(check);

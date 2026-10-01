@@ -38,8 +38,9 @@ Role and module availability come from the authenticated profile.
 
 Quotes support fees, eDST counts, live/pre-signed signing, participant roles,
 shared signer schedules, recording preference, and firm availability times.
-Refresh after changes made in the web portal; returning from an action or
-resuming the app also refreshes the visible list.
+Document reviews and sessions refresh from authenticated backend events, with a
+20-second fallback refresh while the page is visible. Reconnecting, returning
+from an action, resuming the app, and pull-to-refresh also update the list.
 
 All calls reuse the mobile authenticated API client and the selected build-time
 configuration. This feature needs no database or schema setup.

@@ -427,9 +427,10 @@ void main() {
         const SupportConversation(id: 'c1', unreadCount: 1),
         title: 'Support replied',
       );
-      // A new category would give the user a preference switch nobody has agreed the
-      // wording for (FR-NOT-03).
-      expect(entry.category, NotificationCategory.account);
+      // **Messages, the switch the banner for the same reply obeys** (NTF-5). This was
+      // `account` from before `message` existed (`WN-150`), which made one reply two
+      // categories; `support_reply_category_test.dart` holds the two together.
+      expect(entry.category, NotificationCategory.message);
       // **The conversation, not the channel menu** (`WN-255`). This asserted a bare
       // `/help`, which lands on "How can we help?" with the thread that replied nowhere
       // on it — and whose Chat control opens a conversation with the first available

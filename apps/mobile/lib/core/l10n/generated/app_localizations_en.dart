@@ -2811,6 +2811,9 @@ class AppL10nEn extends AppL10n {
   String get vidCheckMicrophone => 'Microphone';
 
   @override
+  String get vidConnectionReachable => 'Connected';
+
+  @override
   String get vidCheckConnection => 'Connection';
 
   @override
@@ -3406,6 +3409,16 @@ class AppL10nEn extends AppL10n {
   @override
   String get notUnavailableBody =>
       'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.';
+
+  @override
+  String get notBlockedTitle => 'Notifications are turned off';
+
+  @override
+  String get notBlockedBody =>
+      'Your phone is blocking notifications from this app. To get them, turn them on in your phone\'s settings.';
+
+  @override
+  String get notOpenSystemSettings => 'Open settings';
 
   @override
   String get delCompletedTitle => 'Your document has been notarized!';
@@ -7898,6 +7911,9 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidCheckMicrophone => '«Mîçřôpĥôñé ng ang»';
 
   @override
+  String get vidConnectionReachable => '«Çôññéçţéð»';
+
+  @override
   String get vidCheckConnection => '«Çôññéçţîôñ ng ang»';
 
   @override
@@ -8511,6 +8527,16 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notUnavailableBody =>
       '«Šéñðîñğ ñôţîfîçáţîôñš îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ķéép áñ éÿé ôñ ÿôûř ðôçûméñţš ļîšţ — évéřÿţĥîñğ šĥôŵš ûp ţĥéřé ţôô. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get notBlockedTitle => '«Ñôţîfîçáţîôñš ářé ţûřñéð ôff ng ang mga sa»';
+
+  @override
+  String get notBlockedBody =>
+      '«Ÿôûř pĥôñé îš bļôçķîñğ ñôţîfîçáţîôñš fřôm ţĥîš ápp. Ţô ğéţ ţĥém, ţûřñ ţĥém ôñ îñ ÿôûř pĥôñé\'š šéţţîñğš. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get notOpenSystemSettings => '«Ôpéñ šéţţîñğš ng ang»';
 
   @override
   String get delCompletedTitle =>

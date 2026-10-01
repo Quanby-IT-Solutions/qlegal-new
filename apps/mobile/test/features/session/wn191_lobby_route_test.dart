@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -8,11 +9,13 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/liveness/data/hosted_check_opener.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -110,6 +113,33 @@ class _BatteryOk implements BatteryProbe {
       const CheckResult.passed(ReadinessCheck.battery);
 }
 
+class _ControlledMedia implements MediaDeviceProbe {
+  final cameraAnswer = Completer<CheckResult>();
+  int cameras = 0;
+  int microphones = 0;
+  @override
+  Future<CheckResult> camera() {
+    cameras++;
+    return cameraAnswer.future;
+  }
+
+  @override
+  Future<CheckResult> microphone() async {
+    microphones++;
+    return const CheckResult.passed(ReadinessCheck.microphone);
+  }
+
+  @override
+  Future<bool> openSettings() async => true;
+}
+
+class _OnlineProbe implements ConnectivityProbe {
+  @override
+  Future<bool> isReachable() async => true;
+  @override
+  Future<Reachability> probe() async => Reachability.reachable;
+}
+
 void main() {
   late SharedPreferences prefs;
 
@@ -130,12 +160,13 @@ void main() {
     prefs = await SharedPreferences.getInstance();
   });
 
-  Widget lobby(_Routes routes) {
+  Widget lobby(_Routes routes, {MediaDeviceProbe media = const _ProbesPass()}) {
     final Dio dio = Dio()..httpClientAdapter = routes;
     return ProviderScope(
       overrides: [
         dioProvider.overrideWithValue(dio),
-        mediaDeviceProbeProvider.overrideWithValue(const _ProbesPass()),
+        connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
+        mediaDeviceProbeProvider.overrideWithValue(media),
         batteryProbeProvider.overrideWithValue(const _BatteryOk()),
         sharedPreferencesProvider.overrideWithValue(prefs),
         hostedCheckOpenerProvider.overrideWithValue(openHostedCheck),
@@ -164,6 +195,32 @@ void main() {
       ),
     );
   }
+
+  testWidgets(
+    'serializes media prompts and rechecks after returning from Settings',
+    (tester) async {
+      final media = _ControlledMedia();
+      await tester.pumpWidget(lobby(_Routes(), media: media));
+      await tester.pump();
+      expect(media.cameras, 1);
+      expect(media.microphones, 0);
+      media.cameraAnswer.complete(
+        const CheckResult.passed(ReadinessCheck.camera),
+      );
+      await tester.pumpAndSettle();
+      expect(media.microphones, 1);
+      final screen = tester.widget<SessionLobbyScreen>(
+        find.byType(SessionLobbyScreen),
+      );
+      screen.onOpenSettings!();
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(media.cameras, 2);
+      expect(media.microphones, 2);
+    },
+  );
 
   group('WN191-T01 — the lobby asks about identity', () {
     testWidgets('the liveness endpoint is actually called', (

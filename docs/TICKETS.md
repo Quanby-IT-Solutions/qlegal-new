@@ -859,6 +859,7 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Technical notes:** Copy at SF-15 reading level, from the Copy Deck. Coordinate the missing `FCM_*` / `APNS_*` backend configuration in week 1 and track slippage in the risk register.
 **Definition of done:** Standard + AC-F-05 three-state delivery test recorded on both platforms.
 **Dependencies:** AUTH-1, NAV-1; INT-08.
+**Push determination (NTF-1, 2026-10-01):** [`docs/integrations/ntf-1-push-determination.md`](integrations/ntf-1-push-determination.md). Push stays in scope and switches on when DEV-02 credentials arrive; until then the shipped channel is in-app only.
 **Screen reference:** `inapp_11-notifications.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
 
 ### Epic: `DEL` — Notarized Document Delivery
