@@ -3807,10 +3807,22 @@ export class MeetingSignersService {
 		/** Pre-signed REN/IEN: principal already signed on PDF; ENP plots notary fields only. */
 		preSignedEnpOnly?: boolean
 	}) {
+		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
+			try {
+				await this.syncDoconchainProjectSigners({
+					...args,
+					signers: guestSigners,
+					signerRole: "Viewer",
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Pre-signed plot: skipped DocOnChain viewer registration on project …${args.projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
+				)
+			}
 			return
 		}
-		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (!guestSigners.length) {
 			throw new Error("At least one principal or witness is required before plotting")
 		}
@@ -3829,6 +3841,8 @@ export class MeetingSignersService {
 		projectUuid: string
 		signers: { userId: string; role: MeetingSignerRole }[]
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+		/** Pre-signed parties join as `Viewer` so they appear on the audit trail and certificate. */
+		signerRole?: "Signer" | "Viewer"
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
@@ -3852,6 +3866,7 @@ export class MeetingSignersService {
 			const signer = guestSigners[i]!
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
+				if (args.signerRole === "Viewer") continue
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
@@ -3866,11 +3881,12 @@ export class MeetingSignersService {
 				lastName: meta.lastName,
 				sequence: signingGroup,
 				signerType: "GUEST",
+				signerRole: args.signerRole,
 			})
 			onProjectEmails.add(emailNorm)
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`
 			)
 		}
 	}
