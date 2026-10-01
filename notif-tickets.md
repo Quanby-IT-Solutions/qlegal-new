@@ -91,6 +91,8 @@ Rationale: NTF-1's answer decides whether NTF-2's registration can be tested end
 
 **Severity:** Blocker · **DECISION required** · **Area:** Push / INT-08 / R-24
 
+**Determination (2026-10-01):** [`docs/integrations/ntf-1-push-determination.md`](docs/integrations/ntf-1-push-determination.md). Push stays in scope and switches on when DEV-02's credentials arrive; until then the shipped channel is in-app only.
+
 ### Evidence
 - `notification_centre_route.dart:56` — `source: const UnavailablePushTokenSource()`. `UnavailablePushTokenSource.token()` throws (`http_push_devices.dart`), so `PushRegistration.register()` can only ever end in `AsyncValue.error`.
 - `pubspec.yaml` has no `firebase_messaging` / APNs dependency; `FCM_*` / `APNS_*` are unset.
