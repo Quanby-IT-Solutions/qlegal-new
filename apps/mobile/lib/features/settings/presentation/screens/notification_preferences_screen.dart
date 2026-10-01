@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -21,9 +23,19 @@ class NotificationPreferencesScreen extends StatelessWidget {
     required this.onQuietHoursChanged,
     required this.onOverrideChanged,
     required this.onBack,
+    this.prePromptCategory,
+    this.onAllowNotifications,
+    this.onDeclineNotifications,
   });
 
   final NotificationPreferences preferences;
+
+  /// The category the user just switched on, while the OS has never been asked (NTF-3,
+  /// FR-NOT-02). When set, the pre-prompt is shown under the switches, naming it; null
+  /// otherwise. Whether to ask is the route's decision, not this screen's.
+  final NotificationCategory? prePromptCategory;
+  final VoidCallback? onAllowNotifications;
+  final VoidCallback? onDeclineNotifications;
   final void Function(NotificationCategory category, bool on) onCategoryChanged;
   final void Function(QuietHours? quietHours) onQuietHoursChanged;
   final ValueChanged<bool> onOverrideChanged;
@@ -100,6 +112,16 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   categoryGroup,
+                  if (prePromptCategory != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.md),
+                    NotificationPrePrompt(
+                      key: const Key('notification-preferences-pre-prompt'),
+                      moment: PermissionMoment.preferenceEnabled,
+                      rationale: prePromptCategory,
+                      onAllow: onAllowNotifications ?? () {},
+                      onDecline: onDeclineNotifications ?? () {},
+                    ),
+                  ],
                   // No "Quiet hours" divider here (`NPH-UI-4`): the switch just below
                   // carries the same words, so the screen said it twice in a row.
                   const SizedBox(height: AppSpacing.md),

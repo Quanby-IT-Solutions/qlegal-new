@@ -14,6 +14,7 @@ import 'package:mobile/core/theme/theme_provider.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/settings/data/data_rights_client.dart';
@@ -318,40 +319,73 @@ class LegalDocumentRoute extends StatelessWidget {
 }
 
 /// Notification preferences, wired (FR-SET-03; NOT-1 owns the rules).
-class NotificationPreferencesRoute extends ConsumerWidget {
+///
+/// **Switching a category on is a permission moment** (NTF-3, FR-NOT-02). The switch is
+/// the user's intent and is saved either way; if the OS has never been asked, the
+/// pre-prompt appears under the switches so the intent can actually be delivered. Only an
+/// explicit yes reaches the OS dialog, and "Not now" is the same remembered decline the
+/// notification centre records, so neither screen asks again (SEC-10).
+class NotificationPreferencesRoute extends ConsumerStatefulWidget {
   const NotificationPreferencesRoute({super.key, required this.onBack});
 
   final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(notificationPreferencesControllerProvider)
-      .when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (Object error, StackTrace stack) => QErrorView(
-          failure: FailureMapper.map(error),
-          onRetry: () =>
-              ref.invalidate(notificationPreferencesControllerProvider),
-          // SF-26: an `alternative` recovery without these asserts, so a preferences load
-          // that failed offline took the app down instead of offering a way out.
-          alternativeLabel: context.l10n.commonBack,
-          onAlternative: onBack,
-        ),
-        data: (NotificationPreferences preferences) =>
-            NotificationPreferencesScreen(
-              preferences: preferences,
-              onBack: onBack,
-              onCategoryChanged: (NotificationCategory category, bool on) => ref
-                  .read(notificationPreferencesControllerProvider.notifier)
-                  .setCategory(category, on),
-              onQuietHoursChanged: (QuietHours? quiet) => ref
-                  .read(notificationPreferencesControllerProvider.notifier)
-                  .setQuietHours(quiet),
-              onOverrideChanged: (bool allowed) => ref
-                  .read(notificationPreferencesControllerProvider.notifier)
-                  .setOverride(allowed),
-            ),
-      );
+  ConsumerState<NotificationPreferencesRoute> createState() =>
+      _NotificationPreferencesRouteState();
+}
+
+class _NotificationPreferencesRouteState
+    extends ConsumerState<NotificationPreferencesRoute> {
+  /// The last category switched on during this visit; null until one is.
+  NotificationCategory? _switchedOn;
+
+  @override
+  Widget build(BuildContext context) {
+    final NotificationPermissionPolicy? policy = ref
+        .watch(notificationPrePromptStateProvider)
+        .value;
+    final bool mayAsk =
+        policy?.mayPrompt(PermissionMoment.preferenceEnabled) ?? false;
+    return ref
+        .watch(notificationPreferencesControllerProvider)
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (Object error, StackTrace stack) => QErrorView(
+            failure: FailureMapper.map(error),
+            onRetry: () =>
+                ref.invalidate(notificationPreferencesControllerProvider),
+            // SF-26: an `alternative` recovery without these asserts, so a preferences
+            // load that failed offline took the app down instead of offering a way out.
+            alternativeLabel: context.l10n.commonBack,
+            onAlternative: widget.onBack,
+          ),
+          data: (NotificationPreferences preferences) =>
+              NotificationPreferencesScreen(
+                preferences: preferences,
+                onBack: widget.onBack,
+                onCategoryChanged: (NotificationCategory category, bool on) {
+                  if (on) setState(() => _switchedOn = category);
+                  ref
+                      .read(notificationPreferencesControllerProvider.notifier)
+                      .setCategory(category, on);
+                },
+                onQuietHoursChanged: (QuietHours? quiet) => ref
+                    .read(notificationPreferencesControllerProvider.notifier)
+                    .setQuietHours(quiet),
+                onOverrideChanged: (bool allowed) => ref
+                    .read(notificationPreferencesControllerProvider.notifier)
+                    .setOverride(allowed),
+                prePromptCategory: mayAsk ? _switchedOn : null,
+                onAllowNotifications: () => ref
+                    .read(notificationPrePromptStateProvider.notifier)
+                    .allow(),
+                onDeclineNotifications: () => ref
+                    .read(notificationPrePromptStateProvider.notifier)
+                    .decline(),
+              ),
+        );
+  }
 }
 
 /// Privacy and data-subject rights, wired (FR-SET-04, FR-SET-06).

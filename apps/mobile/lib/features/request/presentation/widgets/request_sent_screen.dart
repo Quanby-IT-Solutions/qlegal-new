@@ -4,6 +4,8 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/features/notifications/presentation/widgets/notification_pre_prompt.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
@@ -14,10 +16,20 @@ class RequestSentScreen extends StatelessWidget {
     super.key,
     required this.request,
     required this.onDone,
+    this.askForNotifications = false,
+    this.onAllowNotifications,
+    this.onDeclineNotifications,
   });
 
   final SubmittedRequest request;
   final VoidCallback onDone;
+
+  /// Whether to show the notification pre-prompt (NTF-3, FR-NOT-02). A booked request is
+  /// the strongest reason this app has to ask: "your notary is ready" is now a message
+  /// this user is waiting for. The route decides; the screen only draws.
+  final bool askForNotifications;
+  final VoidCallback? onAllowNotifications;
+  final VoidCallback? onDeclineNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +131,16 @@ class RequestSentScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+
+                  if (askForNotifications) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    NotificationPrePrompt(
+                      key: const Key('request-sent-pre-prompt'),
+                      moment: PermissionMoment.requestSubmitted,
+                      onAllow: onAllowNotifications ?? () {},
+                      onDecline: onDeclineNotifications ?? () {},
+                    ),
+                  ],
 
                   if (request.wasAlreadyCreated) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),
