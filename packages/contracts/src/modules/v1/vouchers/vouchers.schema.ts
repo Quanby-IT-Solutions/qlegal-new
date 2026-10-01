@@ -17,14 +17,26 @@ export const BillerooVoucherRedeemWebhookSchema = z.object({
 	statusDescription: z.string().optional(),
 })
 
-/** POST Notification Webhook for Generate Voucher — Billeroo → integrator. */
-export const BillerooVoucherGenerateWebhookSchema = z.object({
-	timestamp: z.string().min(1),
-	invoiceReference: z.string().min(1),
-	invoiceAmount: z.coerce.number(),
-	voucherCount: z.coerce.number(),
-	companyCode: z.string().min(1),
-})
+/**
+ * POST Notification Webhook for Generate Voucher — Billeroo → integrator.
+ * The docs describe `{ timestamp, invoiceReference, invoiceAmount, voucherCount, companyCode }`,
+ * but Billeroo's test API sends `{ reference, status: "PAID" }` where `reference` is our
+ * purchase-request merchant reference. Accept either shape.
+ */
+export const BillerooVoucherGenerateWebhookSchema = z
+	.object({
+		timestamp: z.string().optional(),
+		invoiceReference: z.string().min(1).optional(),
+		invoiceAmount: z.coerce.number().optional(),
+		voucherCount: z.coerce.number().optional(),
+		companyCode: z.string().min(1).optional(),
+		reference: z.string().min(1).optional(),
+		status: z.string().optional(),
+	})
+	.refine(p => Boolean(p.invoiceReference || p.reference), {
+		message: "invoiceReference or reference is required",
+		path: ["reference"],
+	})
 
 export const BillerooVoucherWebhookAckSchema = z.object({
 	ok: z.literal(true),

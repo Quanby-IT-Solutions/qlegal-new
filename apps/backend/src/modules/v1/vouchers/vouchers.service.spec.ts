@@ -10,6 +10,15 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
+const intentRows: unknown[] = []
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: () => ({
+			from: () => ({ where: () => ({ limit: async () => intentRows }) }),
+		}),
+	},
+}))
+
 jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 	TokensService: class TokensService {},
 }))
@@ -43,6 +52,54 @@ describe("VouchersService webhook auth", () => {
 		tokens.settleTokenPurchaseFromBillerooGenerate.mockClear()
 		subOrgTokens.settleRestockFromBillerooGenerate.mockClear()
 		tokens.confirmSessionRedeemFromWebhook.mockClear()
+		intentRows.length = 0
+	})
+
+	it("accepts the secret in X-Api-Secret", () => {
+		;(
+			env as { BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION?: string }
+		).BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION = "secret-token"
+		expect(() => service.assertWebhookAuthorization(undefined, "secret-token")).not.toThrow()
+		expect(() => service.assertWebhookAuthorization(undefined, "nope")).toThrow(
+			UnauthorizedException
+		)
+	})
+
+	it("settles Billeroo's { reference, status: PAID } payload from the stored intent", async () => {
+		intentRows.push({
+			amount: 500,
+			billerooInvoiceReference: "INV-000034",
+			metadata: { voucherCount: 10, billerooCompanyCode: "6GM" },
+		})
+		tokens.settleTokenPurchaseFromBillerooGenerate.mockResolvedValueOnce({
+			matched: true,
+			credited: true,
+		})
+		await expect(
+			service.handleGenerateWebhook({
+				reference: "QL7702F1FD358A416F90E5A88DD03710AD",
+				status: "PAID",
+			})
+		).resolves.toEqual({ ok: true })
+		expect(tokens.settleTokenPurchaseFromBillerooGenerate).toHaveBeenCalledWith({
+			invoiceReference: "INV-000034",
+			invoiceAmount: 500,
+			voucherCount: 10,
+			companyCode: "6GM",
+		})
+	})
+
+	it("does not credit when status is not PAID", async () => {
+		intentRows.push({ amount: 500, billerooInvoiceReference: "INV-1", metadata: {} })
+		await service.handleGenerateWebhook({ reference: "QLX", status: "FAILED" })
+		expect(tokens.settleTokenPurchaseFromBillerooGenerate).not.toHaveBeenCalled()
+	})
+
+	it("acks an unknown reference without settling", async () => {
+		await expect(
+			service.handleGenerateWebhook({ reference: "QLUNKNOWN", status: "PAID" })
+		).resolves.toEqual({ ok: true })
+		expect(tokens.settleTokenPurchaseFromBillerooGenerate).not.toHaveBeenCalled()
 	})
 
 	it("allows requests when webhook authorization is unset", () => {
