@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks"
 export const DEFAULT_PLATFORM_ID = "qlegal"
 export const NOTARIO_PLATFORM_ID = "notarioph"
 export const PLATFORM_ID_HEADER = "x-qlegal-platform-id"
+export const PLATFORM_ID_COOKIE_NAME = "qlegal.platform_id"
 
 type HeaderValue = string | string[] | undefined
 type HeaderBag = Headers | Record<string, HeaderValue>
@@ -27,9 +28,26 @@ function normalizeHost(value: string | undefined): string {
 	return host.replace(/:\d+$/, "")
 }
 
+function platformCookieValue(headers: HeaderBag | undefined): string | undefined {
+	const cookie = headerValue(headers, "cookie")
+	if (!cookie) return undefined
+
+	for (const part of cookie.split(";")) {
+		const [rawName, ...rawValue] = part.trim().split("=")
+		if (rawName !== PLATFORM_ID_COOKIE_NAME) continue
+		const value = decodeURIComponent(rawValue.join("=")).trim()
+		if (value === DEFAULT_PLATFORM_ID || value === NOTARIO_PLATFORM_ID) return value
+	}
+
+	return undefined
+}
+
 export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
 	const explicit = headerValue(headers, PLATFORM_ID_HEADER)?.trim()
 	if (explicit) return explicit
+
+	const cookiePlatformId = platformCookieValue(headers)
+	if (cookiePlatformId) return cookiePlatformId
 
 	const forwardedHost = headerValue(headers, "x-forwarded-host")
 	const host = normalizeHost(forwardedHost ?? headerValue(headers, "host"))

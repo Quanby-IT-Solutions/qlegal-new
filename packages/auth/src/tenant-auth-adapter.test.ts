@@ -91,4 +91,21 @@ describe("withTenantScopedAuthAdapter", () => {
 			join: { user: true },
 		})
 	})
+
+	it("does not scope Better Auth session token lookups", async () => {
+		const query = {
+			model: "session",
+			where: [{ field: "token", value: "session-token-1" }],
+			join: { user: true },
+		}
+		const findOne = vi.fn(async () => null)
+		const adapter: AuthAdapterLike = withTenantScopedAuthAdapter(
+			{ findOne: findOne as AuthAdapterLike["findOne"] },
+			() => "notarioph"
+		)
+
+		await adapter.findOne!(query)
+
+		expect(findOne).toHaveBeenCalledWith(query)
+	})
 })
