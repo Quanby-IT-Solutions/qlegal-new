@@ -763,7 +763,7 @@ export class AppointmentsService {
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
-				rating: 4.9,
+				rating: 0,
 				reviewCount: 0,
 				isOnline: isEnpOnline(r.lastSeenAt, nowMs),
 				avatarUrl: r.image?.trim() ? r.image : null,
