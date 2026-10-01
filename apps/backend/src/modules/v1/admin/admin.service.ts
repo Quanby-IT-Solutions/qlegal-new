@@ -4191,29 +4191,44 @@ export class AdminService {
 		await this.assertDoconchainUuidInTenant(input.subOrganizationUuid, ctx)
 		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 		if (!parentOrganizationId) {
-			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+			throw new BadRequestException(
+				"DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org"
+			)
 		}
 		const leftoverEmail = emailFromQlegalOnlyMemberId(input.subOrgMemberId)
-		const members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
+		let members: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationMembers"]>> = []
+		try {
+			members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			this.log.error(
+				`DocOnChain members list failed during delete for ${input.subOrganizationUuid}: ${message}`
+			)
+			// QLegal-only leftovers are listed precisely when DC is unavailable; still let admin detach them.
+			if (!leftoverEmail) {
+				throw new BadRequestException(`DocOnChain members unavailable: ${message.slice(0, 240)}`)
+			}
+		}
 		const target = leftoverEmail
 			? members.find(m => (m.email ?? "").trim().toLowerCase() === leftoverEmail)
 			: members.find(m => m.id === input.subOrgMemberId)
 		if (target && (target.role ?? "").trim().toLowerCase() === "owner") {
-			throw new Error("Cannot remove the Owner of a DocOnChain sub-organization")
+			throw new BadRequestException("Cannot remove the Owner of a DocOnChain sub-organization")
 		}
-		if (target?.id) {
-			// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-			await this.dc.moveOrganizationMember({
-				memberId: target.id,
-				organizationId: parentOrganizationId,
-				role: "Member",
-			})
-		} else if (!leftoverEmail) {
-			await this.dc.moveOrganizationMember({
-				memberId: input.subOrgMemberId,
-				organizationId: parentOrganizationId,
-				role: "Member",
-			})
+		const memberIdToMove = target?.id ?? (leftoverEmail ? null : input.subOrgMemberId)
+		if (memberIdToMove) {
+			try {
+				// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+				await this.dc.moveOrganizationMember({
+					memberId: memberIdToMove,
+					organizationId: parentOrganizationId,
+					role: "Member",
+				})
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err)
+				this.log.error(`DocOnChain move-to-parent failed for member ${memberIdToMove}: ${message}`)
+				throw new BadRequestException(message.slice(0, 300))
+			}
 		}
 		const email = target?.email?.trim().toLowerCase() || leftoverEmail || ""
 		if (email) {

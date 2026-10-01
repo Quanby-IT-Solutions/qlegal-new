@@ -77,8 +77,16 @@ export function ClientAppointmentCard({
 			? SESSION_MODE_LABELS.in_person
 			: SESSION_MODE_LABELS[a.sessionMode]
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
-	const startMeetingLabel = isConsultation ? "Start consultation" : "Start meeting"
-	const joinMeetingLabel = isConsultation ? "Join consultation" : "Join meeting"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: a.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: a.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
