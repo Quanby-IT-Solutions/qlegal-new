@@ -52,6 +52,9 @@ class UserProfile {
     this.firstName,
     this.isEmailVerified = false,
     this.identityStatus = IdentityStatus.unverified,
+    this.dailyLivenessRequired = false,
+    this.dailyLivenessComplete = true,
+    this.dailyLivenessValidForDate,
   });
 
   final String id;
@@ -62,6 +65,39 @@ class UserProfile {
 
   /// The server's verdict on identity. Never inferred locally (`WN-130`).
   final IdentityStatus identityStatus;
+
+  /// Whether this account owes a selfie check once per Asia/Manila calendar day.
+  ///
+  /// **The server decides, because the rule is not expressible here.** `UserProfileSchema`
+  /// carries all three of these fields and mobile read none of them. The backend sets this
+  /// true for an `enp` or `client` whose identity is `verified`
+  /// (`resolve-daily-liveness-profile-fields.ts`), and `lobbyCheck` then refuses an
+  /// authenticated party with no pass for *today* — so the gate was unreachable from a
+  /// phone, and the lobby's own check could not satisfy it because it wrote the
+  /// appointment-scoped table instead.
+  final bool dailyLivenessRequired;
+
+  /// Whether today's check is already done — **or was never required**.
+  ///
+  /// Defaults to true, matching the server: a user the rule does not apply to is not
+  /// waiting on anything, and defaulting to false would show every unverified visitor a
+  /// check they cannot take. [isDailyLivenessOutstanding] is the question screens ask,
+  /// because the pair has to be read together.
+  final bool dailyLivenessComplete;
+
+  /// Today's `YYYY-MM-DD` in Asia/Manila when complete; null otherwise.
+  ///
+  /// Shown rather than computed: the calendar day is the server's, and a phone set to
+  /// another timezone would draw a different date beside the same pass.
+  final String? dailyLivenessValidForDate;
+
+  /// Whether the user owes today's check right now.
+  ///
+  /// The only safe way to read the pair — `required` alone is true all day for a verified
+  /// client who finished at breakfast, and `complete` alone is true for everyone the rule
+  /// never touched.
+  bool get isDailyLivenessOutstanding =>
+      dailyLivenessRequired && !dailyLivenessComplete;
 
   /// The name NAV-1's greeting uses — first only, per its existing rule.
   ///
@@ -94,6 +130,13 @@ class UserProfile {
       firstName: json['firstName'] as String?,
       isEmailVerified: json['emailVerified'] == true,
       identityStatus: IdentityStatus.fromWire(json['identityStatus']),
+      // **Absent means "not required", not "required and unmet".** An older server, or a
+      // body that failed to carry the fields, must not put a user in front of a check the
+      // platform is not asking for — the `lobbyCheck` refusal is what proves the rule
+      // applies, and it arrives with its own words.
+      dailyLivenessRequired: json['dailyLivenessRequired'] == true,
+      dailyLivenessComplete: json['dailyLivenessComplete'] != false,
+      dailyLivenessValidForDate: json['dailyLivenessValidForDate'] as String?,
     );
   }
 }

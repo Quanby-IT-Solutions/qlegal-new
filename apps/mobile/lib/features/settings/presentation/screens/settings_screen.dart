@@ -36,11 +36,29 @@ class SettingsScreen extends StatelessWidget {
     required this.onSoundChanged,
     this.accountName,
     this.accountEmail,
+    this.dailyLiveness,
+    this.signInSecurity,
   });
 
   final String releaseVersion;
   final String releaseBuild;
   final bool isVerified;
+
+  /// The email-code-at-sign-in switch (FR-AU-03).
+  ///
+  /// A slot for the same reason as [dailyLiveness]: the control is backed by a server
+  /// round trip and three states, and this screen stays a `StatelessWidget` that is handed
+  /// everything it draws.
+  final Widget? signInSecurity;
+
+  /// Today's liveness check, when the account owes one.
+  ///
+  /// **A slot rather than a flag.** The check has its own transport, its own three-state
+  /// status and its own hosted hand-off, and this screen stays a `StatelessWidget` that is
+  /// handed everything it draws — passing the widget keeps it that way, and lets the design
+  /// gallery render Settings without a `ProviderScope`. Null where the rule does not apply,
+  /// which is also what the slot's own widget collapses to.
+  final Widget? dailyLiveness;
 
   /// Opens the appearance chooser (`WN-140`).
   final VoidCallback onAppearance;
@@ -146,6 +164,14 @@ class SettingsScreen extends StatelessWidget {
                     isVerified: isVerified,
                     onVerify: onVerifyIdentity,
                   ),
+                  // Directly beneath identity, because it is the second half of the same
+                  // subject: one check proves who you are once, the other proves you are
+                  // here today. Above the display preferences, because a blocked meeting
+                  // outranks a text size.
+                  if (dailyLiveness case final Widget slot?) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    slot,
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   displayPreferences,
                   const SizedBox(height: AppSpacing.xs),
@@ -199,6 +225,21 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
+
+                  // **Above "About this app", below notifications and privacy.** What
+                  // happens when you sign in belongs with the other things the app does
+                  // to your account, and ahead of the group that is only version numbers
+                  // and documents. Web files it under a "Security" tab; this screen has no
+                  // tabs, and `setSectionSignIn` says the same thing in the voice the rest
+                  // of these headings use.
+                  if (signInSecurity case final Widget slot?) ...<Widget>[
+                    SettingsSectionHeading(l10n.setSectionSignIn),
+                    SettingsGroup(
+                      key: const Key('settings-group-sign-in'),
+                      children: <Widget>[slot],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
 
                   SettingsSectionHeading(l10n.setSectionAbout),
                   SettingsGroup(

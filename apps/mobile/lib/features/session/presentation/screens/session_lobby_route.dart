@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
@@ -17,9 +16,9 @@ import 'package:mobile/features/delivery/presentation/screens/completion_screen.
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/data/http_session_liveness.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
-import 'package:mobile/features/session/data/pending_liveness_store.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -52,13 +51,9 @@ HttpSessionJoinClient sessionJoinClient(Ref ref) =>
 /// Opens the provider's hosted check in the browser.
 ///
 /// **Its own provider so a test can prove the round trip without a plugin** — the same
-/// seam, and the same reason, as `supportDialler`. The hosted flow is the one part of the
-/// identity check the app does not run, and every defect in it so far has been in the
-/// handover rather than in either side of it.
-typedef HostedCheckOpener = Future<bool> Function(Uri uri, {LaunchMode mode});
-
-@Riverpod(keepAlive: true)
-HostedCheckOpener hostedCheckOpener(Ref ref) => launchUrl;
+/// seam, and the same reason, as `supportDialler`. Moved to
+/// `features/liveness/data/hosted_check_opener.dart` by `WN-278`, so the daily check can
+/// use it without this route and that controller importing each other.
 
 /// The lobby's identity check (`WN-191`).
 ///
@@ -86,8 +81,7 @@ class SessionLobbyRoute extends ConsumerStatefulWidget {
 /// separate instance because this screen is reached without ever opening that route.
 enum _EndedDocumentFetchState { idle, fetching, ready, failed }
 
-class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
-    with WidgetsBindingObserver {
+class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
   SessionReadiness _readiness = const SessionReadiness();
   bool _available = true;
 
@@ -96,15 +90,6 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   /// True while the provider is being opened.
   bool _verifying = false;
-
-  /// The attempt the user was sent away to complete, held so it can be finished when they
-  /// come back. Null when nothing is outstanding.
-  ///
-  /// **Mirrored to disk, because the process may not survive the browser** (`WN-191`). See
-  /// [PendingLivenessStore]: an attempt kept only here is lost when Android reclaims the
-  /// backgrounded app, and a lost attempt is a passed selfie the server is never told
-  /// about.
-  String? _pendingTransactionId;
 
   /// Whether this signer's document is sealed, once [_decision] says the appointment has
   /// ended (`session end` fix). Null while still asking — treated the same as `false`
@@ -132,44 +117,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _restorePendingVerification();
     _runChecks();
   }
 
-  /// Picks up an attempt this process did not start.
-  ///
-  /// **A cold start after the provider is the case that matters.** The app was killed while
-  /// the browser had the screen; the user comes back to a fresh process with no
-  /// `didChangeAppLifecycleState` to fire, because nothing was ever paused. Without this
-  /// the outstanding attempt is simply never collected.
-  void _restorePendingVerification() {
-    final String? id = widget.appointmentId;
-    if (id == null) return;
-    final String? outstanding = ref.read(pendingLivenessStoreProvider).read(id);
-    if (outstanding == null) return;
-    _pendingTransactionId = outstanding;
-    unawaited(_finishVerification());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  /// **The provider runs in the browser, so returning is the only signal we get**
-  /// (`WN-191`, the same shape as `WN-186`'s payment). There is no callback into the app:
-  /// the hosted flow redirects to the *web* callback page, and the user switches back by
-  /// hand. Resuming is therefore when we ask what happened.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _pendingTransactionId != null &&
-        !_verifying) {
-      unawaited(_finishVerification());
-    }
-  }
+  // **No lifecycle observer here any more** (`WN-278`). The hosted check still returns
+  // through the browser with no callback into the app, but the attempt is no longer this
+  // screen's to hold: `DailyLivenessGate` is mounted above the Navigator, outlives this
+  // route, and settles the attempt wherever the user happens to come back to. A second
+  // observer here would race it for the same transaction.
 
   /// Runs all four checks (FR-VID-01).
   ///
@@ -197,8 +152,8 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // neither passes nor blocks.
       _location(id),
       // `WN-191` — the identity check the server has always required and the lobby never
-      // asked about.
-      _liveness(id),
+      // asked about. `WN-278` repointed it at the daily pass the gate actually reads.
+      _liveness(),
     ]);
 
     // The gate is asked separately from the readiness list because it is a different
@@ -236,20 +191,26 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
-  /// Reads whether this appointment's identity check has been passed (`WN-191`).
+  /// Reads whether **today's** identity check has been passed (`WN-278`).
+  ///
+  /// **The appointment is not what the pass is keyed on, and reading the wrong table was
+  /// the whole defect.** `WN-191` wired this row to `/sessions/liveness/status`, which
+  /// answers for `liveness_validations` — a row per user *per appointment*. `lobbyCheck`
+  /// asks `assertAppointmentLivenessOk(mode: "daily")` for an ENP or a client and looks
+  /// only in `daily_liveness_validations`; the appointment-scoped table is consulted for
+  /// guests, and mobile never sends a `guestInviteToken`. So every join from a phone was
+  /// judged against a pass this screen could not produce: the user took a selfie, this row
+  /// turned green, `vidLivenessPassed` said "Identity confirmed. You can join now.", and
+  /// the gate immediately refused with "Complete today's liveness check on your Profile
+  /// before joining." — naming a screen that did not exist on mobile. Web moved its lobby
+  /// to the daily pair in `DailyLivenessSessionGate`; this is the same move.
   ///
   /// **Never starts the provider by itself.** Opening a browser at a user who has just
   /// arrived in a lobby takes the screen away from them without being asked; the row
   /// states what is needed and the user chooses when.
-  Future<CheckResult> _liveness(String? appointmentId) async {
-    if (appointmentId == null) {
-      return const CheckResult.unknown(ReadinessCheck.liveness);
-    }
+  Future<CheckResult> _liveness() async {
     try {
-      final SessionLiveness status = await ref
-          .read(sessionLivenessClientProvider)
-          .status(appointmentId);
-      return _asCheck(status);
+      return _asCheck(await ref.read(dailyLivenessControllerProvider.future));
     } on Object {
       // A check that could not run is unknown, never a pass and never a block — the same
       // rule the location check follows, and for the same reason.
@@ -257,98 +218,64 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
-  static CheckResult _asCheck(SessionLiveness status) {
-    if (status.isVerified) {
+  static CheckResult _asCheck(DailyLiveness liveness) {
+    // **"Not required" is a pass for this row.** The gate only demands a daily pass of an
+    // authenticated ENP or client; for anyone else there is nothing to show as outstanding,
+    // and drawing a permanent red row for a check the server never asks for would block a
+    // join it would have allowed.
+    if (liveness.isComplete) {
       return const CheckResult.passed(ReadinessCheck.liveness);
     }
     return CheckResult(
       check: ReadinessCheck.liveness,
       state: CheckState.failed,
-      failure: status.wasRefused
+      failure: liveness.wasRefused
           ? CheckFailure.livenessRefused
           : CheckFailure.livenessRequired,
     );
   }
 
-  /// Sends the user to the provider's hosted check.
+  /// Sends the user to the provider's hosted daily check.
+  ///
+  /// **The hand-off itself is not this screen's any more.** Holding the attempt, settling
+  /// it on return and re-reading the status all belong to [DailyLivenessController], which
+  /// Settings drives through the same method — and which outlives this route, so the result
+  /// is collected even when the user comes back somewhere else entirely.
   Future<void> _verify() async {
-    final String? id = widget.appointmentId;
-    if (id == null || _verifying) return;
+    if (_verifying) return;
     final AppL10n l10n = context.l10n;
     setState(() => _verifying = true);
     try {
-      final LivenessStart start = await ref
-          .read(sessionLivenessClientProvider)
-          .start(id);
+      final DailyLivenessStartOutcome outcome = await ref
+          .read(dailyLivenessControllerProvider.notifier)
+          .start();
       if (!mounted) return;
-
-      // **The server can record a pass without opening anything** — a dev bypass, or a
-      // check already satisfied between the status read and this call. Honouring it saves
-      // the user a selfie they do not owe.
-      if (start.alreadyVerified) {
-        await _refreshLiveness();
-        return;
+      switch (outcome) {
+        case DailyLivenessStartOutcome.alreadyPassed:
+          // The server already held today's pass — a dev bypass, or a check taken on
+          // another surface since this lobby last asked. Honouring it saves the user a
+          // selfie they do not owe.
+          await _refreshLiveness();
+        case DailyLivenessStartOutcome.couldNotOpen:
+          _say(l10n.vidLivenessCouldNotOpen);
+        case DailyLivenessStartOutcome.opened:
+        // The browser has the screen; the gate settles the attempt on return and this
+        // row follows it through the listener in [build].
       }
-
-      if (!start.canOpen) {
-        _say(l10n.vidLivenessCouldNotOpen);
-        return;
-      }
-
-      final bool opened = await ref.read(hostedCheckOpenerProvider)(
-        Uri.parse(start.redirectUrl!),
-        mode: LaunchMode.externalApplication,
+    } on Object catch (error) {
+      if (!mounted) return;
+      // Identity verification is a different requirement with a different remedy, and the
+      // server refuses to start the check at all without it.
+      final QFailure failure = FailureMapper.map(error);
+      _say(
+        failure.kind == FailureKind.forbidden ||
+                failure.kind == FailureKind.validation
+            ? l10n.livenessDailyNeedsIdentity
+            : l10n.vidLivenessCouldNotOpen,
       );
-      if (!mounted) return;
-      if (!opened) {
-        _say(l10n.vidLivenessCouldNotOpen);
-        return;
-      }
-      // Held so returning to the app can finish the attempt. Set only once the browser
-      // actually opened, or a failed launch would leave the lobby waiting for a result
-      // that was never started.
-      //
-      // Written to disk as well, so the attempt outlives a process the OS reclaims while
-      // the provider has the screen.
-      await ref
-          .read(pendingLivenessStoreProvider)
-          .write(appointmentId: id, transactionId: start.transactionId);
-      if (!mounted) return;
-      setState(() => _pendingTransactionId = start.transactionId);
-    } on Object {
-      if (mounted) _say(l10n.vidLivenessCouldNotOpen);
     } finally {
       if (mounted) setState(() => _verifying = false);
     }
-  }
-
-  /// Asks the server what the provider decided, once the user is back.
-  Future<void> _finishVerification() async {
-    final String? id = widget.appointmentId;
-    final String? transaction = _pendingTransactionId;
-    if (id == null || transaction == null) return;
-    setState(() => _verifying = true);
-
-    // **Forgotten only once the server has answered.** This used to clear the attempt
-    // whatever happened, so a user who glanced back at the app mid-check threw their own
-    // result away: the real return, moments later, had nothing left to complete. The
-    // provider is still working in that case, and an attempt still in flight is precisely
-    // the one worth keeping.
-    bool answered = false;
-    try {
-      await ref.read(sessionLivenessClientProvider).complete(id, transaction);
-      answered = true;
-    } on Object {
-      // The attempt may simply not be finished. Nothing is claimed either way; the status
-      // read below is what decides, and the attempt is held for the next return.
-    }
-    if (answered) await ref.read(pendingLivenessStoreProvider).clear();
-    if (!mounted) return;
-    setState(() {
-      _verifying = false;
-      if (answered) _pendingTransactionId = null;
-    });
-    await _refreshLiveness();
   }
 
   /// Re-reads the identity check and, if it now passes, the gate with it.
@@ -359,7 +286,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   Future<void> _refreshLiveness() async {
     final String? id = widget.appointmentId;
     if (id == null) return;
-    final CheckResult result = await _liveness(id);
+    final CheckResult result = await _liveness();
     if (!mounted) return;
     setState(
       () => _readiness = SessionReadiness(
@@ -627,102 +554,121 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SessionLobbyScreen(
-      readiness: _readiness,
-      scheduledAt: widget.scheduledAt ?? DateTime.now(),
-      isAvailable: _available,
-      // **Only when the gate is what closed it.** `_available` also goes false when the
-      // join call itself fails with INT-04 unwired, and that is a different sentence.
-      gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
-      gateDetail: _decision?.gate.isAdmitted == false
-          ? _decision?.detail
-          : _joinFailure,
-      onJoin: _join,
-      onReschedule: () => context.go(AppRoutes.requestWizard),
-      onRecheck: _runChecks,
-      onVerifyIdentity: widget.appointmentId == null ? null : _verify,
-      isVerifying: _verifying,
-      onConfirmSelfView: () => setState(
-        () => _readiness = SessionReadiness(
-          results: _readiness.results,
-          hasConfirmedSelfView: true,
-          hasConfirmedAudio: _readiness.hasConfirmedAudio,
+  Widget build(BuildContext context) {
+    // **The pass can arrive from outside this screen** (`WN-278`). `DailyLivenessGate`
+    // settles the hosted attempt wherever the user returns to, and Settings can run the
+    // check while a lobby is still on the stack underneath. Listening keeps the row and
+    // the gate honest in both cases; without it this screen would sit on the status it
+    // read when it opened.
+    ref.listen<AsyncValue<DailyLiveness>>(dailyLivenessControllerProvider, (
+      AsyncValue<DailyLiveness>? previous,
+      AsyncValue<DailyLiveness> next,
+    ) {
+      final DailyLiveness? resolved = next.value;
+      if (resolved == null || next.isLoading) return;
+      if (previous?.value?.isComplete == resolved.isComplete) return;
+      unawaited(_refreshLiveness());
+    });
+
+    return Scaffold(
+      body: SessionLobbyScreen(
+        readiness: _readiness,
+        scheduledAt: widget.scheduledAt ?? DateTime.now(),
+        isAvailable: _available,
+        // **Only when the gate is what closed it.** `_available` also goes false when the
+        // join call itself fails with INT-04 unwired, and that is a different sentence.
+        gate: _decision?.gate.isAdmitted == false ? _decision?.gate : null,
+        gateDetail: _decision?.gate.isAdmitted == false
+            ? _decision?.detail
+            : _joinFailure,
+        onJoin: _join,
+        onReschedule: () => context.go(AppRoutes.requestWizard),
+        onRecheck: _runChecks,
+        onVerifyIdentity: widget.appointmentId == null ? null : _verify,
+        isVerifying: _verifying,
+        onConfirmSelfView: () => setState(
+          () => _readiness = SessionReadiness(
+            results: _readiness.results,
+            hasConfirmedSelfView: true,
+            hasConfirmedAudio: _readiness.hasConfirmedAudio,
+          ),
         ),
-      ),
-      onConfirmAudio: () => setState(
-        () => _readiness = SessionReadiness(
-          results: _readiness.results,
-          hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-          hasConfirmedAudio: true,
+        onConfirmAudio: () => setState(
+          () => _readiness = SessionReadiness(
+            results: _readiness.results,
+            hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
+            hasConfirmedAudio: true,
+          ),
         ),
+        onBack: () => context.go(AppRoutes.home),
+        onOpenSettings: () => ref.read(mediaDeviceProbeProvider).openSettings(),
+        // NFR-OFF-05's fallback, and QA-SESS-1 AC2's other half. **It used to be `null`,
+        // citing a provider that was not wired** — but `livekit_client` has been a
+        // dependency since `WN-192`, `VID2-T09` proves a camera-less device holds a session,
+        // and the session screen already carries the audio-only notice. The lobby was the
+        // only part still refusing, so a failed camera stopped the user dead on the one
+        // screen whose job is to get them past exactly that.
+        onJoinAudioOnly: () => unawaited(_join(withCamera: false)),
+        // Same as the session (`WN-203`): the sheet opens over the lobby rather than
+        // navigating. `go` would discard the four readiness checks and both FR-VID-02
+        // confirmations, and `push` cannot reach a shell branch from a full-screen route.
+        onGetHelp: () =>
+            SupportScope.openFrom(context, surface: 'lobby_control'),
+        // **`session end` fix.** True the moment `_checkGate` reads `session_ended`, or
+        // `wrong_status` with `status: "ended"` — see `LobbyDecision.isEnded`'s own note on
+        // why the second wording is the one a session that ended from a live call actually
+        // takes.
+        isEndedSession: _decision?.isEnded ?? false,
+        onGoToDocuments: () => context.go(AppRoutes.documents),
+        // Built here rather than passed as booleans, the same pattern `signing` below uses:
+        // this route already owns the fetch-once state, so it hands the screen the whole
+        // widget instead of teaching `SessionLobbyScreen` how to assemble one.
+        completion: _endedDocumentSealed != true
+            ? null
+            : CompletionScreen(
+                onViewDocument: () => unawaited(_readEndedDocument()),
+                onDownload: () => unawaited(_downloadEndedDocument()),
+                // Kept, and now distinct from reading: FR-DEL-03 asks for share as well, and
+                // sending a copy to someone is the client's own errand rather than a second
+                // name for opening their own document.
+                onShare: () => unawaited(_shareEndedDocument()),
+                onBackToHome: () => context.go(AppRoutes.documents),
+                // Shown from the moment the file is, and under the same condition — a
+                // document that can be read is never one whose key is hidden.
+                documentPassword:
+                    _endedDocumentFetchState == _EndedDocumentFetchState.ready
+                    ? _endedDocumentPassword
+                    : null,
+                documentPasswordCopied: _endedPasswordCopied,
+                onCopyDocumentPassword: (String password) async {
+                  await ref.read(clipboardWriterProvider).copy(password);
+                  if (mounted) setState(() => _endedPasswordCopied = true);
+                },
+                isViewAvailable:
+                    _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+                isDownloadAvailable:
+                    _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+                isShareAvailable:
+                    _endedDocumentFetchState == _EndedDocumentFetchState.ready,
+                unavailableReason: switch (_endedDocumentFetchState) {
+                  _EndedDocumentFetchState.idle ||
+                  _EndedDocumentFetchState.fetching =>
+                    context.l10n.vidDocumentPreparing,
+                  _EndedDocumentFetchState.ready => null,
+                  _EndedDocumentFetchState.failed => FailureCopy.of(
+                    context.l10n,
+                    _endedDocumentFetchFailure!,
+                  ).body,
+                },
+                onRetry:
+                    _endedDocumentFetchState ==
+                            _EndedDocumentFetchState.failed &&
+                        _endedDocumentFetchFailure!.recovery !=
+                            FailureRecovery.contactSupport
+                    ? _retryEndedDocumentFetch
+                    : null,
+              ),
       ),
-      onBack: () => context.go(AppRoutes.home),
-      onOpenSettings: () => ref.read(mediaDeviceProbeProvider).openSettings(),
-      // NFR-OFF-05's fallback, and QA-SESS-1 AC2's other half. **It used to be `null`,
-      // citing a provider that was not wired** — but `livekit_client` has been a
-      // dependency since `WN-192`, `VID2-T09` proves a camera-less device holds a session,
-      // and the session screen already carries the audio-only notice. The lobby was the
-      // only part still refusing, so a failed camera stopped the user dead on the one
-      // screen whose job is to get them past exactly that.
-      onJoinAudioOnly: () => unawaited(_join(withCamera: false)),
-      // Same as the session (`WN-203`): the sheet opens over the lobby rather than
-      // navigating. `go` would discard the four readiness checks and both FR-VID-02
-      // confirmations, and `push` cannot reach a shell branch from a full-screen route.
-      onGetHelp: () => SupportScope.openFrom(context, surface: 'lobby_control'),
-      // **`session end` fix.** True the moment `_checkGate` reads `session_ended`, or
-      // `wrong_status` with `status: "ended"` — see `LobbyDecision.isEnded`'s own note on
-      // why the second wording is the one a session that ended from a live call actually
-      // takes.
-      isEndedSession: _decision?.isEnded ?? false,
-      onGoToDocuments: () => context.go(AppRoutes.documents),
-      // Built here rather than passed as booleans, the same pattern `signing` below uses:
-      // this route already owns the fetch-once state, so it hands the screen the whole
-      // widget instead of teaching `SessionLobbyScreen` how to assemble one.
-      completion: _endedDocumentSealed != true
-          ? null
-          : CompletionScreen(
-              onViewDocument: () => unawaited(_readEndedDocument()),
-              onDownload: () => unawaited(_downloadEndedDocument()),
-              // Kept, and now distinct from reading: FR-DEL-03 asks for share as well, and
-              // sending a copy to someone is the client's own errand rather than a second
-              // name for opening their own document.
-              onShare: () => unawaited(_shareEndedDocument()),
-              onBackToHome: () => context.go(AppRoutes.documents),
-              // Shown from the moment the file is, and under the same condition — a
-              // document that can be read is never one whose key is hidden.
-              documentPassword:
-                  _endedDocumentFetchState == _EndedDocumentFetchState.ready
-                  ? _endedDocumentPassword
-                  : null,
-              documentPasswordCopied: _endedPasswordCopied,
-              onCopyDocumentPassword: (String password) async {
-                await ref.read(clipboardWriterProvider).copy(password);
-                if (mounted) setState(() => _endedPasswordCopied = true);
-              },
-              isViewAvailable:
-                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
-              isDownloadAvailable:
-                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
-              isShareAvailable:
-                  _endedDocumentFetchState == _EndedDocumentFetchState.ready,
-              unavailableReason: switch (_endedDocumentFetchState) {
-                _EndedDocumentFetchState.idle ||
-                _EndedDocumentFetchState.fetching =>
-                  context.l10n.vidDocumentPreparing,
-                _EndedDocumentFetchState.ready => null,
-                _EndedDocumentFetchState.failed => FailureCopy.of(
-                  context.l10n,
-                  _endedDocumentFetchFailure!,
-                ).body,
-              },
-              onRetry:
-                  _endedDocumentFetchState == _EndedDocumentFetchState.failed &&
-                      _endedDocumentFetchFailure!.recovery !=
-                          FailureRecovery.contactSupport
-                  ? _retryEndedDocumentFetch
-                  : null,
-            ),
-    ),
-  );
+    );
+  }
 }

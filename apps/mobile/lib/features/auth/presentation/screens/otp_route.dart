@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/auth/mfa.dart';
 import 'package:mobile/core/auth/mfa_challenge.dart';
+import 'package:mobile/core/auth/mfa_preference.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -93,6 +94,10 @@ class _OtpRouteState extends ConsumerState<OtpRoute> {
     final String? destination = ref.read(mfaChallengeProvider).resolve();
     ref.invalidate(currentProfileProvider);
     ref.invalidate(documentListControllerProvider);
+    // SET-1's switch reports `mfaVerified` for this sign-in, and it was read before this
+    // code was entered — so without this the Settings row would still say a code is
+    // needed by someone who had just supplied one (`WN-279`).
+    ref.invalidate(mfaPreferenceControllerProvider);
     if (!mounted) return;
     context.go(
       destination == null || RouteRules.isAuthRoute(destination)

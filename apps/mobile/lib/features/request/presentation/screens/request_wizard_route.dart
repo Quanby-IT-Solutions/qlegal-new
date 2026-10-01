@@ -231,8 +231,75 @@ class RequestStepController extends _$RequestStepController {
 class RequestWizardRoute extends ConsumerWidget {
   const RequestWizardRoute({super.key});
 
+  /// Tells the user the send was refused, in the catalogue's words (FR-GEN-05, FND-6).
+  ///
+  /// **The support reference is part of the message when nothing else is.** A
+  /// `contactSupport` recovery means the app has no forward path to offer, so the code is
+  /// the only actionable thing on the screen — the same code `FailureCopy` already formats,
+  /// drawn here rather than left in a field no caller reads.
+  static void _sayRefused(BuildContext context, WidgetRef ref, Object error) {
+    final AppL10n l10n = context.l10n;
+    final QFailure failure = FailureMapper.map(error);
+    final FailureCopy copy = FailureCopy.of(l10n, failure);
+
+    // **A refused send may mean the cached profile is stale** (`WN-130`).
+    //
+    // This route's gate reads `currentProfileProvider`, which is `keepAlive` with the
+    // session as its only reactive input — so the copy fetched at sign-in is what decides
+    // whether the wizard opens. The server re-checks identity on every submit and had
+    // already answered `403` while that cached copy still said verified: the user reached
+    // step 3, pressed Send, and was refused by a rule the screen believed they passed.
+    //
+    // Refetching on a `forbidden` puts the question back to the server. If identity really
+    // is the reason, the gate replaces the wizard with [_RequestVerificationGate] — which
+    // names the actual remedy and offers the route to it — and if it is not, the user keeps
+    // the review screen and the snackbar below is the whole of the answer.
+    if (failure.kind == FailureKind.forbidden) {
+      ref.invalidate(currentProfileProvider);
+    }
+
+    final String message = copy.recovery == FailureRecovery.contactSupport
+        ? '${copy.body}\n${copy.supportCode}'
+        : copy.body;
+
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        key: const Key('request-submit-refused'),
+        content: Text(message),
+        // Two sentences and sometimes a reference code. The default four seconds is not
+        // long enough to read that, and a notice the user cannot finish reading is the
+        // same as no notice.
+        duration: const Duration(seconds: 8),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // **The refusal has to arrive where the user is looking** (FND-6).
+    //
+    // `submissionFailure` already reaches [RequestReviewStep], which draws it as a
+    // `QGuidanceSlot` *inside* the scrolling column — beneath the summary and the fee card.
+    // Send is pinned to the bottom of `QFormLayout`, so on a handset the panel renders
+    // off-screen: the spinner stops, the screen does not visibly change, and the only thing
+    // the user can conclude is that the button is dead. Reported as exactly that, with a
+    // `403` in the log and nothing on the display.
+    //
+    // A snackbar is shown over the pinned action, so it cannot be scrolled away from. The
+    // panel stays — it is the durable copy someone comes back to, and the snackbar is the
+    // notice that there is something to come back to.
+    ref.listen<
+      AsyncValue<SubmittedRequest?>
+    >(requestSubmissionControllerProvider, (
+      AsyncValue<SubmittedRequest?>? previous,
+      AsyncValue<SubmittedRequest?> next,
+    ) {
+      // Only the transition into failure. `submit()` moves through `AsyncLoading` first,
+      // so this fires once per attempt rather than on every unrelated rebuild.
+      if (!next.hasError || previous?.hasError == true) return;
+      _sayRefused(context, ref, next.error!);
+    });
+
     final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
 
     // **Waiting is not "unverified".** The profile is fetched, and refusing while the
