@@ -73,6 +73,7 @@ class QNavBar extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.scrollable = true,
   }) : assert(
          destinations.length >= 2 && destinations.length <= 5,
          'A navigation bar carries 2–5 destinations. Beyond five, each share of the '
@@ -86,6 +87,9 @@ class QNavBar extends StatelessWidget {
   final List<QNavDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+
+  /// Fixed role navigation keeps every destination visible at once.
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +112,22 @@ class QNavBar extends StatelessWidget {
               // make "Home" as wide as "Notifications", pushing the total past the screen
               // and scrolling a bar that would otherwise have fitted.
               final double gutter = AppSizing.minNeighbourSpacing / 2;
+
+              if (!scrollable) {
+                return Row(
+                  children: [
+                    for (int i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: _Destination(
+                          destination: destinations[i],
+                          isSelected: i == selectedIndex,
+                          onTap: () => onDestinationSelected(i),
+                          fitLabel: true,
+                        ),
+                      ),
+                  ],
+                );
+              }
 
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -144,11 +164,13 @@ class _Destination extends StatelessWidget {
     required this.destination,
     required this.isSelected,
     required this.onTap,
+    this.fitLabel = false,
   });
 
   final QNavDestination destination;
   final bool isSelected;
   final VoidCallback onTap;
+  final bool fitLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -200,17 +222,26 @@ class _Destination extends StatelessWidget {
                         color: colour,
                       ),
                     const SizedBox(height: AppSpacing.xxs),
-                    // No `maxLines`, no ellipsis: SF-03 permits neither. The label is
-                    // given the room it needs and the bar scrolls if the row outgrows
-                    // the screen.
-                    Text(
-                      destination.label,
-                      textAlign: TextAlign.center,
-                      softWrap: false,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colour,
+                    if (fitLabel)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          destination.label,
+                          maxLines: 1,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colour,
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        destination.label,
+                        textAlign: TextAlign.center,
+                        softWrap: false,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colour,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

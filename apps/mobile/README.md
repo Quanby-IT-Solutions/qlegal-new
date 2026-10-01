@@ -15,7 +15,7 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
-## ENP appointments
+## ENP portal
 
 Run against the deployed staging API:
 
@@ -23,9 +23,10 @@ Run against the deployed staging API:
 flutter run -d <simulator-id> --dart-define-from-file=config/staging.json
 ```
 
-Sign in with an existing ENP account. The first navigation tab becomes
-**Appointments**, with Document reviews selected initially. The role and module
-availability come from the authenticated profile, not a local role switch.
+Sign in with an existing ENP account. The bottom navigation contains
+**Dashboard, Appointments, Notifications, and Help**. There is no ENP sidebar.
+Appointment messages open the existing shared messaging screen.
+Role and module availability come from the authenticated profile.
 
 - Document reviews: date/status filters, counts, document preview/export, client
   messages, server Qredit estimates, exclusive approval, quotes, and rejection.
@@ -49,3 +50,11 @@ Focused checks (use fixtures; do not mutate staging records):
 flutter test test/features/enp
 flutter analyze lib/features/enp lib/core/theme/enp_theme.dart
 ```
+
+The ENP dashboard mirrors the mobile web section order, account status, Qredit
+balance, document overview, six-month quoted earnings, and upcoming sessions.
+It uses the existing `/profile/me`, `/appointments`, `/tokens`, maintenance,
+commission application, and LMS endpoints. Failed sections show a retry state.
+Certificate PDFs are previewed and shared through the authenticated API.
+Profile/commission/Qredit purchases and public verification links open the web
+portal; set `WEB_PORTAL_URL` in build defines for a custom web deployment.

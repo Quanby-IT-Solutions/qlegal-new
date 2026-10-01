@@ -32,6 +32,7 @@ import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
@@ -206,6 +207,7 @@ class AppRoutes {
 
   /// NAV-1 — Annex A-2 screen 1. Where intent (d) lands, and the shell's first tab.
   static const home = '/';
+  static const enpAppointments = '/enp-appointments';
 
   /// NAV-1 — the Documents tab. DOC-2 owns the list; NAV-1 owns the destination.
   static const documents = '/documents';
@@ -688,16 +690,20 @@ GoRouter appRouter(Ref ref) {
           // `WN-260` — web's `/messages?conversation=<id>`, at the same address. A
           // notification names its conversation and this opens it; with none named the
           // screen lists them.
-          child: MessagesRoute(
-            conversationId: state.uri.queryParameters[conversationQueryKey],
-            // **`pop` only when there is something to pop** (`WN-263`). A notification is
-            // followed with `go`, which replaces the stack rather than pushing onto it —
-            // so Back threw "There is nothing to pop" and the user was stranded on the
-            // screen the button was meant to leave. Falling back to the centre they came
-            // from, rather than to Home, because that is where the tap started.
-            onBack: () => context.canPop()
-                ? context.pop()
-                : context.go(AppRoutes.notifications),
+          child: Consumer(
+            builder: (context, ref, _) {
+              return MessagesRoute(
+                conversationId: state.uri.queryParameters[conversationQueryKey],
+                // **`pop` only when there is something to pop** (`WN-263`). A notification is
+                // followed with `go`, which replaces the stack rather than pushing onto it —
+                // so Back threw "There is nothing to pop" and the user was stranded on the
+                // screen the button was meant to leave. Falling back to the centre they came
+                // from, rather than to Home, because that is where the tap started.
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.notifications),
+              );
+            },
           ),
         ),
       ),
@@ -952,6 +958,42 @@ GoRouter appRouter(Ref ref) {
                 name: AppRoutes.home,
                 pageBuilder: (context, state) =>
                     QPage.branch(state, child: const HomeRoute()),
+                routes: [
+                  GoRoute(
+                    path: 'enp-appointments',
+                    pageBuilder: (context, state) => QPage.hierarchical(
+                      context,
+                      state,
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final profile = ref.watch(currentProfileProvider);
+                          return profile.when(
+                            data: (p) => p == null
+                                ? const Center(
+                                    child: Text(
+                                      'Sign in to view appointments.',
+                                    ),
+                                  )
+                                : EnpAppointmentsScreen(
+                                    profile: p,
+                                    initialTab:
+                                        state.uri.queryParameters['tab'] ==
+                                            'in-person'
+                                        ? 2
+                                        : 1,
+                                  ),
+                            loading: () => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                            error: (_, _) => const Center(
+                              child: Text('Unable to load your profile.'),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

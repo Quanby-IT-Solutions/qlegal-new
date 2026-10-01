@@ -310,6 +310,13 @@ class RouteRegistry {
 
     // ------------------------------------------------------------- the tabbed app
     AppRoute(
+      name: 'enp_appointments',
+      path: AppRoutes.enpAppointments,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      destination: NavDestination.home,
+    ),
+    AppRoute(
       name: 'home',
       path: AppRoutes.home,
       // **Session, not verified.** FR-NAV-04: intent (d) lands here with verification

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -63,15 +64,30 @@ class QAppShell extends ConsumerWidget {
     // Outside the tabbed app — no bar, and no tab pretending to be selected.
     if (current == null) return child;
 
-    final int index = RouteRegistry.navigationOrder.indexOf(current);
+    int index = RouteRegistry.navigationOrder.indexOf(current);
     final destinations = destinationsOf(l10n);
-    if (ref.watch(currentProfileProvider).value?.isEnp == true) {
+    final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
+    if (isEnp) {
+      index = location == AppRoutes.enpAppointments
+          ? 1
+          : current == NavDestination.notifications
+          ? 2
+          : current == NavDestination.help
+          ? 3
+          : 0;
       destinations[0] = const QNavDestination(
+        label: 'Dashboard',
+        useBrandIcon: false,
+        icon: Icons.dashboard_outlined,
+        selectedIcon: Icons.dashboard,
+        routeName: 'home',
+      );
+      destinations[1] = const QNavDestination(
         label: 'Appointments',
         useBrandIcon: false,
         icon: Icons.calendar_month_outlined,
         selectedIcon: Icons.calendar_month,
-        routeName: 'home',
+        routeName: 'enp_appointments',
       );
     }
 
@@ -83,8 +99,20 @@ class QAppShell extends ConsumerWidget {
       bottomNavigationBar: QBottomObstructionReporter(
         child: QNavBar(
           destinations: destinations,
+          scrollable: !isEnp,
           selectedIndex: index,
           onDestinationSelected: (int selected) {
+            if (isEnp) {
+              context.go(
+                [
+                  AppRoutes.home,
+                  AppRoutes.enpAppointments,
+                  AppRoutes.notifications,
+                  AppRoutes.help,
+                ][selected],
+              );
+              return;
+            }
             final NavDestination destination =
                 RouteRegistry.navigationOrder[selected];
             if (destination == current) return;

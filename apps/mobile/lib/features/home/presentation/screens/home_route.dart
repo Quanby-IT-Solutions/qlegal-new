@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -32,7 +32,7 @@ class HomeRoute extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(currentProfileProvider);
     if (profile.value?.isEnp == true) {
-      return EnpAppointmentsScreen(
+      return EnpDashboardScreen(
         key: ValueKey(profile.value!.id),
         profile: profile.value!,
       );

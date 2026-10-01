@@ -146,6 +146,11 @@ void main() {
       });
       await tester.tap(find.text('Sessions'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('No sessions found'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('No sessions found'), findsOneWidget);
       expect(calls.last.queryParameters['excludeInPersonQuicksign'], isTrue);
     },
@@ -161,6 +166,7 @@ void main() {
     await tester.tap(find.text('Approved').last);
     await tester.pumpAndSettle();
     expect(find.text('No document reviews found'), findsOneWidget);
+    await tester.ensureVisible(find.text('Yesterday').last);
     await tester.tap(find.text('Yesterday').last);
     await tester.pumpAndSettle();
     expect(find.text('Yesterday'), findsOneWidget);
@@ -293,7 +299,90 @@ void main() {
       expect(find.text('In-Person Session'), findsOneWidget);
       await tester.tap(find.text('In-Person Session'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('No sessions found'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('No sessions found'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'session confirmation and cancellation reach the API and refresh',
+    (tester) async {
+      final calls = <RequestOptions>[];
+      var status = 'pending';
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            calls.add(o);
+            Object body = <Object>[];
+            if (o.path.endsWith('/status')) {
+              status = 'confirmed';
+              body = {'id': 'session-1', 'status': status};
+            } else if (o.path.endsWith('/cancel')) {
+              status = 'cancelled';
+              body = {'id': 'session-1', 'status': status};
+            } else if (o.path.endsWith('/appointments')) {
+              body = {
+                'items': [
+                  {
+                    'id': 'session-1',
+                    'title': 'Consultation session',
+                    'status': status,
+                    'appointmentPurpose': 'consultation',
+                    'sessionMode': 'remote',
+                    'clientName': 'Client',
+                    'scheduledAt': '2026-10-02T02:00:00Z',
+                    'durationMinutes': 30,
+                    'documentsCount': 0,
+                  },
+                ],
+                'meta': {'totalPages': 1},
+                'statusCounts': {'all': 1},
+              };
+            }
+            h.resolve(Response(requestOptions: o, data: body, statusCode: 200));
+          },
+        ),
+      );
+      await mount(
+        tester,
+        dio,
+        profile: UserProfile.fromJson({
+          'id': 'enp-1',
+          'name': 'ENP',
+          'role': 'enp',
+          'identityStatus': 'verified',
+          'appointmentsModuleEnabled': true,
+        })!,
+      );
+      expect(find.byTooltip('Notifications'), findsNothing);
+      await tester.tap(find.text('Sessions'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Confirm'), 120);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+      expect(calls.where((o) => o.method == 'PUT'), isEmpty);
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm').last);
+      await tester.pumpAndSettle();
+      expect(calls.singleWhere((o) => o.path.endsWith('/status')).data, {
+        'status': 'confirmed',
+      });
+      expect(find.text('Confirmed'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Schedule conflict');
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.pumpAndSettle();
+      expect(calls.singleWhere((o) => o.path.endsWith('/cancel')).data, {
+        'reason': 'Schedule conflict',
+        'reasonCode': 'other',
+      });
+      expect(find.text('Cancelled'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

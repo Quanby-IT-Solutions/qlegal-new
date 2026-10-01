@@ -19,18 +19,24 @@ import 'package:mobile/features/session/presentation/open_appointment_signing.da
 import 'package:mobile/features/settings/data/profile_client.dart';
 
 class EnpAppointmentsScreen extends StatelessWidget {
-  const EnpAppointmentsScreen({super.key, required this.profile});
+  const EnpAppointmentsScreen({
+    super.key,
+    required this.profile,
+    this.initialTab = 1,
+  });
+  final int initialTab;
   final UserProfile profile;
   @override
   Widget build(BuildContext context) => Theme(
     data: EnpTheme.from(Theme.of(context)),
-    child: _EnpAppointmentsBody(profile: profile),
+    child: _EnpAppointmentsBody(profile: profile, initialTab: initialTab),
   );
 }
 
 /// ENP inbox. All data and mutations use the app's existing authenticated Dio.
 class _EnpAppointmentsBody extends ConsumerStatefulWidget {
-  const _EnpAppointmentsBody({required this.profile});
+  const _EnpAppointmentsBody({required this.profile, required this.initialTab});
+  final int initialTab;
   final UserProfile profile;
   @override
   ConsumerState<_EnpAppointmentsBody> createState() =>
@@ -52,6 +58,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
@@ -70,6 +77,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   @override
   void didUpdateWidget(_EnpAppointmentsBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab) {
+      _changeTab(widget.initialTab);
+    }
     if (oldWidget.profile.id != widget.profile.id ||
         oldWidget.profile.appointmentsModuleEnabled !=
             widget.profile.appointmentsModuleEnabled) {
@@ -658,7 +668,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     child: Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1EDF5),
+        color: EnpTheme.soft,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -1128,13 +1138,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         automaticallyImplyLeading: false,
         toolbarHeight: 56,
         shape: const Border(bottom: BorderSide(color: EnpTheme.border)),
-        title: const Text('Quanby Legal'),
+        title: const EnpBrandTitle(),
         actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_none, size: 20),
-            onPressed: () => context.push(AppRoutes.notifications),
-          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: InkWell(
