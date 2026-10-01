@@ -55,6 +55,17 @@ describe("isEmailMfaRequiredForUser fallbacks", () => {
 		await expect(isEmailMfaRequiredForUser("enp-1")).resolves.toBe(true)
 	})
 
+	it("never requires MFA for super admins and admins even when the preference is on", async () => {
+		mockLimit.mockResolvedValueOnce([{ enabled: true, platformRole: "super_admin" }])
+		await expect(isEmailMfaRequiredForUser("super-admin-1")).resolves.toBe(false)
+
+		mockLimit.mockResolvedValueOnce([{ enabled: true, platformRole: "admin" }])
+		await expect(isEmailMfaRequiredForUser("admin-1")).resolves.toBe(false)
+
+		mockLimit.mockResolvedValueOnce([{ enabled: true, platformRole: "sub_org_admin" }])
+		await expect(isEmailMfaRequiredForUser("sub-org-admin-1")).resolves.toBe(true)
+	})
+
 	it("fails open to MFA off when the DB read throws", async () => {
 		mockSelect.mockImplementationOnce(() => {
 			throw new Error("db down")
