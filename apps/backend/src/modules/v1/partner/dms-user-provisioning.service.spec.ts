@@ -9,7 +9,11 @@ const mockEnv: {
 const selectQueue: unknown[][] = []
 const upserts: Array<Record<string, unknown>> = []
 
-jest.mock("@/config/env.config", () => ({ env: mockEnv }))
+jest.mock("@/config/env.config", () => ({
+	get env() {
+		return mockEnv
+	},
+}))
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: () => ({
