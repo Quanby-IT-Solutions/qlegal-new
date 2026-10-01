@@ -385,6 +385,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const totalPhp = requestTotalPhp(request)
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: request.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: request.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const consultationDurationLabel =
 		isConsultation &&
 		typeof request.quoteDurationMinutes === "number" &&
@@ -619,7 +629,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							Start meeting
+							{startMeetingLabel}
 						</Link>
 					) : null}
 					{showPrepareLobby && approvedMeetingHref ? (
@@ -629,7 +639,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								disabled
 								title="Start opens shortly before the scheduled signing time."
 							>
-								Start meeting
+								{startMeetingLabel}
 							</Button>
 							<Link
 								href={`${approvedMeetingHref}/lobby` as Route}
@@ -641,7 +651,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					) : null}
 					{showJoinMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							Join meeting
+							{joinMeetingLabel}
 						</Link>
 					) : null}
 					{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (

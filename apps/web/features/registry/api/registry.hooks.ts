@@ -4,6 +4,7 @@ import type {
 	EnbAccessRequest,
 	ProtestProceedings,
 	RecordIncompleteAct,
+	RegistryAct,
 	SubmitMonthlyNotarialBook,
 } from "@repo/contracts"
 
@@ -21,12 +22,29 @@ export function useRegistryStatsQuery(enabled: boolean) {
 	})
 }
 
+const SC_SYNC_POLL_MS = 20 * 1000
+const SC_SYNC_POLL_WINDOW_MS = 15 * 60 * 1000
+const SC_UNSYNCED_STATUSES = new Set<RegistryAct["scStatus"]>(["draft", "pending_upload", "uploaded"])
+
+/** New book entries sync to the Supreme Court in the background; poll until they settle. */
+function hasRecentUnsyncedAct(acts: RegistryAct[] | undefined): boolean {
+	const cutoff = Date.now() - SC_SYNC_POLL_WINDOW_MS
+	return (acts ?? []).some(
+		act =>
+			act.completionStatus === "completed" &&
+			SC_UNSYNCED_STATUSES.has(act.scStatus) &&
+			new Date(act.createdAt).getTime() >= cutoff
+	)
+}
+
 export function useRegistryActsQuery(enabled: boolean) {
 	return useQuery({
 		...api.registry.list.queryOptions({
 			staleTime: 30 * 1000,
 		}),
 		enabled,
+		refetchInterval: (query: { state: { data: unknown } }) =>
+			hasRecentUnsyncedAct(query.state.data as RegistryAct[] | undefined) ? SC_SYNC_POLL_MS : false,
 	})
 }
 

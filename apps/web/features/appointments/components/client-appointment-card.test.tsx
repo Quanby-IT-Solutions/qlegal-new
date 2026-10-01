@@ -73,7 +73,7 @@ describe("ClientAppointmentCard", () => {
 	it("stacks the disabled start tooltip title above the body copy", async () => {
 		render(<ClientAppointmentCard appointment={appointment()} kycVerified layout="grid" />)
 
-		await userEvent.hover(screen.getByRole("button", { name: "Start meeting" }))
+		await userEvent.hover(screen.getByRole("button", { name: "Start REN" }))
 
 		const title = await screen.findByText("Not open yet")
 		const tooltip = title.closest('[data-slot="tooltip-content"]')
