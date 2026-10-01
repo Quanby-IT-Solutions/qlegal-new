@@ -428,28 +428,33 @@ export class AuthProfileService {
 
 	async ensureClientProfile(
 		userId: string,
-		platformId = DEFAULT_PLATFORM_ID
+		platformId?: string | null
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		const [existing] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		if (!existing) {
 			await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
 			const [afterClaim] = await db
 				.select()
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
 				.limit(1)
 			if (!afterClaim) {
 				const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 				const now = new Date()
 				await db.insert(clientProfiles).values({
-					platformId,
+					platformId: profilePlatformId,
 					userId,
 					firstName,
 					middleName,
@@ -467,24 +472,25 @@ export class AuthProfileService {
 	async bootstrapRole(
 		userId: string,
 		input: BootstrapRoleInput,
-		platformId = DEFAULT_PLATFORM_ID
+		platformId?: string | null
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		if (input.role === "client") {
-			return this.ensureClientProfile(userId, platformId)
+			return this.ensureClientProfile(userId, profilePlatformId)
 		}
 
 		const [enpBefore] = await db
 			.select()
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			.limit(1)
 		if (enpBefore) {
 			const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
 				input.enpOnboardingSubOrgId,
-				platformId
+				profilePlatformId
 			)
 			if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 				throw new BadRequestException("Unknown or inactive ENP onboarding group")
@@ -507,6 +513,7 @@ export class AuthProfileService {
 						const [created] = await tx
 							.insert(subOrgs)
 							.values({
+								platformId: profilePlatformId,
 								ownerId: userId,
 								name:
 									`${enpBefore.firstName ?? ""} ${enpBefore.lastName ?? ""}`.trim() ||
@@ -527,7 +534,9 @@ export class AuthProfileService {
 							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
 							updatedAt: now,
 						})
-						.where(eq(enpProfiles.userId, userId))
+						.where(
+							and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId))
+						)
 					await tx
 						.update(users)
 						.set({ activeWorkspace: "firm", updatedAt: now })
@@ -538,7 +547,9 @@ export class AuthProfileService {
 			const [clientRow] = await db
 				.select()
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
 				.limit(1)
 			return this.getProfile(
 				userId,
@@ -546,7 +557,7 @@ export class AuthProfileService {
 			)
 		}
 
-		await this.ensureClientProfile(userId, platformId)
+		await this.ensureClientProfile(userId, profilePlatformId)
 
 		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
 		if (!kyc.ok) {
@@ -558,14 +569,16 @@ export class AuthProfileService {
 		const [clientBeforeEnp] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
 			input.enpOnboardingSubOrgId,
-			platformId
+			profilePlatformId
 		)
 		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 			throw new BadRequestException("Unknown or inactive ENP onboarding group")
@@ -581,6 +594,7 @@ export class AuthProfileService {
 				const [personal] = await tx
 					.insert(subOrgs)
 					.values({
+						platformId: profilePlatformId,
 						ownerId: userId,
 						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
 						kind: "personal",
@@ -594,7 +608,7 @@ export class AuthProfileService {
 				const [sub] = await tx
 					.insert(subOrgs)
 					.values({
-						platformId,
+						platformId: profilePlatformId,
 						ownerId: userId,
 						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
 						kind: "personal",
@@ -607,7 +621,7 @@ export class AuthProfileService {
 			}
 
 			await tx.insert(enpProfiles).values({
-				platformId,
+				platformId: profilePlatformId,
 				userId,
 				subOrgId: personalId,
 				firmSubOrgId,
@@ -638,12 +652,14 @@ export class AuthProfileService {
 		const [enpAfter] = await db
 			.select()
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			.limit(1)
 		const [clientAfter] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		return this.getProfile(
 			userId,
@@ -657,8 +673,13 @@ export class AuthProfileService {
 	async cancelEnpOnboarding(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+			.limit(1)
 		if (!enp) {
 			throw new NotFoundException("No ENP profile found")
 		}
@@ -672,7 +693,9 @@ export class AuthProfileService {
 		const now = new Date()
 
 		await db.transaction(async tx => {
-			await tx.delete(enpProfiles).where(eq(enpProfiles.userId, userId))
+			await tx
+				.delete(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			await tx
 				.update(subOrgs)
 				.set({ deletedAt: now, updatedAt: now })
@@ -686,11 +709,13 @@ export class AuthProfileService {
 				)
 		})
 
-		await this.ensureClientProfile(userId)
+		await this.ensureClientProfile(userId, profilePlatformId)
 		const [clientRow] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		return this.getProfile(
 			userId,
@@ -705,6 +730,7 @@ export class AuthProfileService {
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
 		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
@@ -729,8 +755,18 @@ export class AuthProfileService {
 		}
 
 		const [[enpRow], [clientRow], workspace] = await Promise.all([
-			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db
+				.select()
+				.from(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+				.limit(1),
+			db
+				.select()
+				.from(clientProfiles)
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
+				.limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
 
@@ -1020,6 +1056,7 @@ export class AuthProfileService {
 				email: users.email,
 				name: users.name,
 				image: users.image,
+				platformId: users.platformId,
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				termsAcceptedAt: users.termsAcceptedAt,
@@ -1029,6 +1066,7 @@ export class AuthProfileService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
@@ -1057,8 +1095,18 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			paymentsModuleEnabled,
 		] = await Promise.all([
-			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db
+				.select()
+				.from(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+				.limit(1),
+			db
+				.select()
+				.from(clientProfiles)
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
+				.limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
