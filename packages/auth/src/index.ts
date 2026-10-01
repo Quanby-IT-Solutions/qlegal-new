@@ -17,6 +17,7 @@ export {
 export {
 	DEFAULT_PLATFORM_ID,
 	NOTARIO_PLATFORM_ID,
+	PLATFORM_ID_COOKIE_NAME,
 	PLATFORM_ID_HEADER,
 	resolvePlatformIdFromHeaders,
 } from "./platform-context.js"
