@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:async';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
@@ -35,6 +37,7 @@ void main() {
     WidgetTester tester,
     Dio dio, {
     UserProfile profile = enp,
+    Stream<int> events = const Stream.empty(),
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -43,6 +46,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          enpAppointmentEventsProvider.overrideWith((ref) => events),
           enpAppointmentsClientProvider.overrideWithValue(
             EnpAppointmentsClient(dio),
           ),
@@ -382,6 +386,82 @@ void main() {
         'reasonCode': 'other',
       });
       expect(find.text('Cancelled'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'new client uploads appear on server events and polling without manual refresh',
+    (tester) async {
+      final updates = StreamController<int>.broadcast();
+      addTearDown(updates.close);
+      var uploaded = false;
+      var reads = 0;
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            if (o.path.endsWith('/document-review-requests')) {
+              reads++;
+              h.resolve(
+                Response(
+                  requestOptions: o,
+                  data: uploaded
+                      ? [
+                          review({'title': 'Live client upload'}),
+                        ]
+                      : [],
+                  statusCode: 200,
+                ),
+              );
+            } else {
+              h.resolve(
+                Response(
+                  requestOptions: o,
+                  data: {
+                    'totalTokens': 1,
+                    'availableTokens': 3,
+                    'tokenDebt': 0,
+                    'breakdown': [],
+                  },
+                  statusCode: 200,
+                ),
+              );
+            }
+          },
+        ),
+      );
+      await mount(tester, dio, events: updates.stream);
+      expect(find.text('Live client upload'), findsNothing);
+      uploaded = true;
+      updates.add(1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Live client upload'),
+        100,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      expect(find.text('Live client upload'), findsOneWidget);
+      expect(reads, 2);
+      final beforePoll = reads;
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pumpAndSettle();
+      expect(reads, greaterThan(beforePoll));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final beforePause = reads;
+      await tester.pump(const Duration(seconds: 40));
+      expect(reads, beforePause);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reads, greaterThan(beforePause));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 40));
       expect(tester.takeException(), isNull);
     },
   );

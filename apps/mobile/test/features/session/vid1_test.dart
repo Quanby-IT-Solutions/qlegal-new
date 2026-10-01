@@ -118,9 +118,10 @@ void main() {
       }
       expect(
         find.text('Ready'),
-        findsNWidgets(4),
+        findsNWidgets(3),
         reason: 'the state is in words, never a green dot alone (SF-07)',
       );
+      expect(find.text('Connected'), findsOneWidget);
     });
 
     test('every failure reason produces a specific, actionable line', () async {
@@ -243,24 +244,25 @@ void main() {
       expect((await battery.level()).state, CheckState.unknown);
     });
 
-    test('a live connection is unknown, not passed', () async {
+    test('checks current connectivity and detects loss and recovery', () async {
       final _Probe probe = _Probe();
       final ConnectivityMonitor monitor = ConnectivityMonitor(probe: probe);
       addTearDown(monitor.dispose);
 
       expect(
         (await ConnectionCheck(monitor).measure()).state,
-        CheckState.unknown,
-        reason:
-            '"reachable" is not "good enough for video", and saying otherwise is the claim '
-            'that fails in front of the notary',
+        CheckState.passed,
       );
 
       probe.reachable = false;
-      await monitor.check();
       final CheckResult offline = await ConnectionCheck(monitor).measure();
       expect(offline.state, CheckState.failed);
       expect(offline.failure, CheckFailure.offline);
+      probe.reachable = true;
+      expect(
+        (await ConnectionCheck(monitor).measure()).state,
+        CheckState.passed,
+      );
     });
   });
 

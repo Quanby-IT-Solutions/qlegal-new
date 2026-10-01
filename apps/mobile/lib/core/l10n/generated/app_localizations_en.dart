@@ -2811,6 +2811,9 @@ class AppL10nEn extends AppL10n {
   String get vidCheckMicrophone => 'Microphone';
 
   @override
+  String get vidConnectionReachable => 'Connected';
+
+  @override
   String get vidCheckConnection => 'Connection';
 
   @override
@@ -7896,6 +7899,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidCheckMicrophone => '«Mîçřôpĥôñé ng ang»';
+
+  @override
+  String get vidConnectionReachable => '«Çôññéçţéð»';
 
   @override
   String get vidCheckConnection => '«Çôññéçţîôñ ng ang»';

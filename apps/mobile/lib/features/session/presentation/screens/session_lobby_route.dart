@@ -81,7 +81,10 @@ class SessionLobbyRoute extends ConsumerStatefulWidget {
 /// separate instance because this screen is reached without ever opening that route.
 enum _EndedDocumentFetchState { idle, fetching, ready, failed }
 
-class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
+class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
+    with WidgetsBindingObserver {
+  bool _checking = false;
+  bool _returningFromSettings = false;
   SessionReadiness _readiness = const SessionReadiness();
   bool _available = true;
 
@@ -117,58 +120,79 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _runChecks();
   }
 
-  // **No lifecycle observer here any more** (`WN-278`). The hosted check still returns
-  // through the browser with no callback into the app, but the attempt is no longer this
-  // screen's to hold: `DailyLivenessGate` is mounted above the Navigator, outlives this
-  // route, and settles the attempt wherever the user happens to come back to. A second
-  // observer here would race it for the same transaction.
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
-  /// Runs all four checks (FR-VID-01).
-  ///
-  /// **Concurrently, and none of them blocks the others.** A camera probe that hangs must
-  /// not stop the connection check reporting — the user needs every answer it can give,
-  /// not the first one it gets stuck on.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Only recheck after Settings, not during the permission dialogs or liveness flow.
+    if (state == AppLifecycleState.resumed && _returningFromSettings) {
+      _returningFromSettings = false;
+      _runChecks();
+    }
+  }
+
+  Future<void> _openDeviceSettings() async {
+    _returningFromSettings = true;
+    final opened = await ref.read(mediaDeviceProbeProvider).openSettings();
+    if (!opened) _returningFromSettings = false;
+  }
+
+  /// Media prompts are sequential; network and other checks run alongside them.
   Future<void> _runChecks() async {
-    setState(
-      () => _readiness = SessionReadiness(
-        results: ReadinessCheck.values.map(CheckResult.checking).toList(),
-        hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-        hasConfirmedAudio: _readiness.hasConfirmedAudio,
-      ),
-    );
+    if (_checking) return;
+    _checking = true;
+    try {
+      setState(
+        () => _readiness = SessionReadiness(
+          results: ReadinessCheck.values.map(CheckResult.checking).toList(),
+          hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
+          hasConfirmedAudio: _readiness.hasConfirmedAudio,
+        ),
+      );
 
-    final MediaDeviceProbe media = ref.read(mediaDeviceProbeProvider);
-    final String? id = widget.appointmentId;
-    final List<CheckResult> results = await Future.wait(<Future<CheckResult>>[
-      media.camera(),
-      media.microphone(),
-      ConnectionCheck(ref.read(connectivityMonitorProvider)).measure(),
-      ref.read(batteryProbeProvider).level(),
-      // WIR-16 — the server-side jurisdiction check, run **with** the device checks and
-      // **before** any token is asked for. A check that cannot run reports unknown, which
-      // neither passes nor blocks.
-      _location(id),
-      // `WN-191` — the identity check the server has always required and the lobby never
-      // asked about. `WN-278` repointed it at the daily pass the gate actually reads.
-      _liveness(),
-    ]);
+      final MediaDeviceProbe media = ref.read(mediaDeviceProbeProvider);
+      final String? id = widget.appointmentId;
+      // iOS permits only one native permission request at a time.
+      final camera = media.camera();
+      final microphone = camera.then((_) => media.microphone());
+      final List<CheckResult> results = await Future.wait(<Future<CheckResult>>[
+        camera,
+        microphone,
+        ConnectionCheck(ref.read(connectivityMonitorProvider)).measure(),
+        ref.read(batteryProbeProvider).level(),
+        // WIR-16 — the server-side jurisdiction check, run **with** the device checks and
+        // **before** any token is asked for. A check that cannot run reports unknown, which
+        // neither passes nor blocks.
+        _location(id),
+        // `WN-191` — the identity check the server has always required and the lobby never
+        // asked about. `WN-278` repointed it at the daily pass the gate actually reads.
+        _liveness(),
+      ]);
 
-    // The gate is asked separately from the readiness list because it is a different
-    // question: the list says whether the equipment will work, the gate says whether this
-    // user may join this session at all.
-    if (id != null) await _checkGate(id);
+      // The gate is asked separately from the readiness list because it is a different
+      // question: the list says whether the equipment will work, the gate says whether this
+      // user may join this session at all.
+      if (id != null) await _checkGate(id);
 
-    if (!mounted) return;
-    setState(
-      () => _readiness = SessionReadiness(
-        results: results,
-        hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-        hasConfirmedAudio: _readiness.hasConfirmedAudio,
-      ),
-    );
+      if (!mounted) return;
+      setState(
+        () => _readiness = SessionReadiness(
+          results: results,
+          hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
+          hasConfirmedAudio: _readiness.hasConfirmedAudio,
+        ),
+      );
+    } finally {
+      _checking = false;
+    }
   }
 
   /// Reads the location verification already on file.
@@ -601,7 +625,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute> {
           ),
         ),
         onBack: () => context.go(AppRoutes.home),
-        onOpenSettings: () => ref.read(mediaDeviceProbeProvider).openSettings(),
+        onOpenSettings: _openDeviceSettings,
         // NFR-OFF-05's fallback, and QA-SESS-1 AC2's other half. **It used to be `null`,
         // citing a provider that was not wired** — but `livekit_client` has been a
         // dependency since `WN-192`, `VID2-T09` proves a camera-less device holds a session,

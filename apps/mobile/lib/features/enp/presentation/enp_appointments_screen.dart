@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import 'package:mobile/core/theme/enp_theme.dart';
@@ -49,6 +50,31 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   String _status = 'all';
   UploadPeriod _period = UploadPeriod.all;
   bool _loading = true;
+  Timer? _pollTimer, _eventDebounce;
+  bool _refreshQueued = false;
+  bool _fetching = false;
+  bool _foreground = true;
+
+  bool get _visible =>
+      mounted &&
+      _foreground &&
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _refreshQuietly() {
+    if (!_visible) return;
+    if (_fetching) {
+      _refreshQueued = true;
+      return;
+    }
+    unawaited(_load(silent: true));
+  }
+
+  void _onServerUpdate() {
+    _eventDebounce?.cancel();
+    _eventDebounce = Timer(const Duration(milliseconds: 250), _refreshQuietly);
+  }
+
   List<EnpRecord> _rows = [];
   Map<String, int> _counts = {};
   String? _error;
@@ -61,17 +87,27 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     _tab = widget.initialTab;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _refreshQuietly(),
+    );
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    _eventDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_load());
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      ref.invalidate(enpAppointmentEventsProvider);
+      _refreshQuietly();
+    }
   }
 
   @override
@@ -83,6 +119,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     if (oldWidget.profile.id != widget.profile.id ||
         oldWidget.profile.appointmentsModuleEnabled !=
             widget.profile.appointmentsModuleEnabled) {
+      ref.invalidate(enpAppointmentEventsProvider);
+      _fetching = false;
+      _refreshQueued = false;
       _rows = [];
       _counts = {};
       _estimates.clear();
@@ -90,14 +129,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
     final generation = ++_generation;
     if (!widget.profile.isEnp || !widget.profile.appointmentsModuleEnabled) {
       if (mounted) setState(() => _loading = false);
       return;
     }
+    _fetching = true;
     setState(() {
-      _loading = true;
+      if (!silent) _loading = true;
       _error = null;
     });
     try {
@@ -136,7 +176,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       }
     } finally {
       if (mounted && generation == _generation) {
+        _fetching = false;
         setState(() => _loading = false);
+        if (_refreshQueued) {
+          _refreshQueued = false;
+          _refreshQuietly();
+        }
       }
     }
   }
@@ -1123,6 +1168,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   );
   @override
   Widget build(BuildContext context) {
+    if (widget.profile.isEnp && widget.profile.appointmentsModuleEnabled) {
+      ref.listen(enpAppointmentEventsProvider, (_, next) {
+        if (next is AsyncData<int>) _onServerUpdate();
+      });
+    }
     final scoped = _tab == 1 ? filterReviews(_rows, period: _period) : _rows;
     final visible = _tab == 1 ? filterReviews(scoped, status: _status) : scoped;
     final counts = _tab == 1

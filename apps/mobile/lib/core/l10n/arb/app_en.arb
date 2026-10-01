@@ -3616,6 +3616,8 @@
   "@vidCheckMicrophone": {
     "description": "VID-1 / FR-VID-01 — check name."
   },
+  "vidConnectionReachable": "Connected",
+  "@vidConnectionReachable": {"description": "Session lobby: the service is reachable; not a video bandwidth measurement."},
   "vidCheckConnection": "Connection",
   "@vidCheckConnection": {
     "description": "VID-1 / FR-VID-01 — check name."

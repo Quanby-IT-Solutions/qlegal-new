@@ -1,10 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 
 /// `WN-143` — the lobby probes, wired to the platform.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('flutter.baseflow.com/permissions/methods');
+  for (final granted in [true, false]) {
+    test('requests media permission and handles granted=$granted', () async {
+      final requests = <int>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'checkPermissionStatus') return 0;
+            if (call.method == 'requestPermissions') {
+              final ids = List<int>.from(call.arguments as List);
+              requests.addAll(ids);
+              return {for (final id in ids) id: granted ? 1 : 4};
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      const probe = DeviceMediaDeviceProbe();
+      for (final result in [await probe.camera(), await probe.microphone()]) {
+        expect(result.state, granted ? CheckState.passed : CheckState.failed);
+        if (!granted) expect(result.needsSettings, isTrue);
+      }
+      expect(requests, [1, 7]);
+    });
+  }
+
   group('VID1-T20 — a probe that cannot run never reports a pass', () {
     test('the media probe is unknown without a platform, not passed', () async {
       // The one answer that must never be invented. `unknown` does not block joining —

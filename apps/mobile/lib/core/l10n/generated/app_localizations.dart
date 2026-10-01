@@ -4860,6 +4860,12 @@ abstract class AppL10n {
   /// **'Microphone'**
   String get vidCheckMicrophone;
 
+  /// Session lobby: the service is reachable; not a video bandwidth measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get vidConnectionReachable;
+
   /// VID-1 / FR-VID-01 — check name.
   ///
   /// In en, this message translates to:
