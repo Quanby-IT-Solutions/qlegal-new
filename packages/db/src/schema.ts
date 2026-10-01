@@ -26,11 +26,55 @@ export const platforms = createTable(
 	]
 )
 
+export const globalProfiles = createTable(
+	"global_profiles",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Lower-cased, trimmed email used to connect platform memberships. */
+		normalizedEmail: t.text("normalized_email").notNull().unique(),
+		email: t.text("email").notNull(),
+		name: t.text("name").notNull().default(""),
+		image: t.text("image"),
+		emailVerified: t.boolean("email_verified").notNull().default(true),
+		deletedAt: t.timestamp("deleted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("global_profiles_deleted_at_idx").on(t.deletedAt),
+		index("global_profiles_normalized_email_idx").on(t.normalizedEmail),
+	]
+)
+
+export const globalProfileAccounts = createTable(
+	"global_profile_accounts",
+	t => ({
+		globalProfileId: t
+			.text("global_profile_id")
+			.notNull()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		providerId: t.text("provider_id").notNull(),
+		accountId: t.text("account_id").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.providerId, t.accountId] }),
+		index("global_profile_accounts_profile_id_idx").on(t.globalProfileId),
+	]
+)
+
 export const users = createTable(
 	"users",
 	t => ({
 		id: t.text("id").primaryKey(),
 		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
+		globalProfileId: t.text("global_profile_id").references(() => globalProfiles.id, {
+			onDelete: "set null",
+		}),
 		name: t.text("name").notNull(),
 		email: t.text("email").notNull(),
 		emailVerified: t.boolean("email_verified").default(true).notNull(),
@@ -79,6 +123,10 @@ export const users = createTable(
 	}),
 	t => [
 		index("users_platform_id_idx").on(t.platformId),
+		index("users_global_profile_id_idx").on(t.globalProfileId),
+		uniqueIndex("users_platform_global_profile_uidx")
+			.on(t.platformId, t.globalProfileId)
+			.where(sql`${t.globalProfileId} is not null`),
 		uniqueIndex("users_platform_email_uidx").on(t.platformId, sql`lower(${t.email})`),
 	]
 )
@@ -5390,6 +5438,8 @@ export const legalTemplateRenderJobs = createTable(
 export const relations = defineRelations(
 	{
 		platforms,
+		globalProfiles,
+		globalProfileAccounts,
 		users,
 		sessions,
 		secretaryEnpAssignments,

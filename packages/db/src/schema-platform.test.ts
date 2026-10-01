@@ -6,6 +6,8 @@ import { getTableColumns } from "drizzle-orm"
 import {
 	clientProfiles,
 	enpProfiles,
+	globalProfileAccounts,
+	globalProfiles,
 	platformModuleFlags,
 	platforms,
 	platformTokenLedger,
@@ -26,6 +28,20 @@ describe("platform tenancy schema foundation", () => {
 		assert.equal(columns.brandName.name, "brand_name")
 		assert.equal(columns.publicOrigin.name, "public_origin")
 		assert.equal(columns.status.name, "status")
+	})
+
+	it("defines global identity profiles shared across platform users", () => {
+		const profileColumns = getTableColumns(globalProfiles)
+		const accountColumns = getTableColumns(globalProfileAccounts)
+		const userColumns = getTableColumns(users)
+
+		assert.equal(profileColumns.id.name, "id")
+		assert.equal(profileColumns.normalizedEmail.name, "normalized_email")
+		assert.equal(profileColumns.email.name, "email")
+		assert.equal(accountColumns.globalProfileId.name, "global_profile_id")
+		assert.equal(accountColumns.providerId.name, "provider_id")
+		assert.equal(accountColumns.accountId.name, "account_id")
+		assert.equal(userColumns.globalProfileId.name, "global_profile_id")
 	})
 
 	for (const [label, table] of [
