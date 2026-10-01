@@ -178,7 +178,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.chat,
 			title: "Client Reviews",
 			content:
-				"See feedback from completed sessions. Filter by rating or session type (REN, IEN, Hybrid), then scroll the list to read more reviews. Ratings shown here are sample data until live reviews are connected.",
+				"Client feedback from completed sessions will appear here, with your average rating and star breakdown.",
 			selector: `#${tourAnchors.profileClientReviews}`,
 		},
 		{
