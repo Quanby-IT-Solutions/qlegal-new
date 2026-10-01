@@ -69,6 +69,9 @@ class _FakeSource implements PushTokenSource {
 
   @override
   String get platform => 'ios';
+
+  @override
+  Stream<String> get rotations => const Stream<String>.empty();
 }
 
 /// BEN-2 — FR-NOT-01, FR-NOT-03, FR-NOT-06, INT-08.

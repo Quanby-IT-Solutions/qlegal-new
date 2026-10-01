@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/device_notification_permission.dart';
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
@@ -46,14 +47,21 @@ SecureKeyValueStore notificationStorage(Ref ref) =>
 NotificationStore notificationStore(Ref ref) =>
     NotificationStore(ref.watch(notificationStorageProvider));
 
+/// Where the push token comes from (INT-08).
+///
+/// BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+/// credentials, so this half refuses and `register()` therefore still fails. Its own
+/// provider so the registration lifecycle can be tested against a source that produces and
+/// rotates tokens (NTF-2), and so the day credentials land only this line changes
+/// (`docs/integrations/ntf-1-push-determination.md`).
+@Riverpod(keepAlive: true)
+PushTokenSource pushTokenSource(Ref ref) => const UnavailablePushTokenSource();
+
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 @Riverpod(keepAlive: true)
 PushRegistrar pushRegistrar(Ref ref) => HttpPushRegistrar(
   dio: ref.watch(dioProvider),
-  // BEN-2 delivered the association; the token itself still needs INT-08's plugin and
-  // credentials, so this half refuses and `register()` therefore still fails. Two seams
-  // rather than one, so it is visible *which* half is missing.
-  source: const UnavailablePushTokenSource(),
+  source: ref.watch(pushTokenSourceProvider),
   identity: DeviceIdentity(
     PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
   ),
@@ -233,10 +241,21 @@ ValueNotifier<int> notificationTapSignal(Ref ref) {
 @Riverpod(keepAlive: true)
 class PushRegistration extends _$PushRegistration {
   @override
-  Future<String?> build() async =>
-      ref.read(notificationStoreProvider).readToken();
+  Future<String?> build() async {
+    // **Rotation is the platform's event, not ours** (NTF-2). Listened to for as long as
+    // the registration exists; [rotate] ignores a rotation when nothing is registered.
+    final StreamSubscription<String> rotations = ref
+        .read(pushTokenSourceProvider)
+        .rotations
+        .listen((String token) => unawaited(rotate(token)));
+    ref.onDispose(rotations.cancel);
+    return ref.read(notificationStoreProvider).readToken();
+  }
 
-  /// Called after sign-in (FR-NOT-01).
+  /// Called by the pre-prompt after a first grant, and by [registerOnSessionStart].
+  ///
+  /// Never throws: a failure is the `AsyncValue.error` state plus a diagnostic, so it can
+  /// neither block sign-in nor reach the user as an error they cannot act on.
   Future<void> register() async {
     final PushRegistrar registrar = ref.read(pushRegistrarProvider);
     state = const AsyncValue<String?>.loading();
@@ -245,6 +264,44 @@ class PushRegistration extends _$PushRegistration {
       await ref.read(notificationStoreProvider).saveToken(token);
       return token;
     });
+    if (state.hasError) {
+      QDiagnostics.debugPrint('[push] registration failed: ${state.error}');
+    }
+  }
+
+  /// Registers when a session begins, if the OS has already granted permission (NTF-2).
+  ///
+  /// The pre-prompt only covers the *first* grant. A user who granted on a previous
+  /// session, or signs in on a second device, is otherwise never registered. Without a
+  /// grant this does nothing, quietly: not having permission is a state, not a failure.
+  Future<void> registerOnSessionStart() async {
+    final NotificationAuthorization authorization;
+    try {
+      authorization = await ref.read(notificationPermissionProvider).status();
+    } on Object catch (e) {
+      QDiagnostics.debugPrint('[push] permission status unavailable: $e');
+      return;
+    }
+    if (authorization != NotificationAuthorization.granted) return;
+    await register();
+  }
+
+  /// Re-sends a rotated token under the same device id (FR-NOT-01, NTF-2).
+  ///
+  /// Only when a token is stored: no stored token means this device is not registered
+  /// (never was, or the sign-out purge retired it), and the next session start registers
+  /// afresh. The server upserts on `(user, device)`, so this replaces the row.
+  Future<void> rotate(String token) async {
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    if (await store.readToken() == null) return;
+    state = await AsyncValue.guard(() async {
+      await ref.read(pushRegistrarProvider).refresh(token);
+      await store.saveToken(token);
+      return token;
+    });
+    if (state.hasError) {
+      QDiagnostics.debugPrint('[push] token refresh failed: ${state.error}');
+    }
   }
 
   /// Called by the sign-out purge (FR-NOT-01, FR-AU-05).
@@ -403,6 +460,23 @@ class NotificationCentre extends _$NotificationCentre {
     state = AsyncValue<NotificationInbox>.data(next);
     await ref.read(notificationStoreProvider).saveInbox(next);
   }
+}
+
+/// Registers the device each time a session begins (NTF-2, FR-NOT-01).
+///
+/// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
+/// immediately as well, because a cold start that restores a session is a session start.
+/// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
+/// is paused, and a paused provider's `ref.listen` hears nothing.
+@Riverpod(keepAlive: true)
+void pushRegistrationFollowsSession(Ref ref) {
+  ref.listen<bool>(hasValidSessionProvider, (bool? was, bool now) {
+    if (now && was != true) {
+      unawaited(
+        ref.read(pushRegistrationProvider.notifier).registerOnSessionStart(),
+      );
+    }
+  }, fireImmediately: true);
 }
 
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).

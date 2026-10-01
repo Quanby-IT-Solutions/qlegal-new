@@ -10,6 +10,7 @@ import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_gate.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 
 /// Root widget for the application.
@@ -55,6 +56,8 @@ class App extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
     // WIR-7 — activates the sign-in refresh; see `sessionGainedRefresh`.
     ref.watch(sessionGainedRefreshProvider);
+    // NTF-2 — registers the device for push on each session start.
+    ref.watch(pushRegistrationFollowsSessionProvider);
     final locale = ref.watch(localeControllerProvider);
     final analytics = ref.watch(analyticsServiceProvider);
 

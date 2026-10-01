@@ -21,6 +21,10 @@ abstract interface class PushTokenSource {
 
   /// `ios` or `android`, as the server's `platform` field expects.
   String get platform;
+
+  /// Each new token the platform issues when it rotates the old one (FR-NOT-01's "refresh
+  /// on rotation"). `PushRegistration` listens and re-sends it under the same device id.
+  Stream<String> get rotations;
 }
 
 /// The shipped implementation: refuses.
@@ -36,6 +40,10 @@ class UnavailablePushTokenSource implements PushTokenSource {
 
   @override
   String get platform => 'android';
+
+  /// Nothing to rotate: no plugin has ever issued a token.
+  @override
+  Stream<String> get rotations => const Stream<String>.empty();
 }
 
 /// This installation's stable identifier.
