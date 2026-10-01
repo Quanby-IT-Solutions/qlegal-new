@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
@@ -22,7 +22,10 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 			if (!canSignIn) return { skipped: true as const }
 
 			await prepareFreshAuthSignIn()
-			const result = await authClient.signIn.email(data)
+			const result = await authClient.signIn.email({
+				...data,
+				fetchOptions: platformAuthFetchOptions(),
+			})
 			if (result.error) {
 				throw new Error(result.error.message || "Failed to sign in")
 			}
