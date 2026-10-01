@@ -192,6 +192,12 @@ export const SessionTokenChargePreviewSchema = z.object({
 	meetingTimeNote: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
+	/**
+	 * Unredeemed vouchers on the wallet owner's Billeroo company (ENP viewers only). Ending the
+	 * session redeems `totalTokens` vouchers and is blocked when there aren't enough.
+	 * Null when Billeroo is not configured or unreachable.
+	 */
+	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
 })
 
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>
