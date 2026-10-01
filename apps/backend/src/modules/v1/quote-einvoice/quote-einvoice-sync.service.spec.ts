@@ -1,5 +1,3 @@
-import type { BillerooVoucherRedeemWebhook } from "@repo/contracts"
-
 import {
 	ESNAPPED_MAX_ISSUE_ATTEMPTS,
 	QuoteEinvoiceSyncService,
@@ -45,25 +43,9 @@ function makeIntent(overrides: Record<string, unknown> = {}) {
 	}
 }
 
-function makeWebhook(
-	overrides: Partial<BillerooVoucherRedeemWebhook> = {}
-): BillerooVoucherRedeemWebhook {
-	return {
-		transactionReference: "QL-ABC123",
-		voucherReference: "V-1",
-		companyCode: "a1b",
-		voucherAmount: 1500,
-		statusCode: "OK.00.00",
-		statusDescription: "Success",
-		...overrides,
-	} as BillerooVoucherRedeemWebhook
-}
-
 describe("QuoteEinvoiceSyncService", () => {
 	const quoteEinvoice = {
 		isEnabled: jest.fn(() => true),
-		findIntentByReference: jest.fn(),
-		recordBillerooReferences: jest.fn(),
 		markSupersededPaidHandled: jest.fn(),
 		listIntentsForSync: jest.fn(),
 		attemptIssue: jest.fn(),
@@ -88,64 +70,20 @@ describe("QuoteEinvoiceSyncService", () => {
 		)
 	})
 
-	describe("handleRedeemWebhook", () => {
-		it("confirms the matched booking intent and records Billeroo references", async () => {
-			quoteEinvoice.findIntentByReference.mockResolvedValue(makeIntent())
-
-			const result = await service.handleRedeemWebhook(makeWebhook())
-
-			expect(quoteEinvoice.findIntentByReference).toHaveBeenCalledWith(["QL-ABC123", "V-1"])
-			expect(quoteEinvoice.recordBillerooReferences).toHaveBeenCalledWith("intent-1", {
-				transactionReference: "QL-ABC123",
-				voucherReference: "V-1",
-			})
+	describe("confirmPaidIntent", () => {
+		it("confirms a paid booking intent", async () => {
+			await expect(service.confirmPaidIntent("intent-1", "esnapped_poll")).resolves.toBe(
+				"confirmed"
+			)
 			expect(appointments.confirmEsnappedMeetingPayment).toHaveBeenCalledWith("intent-1")
-			expect(result).toEqual({ matched: true, intentId: "intent-1", outcome: "confirmed" })
 		})
 
 		it("routes CTC intents to the CTC payment service", async () => {
-			const ctcIntent = makeIntent({ purpose: "ctc_request" })
-			intentRows = [ctcIntent]
-			quoteEinvoice.findIntentByReference.mockResolvedValue(ctcIntent)
+			intentRows = [makeIntent({ purpose: "ctc_request" })]
 
-			await service.handleRedeemWebhook(makeWebhook())
+			await service.confirmPaidIntent("intent-1", "esnapped_poll")
 
 			expect(ctcPayments.confirmEsnappedPayment).toHaveBeenCalledWith("intent-1")
-			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
-		})
-
-		it("ignores non-OK statuses", async () => {
-			const result = await service.handleRedeemWebhook(makeWebhook({ statusCode: "ER.01.00" }))
-
-			expect(result).toEqual({ matched: false, reason: "status" })
-			expect(quoteEinvoice.findIntentByReference).not.toHaveBeenCalled()
-		})
-
-		it("acknowledges unknown references without confirming anything", async () => {
-			quoteEinvoice.findIntentByReference.mockResolvedValue(undefined)
-
-			const result = await service.handleRedeemWebhook(makeWebhook())
-
-			expect(result).toEqual({ matched: false, reason: "unmatched" })
-			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
-		})
-
-		it("rejects a company code that does not match the issuing ENP", async () => {
-			quoteEinvoice.findIntentByReference.mockResolvedValue(makeIntent())
-
-			const result = await service.handleRedeemWebhook(makeWebhook({ companyCode: "ZZZ" }))
-
-			expect(result).toEqual({ matched: true, intentId: "intent-1", outcome: "company_mismatch" })
-			expect(quoteEinvoice.recordBillerooReferences).not.toHaveBeenCalled()
-			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
-		})
-
-		it("rejects an amount that does not match the invoice", async () => {
-			quoteEinvoice.findIntentByReference.mockResolvedValue(makeIntent())
-
-			const result = await service.handleRedeemWebhook(makeWebhook({ voucherAmount: 1000 }))
-
-			expect(result).toEqual({ matched: true, intentId: "intent-1", outcome: "amount_mismatch" })
 			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
 		})
 
@@ -159,11 +97,8 @@ describe("QuoteEinvoiceSyncService", () => {
 				},
 			})
 			intentRows = [superseded]
-			quoteEinvoice.findIntentByReference.mockResolvedValue(superseded)
 
-			const result = await service.handleRedeemWebhook(makeWebhook())
-
-			expect(result.matched && result.outcome).toBe("refunded")
+			await expect(service.confirmPaidIntent("intent-1", "esnapped_poll")).resolves.toBe("refunded")
 			expect(wallet.creditFromSupersededEsnappedInvoice).toHaveBeenCalledTimes(1)
 			expect(quoteEinvoice.markSupersededPaidHandled).toHaveBeenCalledWith("intent-1")
 			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
@@ -174,14 +109,10 @@ describe("QuoteEinvoiceSyncService", () => {
 					metadata: { ...superseded.metadata, supersededPaidHandledAt: "2026-09-03T00:00:00.000Z" },
 				},
 			]
-			const again = await service.handleRedeemWebhook(makeWebhook())
-
-			expect(again.matched && again.outcome).toBe("ignored")
+			await expect(service.confirmPaidIntent("intent-1", "esnapped_poll")).resolves.toBe("ignored")
 			expect(wallet.creditFromSupersededEsnappedInvoice).toHaveBeenCalledTimes(1)
 		})
-	})
 
-	describe("confirmPaidIntent", () => {
 		it("ignores non-e-Snapped intents", async () => {
 			intentRows = [makeIntent({ provider: "tlpe" })]
 

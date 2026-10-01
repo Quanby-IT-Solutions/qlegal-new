@@ -1,7 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import type { BillerooVoucherRedeemWebhook } from "@repo/contracts"
 import { paymentIntents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -13,23 +12,14 @@ import { esnappedIntentMetadata, QuoteEinvoiceService } from "./quote-einvoice.s
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 
-export const BILLEROO_REDEEM_OK_STATUS = "OK.00.00"
 /** Stop auto-retrying invoice creation after this many attempts (admins retry manually). */
 export const ESNAPPED_MAX_ISSUE_ATTEMPTS = 20
 
 export type EsnappedConfirmOutcome = "confirmed" | "refunded" | "ignored"
 
-export type RedeemWebhookOutcome =
-	| { matched: false; reason: "status" | "unmatched" }
-	| {
-			matched: true
-			intentId: string
-			outcome: EsnappedConfirmOutcome | "company_mismatch" | "amount_mismatch"
-	  }
-
 /**
- * Payment side of e-Snapped quote e-invoices: Billeroo redeem webhook (primary), e-Snapped
- * status polling (backup), and refunds for superseded invoices paid anyway.
+ * Payment side of e-Snapped quote e-invoices: status polling with each intent's issuing ENP
+ * account, and refunds for superseded invoices paid anyway.
  */
 @Injectable()
 export class QuoteEinvoiceSyncService {
@@ -42,56 +32,7 @@ export class QuoteEinvoiceSyncService {
 		private readonly wallet: WalletService
 	) {}
 
-	/**
-	 * PROVISIONAL (AltPayNet question 2): matches `transactionReference` / `voucherReference`
-	 * against our merchantReference, the e-Snapped referenceNo, or invoice id. Unmatched and
-	 * mismatched notifications are logged and acknowledged so Billeroo does not retry forever.
-	 */
-	async handleRedeemWebhook(payload: BillerooVoucherRedeemWebhook): Promise<RedeemWebhookOutcome> {
-		if (payload.statusCode.trim().toUpperCase() !== BILLEROO_REDEEM_OK_STATUS) {
-			this.log.warn(
-				`Billeroo redeem webhook not OK: trx=${payload.transactionReference} status=${payload.statusCode} ${payload.statusDescription}`
-			)
-			return { matched: false, reason: "status" }
-		}
-
-		const intent = await this.quoteEinvoice.findIntentByReference(
-			[payload.transactionReference, payload.voucherReference ?? ""].filter(Boolean)
-		)
-		if (!intent) {
-			this.log.log(
-				`Billeroo redeem webhook has no e-Snapped quote match: trx=${payload.transactionReference} voucher=${payload.voucherReference ?? "n/a"}`
-			)
-			return { matched: false, reason: "unmatched" }
-		}
-
-		const meta = esnappedIntentMetadata(intent)
-		const expectedCode = meta.billerooCompanyCode?.trim().toUpperCase()
-		if (expectedCode && expectedCode !== payload.companyCode.trim().toUpperCase()) {
-			this.log.warn(
-				`Billeroo redeem webhook company mismatch intent=${intent.id} expected=${expectedCode} got=${payload.companyCode}`
-			)
-			return { matched: true, intentId: intent.id, outcome: "company_mismatch" }
-		}
-		if (
-			typeof payload.voucherAmount === "number" &&
-			Math.round(payload.voucherAmount) !== Math.floor(intent.amount)
-		) {
-			this.log.warn(
-				`Billeroo redeem webhook amount mismatch intent=${intent.id} expected=${intent.amount} got=${payload.voucherAmount}`
-			)
-			return { matched: true, intentId: intent.id, outcome: "amount_mismatch" }
-		}
-
-		await this.quoteEinvoice.recordBillerooReferences(intent.id, {
-			transactionReference: payload.transactionReference,
-			voucherReference: payload.voucherReference,
-		})
-		const outcome = await this.confirmPaidIntent(intent.id, "billeroo_redeem")
-		return { matched: true, intentId: intent.id, outcome }
-	}
-
-	/** Idempotent success path shared by the webhook and the status poll. */
+	/** Idempotent success path for the status poll (and admin retries). */
 	async confirmPaidIntent(intentId: string, source: string): Promise<EsnappedConfirmOutcome> {
 		const [intent] = await db
 			.select()

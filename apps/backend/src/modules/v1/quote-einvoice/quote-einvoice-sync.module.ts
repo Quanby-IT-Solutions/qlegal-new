@@ -7,7 +7,7 @@ import { EsnappedInvoiceSyncCron } from "./esnapped-invoice-sync.cron"
 import { QuoteEinvoiceSyncService } from "./quote-einvoice-sync.service"
 import { QuoteEinvoiceModule } from "./quote-einvoice.module"
 
-/** Payment confirmation for quote e-invoices (redeem webhook + polling cron). */
+/** Payment confirmation for quote e-invoices (e-Snapped status polling cron). */
 @Module({
 	imports: [QuoteEinvoiceModule, AppointmentsModule, SignedModule, WalletModule],
 	providers: [QuoteEinvoiceSyncService, EsnappedInvoiceSyncCron],
