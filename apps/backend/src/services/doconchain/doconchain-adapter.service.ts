@@ -1490,20 +1490,22 @@ export class DoconchainAdapterService {
 	> {
 		const uuid = subOrganizationUuid.trim()
 		if (!uuid) throw new Error("Sub-organization UUID is required")
-		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"user-token": token,
-				"Accept": "application/json",
-			},
+		const raw = await this.withParentOrgAuthRetry(async token => {
+			const res = await fetch(url, {
+				headers: {
+					"Authorization": `Bearer ${token}`,
+					"user-token": token,
+					"Accept": "application/json",
+				},
+			})
+			const text = await res.text()
+			if (!res.ok) {
+				throw new Error(`DC sub-organization members HTTP ${res.status}: ${text.slice(0, 200)}`)
+			}
+			return text
 		})
-		const raw = await res.text()
-		if (!res.ok) {
-			throw new Error(`DC sub-organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
-		}
 		let json: unknown = null
 		try {
 			json = raw ? JSON.parse(raw) : null
