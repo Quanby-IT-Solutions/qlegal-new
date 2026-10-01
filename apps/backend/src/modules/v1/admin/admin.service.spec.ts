@@ -325,6 +325,7 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		email: "user@example.com",
 		emailVerified: true,
 		image: null,
+		globalProfileId: null,
 		platformRole: "none",
 		complianceAuditAccess: false,
 		termsAcceptedAt: null,

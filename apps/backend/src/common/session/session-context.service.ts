@@ -105,12 +105,28 @@ export class SessionContextService {
 		let secretaryMembershipRows: Array<{ subOrgId: string }> = []
 		try {
 			;[enpRows, clientRows, ownedRows, secretaryMembershipRows] = await Promise.all([
-				db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-				db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+				db
+					.select()
+					.from(enpProfiles)
+					.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, requestPlatformId)))
+					.limit(1),
+				db
+					.select()
+					.from(clientProfiles)
+					.where(
+						and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, requestPlatformId))
+					)
+					.limit(1),
 				db
 					.select({ id: subOrgs.id })
 					.from(subOrgs)
-					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
+					.where(
+						and(
+							eq(subOrgs.ownerId, userId),
+							eq(subOrgs.platformId, requestPlatformId),
+							isNull(subOrgs.deletedAt)
+						)
+					),
 				userRow.platformRole === "secretary"
 					? db
 							.select({ subOrgId: secretarySubOrgMemberships.subOrgId })

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import { effectiveFirmIdForWorkspace, type ResolvedWorkspace } from "./resolve-user-workspace"
 
 jest.mock("@/common/database/database.client", () => ({
@@ -28,5 +31,20 @@ describe("effectiveFirmIdForWorkspace", () => {
 				activeSubOrgId: "firm-1",
 			})
 		).toBe("firm-1")
+	})
+})
+
+describe("ensureClientPersonalSubOrgId platform scoping", () => {
+	it("uses the user's platform when selecting and creating workspace rows", () => {
+		const source = readFileSync(join(__dirname, "resolve-user-workspace.ts"), "utf8")
+		const start = source.indexOf("export async function ensureClientPersonalSubOrgId(")
+		const end = source.indexOf("/**\n * Resolve Personal vs Firm workspace", start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("profilePlatformId")
+		expect(method).toContain("eq(clientProfiles.platformId, profilePlatformId)")
+		expect(method).toContain("eq(enpProfiles.platformId, profilePlatformId)")
+		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId: profilePlatformId/)
 	})
 })
