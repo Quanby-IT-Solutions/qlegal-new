@@ -8,6 +8,7 @@ import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 
 /// One thing this notary will notarise, and what they charge for it.
@@ -870,7 +871,24 @@ class HttpRequestClient implements RequestClient {
     // omitted, the upload is posted to the open pool for any certified ENP to claim"* — and
     // the web client's principal upload form draws no notary picker for a marketplace
     // client, sending `documentTypeIds: []` and `proposedSlots: []` with it.
-    if (draft.bookingDocumentIds.isEmpty) {
+    // **A consultation may carry no files at all** (NPR-2). `CreateDocumentReviewRequestSchema`
+    // refuses a notarisation with an empty `documents` array and allows a consultation with
+    // one — the client is buying the lawyer's time, and there may be nothing to read yet.
+    final bool isConsultation =
+        draft.effectivePurpose == AppointmentPurpose.consultation;
+    if (draft.bookingDocumentIds.isEmpty && !isConsultation) {
+      throw FailureMapper.of(FailureKind.validation);
+    }
+    // The length is the price (NPR-2): the server stores it as `quoteDurationMinutes` and
+    // prices `quoteFeePhp` from it, and the contract refuses a value off the 30-minute
+    // ladder. Refused here rather than sent, so the user is not told a request left the
+    // phone that the server will reject.
+    final int? durationMinutes = isConsultation
+        ? (draft.consultationDurationMinutes ??
+              ConsultationDuration.defaultMinutes)
+        : null;
+    if (durationMinutes != null &&
+        !ConsultationDuration.isAllowed(durationMinutes)) {
       throw FailureMapper.of(FailureKind.validation);
     }
     // **No client-supplied `documentType` guard any more** (NPR-1). It used to refuse a
@@ -890,7 +908,16 @@ class HttpRequestClient implements RequestClient {
       if (existing != null) return existing;
     }
 
-    final String title = (draft.documentTitle ?? draft.documentId ?? '').trim();
+    // **"Consultation" when there is nothing to name it after**, which is exactly what
+    // `resolveUploadRequestTitle` sends for a documentless consultation on web. Not a
+    // catalogue string: the title travels to the server and is what the lawyer reads in
+    // their queue, so it must be the same words on both clients regardless of the phone's
+    // language (NFR-LOC-01 governs what the *user* reads, not what the wire carries).
+    final String resolved = (draft.documentTitle ?? draft.documentId ?? '')
+        .trim();
+    final String title = resolved.isEmpty && isConsultation
+        ? consultationRequestTitle
+        : resolved;
     final Response<Object?> response = await _dio.post<Object?>(
       reviewRequestsEndpoint,
       data: <String, Object?>{
@@ -900,7 +927,10 @@ class HttpRequestClient implements RequestClient {
         'title': title.isEmpty ? (draft.documentId ?? '') : title,
         if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
         if (mode != null) 'sessionMode': mode.wireName,
-        'appointmentPurpose': 'notarization',
+        'appointmentPurpose': draft.effectivePurpose.wireName,
+        // Consultation only, and refused by the contract on anything else — which is why
+        // the key is absent rather than null for a notarisation.
+        'durationMinutes': ?durationMinutes,
         // **Always sent, never omitted** (NPR-1). `clientRecordingRequested` decides
         // whether the REN room is recorded; leaving it out would let the server default
         // stand in for an answer the client gave. An in-person request sends `false`,

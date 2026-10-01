@@ -20,6 +20,10 @@ import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/settings/data/legal_content.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
@@ -218,7 +222,39 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     '68-settings-legal-document-final.png',
     (_) => LegalDocumentScreen(document: termsOfUse, onBack: _noop),
   ),
+  // NPR-2 — the question the request wizard now asks first, and the length a consultation
+  // is priced by. Appended rather than filed with the other wizard frames (29–34) for the
+  // reason recorded above: the pack's filenames are position-numbered.
+  _entry(
+    'request_wizard',
+    '69-request-purpose-step-final.png',
+    (_) => _consultationWizard(RequestStep.purpose, const RequestDraft()),
+  ),
+  _entry(
+    'request_wizard',
+    '70-request-consultation-length-final.png',
+    (_) => _consultationWizard(
+      RequestStep.mode,
+      const RequestDraft(
+        purpose: AppointmentPurpose.consultation,
+        consultationDurationMinutes: 60,
+        mode: SessionMode.remote,
+        clientRecordingRequested: false,
+      ),
+    ),
+  ),
 ];
+
+RequestWizardScreen _consultationWizard(RequestStep step, RequestDraft draft) =>
+    RequestWizardScreen(
+      step: step,
+      draft: draft,
+      onBack: _noop,
+      onDraftChanged: _ignoreRequestDraft,
+      onAdvance: _noop,
+    );
+
+void _ignoreRequestDraft(RequestDraft _) {}
 
 Widget _homeState(Widget state) => notarioShell(
   location: AppRoutes.home,

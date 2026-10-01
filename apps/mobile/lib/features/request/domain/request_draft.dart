@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 
 /// The steps of the wizard (REQ-1, FR-REQ-01, SF-12).
@@ -30,6 +31,14 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 /// `mode` stays: the web form still requires a session mode, because remote, in-person and
 /// hybrid are the client's own circumstance rather than a legal judgement.
 enum RequestStep {
+  /// What is being booked — notarisation or consultation (NPR-2).
+  ///
+  /// **First, and its own step.** It decides whether the next step may be skipped (a
+  /// consultation needs no document) and which modes the one after that may offer, so it
+  /// cannot be asked later. It is not folded into the document step either: the two
+  /// purpose cards pushed that step's own action under the sticky footer at 390×844,
+  /// which `task4_request_integration_geometry_test` exists to catch.
+  purpose,
   document,
   mode,
   review;
@@ -39,6 +48,7 @@ enum RequestStep {
   static int get total => values.length;
 
   String labelOf(AppL10n l10n) => switch (this) {
+    RequestStep.purpose => l10n.reqStepPurpose,
     RequestStep.document => l10n.reqStepDocument,
     RequestStep.mode => l10n.reqStepMode,
     RequestStep.review => l10n.reqStepReview,
@@ -90,6 +100,8 @@ class AdditionalSigner {
 /// and ONB-4 proved.
 class RequestDraft {
   const RequestDraft({
+    this.purpose,
+    this.consultationDurationMinutes,
     this.documentId,
     this.documentTitle,
     this.documentMimeType,
@@ -116,6 +128,25 @@ class RequestDraft {
 
   /// `CreateAppointmentSchema`'s own default, sent explicitly (`WN-077`).
   static const int defaultDurationMinutes = 60;
+
+  /// Notarisation or consultation (NPR-2), or null until the client has been asked.
+  ///
+  /// **Nullable for the same reason [clientRecordingRequested] is**: a draft written
+  /// before consultations existed has not answered this, and reading its silence as
+  /// "notarisation" would skip the question on a resumed draft. [effectivePurpose] is what
+  /// everything downstream reads, and it answers the contract's own default.
+  final AppointmentPurpose? purpose;
+
+  /// The purpose to act on — the contract's default until the client chooses.
+  AppointmentPurpose get effectivePurpose =>
+      purpose ?? AppointmentPurpose.notarization;
+
+  /// Consultation only — the length the client bought, in 30-minute steps.
+  ///
+  /// Null for a notarisation, where the ENP sets the duration at quote time. The fee is
+  /// derived from it rather than stored beside it: two numbers that must agree is how a
+  /// client comes to accept a price the server never issued.
+  final int? consultationDurationMinutes;
 
   final String? documentId;
   final String? documentTitle;
@@ -216,11 +247,18 @@ class RequestDraft {
   /// whether the room is recorded; sending an unasked null as "no" would make a silent
   /// default out of a decision the client is entitled to make.
   bool isComplete(RequestStep step) => switch (step) {
-    RequestStep.document => documentId != null,
+    RequestStep.purpose => purpose != null,
+    // **A consultation may have nothing to read yet** (NPR-2). The create contract refuses
+    // a notarisation with no documents and allows a consultation with none, so the step
+    // that collects one is satisfied either by a document or by the purpose not needing it.
+    RequestStep.document =>
+      documentId != null || !effectivePurpose.requiresDocument,
     RequestStep.mode =>
       mode != null &&
-          mode!.isPrincipalSelectable &&
-          (!mode!.usesVideoMeeting || clientRecordingRequested != null),
+          effectivePurpose.selectableModes.contains(mode) &&
+          (!mode!.usesVideoMeeting || clientRecordingRequested != null) &&
+          (effectivePurpose != AppointmentPurpose.consultation ||
+              ConsultationDuration.isAllowed(consultationDurationMinutes ?? 0)),
     RequestStep.review => false,
   };
 
@@ -246,6 +284,8 @@ class RequestDraft {
       .every(isComplete);
 
   RequestDraft copyWith({
+    AppointmentPurpose? purpose,
+    int? consultationDurationMinutes,
     String? documentId,
     String? documentTitle,
     String? documentMimeType,
@@ -265,6 +305,9 @@ class RequestDraft {
     String? idempotencyKey,
     bool? wasSubmitted,
   }) => RequestDraft(
+    purpose: purpose ?? this.purpose,
+    consultationDurationMinutes:
+        consultationDurationMinutes ?? this.consultationDurationMinutes,
     documentId: documentId ?? this.documentId,
     documentTitle: documentTitle ?? this.documentTitle,
     documentMimeType: documentMimeType ?? this.documentMimeType,
@@ -292,7 +335,42 @@ class RequestDraft {
   /// Its own method because `copyWith` cannot express "set this **and** unset that", and
   /// a draft that is both scheduled and on-demand would reach review with two answers to
   /// one question.
+  /// Records what is being booked, and clears what that answer invalidates (NPR-2).
+  ///
+  /// **Its own method for the same reason [scheduledFor] is one**: `copyWith` reads null
+  /// as "unchanged", so it cannot clear a field. Two fields need clearing here —
+  /// a consultation is remote-only, so an In person mode chosen under the other purpose
+  /// must go, and a notarisation has no client-chosen length, so the duration must. Left
+  /// in place, each would be a value the review step refuses for a reason nothing on
+  /// screen explains.
+  RequestDraft withPurpose(AppointmentPurpose next) => RequestDraft(
+    purpose: next,
+    consultationDurationMinutes: next == AppointmentPurpose.consultation
+        ? (consultationDurationMinutes ?? ConsultationDuration.defaultMinutes)
+        : null,
+    documentId: documentId,
+    documentTitle: documentTitle,
+    documentMimeType: documentMimeType,
+    mode: next.selectableModes.contains(mode) ? mode : null,
+    notaryId: notaryId,
+    notaryName: notaryName,
+    signers: signers,
+    scheduledAt: scheduledAt,
+    isOnDemand: isOnDemand,
+    documentType: documentType,
+    clientRecordingRequested: clientRecordingRequested,
+    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
+    note: note,
+    documentTypeIds: documentTypeIds,
+    bookingDocumentIds: bookingDocumentIds,
+    bookingInviteToken: bookingInviteToken,
+    idempotencyKey: idempotencyKey,
+    wasSubmitted: wasSubmitted,
+  );
+
   RequestDraft scheduledFor(DateTime when) => RequestDraft(
+    purpose: purpose,
+    consultationDurationMinutes: consultationDurationMinutes,
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
@@ -313,6 +391,8 @@ class RequestDraft {
   );
 
   RequestDraft asOnDemand() => RequestDraft(
+    purpose: purpose,
+    consultationDurationMinutes: consultationDurationMinutes,
     documentId: documentId,
     documentTitle: documentTitle,
     documentMimeType: documentMimeType,
@@ -347,6 +427,8 @@ class RequestDraft {
 
   Map<String, String> toDraftValues() => <String, String>{
     'draft': jsonEncode(<String, Object?>{
+      'purpose': purpose?.wireName,
+      'consultationDurationMinutes': consultationDurationMinutes,
       'documentId': documentId,
       'documentTitle': documentTitle,
       'documentMimeType': documentMimeType,
@@ -380,6 +462,13 @@ class RequestDraft {
       final Object? decoded = jsonDecode(raw);
       if (decoded is! Map<String, Object?>) return const RequestDraft();
       return RequestDraft(
+        // Null stays null: a draft from before this question existed has not answered
+        // it, and the wizard asks rather than assuming.
+        purpose: decoded['purpose'] is String
+            ? AppointmentPurpose.fromWire(decoded['purpose'] as String)
+            : null,
+        consultationDurationMinutes:
+            decoded['consultationDurationMinutes'] as int?,
         documentId: decoded['documentId'] as String?,
         documentTitle: decoded['documentTitle'] as String?,
         documentMimeType: decoded['documentMimeType'] as String?,

@@ -8,6 +8,7 @@ import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_limit.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 
@@ -24,6 +25,9 @@ void main() {
   group('NPR1 — the ENP classifies the instrument, not the client', () {
     test('a file alone completes the document step', () {
       const RequestDraft fileOnly = RequestDraft(
+        // The purpose is answered too: it is the step before, and a draft that has not
+        // answered it opens there rather than on the document (NPR-2).
+        purpose: AppointmentPurpose.notarization,
         documentId: 'f1',
         bookingDocumentIds: <String>['f1'],
       );

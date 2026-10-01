@@ -78,7 +78,12 @@ class RequestDocumentStep extends StatelessWidget {
             ),
           )
         else
-          QGuidanceSlot(message: l10n.docAddIntro, tone: QCardTone.tinted),
+          QGuidanceSlot(
+            message: draft.effectivePurpose.requiresDocument
+                ? l10n.docAddIntro
+                : l10n.reqPurposeConsultationDocumentOptional,
+            tone: QCardTone.tinted,
+          ),
         if (onAddDocument != null) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           QButton.secondary(

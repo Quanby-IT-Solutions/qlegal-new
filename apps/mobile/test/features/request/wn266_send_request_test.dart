@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -48,6 +49,7 @@ void main() {
   );
 
   const RequestDraft uploaded = RequestDraft(
+    purpose: AppointmentPurpose.notarization,
     documentId: 'f1',
     documentTitle: 'Affidavit of Loss',
     bookingDocumentIds: <String>['f1'],

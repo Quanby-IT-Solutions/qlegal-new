@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/features/payment/presentation/screens/payment_screen.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
@@ -65,6 +66,9 @@ void main() {
     totalPhp: 689,
   );
   final RequestDraft draft = RequestDraft(
+    // Answered: an unanswered purpose makes the review unready, which draws the extra
+    // guidance block this geometry case is not about (NPR-2).
+    purpose: AppointmentPurpose.notarization,
     documentId: 'doc-1',
     documentTitle: 'Deed of Sale.pdf',
     documentType: 'Deed of Sale',

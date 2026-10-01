@@ -11,6 +11,7 @@ import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 
@@ -104,6 +105,8 @@ RequestDraft completeDraft({
   String? key,
   bool wasSubmitted = false,
 }) => RequestDraft(
+  // Answered, like every other step the fixture completes (NPR-2).
+  purpose: AppointmentPurpose.notarization,
   documentId: 'doc-1',
   documentTitle: 'Deed of Sale',
   documentType: documentType,

@@ -1530,6 +1530,67 @@ class AppL10nEn extends AppL10n {
   String get verifyNeededLater => 'Not right now';
 
   @override
+  String get livenessDailyTitle => 'Today\'s liveness';
+
+  @override
+  String get livenessDailyBody =>
+      'A quick selfie, once per day. Every meeting you join today uses that one check.';
+
+  @override
+  String get livenessDailyBadgeRequired => 'Required';
+
+  @override
+  String get livenessDailyBadgeComplete => 'Complete';
+
+  @override
+  String get livenessDailyBadgeChecking => 'Checking…';
+
+  @override
+  String get livenessDailyDone => 'You\'re verified for today.';
+
+  @override
+  String livenessDailyDoneOn(Object date) {
+    return 'You\'re verified for $date.';
+  }
+
+  @override
+  String get livenessDailyStart => 'Start today\'s check';
+
+  @override
+  String get livenessDailyStarting => 'Starting…';
+
+  @override
+  String get livenessDailyRefused =>
+      'Today\'s check didn\'t pass. Try again somewhere brighter, with your face fully in frame.';
+
+  @override
+  String get livenessDailyPassed => 'Today\'s check is complete.';
+
+  @override
+  String get livenessDailyNeedsIdentity =>
+      'Verify your identity first, then take today\'s check.';
+
+  @override
+  String get livenessPromptEyebrow => 'Daily liveness';
+
+  @override
+  String get livenessPromptTitle => 'Complete today\'s liveness check';
+
+  @override
+  String get livenessPromptBody =>
+      'Notaries and principals take a quick selfie once per day. You won\'t be able to join a meeting until today\'s check passes.';
+
+  @override
+  String get livenessPromptLater => 'Remind me later';
+
+  @override
+  String get livenessPromptLaterNote =>
+      'This hides the reminder for 24 hours. Joining a meeting still needs today\'s check.';
+
+  @override
+  String get livenessPromptOpenSettings => 'Open Settings';
+
+  @override
   String get statusInProgress => 'In Progress';
 
   @override
@@ -3515,6 +3576,41 @@ class AppL10nEn extends AppL10n {
   String get setSectionAccount => 'Notifications and privacy';
 
   @override
+  String get setSectionSignIn => 'Signing in';
+
+  @override
+  String get setMfaTitle => 'Email code at sign-in';
+
+  @override
+  String get setMfaOn =>
+      'You\'ll be asked for a code by email each time you sign in.';
+
+  @override
+  String get setMfaOff => 'Signing in won\'t ask for an email code.';
+
+  @override
+  String get setMfaChecking => 'Checking this setting…';
+
+  @override
+  String get setMfaUnavailable => 'We couldn\'t read this setting just now.';
+
+  @override
+  String get setMfaVerifiedNow => 'Verified for this sign-in.';
+
+  @override
+  String get setMfaVerifyNeeded => 'A code is still needed for this sign-in.';
+
+  @override
+  String get setMfaTurnedOn => 'Email codes are on.';
+
+  @override
+  String get setMfaTurnedOff => 'Email codes are off.';
+
+  @override
+  String get setMfaChangeFailed =>
+      'We couldn\'t change that setting. Please try again.';
+
+  @override
   String get setSectionAbout => 'About this app';
 
   @override
@@ -4816,6 +4912,81 @@ class AppL10nEn extends AppL10n {
   @override
   String helpNoEscalation(String action) {
     return 'No one is on chat and we can\'t take calls right now. Go back and choose “$action” — we\'ll come back to you.';
+  }
+
+  @override
+  String get reqStepPurpose => 'What you need';
+
+  @override
+  String get reqEyebrowNeutral => 'New request';
+
+  @override
+  String get reqPurposeChoose => 'Choose one to continue.';
+
+  @override
+  String get reqModeIntroConsultation =>
+      'Consultations happen on video. Choose how long you need with the lawyer.';
+
+  @override
+  String get reqReviewIntroConsultation =>
+      'Confirm the details below before sending your consultation request.';
+
+  @override
+  String get reqPurposeTitle => 'What do you need?';
+
+  @override
+  String get reqPurposeNotarization => 'Notarization';
+
+  @override
+  String get reqPurposeNotarizationBody =>
+      'A notary checks your document and notarizes it.';
+
+  @override
+  String get reqPurposeConsultation => 'Consultation';
+
+  @override
+  String get reqPurposeConsultationBody =>
+      'Talk to a lawyer on video. Bring a document to go through, or none at all.';
+
+  @override
+  String get reqPurposeConsultationDocumentOptional =>
+      'Optional. Attach a document if you want the lawyer to read it first.';
+
+  @override
+  String get reqPurposeConsultationRemoteOnly =>
+      'Consultations are online video sessions.';
+
+  @override
+  String get reqConsultationLengthTitle => 'How long do you need?';
+
+  @override
+  String get reqConsultationTotal => 'Consultation fee';
+
+  @override
+  String get reqConsultationFeeNote =>
+      'This is what the lawyer\'s time costs. You pay after they accept.';
+
+  @override
+  String get reqConsultationLengthHour => '1 hour';
+
+  @override
+  String reqConsultationLengthRate(String amount) {
+    return '$amount per 30 minutes. You can book up to 3 hours.';
+  }
+
+  @override
+  String reqConsultationLengthMinutes(int minutes) {
+    return '$minutes minutes';
+  }
+
+  @override
+  String reqConsultationLengthHours(int hours) {
+    return '$hours hours';
+  }
+
+  @override
+  String reqConsultationLengthHoursMinutes(int hours, int minutes) {
+    return '$hours hours $minutes minutes';
   }
 }
 
@@ -6409,6 +6580,68 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyNeededLater => '«Ñôţ řîğĥţ ñôŵ ng ang»';
+
+  @override
+  String get livenessDailyTitle => '«Ţôðáÿ\'š ļîvéñéšš ng ang»';
+
+  @override
+  String get livenessDailyBody =>
+      '«Á qûîçķ šéļfîé, ôñçé péř ðáÿ. Évéřÿ mééţîñğ ÿôû ĵôîñ ţôðáÿ ûšéš ţĥáţ ôñé çĥéçķ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get livenessDailyBadgeRequired => '«Řéqûîřéð ng ang»';
+
+  @override
+  String get livenessDailyBadgeComplete => '«Çômpļéţé ng ang»';
+
+  @override
+  String get livenessDailyBadgeChecking => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String get livenessDailyDone => '«Ÿôû\'řé véřîfîéð fôř ţôðáÿ. ng ang mga»';
+
+  @override
+  String livenessDailyDoneOn(Object date) {
+    return '«Ÿôû\'řé véřîfîéð fôř $date. ng ang mga»';
+  }
+
+  @override
+  String get livenessDailyStart => '«Šţářţ ţôðáÿ\'š çĥéçķ ng ang mga»';
+
+  @override
+  String get livenessDailyStarting => '«Šţářţîñğ… ng ang»';
+
+  @override
+  String get livenessDailyRefused =>
+      '«Ţôðáÿ\'š çĥéçķ ðîðñ\'ţ pášš. Ţřÿ áğáîñ šôméŵĥéřé břîğĥţéř, ŵîţĥ ÿôûř fáçé fûļļÿ îñ fřámé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get livenessDailyPassed => '«Ţôðáÿ\'š çĥéçķ îš çômpļéţé. ng ang mga»';
+
+  @override
+  String get livenessDailyNeedsIdentity =>
+      '«Véřîfÿ ÿôûř îðéñţîţÿ fîřšţ, ţĥéñ ţáķé ţôðáÿ\'š çĥéçķ. ng ang mga sa ay at ito»';
+
+  @override
+  String get livenessPromptEyebrow => '«Ðáîļÿ ļîvéñéšš ng ang»';
+
+  @override
+  String get livenessPromptTitle =>
+      '«Çômpļéţé ţôðáÿ\'š ļîvéñéšš çĥéçķ ng ang mga sa»';
+
+  @override
+  String get livenessPromptBody =>
+      '«Ñôţářîéš áñð přîñçîpáļš ţáķé á qûîçķ šéļfîé ôñçé péř ðáÿ. Ÿôû ŵôñ\'ţ bé ábļé ţô ĵôîñ á mééţîñğ ûñţîļ ţôðáÿ\'š çĥéçķ páššéš. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get livenessPromptLater => '«Řémîñð mé ļáţéř ng ang»';
+
+  @override
+  String get livenessPromptLaterNote =>
+      '«Ţĥîš ĥîðéš ţĥé řémîñðéř fôř 24 ĥôûřš. Ĵôîñîñğ á mééţîñğ šţîļļ ñééðš ţôðáÿ\'š çĥéçķ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get livenessPromptOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
 
   @override
   String get statusInProgress => '«Îñ Přôğřéšš ng ang»';
@@ -8456,6 +8689,44 @@ class AppL10nEnXa extends AppL10nEn {
   String get setSectionAccount => '«Ñôţîfîçáţîôñš áñð přîváçÿ ng ang mga»';
 
   @override
+  String get setSectionSignIn => '«Šîğñîñğ îñ ng ang»';
+
+  @override
+  String get setMfaTitle => '«Émáîļ çôðé áţ šîğñ-îñ ng ang mga»';
+
+  @override
+  String get setMfaOn =>
+      '«Ÿôû\'ļļ bé ášķéð fôř á çôðé bÿ émáîļ éáçĥ ţîmé ÿôû šîğñ îñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get setMfaOff =>
+      '«Šîğñîñğ îñ ŵôñ\'ţ ášķ fôř áñ émáîļ çôðé. ng ang mga sa ay»';
+
+  @override
+  String get setMfaChecking => '«Çĥéçķîñğ ţĥîš šéţţîñğ… ng ang mga»';
+
+  @override
+  String get setMfaUnavailable =>
+      '«Ŵé çôûļðñ\'ţ řéáð ţĥîš šéţţîñğ ĵûšţ ñôŵ. ng ang mga sa ay»';
+
+  @override
+  String get setMfaVerifiedNow => '«Véřîfîéð fôř ţĥîš šîğñ-îñ. ng ang mga»';
+
+  @override
+  String get setMfaVerifyNeeded =>
+      '«Á çôðé îš šţîļļ ñééðéð fôř ţĥîš šîğñ-îñ. ng ang mga sa ay»';
+
+  @override
+  String get setMfaTurnedOn => '«Émáîļ çôðéš ářé ôñ. ng ang mga»';
+
+  @override
+  String get setMfaTurnedOff => '«Émáîļ çôðéš ářé ôff. ng ang mga»';
+
+  @override
+  String get setMfaChangeFailed =>
+      '«Ŵé çôûļðñ\'ţ çĥáñğé ţĥáţ šéţţîñğ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
   String get setSectionAbout => '«Ábôûţ ţĥîš ápp ng ang»';
 
   @override
@@ -9792,5 +10063,80 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String helpNoEscalation(String action) {
     return '«Ñô ôñé îš ôñ çĥáţ áñð ŵé çáñ\'ţ ţáķé çáļļš řîğĥţ ñôŵ. Ğô báçķ áñð çĥôôšé “$action” — ŵé\'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get reqStepPurpose => '«Ŵĥáţ ÿôû ñééð ng ang»';
+
+  @override
+  String get reqEyebrowNeutral => '«Ñéŵ řéqûéšţ ng ang»';
+
+  @override
+  String get reqPurposeChoose => '«Çĥôôšé ôñé ţô çôñţîñûé. ng ang mga»';
+
+  @override
+  String get reqModeIntroConsultation =>
+      '«Çôñšûļţáţîôñš ĥáppéñ ôñ vîðéô. Çĥôôšé ĥôŵ ļôñğ ÿôû ñééð ŵîţĥ ţĥé ļáŵÿéř. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqReviewIntroConsultation =>
+      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ béfôřé šéñðîñğ ÿôûř çôñšûļţáţîôñ řéqûéšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqPurposeTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';
+
+  @override
+  String get reqPurposeNotarization => '«Ñôţářîžáţîôñ ng ang»';
+
+  @override
+  String get reqPurposeNotarizationBody =>
+      '«Á ñôţářÿ çĥéçķš ÿôûř ðôçûméñţ áñð ñôţářîžéš îţ. ng ang mga sa ay at»';
+
+  @override
+  String get reqPurposeConsultation => '«Çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get reqPurposeConsultationBody =>
+      '«Ţáļķ ţô á ļáŵÿéř ôñ vîðéô. Břîñğ á ðôçûméñţ ţô ğô ţĥřôûğĥ, ôř ñôñé áţ áļļ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqPurposeConsultationDocumentOptional =>
+      '«Ôpţîôñáļ. Áţţáçĥ á ðôçûméñţ îf ÿôû ŵáñţ ţĥé ļáŵÿéř ţô řéáð îţ fîřšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqPurposeConsultationRemoteOnly =>
+      '«Çôñšûļţáţîôñš ářé ôñļîñé vîðéô šéššîôñš. ng ang mga sa ay»';
+
+  @override
+  String get reqConsultationLengthTitle => '«Ĥôŵ ļôñğ ðô ÿôû ñééð? ng ang mga»';
+
+  @override
+  String get reqConsultationTotal => '«Çôñšûļţáţîôñ féé ng ang»';
+
+  @override
+  String get reqConsultationFeeNote =>
+      '«Ţĥîš îš ŵĥáţ ţĥé ļáŵÿéř\'š ţîmé çôšţš. Ÿôû páÿ áfţéř ţĥéÿ áççépţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqConsultationLengthHour => '«1 ĥôûř ng»';
+
+  @override
+  String reqConsultationLengthRate(String amount) {
+    return '«$amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at»';
+  }
+
+  @override
+  String reqConsultationLengthMinutes(int minutes) {
+    return '«$minutes mîñûţéš ng ang»';
+  }
+
+  @override
+  String reqConsultationLengthHours(int hours) {
+    return '«$hours ĥôûřš ng»';
+  }
+
+  @override
+  String reqConsultationLengthHoursMinutes(int hours, int minutes) {
+    return '«$hours ĥôûřš $minutes mîñûţéš ng ang»';
   }
 }
