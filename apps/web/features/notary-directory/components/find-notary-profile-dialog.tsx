@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { StarIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	CONSULTATION_RATE_PHP_PER_STEP,
@@ -11,7 +9,6 @@ import {
 } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
-import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -22,18 +19,9 @@ import {
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
-import {
-	getSampleEnpRatingDistribution,
-	getSampleEnpReviewSummary,
-} from "@/features/profile/lib/enp-sample-reviews"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
-import {
-	formatPhpRate,
-	getFindNotarySampleReviews,
-	type FindNotarySample,
-	type FindNotarySampleReview,
-} from "../lib/find-notary-sample"
+import { formatPhpRate, type FindNotarySample } from "../lib/find-notary-sample"
 import { FindNotaryAvailabilityPanel } from "./find-notary-availability-panel"
 
 export type FindNotaryDialogMode = "view" | "book"
@@ -58,100 +46,6 @@ interface FindNotaryProfileDialogProps {
 	) => void
 }
 
-function StarRow({ rating, size = "sm" }: { rating: number; size?: "sm" | "md" }) {
-	const iconClass = size === "md" ? "size-3.5" : "size-3"
-	return (
-		<span className="inline-flex items-center gap-0.5" aria-label={`${rating} out of 5 stars`}>
-			{Array.from({ length: 5 }, (_, index) => {
-				const filled = index < Math.round(rating)
-				return (
-					<HugeiconsIcon
-						key={index}
-						icon={StarIcon}
-						strokeWidth={filled ? 0 : 1.75}
-						className={cn(
-							iconClass,
-							filled ? "fill-amber-400 text-amber-400" : "text-muted-foreground/35"
-						)}
-						aria-hidden
-					/>
-				)
-			})}
-		</span>
-	)
-}
-
-function ReviewsSummary({ reviews }: { reviews: FindNotarySampleReview[] }) {
-	const summary = getSampleEnpReviewSummary(reviews)
-	const distribution = getSampleEnpRatingDistribution(reviews)
-
-	return (
-		<div className="border-border/70 bg-muted/20 space-y-3 rounded-xl border p-3">
-			<div className="flex items-end justify-between gap-3">
-				<div>
-					<p className="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase">
-						Review summary
-					</p>
-					<p className="text-foreground mt-0.5 text-xl font-semibold tabular-nums">
-						{summary.average.toFixed(1)}
-						<span className="text-muted-foreground ml-1 text-xs font-normal">/ 5</span>
-					</p>
-				</div>
-				<div className="text-right">
-					<StarRow rating={summary.average} size="md" />
-					<p className="text-muted-foreground mt-1 text-[0.65rem] tabular-nums">
-						{summary.count} total review{summary.count === 1 ? "" : "s"}
-					</p>
-				</div>
-			</div>
-
-			<ul className="flex list-none flex-col gap-1.5" aria-label="Rating distribution">
-				{distribution.map(bucket => (
-					<li key={bucket.stars} className="grid grid-cols-[2rem_1fr_1.5rem] items-center gap-2">
-						<span className="text-muted-foreground text-[0.65rem] font-medium tabular-nums">
-							{bucket.stars}★
-						</span>
-						<div className="bg-muted h-1.5 overflow-hidden rounded-full" role="presentation">
-							<div
-								className="h-full rounded-full bg-amber-400 transition-[width]"
-								style={{ width: `${bucket.percent}%` }}
-							/>
-						</div>
-						<span className="text-muted-foreground text-right text-[0.65rem] tabular-nums">
-							{bucket.count}
-						</span>
-					</li>
-				))}
-			</ul>
-		</div>
-	)
-}
-
-function ReviewListItem({ review }: { review: FindNotarySampleReview }) {
-	return (
-		<li className="border-border/60 space-y-1.5 border-b py-3 last:border-b-0 last:pb-0">
-			<div className="flex items-start gap-2.5">
-				<span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold">
-					{review.initials}
-				</span>
-				<div className="min-w-0 flex-1 space-y-1">
-					<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-						<p className="text-foreground text-xs font-semibold">{review.name}</p>
-						<Badge variant="secondary" className="h-5 px-1.5 text-[0.6rem] font-normal">
-							{review.sessionType}
-						</Badge>
-					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<StarRow rating={review.rating} />
-						<span className="text-muted-foreground text-[0.65rem]">{review.relativeTime}</span>
-					</div>
-					<p className="text-muted-foreground text-xs leading-relaxed">{review.body}</p>
-				</div>
-			</div>
-		</li>
-	)
-}
-
 export function FindNotaryProfileDialog({
 	notary,
 	mode,
@@ -162,11 +56,6 @@ export function FindNotaryProfileDialog({
 }: FindNotaryProfileDialogProps) {
 	const [selectedSlot, setSelectedSlot] = React.useState<FindNotarySelectedSlot | null>(null)
 	const isBooking = mode === "book"
-
-	const reviews = React.useMemo(
-		() => (notary ? getFindNotarySampleReviews(notary.id) : []),
-		[notary]
-	)
 
 	React.useEffect(() => {
 		if (!open) {
@@ -265,15 +154,17 @@ export function FindNotaryProfileDialog({
 														{notary.title} · Practice area: {notary.commissionArea}
 													</DialogDescription>
 												</DialogHeader>
-												<p className="text-foreground flex items-center gap-1.5 text-sm font-medium">
-													<span aria-hidden>★</span>
-													{notary.rating.toFixed(1)}{" "}
-													<span className="text-muted-foreground font-normal">
-														{notary.reviewCount > 0
-															? `(${notary.reviewCount} reviews)`
-															: "· Lawyer"}
-													</span>
-												</p>
+												{notary.reviewCount > 0 ? (
+													<p className="text-foreground flex items-center gap-1.5 text-sm font-medium">
+														<span aria-hidden>★</span>
+														{notary.rating.toFixed(1)}{" "}
+														<span className="text-muted-foreground font-normal">
+															({notary.reviewCount} reviews)
+														</span>
+													</p>
+												) : (
+													<p className="text-muted-foreground text-sm">No reviews yet</p>
+												)}
 											</div>
 										</div>
 
@@ -298,20 +189,11 @@ export function FindNotaryProfileDialog({
 									<Separator className="shrink-0" />
 
 									<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-4">
-										<div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-											<p className="text-foreground text-sm font-semibold">Client reviews</p>
-											<span className="text-muted-foreground text-[0.65rem]">
-												{reviews.length} shown · sample
-											</span>
-										</div>
-										<div className="mb-3 shrink-0">
-											<ReviewsSummary reviews={reviews} />
-										</div>
-										<ul className="max-h-52 min-h-0 flex-1 list-none overflow-y-auto overscroll-contain pr-1 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] md:max-h-none">
-											{reviews.map(review => (
-												<ReviewListItem key={review.id} review={review} />
-											))}
-										</ul>
+										<p className="text-foreground mb-2 text-sm font-semibold">Client reviews</p>
+										<p className="text-muted-foreground border-border/70 bg-muted/20 rounded-xl border p-3 text-xs leading-relaxed">
+											No client reviews yet. Reviews from clients will appear here after completed
+											sessions.
+										</p>
 									</div>
 								</aside>
 
