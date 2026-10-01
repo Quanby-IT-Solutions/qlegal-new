@@ -51,6 +51,11 @@ class UserProfile {
     required this.email,
     this.firstName,
     this.isEmailVerified = false,
+    this.role,
+    this.appointmentsModuleEnabled = false,
+    this.commissionBlocked = false,
+    this.commissionBlockReason,
+    this.accountRoleBadge,
     this.identityStatus = IdentityStatus.unverified,
   });
 
@@ -59,6 +64,12 @@ class UserProfile {
   final String email;
   final String? firstName;
   final bool isEmailVerified;
+  final String? role;
+  final bool appointmentsModuleEnabled;
+  final bool commissionBlocked;
+  final String? commissionBlockReason;
+  final String? accountRoleBadge;
+  bool get isEnp => role == 'enp';
 
   /// The server's verdict on identity. Never inferred locally (`WN-130`).
   final IdentityStatus identityStatus;
@@ -93,6 +104,13 @@ class UserProfile {
       email: email is String ? email : '',
       firstName: json['firstName'] as String?,
       isEmailVerified: json['emailVerified'] == true,
+      role: json['role'] as String?,
+      appointmentsModuleEnabled: json['appointmentsModuleEnabled'] == true,
+      commissionBlocked:
+          (json['commissionValidation'] as Map?)?['blocked'] == true,
+      commissionBlockReason:
+          (json['commissionValidation'] as Map?)?['blockReason'] as String?,
+      accountRoleBadge: json['accountRoleBadge'] as String?,
       identityStatus: IdentityStatus.fromWire(json['identityStatus']),
     );
   }

@@ -16,6 +16,7 @@ class QNavDestination {
     required this.icon,
     required this.selectedIcon,
     required this.routeName,
+    this.useBrandIcon = true,
   }) : assert(
          label != '',
          'FR-NAV-02: navigation destinations carry text labels, never icons alone.',
@@ -33,6 +34,9 @@ class QNavDestination {
 
   /// The NAV-1 route-registry name this destination navigates to (FR-NAV-07).
   final String routeName;
+
+  /// Role-specific destinations can use their supplied Material icon.
+  final bool useBrandIcon;
 }
 
 /// The navigation bar per Annex A-2 (DES-21..28, FR-NAV-02).
@@ -152,8 +156,9 @@ class _Destination extends StatelessWidget {
     final Color colour = isSelected
         ? theme.colorScheme.primary
         : theme.colorScheme.onSurfaceVariant;
-    final QNavigationIconPair? brandIcons =
-        QIcons.navigation[destination.routeName];
+    final QNavigationIconPair? brandIcons = destination.useBrandIcon
+        ? QIcons.navigation[destination.routeName]
+        : null;
 
     return Semantics(
       button: true,

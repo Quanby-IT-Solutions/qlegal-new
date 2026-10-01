@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -63,6 +64,16 @@ class QAppShell extends ConsumerWidget {
     if (current == null) return child;
 
     final int index = RouteRegistry.navigationOrder.indexOf(current);
+    final destinations = destinationsOf(l10n);
+    if (ref.watch(currentProfileProvider).value?.isEnp == true) {
+      destinations[0] = const QNavDestination(
+        label: 'Appointments',
+        useBrandIcon: false,
+        icon: Icons.calendar_month_outlined,
+        selectedIcon: Icons.calendar_month,
+        routeName: 'home',
+      );
+    }
 
     return Scaffold(
       body: child,
@@ -71,7 +82,7 @@ class QAppShell extends ConsumerWidget {
       // below it, so the bar reports its own height upwards instead.
       bottomNavigationBar: QBottomObstructionReporter(
         child: QNavBar(
-          destinations: destinationsOf(l10n),
+          destinations: destinations,
           selectedIndex: index,
           onDestinationSelected: (int selected) {
             final NavDestination destination =

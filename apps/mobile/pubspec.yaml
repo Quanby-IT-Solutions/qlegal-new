@@ -171,8 +171,14 @@ flutter:
   generate: true
 
   fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter.ttf
     - family: Montserrat
       fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter.ttf
         - asset: assets/fonts/montserrat/Montserrat-Regular.ttf
           weight: 400
         - asset: assets/fonts/montserrat/Montserrat-Medium.ttf

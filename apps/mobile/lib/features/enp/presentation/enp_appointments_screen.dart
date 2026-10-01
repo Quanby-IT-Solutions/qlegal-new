@@ -1,0 +1,1309 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show ImageFilter;
+import 'package:mobile/core/theme/enp_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+
+class EnpAppointmentsScreen extends StatelessWidget {
+  const EnpAppointmentsScreen({super.key, required this.profile});
+  final UserProfile profile;
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: EnpTheme.from(Theme.of(context)),
+    child: _EnpAppointmentsBody(profile: profile),
+  );
+}
+
+/// ENP inbox. All data and mutations use the app's existing authenticated Dio.
+class _EnpAppointmentsBody extends ConsumerStatefulWidget {
+  const _EnpAppointmentsBody({required this.profile});
+  final UserProfile profile;
+  @override
+  ConsumerState<_EnpAppointmentsBody> createState() =>
+      _EnpAppointmentsScreenState();
+}
+
+class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
+    with WidgetsBindingObserver {
+  int _tab = 1, _page = 1, _pages = 1, _generation = 0;
+  String _status = 'all';
+  UploadPeriod _period = UploadPeriod.all;
+  bool _loading = true;
+  List<EnpRecord> _rows = [];
+  Map<String, int> _counts = {};
+  String? _error;
+  final Set<String> _busy = {};
+  final Map<String, Future<Map<String, dynamic>>> _estimates = {};
+  EnpAppointmentsClient get _api => ref.read(enpAppointmentsClientProvider);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(_EnpAppointmentsBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile.id != widget.profile.id ||
+        oldWidget.profile.appointmentsModuleEnabled !=
+            widget.profile.appointmentsModuleEnabled) {
+      _rows = [];
+      _counts = {};
+      _estimates.clear();
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    if (!widget.profile.isEnp || !widget.profile.appointmentsModuleEnabled) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      List<EnpRecord> rows;
+      Map<String, int> counts = {};
+      int pages = 1;
+      if (_tab == 1) {
+        rows = (await _api.reviews())
+            .where(
+              (r) =>
+                  r.text('clientId') != widget.profile.id &&
+                  (widget.profile.accountRoleBadge != 'lawyer' ||
+                      r.isConsultation),
+            )
+            .toList();
+        rows.sort((a, b) => b.text('createdAt').compareTo(a.text('createdAt')));
+      } else if (_tab == 0) {
+        final result = await _api.sessions(page: _page, status: _status);
+        rows = sessionsForDisplay(result.items);
+        counts = result.counts;
+        pages = result.totalPages;
+      } else {
+        rows = await _api.inPerson();
+        rows.sort((a, b) => b.text('updatedAt').compareTo(a.text('updatedAt')));
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _rows = rows;
+        _counts = counts;
+        _pages = pages;
+        _estimates.clear();
+      });
+    } catch (e) {
+      if (mounted && generation == _generation) {
+        setState(() => _error = enpError(e));
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  void _changeTab(int tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _status = 'all';
+      _page = 1;
+      _rows = [];
+      _counts = {};
+    });
+    unawaited(_load());
+  }
+
+  void _say(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  bool _blocked(EnpRecord r) =>
+      !r.isConsultation &&
+      (widget.profile.commissionBlocked ||
+          widget.profile.accountRoleBadge == 'lawyer');
+  Future<void> _act(String key, Future<void> Function() action) async {
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    try {
+      await action();
+    } catch (e) {
+      _say(enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
+  Future<void> _quote(EnpRecord row) async {
+    if (!mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EnpQuoteSheet(
+          record: row,
+          onSend: (body) async {
+            await _api.reviewAction(row.id, 'send-quote', body);
+          },
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _claim(EnpRecord row) => _act(row.id, () async {
+    final fresh = await _api.review(row.id);
+    if (!fresh.canClaim || _blocked(fresh)) {
+      await _load();
+      _say('This upload is no longer available for approval.');
+      return;
+    }
+    final estimate = await _api.estimate(row.id);
+    if ((estimate['totalTokens'] as num) >
+            (estimate['availableTokens'] as num) ||
+        (estimate['tokenDebt'] as num) > 0) {
+      _say('You need more Qredits before approving this upload.');
+      return;
+    }
+    final claimed = await _api.claim(row.id);
+    if (!mounted) return;
+    setState(() => _status = 'pending');
+    await _load();
+    if (mounted) {
+      _say('Upload approved. Send your quote next.');
+      await _quote(claimed);
+    }
+  });
+  Future<void> _message(EnpRecord row) => _act(row.id, () async {
+    final conversation = await ref
+        .read(supportMessagesProvider)
+        .open(row.text('clientId'));
+    if (mounted) {
+      await context.push(
+        '${AppRoutes.messages}?conversation=${Uri.encodeComponent(conversation.id)}',
+      );
+    }
+  });
+  Future<String?> _reason(String title) async {
+    final controller = TextEditingController();
+    final form = GlobalKey<FormState>();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 2000,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Reason'),
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Enter a reason' : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Keep request'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(ctx, controller.text.trim());
+              }
+            },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    // The dialog transition may still read its controller after pop.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    controller.dispose();
+    return reason;
+  }
+
+  Future<void> _reject(EnpRecord row) async {
+    final reason = await _reason(
+      row.status == 'quote_sent'
+          ? 'Cancel this quote?'
+          : 'Reject this request?',
+    );
+    if (reason == null || !mounted) return;
+    await _act(row.id, () async {
+      await _api.reviewAction(row.id, 'reject', {'rejectionReason': reason});
+      await _load();
+      _say('Request released back to the pool.');
+    });
+  }
+
+  Future<void> _file(Map<String, dynamic> file, {bool download = false}) =>
+      _act('file:${file['fileObjectId']}', () async {
+        final bytes = await _api.file(file['fileObjectId'] as String);
+        if (!mounted) return;
+        final name = file['displayName'] as String? ?? 'document.pdf';
+        if (download) {
+          final box = context.findRenderObject() as RenderBox?;
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [
+                XFile.fromData(
+                  bytes,
+                  mimeType: file['mimeType'] as String? ?? 'application/pdf',
+                ),
+              ],
+              fileNameOverrides: [name.replaceAll(RegExp(r'[/\\]'), '_')],
+              sharePositionOrigin: box == null
+                  ? null
+                  : box.localToGlobal(Offset.zero) & box.size,
+            ),
+          );
+          return;
+        }
+        if ((file['mimeType'] as String? ?? '').startsWith('image/')) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (ctx) => Scaffold(
+                appBar: AppBar(title: Text(name)),
+                body: Center(
+                  child: InteractiveViewer(child: Image.memory(bytes)),
+                ),
+              ),
+            ),
+          );
+          return;
+        }
+        final directory = await (await getTemporaryDirectory()).createTemp(
+          'enp-review-',
+        );
+        try {
+          final local = File('${directory.path}/document.pdf');
+          await local.writeAsBytes(bytes, flush: true);
+          if (!mounted) return;
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (ctx) => Scaffold(
+                body: NotarizedPdfViewerScreen(
+                  path: local.path,
+                  title: name,
+                  onBack: () => Navigator.pop(ctx),
+                ),
+              ),
+            ),
+          );
+        } finally {
+          await directory.delete(recursive: true);
+        }
+      });
+  Future<void> _sessionQuote(EnpRecord row) => _act(row.id, () async {
+    final files = await _api.attachments(row.id);
+    if (!mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EnpQuoteSheet(
+          record: EnpRecord({
+            ...row.data,
+            'files': files
+                .map(
+                  (f) => {
+                    ...f,
+                    'displayName':
+                        f['documentName'] ?? f['documentType'] ?? 'Document',
+                  },
+                )
+                .toList(),
+          }),
+          bookingQuote: true,
+          onSend: (body) => _api.quoteSession(row.id, body),
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  });
+  Future<void> _confirmSession(EnpRecord row) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm appointment?'),
+        content: Text('${row.clientName}\n${_date(row.date('scheduledAt'))}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Back'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    await _act(row.id, () async {
+      await _api.confirmSession(row.id);
+      await _load();
+      _say('Appointment confirmed.');
+    });
+  }
+
+  Future<void> _cancelSession(EnpRecord row) async {
+    final reason = await _reason('Cancel this appointment?');
+    if (reason == null || !mounted) return;
+    await _act(row.id, () async {
+      await _api.cancelSession(row.id, reason);
+      await _load();
+      _say('Appointment cancelled.');
+    });
+  }
+
+  Future<void> _details(EnpRecord row) async {
+    final tab = _tab;
+    List<Map<String, dynamic>> files = [];
+    if (tab == 0) {
+      try {
+        files = await _api.attachments(row.id);
+      } catch (e) {
+        _say(enpError(e));
+        return;
+      }
+      if (!mounted) return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(title: const Text('Appointment details')),
+          body: ListView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            children: [
+              Text(row.title, style: Theme.of(ctx).textTheme.headlineSmall),
+              const SizedBox(height: AppSpacing.md),
+              _badge(row.statusLabel),
+              const SizedBox(height: AppSpacing.md),
+              if (row.clientName.isNotEmpty) Text('Client: ${row.clientName}'),
+              Text('Session: ${row.modeLabel}'),
+              for (final key in ['scheduledAt', 'createdAt', 'updatedAt'])
+                if (row.date(key) != null)
+                  Text(
+                    '${{'scheduledAt': 'Scheduled', 'createdAt': 'Uploaded', 'updatedAt': 'Updated'}[key]}: ${_date(row.date(key))}',
+                  ),
+              if (row.data['quoteTotalPhp'] != null)
+                Text('Quoted total: ₱${row.number('quoteTotalPhp')}'),
+              for (final key in [
+                'note',
+                'description',
+                'notes',
+                'quoteNotes',
+                'rejectionReason',
+                'declineReason',
+                'location',
+              ])
+                if (row.text(key).isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Text(row.text(key)),
+                  ),
+              if (tab == 0) ...[
+                const Divider(),
+                ...files.map(
+                  (f) => _fileTile({
+                    ...f,
+                    'displayName':
+                        f['documentName'] ?? f['documentType'] ?? 'Document',
+                  }),
+                ),
+              ],
+              if (tab == 1) ...[
+                const Divider(),
+                ...row.objects('files').map(_fileTile),
+                _qredits(row),
+              ],
+              if (tab == 2) ...[
+                const Divider(),
+                const Text(
+                  'Signing progress',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                ...row
+                    .objects('signatories')
+                    .map(
+                      (s) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          s['signedAt'] == null
+                              ? Icons.schedule
+                              : Icons.check_circle_outline,
+                        ),
+                        title: Text(
+                          s['name'] as String? ??
+                              s['email'] as String? ??
+                              'Signer',
+                        ),
+                        subtitle: Text(
+                          '${s['role']} · ${s['signedAt'] == null ? 'Pending' : 'Signed'}',
+                        ),
+                      ),
+                    ),
+                OutlinedButton.icon(
+                  onPressed: () => _file({
+                    'fileObjectId': row.text('documentFileId'),
+                    'displayName': '${row.title}.pdf',
+                    'mimeType': 'application/pdf',
+                  }),
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('Review document'),
+                ),
+                if (row.text('appointmentId').isNotEmpty)
+                  FilledButton(
+                    onPressed: () => openAppointmentSigning(
+                      context,
+                      ref,
+                      row.text('appointmentId'),
+                    ),
+                    child: const Text('Open signing'),
+                  ),
+                if (row.text('appointmentId').isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                    child: Text(
+                      'This session is still being prepared. Complete document plotting in the web portal before opening signing here.',
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _date(DateTime? d) =>
+      d == null ? '—' : DateFormat('MMM d, yyyy · h:mm a').format(d);
+  Widget _badge(String label, {bool outlined = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: outlined ? Colors.white : EnpTheme.accent,
+      border: outlined ? Border.all(color: EnpTheme.border) : null,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 10,
+        fontWeight: FontWeight.w500,
+        color: outlined
+            ? Theme.of(context).colorScheme.onSurface
+            : Colors.white,
+      ),
+    ),
+  );
+
+  Widget _cardHeading(String title, IconData icon) =>
+      Text(title, style: Theme.of(context).textTheme.titleMedium);
+
+  Future<void> _showFilters(
+    Map<String, String> statuses,
+    Map<String, int> counts,
+  ) async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        side: BorderSide(color: EnpTheme.accent),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheet) => BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheet).height * .8,
+            ),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _tab == 1 ? 'Filter uploads' : 'Filter sessions',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close filters',
+                          onPressed: () => Navigator.pop(sheet),
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    for (final status in statuses.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            side: const BorderSide(color: EnpTheme.border),
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => Navigator.pop(sheet, status.key),
+                            child: Semantics(
+                              selected: _status == status.key,
+                              inMutuallyExclusiveGroup: true,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: _status == status.key
+                                            ? EnpTheme.primary
+                                            : Colors.white,
+                                        border: Border.all(
+                                          color: EnpTheme.border,
+                                        ),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: _status == status.key
+                                          ? const Icon(
+                                              Icons.check,
+                                              color: Colors.white,
+                                              size: 14,
+                                            )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        status.value,
+                                        style: const TextStyle(fontSize: 14),
+                                      ),
+                                    ),
+                                    if (counts.containsKey(status.key))
+                                      _badge('${counts[status.key]}'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _status = selected;
+      _page = 1;
+      if (_tab == 0) _rows = [];
+    });
+    if (_tab == 0) unawaited(_load());
+  }
+
+  Widget _tabs() => Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1EDF5),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          for (final entry in {
+            0: 'Sessions',
+            1: 'Document reviews',
+            2: 'In-Person Session',
+          }.entries)
+            Flexible(
+              flex: entry.key == 0 ? 7 : 13,
+              child: Semantics(
+                selected: _tab == entry.key,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: _tab == entry.key
+                        ? Theme.of(context).colorScheme.onSurface
+                        : EnpTheme.muted,
+                    backgroundColor: _tab == entry.key
+                        ? EnpTheme.background
+                        : Colors.transparent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                  ),
+                  onPressed: () => _changeTab(entry.key),
+                  child: Text(entry.value, textAlign: TextAlign.center),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _uploaded() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        const Text(
+          'Uploaded',
+          style: TextStyle(color: EnpTheme.muted, fontSize: 12),
+        ),
+        const SizedBox(width: 8),
+        for (final entry in {
+          UploadPeriod.all: 'All time',
+          UploadPeriod.today: 'Today',
+          UploadPeriod.yesterday: 'Yesterday',
+          UploadPeriod.week: 'Past week',
+        }.entries)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: TextButton(
+              style: TextButton.styleFrom(
+                backgroundColor: _period == entry.key
+                    ? EnpTheme.accent
+                    : Colors.transparent,
+                foregroundColor: _period == entry.key
+                    ? Colors.white
+                    : Theme.of(context).colorScheme.onSurface,
+              ),
+              onPressed: () => setState(() => _period = entry.key),
+              child: Text(entry.value),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  void _guides() => showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    builder: (ctx) => Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Appointments guide', style: Theme.of(ctx).textTheme.titleLarge),
+          const SizedBox(height: 16),
+          const Text(
+            '1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.',
+          ),
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ),
+  );
+  Widget _fileTile(Map<String, dynamic> f) => Container(
+    margin: const EdgeInsets.only(top: AppSpacing.xs),
+    padding: const EdgeInsets.all(AppSpacing.sm),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: EnpTheme.border),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          f['displayName'] as String? ?? 'Document',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          '${((f['sizeBytes'] as num? ?? 0) / 1024).toStringAsFixed(1)} KB',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: _busy.contains('file:${f['fileObjectId']}')
+                  ? null
+                  : () => _file(f),
+              child: const Text('Review'),
+            ),
+            IconButton(
+              tooltip: 'Download or share document',
+              onPressed: _busy.contains('file:${f['fileObjectId']}')
+                  ? null
+                  : () => _file(f, download: true),
+              icon: const Icon(Icons.download_outlined),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+  Widget _qredits(EnpRecord r) {
+    if (!['open', 'pending', 'quote_sent', 'approved'].contains(r.status)) {
+      return const SizedBox.shrink();
+    }
+    final future = _estimates.putIfAbsent(r.id, () => _api.estimate(r.id));
+    return FutureBuilder<Map<String, dynamic>>(
+      future: future,
+      builder: (ctx, snapshot) {
+        final p = snapshot.data;
+        return Container(
+          margin: const EdgeInsets.only(top: AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: Theme.of(ctx).dividerColor.withValues(alpha: .3),
+            ),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Estimated session Qredits',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (snapshot.hasError)
+                const Text('Estimate unavailable. Refresh to try again.')
+              else if (p == null)
+                const Text('Loading estimate…')
+              else ...[
+                ...mapList(p['breakdown'] ?? []).map(
+                  (b) => Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('${b['label']}')),
+                        Text('${b['tokens']}'),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Total',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Text(
+                      '${p['totalTokens']} Qredits',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                if (p['meetingTimeNote'] is String)
+                  Text(
+                    p['meetingTimeNote'] as String,
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                const SizedBox(height: AppSpacing.xs),
+                Text('Your balance: ${p['availableTokens']} Qredits'),
+                if ((p['tokenDebt'] as num? ?? 0) > 0)
+                  Text(
+                    'Outstanding: ${p['tokenDebt']} Qredits',
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _reviewCard(EnpRecord row) {
+    final busy = _busy.contains(row.id);
+    final owned = row.ownedBy(widget.profile.id);
+    final disabled = busy || _blocked(row);
+    return _card(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _cardHeading(
+            row.title,
+            row.isConsultation
+                ? Icons.forum_outlined
+                : Icons.description_outlined,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (row.isConsultation) _badge('Consultation', outlined: true),
+              _badge(row.statusLabel),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'From ${row.clientName}${row.status == 'open' ? ' · shared pool' : ''} · ${_date(row.date('createdAt'))} · ${row.modeLabel}${row.data['quoteTotalPhp'] != null ? ' · ₱${row.number('quoteTotalPhp')} quoted' : ''}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              if (row.text('clientId').isNotEmpty)
+                OutlinedButton(
+                  onPressed: busy ? null : () => _message(row),
+                  child: const Text('Messages'),
+                ),
+              OutlinedButton(
+                onPressed: busy ? null : () => _details(row),
+                child: const Text('View details'),
+              ),
+
+              if (row.status == 'open')
+                FilledButton(
+                  onPressed: disabled || !row.canClaim
+                      ? null
+                      : () => _claim(row),
+                  child: Text(busy ? 'Approving…' : 'Approve'),
+                ),
+              if (owned && row.status == 'pending')
+                FilledButton(
+                  onPressed: disabled
+                      ? null
+                      : () => _act(row.id, () async {
+                          final r = await _api.review(row.id);
+                          if (r.status == 'pending' &&
+                              r.ownedBy(widget.profile.id)) {
+                            await _quote(r);
+                          } else {
+                            await _load();
+                            _say('This request has changed.');
+                          }
+                        }),
+                  child: const Text('Send quote'),
+                ),
+              if (owned && ['pending', 'quote_sent'].contains(row.status))
+                TextButton(
+                  onPressed: busy ? null : () => _reject(row),
+                  child: Text(
+                    row.status == 'quote_sent' ? 'Cancel quote' : 'Reject',
+                  ),
+                ),
+              if (row.status == 'approved' &&
+                  row.text('approvedAppointmentId').isNotEmpty &&
+                  row.text('approvedPath') == 'meeting')
+                FilledButton(
+                  onPressed: disabled
+                      ? null
+                      : () => context.push(
+                          AppRoutes.sessionLobbyFor(
+                            row.text('approvedAppointmentId'),
+                          ),
+                        ),
+                  child: const Text('Open session'),
+                ),
+              if (row.status == 'approved' &&
+                  row.text('approvedPath') == 'quicksign')
+                OutlinedButton(
+                  onPressed: () => _changeTab(2),
+                  child: const Text('In-person sessions'),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (row.status == 'open')
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: EnpTheme.border),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'New client upload',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    'Approve this upload to claim it exclusively, then send a quote.',
+                  ),
+                ],
+              ),
+            ),
+          if (row.flag('alreadyApprovedByViewer'))
+            const Text('You have already approved this upload once.'),
+          if (row.flag('viewerBusyWithExclusiveUpload'))
+            const Text(
+              'Finish or release an active approval before claiming another upload.',
+            ),
+          ...[...row.objects('files').map(_fileTile), _qredits(row)],
+          const SizedBox(height: AppSpacing.sm),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(Widget child) => Container(
+    margin: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: EnpTheme.border),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: child,
+  );
+  Widget _sessionCard(EnpRecord row) => _card(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _cardHeading(
+          row.title,
+          _tab == 2 ? Icons.people_outline : Icons.calendar_month_outlined,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        _badge(row.statusLabel),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          _tab == 2
+              ? 'Updated ${_date(row.date('updatedAt'))}'
+              : '${row.clientName} · ${row.modeLabel}',
+        ),
+        if (_tab == 0)
+          Text(
+            '${_date(row.date('scheduledAt'))} · ${row.number('durationMinutes')} min',
+          ),
+        if (_tab == 2)
+          ...row
+              .objects('signatories')
+              .map(
+                (s) => Text(
+                  '${s['name']} · ${s['signedAt'] == null ? 'Pending signature' : 'Signed'}',
+                ),
+              ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.xs,
+          children: [
+            OutlinedButton(
+              onPressed: () => _details(row),
+              child: const Text('View details'),
+            ),
+            if (_tab == 0 && row.status == 'pending')
+              FilledButton(
+                onPressed:
+                    _busy.contains(row.id) ||
+                        _blocked(row) ||
+                        !widget.profile.identityStatus.isVerified
+                    ? null
+                    : () => row.number('documentsCount') > 0
+                          ? _sessionQuote(row)
+                          : _confirmSession(row),
+                child: Text(
+                  row.number('documentsCount') > 0 ? 'Send quote' : 'Confirm',
+                ),
+              ),
+            if (_tab == 0 &&
+                [
+                  'pending',
+                  'quote_sent',
+                  'confirmed',
+                  'in_session',
+                ].contains(row.status))
+              TextButton(
+                onPressed:
+                    _busy.contains(row.id) ||
+                        _blocked(row) ||
+                        !widget.profile.identityStatus.isVerified
+                    ? null
+                    : () => _cancelSession(row),
+                child: const Text('Cancel'),
+              ),
+            if (_tab == 0 && row.text('clientId').isNotEmpty)
+              OutlinedButton(
+                onPressed: _busy.contains(row.id) ? null : () => _message(row),
+                child: const Text('Messages'),
+              ),
+            if (_tab == 0 &&
+                (row.text('sessionMode') == 'remote' ||
+                    row.text('sessionMode') == 'hybrid') &&
+                ((row.status == 'confirmed' && row.flag('canStart')) ||
+                    (row.status == 'in_session' && row.flag('canRejoin'))))
+              FilledButton(
+                onPressed: _blocked(row)
+                    ? null
+                    : () => context.push(AppRoutes.sessionLobbyFor(row.id)),
+                child: Text(
+                  row.flag('canRejoin') ? 'Rejoin session' : 'Start session',
+                ),
+              ),
+            if (_tab == 2 && row.text('appointmentId').isNotEmpty)
+              FilledButton(
+                onPressed: widget.profile.commissionBlocked
+                    ? null
+                    : () => openAppointmentSigning(
+                        context,
+                        ref,
+                        row.text('appointmentId'),
+                      ),
+                child: const Text('Open signing'),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    final scoped = _tab == 1 ? filterReviews(_rows, period: _period) : _rows;
+    final visible = _tab == 1 ? filterReviews(scoped, status: _status) : scoped;
+    final counts = _tab == 1
+        ? {
+            for (final key in reviewStatuses.keys)
+              key: filterReviews(scoped, status: key).length,
+          }
+        : _counts;
+    final statuses = _tab == 1 ? reviewStatuses : sessionStatuses;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        toolbarHeight: 56,
+        shape: const Border(bottom: BorderSide(color: EnpTheme.border)),
+        title: const Text('Quanby Legal'),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_none, size: 20),
+            onPressed: () => context.push(AppRoutes.notifications),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: InkWell(
+              onTap: () => context.push(AppRoutes.settings),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: EnpTheme.primary,
+                foregroundColor: Colors.white,
+                child: Text(
+                  QScreenHeader.initialsFrom(widget.profile.greetingName) ??
+                      'ENP',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: !widget.profile.isEnp
+          ? const Center(
+              child: Text('Appointments are available to ENP accounts.'),
+            )
+          : !widget.profile.appointmentsModuleEnabled
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(AppSpacing.xl),
+                child: Text(
+                  'Appointments are temporarily paused on this platform.',
+                ),
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.xxl,
+                ),
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  Text(
+                    'Appointments',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 14,
+                      color: EnpTheme.muted,
+                    ),
+                  ),
+                  if (widget.profile.commissionBlocked)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: Text(
+                        widget.profile.commissionBlockReason ??
+                            'Your commission is not active. Notarial actions are unavailable.',
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _tabs(),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: _guides,
+                      icon: const Icon(Icons.help_outline, size: 14),
+                      label: const Text('Guides'),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  if (_tab == 1) _uploaded(),
+                  const SizedBox(height: 24),
+                  if (_tab != 2)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showFilters(statuses, counts),
+                        icon: const Icon(Icons.tune, size: 14),
+                        label: Text('Filter: ${statuses[_status] ?? 'All'}'),
+                      ),
+                    ),
+                  const SizedBox(height: 24),
+                  if (_tab == 2)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                      child: Text(
+                        'Track in-person sessions and each participant’s signing progress.',
+                      ),
+                    ),
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                      child: LinearProgressIndicator(),
+                    ),
+                  if (_error != null)
+                    _card(
+                      Column(
+                        children: [
+                          Text(_error!),
+                          TextButton(
+                            onPressed: _load,
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (!_loading && _error == null && visible.isEmpty)
+                    _card(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.xl,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.event_note_outlined,
+                              size: 40,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              _tab == 1
+                                  ? 'No document reviews found'
+                                  : 'No sessions found',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const Text(
+                              'Try another filter or pull down to refresh.',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ...visible.map(_tab == 1 ? _reviewCard : _sessionCard),
+                  if (_tab == 0 && _pages > 1)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: _loading || _page <= 1
+                              ? null
+                              : () {
+                                  setState(() => _page--);
+                                  unawaited(_load());
+                                },
+                          child: const Text('Previous'),
+                        ),
+                        Text('$_page of $_pages'),
+                        TextButton(
+                          onPressed: _loading || _page >= _pages
+                              ? null
+                              : () {
+                                  setState(() => _page++);
+                                  unawaited(_load());
+                                },
+                          child: const Text('Next'),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+}

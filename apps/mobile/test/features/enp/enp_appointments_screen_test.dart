@@ -1,0 +1,299 @@
+import 'dart:io';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'enp_appointments_test.dart' show review;
+
+const enp = UserProfile(
+  id: 'enp-1',
+  name: 'Test ENP',
+  email: 'test@example.com',
+  role: 'enp',
+  appointmentsModuleEnabled: true,
+);
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final font = FontLoader('Inter')
+      ..addFont(rootBundle.load('assets/fonts/inter/Inter.ttf'));
+    await font.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
+    await icons.load();
+  });
+  Future<void> mount(
+    WidgetTester tester,
+    Dio dio, {
+    UserProfile profile = enp,
+  }) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          enpAppointmentsClientProvider.overrideWithValue(
+            EnpAppointmentsClient(dio),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          theme: AppTheme.light(),
+          home: RepaintBoundary(
+            key: const Key('preview'),
+            child: EnpAppointmentsScreen(profile: profile),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Dio backend(
+    List<RequestOptions> calls, {
+    bool fail = false,
+    int balance = 3,
+  }) {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (o, h) {
+          calls.add(o);
+          if (fail) {
+            h.reject(
+              DioException(
+                requestOptions: o,
+                type: DioExceptionType.connectionError,
+              ),
+            );
+            return;
+          }
+          final Object body;
+          if (o.path.contains('review-request-estimate')) {
+            body = {
+              'totalTokens': 1,
+              'availableTokens': balance,
+              'tokenDebt': 0,
+              'breakdown': [
+                {'label': '1 × 30 min × 1 Qredit', 'tokens': 1},
+              ],
+            };
+          } else if (o.path.endsWith('/claim')) {
+            body = review({
+              'status': 'pending',
+              'enpId': 'enp-1',
+              'appointmentPurpose': 'consultation',
+            });
+          } else if (o.path.endsWith('/review-1')) {
+            body = review({'appointmentPurpose': 'consultation'});
+          } else if (o.path.endsWith('/document-review-requests')) {
+            body = [
+              review({
+                'title': 'Affidavit of Loss',
+                'appointmentPurpose': 'consultation',
+              }),
+            ];
+          } else if (o.path.endsWith('/in-person-sessions')) {
+            body = [];
+          } else {
+            body = {
+              'items': [],
+              'meta': {'totalPages': 1},
+              'statusCounts': {'all': 0},
+            };
+          }
+          h.resolve(Response(requestOptions: o, data: body, statusCode: 200));
+        },
+      ),
+    );
+    return dio;
+  }
+
+  testWidgets(
+    'ENP loads reviews by default, renders Qredits and switches sessions',
+    (tester) async {
+      final calls = <RequestOptions>[];
+      await mount(tester, backend(calls));
+      expect(find.text('Affidavit of Loss'), findsOneWidget);
+      expect(find.text('Your balance: 3 Qredits'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final boundary = tester.widget<RepaintBoundary>(
+        find.byKey(const Key('preview')),
+      );
+      expect(boundary, isNotNull);
+      final render = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('preview')),
+      );
+      await tester.runAsync(() async {
+        final image = await render.toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File(
+          '/tmp/qlegal-enp-appointments-preview.png',
+        ).writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+      await tester.tap(find.text('Sessions'));
+      await tester.pumpAndSettle();
+      expect(find.text('No sessions found'), findsOneWidget);
+      expect(calls.last.queryParameters['excludeInPersonQuicksign'], isTrue);
+    },
+  );
+  testWidgets('web status sheet filters reviews and session requests', (
+    tester,
+  ) async {
+    final calls = <RequestOptions>[];
+    await mount(tester, backend(calls));
+    expect(find.byType(ChoiceChip), findsNothing);
+    await tester.tap(find.text('Filter: All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approved').last);
+    await tester.pumpAndSettle();
+    expect(find.text('No document reviews found'), findsOneWidget);
+    await tester.tap(find.text('Yesterday').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Yesterday'), findsOneWidget);
+    await tester.tap(find.text('Sessions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter: All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmed').last);
+    await tester.pumpAndSettle();
+    expect(calls.last.queryParameters['status'], 'confirmed');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('non ENP and disabled module never fetch appointment data', (
+    tester,
+  ) async {
+    final calls = <RequestOptions>[];
+    await mount(
+      tester,
+      backend(calls),
+      profile: const UserProfile(
+        id: 'c',
+        name: 'Client',
+        email: 'c@example.com',
+      ),
+    );
+    expect(calls, isEmpty);
+    expect(
+      find.text('Appointments are available to ENP accounts.'),
+      findsOneWidget,
+    );
+  });
+  testWidgets('disabled appointments module blocks ENP reads', (tester) async {
+    final calls = <RequestOptions>[];
+    await mount(
+      tester,
+      backend(calls),
+      profile: const UserProfile(
+        id: 'e',
+        name: 'ENP',
+        email: 'e@example.com',
+        role: 'enp',
+      ),
+    );
+    expect(calls, isEmpty);
+    expect(
+      find.text('Appointments are temporarily paused on this platform.'),
+      findsOneWidget,
+    );
+  });
+  testWidgets('insufficient Qredits prevent claiming a live upload', (
+    tester,
+  ) async {
+    final calls = <RequestOptions>[];
+    await mount(tester, backend(calls, balance: 0));
+    await tester.ensureVisible(find.text('Approve'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+    expect(calls.where((r) => r.path.endsWith('/claim')), isEmpty);
+    expect(
+      find.text('You need more Qredits before approving this upload.'),
+      findsOneWidget,
+    );
+  });
+  testWidgets('network failures have retry and do not masquerade as empty', (
+    tester,
+  ) async {
+    await mount(tester, backend([], fail: true));
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('No document reviews found'), findsNothing);
+  });
+  testWidgets(
+    'approve claims the upload and opens a quote, without sending it',
+    (tester) async {
+      final calls = <RequestOptions>[];
+      await mount(tester, backend(calls));
+      await tester.scrollUntilVisible(
+        find.text('Approve'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Send quote to client'), findsOneWidget);
+      expect(calls.where((o) => o.path.endsWith('/claim')).length, 1);
+      expect(calls.where((o) => o.path.endsWith('/send-quote')), isEmpty);
+    },
+  );
+  testWidgets('consultation quote validates fee before submitting', (
+    tester,
+  ) async {
+    Map<String, dynamic>? body;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EnpQuoteSheet(
+          record: EnpRecord(
+            review({'appointmentPurpose': 'consultation', 'status': 'pending'}),
+          ),
+          onSend: (value) async {
+            body = value;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Send quote to client'));
+    await tester.pumpAndSettle();
+    expect(body, isNull);
+    expect(find.text('Enter a whole peso amount, 0 or more'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Consultation fee (PHP)'),
+      '500',
+    );
+    await tester.tap(find.text('Send quote to client'));
+    await tester.pumpAndSettle();
+    expect(body?['consultationFeePhp'], 500);
+    expect(body?['lineItems'], isEmpty);
+  });
+  testWidgets(
+    'phone width and large text keep tabs reachable without overflow',
+    (tester) async {
+      await mount(tester, backend([]));
+      tester.view.physicalSize = const Size(320, 700);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('In-Person Session'), findsOneWidget);
+      await tester.tap(find.text('In-Person Session'));
+      await tester.pumpAndSettle();
+      expect(find.text('No sessions found'), findsOneWidget);
+    },
+  );
+}
