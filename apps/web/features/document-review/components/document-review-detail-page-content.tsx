@@ -385,8 +385,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const totalPhp = requestTotalPhp(request)
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
-	const startMeetingLabel = isConsultation ? "Start consultation" : "Start meeting"
-	const joinMeetingLabel = isConsultation ? "Join consultation" : "Join meeting"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: request.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: request.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const consultationDurationLabel =
 		isConsultation &&
 		typeof request.quoteDurationMinutes === "number" &&
