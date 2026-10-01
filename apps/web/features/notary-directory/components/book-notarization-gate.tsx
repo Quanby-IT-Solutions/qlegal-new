@@ -22,6 +22,9 @@ import { BookNotarizationSkeleton } from "@/features/notary-directory/components
 const ENABLED_DESCRIPTION =
 	"Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for an IEN session."
 
+const ENP_ENABLED_DESCRIPTION =
+	"Upload your own documents to be notarized by another notary or reviewed by a lawyer. Track your uploads, sessions, and appointments as a principal here — your notary work stays under Appointments."
+
 /**
  * The server bootstrap read is time-boxed and returns `null` when Nest is slow;
  * that must fall back to a client fetch, never to "paused" or a dead-end error.
@@ -37,7 +40,10 @@ export function BookNotarizationGate({
 	if (bootstrap?.notarizeModuleEnabled === true) {
 		return (
 			<div className="space-y-6">
-				<PageHeader title="Notarize" description={ENABLED_DESCRIPTION} />
+				<PageHeader
+					title="Notarize"
+					description={bootstrap.role === "enp" ? ENP_ENABLED_DESCRIPTION : ENABLED_DESCRIPTION}
+				/>
 				<Suspense fallback={<BookNotarizationSkeleton />}>
 					<BookNotarizationContent />
 				</Suspense>

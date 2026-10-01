@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm"
 
+import { appointmentSupportsIenSigning } from "@repo/contracts"
 import {
 	appointments,
 	meetingSignatureRequests,
@@ -16,8 +17,8 @@ type IenAppointmentShape = {
 	sessionMode: "remote" | "in_person" | "hybrid"
 }
 
-function isInPersonQuicksign(apt: Pick<IenAppointmentShape, "kind" | "sessionMode">): boolean {
-	return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+function isIenSigningAppointment(apt: Pick<IenAppointmentShape, "kind" | "sessionMode">): boolean {
+	return appointmentSupportsIenSigning(apt)
 }
 
 async function isAssignedWitness(appointmentId: string, userId: string): Promise<boolean> {
@@ -29,6 +30,22 @@ async function isAssignedWitness(appointmentId: string, userId: string): Promise
 				eq(meetingSignatureRequests.appointmentId, appointmentId),
 				eq(meetingSignatureRequests.signerUserId, userId),
 				eq(meetingSignatureRequests.signerRole, "witness")
+			)
+		)
+		.limit(1)
+	return !!row
+}
+
+async function isAssignedInPersonWitness(appointmentId: string, userId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ id: meetingSignatureRequests.id })
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, appointmentId),
+				eq(meetingSignatureRequests.signerUserId, userId),
+				eq(meetingSignatureRequests.signerRole, "witness"),
+				eq(meetingSignatureRequests.appearanceMode, "in_person")
 			)
 		)
 		.limit(1)
@@ -217,8 +234,9 @@ export async function ensureIenWitnessMeetingSignatureRequest(args: {
 }
 
 /**
- * True when the user is an assigned witness on an in-person QuickSign (IEN) appointment.
- * IEN witnesses often never join a LiveKit room, so session-room guest checks alone
+ * True when the user is an assigned witness on an in-person QuickSign (IEN) appointment,
+ * or a hybrid session witness with appearanceMode=in_person.
+ * These witnesses often never join a LiveKit room, so session-room guest checks alone
  * are insufficient for appointment / lobby / presence access.
  *
  * Also true when the user's email matches a QuickSign project witness signer (late
@@ -238,7 +256,7 @@ export async function isIenQuicksignWitness(
 		.where(eq(appointments.id, appointmentId))
 		.limit(1)
 
-	if (!apt || !isInPersonQuicksign(apt)) return false
+	if (!apt || !isIenSigningAppointment(apt)) return false
 	return isIenQuicksignWitnessOnAppointment(apt, userId)
 }
 
@@ -247,7 +265,11 @@ export async function isIenQuicksignWitnessOnAppointment(
 	apt: IenAppointmentShape,
 	userId: string
 ): Promise<boolean> {
-	if (!isInPersonQuicksign(apt)) return false
+	if (!isIenSigningAppointment(apt)) return false
+	if (apt.sessionMode === "hybrid") {
+		if (await isAssignedInPersonWitness(apt.id, userId)) return true
+		return false
+	}
 	if (await isAssignedWitness(apt.id, userId)) return true
 
 	if (!(await isWitnessOnQuicksignProjectByEmail(apt.id, userId))) return false

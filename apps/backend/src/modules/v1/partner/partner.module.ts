@@ -1,0 +1,35 @@
+import { Module } from "@nestjs/common"
+
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+import { DocumentReviewRequestsModule } from "@/modules/v1/document-review-requests/document-review-requests.module"
+import { IntegrationApiKeyGuard } from "@/modules/v1/external-api/integration-api-key.guard"
+import { FilesModule } from "@/modules/v1/files/files.module"
+import { PartnerWebhooksModule } from "@/modules/v1/partner-webhooks/partner-webhooks.module"
+
+import { DmsUserProvisioningService } from "./dms-user-provisioning.service"
+import { PartnerDocumentsController } from "./partner-documents.controller"
+import { PartnerDocumentsCron } from "./partner-documents.cron"
+import { PartnerDocumentsService } from "./partner-documents.service"
+import { PartnerIdentitySyncCron } from "./partner-identity-sync.cron"
+import { PartnerConnectController, PartnerController } from "./partner.controller"
+import { PartnerService } from "./partner.service"
+
+@Module({
+	imports: [
+		PartnerWebhooksModule,
+		FilesModule,
+		DocumentReviewRequestsModule,
+		NotarizedPdfArchiveModule,
+	],
+	controllers: [PartnerController, PartnerConnectController, PartnerDocumentsController],
+	providers: [
+		PartnerService,
+		PartnerDocumentsService,
+		PartnerIdentitySyncCron,
+		PartnerDocumentsCron,
+		IntegrationApiKeyGuard,
+		DmsUserProvisioningService,
+	],
+	exports: [DmsUserProvisioningService],
+})
+export class PartnerModule {}

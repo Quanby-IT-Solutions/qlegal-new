@@ -22,6 +22,9 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
+import { identityReverificationBadgeLabel } from "@/features/kyc/lib/identity-reverification-copy"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
@@ -323,20 +326,30 @@ export function ClientActivityBento({
 					>
 						<div className="flex h-full min-h-0 flex-col gap-4">
 							<div className="flex flex-wrap items-center gap-2">
-								<Badge variant={identityStatusTone(profile.identityStatus)}>
-									{identityStatusLabel(profile.identityStatus)}
-								</Badge>
-								{profile.identityStatus === "verified" ? (
-									<Badge variant="outline">
-										{profile.identityVerificationValidityDays}-day reverification window
+								{isIdentityBlockedAsDuplicate(profile) ? (
+									<Badge variant="destructive">Blocked</Badge>
+								) : (
+									<Badge variant={identityStatusTone(profile.identityStatus)}>
+										{identityStatusLabel(profile.identityStatus)}
 									</Badge>
+								)}
+								{profile.identityStatus === "verified" &&
+								identityReverificationBadgeLabel(profile) ? (
+									<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
 								) : null}
 							</div>
-							<p className="text-muted-foreground text-sm leading-relaxed">
-								{profile.identityStatus === "verified"
-									? "Your identity is verified. You can book notaries and use secure messaging across qLegal."
-									: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
-							</p>
+							{isIdentityBlockedAsDuplicate(profile) ? (
+								<IdentityDuplicateBlockedNotice
+									reference={profile.identityBlockedReference}
+									showSupportLink={false}
+								/>
+							) : (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									{profile.identityStatus === "verified"
+										? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
+										: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
+								</p>
+							)}
 							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
 								{identitySteps(profile).map(step => (
 									<li

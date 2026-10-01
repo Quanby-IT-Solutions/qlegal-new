@@ -18,10 +18,7 @@ import {
 	identityRenewalProfileRoles,
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
-import {
-	identityExpiryRenewalDescription,
-	identityExpiryRenewalTitle,
-} from "@/features/kyc/lib/identity-reverification-copy"
+import { identityRenewalCopy } from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 const DIALOG_DISMISS_PREFIX = "ql-identity-renewal-dialog-dismissed-until:"
@@ -79,7 +76,6 @@ export function IdentityVerificationRenewalNotice() {
 
 	const renewalPending = isIdentityRenewalPending(profile)
 	const profileId = profile?.id
-	const validityDays = profile?.identityVerificationValidityDays ?? 14
 	const kycHref = profile ? profilePath(profile.role, { focus: "kyc" }) : "/profile?focus=kyc"
 	const onKycPage = isProfileKycFocusPath(pathname, searchParams.get("focus"))
 
@@ -113,6 +109,8 @@ export function IdentityVerificationRenewalNotice() {
 		return null
 	}
 
+	const copy = identityRenewalCopy(profile)
+
 	return (
 		<AlertDialog open={open} onOpenChange={handleOpenChange}>
 			<AlertDialogContent
@@ -133,15 +131,15 @@ export function IdentityVerificationRenewalNotice() {
 								Identity verification
 							</p>
 							<h2 id="identity-renewal-title" className="text-destructive text-base font-bold">
-								{identityExpiryRenewalTitle(validityDays)}
+								{copy.title}
 							</h2>
 							<p id="identity-renewal-desc" className="text-foreground/85 text-sm leading-relaxed">
-								{identityExpiryRenewalDescription(validityDays)}
+								{copy.description}
 							</p>
 						</div>
 					</div>
 					<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
-						<p className="text-destructive font-semibold">Complete HyperVerge KYC again</p>
+						<p className="text-destructive font-semibold">Complete verification again</p>
 						<p className="text-destructive/90 mt-1 leading-relaxed">
 							Bookings, meetings, and other identity-gated actions stay unavailable until your fresh
 							verification succeeds.

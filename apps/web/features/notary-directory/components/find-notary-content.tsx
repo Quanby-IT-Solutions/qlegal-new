@@ -85,7 +85,7 @@ export function FindNotaryContent() {
 	} | null>(null)
 	const [ratingTick, setRatingTick] = React.useState(0)
 
-	const directoryQuery = useNotaryDirectoryQuery({})
+	const directoryQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
 	const endedAppointmentsQuery = useAppointmentsQuery({ status: "ended", page: 1, limit: 100 })
 
 	React.useEffect(() => {

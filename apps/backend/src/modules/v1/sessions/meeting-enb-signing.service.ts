@@ -39,11 +39,11 @@ import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/me
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 // Lazy require breaks the circular value dependency with RegistryService at module load time.
 const getRegistryService = () =>

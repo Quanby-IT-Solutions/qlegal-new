@@ -19,6 +19,7 @@ jest.mock("@repo/db/schema", () => ({
 	users: {
 		id: "id",
 		emailMfaEnabled: "emailMfaEnabled",
+		platformRole: "platformRole",
 	},
 }))
 
@@ -44,6 +45,14 @@ describe("isEmailMfaRequiredForUser fallbacks", () => {
 		invalidateEmailMfaPreferenceCache("user-on")
 		mockLimit.mockResolvedValueOnce([{ enabled: false }])
 		await expect(isEmailMfaRequiredForUser("user-off")).resolves.toBe(false)
+	})
+
+	it("never requires MFA for secretaries even when the preference is on", async () => {
+		mockLimit.mockResolvedValueOnce([{ enabled: true, platformRole: "secretary" }])
+		await expect(isEmailMfaRequiredForUser("secretary-1")).resolves.toBe(false)
+
+		mockLimit.mockResolvedValueOnce([{ enabled: true, platformRole: "none" }])
+		await expect(isEmailMfaRequiredForUser("enp-1")).resolves.toBe(true)
 	})
 
 	it("fails open to MFA off when the DB read throws", async () => {

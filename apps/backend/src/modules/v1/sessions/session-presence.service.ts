@@ -3,15 +3,16 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
-import type {
-	CapturePresenceAnchorInput,
-	CapturePresenceInput,
-	PresenceAnchorBlockedReason,
-	PresenceAnchorCaptureResult,
-	PresenceAnchorStatusResult,
-	PresenceBlockedReason,
-	PresenceCaptureResult,
-	PresenceStatusResult,
+import {
+	appointmentSupportsIenSigning,
+	type CapturePresenceAnchorInput,
+	type CapturePresenceInput,
+	type PresenceAnchorBlockedReason,
+	type PresenceAnchorCaptureResult,
+	type PresenceAnchorStatusResult,
+	type PresenceBlockedReason,
+	type PresenceCaptureResult,
+	type PresenceStatusResult,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -48,7 +49,7 @@ interface AppointmentParties {
 type SelfState = PresenceStatusResult["self"]
 
 function isSequentialIenQuicksign(apt: AppointmentParties): boolean {
-	return apt.sessionMode === "in_person" && apt.kind === "quicksign"
+	return appointmentSupportsIenSigning(apt)
 }
 
 function presenceTtlMs(): number {
@@ -160,9 +161,9 @@ function assertEnpForAppointment(userId: string, apt: AppointmentParties): void 
 			message: "Only the assigned ENP can capture the signing location anchor.",
 		})
 	}
-	if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
+	if (!appointmentSupportsIenSigning(apt)) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "ENP location anchor applies only to in-person QuickSign IEN sessions.",
+			message: "ENP location anchor applies only to sessions with in-person (IEN) signers.",
 		})
 	}
 }

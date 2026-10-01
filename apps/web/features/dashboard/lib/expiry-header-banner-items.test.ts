@@ -32,7 +32,6 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		dailyLivenessRequired: false,
 		dailyLivenessComplete: true,
 		dailyLivenessValidForDate: null,
-		identityVerificationValidityDays: 14,
 		lastName: "Santos",
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -74,7 +73,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe("collectExpiryHeaderBannerItems", () => {
-	it("includes identity renewal banner when the KYC window lapsed", () => {
+	it("includes identity renewal banner when a previous verification lapsed", () => {
 		const items = collectExpiryHeaderBannerItems(
 			profile({
 				identityStatus: "unverified",
@@ -82,8 +81,23 @@ describe("collectExpiryHeaderBannerItems", () => {
 			})
 		)
 
-		expect(items.some(item => item.id === "identity-renewal")).toBe(true)
-		expect(items.find(item => item.id === "identity-renewal")?.message).toContain("14 days")
+		const message = items.find(item => item.id === "identity-renewal")?.message
+		expect(message).toContain("no longer active")
+		expect(message).not.toMatch(/\bdays?\b/i)
+	})
+
+	it("uses new-flow copy when identity was reset for the new flow", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityReverifyReason: "flow_upgrade",
+			})
+		)
+
+		const message = items.find(item => item.id === "identity-renewal")?.message
+		expect(message).toContain("new flow for identity verification")
+		expect(message).not.toMatch(/\bdays?\b/i)
 	})
 
 	it("omits identity renewal banner when identity is still verified", () => {
@@ -99,6 +113,31 @@ describe("collectExpiryHeaderBannerItems", () => {
 				identityStatus: "unverified",
 				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
 			})
+		)
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
+
+	it("omits identity renewal banner for dedupe-enrolled users with a stale expiry marker", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "unverified",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityDedupeEnrolled: true,
+			})
+		)
+		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
+	})
+
+	it("shows the blocked banner instead of renewal when the identity is a duplicate", () => {
+		const items = collectExpiryHeaderBannerItems(
+			profile({
+				identityStatus: "rejected",
+				identityLastExpiredAt: "2026-08-08T00:00:00.000Z",
+				identityReviewReason: "dedupe_match",
+			})
+		)
+		expect(items.find(item => item.id === "identity-blocked")?.message).toContain(
+			"already registered"
 		)
 		expect(items.some(item => item.id === "identity-renewal")).toBe(false)
 	})

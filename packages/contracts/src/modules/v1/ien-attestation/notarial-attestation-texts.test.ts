@@ -29,6 +29,24 @@ describe("requiresNotarialAttestation", () => {
 		expect(requiresNotarialAttestation({ kind: "quicksign", sessionMode: "in_person" })).toBe(true)
 	})
 
+	it("requires attestation for hybrid quicksign only when appearance is in person", () => {
+		expect(
+			requiresNotarialAttestation({
+				kind: "quicksign",
+				sessionMode: "hybrid",
+				appearanceMode: "in_person",
+			})
+		).toBe(true)
+		expect(
+			requiresNotarialAttestation({
+				kind: "quicksign",
+				sessionMode: "hybrid",
+				appearanceMode: "remote",
+			})
+		).toBe(false)
+		expect(requiresNotarialAttestation({ kind: "quicksign", sessionMode: "hybrid" })).toBe(false)
+	})
+
 	it("skips attestation for commission hearings and remote quicksign", () => {
 		expect(requiresNotarialAttestation({ kind: "commission_hearing", sessionMode: "remote" })).toBe(
 			false

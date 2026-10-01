@@ -134,7 +134,7 @@ export function AuthWhatYouGetHover({
 		<div ref={rootRef} className={cn("group/what-you-get relative flex justify-center", className)}>
 			<button
 				type="button"
-				aria-label="What you get with qLegal"
+				aria-label="What you get with QLegal"
 				aria-expanded={pinned}
 				aria-controls={panelId}
 				onClick={() => setPinned(current => !current)}

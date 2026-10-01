@@ -14,6 +14,7 @@ import { FilesModule } from "../files/files.module"
 import { LivekitUsageModule } from "../livekit-usage/livekit-usage.module"
 import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
+import { HybridSignerSetupService } from "./hybrid-signer-setup.service"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
@@ -22,6 +23,7 @@ import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionPresenceController } from "./session-presence.controller"
 import { SessionPresenceService } from "./session-presence.service"
+import { SessionSignerQueueService } from "./session-signer-queue.service"
 import { SessionsController } from "./sessions.controller"
 import { SessionsService } from "./sessions.service"
 
@@ -48,8 +50,10 @@ import { SessionsService } from "./sessions.service"
 	],
 	providers: [
 		SessionsService,
+		HybridSignerSetupService,
 		SessionLivenessService,
 		SessionPresenceService,
+		SessionSignerQueueService,
 		HypervergeLivenessService,
 		HypervergeKycLogsService,
 		MeetingSignersService,
@@ -59,6 +63,11 @@ import { SessionsService } from "./sessions.service"
 		LocationVerificationService,
 		emailAdapterProvider,
 	],
-	exports: [SessionsService, MeetingSignersService, MeetingEnbSigningService],
+	exports: [
+		SessionsService,
+		MeetingSignersService,
+		MeetingEnbSigningService,
+		SessionSignerQueueService,
+	],
 })
 export class SessionsModule {}

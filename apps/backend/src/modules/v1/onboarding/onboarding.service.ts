@@ -11,29 +11,30 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
-import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { HypervergeWebhookService } from "./hyperverge-webhook.service"
+import {
+	dedupeReviewDecisionFromTxnRaw,
+	type DedupeApplyResult,
+} from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
-import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
-import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
-import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 const STEP_ORDER = [
 	"profile",
@@ -77,6 +78,11 @@ function completedStepsBefore(
 	return flow.slice(0, idx) as OnboardingStepKey[]
 }
 
+/** SDK statuses where HyperVerge may already have a dedupe result worth blocking on. */
+const EARLY_DEDUPE_STATUSES = new Set(["needs_review", "success"])
+const EARLY_DEDUPE_CALLBACK_RETRY_DELAYS_MS = [0, 1_500, 3_000] as const
+const EARLY_DEDUPE_CALLBACK_TIMEOUT_MS = 8_000
+
 @Injectable()
 export class OnboardingService {
 	private readonly log = new Logger(OnboardingService.name)
@@ -84,40 +90,8 @@ export class OnboardingService {
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly lmsSync: LmsSyncService,
-		private readonly files: FilesService
+		private readonly webhook: HypervergeWebhookService
 	) {}
-
-	private scheduleKycArtifactSync(
-		txn: { id: string; userId: string },
-		hvTransactionId: string
-	): void {
-		void syncKycArtifactsFromHyperverge(
-			{ kycLogs: this.hypervergeKycLogs, files: this.files },
-			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
-		)
-	}
-
-	/** Respond to the Web SDK immediately; HyperVerge OCR sync can take several seconds. */
-	private scheduleKycSuccessSideEffects(
-		txn: { id: string; userId: string },
-		hvTransactionId: string
-	): void {
-		void (async () => {
-			try {
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
-				this.scheduleKycArtifactSync(txn, hvTransactionId)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
-			} catch (error) {
-				const msg = error instanceof Error ? error.message : String(error)
-				this.log.warn(
-					`KYC success side effects failed for user ${txn.userId} transaction ${hvTransactionId}: ${msg}`
-				)
-			}
-		})()
-	}
 
 	/**
 	 * HyperVerge needs an ENP or client workspace row. Profile UI can show as Principal
@@ -345,9 +319,6 @@ export class OnboardingService {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (dbStatus === "success" && workflowKind !== "liveness") {
-				this.scheduleKycSuccessSideEffects(txn, tid)
-			}
 			return { ok: true as const }
 		}
 
@@ -383,7 +354,7 @@ export class OnboardingService {
 				.where(eq(clientProfiles.userId, txn.userId))
 				.limit(1)
 
-			if (workflowKind === "liveness") {
+			if (isLivenessWorkflowKind(workflowKind)) {
 				const auditSubOrgId = enpRow?.subOrgId ?? clientRow?.subOrgId ?? null
 				await tx.insert(auditEvents).values({
 					id: randomUUID(),
@@ -401,12 +372,20 @@ export class OnboardingService {
 			const profileRow = enpRow ?? clientRow
 			if (!profileRow) return
 
-			const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
-				workflowKind,
-				webhookReceivedAt: txn.webhookReceivedAt,
-				sdkCallbackAt: txn.sdkCallbackAt,
-				now,
-			})
+			// The webhook owns success: it runs dedupe and promotes `pending` → `verified`.
+			const profileUpdate =
+				dbStatus === "success" && txn.webhookReceivedAt
+					? { apply: false as const, bumpRetake: false }
+					: resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
+							workflowKind,
+							webhookReceivedAt: txn.webhookReceivedAt,
+							sdkCallbackAt: txn.sdkCallbackAt,
+							now,
+							txnBlockedAsDuplicate:
+								dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
+							successPendingDedupe: true,
+							txnCreatedAt: txn.createdAt,
+						})
 
 			let auditSubOrgId: string | null = null
 			if (enpRow) {
@@ -461,11 +440,50 @@ export class OnboardingService {
 			})
 		})
 
-		if (dbStatus === "success" && workflowKind !== "liveness") {
-			this.scheduleKycSuccessSideEffects(txn, tid)
+		if (!isLivenessWorkflowKind(workflowKind) && EARLY_DEDUPE_STATUSES.has(dbStatus)) {
+			await this.checkDuplicateOnCallback(txn, tid)
 		}
 
 		return { ok: true as const }
+	}
+
+	/**
+	 * HyperVerge sends duplicates to manual review and only webhooks after a reviewer decides; block
+	 * here so the web's post-callback refetch already sees it. Slow Logs continue in the background.
+	 */
+	private async checkDuplicateOnCallback(
+		txn: { id: string; userId: string },
+		transactionId: string
+	): Promise<void> {
+		const quick = this.webhook
+			.checkDuplicateEarly(txn, transactionId, EARLY_DEDUPE_CALLBACK_RETRY_DELAYS_MS)
+			.catch((error: unknown) => {
+				this.log.warn(
+					`EARLY_DEDUPE_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+				return null
+			})
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const timedOut = new Promise<"timeout">(resolve => {
+			timer = setTimeout(() => resolve("timeout"), EARLY_DEDUPE_CALLBACK_TIMEOUT_MS)
+		})
+		const first = await Promise.race([quick, timedOut])
+		clearTimeout(timer)
+
+		const retryInBackground = (r: DedupeApplyResult | null) => {
+			const logsNotReady =
+				r?.kind === "none" && (r.reason === "no_outcome" || r.reason === "logs_error")
+			if (!logsNotReady) return
+			void this.webhook
+				.checkDuplicateEarly(txn, transactionId, HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS)
+				.catch((error: unknown) => {
+					this.log.warn(
+						`EARLY_DEDUPE_BACKGROUND_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
+					)
+				})
+		}
+		if (first === "timeout") void quick.then(retryInBackground)
+		else retryInBackground(first)
 	}
 
 	async skipEnpKyc(userId: string) {

@@ -6,6 +6,7 @@ import {
 	AppointmentReassignmentProposalSchema,
 	AppointmentSessionModeEnum,
 } from "../appointments/appointments.schema.js"
+import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import {
 	ActTypeEnum,
@@ -183,6 +184,8 @@ export const CreateSecretaryDocumentReviewInputSchema = z
 		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 		).optional(),
+		/** Firm REN: shared room vs queued 1:1. Ignored / rejected for non-firm ENPs. */
+		signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room").optional(),
 	})
 	.superRefine((value, ctx) => {
 		const purpose = value.appointmentPurpose ?? "notarization"
