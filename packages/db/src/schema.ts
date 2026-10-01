@@ -2141,6 +2141,38 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
 
+/**
+ * Per-ENP e-Snapped merchant API credentials (issued by AltPayNet, entered on the ENP profile).
+ * Quote e-invoices are created, sent, and polled with the quoting ENP's account.
+ */
+export const esnappedAccounts = createTable(
+	"esnapped_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		username: t.text("username").notNull(),
+		passwordEncrypted: t.text("password_encrypted").notNull(),
+		hmacSecretEncrypted: t.text("hmac_secret_encrypted").notNull(),
+		status: t.text("status").notNull().default("connected").$type<"connected" | "invalid">(),
+		verifiedAt: t.timestamp("verified_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		uniqueIndex("esnapped_accounts_enp_user_active_uidx")
+			.on(t.enpUserId)
+			.where(sql`${t.deletedAt} is null`),
+	]
+)
+
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({
@@ -2592,6 +2624,9 @@ export const clientTokenLedger = createTable(
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
+		index("client_token_ledger_billeroo_redeem_ref_idx")
+			.on(sql`(${t.metadata} ->> 'billerooRedeemReference')`)
+			.where(sql`${t.metadata} ->> 'billerooRedeemReference' is not null`),
 	]
 )
 
