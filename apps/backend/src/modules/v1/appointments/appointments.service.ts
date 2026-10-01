@@ -127,10 +127,10 @@ import {
 } from "@/services/visa-src/visa-click-to-pay-brand"
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
-import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
 	isSignerScheduleWindowOpen,
@@ -175,7 +175,7 @@ import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quick
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
-import { TokensService } from "../tokens/tokens.service"
+import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
@@ -554,6 +554,16 @@ export class AppointmentsService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
+		let preparedCharge: PreparedSessionCharge | null
+		try {
+			preparedCharge = await this.tokens.prepareSessionCharge(appointmentId)
+		} catch (e) {
+			this.log.warn(
+				`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${e instanceof Error ? e.message : String(e)}`
+			)
+			return false
+		}
+
 		const [updated] = await db
 			.update(appointments)
 			.set({
@@ -570,7 +580,7 @@ export class AppointmentsService {
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
+		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
 
 		const payload = { appointmentId, status: "ended" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
@@ -3897,7 +3907,7 @@ export class AppointmentsService {
 			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 			0
 		)
-		if (quotedTotalPhp > 0) {
+		if (quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash") {
 			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
 		}
 
@@ -7400,6 +7410,17 @@ export class AppointmentsService {
 			nextCanRejoin = true
 		}
 
+		/** Redeem Billeroo vouchers first: a refused redeem must leave the session open. */
+		let preparedCharge: PreparedSessionCharge | null = null
+		let preparedParentCharge: PreparedSessionCharge | null = null
+		if (status === "ended" && row.status !== "ended" && row.kind !== "commission_hearing") {
+			if (!row.parentAppointmentId) {
+				preparedCharge = await this.tokens.prepareSessionCharge(id)
+			} else if (await this.isLastOpenRenChild(row.parentAppointmentId, id)) {
+				preparedParentCharge = await this.tokens.prepareSessionCharge(row.parentAppointmentId)
+			}
+		}
+
 		const [updated] = await db
 			.update(appointments)
 			.set({
@@ -7435,7 +7456,7 @@ export class AppointmentsService {
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 				/** Child REN meetings roll billing/Qredit up to the parent when all siblings end. */
 				if (!row.parentAppointmentId) {
-					await this.tokens.chargeEnpTokensForCompletedSession(id)
+					await this.tokens.chargeEnpTokensForCompletedSession(id, preparedCharge)
 				}
 			}
 			/** Cash settlement at end of meeting — collect deferred cancellation fees. */
@@ -7446,7 +7467,10 @@ export class AppointmentsService {
 				})
 			}
 			if (row.parentAppointmentId) {
-				await this.maybeCompleteParentRenAppointmentAfterChildEnded(row.parentAppointmentId)
+				await this.maybeCompleteParentRenAppointmentAfterChildEnded(
+					row.parentAppointmentId,
+					preparedParentCharge
+				)
 			}
 		}
 
@@ -7488,8 +7512,23 @@ export class AppointmentsService {
 	}
 
 	/** When all split-REN child meetings have ended, close the parent shell and charge Qredit once. */
+	private async isLastOpenRenChild(parentAppointmentId: string, childId: string): Promise<boolean> {
+		const [parent] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, parentAppointmentId))
+			.limit(1)
+		if (!parent || parent.status === "ended" || parent.status === "cancelled") return false
+		const siblings = await db
+			.select({ id: appointments.id, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.parentAppointmentId, parentAppointmentId))
+		return siblings.every(s => s.id === childId || s.status === "ended")
+	}
+
 	private async maybeCompleteParentRenAppointmentAfterChildEnded(
-		parentAppointmentId: string
+		parentAppointmentId: string,
+		preparedCharge?: PreparedSessionCharge | null
 	): Promise<void> {
 		const [parent] = await db
 			.select()
@@ -7518,7 +7557,7 @@ export class AppointmentsService {
 			.returning()
 		if (!updated) return
 
-		await this.tokens.chargeEnpTokensForCompletedSession(parentAppointmentId)
+		await this.tokens.chargeEnpTokensForCompletedSession(parentAppointmentId, preparedCharge)
 
 		const payload = { appointmentId: parentAppointmentId, status: "ended" as const }
 		this.events.emitToUser(parent.clientUserId, "appointments:updated", payload)
