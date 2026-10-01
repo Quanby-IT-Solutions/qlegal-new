@@ -1,4 +1,4 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Logger, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -13,6 +13,8 @@ import { AuthProfileService } from "./auth-profile.service"
 
 @Controller()
 export class AuthProfileController {
+	private readonly log = new Logger(AuthProfileController.name)
+
 	constructor(private readonly service: AuthProfileService) {}
 
 	@AllowAnonymous()
@@ -87,13 +89,25 @@ export class AuthProfileController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			return runOrpcHandler(() =>
-				this.service.bootstrapRole(
-					userId,
-					input as Parameters<AuthProfileService["bootstrapRole"]>[1],
-					qlegal?.platformId
+			try {
+				this.log.debug(
+					`bootstrapRole start userId=${userId} platformId=${qlegal?.platformId ?? "(none)"} role=${String((input as { role?: unknown }).role)}`
 				)
-			)
+				const result = await runOrpcHandler(() =>
+					this.service.bootstrapRole(
+						userId,
+						input as Parameters<AuthProfileService["bootstrapRole"]>[1],
+						qlegal?.platformId
+					)
+				)
+				this.log.debug(`bootstrapRole success userId=${userId}`)
+				return result
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				const stack = error instanceof Error ? error.stack : undefined
+				this.log.error(`bootstrapRole failed userId=${userId}: ${message}`, stack)
+				throw error
+			}
 		})
 	}
 
