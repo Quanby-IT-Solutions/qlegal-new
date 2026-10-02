@@ -5,15 +5,28 @@ export type AuthGoogleSignUpPayload = {
 	googleIdToken: string
 }
 
-/** Tracks only accounts created during this OAuth request; never looks up saved tokens. */
+export function isGoogleSignUpRequest(path?: string, providerId?: string): boolean {
+	return (
+		path === "/callback/google" ||
+		(path === "/callback/:id" && providerId === "google") ||
+		path === "/sign-in/social"
+	)
+}
+
+/** Captures credentials from the current OAuth request; never looks up saved tokens. */
 export class GoogleSignUpTracker {
 	private readonly requests = new WeakMap<
 		object,
-		{ user: AuthUserCreatedPayload; googleIdToken?: string }
+		{ user?: AuthUserCreatedPayload; userId?: string; googleIdToken?: string }
 	>()
 
-	markUser(context: object, path: string | undefined, user: AuthUserCreatedPayload): void {
-		if (path !== "/callback/google" && path !== "/sign-in/social") return
+	markUser(
+		context: object,
+		path: string | undefined,
+		user: AuthUserCreatedPayload,
+		providerId?: string
+	): void {
+		if (!isGoogleSignUpRequest(path, providerId)) return
 		this.requests.set(context, { user })
 	}
 
@@ -22,15 +35,38 @@ export class GoogleSignUpTracker {
 		account: { userId: string; providerId: string; idToken?: string | null }
 	): void {
 		const pending = this.requests.get(context)
-		if (pending && pending.user.id === account.userId && account.providerId === "google") {
-			pending.googleIdToken = account.idToken || undefined
+		if (
+			account.providerId === "google" &&
+			account.idToken &&
+			(!pending?.user || pending.user.id === account.userId)
+		) {
+			this.requests.set(context, {
+				...pending,
+				userId: account.userId,
+				googleIdToken: account.idToken,
+			})
 		}
 	}
 
-	take(context: object, sessionUserId?: string): AuthGoogleSignUpPayload | null {
+	markFreshToken(context: object, googleIdToken: string): void {
+		this.requests.set(context, { ...this.requests.get(context), googleIdToken })
+	}
+
+	take(
+		context: object,
+		sessionUserId?: string,
+		sessionUser?: AuthUserCreatedPayload
+	): AuthGoogleSignUpPayload | null {
 		const pending = this.requests.get(context)
 		this.requests.delete(context)
-		if (!pending?.googleIdToken || pending.user.id !== sessionUserId) return null
-		return { user: pending.user, googleIdToken: pending.googleIdToken }
+		const user = pending?.user ?? sessionUser
+		if (
+			!pending?.googleIdToken ||
+			!user ||
+			user.id !== sessionUserId ||
+			(pending.userId && pending.userId !== user.id)
+		)
+			return null
+		return { user, googleIdToken: pending.googleIdToken }
 	}
 }

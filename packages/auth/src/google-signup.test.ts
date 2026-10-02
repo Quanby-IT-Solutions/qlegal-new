@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest"
 
-import { GoogleSignUpTracker } from "./google-signup.js"
+import { GoogleSignUpTracker, isGoogleSignUpRequest } from "./google-signup.js"
 
 const user = { id: "user-1", email: "person@example.com", name: "Person" }
 const account = { userId: user.id, providerId: "google", idToken: "fresh-id-token" }
 
 describe("GoogleSignUpTracker", () => {
+	it("matches Better Auth callback templates only for Google", () => {
+		expect(isGoogleSignUpRequest("/callback/:id", "google")).toBe(true)
+		expect(isGoogleSignUpRequest("/callback/:id", "github")).toBe(false)
+		expect(isGoogleSignUpRequest("/callback/:id")).toBe(false)
+	})
 	it.each(["/callback/google", "/sign-in/social"])(
 		"captures a new Google signup at %s once",
 		path => {

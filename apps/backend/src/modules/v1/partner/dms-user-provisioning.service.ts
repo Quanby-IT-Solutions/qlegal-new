@@ -51,11 +51,11 @@ export class DmsUserProvisioningService {
 		if (!dmsProvisioningConfigured()) return
 
 		const [existing] = await db
-			.select({ userId: dmsUserProvisioning.userId })
+			.select({ userId: dmsUserProvisioning.userId, status: dmsUserProvisioning.status })
 			.from(dmsUserProvisioning)
 			.where(eq(dmsUserProvisioning.userId, user.id))
 			.limit(1)
-		if (existing) return
+		if (existing && !("googleIdToken" in payload && existing.status === "failed")) return
 
 		if (!DMS_EXTERNAL_ID_PATTERN.test(user.id)) {
 			await this.record(user.id, {
@@ -129,6 +129,18 @@ export class DmsUserProvisioningService {
 				redirect: "manual",
 			})
 			const text = await res.text().catch(() => "")
+			if (
+				res.status === 400 &&
+				text.includes("Unrecognized keys") &&
+				text.includes("googleIdToken")
+			) {
+				return {
+					status: "failed",
+					statusCode: 400,
+					error:
+						"DMS deployment does not support Google provisioning; deploy the updated DMS integrations API",
+				}
+			}
 
 			if (res.status === 201 || res.status === 200) {
 				let dmsUserId: string | undefined

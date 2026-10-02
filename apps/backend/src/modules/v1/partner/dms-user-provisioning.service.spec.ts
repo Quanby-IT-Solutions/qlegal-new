@@ -125,6 +125,37 @@ describe("DmsUserProvisioningService", () => {
 		expect(JSON.stringify(upserts)).not.toContain("fresh-google-id-token")
 	})
 
+	it("recovers failed Google provisioning using a fresh login token", async () => {
+		selectQueue.push([{ userId: payload.user.id, status: "failed" }])
+		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-recovered" }))
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+		expect(fetchMock).toHaveBeenCalledTimes(1)
+		expect(upserts[0]).toMatchObject({ status: "succeeded", dmsUserId: "dms-recovered" })
+	})
+
+	it.each(["succeeded", "conflict"])(
+		"does not create again for Google provisioning status %s",
+		async status => {
+			selectQueue.push([{ userId: payload.user.id, status }])
+			await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+			expect(fetchMock).not.toHaveBeenCalled()
+		}
+	)
+
+	it("records an actionable error for a password-only DMS deployment", async () => {
+		fetchMock.mockResolvedValueOnce(
+			response(400, { message: 'Unrecognized keys: "authProvider", "googleIdToken"' })
+		)
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+		expect(upserts[0]).toMatchObject({
+			status: "failed",
+			lastStatusCode: 400,
+			lastError:
+				"DMS deployment does not support Google provisioning; deploy the updated DMS integrations API",
+		})
+		expect(fetchMock).toHaveBeenCalledTimes(1)
+	})
+
 	it("records a conflict on 409 without retrying", async () => {
 		selectQueue.push([])
 		fetchMock.mockResolvedValueOnce(response(409, { message: "Email already exists" }))

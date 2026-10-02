@@ -11,7 +11,11 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
-import { GoogleSignUpTracker, type AuthGoogleSignUpPayload } from "./google-signup.js"
+import {
+	GoogleSignUpTracker,
+	isGoogleSignUpRequest,
+	type AuthGoogleSignUpPayload,
+} from "./google-signup.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
@@ -122,7 +126,7 @@ export type AuthLifecycleHandlers = {
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
-	/** New Google accounts only, using the current OAuth request's ID token. */
+	/** Google authentication, using the current OAuth request's ID token. Backend skips completed provisioning. */
 	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
 }
 
@@ -671,11 +675,16 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					}),
 					after: async (user, context) => {
 						if (context)
-							googleSignUps.markUser(context.context, context.path, {
-								id: user.id,
-								email: user.email,
-								name: user.name?.trim() || "",
-							})
+							googleSignUps.markUser(
+								context.context,
+								context.path,
+								{
+									id: user.id,
+									email: user.email,
+									name: user.name?.trim() || "",
+								},
+								context.params?.id
+							)
 						// Enforce MFA on at create time even if a database's column default is still false.
 						await db
 							.update(users)
@@ -713,9 +722,22 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				},
 			},
 			account: {
+				update: {
+					before: async (account, context) => {
+						if (
+							context &&
+							isGoogleSignUpRequest(context.path, context.params?.id) &&
+							account.idToken
+						) {
+							googleSignUps.markFreshToken(context.context, account.idToken)
+						}
+						return { data: account }
+					},
+				},
 				create: {
 					after: async (account, context) => {
-						if (context) googleSignUps.markAccount(context.context, account)
+						if (context && isGoogleSignUpRequest(context.path, context.params?.id))
+							googleSignUps.markAccount(context.context, account)
 					},
 				},
 			},
@@ -837,10 +859,14 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				hooks: {
 					after: [
 						{
-							matcher: (ctx: { path?: string }) =>
-								ctx.path === "/callback/google" || ctx.path === "/sign-in/social",
+							matcher: (ctx: { path?: string; params?: { id?: string } }) =>
+								isGoogleSignUpRequest(ctx.path, ctx.params?.id),
 							handler: createAuthMiddleware(async ctx => {
-								const payload = googleSignUps.take(ctx.context, ctx.context.newSession?.user.id)
+								const payload = googleSignUps.take(
+									ctx.context,
+									ctx.context.newSession?.user.id,
+									ctx.context.newSession?.user
+								)
 								const handler = authLifecycleHandlers.onGoogleSignUp
 								if (payload && handler) {
 									void Promise.resolve()
