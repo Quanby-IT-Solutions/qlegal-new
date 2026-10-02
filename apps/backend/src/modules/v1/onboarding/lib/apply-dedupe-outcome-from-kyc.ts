@@ -1,6 +1,6 @@
 import { Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { eq, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
@@ -45,9 +45,16 @@ export type DedupeApplyResult =
 	| { kind: "none"; reason?: DedupeNoneReason }
 	| { kind: "enrolled"; uid: string; autoVerified: boolean }
 	| { kind: "blocked"; matchedUid: string | null }
-	/** `blockOnly`: dedupe found no other account; enrolment waits for HyperVerge's decision. */
-	| { kind: "clear" }
+	/** `hold`: a suspected duplicate is recorded and identity stays pending for HyperVerge's reviewer. */
+	| { kind: "held"; matchedUid: string | null }
 	| { kind: "skipped_resolved" }
+
+/**
+ * - `decide`: a duplicate blocks identity (auto-approved KYC).
+ * - `hold`: a duplicate is only recorded while HyperVerge's reviewer decides (`needs_review`).
+ * - `reviewer_approved`: the reviewer approved; only a blocklist hit blocks, otherwise enroll.
+ */
+export type DedupeApplyMode = "decide" | "hold" | "reviewer_approved"
 
 type DedupeProfilePatch = Partial<
 	Pick<
@@ -74,23 +81,23 @@ export function dedupeReviewDecisionFromTxnRaw(raw: unknown): DedupeReviewDecisi
 	return status === "pending" || status === "approved" || status === "rejected" ? status : null
 }
 
-export type EarlyDedupeStatus = "clear" | "undecided"
-
-/** Result of a `blockOnly` check recorded on the transaction, or null when none ran yet. */
-export function earlyDedupeStatusFromTxnRaw(raw: unknown): EarlyDedupeStatus | null {
-	if (!isRecord(raw) || !isRecord(raw.earlyDedupe)) return null
-	const status = raw.earlyDedupe.status
-	return status === "clear" || status === "undecided" ? status : null
+/** A duplicate rejection caused by HyperVerge's blocklist, which a reviewer approval cannot lift. */
+export function dedupeRejectedByBlocklist(raw: unknown): boolean {
+	return (
+		isRecord(raw) &&
+		isRecord(raw.dedupeReview) &&
+		raw.dedupeReview.status === "rejected" &&
+		raw.dedupeReview.blocklisted === true
+	)
 }
 
-async function markEarlyDedupe(txnId: string, status: EarlyDedupeStatus): Promise<void> {
-	const at = new Date().toISOString()
-	await db
-		.update(hypervergeTransactions)
-		.set({
-			rawResponseJson: sql`coalesce(${hypervergeTransactions.rawResponseJson}, '{}'::jsonb) || jsonb_build_object('earlyDedupe', jsonb_build_object('status', ${status}::text, 'at', ${at}::text))`,
-		})
-		.where(eq(hypervergeTransactions.id, txnId))
+/** First matched record of a held/rejected duplicate, for the profile's `identityReviewMatchedUid`. */
+export function dedupeMatchedUidFromTxnRaw(raw: unknown): string | null {
+	if (!isRecord(raw) || !isRecord(raw.dedupeReview)) return null
+	const uids = raw.dedupeReview.matchedUids
+	if (!Array.isArray(uids)) return null
+	const first = uids.find((u): u is string => typeof u === "string" && u.length > 0)
+	return first ?? null
 }
 
 /** Webhook replays can re-mark a blocked transaction verified; put the block back. */
@@ -169,8 +176,8 @@ async function fetchDedupeOutcome(
 /**
  * Read the HyperVerge dedupe result for an onboarding transaction and persist it:
  * - face enrolled (or matched only this user's own earlier enrolment) → store the face-auth UID
- * - face matched another account or the blocklist → block identity (`failed`, reason `dedupe_match`);
- *   until a newer KYC attempt passes dedupe
+ * - face matched another account or the blocklist → block identity (`failed`, reason `dedupe_match`)
+ *   until a newer KYC attempt passes dedupe; in `hold` mode only record it for HyperVerge's reviewer
  */
 export async function applyDedupeOutcomeFromKyc(
 	kycLogs: HypervergeKycLogsService,
@@ -183,13 +190,10 @@ export async function applyDedupeOutcomeFromKyc(
 		outcome?: DedupeOutcome | null
 		/** Logs retry schedule; request-path callers pass a short one. */
 		logsRetryDelaysMs?: readonly number[]
-		/**
-		 * Only apply a duplicate block (before HyperVerge's review finishes); never enroll or verify.
-		 * Non-blocking results are recorded as `earlyDedupe` on the transaction.
-		 */
-		blockOnly?: boolean
+		mode?: DedupeApplyMode
 	}
 ): Promise<DedupeApplyResult> {
+	const mode = args.mode ?? "decide"
 	try {
 		const [txn] = await db
 			.select({
@@ -201,7 +205,8 @@ export async function applyDedupeOutcomeFromKyc(
 			.limit(1)
 		if (!txn) return { kind: "none", reason: "no_record" }
 		const decided = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
-		if (decided === "approved") return { kind: "skipped_resolved" }
+		// A reviewer approval is written before this runs; it still needs Logs for face enrolment.
+		if (decided === "approved" && mode !== "reviewer_approved") return { kind: "skipped_resolved" }
 		if (decided === "rejected") {
 			if (txn.status !== "fail") {
 				await db
@@ -225,7 +230,6 @@ export async function applyDedupeOutcomeFromKyc(
 						args.logsRetryDelaysMs ?? HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS
 					)
 		if (!fetched.outcome) {
-			if (args.blockOnly) await markEarlyDedupe(args.txnId, "undecided")
 			return { kind: "none", reason: fetched.reason }
 		}
 		const outcome = fetched.outcome
@@ -283,8 +287,74 @@ export async function applyDedupeOutcomeFromKyc(
 			}
 		}
 
-		if (foreign.length > 0 || outcome.blocklisted || unidentifiedForeign) {
-			const matchedUid = foreign[0] ?? outcome.matchedUids[0] ?? null
+		const duplicate = foreign.length > 0 || outcome.blocklisted || unidentifiedForeign
+		const matchedUid = foreign[0] ?? outcome.matchedUids[0] ?? null
+		const prior = isRecord(txn.rawResponseJson) ? txn.rawResponseJson : {}
+		const dedupeCounts = {
+			enrolled: outcome.enrolled,
+			matchedUids: outcome.matchedUids,
+			blocklisted: outcome.blocklisted,
+			unidentifiedMatchCount: outcome.unidentifiedMatchCount,
+			action: outcome.action,
+		}
+
+		if (duplicate && mode === "hold") {
+			await db
+				.update(hypervergeTransactions)
+				.set({
+					rawResponseJson: {
+						...prior,
+						dedupeReview: {
+							status: "pending",
+							reason: "duplicate_suspected",
+							...dedupeCounts,
+							at: now.toISOString(),
+						},
+					},
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, args.txnId))
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: args.actorUserId,
+				subOrgId,
+				eventType: "hyperverge_dedupe_review_pending",
+				targetTable: "hyperverge_transactions",
+				targetId: args.txnId,
+				payload: {
+					transactionId: args.hvTransactionId,
+					foreignMatchedUids: foreign,
+					ownPriorKycCount,
+					...dedupeCounts,
+				},
+				occurredAt: now,
+			})
+			log.log(
+				`DEDUPE_MATCH_HELD userId=${args.userId} transactionId=${args.hvTransactionId}; waiting for HyperVerge review`
+			)
+			return { kind: "held", matchedUid }
+		}
+
+		const blocks = mode === "reviewer_approved" ? outcome.blocklisted : duplicate
+		if (duplicate && !blocks) {
+			await db.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: args.actorUserId,
+				subOrgId,
+				eventType: "hyperverge_dedupe_review_approved",
+				targetTable: "hyperverge_transactions",
+				targetId: args.txnId,
+				payload: {
+					transactionId: args.hvTransactionId,
+					foreignMatchedUids: foreign,
+					ownPriorKycCount,
+					...dedupeCounts,
+				},
+				occurredAt: now,
+			})
+		}
+
+		if (blocks) {
 			await updateProfile({
 				identityStatus: "failed",
 				identityVerifiedAt: null,
@@ -294,7 +364,6 @@ export async function applyDedupeOutcomeFromKyc(
 				hypervergeDedupeUid: null,
 				latestHypervergeTxnId: args.txnId,
 			})
-			const prior = isRecord(txn.rawResponseJson) ? txn.rawResponseJson : {}
 			await db
 				.update(hypervergeTransactions)
 				.set({
@@ -304,11 +373,7 @@ export async function applyDedupeOutcomeFromKyc(
 						dedupeReview: {
 							status: "rejected",
 							reason: "duplicate_identity",
-							enrolled: outcome.enrolled,
-							matchedUids: outcome.matchedUids,
-							blocklisted: outcome.blocklisted,
-							unidentifiedMatchCount: outcome.unidentifiedMatchCount,
-							action: outcome.action,
+							...dedupeCounts,
 							at: now.toISOString(),
 						},
 					},
@@ -340,11 +405,6 @@ export async function applyDedupeOutcomeFromKyc(
 				`DEDUPE_MATCH_BLOCKED userId=${args.userId} transactionId=${args.hvTransactionId} matched=${matchedLabel}`
 			)
 			return { kind: "blocked", matchedUid }
-		}
-
-		if (args.blockOnly) {
-			await markEarlyDedupe(args.txnId, "clear")
-			return { kind: "clear" }
 		}
 
 		const uid = resolveEnrolledUid({

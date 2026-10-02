@@ -1210,7 +1210,13 @@ describe("AdminService DocOnChain tenant listing", () => {
 
 		expect(fetchSubOrganizationMembers).toHaveBeenCalledWith("dc-sub-uuid-1")
 		expect(result).toEqual([
-			{ id: "m1", email: "enp@firm.ph", role: "Member", qlegalMember: false },
+			{
+				id: "m1",
+				name: "enp@firm.ph",
+				email: "enp@firm.ph",
+				role: "Member",
+				qlegalMember: false,
+			},
 		])
 	})
 
