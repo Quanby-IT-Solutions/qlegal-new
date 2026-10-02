@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
@@ -31,7 +33,15 @@ class _Support implements SupportMessages {
 }
 
 /// NTF-5 — FR-NOT-05: a support reply is one category, `message`, everywhere.
+/// The inbox resolves its copy through the locale, which reads saved preferences.
+late SharedPreferences _prefs;
+
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    _prefs = await SharedPreferences.getInstance();
+  });
+
   final AppL10n l10n = lookupAppL10n(AppLocale.english);
   final DateTime at = DateTime.utc(2026, 10, 1, 4);
   const LockScreenPreview redacted = LockScreenPreview(title: '', body: '');
@@ -56,6 +66,7 @@ void main() {
     final ProviderContainer c = ProviderContainer(
       overrides: [
         notificationStorageProvider.overrideWithValue(vault),
+        sharedPreferencesProvider.overrideWithValue(_prefs),
         supportMessagesProvider.overrideWithValue(
           _Support(<SupportConversation>[conversation]),
         ),

@@ -378,20 +378,26 @@ String? destinationOf(AppNotification notification) {
 class NotificationCentre extends _$NotificationCentre {
   @override
   Future<NotificationInbox> build() async {
+    // NTF-12: the reply line is resolved here, the way `messageAlerts` resolves its
+    // preview, rather than handed in by the screen: this provider is often built before
+    // the centre has ever mounted (a cold-start link into Messages reads it), and the
+    // screen's hand-off left those cards titled ''. Watching the locale rebuilds the
+    // inbox in the new language when it changes.
+    final AppL10n l10n = lookupAppL10n(ref.watch(localeControllerProvider));
     final NotificationInbox stored = await ref
         .read(notificationStoreProvider)
         .readInbox();
     // WIR-19 — an unread support reply belongs in the one place the user already looks
     // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
     // stops appearing here on the next read without a second write to keep in step.
-    return withCanonicalSupportCards(stored).merge(await _supportReplies());
+    return withCanonicalSupportCards(stored).merge(await _supportReplies(l10n));
   }
 
   /// Unread support conversations, as inbox entries.
   ///
   /// Failing to ask is not an empty inbox: the stored notifications are returned either
   /// way, because a chat outage must not blank the list of everything else.
-  Future<List<AppNotification>> _supportReplies() async {
+  Future<List<AppNotification>> _supportReplies(AppL10n l10n) async {
     try {
       final List<SupportConversation> unread = await ref
           .read(supportMessagesProvider)
@@ -401,12 +407,11 @@ class NotificationCentre extends _$NotificationCentre {
         for (final SupportConversation conversation in unread)
           supportReplyNotification(
             conversation,
-            title:
-                supportReplyLine?.call(
-                  conversation.peerNameFor(selfId),
-                  conversation.unreadCount,
-                ) ??
-                '',
+            title: supportReplyLine(
+              l10n,
+              conversation.peerNameFor(selfId),
+              conversation.unreadCount,
+            ),
           ),
       ];
     } on Object {
@@ -417,10 +422,13 @@ class NotificationCentre extends _$NotificationCentre {
   /// Builds the card's line from the peer and the unread count (`WN-259`).
   ///
   /// **Web's own rule**: "New message from Atty. Reyes", or "3 unread messages from
-  /// Atty. Reyes" — one card per conversation, naming who wrote. Supplied by the screen
-  /// that has an `AppL10n`, because a data layer reaching for a `BuildContext` would be
-  /// the wrong shape (`WN-020`). Null before the screen has mounted once.
-  static String Function(String? peer, int unreadCount)? supportReplyLine;
+  /// Atty. Reyes" — one card per conversation, naming who wrote.
+  static String supportReplyLine(AppL10n l10n, String? peer, int unreadCount) {
+    if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
+    return unreadCount > 1
+        ? l10n.notMessagesFrom(unreadCount, peer)
+        : l10n.notMessageFrom(peer);
+  }
 
   /// Removes the card for [conversationId] once the server says it is gone (`WN-263`).
   ///
@@ -619,17 +627,6 @@ class NotificationCentreRoute extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // WIR-19 — the one localised string the merge needs, handed down from the screen that
-    // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
-    // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
-    NotificationCentre.supportReplyLine = (String? peer, int unreadCount) {
-      final AppL10n l10n = context.l10n;
-      if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
-      return unreadCount > 1
-          ? l10n.notMessagesFrom(unreadCount, peer)
-          : l10n.notMessageFrom(peer);
-    };
-
     final AsyncValue<NotificationInbox> inbox = ref.watch(
       notificationCentreProvider,
     );

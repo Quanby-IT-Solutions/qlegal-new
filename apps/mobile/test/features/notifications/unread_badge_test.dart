@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -40,7 +42,15 @@ class _NoSupport implements SupportMessages {
 }
 
 /// NTF-10 — the Notifications tab carries an unread badge (FR-NOT-04).
+/// The inbox resolves its copy through the locale, which reads saved preferences.
+late SharedPreferences _prefs;
+
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    _prefs = await SharedPreferences.getInstance();
+  });
+
   String? evidenceFamily;
   const Key captureKey = Key('ntf10-capture');
 
@@ -113,6 +123,7 @@ void main() {
         child: ProviderScope(
           overrides: [
             notificationStorageProvider.overrideWithValue(vault),
+            sharedPreferencesProvider.overrideWithValue(_prefs),
             supportMessagesProvider.overrideWithValue(_NoSupport()),
             currentProfileProvider.overrideWith((Ref ref) async => null),
           ],

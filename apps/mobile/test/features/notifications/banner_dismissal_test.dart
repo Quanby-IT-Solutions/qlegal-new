@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
@@ -71,7 +73,15 @@ class _Denied implements NotificationPermission {
 }
 
 /// NTF-11 — reading something in the app clears its banner from the lock screen.
+/// The inbox resolves its copy through the locale, which reads saved preferences.
+late SharedPreferences _prefs;
+
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    _prefs = await SharedPreferences.getInstance();
+  });
+
   final AppL10n l10n = lookupAppL10n(AppLocale.english);
 
   testWidgets(
@@ -82,6 +92,7 @@ void main() {
         ProviderScope(
           overrides: [
             notificationPresenterProvider.overrideWithValue(presenter),
+            sharedPreferencesProvider.overrideWithValue(_prefs),
             supportMessagesProvider.overrideWithValue(_Support()),
             notificationStorageProvider.overrideWithValue(
               InMemorySecureStore(),
@@ -161,6 +172,7 @@ void main() {
         overrides: [
           notificationPresenterProvider.overrideWithValue(presenter),
           notificationStorageProvider.overrideWithValue(vault),
+          sharedPreferencesProvider.overrideWithValue(_prefs),
           supportMessagesProvider.overrideWithValue(_Support()),
           currentProfileProvider.overrideWith((Ref ref) async => null),
         ],
