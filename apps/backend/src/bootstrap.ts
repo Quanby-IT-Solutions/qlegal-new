@@ -38,6 +38,13 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				)
 			}
 		},
+		onGoogleSignUp: async payload => {
+			try {
+				await dmsProvisioning.provisionOnSignUp(payload)
+			} catch {
+				logger.error(`DMS Google provisioning failed for user ${payload.user.id}`)
+			}
+		},
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
 		 * DM insert is one-shot (content dedupe) and gates the welcome email so

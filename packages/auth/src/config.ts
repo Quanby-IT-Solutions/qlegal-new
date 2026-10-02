@@ -11,6 +11,7 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import { GoogleSignUpTracker, type AuthGoogleSignUpPayload } from "./google-signup.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
@@ -121,6 +122,8 @@ export type AuthLifecycleHandlers = {
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+	/** New Google accounts only, using the current OAuth request's ID token. */
+	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -629,6 +632,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	const googleSignUps = new GoogleSignUpTracker()
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
@@ -665,7 +669,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							emailMfaEnabled: true,
 						},
 					}),
-					after: async user => {
+					after: async (user, context) => {
+						if (context)
+							googleSignUps.markUser(context.context, context.path, {
+								id: user.id,
+								email: user.email,
+								name: user.name?.trim() || "",
+							})
 						// Enforce MFA on at create time even if a database's column default is still false.
 						await db
 							.update(users)
@@ -699,6 +709,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								// Handlers must never break auth.
 							}
 						}
+					},
+				},
+			},
+			account: {
+				create: {
+					after: async (account, context) => {
+						if (context) googleSignUps.markAccount(context.context, account)
 					},
 				},
 			},
@@ -815,6 +832,26 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		plugins: [
 			authCookieCleanupPlugin(),
 			emailSignUpHandoffPlugin(),
+			{
+				id: "google-sign-up-provisioning",
+				hooks: {
+					after: [
+						{
+							matcher: (ctx: { path?: string }) =>
+								ctx.path === "/callback/google" || ctx.path === "/sign-in/social",
+							handler: createAuthMiddleware(async ctx => {
+								const payload = googleSignUps.take(ctx.context, ctx.context.newSession?.user.id)
+								const handler = authLifecycleHandlers.onGoogleSignUp
+								if (payload && handler) {
+									void Promise.resolve()
+										.then(() => handler(payload))
+										.catch(() => undefined)
+								}
+							}),
+						},
+					],
+				},
+			},
 			openAPI({
 				path: "/reference",
 			}),
