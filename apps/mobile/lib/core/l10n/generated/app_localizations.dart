@@ -5778,6 +5778,12 @@ abstract class AppL10n {
   /// **'When your notary is ready or your document arrives, we\'ll tell you here.'**
   String get notEmptyBody;
 
+  /// NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check for new notifications. Pull down to try again.'**
+  String get notRefreshFailed;
+
   /// NTF-7: the Unread filter's empty state when the inbox has notifications but none are unread. Distinct from notEmptyTitle, which says nothing has ever arrived.
   ///
   /// In en, this message translates to:

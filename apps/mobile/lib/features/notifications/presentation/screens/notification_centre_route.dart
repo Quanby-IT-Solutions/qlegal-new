@@ -596,6 +596,21 @@ class NotificationCentreRoute extends ConsumerWidget {
   /// Navigation is the caller's, not this screen's — the router owns where a path leads.
   final void Function(String path) onFollowDeepLink;
 
+  /// Pull-to-refresh (NTF-8). Awaits the re-read, so the indicator stays until the inbox
+  /// is in rather than reporting success the moment the old one is discarded; a failure
+  /// leaves the list where it was and says so.
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
+    try {
+      ref.invalidate(notificationCentreProvider);
+      await ref.read(notificationCentreProvider.future);
+    } on Object {
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.l10n.notRefreshFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // WIR-19 — the one localised string the merge needs, handed down from the screen that
@@ -618,6 +633,9 @@ class NotificationCentreRoute extends ConsumerWidget {
 
     return RecheckNotificationPermissionOnResume(
       child: inbox.when(
+        // NTF-8: a failed *refresh* keeps the list already on screen; the failure is said
+        // by `_refresh` instead. Only a first load with nothing to show reaches `error`.
+        skipError: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (Object error, StackTrace stack) => QErrorView(
           failure: FailureMapper.map(error),
@@ -630,7 +648,7 @@ class NotificationCentreRoute extends ConsumerWidget {
         ),
         data: (NotificationInbox value) => NotificationCentreScreen(
           // The refetch the tabs used to get by accident (`WN-183`).
-          onRefresh: () async => ref.invalidate(notificationCentreProvider),
+          onRefresh: () => _refresh(context, ref),
           inbox: value,
           now: DateTime.now(),
           // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so

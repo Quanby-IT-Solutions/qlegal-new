@@ -4277,6 +4277,10 @@
   "@notEmptyBody": {
     "description": "NOT-1 — names exactly the two things the user story asks to be told about, and nothing else."
   },
+  "notRefreshFailed": "We couldn't check for new notifications. Pull down to try again.",
+  "@notRefreshFailed": {
+    "description": "NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through."
+  },
   "notNoUnreadTitle": "You're all caught up",
   "@notNoUnreadTitle": {
     "description": "NTF-7: the Unread filter's empty state when the inbox has notifications but none are unread. Distinct from notEmptyTitle, which says nothing has ever arrived."
