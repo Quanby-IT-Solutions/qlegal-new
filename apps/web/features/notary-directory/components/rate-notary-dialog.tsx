@@ -5,6 +5,12 @@ import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import {
+	ENP_REVIEW_COMMENT_MAX_LENGTH,
+	type EnpReviewPurpose,
+	type EnpReviewSessionMode,
+} from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -16,16 +22,20 @@ import {
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-
-import { saveClientNotaryRating } from "../lib/client-notary-ratings"
+import { useSubmitEnpReview } from "@/features/enp-reviews/hooks/enp-reviews.hooks"
+import { enpReviewSessionLabel } from "@/features/enp-reviews/lib/enp-review-labels"
 
 interface RateNotaryDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	appointmentId: string
-	enpId: string
 	enpName: string
+	appointmentPurpose?: EnpReviewPurpose | null
+	sessionMode?: EnpReviewSessionMode | null
+	/** Label for the dismiss button (e.g. “Not now” for the automatic prompt). */
+	dismissLabel?: string
 	onRated?: () => void
 }
 
@@ -33,46 +43,49 @@ export function RateNotaryDialog({
 	open,
 	onOpenChange,
 	appointmentId,
-	enpId,
 	enpName,
+	appointmentPurpose,
+	sessionMode,
+	dismissLabel = "Cancel",
 	onRated,
 }: RateNotaryDialogProps) {
 	const [rating, setRating] = React.useState(0)
 	const [hoverRating, setHoverRating] = React.useState(0)
 	const [comment, setComment] = React.useState("")
-	const [submitting, setSubmitting] = React.useState(false)
+	const submit = useSubmitEnpReview()
 
 	React.useEffect(() => {
 		if (!open) return
 		setRating(0)
 		setHoverRating(0)
 		setComment("")
-		setSubmitting(false)
 	}, [open, appointmentId])
 
-	function handleSubmit() {
+	async function handleSubmit() {
 		if (rating < 1) {
 			toast.error("Select a star rating to continue.")
 			return
 		}
 
-		setSubmitting(true)
-		saveClientNotaryRating({
-			appointmentId,
-			enpId,
-			enpName,
-			rating,
-			comment,
-		})
-		toast.success(`Thanks for rating ${enpName}`, {
-			description: "Saved on this device for now — ratings are not synced to the server yet.",
-		})
-		setSubmitting(false)
-		onRated?.()
-		onOpenChange(false)
+		try {
+			await submit.mutateAsync({
+				appointmentId,
+				rating,
+				comment: comment.trim() || undefined,
+			})
+			toast.success(`Thanks for rating ${enpName}`)
+			onRated?.()
+			onOpenChange(false)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not submit your rating."))
+		}
 	}
 
 	const shown = hoverRating || rating
+	const sessionLabel =
+		appointmentPurpose || sessionMode
+			? enpReviewSessionLabel(appointmentPurpose, sessionMode)
+			: null
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -80,7 +93,8 @@ export function RateNotaryDialog({
 				<DialogHeader>
 					<DialogTitle>Rate your notary</DialogTitle>
 					<DialogDescription>
-						How was your session with {enpName}? Your feedback helps other clients.
+						How was your {sessionLabel ? sessionLabel.toLowerCase() : "session"} with {enpName}?
+						Your feedback helps other clients.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -125,17 +139,25 @@ export function RateNotaryDialog({
 							onChange={event => setComment(event.target.value)}
 							placeholder="What went well? Anything to improve?"
 							rows={3}
-							maxLength={500}
+							maxLength={ENP_REVIEW_COMMENT_MAX_LENGTH}
 						/>
+						<p className="text-muted-foreground text-xs">
+							Your first name and last initial are shown with your review. Ratings can’t be changed
+							after you submit.
+						</p>
 					</div>
 				</div>
 
 				<DialogFooter>
 					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-						Cancel
+						{dismissLabel}
 					</Button>
-					<Button type="button" disabled={submitting || rating < 1} onClick={handleSubmit}>
-						Submit rating
+					<Button
+						type="button"
+						disabled={submit.isPending || rating < 1}
+						onClick={() => void handleSubmit()}
+					>
+						{submit.isPending ? "Submitting…" : "Submit rating"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

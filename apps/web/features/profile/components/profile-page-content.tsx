@@ -996,7 +996,7 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				reviewsCard={<EnpReviewsCard />}
+				reviewsCard={<EnpReviewsCard enpUserId={profile.id} />}
 			/>
 		)
 	}
@@ -1026,7 +1026,7 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				reviewsCard={<EnpReviewsCard />}
+				reviewsCard={<EnpReviewsCard enpUserId={profile.id} />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />

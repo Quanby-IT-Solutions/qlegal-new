@@ -18,7 +18,10 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
+import { EnpReviewList } from "@/features/enp-reviews/components/enp-review-list"
+import { useEnpReviews } from "@/features/enp-reviews/hooks/enp-reviews.hooks"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
 import { formatPhpRate, type FindNotarySample } from "../lib/find-notary-sample"
@@ -44,6 +47,29 @@ interface FindNotaryProfileDialogProps {
 		slot: FindNotarySelectedSlot | null,
 		durationMinutes: ConsultationDurationMinutes
 	) => void
+}
+
+function FindNotaryReviewsSection({ enpUserId }: { enpUserId: string }) {
+	const reviewsQuery = useEnpReviews(enpUserId, { limit: 10 })
+	const reviews = reviewsQuery.data?.items ?? []
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-4">
+			<p className="text-foreground mb-2 text-sm font-semibold">Client reviews</p>
+			{reviewsQuery.isLoading ? (
+				<div className="space-y-2">
+					<Skeleton className="h-16 w-full rounded-xl" />
+					<Skeleton className="h-16 w-full rounded-xl" />
+				</div>
+			) : reviews.length > 0 ? (
+				<EnpReviewList reviews={reviews} className="min-h-0 overflow-y-auto overscroll-contain" />
+			) : (
+				<p className="text-muted-foreground border-border/70 bg-muted/20 rounded-xl border p-3 text-xs leading-relaxed">
+					No client reviews yet. Reviews from clients will appear here after completed sessions.
+				</p>
+			)}
+		</div>
+	)
 }
 
 export function FindNotaryProfileDialog({
@@ -188,13 +214,7 @@ export function FindNotaryProfileDialog({
 
 									<Separator className="shrink-0" />
 
-									<div className="flex min-h-0 flex-1 flex-col overflow-hidden px-5 py-4">
-										<p className="text-foreground mb-2 text-sm font-semibold">Client reviews</p>
-										<p className="text-muted-foreground border-border/70 bg-muted/20 rounded-xl border p-3 text-xs leading-relaxed">
-											No client reviews yet. Reviews from clients will appear here after completed
-											sessions.
-										</p>
-									</div>
+									<FindNotaryReviewsSection enpUserId={notary.id} />
 								</aside>
 
 								<div className="flex min-h-0 w-full flex-col px-5 py-4 sm:px-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain">

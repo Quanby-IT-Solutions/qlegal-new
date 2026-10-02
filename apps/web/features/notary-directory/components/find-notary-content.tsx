@@ -6,6 +6,8 @@ import { Search01Icon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import type { PendingEnpReview } from "@repo/contracts"
+
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -26,9 +28,9 @@ import {
 import { DocumentReviewLayoutToggle } from "@/features/document-review/components/document-review-layout-toggle"
 import type { DocumentReviewLayout } from "@/features/document-review/lib/document-review-layout"
 import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+import { useMyPendingEnpReviews } from "@/features/enp-reviews/hooks/enp-reviews.hooks"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
-import { findUnratedAppointmentForEnp } from "../lib/client-notary-ratings"
 import {
 	mapDirectoryEntryToFindNotary,
 	readFindNotaryLayout,
@@ -79,14 +81,13 @@ export function FindNotaryContent() {
 	const [dialogNotary, setDialogNotary] = React.useState<FindNotarySample | null>(null)
 	const [dialogMode, setDialogMode] = React.useState<FindNotaryDialogMode>("view")
 	const [rateTarget, setRateTarget] = React.useState<{
-		appointmentId: string
-		enpId: string
+		pending: PendingEnpReview
 		enpName: string
 	} | null>(null)
-	const [ratingTick, setRatingTick] = React.useState(0)
 
 	const directoryQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
 	const endedAppointmentsQuery = useAppointmentsQuery({ status: "ended", page: 1, limit: 100 })
+	const pendingReviewsQuery = useMyPendingEnpReviews()
 
 	React.useEffect(() => {
 		setLayout(readFindNotaryLayout())
@@ -114,14 +115,12 @@ export function FindNotaryContent() {
 	}, [endedAppointments])
 
 	const unratedAppointmentByEnp = React.useMemo(() => {
-		void ratingTick
-		const map = new Map<string, string>()
-		for (const enpId of recentEnpIds) {
-			const appointmentId = findUnratedAppointmentForEnp(enpId, endedAppointments)
-			if (appointmentId) map.set(enpId, appointmentId)
+		const map = new Map<string, PendingEnpReview>()
+		for (const item of pendingReviewsQuery.data?.items ?? []) {
+			if (!map.has(item.enpUserId)) map.set(item.enpUserId, item)
 		}
 		return map
-	}, [recentEnpIds, endedAppointments, ratingTick])
+	}, [pendingReviewsQuery.data])
 
 	const areaOptions = React.useMemo(() => {
 		const areas = new Set<string>()
@@ -198,16 +197,12 @@ export function FindNotaryContent() {
 	}
 
 	function openRate(notary: FindNotarySample) {
-		const appointmentId = unratedAppointmentByEnp.get(notary.id)
-		if (!appointmentId) {
+		const pending = unratedAppointmentByEnp.get(notary.id)
+		if (!pending) {
 			toast.message("No unrated finished session with this lawyer.")
 			return
 		}
-		setRateTarget({
-			appointmentId,
-			enpId: notary.id,
-			enpName: notary.displayName,
-		})
+		setRateTarget({ pending, enpName: notary.displayName })
 	}
 
 	function confirmBook(
@@ -438,10 +433,10 @@ export function FindNotaryContent() {
 					onOpenChange={open => {
 						if (!open) setRateTarget(null)
 					}}
-					appointmentId={rateTarget.appointmentId}
-					enpId={rateTarget.enpId}
+					appointmentId={rateTarget.pending.appointmentId}
 					enpName={rateTarget.enpName}
-					onRated={() => setRatingTick(tick => tick + 1)}
+					appointmentPurpose={rateTarget.pending.appointmentPurpose}
+					sessionMode={rateTarget.pending.sessionMode}
 				/>
 			) : null}
 		</div>
