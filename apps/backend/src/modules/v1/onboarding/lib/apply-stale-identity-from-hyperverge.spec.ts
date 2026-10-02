@@ -29,7 +29,7 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 		})
 	})
 
-	it("moves an unverified profile to pending on approval so dedupe can promote it", async () => {
+	function mockUnverifiedProfile() {
 		mockDb.select
 			.mockReturnValueOnce({
 				from: () => ({
@@ -55,20 +55,35 @@ describe("applyStaleIdentityFromHypervergeOutcome", () => {
 					}),
 				}),
 			})
+	}
 
-		const applied = await applyStaleIdentityFromHypervergeOutcome({
+	const replay = (hyperStatus: string) =>
+		applyStaleIdentityFromHypervergeOutcome({
 			userId: "u1",
 			txnId: "txn-1",
-			hyperStatus: "manually_approved",
+			hyperStatus,
 			workflowKind: "onboarding",
 			webhookReceivedAt: new Date("2026-08-14T10:00:00.000Z"),
 			sdkCallbackAt: new Date("2026-08-13T21:00:00.000Z"),
 			now: new Date("2026-08-15T00:00:00.000Z"),
 		})
 
-		expect(applied).toBe(true)
+	it("moves an unverified profile to pending on auto-approval so dedupe can promote it", async () => {
+		mockUnverifiedProfile()
+
+		await expect(replay("auto_approved")).resolves.toBe(true)
 		expect(updateSets[0]).toMatchObject({
 			identityStatus: "pending",
+			latestHypervergeTxnId: "txn-1",
+		})
+	})
+
+	it("verifies right away on a reviewer's manual approval", async () => {
+		mockUnverifiedProfile()
+
+		await expect(replay("manually_approved")).resolves.toBe(true)
+		expect(updateSets[0]).toMatchObject({
+			identityStatus: "verified",
 			latestHypervergeTxnId: "txn-1",
 		})
 	})
