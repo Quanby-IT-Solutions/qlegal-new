@@ -120,4 +120,21 @@ void main() {
       reason: 'no permission is attributed to the removed plugin',
     );
   });
+
+  test(
+    'the release build keeps the notification icon the presenter names as a string',
+    () {
+      // Release resource shrinking removes a drawable nothing references at compile
+      // time; this one is named only in DeviceNotificationPresenter.androidSettings, and
+      // without it initialize() fails and no notification can exist in a release build.
+      expect(
+        DeviceNotificationPresenter.androidSettings.defaultIcon,
+        '@drawable/ic_stat_notify',
+      );
+      final String keep = File(
+        'android/app/src/main/res/raw/keep.xml',
+      ).readAsStringSync();
+      expect(keep, contains('tools:keep="@drawable/ic_stat_notify"'));
+    },
+  );
 }
