@@ -91,6 +91,10 @@ PushGateway pushGateway(Ref ref) =>
 NotificationPresenter notificationPresenter(Ref ref) {
   final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
     permission: ref.watch(notificationPermissionProvider),
+    // Read at the moment a channel is created, not watched: a language change must not
+    // tear down the presenter and the tap stream the router is listening to.
+    channelNameOf: (NotificationCategory category) =>
+        category.labelOf(lookupAppL10n(ref.read(localeControllerProvider))),
   );
   ref.onDispose(presenter.dispose);
   return presenter;

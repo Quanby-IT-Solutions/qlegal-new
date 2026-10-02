@@ -77,6 +77,7 @@ void main() {
           UnavailableNotificationPermission();
       final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
         permission: neverAsks,
+        channelNameOf: (NotificationCategory category) => category.name,
       );
 
       expect(presenter, isA<NotificationPresenter>());

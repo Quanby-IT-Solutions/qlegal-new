@@ -13,9 +13,20 @@ import 'package:mobile/features/notifications/domain/push_payload.dart';
 class DeviceNotificationPresenter implements NotificationPresenter {
   DeviceNotificationPresenter({
     required NotificationPermission permission,
+    required String Function(NotificationCategory category) channelNameOf,
     FlutterLocalNotificationsPlugin? plugin,
   }) : _permission = permission,
+       _channelNameOf = channelNameOf,
        _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  /// The name Android's settings show for a category's channel (NTF-15): the same words
+  /// as the app's own switch, in the app's language, rather than `document`.
+  final String Function(NotificationCategory category) _channelNameOf;
+
+  /// The Android channel id for [category]. Stable across releases: a channel the user
+  /// has silenced is remembered by this id, and renaming it would quietly un-silence it.
+  static String channelIdOf(NotificationCategory category) =>
+      'qlegal.${category.name}';
 
   /// Read only to **report** — never to decide (`WN-155`).
   ///
@@ -87,7 +98,34 @@ class DeviceNotificationPresenter implements NotificationPresenter {
         if (raw != null && raw.isNotEmpty && !_taps.isClosed) _taps.add(raw);
       },
     );
+    await _createChannels();
     _ready = true;
+  }
+
+  /// Every category's channel, created together the first time this layer is used
+  /// (NTF-15), so Android's settings list all five, under the app's own names, before
+  /// the first notification of each kind ever arrives. Creating a channel never prompts.
+  /// Null off Android, where there are no channels.
+  ///
+  /// Android lets an app rename a channel it created but never change what the user set
+  /// on it, so this cannot override a channel the user has silenced. The app does not
+  /// read that state back into its own switches either: the user's preference in the
+  /// app is theirs, and is never rewritten from what the OS reports.
+  Future<void> _createChannels() async {
+    final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    for (final NotificationCategory category in NotificationCategory.values) {
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          channelIdOf(category),
+          _channelNameOf(category),
+          importance: Importance.high,
+        ),
+      );
+    }
   }
 
   /// One channel per category, so the OS-level controls match the app's own (FR-NOT-05).
@@ -97,8 +135,8 @@ class DeviceNotificationPresenter implements NotificationPresenter {
   AndroidNotificationDetails _androidFor(
     NotificationCategory category,
   ) => AndroidNotificationDetails(
-    'qlegal.${category.name}',
-    category.name,
+    channelIdOf(category),
+    _channelNameOf(category),
     importance: Importance.high,
     priority: Priority.high,
     // The one colour Android lets a notification carry: it tints the small icon and the

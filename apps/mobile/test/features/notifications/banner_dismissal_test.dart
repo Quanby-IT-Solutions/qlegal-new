@@ -134,6 +134,7 @@ void main() {
       // contract is that a missing banner is never an error for the caller.
       final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
         permission: _Denied(),
+        channelNameOf: (NotificationCategory category) => category.name,
       );
       addTearDown(presenter.dispose);
       await expectLater(

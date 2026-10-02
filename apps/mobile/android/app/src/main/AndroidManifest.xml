@@ -1,9 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Awesome Notifications: permission to post notifications (Android 13+) -->
+    <!-- NOT-1 / FR-NOT-02: posting notifications on Android 13+, asked for only at a
+         permitted moment (`NotificationPermissionPolicy`). flutter_local_notifications
+         declares it too; kept here so the app's own manifest says what the app does. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Awesome Notifications: vibration support -->
     <!-- INT-03 / FR-ON-08: HyperVerge photographs a government ID and a face. Declared
          here because the SDK's flow is the only camera use in the app, and the privacy
          declaration already accounts for it (`WN-127`). -->
@@ -32,13 +33,16 @@
     <!-- FR-AU-06: optional biometric unlock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- NOT-1: a notification channel's vibration (flutter_local_notifications declares
+         it as well). The app's own haptics go through HapticFeedback, which needs no
+         permission.
+
+         NTF-15: SCHEDULE_EXACT_ALARM and RECEIVE_BOOT_COMPLETED were removed. They were
+         Awesome Notifications' (removed in WN-026), for scheduled notifications and
+         re-scheduling after a reboot; this app only ever shows a notification
+         immediately, and SCHEDULE_EXACT_ALARM draws a Play Console declaration for a
+         capability it does not use. Add them back with the ticket that schedules one. -->
     <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- Awesome Notifications: exact alarms for scheduled notifications (Android 12+) -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-
-    <!-- Awesome Notifications: re-schedule after device reboot -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
       HRD-1 / SEC-01: `android:usesCleartextTraffic="true"` was set app-wide. It is gone;
