@@ -101,175 +101,188 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
           bottom: false,
           child: QRefreshable(
             onRefresh: widget.onRefresh ?? () async {},
-            child: SingleChildScrollView(
+            // A `ListView`, never a `SingleChildScrollView` (NTF-9) — see `QRefreshable`'s
+            // doc comment for why (the iOS refresh-jitter fix).
+            child: ListView(
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // **The mark comes from one place or the other, never both.**
-                    // `QScreenHeader` draws the lockup itself; keeping the centred one as
-                    // well put two NotarioPH marks on the screen.
-                    //
-                    // The avatar, drawn only where the route supplied somewhere for it to
-                    // go. The bell is omitted deliberately: this *is* the bell's
-                    // destination, and a control that leads back to the screen you are
-                    // already on is noise.
-                    if (widget.onOpenProfile != null) ...<Widget>[
-                      QScreenHeader(
-                        onOpenProfile: widget.onOpenProfile,
-                        initials: widget.initials,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ] else
-                      Center(
-                        child: QBrandLockup(
-                          height: AppSizing.brandLockupHeight,
-                          semantics: QImageSemantics.informative(l10n.appTitle),
+              // See `QRefreshable.unboundedCacheExtent` — without it a control below the
+              // fold can drop out of the semantics tree (SF-03).
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              // One opaque page child, not an itemised list — see `QRefreshable`'s doc
+              // comment for what leaving indexing on does to the semantics tree.
+              addSemanticIndexes: false,
+              children: <Widget>[
+                QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // **The mark comes from one place or the other, never both.**
+                      // `QScreenHeader` draws the lockup itself; keeping the centred one as
+                      // well put two NotarioPH marks on the screen.
+                      //
+                      // The avatar, drawn only where the route supplied somewhere for it to
+                      // go. The bell is omitted deliberately: this *is* the bell's
+                      // destination, and a control that leads back to the screen you are
+                      // already on is noise.
+                      if (widget.onOpenProfile != null) ...<Widget>[
+                        QScreenHeader(
+                          onOpenProfile: widget.onOpenProfile,
+                          initials: widget.initials,
                         ),
-                      ),
-                    // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                    Text(
-                      l10n.notCentreEyebrow,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    // **The heading and "Mark all as read" share a line**, as the
-                    // reference sets them — and wrap onto two once the text is large
-                    // enough that they would otherwise squeeze each other (SF-03).
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSizing.minNeighbourSpacing,
-                      runSpacing: AppSpacing.xxs,
-                      children: <Widget>[
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.notCentreTitle,
-                            style: enlargedText
-                                ? theme.textTheme.titleLarge
-                                : theme.textTheme.displaySmall,
-                          ),
-                        ),
-                        // "Mark all as read" appears only when something is unread. Annex A-2
-                        // draws it always, but a control that provably does nothing is worse
-                        // than an absent one: a user taps it, nothing changes, and the app
-                        // looks broken. Divergence recorded in WN-052.
-                        if (widget.inbox.unreadCount > 0)
-                          QTapTarget(
-                            child: TextButton(
-                              onPressed: widget.onMarkAllRead,
-                              child: Text(l10n.notMarkAllRead),
+                        const SizedBox(height: AppSpacing.sm),
+                      ] else
+                        Center(
+                          child: QBrandLockup(
+                            height: AppSizing.brandLockupHeight,
+                            semantics: QImageSemantics.informative(
+                              l10n.appTitle,
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.notCentreSubtitle,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                      Text(
+                        l10n.notCentreEyebrow,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    if (!widget.inbox.isEmpty) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xxs),
+                      // **The heading and "Mark all as read" share a line**, as the
+                      // reference sets them — and wrap onto two once the text is large
+                      // enough that they would otherwise squeeze each other (SF-03).
                       Wrap(
-                        key: const Key('notification-filters'),
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSizing.minNeighbourSpacing,
+                        runSpacing: AppSpacing.xxs,
                         children: <Widget>[
-                          QTapTarget(
-                            key: const Key('notification-filter-all'),
-                            child: ChoiceChip(
-                              label: Text(l10n.docListFilterAll),
-                              selected: !_showUnreadOnly,
-                              onSelected: (bool selected) {
-                                if (!selected) return;
-                                setState(() => _showUnreadOnly = false);
-                              },
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              l10n.notCentreTitle,
+                              style: enlargedText
+                                  ? theme.textTheme.titleLarge
+                                  : theme.textTheme.displaySmall,
                             ),
                           ),
-                          QTapTarget(
-                            key: const Key('notification-filter-unread'),
-                            child: ChoiceChip(
-                              label: Text(l10n.notUnread),
-                              selected: _showUnreadOnly,
-                              onSelected: (bool selected) {
-                                if (!selected) return;
-                                setState(() => _showUnreadOnly = true);
-                              },
+                          // "Mark all as read" appears only when something is unread. Annex A-2
+                          // draws it always, but a control that provably does nothing is worse
+                          // than an absent one: a user taps it, nothing changes, and the app
+                          // looks broken. Divergence recorded in WN-052.
+                          if (widget.inbox.unreadCount > 0)
+                            QTapTarget(
+                              child: TextButton(
+                                onPressed: widget.onMarkAllRead,
+                                child: Text(l10n.notMarkAllRead),
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (widget.prePromptMoment != null) ...<Widget>[
-                      NotificationPrePrompt(
-                        moment: widget.prePromptMoment!,
-                        onAllow: widget.onAllowNotifications!,
-                        onDecline: widget.onDeclineNotifications!,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (widget.onOpenNotificationSettings != null) ...<Widget>[
-                      NotificationsBlockedNotice(
-                        onOpenSettings: widget.onOpenNotificationSettings!,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (widget.isPushUnavailable) ...<Widget>[
-                      QGuidanceSlot(
-                        title: l10n.notUnavailableTitle,
-                        message: l10n.notUnavailableBody,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    // NTF-7: an empty *filtered* view is not an empty inbox. Saying
-                    // "nothing has arrived" under the Unread chip, with read rows one tap
-                    // away under All, read as data loss.
-                    if (widget.inbox.isEmpty)
-                      QGuidanceSlot(
-                        title: l10n.notEmptyTitle,
-                        message: l10n.notEmptyBody,
-                      )
-                    else if (visibleInbox.isEmpty)
-                      QGuidanceSlot(
-                        key: const Key('notification-no-unread'),
-                        title: l10n.notNoUnreadTitle,
-                        message: l10n.notNoUnreadBody,
-                      )
-                    else ...<Widget>[
-                      if (today.isNotEmpty)
-                        _Section(
-                          title: l10n.notSectionToday,
-                          notifications: today,
-                          now: widget.now,
-                          isToday: true,
-                          onOpen: widget.onOpen,
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.notCentreSubtitle,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      if (earlier.isNotEmpty)
-                        _Section(
-                          title: l10n.notSectionEarlier,
-                          notifications: earlier,
-                          now: widget.now,
-                          isToday: false,
-                          onOpen: widget.onOpen,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
+                      if (!widget.inbox.isEmpty) ...<Widget>[
+                        Wrap(
+                          key: const Key('notification-filters'),
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: <Widget>[
+                            QTapTarget(
+                              key: const Key('notification-filter-all'),
+                              child: ChoiceChip(
+                                label: Text(l10n.docListFilterAll),
+                                selected: !_showUnreadOnly,
+                                onSelected: (bool selected) {
+                                  if (!selected) return;
+                                  setState(() => _showUnreadOnly = false);
+                                },
+                              ),
+                            ),
+                            QTapTarget(
+                              key: const Key('notification-filter-unread'),
+                              child: ChoiceChip(
+                                label: Text(l10n.notUnread),
+                                selected: _showUnreadOnly,
+                                onSelected: (bool selected) {
+                                  if (!selected) return;
+                                  setState(() => _showUnreadOnly = true);
+                                },
+                              ),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (widget.prePromptMoment != null) ...<Widget>[
+                        NotificationPrePrompt(
+                          moment: widget.prePromptMoment!,
+                          onAllow: widget.onAllowNotifications!,
+                          onDecline: widget.onDeclineNotifications!,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (widget.onOpenNotificationSettings !=
+                          null) ...<Widget>[
+                        NotificationsBlockedNotice(
+                          onOpenSettings: widget.onOpenNotificationSettings!,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (widget.isPushUnavailable) ...<Widget>[
+                        QGuidanceSlot(
+                          title: l10n.notUnavailableTitle,
+                          message: l10n.notUnavailableBody,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      // NTF-7: an empty *filtered* view is not an empty inbox. Saying
+                      // "nothing has arrived" under the Unread chip, with read rows one tap
+                      // away under All, read as data loss.
+                      if (widget.inbox.isEmpty)
+                        QGuidanceSlot(
+                          title: l10n.notEmptyTitle,
+                          message: l10n.notEmptyBody,
+                        )
+                      else if (visibleInbox.isEmpty)
+                        QGuidanceSlot(
+                          key: const Key('notification-no-unread'),
+                          title: l10n.notNoUnreadTitle,
+                          message: l10n.notNoUnreadBody,
+                        )
+                      else ...<Widget>[
+                        if (today.isNotEmpty)
+                          _Section(
+                            title: l10n.notSectionToday,
+                            notifications: today,
+                            now: widget.now,
+                            isToday: true,
+                            onOpen: widget.onOpen,
+                          ),
+                        if (earlier.isNotEmpty)
+                          _Section(
+                            title: l10n.notSectionEarlier,
+                            notifications: earlier,
+                            now: widget.now,
+                            isToday: false,
+                            onOpen: widget.onOpen,
+                          ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
