@@ -1674,6 +1674,11 @@ export const enpProfiles = createTable(
 		 * Distinct from the firm-wide legacy token on `sub_orgs`.
 		 */
 		clientJoinToken: t.text("client_join_token").unique(),
+		/**
+		 * Personal-workspace QR token for ENPs who also belong to a firm (`/join/enp/{token}`).
+		 * Kept separate from `clientJoinToken` so it can never resolve as a firm invite.
+		 */
+		personalClientJoinToken: t.text("personal_client_join_token").unique(),
 		/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 		bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 		bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
