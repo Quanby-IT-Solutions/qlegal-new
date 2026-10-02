@@ -252,6 +252,10 @@ void main() {
         'documentListControllerProvider',
         'onboardingResumeControllerProvider',
         'invitationContextControllerProvider',
+        // NTF-19 row 26: the notification inbox, preferences and pre-prompt answer.
+        'notificationCentreProvider',
+        'notificationPreferencesControllerProvider',
+        'notificationPrePromptStateProvider',
       ]) {
         expect(
           source,
