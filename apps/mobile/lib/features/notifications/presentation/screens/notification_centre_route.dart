@@ -462,6 +462,12 @@ class NotificationCentre extends _$NotificationCentre {
     if (current == null) return;
     final NotificationInbox next = current.markRead(id);
     state = AsyncValue<NotificationInbox>.data(next);
+    // NTF-11: a card opened here has been seen, so its banner is stale. A support reply
+    // is left to the thread, which clears it on opening; doing it here as well would
+    // cancel the same banner twice on the one tap.
+    if (supportConversationIdFromNotificationId(id) == null) {
+      unawaited(ref.read(notificationPresenterProvider).dismiss(id));
+    }
     await ref.read(notificationStoreProvider).saveInbox(next);
   }
 
