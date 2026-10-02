@@ -3416,6 +3416,9 @@ class AppL10nEn extends AppL10n {
       'Start and end can\'t be the same time. Choose a different time.';
 
   @override
+  String get notQuietHoursOverrideLabel => 'Let urgent session alerts through';
+
+  @override
   String get notQuietHoursOverride =>
       'We\'ll still tell you when your notary is ready — that one can\'t wait.';
 
@@ -3689,6 +3692,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get setNotifications => 'Notifications';
+
+  @override
+  String get setNotificationsIntro =>
+      'Choose what we tell you about. For now, alerts only arrive while the app is open.';
 
   @override
   String get notOpenPreferences => 'Notification settings';
@@ -8564,6 +8571,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Šţářţ áñð éñð çáñ\'ţ bé ţĥé šámé ţîmé. Çĥôôšé á ðîfféřéñţ ţîmé. ng ang mga sa ay at ito para»';
 
   @override
+  String get notQuietHoursOverrideLabel =>
+      '«Ļéţ ûřğéñţ šéššîôñ áļéřţš ţĥřôûğĥ ng ang mga sa»';
+
+  @override
   String get notQuietHoursOverride =>
       '«Ŵé\'ļļ šţîļļ ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ — ţĥáţ ôñé çáñ\'ţ ŵáîţ. ng ang mga sa ay at ito para»';
 
@@ -8850,6 +8861,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get setNotificationsIntro =>
+      '«Çĥôôšé ŵĥáţ ŵé ţéļļ ÿôû ábôûţ. Fôř ñôŵ, áļéřţš ôñļÿ ářřîvé ŵĥîļé ţĥé ápp îš ôpéñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get notOpenPreferences => '«Ñôţîfîçáţîôñ šéţţîñğš ng ang mga»';

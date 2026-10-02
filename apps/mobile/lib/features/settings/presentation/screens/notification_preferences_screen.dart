@@ -113,8 +113,11 @@ class NotificationPreferencesScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
+                  // NTF-16: the screen's own description. It used the pre-prompt's body,
+                  // which is consent copy, and it now also says plainly what is
+                  // delivered today (NTF-1: in-app only until push is set up).
                   Text(
-                    l10n.notPrePromptBody,
+                    l10n.setNotificationsIntro,
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -183,8 +186,11 @@ class NotificationPreferencesScreen extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       child: Material(
                         type: MaterialType.transparency,
+                        // NTF-16: a short label, with the sentence it used to be
+                        // labelled with as its subtitle.
                         child: _PreferenceSwitch(
-                          title: l10n.notQuietHoursOverride,
+                          title: l10n.notQuietHoursOverrideLabel,
+                          subtitle: l10n.notQuietHoursOverride,
                           value: preferences.allowTimeCriticalOverride,
                           onChanged: onOverrideChanged,
                           stacked: stacked,
@@ -375,9 +381,13 @@ class _PreferenceSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.stacked,
+    this.subtitle,
   });
 
   final String title;
+
+  /// A supporting sentence under the title, spoken after it ("title. subtitle").
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool stacked;
@@ -396,13 +406,14 @@ class _PreferenceSwitch extends StatelessWidget {
             )
           : CompactSettingsSwitch(
               title: title,
+              subtitle: subtitle,
               value: value,
               onChanged: onChanged,
             ),
     );
 
     Widget accessible(Widget child) => Semantics(
-      label: title,
+      label: subtitle == null ? title : '$title. $subtitle',
       toggled: value,
       enabled: true,
       onTap: () => onChanged(!value),
@@ -417,6 +428,15 @@ class _PreferenceSwitch extends StatelessWidget {
         ExcludeSemantics(
           child: Text(title, style: theme.textTheme.titleMedium),
         ),
+        if (subtitle != null)
+          ExcludeSemantics(
+            child: Text(
+              subtitle!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         accessible(tile),
       ],
     );

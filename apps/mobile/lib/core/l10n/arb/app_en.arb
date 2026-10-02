@@ -4360,6 +4360,10 @@
   "@notQuietHoursSameTime": {
     "description": "NTF-6: shown when the user picks the same start and end time. A zero-length window silences nothing, so the choice is refused rather than saved as something the user would read as 'silence everything'."
   },
+  "notQuietHoursOverrideLabel": "Let urgent session alerts through",
+  "@notQuietHoursOverrideLabel": {
+    "description": "NTF-16: the short label of the quiet-hours override switch. notQuietHoursOverride, the sentence it used to be labelled with, is now the switch's subtitle."
+  },
   "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
   "@notQuietHoursOverride": {
     "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented."
@@ -4709,6 +4713,10 @@
     "description": "SET-1 — says the change is immediate and reversible, because the fear of an irreversible setting is why people do not touch settings."
   },
   "setNotifications": "Notifications",
+  "setNotificationsIntro": "Choose what we tell you about. For now, alerts only arrive while the app is open.",
+  "@setNotificationsIntro": {
+    "description": "NTF-16 / NTF-1: the notification preferences screen's description. Its own words, not the pre-prompt's (which asks for consent). The second sentence is NTF-1's decision stated plainly: until push is set up (DEV-02), alerts reach the user only while the app is open. Change it when push lands."
+  },
   "notOpenPreferences": "Notification settings",
   "@notOpenPreferences": {
     "description": "NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen."

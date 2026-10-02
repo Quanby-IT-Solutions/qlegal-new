@@ -5880,6 +5880,12 @@ abstract class AppL10n {
   /// **'Start and end can\'t be the same time. Choose a different time.'**
   String get notQuietHoursSameTime;
 
+  /// NTF-16: the short label of the quiet-hours override switch. notQuietHoursOverride, the sentence it used to be labelled with, is now the switch's subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let urgent session alerts through'**
+  String get notQuietHoursOverrideLabel;
+
   /// NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented.
   ///
   /// In en, this message translates to:
@@ -6383,6 +6389,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Notifications'**
   String get setNotifications;
+
+  /// NTF-16 / NTF-1: the notification preferences screen's description. Its own words, not the pre-prompt's (which asks for consent). The second sentence is NTF-1's decision stated plainly: until push is set up (DEV-02), alerts reach the user only while the app is open. Change it when push lands.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what we tell you about. For now, alerts only arrive while the app is open.'**
+  String get setNotificationsIntro;
 
   /// NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen.
   ///
