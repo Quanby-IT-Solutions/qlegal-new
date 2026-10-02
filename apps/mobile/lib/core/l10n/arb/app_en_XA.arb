@@ -87,6 +87,7 @@
   "navHome": "«Ĥômé ng»",
   "navDocuments": "«Ðôçûméñţš ng ang»",
   "navNotifications": "«Ñôţîfîçáţîôñš ng ang»",
+  "navNotificationsUnread": "«{count, plural, =1{Ñôţîfîçáţîôñš, 1 ûñřéáð} other{Ñôţîfîçáţîôñš, {count} ûñřéáð}} ng ang mga sa ay at»",
   "navHelp": "«Ĥéļp ng»",
   "supportTitle": "«Ñééð ĥéļp? ng ang»",
   "supportSubtitle": "«Ŵé'řé ĥéřé fôř ÿôû! ng ang mga»",

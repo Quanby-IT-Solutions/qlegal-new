@@ -390,6 +390,15 @@
   "@navNotifications": {
     "description": "NAV-1 / FR-NAV-02 — navigation destination 3, verbatim from Annex A-2. Not 'Alerts' — that is the proposed placeholder's wording; Annex A-2 governs (DES-01)."
   },
+  "navNotificationsUnread": "{count, plural, =1{Notifications, 1 unread} other{Notifications, {count} unread}}",
+  "@navNotificationsUnread": {
+    "description": "NTF-10 / SF-07: what a screen reader says for the Notifications tab while it carries an unread badge. The badge's numeral alone is not a second channel; this gives it words.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
   "navHelp": "Help",
   "@navHelp": {
     "description": "NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040."

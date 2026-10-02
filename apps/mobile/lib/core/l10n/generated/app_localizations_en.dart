@@ -293,6 +293,17 @@ class AppL10nEn extends AppL10n {
   String get navNotifications => 'Notifications';
 
   @override
+  String navNotificationsUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Notifications, $count unread',
+      one: 'Notifications, 1 unread',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get navHelp => 'Help';
 
   @override
@@ -5324,6 +5335,17 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get navNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String navNotificationsUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ñôţîfîçáţîôñš, $count ûñřéáð',
+      one: 'Ñôţîfîçáţîôñš, 1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
 
   @override
   String get navHelp => '«Ĥéļp ng»';

@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/bottom_obstruction.dart';
+import 'package:mobile/features/notifications/domain/app_notification.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The shell every Module B–K screen mounts inside (NAV-1, FR-NAV-02, FR-NAV-03).
@@ -28,33 +30,37 @@ class QAppShell extends ConsumerWidget {
   /// The current route path, from GoRouter.
   final String location;
 
-  static List<QNavDestination> destinationsOf(AppL10n l10n) =>
-      <QNavDestination>[
-        QNavDestination(
-          label: l10n.navHome,
-          icon: Icons.home_outlined,
-          selectedIcon: Icons.home,
-          routeName: 'home',
-        ),
-        QNavDestination(
-          label: l10n.navDocuments,
-          icon: Icons.description_outlined,
-          selectedIcon: Icons.description,
-          routeName: 'documents',
-        ),
-        QNavDestination(
-          label: l10n.navNotifications,
-          icon: Icons.notifications_outlined,
-          selectedIcon: Icons.notifications,
-          routeName: 'notifications',
-        ),
-        QNavDestination(
-          label: l10n.navHelp,
-          icon: Icons.help_outline,
-          selectedIcon: Icons.help,
-          routeName: 'help',
-        ),
-      ];
+  static List<QNavDestination> destinationsOf(
+    AppL10n l10n, {
+    int unread = 0,
+  }) => <QNavDestination>[
+    QNavDestination(
+      label: l10n.navHome,
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home,
+      routeName: 'home',
+    ),
+    QNavDestination(
+      label: l10n.navDocuments,
+      icon: Icons.description_outlined,
+      selectedIcon: Icons.description,
+      routeName: 'documents',
+    ),
+    QNavDestination(
+      label: l10n.navNotifications,
+      icon: Icons.notifications_outlined,
+      selectedIcon: Icons.notifications,
+      routeName: 'notifications',
+      badgeCount: unread,
+      semanticLabel: unread > 0 ? l10n.navNotificationsUnread(unread) : null,
+    ),
+    QNavDestination(
+      label: l10n.navHelp,
+      icon: Icons.help_outline,
+      selectedIcon: Icons.help,
+      routeName: 'help',
+    ),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,7 +71,16 @@ class QAppShell extends ConsumerWidget {
     if (current == null) return child;
 
     int index = RouteRegistry.navigationOrder.indexOf(current);
-    final destinations = destinationsOf(l10n);
+    // NTF-10: the unread badge. The inbox provider is kept alive, so watching it here
+    // reads the inbox once for the session and never again on a tab switch; `select`
+    // rebuilds the bar only when the count itself changes. A failed or unfinished read
+    // is no badge, not an error in the navigation bar.
+    final int unread = ref.watch(
+      notificationCentreProvider.select(
+        (AsyncValue<NotificationInbox> inbox) => inbox.value?.unreadCount ?? 0,
+      ),
+    );
+    final destinations = destinationsOf(l10n, unread: unread);
     final isEnp = ref.watch(currentProfileProvider).value?.isEnp == true;
     if (isEnp) {
       index = location == AppRoutes.enpAppointments

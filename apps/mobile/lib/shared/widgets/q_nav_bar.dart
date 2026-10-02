@@ -17,9 +17,15 @@ class QNavDestination {
     required this.selectedIcon,
     required this.routeName,
     this.useBrandIcon = true,
+    this.badgeCount = 0,
+    this.semanticLabel,
   }) : assert(
          label != '',
          'FR-NAV-02: navigation destinations carry text labels, never icons alone.',
+       ),
+       assert(
+         badgeCount >= 0,
+         'A badge counts something; it is never negative.',
        );
 
   /// The visible label, from the LOC-1 catalogue.
@@ -37,6 +43,15 @@ class QNavDestination {
 
   /// Role-specific destinations can use their supplied Material icon.
   final bool useBrandIcon;
+
+  /// A count drawn on the icon (NTF-10). Zero draws no badge at all rather than a "0";
+  /// above nine it reads "9+", since a senior user needs to know *that* something is
+  /// waiting more than exactly how much.
+  final int badgeCount;
+
+  /// What a screen reader says instead of [label], for a destination whose badge carries
+  /// information (SF-07: the numeral alone is not a second channel). Null reads [label].
+  final String? semanticLabel;
 }
 
 /// The navigation bar per Annex A-2 (DES-21..28, FR-NAV-02).
@@ -185,7 +200,7 @@ class _Destination extends StatelessWidget {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: destination.label,
+      label: destination.semanticLabel ?? destination.label,
       excludeSemantics: true,
       child: QTapTarget(
         child: Material(
@@ -207,20 +222,34 @@ class _Destination extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    if (brandIcons == null)
-                      Icon(
-                        isSelected
-                            ? destination.selectedIcon
-                            : destination.icon,
-                        size: AppSizing.iconMd,
-                        color: colour,
-                      )
-                    else
-                      QIcon(
-                        isSelected ? brandIcons.filled : brandIcons.outline,
-                        size: AppSizing.iconMd,
-                        color: colour,
+                    Badge(
+                      isLabelVisible: destination.badgeCount > 0,
+                      // Sized to the icon it sits on, which does not scale with text
+                      // either: at 200% a scaling numeral covered the bell and was
+                      // clipped by the bar's top edge. The count is also spoken through
+                      // `semanticLabel`, and the destination's label still scales.
+                      label: Text(
+                        destination.badgeCount > 9
+                            ? '9+'
+                            : '${destination.badgeCount}',
+                        textScaler: TextScaler.noScaling,
                       ),
+                      child: brandIcons == null
+                          ? Icon(
+                              isSelected
+                                  ? destination.selectedIcon
+                                  : destination.icon,
+                              size: AppSizing.iconMd,
+                              color: colour,
+                            )
+                          : QIcon(
+                              isSelected
+                                  ? brandIcons.filled
+                                  : brandIcons.outline,
+                              size: AppSizing.iconMd,
+                              color: colour,
+                            ),
+                    ),
                     const SizedBox(height: AppSpacing.xxs),
                     if (fitLabel)
                       FittedBox(

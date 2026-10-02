@@ -612,6 +612,12 @@ abstract class AppL10n {
   /// **'Notifications'**
   String get navNotifications;
 
+  /// NTF-10 / SF-07: what a screen reader says for the Notifications tab while it carries an unread badge. The badge's numeral alone is not a second channel; this gives it words.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Notifications, 1 unread} other{Notifications, {count} unread}}'**
+  String navNotificationsUnread(num count);
+
   /// NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040.
   ///
   /// In en, this message translates to:
