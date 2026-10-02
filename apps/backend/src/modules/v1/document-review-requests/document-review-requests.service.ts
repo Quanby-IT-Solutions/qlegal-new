@@ -339,9 +339,8 @@ export class DocumentReviewRequestsService {
 		const inFirmContext = ctx.activeContext === "firm" && Boolean(enpFirmId)
 		const canBrowseOpenPool = (await this.userIsCertifiedEnp(ctx.userId)) && !inFirmContext
 
-		// Firm clients: stamp matches firm workspace. Personal clients booking a firm ENP
-		// (Find a Notary) stamp a personal / null workspace — those must still surface for
-		// the assigned ENP. So workspace filter applies only to client-owned rows.
+		// Personal clients booking a firm ENP stamp a personal / null workspace; those surface
+		// in the ENP's Personal workspace (filtered below), never the firm one.
 		const ownedWorkspaceFilter =
 			ctx.activeSubOrgId && ctx.activeContext === "firm"
 				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
@@ -390,20 +389,8 @@ export class DocumentReviewRequestsService {
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
 		} else if (inFirmContext) {
-			// Pool claims are personal work (claim is blocked in firm context); keep them out of firm lists.
-			const assignedOutsideFirm = rows
-				.filter(
-					r =>
-						r.enpUserId === ctx.userId &&
-						r.clientUserId !== ctx.userId &&
-						r.workspaceSubOrgId !== ctx.activeSubOrgId
-				)
-				.map(r => r.id)
-			const poolClaimedIds = await this.loadAlreadyApprovedReviewIds(
-				ctx.userId,
-				assignedOutsideFirm
-			)
-			candidateRows = rows.filter(r => !poolClaimedIds.has(r.id))
+			// Same policy as appointments: firm lists only show jobs stamped with this firm.
+			candidateRows = rows.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
 		}
 
 		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
