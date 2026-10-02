@@ -235,10 +235,19 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                       const SizedBox(height: AppSpacing.md),
                     ],
 
-                    if (visibleInbox.isEmpty)
+                    // NTF-7: an empty *filtered* view is not an empty inbox. Saying
+                    // "nothing has arrived" under the Unread chip, with read rows one tap
+                    // away under All, read as data loss.
+                    if (widget.inbox.isEmpty)
                       QGuidanceSlot(
                         title: l10n.notEmptyTitle,
                         message: l10n.notEmptyBody,
+                      )
+                    else if (visibleInbox.isEmpty)
+                      QGuidanceSlot(
+                        key: const Key('notification-no-unread'),
+                        title: l10n.notNoUnreadTitle,
+                        message: l10n.notNoUnreadBody,
                       )
                     else ...<Widget>[
                       if (today.isNotEmpty)

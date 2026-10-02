@@ -948,6 +948,8 @@
   "notRead": "«Řéáð ng»",
   "notEmptyTitle": "«Ñôţĥîñğ ţô çáţçĥ ûp ôñ ng ang mga»",
   "notEmptyBody": "«Ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ ôř ÿôûř ðôçûméñţ ářřîvéš, ŵé'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»",
+  "notNoUnreadTitle": "«Ÿôû'řé áļļ çáûğĥţ ûp ng ang mga»",
+  "notNoUnreadBody": "«Évéřÿţĥîñğ ĥéřé ĥáš bééñ řéáð. Ţáp Áļļ ţô šéé ţĥém. ng ang mga sa ay at ito»",
   "notPrePromptTitle": "«Šĥáļļ ŵé ļéţ ÿôû ķñôŵ? ng ang mga»",
   "notPrePromptBody": "«Ŵé'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ ářřîvéš. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»",
   "notPrePromptAllow": "«Ÿéš, ţéļļ mé ng ang»",

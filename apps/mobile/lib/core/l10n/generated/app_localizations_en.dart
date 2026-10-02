@@ -3351,6 +3351,13 @@ class AppL10nEn extends AppL10n {
       'When your notary is ready or your document arrives, we\'ll tell you here.';
 
   @override
+  String get notNoUnreadTitle => 'You\'re all caught up';
+
+  @override
+  String get notNoUnreadBody =>
+      'Everything here has been read. Tap All to see them.';
+
+  @override
   String get notPrePromptTitle => 'Shall we let you know?';
 
   @override
@@ -8475,6 +8482,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notEmptyBody =>
       '«Ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ ôř ÿôûř ðôçûméñţ ářřîvéš, ŵé\'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notNoUnreadTitle => '«Ÿôû\'řé áļļ çáûğĥţ ûp ng ang mga»';
+
+  @override
+  String get notNoUnreadBody =>
+      '«Évéřÿţĥîñğ ĥéřé ĥáš bééñ řéáð. Ţáp Áļļ ţô šéé ţĥém. ng ang mga sa ay at ito»';
 
   @override
   String get notPrePromptTitle => '«Šĥáļļ ŵé ļéţ ÿôû ķñôŵ? ng ang mga»';

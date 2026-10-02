@@ -5778,6 +5778,18 @@ abstract class AppL10n {
   /// **'When your notary is ready or your document arrives, we\'ll tell you here.'**
   String get notEmptyBody;
 
+  /// NTF-7: the Unread filter's empty state when the inbox has notifications but none are unread. Distinct from notEmptyTitle, which says nothing has ever arrived.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all caught up'**
+  String get notNoUnreadTitle;
+
+  /// NTF-7: points the user to the All filter chip, which is still on screen, so read notifications do not look lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything here has been read. Tap All to see them.'**
+  String get notNoUnreadBody;
+
   /// NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's.
   ///
   /// In en, this message translates to:
