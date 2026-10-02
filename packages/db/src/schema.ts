@@ -1,5 +1,12 @@
 import { defineRelations, sql } from "drizzle-orm"
-import { index, pgEnum, primaryKey, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core"
+import {
+	check,
+	index,
+	pgEnum,
+	primaryKey,
+	uniqueIndex,
+	type AnyPgColumn,
+} from "drizzle-orm/pg-core"
 
 import { createTable } from "./utils/table.js"
 
@@ -2732,6 +2739,45 @@ export const qreditVouchers = createTable(
 		uniqueIndex("qredit_vouchers_code_uidx").on(t.code),
 		index("qredit_vouchers_batch_id_idx").on(t.batchId),
 		index("qredit_vouchers_created_at_idx").on(t.createdAt),
+	]
+)
+
+/** Client rating of the ENP after an ended appointment (one per appointment, final once submitted). */
+export const enpReviews = createTable(
+	"enp_reviews",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** 1–5 stars. */
+		rating: t.integer("rating").notNull(),
+		comment: t.text("comment"),
+		appointmentPurpose: t
+			.text("appointment_purpose")
+			.notNull()
+			.$type<"notarization" | "consultation">(),
+		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enp_reviews_appointment_id_uidx").on(t.appointmentId),
+		index("enp_reviews_enp_created_at_idx").on(t.enpUserId, t.createdAt),
+		index("enp_reviews_client_user_id_idx").on(t.clientUserId),
+		check("enp_reviews_rating_range_chk", sql`${t.rating} BETWEEN 1 AND 5`),
 	]
 )
 

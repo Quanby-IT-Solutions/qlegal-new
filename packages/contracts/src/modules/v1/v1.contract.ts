@@ -19,6 +19,7 @@ import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.c
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
+import { enpReviewsContract } from "./enp-reviews/enp-reviews.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
@@ -119,6 +120,7 @@ export type V1Contract = {
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
 	vouchers: typeof vouchersContract
+	enpReviews: typeof enpReviewsContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -180,5 +182,6 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		wallet: walletContract,
 		tokens: tokensContract,
 		vouchers: vouchersContract,
+		enpReviews: enpReviewsContract,
 	})
 ) as unknown as V1Contract
