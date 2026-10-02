@@ -6384,6 +6384,12 @@ abstract class AppL10n {
   /// **'Notifications'**
   String get setNotifications;
 
+  /// NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get notOpenPreferences;
+
   /// SET-1 — verbatim from the proposed design.
   ///
   /// In en, this message translates to:

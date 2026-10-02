@@ -679,6 +679,9 @@ class NotificationCentreRoute extends ConsumerWidget {
           // The header avatar reaches Settings the same way the documents list does — Annex
           // A-2's four-destination bar has no Profile tab (`WN-059`).
           onOpenProfile: () => context.push(AppRoutes.settings),
+          // NTF-14: pushed, not gone to, so Back returns to the tab.
+          onOpenPreferences: () =>
+              context.push(AppRoutes.settingsNotifications),
           initials: QScreenHeader.initialsFrom(
             ref.watch(currentProfileProvider).value?.name,
           ),

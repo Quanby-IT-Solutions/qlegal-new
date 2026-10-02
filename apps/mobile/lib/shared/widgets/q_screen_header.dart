@@ -21,6 +21,7 @@ class QScreenHeader extends StatelessWidget {
     super.key,
     this.onOpenNotifications,
     this.unread = 0,
+    this.onOpenNotificationPreferences,
     this.onOpenProfile,
     this.initials,
   });
@@ -30,6 +31,11 @@ class QScreenHeader extends StatelessWidget {
 
   /// How many notifications are unread. Drawn as a marker, never as a number.
   final int unread;
+
+  /// Opens the notification preferences (NTF-14). Set on the notification centre, where
+  /// the bell is not, so the two never share the header: someone looking at their
+  /// notifications who wants fewer of them is one tap from the switches.
+  final VoidCallback? onOpenNotificationPreferences;
 
   final VoidCallback? onOpenProfile;
 
@@ -109,6 +115,15 @@ class QScreenHeader extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+          ),
+        if (onOpenNotificationPreferences != null)
+          QTapTarget(
+            child: IconButton(
+              key: const Key('screen-header-notification-preferences'),
+              onPressed: onOpenNotificationPreferences,
+              tooltip: l10n.notOpenPreferences,
+              icon: const Icon(Icons.settings_outlined),
             ),
           ),
         if (onOpenProfile != null) ...<Widget>[

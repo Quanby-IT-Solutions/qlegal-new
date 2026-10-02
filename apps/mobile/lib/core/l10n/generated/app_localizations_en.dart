@@ -3691,6 +3691,9 @@ class AppL10nEn extends AppL10n {
   String get setNotifications => 'Notifications';
 
   @override
+  String get notOpenPreferences => 'Notification settings';
+
+  @override
   String get setNotificationsSubtitle => 'Manage what we send you';
 
   @override
@@ -8847,6 +8850,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get notOpenPreferences => '«Ñôţîfîçáţîôñ šéţţîñğš ng ang mga»';
 
   @override
   String get setNotificationsSubtitle => '«Máñáğé ŵĥáţ ŵé šéñð ÿôû ng ang mga»';

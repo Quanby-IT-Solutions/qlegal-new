@@ -28,6 +28,7 @@ class NotificationCentreScreen extends StatefulWidget {
     this.onOpenNotificationSettings,
     this.onOpenProfile,
     this.initials,
+    this.onOpenPreferences,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -66,6 +67,9 @@ class NotificationCentreScreen extends StatefulWidget {
   /// The signed-in account's initials, for that avatar. Null draws the generic glyph —
   /// a name we do not have is not a reason to show two letters we invented.
   final String? initials;
+
+  /// Opens the notification preferences from the header (NTF-14). Null draws no control.
+  final VoidCallback? onOpenPreferences;
 
   @override
   State<NotificationCentreScreen> createState() =>
@@ -126,10 +130,13 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                       // go. The bell is omitted deliberately: this *is* the bell's
                       // destination, and a control that leads back to the screen you are
                       // already on is noise.
-                      if (widget.onOpenProfile != null) ...<Widget>[
+                      if (widget.onOpenProfile != null ||
+                          widget.onOpenPreferences != null) ...<Widget>[
                         QScreenHeader(
                           onOpenProfile: widget.onOpenProfile,
                           initials: widget.initials,
+                          onOpenNotificationPreferences:
+                              widget.onOpenPreferences,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                       ] else

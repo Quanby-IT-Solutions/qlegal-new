@@ -4709,6 +4709,10 @@
     "description": "SET-1 — says the change is immediate and reversible, because the fear of an irreversible setting is why people do not touch settings."
   },
   "setNotifications": "Notifications",
+  "notOpenPreferences": "Notification settings",
+  "@notOpenPreferences": {
+    "description": "NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen."
+  },
   "@setNotifications": {
     "description": "SET-1 / FR-SET-03 — verbatim from the proposed design."
   },
