@@ -208,13 +208,26 @@ Future<NotaryDirectoryState> notaryDirectoryFor(
   SessionMode? mode,
 ) => ref.read(notaryDirectoryLoaderProvider).load(act: act, mode: mode);
 
-/// Which step the user is on. Not persisted: the *answers* are what matter, and a resumed
-/// wizard opens at the first thing still missing rather than wherever the app happened to
-/// die.
+/// Which step the user is on. Not persisted: the *answers* are what matter, and the
+/// wizard opens at the top of the sequence rather than wherever the app happened to die.
+///
+/// **[RequestStep.purpose], because that is the first step** (NPR-2). This answered
+/// `document` from REQ-1, when `document` was the first step. NPR-2 inserted `purpose`
+/// ahead of it and made `isComplete(RequestStep.purpose)` insist on a non-null `purpose`,
+/// and this was left alone — so the wizard opened on step 2 of 4, the one screen that
+/// writes the field was never shown, and `isReadyForReview` could not hold. Send request
+/// was disabled on every first notarisation, naming a step the user had not seen, and the
+/// review summary links back to that step only for a consultation — so there was no way to
+/// it either. A consultation could not be booked at all, which is the whole of NPR-2.
+///
+/// The field stays nullable and the guard stays as it is: the three states are what keep a
+/// draft written before consultations existed out of the review step, and the enum's own
+/// comment says purpose is first because it decides whether the document step may be
+/// skipped and which modes the mode step may offer. Asking it later is not available.
 @riverpod
 class RequestStepController extends _$RequestStepController {
   @override
-  RequestStep build() => RequestStep.document;
+  RequestStep build() => RequestStep.purpose;
 
   void goTo(RequestStep step) => state = step;
 }
