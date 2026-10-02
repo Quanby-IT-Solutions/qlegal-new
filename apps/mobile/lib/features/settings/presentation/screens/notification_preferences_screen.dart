@@ -138,14 +138,6 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   // No "Quiet hours" divider here (`NPH-UI-4`): the switch just below
                   // carries the same words, so the screen said it twice in a row.
                   const SizedBox(height: AppSpacing.md),
-                  Text(
-                    l10n.notQuietHoursRange(
-                      (quiet ?? QuietHours.nightly).describeFrom(),
-                      (quiet ?? QuietHours.nightly).describeTo(),
-                    ),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
                   QCard(
                     key: const Key('notification-quiet-hours-group'),
                     padding: EdgeInsets.zero,
@@ -163,7 +155,26 @@ class NotificationPreferencesScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // NTF-6: the window is described only while it is in force, and directly
+                  // under its switch. Off, the screen states nothing: a sentence about a
+                  // window that is not set read as a rule the app was applying.
                   if (quiet != null) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      key: const Key('notification-quiet-hours-range'),
+                      l10n.notQuietHoursRange(
+                        quiet.describeFrom(),
+                        quiet.describeTo(),
+                      ),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _QuietHoursTimes(
+                      key: const Key('notification-quiet-hours-times'),
+                      quietHours: quiet,
+                      onChanged: onQuietHoursChanged,
+                      stacked: stacked,
+                    ),
                     // No "Continue" cue above the override (`NPH-UI-4`): it read like a
                     // button and did nothing when tapped.
                     const SizedBox(height: AppSpacing.md),
@@ -184,6 +195,172 @@ class NotificationPreferencesScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The "From" and "To" rows that make the quiet-hours window editable (NTF-6, FR-NOT-05).
+///
+/// Each row opens the platform time picker and writes the new window straight back through
+/// `onQuietHoursChanged`, so persistence stays with the preferences controller. Crossing
+/// midnight is the normal case and needs no handling here; `QuietHours.contains` owns the
+/// wrap. The one value refused is `from == to`: the domain treats it as silencing nothing,
+/// and a user who picked it would read it as silencing everything.
+class _QuietHoursTimes extends StatefulWidget {
+  const _QuietHoursTimes({
+    super.key,
+    required this.quietHours,
+    required this.onChanged,
+    required this.stacked,
+  });
+
+  final QuietHours quietHours;
+  final void Function(QuietHours? quietHours) onChanged;
+  final bool stacked;
+
+  @override
+  State<_QuietHoursTimes> createState() => _QuietHoursTimesState();
+}
+
+class _QuietHoursTimesState extends State<_QuietHoursTimes> {
+  bool _refusedSameTime = false;
+
+  Future<void> _pick({required bool from}) async {
+    final AppL10n l10n = context.l10n;
+    final QuietHours current = widget.quietHours;
+    final int minute = from ? current.fromMinute : current.toMinute;
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
+      helpText: from ? l10n.notQuietHoursFrom : l10n.notQuietHoursTo,
+      // NFR-LOC-02: the screen states the window in 12-hour time, so the picker does too,
+      // whatever the handset's own 24-hour setting.
+      builder: (BuildContext context, Widget? child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final int pickedMinute = picked.hour * 60 + picked.minute;
+    final QuietHours next = from
+        ? QuietHours(fromMinute: pickedMinute, toMinute: current.toMinute)
+        : QuietHours(fromMinute: current.fromMinute, toMinute: pickedMinute);
+    setState(() => _refusedSameTime = next.isEmpty);
+    if (next.isEmpty) return;
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        QCard(
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                _TimeRow(
+                  key: const Key('notification-quiet-hours-from'),
+                  label: l10n.notQuietHoursFrom,
+                  time: widget.quietHours.describeFrom(),
+                  stacked: widget.stacked,
+                  onTap: () => _pick(from: true),
+                ),
+                const Divider(height: AppSpacing.xs),
+                _TimeRow(
+                  key: const Key('notification-quiet-hours-to'),
+                  label: l10n.notQuietHoursTo,
+                  time: widget.quietHours.describeTo(),
+                  stacked: widget.stacked,
+                  onTap: () => _pick(from: false),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_refusedSameTime) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              key: const Key('notification-quiet-hours-same-time'),
+              l10n.notQuietHoursSameTime,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({
+    super.key,
+    required this.label,
+    required this.time,
+    required this.stacked,
+    required this.onTap,
+  });
+
+  final String label;
+  final String time;
+  final bool stacked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Text labelText = Text(label, style: theme.textTheme.titleMedium);
+    final Text timeText = Text(
+      time,
+      style: theme.textTheme.titleMedium?.copyWith(
+        color: theme.colorScheme.primary,
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: label,
+      value: time,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+              // At large text the label and the time stack, as the switches do, so
+              // "9:00 PM" never has to share a line it cannot fit on.
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[labelText, timeText],
+                    )
+                  : Row(
+                      children: <Widget>[
+                        Expanded(child: labelText),
+                        const SizedBox(width: AppSpacing.sm),
+                        timeText,
+                      ],
+                    ),
             ),
           ),
         ),

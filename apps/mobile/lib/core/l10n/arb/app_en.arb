@@ -4331,6 +4331,18 @@
       }
     }
   },
+  "notQuietHoursFrom": "From",
+  "@notQuietHoursFrom": {
+    "description": "NTF-6 / FR-NOT-05: the row that sets when quiet hours start. Tapping it opens a time picker; the chosen time is shown beside it."
+  },
+  "notQuietHoursTo": "To",
+  "@notQuietHoursTo": {
+    "description": "NTF-6 / FR-NOT-05: the row that sets when quiet hours end. Tapping it opens a time picker; the chosen time is shown beside it."
+  },
+  "notQuietHoursSameTime": "Start and end can't be the same time. Choose a different time.",
+  "@notQuietHoursSameTime": {
+    "description": "NTF-6: shown when the user picks the same start and end time. A zero-length window silences nothing, so the choice is refused rather than saved as something the user would read as 'silence everything'."
+  },
   "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
   "@notQuietHoursOverride": {
     "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented."

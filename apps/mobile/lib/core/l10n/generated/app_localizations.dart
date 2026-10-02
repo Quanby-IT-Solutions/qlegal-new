@@ -5844,6 +5844,24 @@ abstract class AppL10n {
   /// **'No messages between {from} and {to}.'**
   String notQuietHoursRange(String from, String to);
 
+  /// NTF-6 / FR-NOT-05: the row that sets when quiet hours start. Tapping it opens a time picker; the chosen time is shown beside it.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get notQuietHoursFrom;
+
+  /// NTF-6 / FR-NOT-05: the row that sets when quiet hours end. Tapping it opens a time picker; the chosen time is shown beside it.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get notQuietHoursTo;
+
+  /// NTF-6: shown when the user picks the same start and end time. A zero-length window silences nothing, so the choice is refused rather than saved as something the user would read as 'silence everything'.
+  ///
+  /// In en, this message translates to:
+  /// **'Start and end can\'t be the same time. Choose a different time.'**
+  String get notQuietHoursSameTime;
+
   /// NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented.
   ///
   /// In en, this message translates to:

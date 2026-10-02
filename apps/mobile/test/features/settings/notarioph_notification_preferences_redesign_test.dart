@@ -96,8 +96,18 @@ void main() {
     final Rect override = tester.getRect(
       find.byKey(const Key('notification-quiet-hours-override-group')),
     );
-    expect(quietHours.top - categoryGroup.bottom, lessThanOrEqualTo(112));
-    expect(override.top - quietHours.bottom, lessThanOrEqualTo(24));
+    // NTF-6: the range sentence and the From/To rows now sit between the quiet-hours
+    // switch and the override, in that order, each a short step below the last.
+    final Rect range = tester.getRect(
+      find.byKey(const Key('notification-quiet-hours-range')),
+    );
+    final Rect times = tester.getRect(
+      find.byKey(const Key('notification-quiet-hours-times')),
+    );
+    expect(quietHours.top - categoryGroup.bottom, lessThanOrEqualTo(24));
+    expect(range.top - quietHours.bottom, lessThanOrEqualTo(16));
+    expect(times.top - range.bottom, lessThanOrEqualTo(16));
+    expect(override.top - times.bottom, lessThanOrEqualTo(24));
   });
 
   testWidgets(

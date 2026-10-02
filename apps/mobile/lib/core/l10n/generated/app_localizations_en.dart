@@ -3387,6 +3387,16 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get notQuietHoursFrom => 'From';
+
+  @override
+  String get notQuietHoursTo => 'To';
+
+  @override
+  String get notQuietHoursSameTime =>
+      'Start and end can\'t be the same time. Choose a different time.';
+
+  @override
   String get notQuietHoursOverride =>
       'We\'ll still tell you when your notary is ready — that one can\'t wait.';
 
@@ -7911,7 +7921,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidCheckMicrophone => '«Mîçřôpĥôñé ng ang»';
 
   @override
-  String get vidConnectionReachable => '«Çôññéçţéð»';
+  String get vidConnectionReachable => '«Çôññéçţéð ng ang»';
 
   @override
   String get vidCheckConnection => '«Çôññéçţîôñ ng ang»';
@@ -8501,6 +8511,16 @@ class AppL10nEnXa extends AppL10nEn {
   String notQuietHoursRange(String from, String to) {
     return '«Ñô méššáğéš béţŵééñ $from áñð $to. ng ang mga»';
   }
+
+  @override
+  String get notQuietHoursFrom => '«Fřôm ng»';
+
+  @override
+  String get notQuietHoursTo => '«Ţô ng»';
+
+  @override
+  String get notQuietHoursSameTime =>
+      '«Šţářţ áñð éñð çáñ\'ţ bé ţĥé šámé ţîmé. Çĥôôšé á ðîfféřéñţ ţîmé. ng ang mga sa ay at ito para»';
 
   @override
   String get notQuietHoursOverride =>
