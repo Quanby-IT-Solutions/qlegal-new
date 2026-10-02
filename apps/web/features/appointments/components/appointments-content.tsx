@@ -51,6 +51,7 @@ import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
+import { ClientEnpReviewPrompt } from "@/features/enp-reviews/components/client-enp-review-prompt"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
@@ -422,6 +423,7 @@ export function AppointmentsContent({
 					</p>
 				)}
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
+				<ClientEnpReviewPrompt suppressed={enpEndedDialogOpen} />
 				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
 					<DialogContent className="sm:max-w-md">
 						<DialogHeader>

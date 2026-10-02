@@ -23,6 +23,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+import { AppointmentEnpReviewCard } from "@/features/enp-reviews/components/appointment-enp-review-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
@@ -416,6 +417,15 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					</CardContent>
 				</Card>
 			</div>
+
+			{isClientForAppointment && appointment.status === "ended" ? (
+				<AppointmentEnpReviewCard
+					appointmentId={appointment.id}
+					enpName={appointment.enpName}
+					appointmentPurpose={appointment.appointmentPurpose}
+					sessionMode={appointment.sessionMode}
+				/>
+			) : null}
 
 			<Card>
 				<CardHeader>

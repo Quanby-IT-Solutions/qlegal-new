@@ -80,6 +80,7 @@ import {
 	isClientNoShowCancellation,
 	isInPersonQuicksignAppointment,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	rememberEndedSessionForRating,
 	resolveIenSignPathFromLobby,
 	shouldRedirectEndedPrincipalLobby,
 	viewerIsHybridIenBookingClient,
@@ -359,6 +360,7 @@ export function AppointmentLobbyContent({
 		} catch {
 			/* ignore quota / private mode */
 		}
+		if (apt.status === "ended") rememberEndedSessionForRating(apt.id)
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 

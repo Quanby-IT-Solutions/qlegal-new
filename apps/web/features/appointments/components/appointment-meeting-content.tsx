@@ -123,6 +123,7 @@ import {
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	rememberEndedSessionForRating,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
@@ -844,6 +845,7 @@ export function AppointmentMeetingContent({
 			} catch {
 				/* ignore quota / private mode */
 			}
+			rememberEndedSessionForRating(appointmentId)
 			clearJoinPayload(appointmentId)
 			router.replace(appointmentsHomeHref)
 		})
@@ -858,6 +860,7 @@ export function AppointmentMeetingContent({
 		} catch {
 			/* ignore quota / private mode */
 		}
+		if (apt.status === "ended") rememberEndedSessionForRating(appointmentId)
 		clearJoinPayload(appointmentId)
 		router.replace(appointmentsHomeHref)
 	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
