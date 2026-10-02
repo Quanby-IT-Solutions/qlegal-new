@@ -389,6 +389,21 @@ export class DocumentReviewRequestsService {
 			candidateRows = rows.filter(r =>
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
+		} else if (inFirmContext) {
+			// Pool claims are personal work (claim is blocked in firm context); keep them out of firm lists.
+			const assignedOutsideFirm = rows
+				.filter(
+					r =>
+						r.enpUserId === ctx.userId &&
+						r.clientUserId !== ctx.userId &&
+						r.workspaceSubOrgId !== ctx.activeSubOrgId
+				)
+				.map(r => r.id)
+			const poolClaimedIds = await this.loadAlreadyApprovedReviewIds(
+				ctx.userId,
+				assignedOutsideFirm
+			)
+			candidateRows = rows.filter(r => !poolClaimedIds.has(r.id))
 		}
 
 		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
