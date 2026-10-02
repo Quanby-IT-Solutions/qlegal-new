@@ -23,6 +23,23 @@ vi.mock("./booking-quote-review-dialog", () => ({
 		open ? <div aria-label="Review notary quote" role="dialog" /> : null,
 }))
 
+vi.mock("./appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: () => null,
+}))
+
+const reviewStatus = vi.hoisted(() => ({
+	value: { canRate: false, ratedValue: null as number | null },
+}))
+
+vi.mock("@/features/enp-reviews/hooks/enp-reviews.hooks", () => ({
+	useEnpReviewStatus: () => reviewStatus.value,
+}))
+
+vi.mock("@/features/notary-directory/components/rate-notary-dialog", () => ({
+	RateNotaryDialog: ({ open }: { open: boolean }) =>
+		open ? <div aria-label="Rate your notary" role="dialog" /> : null,
+}))
+
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
 	return {
 		id: "apt_123",
@@ -147,6 +164,38 @@ describe("ClientAppointmentCard", () => {
 		for (const link of focusedLinks) {
 			expect(link).toHaveAttribute("href", "/appointments/apt_123")
 		}
+	})
+
+	it("offers Rate notary on an ended, unrated appointment", async () => {
+		reviewStatus.value = { canRate: true, ratedValue: null }
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({ status: "ended" })}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		const rateButtons = screen.getAllByRole("button", { name: "Rate notary" })
+		await userEvent.click(rateButtons[0]!)
+
+		expect(screen.getByRole("dialog", { name: "Rate your notary" })).toBeVisible()
+		reviewStatus.value = { canRate: false, ratedValue: null }
+	})
+
+	it("shows the submitted rating instead of the Rate button", () => {
+		reviewStatus.value = { canRate: false, ratedValue: 4 }
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({ status: "ended" })}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: "Rate notary" })).not.toBeInTheDocument()
+		expect(screen.getAllByText("Rated 4★").length).toBeGreaterThan(0)
+		reviewStatus.value = { canRate: false, ratedValue: null }
 	})
 
 	it("shows a compact cancelled payment status without a booking CTA", () => {

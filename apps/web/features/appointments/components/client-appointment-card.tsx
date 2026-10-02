@@ -18,8 +18,8 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
+import { useEnpReviewStatus } from "@/features/enp-reviews/hooks/enp-reviews.hooks"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
-import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
@@ -93,12 +93,8 @@ export function ClientAppointmentCard({
 		: `${a.title} · ${modeLabel}`
 
 	const [rateOpen, setRateOpen] = React.useState(false)
-	const [ratingTick, setRatingTick] = React.useState(0)
-	const existingRating = React.useMemo(() => {
-		void ratingTick
-		return getClientNotaryRating(a.id)
-	}, [a.id, ratingTick])
-	const canRate = a.status === "ended" && !existingRating
+	const reviewStatus = useEnpReviewStatus(a.id, { enabled: a.status === "ended" })
+	const canRate = a.status === "ended" && reviewStatus.canRate
 
 	let statusHint: string | null = null
 	if (a.status === "pending") {
@@ -142,7 +138,7 @@ export function ClientAppointmentCard({
 			<HugeiconsIcon icon={StarIcon} strokeWidth={1.75} className="size-3.5" aria-hidden />
 			Rate notary
 		</Button>
-	) : existingRating && a.status === "ended" ? (
+	) : reviewStatus.ratedValue !== null && a.status === "ended" ? (
 		<span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
 			<HugeiconsIcon
 				icon={StarIcon}
@@ -150,7 +146,7 @@ export function ClientAppointmentCard({
 				className="size-3.5 fill-amber-400 text-amber-400"
 				aria-hidden
 			/>
-			Rated {existingRating.rating}★
+			Rated {reviewStatus.ratedValue}★
 		</span>
 	) : null
 
@@ -276,9 +272,9 @@ export function ClientAppointmentCard({
 			open={rateOpen}
 			onOpenChange={setRateOpen}
 			appointmentId={a.id}
-			enpId={a.enpId}
 			enpName={a.enpName}
-			onRated={() => setRatingTick(tick => tick + 1)}
+			appointmentPurpose={a.appointmentPurpose}
+			sessionMode={a.sessionMode}
 		/>
 	)
 

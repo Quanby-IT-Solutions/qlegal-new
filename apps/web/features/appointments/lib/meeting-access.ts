@@ -9,6 +9,17 @@ import {
 /** `sessionStorage` key: client was redirected because the ENP ended the meeting (toast on appointments list). */
 export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-notary"
 
+/** `sessionStorage` key: appointment id the client just finished, so the rating prompt targets it first. */
+export const RATE_ENP_AFTER_SESSION_STORAGE_KEY = "qlegal-rate-enp-after-session"
+
+export function rememberEndedSessionForRating(appointmentId: string): void {
+	try {
+		sessionStorage.setItem(RATE_ENP_AFTER_SESSION_STORAGE_KEY, appointmentId)
+	} catch {
+		/* ignore quota / private mode */
+	}
+}
+
 /**
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
