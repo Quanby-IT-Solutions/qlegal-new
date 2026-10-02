@@ -133,8 +133,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showPerChildMeetingStarts = hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
 	const startWindowOpen = appointment.canStart === true
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
-	const startMeetingLabel = isConsultation ? "Start consultation" : "Start meeting"
-	const joinMeetingLabel = isConsultation ? "Join consultation" : "Join meeting"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: appointment.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: appointment.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
 	const canEditRenSchedules =
 		isRenSession &&

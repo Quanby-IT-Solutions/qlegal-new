@@ -194,8 +194,8 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.getByText("Start opens at the scheduled meeting time")).toBeVisible()
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Join REN" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 	})
 
 	it("shows start meeting for the client when the schedule window is open", () => {
@@ -213,7 +213,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)
@@ -239,7 +239,7 @@ describe("AppointmentDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
-		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 	})
 
 	it("labels the join action Join consultation for consultations in session", () => {
@@ -262,7 +262,7 @@ describe("AppointmentDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
-		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Join REN" })).not.toBeInTheDocument()
 	})
 
 	it("shows start meeting for the ENP on a paid confirmed appointment", () => {
@@ -284,7 +284,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)
@@ -292,7 +292,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByRole("button", { name: "Invite Witness / Principal" })).toBeVisible()
 		expect(screen.getByRole("link", { name: "Back to appointments" })).toBeVisible()
 		const cancelButton = screen.getByRole("button", { name: "Cancel" })
-		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
+		const startMeetingLink = screen.getByRole("link", { name: "Start REN" })
 		const actions = startMeetingLink.parentElement
 		expect(cancelButton).toBeVisible()
 		expect(actions).not.toBeNull()
@@ -324,7 +324,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByRole("button", { name: "Start meeting" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
 		expect(screen.getByRole("link", { name: "Prepare lobby" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
@@ -357,7 +357,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByText("Signer schedules")).toBeVisible()
 		expect(screen.getByText(/Separate signer meetings/i)).toBeVisible()
@@ -398,7 +398,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.queryByText(/Separate signer meetings/i)).not.toBeInTheDocument()
 		expect(screen.queryByTestId("split-ren-actions")).not.toBeInTheDocument()
-		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)
@@ -449,7 +449,7 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByRole("link", { name: "Join meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Join REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)

@@ -28,10 +28,13 @@ import { env } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
 	applyDedupeOutcomeFromKyc,
+	dedupeMatchedUidFromTxnRaw,
+	dedupeRejectedByBlocklist,
 	dedupeReviewDecisionFromTxnRaw,
+	type DedupeApplyMode,
 	type DedupeApplyResult,
 } from "./lib/apply-dedupe-outcome-from-kyc"
 import {
@@ -63,6 +66,9 @@ export type HypervergeWebhookHandleOptions = {
 
 /** Pushed to the user whenever their identity status may have changed. */
 export const IDENTITY_UPDATED_EVENT = "identity:updated"
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	typeof v === "object" && v !== null && !Array.isArray(v)
 
 function extractTransactionId(o: Record<string, unknown>): string {
 	const id = o.transactionId ?? o.transaction_id ?? o.requestId ?? o.id
@@ -159,6 +165,14 @@ export class HypervergeWebhookService implements OnModuleInit {
 		const now = new Date()
 		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
+		const manualDecision = isLivenessWorkflowKind(workflowKind)
+			? null
+			: manualReviewDecision(hyperStatus)
+		const priorDedupe = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
+		// The reviewer's approval wins over our duplicate suspicion, but not over HyperVerge's blocklist.
+		const reviewerApproved =
+			manualDecision === "approved" && !dedupeRejectedByBlocklist(txn.rawResponseJson)
+		const declinedHeldDuplicate = manualDecision === "declined" && priorDedupe === "pending"
 
 		if (idempotentSkip) {
 			await applyStaleIdentityFromHypervergeOutcome({
@@ -179,9 +193,29 @@ export class HypervergeWebhookService implements OnModuleInit {
 				}
 				return {}
 			}
-			return this.runKycSideEffects(txn, transactionId, dbStatus, opts)
+			return this.runKycSideEffects(txn, transactionId, dbStatus, opts, reviewerApproved)
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
+		const priorReview = isRecord(mergedRaw.dedupeReview) ? mergedRaw.dedupeReview : {}
+		if (reviewerApproved && priorDedupe !== "approved") {
+			mergedRaw.dedupeReview = {
+				...priorReview,
+				status: "approved",
+				reason: "manually_approved",
+				at: now.toISOString(),
+			}
+		} else if (declinedHeldDuplicate) {
+			mergedRaw.dedupeReview = {
+				...priorReview,
+				status: "rejected",
+				reason: "duplicate_identity",
+				decidedBy: "manually_declined",
+				at: now.toISOString(),
+			}
+		}
+		const heldMatchedUid = declinedHeldDuplicate
+			? dedupeMatchedUidFromTxnRaw(txn.rawResponseJson)
+			: null
 
 		await db.transaction(async tx => {
 			await tx
@@ -233,10 +267,19 @@ export class HypervergeWebhookService implements OnModuleInit {
 				webhookReceivedAt: txn.webhookReceivedAt,
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
-				txnBlockedAsDuplicate: dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
+				txnBlockedAsDuplicate: priorDedupe === "rejected" && !reviewerApproved,
 				successPendingDedupe: true,
+				reviewerApproved,
 				txnCreatedAt: txn.createdAt,
 			})
+			// A declined suspected duplicate lands on the "Identity already registered" notice.
+			const duplicateDeclineSet =
+				declinedHeldDuplicate && profileUpdate.apply && profileUpdate.identityStatus === "failed"
+					? {
+							identityReviewReason: "dedupe_match" as const,
+							identityReviewMatchedUid: heldMatchedUid,
+						}
+					: {}
 
 			let auditSubOrgId: string | null = null
 			if (enp) {
@@ -245,6 +288,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 						.update(enpProfiles)
 						.set({
 							...identityProfileSetFromUpdate(profileUpdate, now),
+							...duplicateDeclineSet,
 							latestHypervergeTxnId: txn.id,
 							...(profileUpdate.bumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
 						})
@@ -262,6 +306,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 						.update(clientProfiles)
 						.set({
 							...identityProfileSetFromUpdate(profileUpdate, now),
+							...duplicateDeclineSet,
 							latestHypervergeTxnId: txn.id,
 							...(profileUpdate.bumpRetake ? { retakeCount: client.retakeCount + 1 } : {}),
 						})
@@ -286,6 +331,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 					status: dbStatus,
 					transactionId,
 					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
+					...(manualDecision ? { manualDecision } : {}),
+					...(declinedHeldDuplicate ? { duplicateDeclined: true } : {}),
 				},
 				occurredAt: now,
 			})
@@ -301,7 +348,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 		}
 
 		this.notifyIdentityUpdated(txn.userId, transactionId)
-		return this.runKycSideEffects(txn, transactionId, dbStatus, opts)
+		return this.runKycSideEffects(txn, transactionId, dbStatus, opts, reviewerApproved)
 	}
 
 	/**
@@ -343,17 +390,18 @@ export class HypervergeWebhookService implements OnModuleInit {
 		txn: { id: string; userId: string },
 		transactionId: string,
 		dbStatus: string,
-		opts: HypervergeWebhookHandleOptions
+		opts: HypervergeWebhookHandleOptions,
+		reviewerApproved: boolean
 	): Promise<{ transactionNotFound?: boolean }> {
 		if (dbStatus === "success") {
 			return this.runAfterWebhook(opts, transactionId, () =>
-				this.runSuccessSideEffects(txn, transactionId)
+				this.runSuccessSideEffects(txn, transactionId, reviewerApproved)
 			)
 		}
 		if (dbStatus === "needs_review") {
 			await this.runAfterWebhook(opts, transactionId, async () => {
-				const dedupe = await this.runDedupeOutcome(txn, transactionId)
-				if (dedupe.kind === "blocked" || (dedupe.kind === "enrolled" && dedupe.autoVerified)) {
+				const dedupe = await this.runDedupeOutcome(txn, transactionId, "hold")
+				if (dedupe.kind === "enrolled" && dedupe.autoVerified) {
 					this.notifyIdentityUpdated(txn.userId, transactionId)
 				}
 				return {}
@@ -362,50 +410,37 @@ export class HypervergeWebhookService implements OnModuleInit {
 		return {}
 	}
 
-	/**
-	 * Block a duplicate as soon as Link KYC has the dedupe result, without waiting for HyperVerge's
-	 * review webhook. Never enrolls or verifies; that still waits for the decision.
-	 */
-	async checkDuplicateEarly(
-		txn: { id: string; userId: string },
-		transactionId: string,
-		logsRetryDelaysMs: readonly number[]
-	): Promise<DedupeApplyResult> {
-		const result = await applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, {
-			userId: txn.userId,
-			txnId: txn.id,
-			hvTransactionId: transactionId,
-			actorUserId: null,
-			logsRetryDelaysMs,
-			blockOnly: true,
-		})
-		if (result.kind === "blocked") this.notifyIdentityUpdated(txn.userId, transactionId)
-		return result
-	}
-
-	/** A face already registered to another account (or blocklisted) blocks the identity outright. */
 	private async runDedupeOutcome(
 		txn: { id: string; userId: string },
-		transactionId: string
+		transactionId: string,
+		mode: DedupeApplyMode
 	): Promise<DedupeApplyResult> {
 		return applyDedupeOutcomeFromKyc(this.hypervergeKycLogs, {
 			userId: txn.userId,
 			txnId: txn.id,
 			hvTransactionId: transactionId,
 			actorUserId: null,
+			mode,
 		})
 	}
 
 	private async runSuccessSideEffects(
 		txn: { id: string; userId: string },
-		transactionId: string
+		transactionId: string,
+		reviewerApproved: boolean
 	): Promise<{ transactionNotFound?: boolean }> {
-		const dedupe = await this.runDedupeOutcome(txn, transactionId)
+		const dedupe = await this.runDedupeOutcome(
+			txn,
+			transactionId,
+			reviewerApproved ? "reviewer_approved" : "decide"
+		)
 		if (dedupe.kind === "blocked") {
 			this.notifyIdentityUpdated(txn.userId, transactionId)
 			return {}
 		}
+		// An approved identity is already verified; only an undecided one waits for reconcile.
 		if (
+			!reviewerApproved &&
 			dedupe.kind === "none" &&
 			(dedupe.reason === "rate_limited" ||
 				dedupe.reason === "logs_error" ||
