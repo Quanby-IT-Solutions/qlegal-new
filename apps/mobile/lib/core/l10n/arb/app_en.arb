@@ -3319,10 +3319,6 @@
   "@supChatNoteFrom": {
     "description": "WIR-19 — labels a platform note, so it is not read as something a person typed."
   },
-  "notSupportReplyTitle": "Support replied",
-  "@notSupportReplyTitle": {
-    "description": "WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks."
-  },
   "opsPlannedTitle": "Planned maintenance",
   "@opsPlannedTitle": {
     "description": "WIR-3 / FR-GEN-10 — the advance-notice banner heading."

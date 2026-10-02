@@ -4476,12 +4476,6 @@ abstract class AppL10n {
   /// **'Note'**
   String get supChatNoteFrom;
 
-  /// WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks.
-  ///
-  /// In en, this message translates to:
-  /// **'Support replied'**
-  String get notSupportReplyTitle;
-
   /// WIR-3 / FR-GEN-10 — the advance-notice banner heading.
   ///
   /// In en, this message translates to:

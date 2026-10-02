@@ -2598,9 +2598,6 @@ class AppL10nEn extends AppL10n {
   String get supChatNoteFrom => 'Note';
 
   @override
-  String get notSupportReplyTitle => 'Support replied';
-
-  @override
   String get opsPlannedTitle => 'Planned maintenance';
 
   @override
@@ -7714,9 +7711,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get supChatNoteFrom => '«Ñôţé ng»';
-
-  @override
-  String get notSupportReplyTitle => '«Šûppôřţ řépļîéð ng ang»';
 
   @override
   String get opsPlannedTitle => '«Pļáññéð máîñţéñáñçé ng ang mga»';
