@@ -84,6 +84,7 @@ import {
 	documentReviewRequests,
 	enpDocumentTypes,
 	enpProfiles,
+	enpReviews,
 	fileObjects,
 	livekitParticipantSessions,
 	meetingEnbSignatureRequests,
@@ -148,6 +149,7 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import { directoryReviewStats } from "../enp-reviews/lib/enp-review-policy"
 import { EventsService } from "../events/events.service"
 import { isEnpOnline } from "../events/lib/enp-presence"
 import { FilesService } from "../files/files.service"
@@ -723,9 +725,21 @@ export class AppointmentsService {
 			: null
 		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
 
+		const reviewAgg = db
+			.select({
+				enpUserId: enpReviews.enpUserId,
+				avgRating: sql<string>`avg(${enpReviews.rating})`.as("avg_rating"),
+				reviewCount: count().as("review_count"),
+			})
+			.from(enpReviews)
+			.groupBy(enpReviews.enpUserId)
+			.as("enp_review_agg")
+
 		const rows = await db
 			.select({
 				userId: enpProfiles.userId,
+				avgRating: reviewAgg.avgRating,
+				reviewCount: reviewAgg.reviewCount,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				email: users.email,
@@ -739,6 +753,7 @@ export class AppointmentsService {
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(reviewAgg, eq(reviewAgg.enpUserId, enpProfiles.userId))
 			.leftJoin(
 				userWorkspacePresence,
 				and(
@@ -763,8 +778,7 @@ export class AppointmentsService {
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
-				rating: 0,
-				reviewCount: 0,
+				...directoryReviewStats(r.avgRating, r.reviewCount),
 				isOnline: isEnpOnline(r.lastSeenAt, nowMs),
 				avatarUrl: r.image?.trim() ? r.image : null,
 			}

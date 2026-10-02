@@ -20,6 +20,7 @@ import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.mod
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
+import { EnpReviewsModule } from "./enp-reviews/enp-reviews.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
@@ -117,6 +118,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
+		EnpReviewsModule,
 	],
 })
 export class V1Module {}
