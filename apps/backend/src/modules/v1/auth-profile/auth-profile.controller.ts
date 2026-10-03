@@ -19,7 +19,7 @@ export class AuthProfileController {
 	@Implement(v1.authProfile.listEnpOnboardingSubOrgs)
 	async listEnpOnboardingSubOrgs() {
 		return implement(v1.authProfile.listEnpOnboardingSubOrgs).handler(async () => {
-			return this.service.listEnpOnboardingSubOrgs()
+			return runOrpcHandler(() => this.service.listEnpOnboardingSubOrgs())
 		})
 	}
 
@@ -34,7 +34,9 @@ export class AuthProfileController {
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-			return this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
+			return runOrpcHandler(() =>
+				this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
+			)
 		})
 	}
 
@@ -49,7 +51,7 @@ export class AuthProfileController {
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
 			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-			return this.service.getBootstrap(userId, qlegal?.activeContext ?? null)
+			return runOrpcHandler(() => this.service.getBootstrap(userId, qlegal?.activeContext ?? null))
 		})
 	}
 
@@ -98,7 +100,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			return this.service.cancelEnpOnboarding(userId)
+			return runOrpcHandler(() => this.service.cancelEnpOnboarding(userId))
 		})
 	}
 
@@ -117,7 +119,7 @@ export class AuthProfileController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			return this.service.updateProfile(userId, input)
+			return runOrpcHandler(() => this.service.updateProfile(userId, input))
 		})
 	}
 
@@ -131,7 +133,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity History")
-			return this.service.getIdentityHistory(userId)
+			return runOrpcHandler(() => this.service.getIdentityHistory(userId))
 		})
 	}
 
@@ -145,7 +147,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return { workflowFlags: [] }
 			applyCommonScenario(scenario, "Identity Workflow Flags")
-			return this.service.getIdentityLatestWorkflowFlags(userId)
+			return runOrpcHandler(() => this.service.getIdentityLatestWorkflowFlags(userId))
 		})
 	}
 
@@ -156,7 +158,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.dismissIdentityExpiryNotice(userId)
+			return runOrpcHandler(() => this.service.dismissIdentityExpiryNotice(userId))
 		})
 	}
 
@@ -167,7 +169,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.dismissCommissionExpiryWarning(userId, input)
+			return runOrpcHandler(() => this.service.dismissCommissionExpiryWarning(userId, input))
 		})
 	}
 
@@ -178,7 +180,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.snoozeCommissionExpiryWarning(userId, input)
+			return runOrpcHandler(() => this.service.snoozeCommissionExpiryWarning(userId, input))
 		})
 	}
 
@@ -189,7 +191,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.dismissGovernmentIdExpiryWarning(userId, input)
+			return runOrpcHandler(() => this.service.dismissGovernmentIdExpiryWarning(userId, input))
 		})
 	}
 
@@ -200,7 +202,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.snoozeGovernmentIdExpiryWarning(userId, input)
+			return runOrpcHandler(() => this.service.snoozeGovernmentIdExpiryWarning(userId, input))
 		})
 	}
 
@@ -211,7 +213,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			return this.service.acceptTerms(userId)
+			return runOrpcHandler(() => this.service.acceptTerms(userId))
 		})
 	}
 

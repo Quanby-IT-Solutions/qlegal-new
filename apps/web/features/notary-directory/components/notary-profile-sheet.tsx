@@ -68,7 +68,9 @@ export function NotaryProfileSheet({
 							<Badge variant="outline">Unavailable</Badge>
 						)}
 						<span className="text-muted-foreground text-xs">
-							★ {notary.rating} · {notary.reviewCount} reviews
+							{notary.reviewCount > 0
+								? `★ ${notary.rating} · ${notary.reviewCount} reviews`
+								: "No reviews yet"}
 						</span>
 					</div>
 

@@ -1,210 +1,295 @@
-import {
-	forwardRef,
-	Inject,
-	Injectable,
-	Logger,
-	OnModuleInit,
-	UnauthorizedException,
-} from "@nestjs/common"
-import { timingSafeEqual } from "node:crypto"
-import { and, eq, inArray, or, sql } from "drizzle-orm"
+import { Injectable, Logger } from "@nestjs/common"
+import { randomInt, randomUUID } from "node:crypto"
+import { ORPCError } from "@orpc/server"
+import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or, type SQL } from "drizzle-orm"
 
-import type { BillerooVoucherGenerateWebhook, BillerooVoucherRedeemWebhook } from "@repo/contracts"
-import { paymentIntents } from "@repo/db/schema"
+import {
+	QREDIT_VOUCHER_CODE_ALPHABET,
+	QREDIT_VOUCHER_CODE_LENGTH,
+	type GenerateQreditVouchersInput,
+	type GenerateQreditVouchersResult,
+	type ListQreditVouchersInput,
+	type ListQreditVouchersResult,
+	type QreditVoucher,
+	type RedeemQreditVoucherResult,
+} from "@repo/contracts"
+import {
+	clientTokenLedger,
+	clientTokenWallets,
+	qreditVouchers,
+	users,
+	type ClientTokenLedgerEntryType,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { ensureClientPersonalSubOrgId } from "@/common/session/resolve-user-workspace"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
 
-function authorizationMatches(actual: string | undefined, expected: string): boolean {
-	if (!actual) return false
-	const actualBuffer = Buffer.from(actual.trim())
-	const expectedBuffer = Buffer.from(expected.trim())
-	return (
-		actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
-	)
+type VoucherRow = typeof qreditVouchers.$inferSelect
+type RedeemerInfo = { userId: string; name: string | null; email: string | null }
+
+const MAX_GENERATE_ATTEMPTS = 5
+
+export function generateVoucherCode(): string {
+	let code = ""
+	for (let i = 0; i < QREDIT_VOUCHER_CODE_LENGTH; i++) {
+		code += QREDIT_VOUCHER_CODE_ALPHABET[randomInt(QREDIT_VOUCHER_CODE_ALPHABET.length)]
+	}
+	return code
 }
 
-const QREDIT_PURCHASE_PURPOSES = ["token_purchase", "sub_org_token_allocation"] as const
-
-type GenerateSettlement = {
-	invoiceReference: string
-	invoiceAmount: number
-	voucherCount: number
-	companyCode: string
-}
-
-function metaText(meta: Record<string, unknown>, key: string): string {
-	const v = meta[key]
-	return typeof v === "string" ? v.trim() : ""
+function shapeVoucher(row: VoucherRow, redeemer: RedeemerInfo | null): QreditVoucher {
+	return {
+		id: row.id,
+		code: row.code,
+		qredits: row.qredits,
+		batchId: row.batchId,
+		label: row.label,
+		status: row.revokedAt ? "revoked" : row.redeemedAt ? "redeemed" : "active",
+		createdAt: row.createdAt.toISOString(),
+		redeemedAt: row.redeemedAt?.toISOString() ?? null,
+		redeemedBy: row.redeemedByUserId
+			? (redeemer ?? { userId: row.redeemedByUserId, name: null, email: null })
+			: null,
+		revokedAt: row.revokedAt?.toISOString() ?? null,
+	}
 }
 
 @Injectable()
-export class VouchersService implements OnModuleInit {
+export class VouchersService {
 	private readonly log = new Logger(VouchersService.name)
 
 	constructor(
-		@Inject(forwardRef(() => TokensService))
-		private readonly tokens: TokensService,
-		@Inject(forwardRef(() => SubOrgTokensService))
-		private readonly subOrgTokens: SubOrgTokensService
+		private readonly events: EventsService,
+		private readonly rateLimit: SlidingWindowRateLimitService
 	) {}
 
-	onModuleInit(): void {
-		if (!env.BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION?.trim()) {
-			this.log.warn(
-				"BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION is unset; Billeroo voucher webhooks accept any caller. Set a shared Authorization value before production."
-			)
-		}
-	}
+	async generate(
+		input: GenerateQreditVouchersInput,
+		actorUserId: string
+	): Promise<GenerateQreditVouchersResult> {
+		const batchId = randomUUID()
+		const label = input.label?.trim() || null
+		const created: VoucherRow[] = []
 
-	/** Billeroo sends the shared secret as `X-Api-Secret`; `Authorization` is also accepted. */
-	assertWebhookAuthorization(
-		authorizationHeader: string | undefined,
-		apiSecretHeader?: string
-	): void {
-		const expected = env.BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION?.trim()
-		if (!expected) return
-		if (
-			!authorizationMatches(authorizationHeader, expected) &&
-			!authorizationMatches(apiSecretHeader, expected)
+		for (
+			let attempt = 0;
+			attempt < MAX_GENERATE_ATTEMPTS && created.length < input.count;
+			attempt++
 		) {
-			throw new UnauthorizedException("Invalid or missing Billeroo voucher webhook Authorization")
-		}
-	}
+			const remaining = input.count - created.length
+			const codes = new Set<string>()
+			while (codes.size < remaining) codes.add(generateVoucherCode())
 
-	/**
-	 * Generate notification = payment success for Billeroo-backed Qredit purchases
-	 * (personal ENP buy or firm admin restock).
-	 */
-	async handleGenerateWebhook(payload: BillerooVoucherGenerateWebhook): Promise<{ ok: true }> {
-		this.log.log(
-			`Billeroo generate webhook: reference=${payload.reference ?? "n/a"} status=${payload.status ?? "n/a"} company=${payload.companyCode ?? "n/a"} invoice=${payload.invoiceReference ?? "n/a"} count=${payload.voucherCount ?? "n/a"} amount=${payload.invoiceAmount ?? "n/a"}`
-		)
-
-		if (payload.status && payload.status.trim().toUpperCase() !== "PAID") {
-			this.log.warn(
-				`Billeroo generate webhook reference=${payload.reference ?? payload.invoiceReference} status=${payload.status} is not PAID; no credit`
-			)
-			return { ok: true }
-		}
-
-		const settlePayload = await this.resolveGenerateSettlement(payload)
-		if (!settlePayload) {
-			this.log.warn(
-				`Billeroo generate webhook unmatched reference=${payload.reference ?? payload.invoiceReference} (acked to avoid retry storms)`
-			)
-			return { ok: true }
-		}
-
-		let result = await this.tokens.settleTokenPurchaseFromBillerooGenerate(settlePayload)
-		if (!result.matched) {
-			result = await this.subOrgTokens.settleRestockFromBillerooGenerate(settlePayload)
-		}
-
-		const invoice = settlePayload.invoiceReference
-		if (!result.matched) {
-			this.log.warn(
-				`Billeroo generate webhook unmatched invoice=${invoice} (acked to avoid retry storms)`
-			)
-		} else if (result.credited) {
-			this.log.log(`Billeroo generate webhook credited Qredits for invoice=${invoice}`)
-		} else {
-			this.log.log(
-				`Billeroo generate webhook matched invoice=${invoice} (idempotent / no new credit)`
-			)
-		}
-
-		return { ok: true }
-	}
-
-	/**
-	 * Documented payloads carry everything needed. The `{ reference, status }` form only names
-	 * our merchant reference, so the invoice, amount, count and company come from the intent.
-	 */
-	private async resolveGenerateSettlement(
-		payload: BillerooVoucherGenerateWebhook
-	): Promise<GenerateSettlement | null> {
-		if (
-			payload.invoiceReference &&
-			payload.companyCode &&
-			payload.invoiceAmount !== undefined &&
-			payload.voucherCount !== undefined
-		) {
-			return {
-				invoiceReference: payload.invoiceReference,
-				invoiceAmount: payload.invoiceAmount,
-				voucherCount: payload.voucherCount,
-				companyCode: payload.companyCode,
-			}
-		}
-
-		const reference = (payload.reference ?? payload.invoiceReference ?? "").trim()
-		if (!reference) return null
-
-		const [intent] = await db
-			.select({
-				amount: paymentIntents.amount,
-				billerooInvoiceReference: paymentIntents.billerooInvoiceReference,
-				metadata: paymentIntents.metadata,
-			})
-			.from(paymentIntents)
-			.where(
-				and(
-					inArray(paymentIntents.purpose, QREDIT_PURCHASE_PURPOSES),
-					or(
-						sql`${paymentIntents.metadata}->>'billerooMerchantReference' = ${reference}`,
-						eq(paymentIntents.billerooInvoiceReference, reference)
-					)
+			const rows = await db
+				.insert(qreditVouchers)
+				.values(
+					[...codes].map(code => ({
+						code,
+						qredits: input.qredits,
+						batchId,
+						label,
+						createdByUserId: actorUserId,
+					}))
 				)
-			)
-			.limit(1)
-		if (!intent) return null
+				.onConflictDoNothing({ target: qreditVouchers.code })
+				.returning()
+			created.push(...rows)
+		}
 
-		const meta =
-			typeof intent.metadata === "object" && intent.metadata
-				? (intent.metadata as Record<string, unknown>)
-				: {}
-		const invoiceReference =
-			intent.billerooInvoiceReference?.trim() || metaText(meta, "billerooInvoiceReference")
-		const companyCode = payload.companyCode?.trim() || metaText(meta, "billerooCompanyCode")
-		const voucherCount =
-			payload.voucherCount ?? (Number(meta.voucherCount ?? meta.tokensToCredit) || 0)
-		if (!invoiceReference || !companyCode) return null
+		if (created.length < input.count) {
+			this.log.error(
+				`Voucher batch ${batchId} only produced ${created.length}/${input.count} unique codes`
+			)
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Only ${created.length} of ${input.count} codes could be generated. Please try again.`,
+			})
+		}
+
+		this.log.log(
+			`Voucher batch ${batchId}: ${created.length} codes × ${input.qredits} Qredits by ${actorUserId}`
+		)
+		return { batchId, vouchers: created.map(row => shapeVoucher(row, null)) }
+	}
+
+	async list(input: ListQreditVouchersInput): Promise<ListQreditVouchersResult> {
+		const filters: SQL[] = []
+		if (input.status === "active") {
+			filters.push(isNull(qreditVouchers.redeemedAt), isNull(qreditVouchers.revokedAt))
+		} else if (input.status === "redeemed") {
+			filters.push(isNotNull(qreditVouchers.redeemedAt))
+		} else if (input.status === "revoked") {
+			filters.push(isNotNull(qreditVouchers.revokedAt))
+		}
+		const search = input.search?.trim()
+		if (search) {
+			const pattern = `%${search.replace(/[%_\\]/g, m => `\\${m}`)}%`
+			const redeemerMatch = db
+				.select({ id: users.id })
+				.from(users)
+				.where(or(ilike(users.email, pattern), ilike(users.name, pattern)))
+			const searchFilter = or(
+				ilike(qreditVouchers.code, pattern),
+				ilike(qreditVouchers.label, pattern),
+				inArray(qreditVouchers.redeemedByUserId, redeemerMatch)
+			)
+			if (searchFilter) filters.push(searchFilter)
+		}
+		const where = filters.length ? and(...filters) : undefined
+
+		const [rows, [totalRow]] = await Promise.all([
+			db
+				.select()
+				.from(qreditVouchers)
+				.where(where)
+				.orderBy(desc(qreditVouchers.createdAt), qreditVouchers.code)
+				.limit(input.limit)
+				.offset(input.offset),
+			db.select({ total: count() }).from(qreditVouchers).where(where),
+		])
+
+		const redeemerIds = [
+			...new Set(rows.map(r => r.redeemedByUserId).filter((id): id is string => Boolean(id))),
+		]
+		const redeemers = redeemerIds.length
+			? await db
+					.select({ userId: users.id, name: users.name, email: users.email })
+					.from(users)
+					.where(inArray(users.id, redeemerIds))
+			: []
+		const redeemerById = new Map(redeemers.map(r => [r.userId, r]))
 
 		return {
-			invoiceReference,
-			invoiceAmount: payload.invoiceAmount ?? Number(intent.amount),
-			voucherCount,
-			companyCode,
+			items: rows.map(row =>
+				shapeVoucher(
+					row,
+					row.redeemedByUserId ? (redeemerById.get(row.redeemedByUserId) ?? null) : null
+				)
+			),
+			total: totalRow?.total ?? 0,
 		}
 	}
 
-	/**
-	 * Redeem notification = Billeroo confirming a session Qredit redemption we started when the
-	 * session ended. Always acknowledged; unmatched or failed notifications are only logged.
-	 */
-	async handleRedeemWebhook(payload: BillerooVoucherRedeemWebhook): Promise<{ ok: true }> {
-		const voucherRefs = [payload.voucherReference ?? []].flat().join(",") || "n/a"
-		this.log.log(
-			`Billeroo redeem webhook: company=${payload.companyCode} trx=${payload.transactionReference} voucher=${voucherRefs} status=${payload.statusCode}`
-		)
-		try {
-			const result = await this.tokens.confirmSessionRedeemFromWebhook(payload)
-			if (!result.matched) {
-				this.log.warn(
-					`Billeroo redeem webhook trx=${payload.transactionReference} matches no session charge`
+	async revoke(id: string): Promise<QreditVoucher> {
+		const [row] = await db
+			.update(qreditVouchers)
+			.set({ revokedAt: new Date() })
+			.where(
+				and(
+					eq(qreditVouchers.id, id),
+					isNull(qreditVouchers.redeemedAt),
+					isNull(qreditVouchers.revokedAt)
 				)
-			} else if (result.confirmed) {
-				this.log.log(`Billeroo redeem confirmed trx=${payload.transactionReference}`)
-			}
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(
-				`Billeroo redeem webhook processing failed trx=${payload.transactionReference}: ${msg}`
 			)
+			.returning()
+		if (row) return shapeVoucher(row, null)
+
+		const [existing] = await db.select().from(qreditVouchers).where(eq(qreditVouchers.id, id))
+		if (!existing) throw new ORPCError("NOT_FOUND", { message: "Voucher not found." })
+		throw new ORPCError("BAD_REQUEST", {
+			message: existing.redeemedAt
+				? "This voucher has already been redeemed."
+				: "This voucher is already revoked.",
+		})
+	}
+
+	async redeem(userId: string, code: string): Promise<RedeemQreditVoucherResult> {
+		await this.rateLimit.check(`voucher-redeem:${userId}`, {
+			limit: 10,
+			windowMs: 15 * 60_000,
+			message: "Too many voucher attempts. Please wait a few minutes and try again.",
+		})
+
+		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(userId)
+
+		const result = await db.transaction(async tx => {
+			const now = new Date()
+			const [claimed] = await tx
+				.update(qreditVouchers)
+				.set({ redeemedByUserId: userId, redeemedAt: now })
+				.where(
+					and(
+						eq(qreditVouchers.code, code),
+						isNull(qreditVouchers.redeemedAt),
+						isNull(qreditVouchers.revokedAt)
+					)
+				)
+				.returning()
+			if (!claimed) return null
+
+			await tx
+				.insert(clientTokenWallets)
+				.values({
+					userId,
+					workspaceSubOrgId,
+					availableTokens: 0,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing()
+
+			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+				userId,
+				workspaceSubOrgId,
+				creditTokens: claimed.qredits,
+				now,
+			})
+
+			await tx.insert(clientTokenLedger).values({
+				userId,
+				workspaceSubOrgId,
+				amountTokens: claimed.qredits,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "voucher_redeem" satisfies ClientTokenLedgerEntryType,
+				metadata: {
+					voucherId: claimed.id,
+					voucherCode: claimed.code,
+					batchId: claimed.batchId,
+					debtRepaid: applied.debtRepaid,
+					creditedToBalance: applied.creditedToBalance,
+				},
+				createdAt: now,
+			})
+			if (applied.debtRepaid > 0) {
+				await tx.insert(clientTokenLedger).values({
+					userId,
+					workspaceSubOrgId,
+					amountTokens: 0,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "debt_repay" satisfies ClientTokenLedgerEntryType,
+					metadata: {
+						debtRepaid: applied.debtRepaid,
+						fromVoucherId: claimed.id,
+						tokenDebtAfter: applied.tokenDebt,
+					},
+					createdAt: now,
+				})
+			}
+
+			return {
+				code: claimed.code,
+				qredits: claimed.qredits,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+				debtRepaid: applied.debtRepaid,
+			}
+		})
+
+		if (!result) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This voucher code is invalid or has already been used.",
+			})
 		}
-		return { ok: true }
+
+		this.events.emitToUser(userId, "tokens:balance-updated", {
+			availableTokens: result.availableTokens,
+			tokenDebt: result.tokenDebt,
+			reason: "voucher_redeem",
+		})
+		this.log.log(`Voucher ${result.code} redeemed by ${userId} for ${result.qredits} Qredits`)
+		return result
 	}
 }

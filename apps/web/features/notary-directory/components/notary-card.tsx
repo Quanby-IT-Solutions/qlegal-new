@@ -57,7 +57,9 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 			<CardContent className="flex-1 space-y-3">
 				<div className="flex items-center gap-3 text-xs">
 					<span className="text-muted-foreground">
-						★ {notary.rating} ({notary.reviewCount})
+						{notary.reviewCount > 0
+							? `★ ${notary.rating} (${notary.reviewCount})`
+							: "No reviews yet"}
 					</span>
 					<span className="text-muted-foreground">·</span>
 					<span className="text-muted-foreground">{notary.yearsExperience} yrs exp</span>

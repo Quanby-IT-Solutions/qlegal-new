@@ -105,6 +105,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
+		VouchersModule,
 		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
@@ -119,7 +120,6 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
-		VouchersModule,
 		QuoteEinvoiceSyncModule,
 	],
 })

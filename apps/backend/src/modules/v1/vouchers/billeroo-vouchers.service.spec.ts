@@ -2,7 +2,7 @@ import { UnauthorizedException } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import { VouchersService } from "./vouchers.service"
+import { BillerooVouchersService } from "./billeroo-vouchers.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -27,7 +27,7 @@ jest.mock("@/modules/v1/sub-org-tokens/sub-org-tokens.service", () => ({
 	SubOrgTokensService: class SubOrgTokensService {},
 }))
 
-describe("VouchersService webhook auth", () => {
+describe("BillerooVouchersService webhook auth", () => {
 	const tokens = {
 		settleTokenPurchaseFromBillerooGenerate: jest.fn().mockResolvedValue({
 			matched: false,
@@ -43,7 +43,7 @@ describe("VouchersService webhook auth", () => {
 			credited: false,
 		}),
 	}
-	const service = new VouchersService(tokens as never, subOrgTokens as never)
+	const service = new BillerooVouchersService(tokens as never, subOrgTokens as never)
 
 	beforeEach(() => {
 		;(

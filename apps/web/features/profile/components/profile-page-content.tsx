@@ -1000,9 +1000,7 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				reviewsCard={
-					<EnpReviewsCard blurb="consultation reviews · filters stay in this browser session." />
-				}
+				reviewsCard={<EnpReviewsCard />}
 			/>
 		)
 	}
@@ -1033,9 +1031,7 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				reviewsCard={
-					<EnpReviewsCard blurb="notarization reviews · filters stay in this browser session." />
-				}
+				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
 						<AttestationTemplateProfileCard />

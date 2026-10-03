@@ -68,6 +68,8 @@ export function resolveHypervergeIdentityProfileUpdate(
 		txnBlockedAsDuplicate?: boolean
 		/** Success waits as `pending` until the webhook-driven dedupe check promotes it. */
 		successPendingDedupe?: boolean
+		/** HyperVerge's reviewer approved (`manually_approved`): verify now, no dedupe wait. */
+		reviewerApproved?: boolean
 		txnCreatedAt?: Date | null
 	}
 ): IdentityProfileUpdate {
@@ -93,7 +95,7 @@ export function resolveHypervergeIdentityProfileUpdate(
 	const bumpRetake =
 		dbStatus === "fail" && opts.webhookReceivedAt === null && opts.sdkCallbackAt === null
 
-	if (dbStatus === "success" && opts.successPendingDedupe) {
+	if (dbStatus === "success" && opts.successPendingDedupe && !opts.reviewerApproved) {
 		return {
 			apply: true,
 			identityStatus: "pending",
