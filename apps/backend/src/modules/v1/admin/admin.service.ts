@@ -26,6 +26,7 @@ import {
 	type SQL,
 } from "drizzle-orm"
 
+import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	formatTicketCode,
@@ -170,6 +171,7 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
@@ -1537,6 +1539,8 @@ export class AdminService {
 			phone,
 			role,
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
+			emailMfaEnabled: u.emailMfaEnabled,
+			kycBypass: u.kycBypass,
 			identityStatus,
 			certificateStatus,
 			...(enp
@@ -1802,6 +1806,129 @@ export class AdminService {
 			isActive: after!.deletedAt === null,
 			createdAt: after!.createdAt.toISOString(),
 		}
+	}
+
+	async setUserEmailMfa(userId: string, enabled: boolean, actorUserId: string): Promise<AdminUser> {
+		const now = new Date()
+		const [updated] = await db
+			.update(users)
+			.set({ emailMfaEnabled: enabled, updatedAt: now })
+			.where(eq(users.id, userId))
+			.returning()
+		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		invalidateEmailMfaPreferenceCache(userId)
+		if (!enabled) {
+			await db
+				.update(sessions)
+				.set({ mfaRequiredAt: null, mfaVerifiedAt: now, updatedAt: now })
+				.where(eq(sessions.userId, userId))
+		}
+
+		await this.insertAudit(actorUserId, "admin_user_email_mfa_changed", "users", userId, {
+			enabled,
+			actorId: actorUserId,
+		})
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [subOrg] = enp?.subOrgId
+			? await db
+					.select({ name: subOrgs.name })
+					.from(subOrgs)
+					.where(
+						and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+					)
+					.limit(1)
+			: []
+		return this.toAdminUser({
+			user: updated,
+			enp: enp ?? null,
+			client: client ?? null,
+			subOrgName: subOrg?.name ?? null,
+		})
+	}
+
+	async setUserKycBypass(
+		userId: string,
+		enabled: boolean,
+		actorUserId: string
+	): Promise<AdminUser> {
+		const now = new Date()
+		const [updated] = await db
+			.update(users)
+			.set({ kycBypass: enabled, updatedAt: now })
+			.where(eq(users.id, userId))
+			.returning()
+		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		if (enabled) {
+			const verified = {
+				identityStatus: "verified" as const,
+				identityVerifiedAt: now,
+				identityLastExpiredAt: null,
+				identityReviewReason: null,
+				identityReverifyReason: null,
+				updatedAt: now,
+			}
+			await db.update(enpProfiles).set(verified).where(eq(enpProfiles.userId, userId))
+			await db
+				.update(clientProfiles)
+				.set({
+					identityStatus: "verified",
+					identityVerifiedAt: now,
+					identityLastExpiredAt: null,
+					identityReviewReason: null,
+					updatedAt: now,
+				})
+				.where(eq(clientProfiles.userId, userId))
+		} else {
+			// Only profiles that never completed a real HyperVerge check go back to unverified.
+			const unverified = {
+				identityStatus: "unverified" as const,
+				identityVerifiedAt: null,
+				updatedAt: now,
+			}
+			await db
+				.update(enpProfiles)
+				.set(unverified)
+				.where(and(eq(enpProfiles.userId, userId), isNull(enpProfiles.latestHypervergeTxnId)))
+			await db
+				.update(clientProfiles)
+				.set(unverified)
+				.where(and(eq(clientProfiles.userId, userId), isNull(clientProfiles.latestHypervergeTxnId)))
+		}
+
+		await this.insertAudit(actorUserId, "admin_user_kyc_bypass_changed", "users", userId, {
+			enabled,
+			actorId: actorUserId,
+		})
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.toAdminUser({
+			user: updated,
+			enp: enp ?? null,
+			client: client ?? null,
+			subOrgName: null,
+		})
+	}
+
+	async promoteUserToEnp(userId: string, actorUserId: string): Promise<{ created: boolean }> {
+		const result = await promoteUserToEnp(userId)
+		await this.insertAudit(actorUserId, "admin_user_promoted_to_enp", "enp_profiles", userId, {
+			created: result.created,
+			actorId: actorUserId,
+		})
+		return result
 	}
 
 	async setComplianceAccess(userId: string, granted: boolean, actorUserId: string) {
@@ -3973,7 +4100,7 @@ export class AdminService {
 		const qlegalSubOrgId = await this.returnDoconchainSubOrgMembersToParent(uuid)
 		const result = await this.dc.deleteSubOrganization(uuid)
 		if (qlegalSubOrgId) {
-			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId)
+			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId, actorUserId)
 		}
 		await db
 			.delete(doconchainSubOrgCredentials)
@@ -4036,11 +4163,16 @@ export class AdminService {
 		return qlegalSubOrgId
 	}
 
-	private async retireQlegalSubOrgAccounts(qlegalSubOrgId: string): Promise<void> {
+	private async retireQlegalSubOrgAccounts(
+		qlegalSubOrgId: string,
+		actorUserId: string
+	): Promise<void> {
+		// Placeholder firms stay owned by the inviting admin until the invitee accepts.
 		const [firm] = await db
 			.select({ ownerId: subOrgs.ownerId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, qlegalSubOrgId))
+			.innerJoin(users, eq(users.id, subOrgs.ownerId))
+			.where(and(eq(subOrgs.id, qlegalSubOrgId), eq(users.platformRole, "sub_org_admin")))
 			.limit(1)
 		const secretaryRows = await db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
@@ -4055,6 +4187,7 @@ export class AdminService {
 		const userIds = new Set<string>()
 		if (firm?.ownerId) userIds.add(firm.ownerId)
 		for (const row of secretaryRows) userIds.add(row.secretaryUserId)
+		userIds.delete(actorUserId)
 		for (const userId of userIds) {
 			await softDeleteUserById(userId)
 		}

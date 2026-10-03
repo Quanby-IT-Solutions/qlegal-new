@@ -100,6 +100,7 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -339,6 +340,36 @@ export const adminContract = {
 		})
 		.input(AdminSetComplianceAccessSchema)
 		.output(AdminUserSchema),
+
+	setUserEmailMfa: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/email-mfa",
+			summary: "Turn email MFA on/off for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	setUserKycBypass: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/kyc-bypass",
+			summary: "Bypass eKYC and liveness for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	promoteUserToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/promote-enp",
+			summary: "Auto-pass a user to a certified ENP, skipping course/exam/KYC (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ created: z.boolean() })),
 
 	identityAudits: oc
 		.route({
