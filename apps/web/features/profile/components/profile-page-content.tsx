@@ -41,6 +41,7 @@ import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
 import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpReviewsCard } from "./enp-reviews-card"
@@ -52,6 +53,8 @@ import { ProfileDatePicker } from "./profile-date-picker"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+const EMPTY_LIST: readonly string[] = []
 
 function roleDisplayLabel(
 	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
@@ -1026,6 +1029,9 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				specializationsCard={
+					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
+				}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">

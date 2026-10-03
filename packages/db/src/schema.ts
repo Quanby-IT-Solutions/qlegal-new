@@ -1668,6 +1668,12 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Areas of law the ENP practices (e.g. Corporate Law); shown on profile and directory. */
+		legalSpecializations: t
+			.text("legal_specializations")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
