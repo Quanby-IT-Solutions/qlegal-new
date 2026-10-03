@@ -55,6 +55,10 @@ export const AdminUserSchema = z.object({
 	phone: z.string().nullable(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
+	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
+	emailMfaEnabled: z.boolean().optional(),
+	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
+	kycBypass: z.boolean().optional(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
@@ -195,6 +199,11 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
+})
+
+export const AdminSetUserEmailMfaSchema = z.object({
+	userId: z.string().min(1),
+	enabled: z.boolean(),
 })
 
 export const AdminGrantExamRetakeSchema = z.object({
