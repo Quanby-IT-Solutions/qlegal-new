@@ -19,12 +19,15 @@ export function PlotConfirmDialog({
 	documentName,
 	isConfirming,
 	onConfirm,
+	onDecline,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	documentName: string | null
 	isConfirming: boolean
 	onConfirm: () => void
+	/** Defaults to closing the dialog without recording plotting. */
+	onDecline?: () => void
 }) {
 	const label = documentName?.trim() || "this document"
 
@@ -56,7 +59,7 @@ export function PlotConfirmDialog({
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={() => onOpenChange(false)}
+						onClick={() => (onDecline ? onDecline() : onOpenChange(false))}
 					>
 						No
 					</Button>

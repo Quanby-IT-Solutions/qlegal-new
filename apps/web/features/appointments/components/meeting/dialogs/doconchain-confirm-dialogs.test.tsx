@@ -26,6 +26,29 @@ describe("DocOnChain confirmation dialogs", () => {
 		expect(onOpenChange).toHaveBeenCalledWith(false)
 	})
 
+	it("calls onDecline instead of closing directly when provided", async () => {
+		const onConfirm = vi.fn()
+		const onOpenChange = vi.fn()
+		const onDecline = vi.fn()
+
+		render(
+			<PlotConfirmDialog
+				open
+				onOpenChange={onOpenChange}
+				documentName="Document.pdf"
+				isConfirming={false}
+				onConfirm={onConfirm}
+				onDecline={onDecline}
+			/>
+		)
+
+		await userEvent.click(screen.getByRole("button", { name: "No" }))
+
+		expect(onDecline).toHaveBeenCalledTimes(1)
+		expect(onConfirm).not.toHaveBeenCalled()
+		expect(onOpenChange).not.toHaveBeenCalledWith(false)
+	})
+
 	it("marks plotting complete from Yes", async () => {
 		const onConfirm = vi.fn()
 

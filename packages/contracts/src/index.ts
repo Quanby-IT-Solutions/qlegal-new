@@ -263,6 +263,7 @@ export type {
 	StartHostedLivenessResponse,
 	CompleteDailyLivenessInput,
 	CompleteSessionLivenessResponse,
+	SyncMeetingDocumentPlotStatusResult,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	CheckVpnInput,
