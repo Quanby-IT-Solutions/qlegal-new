@@ -36,6 +36,10 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
+jest.mock("@/modules/v1/auth-profile/lib/kyc-bypass", () => ({
+	isKycBypassed: jest.fn(async () => false),
+}))
+
 jest.mock("./expire-enp-identity-if-needed", () => ({
 	expireIdentityIfNeeded: jest.fn(async () => false),
 }))

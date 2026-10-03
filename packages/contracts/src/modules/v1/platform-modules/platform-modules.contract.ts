@@ -123,4 +123,24 @@ export const platformModulesContract = {
 		})
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
+
+	getEmailMfaDefault: oc
+		.route({
+			method: "GET",
+			path: "/admin/platform-modules/email-mfa-default",
+			summary: "Get the default email MFA setting for all users (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setEmailMfaDefault: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/email-mfa-default",
+			summary: "Turn email MFA on/off for all users and new sign-ups (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
 }

@@ -35,6 +35,10 @@ jest.mock("drizzle-orm", () => ({
 	lt: jest.fn((...args: unknown[]) => args),
 }))
 
+jest.mock("./kyc-bypass", () => ({
+	isKycBypassed: jest.fn(async () => false),
+}))
+
 jest.mock("./government-id-expiry-validation", () => ({
 	deriveGovernmentIdValidation: jest.fn(() => ({ blocked: false })),
 }))

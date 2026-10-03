@@ -440,6 +440,57 @@ export function useSetComplianceAccessMutation() {
 	})
 }
 
+export function useSetUserKycBypassMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserKycBypass: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserKycBypass(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function usePromoteUserToEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: {
+						promoteUserToEnp: (input: { userId: string }) => Promise<{ created: boolean }>
+					}
+				}
+			).admin.promoteUserToEnp({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserEmailMfaMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserEmailMfa: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserEmailMfa(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
 export function useSoftDeleteUserMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
