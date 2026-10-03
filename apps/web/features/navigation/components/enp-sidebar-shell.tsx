@@ -9,6 +9,7 @@ import {
 	BookOpen01Icon,
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
+	Coupon01FreeIcons,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
@@ -16,7 +17,9 @@ import {
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
+	SignatureFreeIcons,
 	UnfoldMoreIcon,
+	Upload04Icon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -75,6 +78,7 @@ import {
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -85,6 +89,8 @@ interface EnpSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
+	"/book-appointments": Upload04Icon,
+	"/signed": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
 	"/enb-access": AccessIcon,
@@ -98,7 +104,15 @@ const enpNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
+		hrefs: [
+			"/appointments",
+			"/book-appointments",
+			"/signed",
+			"/recordings",
+			"/registry",
+			"/enb-access",
+			"/legal-templates",
+		],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/messages"] },
@@ -109,7 +123,7 @@ const lawyerNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/recordings", "/legal-templates"],
+		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
 	},
 	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
@@ -191,10 +205,12 @@ function EnpNavLink({
 function EnpSidebarNav({
 	unreadMsgCount,
 	appointmentsEnabled,
+	notarizeEnabled,
 	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
 	appointmentsEnabled: boolean
+	notarizeEnabled: boolean
 	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
@@ -214,6 +230,7 @@ function EnpSidebarNav({
 					.filter((item): item is NavItem => item !== undefined)
 					.filter(item => {
 						if (item.href === "/appointments") return appointmentsEnabled
+						if (item.href === "/book-appointments") return notarizeEnabled
 						return true
 					})
 
@@ -248,85 +265,96 @@ function EnpSidebarNav({
 function EnpUserMenu({ user }: { user: { name: string; email: string; image?: string | null } }) {
 	const signOut = useSignOutMutation()
 	const { isMobile } = useSidebar()
+	const [voucherOpen, setVoucherOpen] = React.useState(false)
 
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				className={cn(
-					"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
-					"focus-visible:ring-2",
-					"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
-				)}
-			>
-				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
-					{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
-						{getInitials(user.name)}
-					</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
-					<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
-				</div>
-				<HugeiconsIcon
-					icon={UnfoldMoreIcon}
-					className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden"
-					strokeWidth={2}
-				/>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent
-				side={isMobile ? "top" : "right"}
-				align={isMobile ? "start" : "end"}
-				className="w-[min(14rem,calc(100vw-1rem))] sm:w-56"
-			>
-				<div className="px-2 py-1.5">
-					<p className="text-sm font-medium">{user.name}</p>
-					<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-					<Badge variant="outline" className="text-primary mt-2 text-[10px]">
-						ENP
-					</Badge>
-				</div>
-				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					className={accountMenuItemClass}
-					render={<Link href="/profile" className="gap-2" />}
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					className={cn(
+						"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
+						"focus-visible:ring-2",
+						"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
+					)}
 				>
-					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-					My Profile
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					className={accountMenuItemClass}
-					render={<Link href="/settings" className="gap-2" />}
+					<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
+						{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
+						<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
+							{getInitials(user.name)}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
+						<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
+					</div>
+					<HugeiconsIcon
+						icon={UnfoldMoreIcon}
+						className="text-muted-foreground size-4 shrink-0 group-data-[collapsible=icon]:hidden"
+						strokeWidth={2}
+					/>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					side={isMobile ? "top" : "right"}
+					align={isMobile ? "start" : "end"}
+					className="w-[min(14rem,calc(100vw-1rem))] sm:w-56"
 				>
-					<HugeiconsIcon icon={Settings01FreeIcons} className="size-4" strokeWidth={2} />
-					Settings
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					className={accountMenuItemClass}
-					render={<Link href="/profile?focus=kyc" className="gap-2" />}
-				>
-					<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} />
-					Compliance & Privacy
-				</DropdownMenuItem>
-				<DropdownMenuItem
-					className={accountMenuItemClass}
-					render={<Link href="/submit-ticket" className="gap-2" />}
-				>
-					<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-					Help & Support
-				</DropdownMenuItem>
-				<DropdownMenuSeparator />
-				<DropdownMenuItem
-					variant="destructive"
-					className={cn(accountMenuItemClass, "gap-2")}
-					onClick={() => signOut.mutate()}
-					disabled={signOut.isPending}
-				>
-					<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
-					{signOut.isPending ? "Signing out…" : "Sign out"}
-				</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>
+					<div className="px-2 py-1.5">
+						<p className="text-sm font-medium">{user.name}</p>
+						<p className="text-muted-foreground truncate text-xs">{user.email}</p>
+						<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+							ENP
+						</Badge>
+					</div>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem
+						className={accountMenuItemClass}
+						render={<Link href="/profile" className="gap-2" />}
+					>
+						<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+						My Profile
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						className={accountMenuItemClass}
+						render={<Link href="/settings" className="gap-2" />}
+					>
+						<HugeiconsIcon icon={Settings01FreeIcons} className="size-4" strokeWidth={2} />
+						Settings
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						className={accountMenuItemClass}
+						render={<Link href="/profile?focus=kyc" className="gap-2" />}
+					>
+						<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} />
+						Compliance & Privacy
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						className={accountMenuItemClass}
+						render={<Link href="/submit-ticket" className="gap-2" />}
+					>
+						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+						Help & Support
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						className={cn(accountMenuItemClass, "gap-2")}
+						onClick={() => setVoucherOpen(true)}
+					>
+						<HugeiconsIcon icon={Coupon01FreeIcons} className="size-4" strokeWidth={2} />
+						Voucher
+					</DropdownMenuItem>
+					<DropdownMenuSeparator />
+					<DropdownMenuItem
+						variant="destructive"
+						className={cn(accountMenuItemClass, "gap-2")}
+						onClick={() => signOut.mutate()}
+						disabled={signOut.isPending}
+					>
+						<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
+						{signOut.isPending ? "Signing out…" : "Sign out"}
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			<RedeemVoucherDialog open={voucherOpen} onOpenChange={setVoucherOpen} />
+		</>
 	)
 }
 
@@ -340,6 +368,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	const portalLabel = consultationsOnly
 		? LANDING_BRAND.portalLabel.lawyer
 		: LANDING_BRAND.portalLabel.enp
+	// Follows the active workspace only — null in Personal even when the ENP belongs to a firm.
+	const workspaceBranding = profile?.firmBranding ?? null
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -369,8 +399,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
 							portalLabel={portalLabel}
-							brandName={profile?.firmBranding?.name ?? profile?.availableContexts?.firm?.name}
-							logoUrl={profile?.firmBranding?.logoUrl}
+							brandName={workspaceBranding?.name}
+							logoUrl={workspaceBranding?.logoUrl}
 						/>
 					</SidebarHeader>
 
@@ -378,14 +408,13 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<EnpSidebarNav
 							unreadMsgCount={unreadMsgCount}
 							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
+							notarizeEnabled={profile?.notarizeModuleEnabled === true}
 							consultationsOnly={consultationsOnly}
 						/>
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{profile?.role === "enp" &&
-						!profile.firmBranding &&
-						!profile.availableContexts?.firm ? (
+						{profile?.role === "enp" && !workspaceBranding ? (
 							<EnpClientInviteSidebarQr enabled />
 						) : null}
 						{user ? <EnpUserMenu user={user} /> : null}
@@ -400,9 +429,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
 							<span className="text-sm font-semibold md:hidden">
-								{profile?.firmBranding?.name ??
-									profile?.availableContexts?.firm?.name ??
-									LANDING_BRAND.name}
+								{workspaceBranding?.name ?? LANDING_BRAND.name}
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />

@@ -9,6 +9,7 @@ import {
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
+	HypervergeRateLimitError,
 	HypervergeTransactionNotFoundError,
 	type HypervergeKycLogsService,
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
@@ -51,7 +52,7 @@ async function resolveLegalNameFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId)
+			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
@@ -77,6 +78,12 @@ async function resolveLegalNameFromLogs(
 					`PLATFORM_NAME_TRANSACTION_NOT_FOUND userId=${userId} transactionId=${hvTransactionId}`
 				)
 				return { legalName: null, transactionNotFound: true }
+			}
+			if (error instanceof HypervergeRateLimitError) {
+				log.warn(
+					`PLATFORM_NAME_LOGS_RATE_LIMITED userId=${userId} transactionId=${hvTransactionId}`
+				)
+				return { legalName: null }
 			}
 			log.warn(
 				`PLATFORM_NAME_LOGS_ATTEMPT_FAILED userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`

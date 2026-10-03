@@ -4,6 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -16,9 +17,10 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	workflowKind: string | null | undefined
 	webhookReceivedAt: Date | null
 	sdkCallbackAt: Date | null
+	txnCreatedAt?: Date | null
 	now?: Date
 }): Promise<boolean> {
-	if (input.workflowKind === "liveness") return false
+	if (input.workflowKind === "liveness" || input.workflowKind === "faceauth") return false
 
 	const now = input.now ?? new Date()
 	const [enp] = await db
@@ -33,12 +35,25 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 		.limit(1)
 	const profile = enp ?? client
 	if (!profile) return false
+	// Replays never lift a duplicate block; only a fresh KYC attempt can.
+	if (profile.identityReviewReason === "dedupe_match") return false
+	// Dedupe already promoted this attempt; a replay must not send it back to pending.
+	if (
+		profile.identityStatus === "verified" &&
+		profile.latestHypervergeTxnId === input.txnId &&
+		mapHypervergeStatusToDbStatus(input.hyperStatus) === "success"
+	) {
+		return false
+	}
 
 	const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.hyperStatus, profile, {
 		workflowKind: input.workflowKind,
 		webhookReceivedAt: input.webhookReceivedAt,
 		sdkCallbackAt: input.sdkCallbackAt,
 		now,
+		successPendingDedupe: true,
+		reviewerApproved: manualReviewDecision(input.hyperStatus) === "approved",
+		txnCreatedAt: input.txnCreatedAt,
 	})
 	if (!profileUpdate.apply) return false
 	if (profile.identityStatus === profileUpdate.identityStatus) return false

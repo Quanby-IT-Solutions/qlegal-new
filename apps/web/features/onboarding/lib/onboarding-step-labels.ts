@@ -51,7 +51,7 @@ export function onboardingCurrentSupportingCopy(
 	}
 	if (step === "certification_course") {
 		if (options?.lmsIntegration) {
-			return "Complete all modules and the Final Quiz on QLearn (Quanby Legal Enp Certification). When status is passed, qLegal syncs automatically."
+			return "Complete all modules and the Final Quiz on QLearn (Quanby Legal Enp Certification). When status is passed, QLegal syncs automatically."
 		}
 		return "Work through the five modules (nine lessons), then take the multiple-choice certification exam."
 	}

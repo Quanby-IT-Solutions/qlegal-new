@@ -2,11 +2,6 @@
 
 import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
 
-import {
-	getSampleEnpReviews,
-	type EnpSampleReview,
-} from "@/features/profile/lib/enp-sample-reviews"
-
 export interface FindNotarySample {
 	id: string
 	displayName: string
@@ -31,8 +26,6 @@ export interface FindNotarySample {
 	bio: string
 	availableModes: NotaryDirectoryEntry["availableModes"]
 }
-
-export type FindNotarySampleReview = EnpSampleReview
 
 function initialsFor(firstName: string, lastName: string): string {
 	return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || "?"
@@ -83,22 +76,6 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 
 export function formatPhpRate(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-/** Sample client reviews for a featured notary (UI demo only until reviews API exists). */
-export function getFindNotarySampleReviews(notaryId: string): FindNotarySampleReview[] {
-	const all = getSampleEnpReviews()
-	let hash = 0
-	for (let i = 0; i < notaryId.length; i++) {
-		hash = (hash * 31 + notaryId.charCodeAt(i)) >>> 0
-	}
-	const offset = hash % all.length
-	const rotated = [...all.slice(offset), ...all.slice(0, offset)]
-	const count = 4 + (hash % 3)
-	return rotated.slice(0, count).map((review, index) => ({
-		...review,
-		id: `${notaryId}-review-${index + 1}`,
-	}))
 }
 
 export type FindNotaryLayout = "list" | "grid"

@@ -13,6 +13,7 @@ import {
 	savePostLoginRedirect,
 } from "@/features/auth/lib/post-login-redirect"
 import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
+import { usePartnerReferralCapture } from "@/features/partner-connect/lib/partner-referral"
 
 function PostLoginRedirectSync() {
 	const searchParams = useSearchParams()
@@ -39,6 +40,7 @@ export function AuthRoutesShell() {
 	const searchParams = useSearchParams()
 	const mode = pathname === "/register" ? "register" : "login"
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
+	usePartnerReferralCapture()
 	const { data: session, isPending } = useQuery({
 		...sessionOptions,
 		staleTime: 0,

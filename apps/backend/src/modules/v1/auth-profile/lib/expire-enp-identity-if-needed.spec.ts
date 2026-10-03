@@ -1,11 +1,8 @@
 import { db } from "@/common/database/database.client"
 
 import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
 	expireIdentityIfNeeded,
 	expireStaleVerifiedIdentities,
-	shouldExpireVerifiedIdentity,
 } from "./expire-enp-identity-if-needed"
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
 
@@ -35,14 +32,11 @@ jest.mock("drizzle-orm", () => ({
 	and: jest.fn((...args: unknown[]) => args),
 	eq: jest.fn((...args: unknown[]) => args),
 	isNotNull: jest.fn((...args: unknown[]) => args),
-	isNull: jest.fn((...args: unknown[]) => args),
 	lt: jest.fn((...args: unknown[]) => args),
-	lte: jest.fn((...args: unknown[]) => args),
-	or: jest.fn((...args: unknown[]) => args),
 }))
 
-jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 14 },
+jest.mock("./kyc-bypass", () => ({
+	isKycBypassed: jest.fn(async () => false),
 }))
 
 jest.mock("./government-id-expiry-validation", () => ({
@@ -96,120 +90,6 @@ function verifiedProfile(identityVerifiedAt: Date | null) {
 	}
 }
 
-describe("shouldExpireVerifiedIdentity", () => {
-	it("does not expire verified identity still inside the 14-day window", () => {
-		expect(shouldExpireVerifiedIdentity("verified", daysAgo(13), now)).toBe(false)
-	})
-
-	it("expires verified identity at or after 14 days", () => {
-		expect(shouldExpireVerifiedIdentity("verified", daysAgo(14), now)).toBe(true)
-		expect(shouldExpireVerifiedIdentity("verified", daysAgo(15), now)).toBe(true)
-	})
-
-	it("expires verified identity with a missing timestamp", () => {
-		expect(shouldExpireVerifiedIdentity("verified", null, now)).toBe(true)
-	})
-
-	it("does not expire unverified identity", () => {
-		expect(shouldExpireVerifiedIdentity("unverified", daysAgo(30), now)).toBe(false)
-	})
-})
-
-describe("expireEnpIdentityIfNeeded", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-		jest.useFakeTimers({ now })
-		mockGovValidation.mockReturnValue({ blocked: false })
-		mockUpdate()
-	})
-
-	afterEach(() => {
-		jest.useRealTimers()
-	})
-
-	it("does not update when ENP KYC is still within the window", async () => {
-		queueSelects([[verifiedProfile(daysAgo(13))]])
-
-		await expect(expireEnpIdentityIfNeeded("user-1")).resolves.toBe(false)
-		expect(mockDb.update).not.toHaveBeenCalled()
-	})
-
-	it("marks ENP unverified when age is 14 days or more", async () => {
-		queueSelects([[verifiedProfile(daysAgo(14))]])
-		const { set } = mockUpdate()
-
-		await expect(expireEnpIdentityIfNeeded("user-1")).resolves.toBe(true)
-		expect(set).toHaveBeenCalledWith(
-			expect.objectContaining({
-				identityStatus: "unverified",
-				identityVerifiedAt: null,
-				identityLastExpiredAt: now,
-			})
-		)
-	})
-
-	it("marks ENP unverified when identityVerifiedAt is null", async () => {
-		queueSelects([[verifiedProfile(null)]])
-		const { set } = mockUpdate()
-
-		await expect(expireEnpIdentityIfNeeded("user-1")).resolves.toBe(true)
-		expect(set).toHaveBeenCalledWith(
-			expect.objectContaining({
-				identityStatus: "unverified",
-				identityVerifiedAt: null,
-				identityLastExpiredAt: now,
-			})
-		)
-	})
-})
-
-describe("expireClientIdentityIfNeeded", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-		jest.useFakeTimers({ now })
-		mockGovValidation.mockReturnValue({ blocked: false })
-		mockUpdate()
-	})
-
-	afterEach(() => {
-		jest.useRealTimers()
-	})
-
-	it("does not update when client KYC is still within the window", async () => {
-		queueSelects([[verifiedProfile(daysAgo(1))]])
-
-		await expect(expireClientIdentityIfNeeded("user-1")).resolves.toBe(false)
-		expect(mockDb.update).not.toHaveBeenCalled()
-	})
-
-	it("marks client unverified when identityVerifiedAt is null", async () => {
-		queueSelects([[verifiedProfile(null)]])
-		const { set } = mockUpdate()
-
-		await expect(expireClientIdentityIfNeeded("user-1")).resolves.toBe(true)
-		expect(set).toHaveBeenCalledWith(
-			expect.objectContaining({
-				identityStatus: "unverified",
-				identityVerifiedAt: null,
-				identityLastExpiredAt: now,
-			})
-		)
-	})
-
-	it("marks client unverified when age is 14 days or more", async () => {
-		queueSelects([[verifiedProfile(daysAgo(15))]])
-		const { set } = mockUpdate()
-
-		await expect(expireClientIdentityIfNeeded("user-1")).resolves.toBe(true)
-		expect(set).toHaveBeenCalledWith(
-			expect.objectContaining({
-				identityStatus: "unverified",
-				identityLastExpiredAt: now,
-			})
-		)
-	})
-})
-
 describe("expireIdentityIfNeeded", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -222,17 +102,28 @@ describe("expireIdentityIfNeeded", () => {
 		jest.useRealTimers()
 	})
 
-	it("expires both ENP and client when both are stale", async () => {
-		queueSelects([
-			[verifiedProfile(daysAgo(14))],
-			[verifiedProfile(daysAgo(14))],
-			[verifiedProfile(daysAgo(14))],
-			[verifiedProfile(daysAgo(14))],
-		])
+	it("keeps a non-enrolled identity verified long ago when the government ID is valid", async () => {
+		queueSelects([[verifiedProfile(daysAgo(400))], [verifiedProfile(daysAgo(400))]])
+
+		await expect(expireIdentityIfNeeded("user-1")).resolves.toBe(false)
+		expect(mockDb.update).not.toHaveBeenCalled()
+	})
+
+	it("expires both ENP and client when the government ID is expired", async () => {
+		mockGovValidation.mockReturnValue({ blocked: true })
+		queueSelects([[verifiedProfile(daysAgo(1))], [verifiedProfile(daysAgo(1))]])
 		const { set } = mockUpdate()
 
 		await expect(expireIdentityIfNeeded("user-1")).resolves.toBe(true)
 		expect(set).toHaveBeenCalledTimes(2)
+		expect(set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				identityStatus: "unverified",
+				identityVerifiedAt: null,
+				identityLastExpiredAt: now,
+				identityReverifyReason: null,
+			})
+		)
 	})
 })
 
@@ -248,8 +139,8 @@ describe("expireStaleVerifiedIdentities", () => {
 		jest.useRealTimers()
 	})
 
-	it("returns zeros when no stale verified rows exist", async () => {
-		queueSelects([[], [], [], []])
+	it("returns zeros when no verified rows have an expired government ID", async () => {
+		queueSelects([[], []])
 
 		await expect(expireStaleVerifiedIdentities(now)).resolves.toEqual({
 			scanned: 0,
@@ -258,17 +149,9 @@ describe("expireStaleVerifiedIdentities", () => {
 		expect(mockDb.update).not.toHaveBeenCalled()
 	})
 
-	it("expires a stale ENP candidate from the batch", async () => {
-		queueSelects([
-			[{ userId: "user-1" }],
-			[],
-			[],
-			[],
-			[verifiedProfile(daysAgo(15))],
-			[],
-			[verifiedProfile(daysAgo(15))],
-			[],
-		])
+	it("expires a candidate with an expired government ID", async () => {
+		mockGovValidation.mockReturnValue({ blocked: true })
+		queueSelects([[{ userId: "user-1" }], [], [verifiedProfile(daysAgo(3))], []])
 		const { set } = mockUpdate()
 
 		await expect(expireStaleVerifiedIdentities(now)).resolves.toEqual({

@@ -38,6 +38,7 @@ import { MessagesModule } from "./messages/messages.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
+import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -53,6 +54,7 @@ import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
+import { VouchersModule } from "./vouchers/vouchers.module"
 import { WalletModule } from "./wallet/wallet.module"
 import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
@@ -63,6 +65,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		HomeModule,
 		IntegrationModule,
 		ExternalApiModule,
+		PartnerModule,
 		TicketsModule,
 		SalesLeadsModule,
 		SalesEventsModule,
@@ -99,6 +102,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
+		VouchersModule,
 		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,

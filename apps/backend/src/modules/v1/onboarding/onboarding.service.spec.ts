@@ -1,8 +1,9 @@
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/config/env.config", () => ({
-	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
+	env: {},
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
@@ -102,16 +103,7 @@ describe("OnboardingService", () => {
 		mockDb.insert.mockReset()
 		mockDb.update.mockReset()
 		mockDb.transaction.mockReset()
-		const lmsSync = {
-			syncEnpProfileToQlearn: jest.fn(async () => undefined),
-		}
-		service = new OnboardingService(
-			hypervergeClient as never,
-			integration as never,
-			{} as never,
-			lmsSync as never,
-			{} as never
-		)
+		service = new OnboardingService(hypervergeClient as never, integration as never)
 	})
 
 	describe("submitStep", () => {
@@ -273,6 +265,78 @@ describe("OnboardingService", () => {
 			expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "onboarding")
 			expect(out.transactionId).toBe("tid-new")
 		})
+
+		describe("while a submitted KYC awaits HyperVerge's decision", () => {
+			const pendingEnp = {
+				userId: "u1",
+				identityStatus: "pending",
+				latestHypervergeTxnId: "hv-row-1",
+			}
+
+			function mockPendingProfileWithTxn(txn: { status: string; rawResponseJson?: unknown }) {
+				mockDb.select
+					.mockReturnValueOnce({
+						from: () => ({ where: () => ({ limit: async () => [pendingEnp] }) }),
+					})
+					.mockReturnValueOnce({
+						from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
+					})
+					.mockReturnValueOnce({
+						from: () => ({
+							where: () => ({ limit: async () => [{ rawResponseJson: {}, ...txn }] }),
+						}),
+					})
+			}
+
+			function mockStartSucceeds() {
+				hypervergeClient.startAttempt.mockResolvedValueOnce({
+					transactionId: "tid-2",
+					sdkToken: "sdk-token",
+					appId: "app-id",
+					workflowId: "wf-id",
+					sdkVersion: "1.2.3",
+				})
+				mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
+			}
+
+			it.each(["needs_review", "success"])(
+				"rejects a new onboarding attempt while the latest txn is %s",
+				async status => {
+					mockPendingProfileWithTxn({ status })
+
+					await expect(service.startHypervergeAttempt("u1", "onboarding")).rejects.toMatchObject({
+						code: "CONFLICT",
+					})
+					expect(hypervergeClient.startAttempt).not.toHaveBeenCalled()
+				}
+			)
+
+			it("allows a new attempt when HyperVerge no longer knows the pending txn", async () => {
+				mockPendingProfileWithTxn({
+					status: "needs_review",
+					rawResponseJson: { lastReconcileSkip: "transaction_not_found" },
+				})
+				mockStartSucceeds()
+
+				const out = await service.startHypervergeAttempt("u1", "onboarding")
+				expect(out.transactionId).toBe("tid-2")
+			})
+
+			it("never locks the session-lobby liveness workflow", async () => {
+				mockDb.select
+					.mockReturnValueOnce({
+						from: () => ({ where: () => ({ limit: async () => [pendingEnp] }) }),
+					})
+					.mockReturnValueOnce({
+						from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
+					})
+				mockStartSucceeds()
+
+				const out = await service.startHypervergeAttempt("u1", "liveness")
+				expect(out.transactionId).toBe("tid-2")
+				expect(hypervergeClient.startAttempt).toHaveBeenCalledWith("u1", "liveness")
+			})
+		})
 	})
 
 	describe("syncHypervergeSdkCallback", () => {
@@ -295,7 +359,8 @@ describe("OnboardingService", () => {
 			})
 		}
 
-		it("does not charge Qredits when ENP identity verification succeeds", async () => {
+		it("holds SDK success as pending for the webhook and makes no Logs calls", async () => {
+			const profileSets: unknown[] = []
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -316,7 +381,12 @@ describe("OnboardingService", () => {
 			})
 			mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
 				const tx = {
-					update: () => ({ set: () => ({ where: async () => undefined }) }),
+					update: () => ({
+						set: (patch: unknown) => {
+							profileSets.push(patch)
+							return { where: async () => undefined }
+						},
+					}),
 					select: jest
 						.fn()
 						.mockReturnValueOnce({
@@ -353,7 +423,74 @@ describe("OnboardingService", () => {
 			await flushMicrotasks()
 
 			expect(out).toEqual({ ok: true })
-			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(expect.anything(), "u1", "tid-1")
+			expect(profileSets[1]).toMatchObject({ identityStatus: "pending" })
+			expect(syncGovernmentIdExpiryFromKyc).not.toHaveBeenCalled()
+			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
+		})
+
+		it("keeps a needs_review callback pending for HyperVerge's reviewer", async () => {
+			const profileSets: unknown[] = []
+			mockProfileSelects()
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								id: "hv-row-1",
+								userId: "u1",
+								hvTransactionId: "tid-1",
+								status: "started",
+								sdkCallbackAt: null,
+								webhookReceivedAt: null,
+								rawResponseJson: { workflowKind: "onboarding" },
+							},
+						],
+					}),
+				}),
+			})
+			mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+				const tx = {
+					update: () => ({
+						set: (patch: unknown) => {
+							profileSets.push(patch)
+							return { where: async () => undefined }
+						},
+					}),
+					select: jest
+						.fn()
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [
+										{
+											userId: "u1",
+											subOrgId: "org-1",
+											identityStatus: "unverified",
+											identityVerifiedAt: null,
+											retakeCount: 0,
+										},
+									],
+								}),
+							}),
+						})
+						.mockReturnValueOnce({
+							from: () => ({ where: () => ({ limit: async () => [undefined] }) }),
+						}),
+					insert: () => ({ values: async () => undefined }),
+				}
+				await fn(tx)
+			})
+
+			const out = await service.syncHypervergeSdkCallback("u1", {
+				transactionId: "tid-1",
+				status: "needs_review",
+			})
+			await flushMicrotasks()
+
+			expect(out).toEqual({ ok: true })
+			expect(profileSets[1]).toMatchObject({ identityStatus: "pending" })
+			expect(profileSets[1]).not.toHaveProperty("identityReviewReason", "dedupe_match")
+			expect(syncGovernmentIdExpiryFromKyc).not.toHaveBeenCalled()
 		})
 
 		it("does not run KYC success side effects when identity verification fails", async () => {

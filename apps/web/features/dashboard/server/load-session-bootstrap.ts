@@ -18,12 +18,13 @@ function nestApiBase(): string {
 }
 
 /**
- * Short on purpose (PERF-5): site layout awaits this on every navigation.
- * Do not raise to 8s+ — a slow Nest then blocks every page click.
+ * Short on purpose in production (PERF-5): site layout awaits this on every navigation.
+ * Do not raise the production value to 8s+ — a slow Nest then blocks every page click.
+ * Development allows longer for cold Nest compiles.
  * Role UI must not treat timeout/`null` as `client` or as Access Denied
  * (see SiteNav + BootstrapUnavailable in admin/warehouse layouts).
  */
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 1_500 : 5_000
+const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 8_000 : 5_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.

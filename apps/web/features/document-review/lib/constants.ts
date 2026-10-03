@@ -41,7 +41,7 @@ export const REVIEW_SESSION_MODES = [
 		value: "hybrid" as const,
 		label: "Hybrid",
 		description:
-			"One notarization session where some principals or witnesses appear in person at the notary's office and others join on video. Choose how you will appear; the notary can adjust other signers during the session.",
+			"One session mixing IEN and REN. Choose whether you appear in person (signing link) or on video (meeting). Additional signers are each assigned IEN or REN later.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
@@ -49,13 +49,15 @@ export const REVIEW_SESSION_MODES = [
 export const HYBRID_CLIENT_APPEARANCE_OPTIONS = [
 	{
 		value: "in_person" as const,
-		label: "I will appear in person",
-		description: "You meet the notary at their office for this session.",
+		label: "IEN — I appear in person",
+		description:
+			"You go to the notary's office and receive a document signing link. You do not join the video meeting.",
 	},
 	{
 		value: "remote" as const,
-		label: "I will appear on video",
-		description: "You join the hybrid session remotely while others may appear in person.",
+		label: "REN — I appear on video",
+		description:
+			"You join the hybrid session on video. Other signers may still appear in person at the office.",
 	},
 ] as const
 

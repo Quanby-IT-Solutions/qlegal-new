@@ -5,7 +5,7 @@ import type { Response } from "express"
 
 import {
 	defaultSignerAppearance,
-	sessionUsesVideoMeeting,
+	signerUsesVideoMeeting,
 	type DocoChainSignLinkResult,
 	type InitiateMeetingSigningResult,
 	type ListMeetingDocumentSignerAssignmentsResult,
@@ -446,11 +446,10 @@ export class MeetingSignersService {
 		const participants = await this.listMeetingSignerParticipants(ctx, meetingId)
 		const participantIds = new Set(participants.filter(p => !p.pendingJoin).map(p => p.userId))
 		/**
-		 * Remote/hybrid meetings require LiveKit (or invite) participation before assignment.
-		 * In-person IEN has no session room — physically present witnesses/principals are
-		 * assigned from the quote roster without joining video.
+		 * Remote / hybrid-remote require LiveKit (or invite) participation before assignment.
+		 * Pure IEN and hybrid in-person parties skip the video room — assign from the roster
+		 * like IEN when they have an account.
 		 */
-		const requireLiveParticipants = sessionUsesVideoMeeting(apt.sessionMode)
 		for (const s of signers) {
 			if (isPendingInviteSignerUserId(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -458,7 +457,18 @@ export class MeetingSignersService {
 						"That invitee must join (or have an account) before they can be assigned as a signer",
 				})
 			}
-			if (requireLiveParticipants && !participantIds.has(s.userId)) {
+			const appearanceForGate: SignerAppearanceMode | undefined =
+				s.appearanceMode === "in_person" || s.appearanceMode === "remote"
+					? s.appearanceMode
+					: apt.sessionMode === "hybrid"
+						? defaultSignerAppearance({
+								sessionMode: "hybrid",
+								isAppointmentClient: s.userId === apt.clientUserId,
+								clientPreferredAppearance: apt.clientAppearanceMode,
+							})
+						: undefined
+			const needsLiveJoin = signerUsesVideoMeeting(apt.sessionMode, appearanceForGate)
+			if (needsLiveJoin && !participantIds.has(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "All signers must be meeting participants",
 				})
@@ -3621,10 +3631,22 @@ export class MeetingSignersService {
 		/** Pre-signed REN/IEN: principal already signed on PDF; ENP plots notary fields only. */
 		preSignedEnpOnly?: boolean
 	}) {
+		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (args.preSignedEnpOnly) {
+			try {
+				await this.syncDoconchainProjectSigners({
+					...args,
+					signers: guestSigners,
+					signerRole: "Viewer",
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Pre-signed plot: skipped DocOnChain viewer registration on project …${args.projectUuid.slice(-8)}: ${msg.slice(0, 220)}`
+				)
+			}
 			return
 		}
-		const guestSigners = args.signers.filter(s => s.userId !== args.enpUserId)
 		if (!guestSigners.length) {
 			throw new Error("At least one principal or witness is required before plotting")
 		}
@@ -3643,6 +3665,8 @@ export class MeetingSignersService {
 		projectUuid: string
 		signers: { userId: string; role: MeetingSignerRole }[]
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+		/** Pre-signed parties join as `Viewer` so they appear on the audit trail and certificate. */
+		signerRole?: "Signer" | "Viewer"
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
@@ -3666,6 +3690,7 @@ export class MeetingSignersService {
 			const signer = guestSigners[i]!
 			const meta = args.userMeta.get(signer.userId)
 			if (!meta) {
+				if (args.signerRole === "Viewer") continue
 				throw new Error(`Missing signer metadata for user ${signer.userId}`)
 			}
 
@@ -3680,11 +3705,12 @@ export class MeetingSignersService {
 				lastName: meta.lastName,
 				sequence: signingGroup,
 				signerType: "GUEST",
+				signerRole: args.signerRole,
 			})
 			onProjectEmails.add(emailNorm)
 
 			this.log.debug(
-				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST`
+				`DC addSigner project=${args.projectUuid.slice(0, 8)}… group=${signingGroup} order=${i + 1} email=${meta.email} type=GUEST role=${args.signerRole ?? "Signer"}`
 			)
 		}
 	}

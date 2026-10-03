@@ -11,7 +11,7 @@ import { FilesService } from "./files.service"
 
 @Module({
 	controllers: [FilesController],
-	exports: [FilesService],
+	exports: [FilesService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
 		AiCompressionAgentService,

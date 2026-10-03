@@ -38,6 +38,11 @@ export const users = createTable("users", t => ({
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
+	 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
+	 * passed for this account, and government-ID expiry never reverts its identity.
+	 */
+	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
 	 */
@@ -1141,6 +1146,15 @@ export const enterpriseIntakeWorkflows = createTable(
 			.notNull()
 			.default("document_review")
 			.$type<"document_review" | "appointment">(),
+		/**
+		 * Enterprise-only: admit non-ENP signers one-at-a-time into the LiveKit room.
+		 * `shared_room` keeps today's multi-participant meeting behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		isActive: t.boolean("is_active").notNull().default(true),
 		lastRoundRobinEnpUserId: t.text("last_round_robin_enp_user_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -1521,6 +1535,16 @@ export const clientProfiles = createTable(
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		retakeCount: t.integer("retake_count").notNull().default(0),
 		/** Lifetime count of client-initiated appointment cancellations (fee after first). */
 		appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
@@ -1615,6 +1639,16 @@ export const enpProfiles = createTable(
 		latestHypervergeTxnId: t
 			.text("latest_hyperverge_txn_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		/** Set when HyperVerge dedupe enrolled this face; face auth replaces the time-based KYC window. */
+		hypervergeDedupeEnrolledAt: t.timestamp("hyperverge_dedupe_enrolled_at"),
+		/** Enrolled HyperVerge UID (onboarding transactionId) used as the face-auth reference. */
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		/** Why identity is held for admin review (e.g. face already enrolled on another account). */
+		identityReviewReason: t.text("identity_review_reason").$type<"dedupe_match">(),
+		/** HyperVerge UID of the conflicting enrolled record. */
+		identityReviewMatchedUid: t.text("identity_review_matched_uid"),
+		/** Why identity was reset for re-verification outside the normal validity window. */
+		identityReverifyReason: t.text("identity_reverify_reason").$type<"flow_upgrade">(),
 		certificateStatus: t
 			.text("certificate_status")
 			.notNull()
@@ -1645,6 +1679,11 @@ export const enpProfiles = createTable(
 		 * Distinct from the firm-wide legacy token on `sub_orgs`.
 		 */
 		clientJoinToken: t.text("client_join_token").unique(),
+		/**
+		 * Personal-workspace QR token for ENPs who also belong to a firm (`/join/enp/{token}`).
+		 * Kept separate from `clientJoinToken` so it can never resolve as a firm invite.
+		 */
+		personalClientJoinToken: t.text("personal_client_join_token").unique(),
 		/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 		bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 		bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
@@ -1699,6 +1738,20 @@ export const integrationApiKeys = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY['enps:read']::text[]`),
+		/** Exact-match redirect URIs allowed for partner account linking (`/connect`). */
+		redirectUris: t
+			.text("redirect_uris")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		/** HTTPS endpoint that receives signed partner webhook events. */
+		webhookUrl: t.text("webhook_url"),
+		/** Envelope-encrypted webhook signing secret (`DATA_ENCRYPTION_KEY`). */
+		webhookSecretEncrypted: t.text("webhook_secret_encrypted"),
+		/** Partner endpoint that receives notarized PDFs (`{dmsDocumentId}` is substituted). */
+		documentReturnUrl: t.text("document_return_url"),
+		/** Envelope-encrypted partner API key sent with document returns. */
+		documentReturnApiKeyEncrypted: t.text("document_return_api_key_encrypted"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
@@ -1713,6 +1766,182 @@ export const integrationApiKeys = createTable(
 		index("integration_api_keys_revoked_at_idx").on(t.revokedAt),
 	]
 )
+
+/** A QLegal user who authorized a partner (integration API key) to act on their behalf. */
+export const integrationUserLinks = createTable(
+	"integration_user_links",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** SHA-256 hex of the plaintext user token (`qlu_…`). */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		tokenPrefix: t.text("token_prefix").notNull(),
+		/** How the link was created: consent screen or partner-attributed registration. */
+		source: t.text("source").$type<"connect" | "registration">().notNull().default("connect"),
+		/** Last identity status pushed to the partner (`user.identity-updated`). */
+		lastNotifiedIdentityStatus: t.text("last_notified_identity_status"),
+		/** Server-side Better Auth session attached to delegated requests; never exposed to the partner. */
+		sessionId: t.text("session_id").references(() => sessions.id, { onDelete: "set null" }),
+		lastUsedAt: t.timestamp("last_used_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("integration_user_links_key_user_uidx").on(t.apiKeyId, t.userId),
+		index("integration_user_links_user_idx").on(t.userId),
+	]
+)
+
+/** Single-use authorization codes issued by `/connect` and exchanged for a user token. */
+export const integrationAuthorizationCodes = createTable(
+	"integration_authorization_codes",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		codeHash: t.text("code_hash").notNull().unique(),
+		redirectUri: t.text("redirect_uri").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		usedAt: t.timestamp("used_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("integration_authorization_codes_expires_idx").on(t.expiresAt)]
+)
+
+export const integrationWebhookDeliveries = createTable(
+	"integration_webhook_deliveries",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		event: t.text("event").notNull(),
+		payload: t.jsonb("payload").notNull().$type<Record<string, unknown>>(),
+		status: t
+			.text("status")
+			.$type<"pending" | "succeeded" | "failed">()
+			.notNull()
+			.default("pending"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at").notNull().defaultNow(),
+		lastStatusCode: t.integer("last_status_code"),
+		lastError: t.text("last_error"),
+		/** Envelope-encrypted secret fields merged into `payload` only at send time (e.g. `userToken`). */
+		payloadSecretEncrypted: t.text("payload_secret_encrypted"),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("integration_webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt),
+		index("integration_webhook_deliveries_key_created_idx").on(t.apiKeyId, t.createdAt),
+	]
+)
+
+/**
+ * Document sent by a partner (DMS) for notarization. The user opens the handoff link,
+ * the file is copied into their account as a review request, and the notarized PDF is
+ * returned to the partner.
+ */
+export const partnerDocumentHandoffs = createTable(
+	"partner_document_handoffs",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		apiKeyId: t
+			.text("api_key_id")
+			.notNull()
+			.references(() => integrationApiKeys.id, { onDelete: "cascade" }),
+		/** Partner's own document id, echoed back on return. */
+		externalDocumentId: t.text("external_document_id").notNull(),
+		title: t.text("title").notNull(),
+		note: t.text("note"),
+		sessionMode: t.text("session_mode").$type<"remote" | "in_person">().notNull().default("remote"),
+		/** SHA-256 hex of the handoff link token. */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		/** Uploaded bytes before a user claims them (logical bucket `qlegal-documents`). */
+		stagedS3Key: t.text("staged_s3_key").notNull(),
+		fileName: t.text("file_name").notNull(),
+		mime: t.text("mime").notNull(),
+		sizeBytes: t.bigint("size_bytes", { mode: "number" }).notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		claimedByUserId: t
+			.text("claimed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		claimedAt: t.timestamp("claimed_at"),
+		fileObjectId: t
+			.text("file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		reviewRequestId: t
+			.text("review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		notarizedFileObjectId: t
+			.text("notarized_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		notarizedAt: t.timestamp("notarized_at"),
+		returnStatus: t
+			.text("return_status")
+			.$type<"not_ready" | "pending" | "succeeded" | "failed" | "not_configured">()
+			.notNull()
+			.default("not_ready"),
+		returnAttempts: t.integer("return_attempts").notNull().default(0),
+		nextReturnAt: t.timestamp("next_return_at"),
+		lastReturnStatusCode: t.integer("last_return_status_code"),
+		lastReturnError: t.text("last_return_error"),
+		returnedAt: t.timestamp("returned_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("partner_document_handoffs_key_external_idx").on(t.apiKeyId, t.externalDocumentId),
+		index("partner_document_handoffs_file_object_idx").on(t.fileObjectId),
+		index("partner_document_handoffs_return_due_idx").on(t.returnStatus, t.nextReturnAt),
+	]
+)
+
+/**
+ * DMS account created for a QLegal user at email sign-up (`POST /integrations/users` on the DMS).
+ * One row per user; never retried from storage because the plaintext password is not kept.
+ */
+export const dmsUserProvisioning = createTable("dms_user_provisioning", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	status: t.text("status").$type<"succeeded" | "conflict" | "failed">().notNull(),
+	dmsUserId: t.text("dms_user_id"),
+	lastStatusCode: t.integer("last_status_code"),
+	lastError: t.text("last_error"),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
 
 export const auditEvents = createTable(
 	"audit_events",
@@ -1872,6 +2101,176 @@ export const maintenanceWindows = createTable(
 )
 
 /**
+ * Resumable upload sessions (BEN-5, FR-DOC-03, NFR-OFF-02).
+ *
+ * `POST /files/for-open-upload` is a single multipart POST with no ranged variant, so a
+ * part-sent upload cannot be continued and a large document on a slow connection starts
+ * again from zero. This is the state a resumed upload needs: where the fragment lives, and
+ * how much of it has arrived.
+ *
+ * `receivedBytes` is the **server's** count, never the client's claim. A client that could
+ * assert its own offset could assert one past a gap, and the assembled file would be
+ * quietly wrong — which for a notarised instrument is the worst possible kind of wrong.
+ */
+export const uploadSessions = createTable(
+	"upload_sessions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		filename: t.text("filename").notNull(),
+		mime: t.text("mime").notNull(),
+		/** What the client says it will send. Checked against the assembled size at completion. */
+		totalBytes: t.bigint("total_bytes", { mode: "number" }).notNull(),
+		receivedBytes: t.bigint("received_bytes", { mode: "number" }).notNull().default(0),
+		/** The fragment on local disk, in the same temp directory multer already uses. */
+		tempPath: t.text("temp_path").notNull(),
+		/** Set once the fragment has become a `file_objects` row. */
+		completedFileObjectId: t.text("completed_file_object_id"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("upload_sessions_user_idx").on(t.userId),
+		// Abandoned fragments are found by age. A part-sent document nobody finished is
+		// still the user's data sitting on a disk.
+		index("upload_sessions_updated_idx").on(t.updatedAt),
+	]
+)
+
+/**
+ * Per-purpose consent records (BEN-3, SEC-08, SEC-12, RA 10173).
+ *
+ * **One row per purpose, not one flag per user.** `users.termsAcceptedAt` is a single
+ * timestamp covering terms and data-privacy consent together, which means "view your
+ * consents" has nothing granular to show and "withdraw one" has nothing granular to
+ * withdraw. RA 10173 consent is per purpose, and so is this.
+ *
+ * Withdrawal is `withdrawnAt` rather than a delete: a consent that was given and later
+ * withdrawn is a different fact from one never given, and only the first is auditable.
+ * The `lawfulBasis` is recorded alongside because consent is not the only basis a
+ * processing purpose can rest on — and where the basis is not consent, withdrawal does not
+ * stop the processing, which is a thing the user must be told rather than discover.
+ */
+export const consentRecords = createTable(
+	"consent_records",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Machine-readable purpose key, e.g. `identity_verification`. */
+		purpose: t.text("purpose").notNull(),
+		/** The wording agreed to. A consent to a notice nobody can identify is not auditable. */
+		noticeVersion: t.text("notice_version").notNull(),
+		lawfulBasis: t
+			.text("lawful_basis")
+			.notNull()
+			.default("consent")
+			.$type<"consent" | "contract" | "legal_obligation" | "legitimate_interest">(),
+		agreedAt: t.timestamp("agreed_at").notNull().defaultNow(),
+		withdrawnAt: t.timestamp("withdrawn_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("consent_records_user_purpose_idx").on(t.userId, t.purpose),
+		index("consent_records_user_idx").on(t.userId),
+	]
+)
+
+/**
+ * Data-subject requests — a copy, or erasure (BEN-3, SEC-12, FR-SET-04).
+ *
+ * A **reference** is the point of the row. "We got it" with nothing to quote is an
+ * animation, not a receipt, and a person following up on a deletion request needs
+ * something to say on the phone.
+ *
+ * `idempotencyKey` is unique per user, so a resubmitted request records once. Without it a
+ * user who taps twice on a slow connection files two deletion requests, and somebody has to
+ * work out whether that was deliberate.
+ */
+export const dataSubjectRequests = createTable(
+	"data_subject_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		kind: t.text("kind").notNull().$type<"copy" | "deletion">(),
+		/** What the user quotes. Short, opaque and stable. */
+		reference: t.text("reference").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("received")
+			.$type<"received" | "in_progress" | "completed" | "refused">(),
+		idempotencyKey: t.text("idempotency_key"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("data_subject_requests_reference_idx").on(t.reference),
+		uniqueIndex("data_subject_requests_idempotency_idx").on(t.userId, t.idempotencyKey),
+		index("data_subject_requests_user_idx").on(t.userId),
+	]
+)
+
+/**
+ * Push notification device tokens (BEN-2, FR-NOT-01, INT-08).
+ *
+ * **One row per device, never accumulating.** `deviceId` is the app's own stable
+ * installation identifier, and it is what `register` and `refresh` upsert on: a phone whose
+ * FCM token rotates must replace its row, not add one. Accumulating rows is how a user ends
+ * up receiving four copies of every notification, and how a handed-on handset keeps
+ * receiving the previous owner's.
+ *
+ * `retiredAt` rather than a delete, so de-registration is idempotent: a token already
+ * retired is a success and not a 404, which is what makes sign-out reliable even when the
+ * app calls it twice. See `docs/integrations/not-1-push-contract.md`.
+ */
+export const pushDeviceTokens = createTable(
+	"push_device_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** The app's stable per-installation id. Unique per user — the upsert key. */
+		deviceId: t.text("device_id").notNull(),
+		platform: t.text("platform").notNull().$type<"ios" | "android">(),
+		/** The FCM or APNs token. Rotates; replaced in place rather than appended. */
+		token: t.text("token").notNull(),
+		/** Set on de-registration. Never deleted, so retiring twice still succeeds. */
+		retiredAt: t.timestamp("retired_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("push_device_tokens_user_device_idx").on(t.userId, t.deviceId),
+		index("push_device_tokens_user_idx").on(t.userId),
+		index("push_device_tokens_retired_idx").on(t.retiredAt),
+	]
+)
+
+/**
  * Live maintenance-mode kill switch (single row, id = "singleton").
  * When `enabled` is true, the web middleware locks non-admins to `/maintenance`
  * and the backend `MaintenanceGuard` returns 503 for non-admin routes.
@@ -1881,6 +2280,18 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	enabled: t.boolean("enabled").notNull().default(false),
 	message: t.text("message"),
+	/**
+	 * BEN-4 — the oldest mobile build still allowed to run, per platform (NFR-REL-02).
+	 *
+	 * On the singleton row rather than a table of its own, because it is read on the same
+	 * public call as the kill switch: a locked-out user cannot authenticate to find out
+	 * they are locked out, and two fetches would be two chances to fail.
+	 *
+	 * Null means **no minimum**, which is the shipped state. An absent value must let the
+	 * app run: refusing over an unset field would be a total outage for every user at once.
+	 */
+	minimumIosVersion: t.text("minimum_ios_version"),
+	minimumAndroidVersion: t.text("minimum_android_version"),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -1911,6 +2322,11 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When false, there is no concurrent cap (per-upload one-time approve still applies).
 	 */
 	enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
+	/**
+	 * Default email OTP MFA for new sign-ups. Toggling it also applies the value to every
+	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
+	 */
+	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2301,6 +2717,38 @@ export type ClientTokenLedgerEntryType =
 	| "sub_org_grant"
 	| "storage_upgrade"
 	| "ren_reschedule"
+	| "voucher_redeem"
+
+/** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
+export const qreditVouchers = createTable(
+	"qredit_vouchers",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** 6-char uppercase code (unambiguous alphabet). */
+		code: t.text("code").notNull(),
+		qredits: t.integer("qredits").notNull(),
+		/** Codes generated together share a batch id. */
+		batchId: t.text("batch_id").notNull(),
+		label: t.text("label"),
+		createdByUserId: t.text("created_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		redeemedByUserId: t.text("redeemed_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		redeemedAt: t.timestamp("redeemed_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qredit_vouchers_code_uidx").on(t.code),
+		index("qredit_vouchers_batch_id_idx").on(t.batchId),
+		index("qredit_vouchers_created_at_idx").on(t.createdAt),
+	]
+)
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -2767,6 +3215,10 @@ export const appointments = createTable(
 		 * Null for remote / in-person sessions.
 		 */
 		clientAppearanceMode: t.text("client_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid only: the ENP's own IEN/REN choice (video is still required if any signer is REN). */
+		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
+		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
+		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -2822,6 +3274,15 @@ export const appointments = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<{ role: "enp" | "principal" | "witness"; scheduledAt: string }[]>(),
+		/**
+		 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
+		 * Default `shared_room` preserves multi-participant REN behavior.
+		 */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		/**
 		 * When REN signer schedules differ, child meetings point at the parent booking/quote appointment.
 		 */
@@ -3279,6 +3740,48 @@ export const meetingSignatureRequests = createTable(
 			t.documentFileObjectId,
 			t.signerUserId
 		),
+	]
+)
+
+/**
+ * Enterprise queued 1:1 admission: unique non-ENP participants waiting to join the LiveKit room.
+ * Work remaining is derived from meeting_signature_requests (dynamic docs per signer).
+ */
+export const sessionSignerQueue = createTable(
+	"session_signer_queue",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		queueNumber: t.integer("queue_number").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("waiting")
+			.$type<
+				"waiting" | "next" | "connecting" | "in_notarization" | "completed" | "skipped" | "no_show"
+			>(),
+		joinedWaitingAt: t.timestamp("joined_waiting_at"),
+		calledAt: t.timestamp("called_at"),
+		notarizationStartedAt: t.timestamp("notarization_started_at"),
+		notarizationEndedAt: t.timestamp("notarization_ended_at"),
+		version: t.integer("version").notNull().default(1),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("session_signer_queue_appt_signer_uidx").on(t.appointmentId, t.signerUserId),
+		index("session_signer_queue_appt_status_idx").on(t.appointmentId, t.status),
+		index("session_signer_queue_appt_queue_number_idx").on(t.appointmentId, t.queueNumber),
 	]
 )
 
@@ -3785,6 +4288,12 @@ export const documentReviewRequests = createTable(
 		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
+		/** Copied onto the approved appointment; enterprise/firm may set `queued_1to1`. */
+		signerAdmissionMode: t
+			.text("signer_admission_mode")
+			.notNull()
+			.default("shared_room")
+			.$type<"shared_room" | "queued_1to1">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4896,12 +5405,20 @@ export const relations = defineRelations(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -4954,6 +5471,7 @@ export const relations = defineRelations(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
@@ -5761,6 +6279,7 @@ export const relations = defineRelations(
 				to: r.googleCalendarEventLinks.appointmentId,
 			}),
 			googleCalendarJobs: r.many.googleCalendarJobs(),
+			signerQueue: r.many.sessionSignerQueue(),
 		},
 		appointmentReassignmentProposals: {
 			appointment: r.one.appointments({
@@ -5831,6 +6350,16 @@ export const relations = defineRelations(
 			}),
 			signer: r.one.users({
 				from: r.meetingSignatureRequests.signerUserId,
+				to: r.users.id,
+			}),
+		},
+		sessionSignerQueue: {
+			appointment: r.one.appointments({
+				from: r.sessionSignerQueue.appointmentId,
+				to: r.appointments.id,
+			}),
+			signer: r.one.users({
+				from: r.sessionSignerQueue.signerUserId,
 				to: r.users.id,
 			}),
 		},
@@ -6253,12 +6782,20 @@ export const schema: Record<string, unknown> = Object.assign(
 		clientProfiles,
 		enpProfiles,
 		integrationApiKeys,
+		integrationUserLinks,
+		integrationAuthorizationCodes,
+		integrationWebhookDeliveries,
+		partnerDocumentHandoffs,
 		auditEvents,
 		contractCopilotRuns,
 		complianceAccessLog,
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		pushDeviceTokens,
+		consentRecords,
+		dataSubjectRequests,
+		uploadSessions,
 		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
@@ -6311,6 +6848,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		ienNotarialAttestations,
 		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
+		sessionSignerQueue,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,

@@ -48,6 +48,7 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
 	AdminRevealIntegrationApiKeyResult,
+	AdminRotateIntegrationWebhookSecretResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSecretary,
@@ -59,6 +60,7 @@ import type {
 	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
+	AdminUpdateIntegrationApiKeyInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
@@ -432,6 +434,57 @@ export function useSetComplianceAccessMutation() {
 					}
 				}
 			).admin.setComplianceAccess(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserKycBypassMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserKycBypass: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserKycBypass(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function usePromoteUserToEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: {
+						promoteUserToEnp: (input: { userId: string }) => Promise<{ created: boolean }>
+					}
+				}
+			).admin.promoteUserToEnp({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserEmailMfaMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; enabled: boolean }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserEmailMfa: (input: { userId: string; enabled: boolean }) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserEmailMfa(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
@@ -1351,5 +1404,43 @@ export function useRevealIntegrationApiKeyMutation() {
 					}
 				}
 			).admin.revealIntegrationApiKey({ id }),
+	})
+}
+
+export function useUpdateIntegrationApiKeyMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateIntegrationApiKeyInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateIntegrationApiKey: (
+							input: AdminUpdateIntegrationApiKeyInput
+						) => Promise<AdminIntegrationApiKey>
+					}
+				}
+			).admin.updateIntegrationApiKey(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
+	})
+}
+
+export function useRotateIntegrationWebhookSecretMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: {
+						rotateIntegrationWebhookSecret: (input: {
+							id: string
+						}) => Promise<AdminRotateIntegrationWebhookSecretResult>
+					}
+				}
+			).admin.rotateIntegrationWebhookSecret({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listIntegrationApiKeys.key() })
+		},
 	})
 }

@@ -91,6 +91,8 @@ import {
 	AdminRevealIntegrationApiKeyInputSchema,
 	AdminRevealIntegrationApiKeyResultSchema,
 	AdminRevokeIntegrationApiKeyInputSchema,
+	AdminRotateIntegrationWebhookSecretInputSchema,
+	AdminRotateIntegrationWebhookSecretResultSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
@@ -98,6 +100,7 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -106,6 +109,7 @@ import {
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
 	AdminUpdateEnpPartnerApplicationStatusSchema,
+	AdminUpdateIntegrationApiKeyInputSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
@@ -337,6 +341,36 @@ export const adminContract = {
 		.input(AdminSetComplianceAccessSchema)
 		.output(AdminUserSchema),
 
+	setUserEmailMfa: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/email-mfa",
+			summary: "Turn email MFA on/off for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	setUserKycBypass: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/kyc-bypass",
+			summary: "Bypass eKYC and liveness for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	promoteUserToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/promote-enp",
+			summary: "Auto-pass a user to a certified ENP, skipping course/exam/KYC (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ created: z.boolean() })),
+
 	identityAudits: oc
 		.route({
 			method: "GET",
@@ -345,7 +379,6 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
-
 	scSyncStatus: oc
 		.route({
 			method: "GET",
@@ -917,6 +950,26 @@ export const adminContract = {
 		})
 		.input(AdminRevealIntegrationApiKeyInputSchema)
 		.output(AdminRevealIntegrationApiKeyResultSchema),
+
+	updateIntegrationApiKey: oc
+		.route({
+			method: "PUT",
+			path: "/admin/integration-api-keys/{id}",
+			summary: "Update integration key name, scopes, redirect URIs, or webhook URL",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateIntegrationApiKeyInputSchema)
+		.output(AdminIntegrationApiKeySchema),
+
+	rotateIntegrationWebhookSecret: oc
+		.route({
+			method: "POST",
+			path: "/admin/integration-api-keys/{id}/webhook-secret",
+			summary: "Generate a new webhook signing secret (plaintext returned once, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminRotateIntegrationWebhookSecretInputSchema)
+		.output(AdminRotateIntegrationWebhookSecretResultSchema),
 
 	listIntegrationEnps: oc
 		.route({

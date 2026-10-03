@@ -10,6 +10,7 @@ import { EventsModule } from "@/modules/v1/events/events.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { RegistryActNotarizedController } from "./registry-act-notarized.controller"
+import { RegistryScAutoSyncCron } from "./registry-sc-auto-sync.cron"
 import { RegistryController } from "./registry.controller"
 import { RegistryService } from "./registry.service"
 
@@ -24,7 +25,7 @@ import { RegistryService } from "./registry.service"
 		forwardRef(() => AppointmentsModule),
 	],
 	controllers: [RegistryController, RegistryActNotarizedController],
-	providers: [RegistryService, HypervergeKycLogsService],
+	providers: [RegistryService, HypervergeKycLogsService, RegistryScAutoSyncCron],
 	exports: [RegistryService],
 })
 export class RegistryModule {}

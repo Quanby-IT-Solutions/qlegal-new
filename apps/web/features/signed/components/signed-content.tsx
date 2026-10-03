@@ -94,11 +94,11 @@ export function SignedContent() {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isClient = profile?.role === "client"
+	const isPrincipal = profile?.role === "client" || profile?.role === "enp"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
 	useSignedCtcPaymentReturnFromAltPayNet()
-	const listQ = useSignedDocumentsQuery(Boolean(isClient && !profileQ.isPending))
+	const listQ = useSignedDocumentsQuery(Boolean(isPrincipal && !profileQ.isPending))
 	const requestCtc = useRequestCertifiedTrueCopyMutation()
 	const requestVoid = useRequestVoidDocumentMutation()
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
@@ -106,7 +106,7 @@ export function SignedContent() {
 	const [voidAttachmentUploading, setVoidAttachmentUploading] = React.useState(false)
 
 	React.useEffect(() => {
-		if (!isClient) return
+		if (!isPrincipal) return
 		const offUpdated = subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.status === "ended") {
 				void queryClient.invalidateQueries({
@@ -123,7 +123,7 @@ export function SignedContent() {
 			offUpdated()
 			offPayment()
 		}
-	}, [isClient, queryClient])
+	}, [isPrincipal, queryClient])
 	const grouped = React.useMemo(() => {
 		const docs = Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
 		return groupByAppointment(docs)
@@ -196,7 +196,7 @@ export function SignedContent() {
 		)
 	}
 
-	if (!isClient) {
+	if (!isPrincipal) {
 		return (
 			<Card>
 				<CardContent className="text-muted-foreground py-10 text-sm">

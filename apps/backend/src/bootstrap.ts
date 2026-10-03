@@ -10,6 +10,7 @@ import { setAuthLifecycleHandlers } from "@repo/auth"
 
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
@@ -18,13 +19,25 @@ import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { DmsUserProvisioningService } from "@/modules/v1/partner/dms-user-provisioning.service"
+import { createPartnerDelegationMiddleware } from "@/modules/v1/partner/partner-delegation.middleware"
 
 const logger = new Logger("Bootstrap")
 
 function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
+	const dmsProvisioning = app.get(DmsUserProvisioningService)
 	setAuthLifecycleHandlers({
+		onEmailSignUp: async payload => {
+			try {
+				await dmsProvisioning.provisionOnSignUp(payload)
+			} catch (error) {
+				logger.error(
+					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
 		 * DM insert is one-shot (content dedupe) and gates the welcome email so
@@ -236,6 +249,14 @@ function registerProcessShutdown(port: number): void {
 /**
  * Configure URI-based API versioning (e.g., /api/v1/*, /api/v2/*)
  */
+/** Partner key + user token → injected session cookie; must run before Nest session middleware. */
+function setupPartnerDelegation(app: INestApplication): void {
+	const httpServer = app.getHttpAdapter().getInstance() as {
+		use: (handler: ReturnType<typeof createPartnerDelegationMiddleware>) => void
+	}
+	httpServer.use(createPartnerDelegationMiddleware(app.get(SlidingWindowRateLimitService)))
+}
+
 function setupVersioning(app: INestApplication): void {
 	app.setGlobalPrefix("api")
 	app.enableVersioning({ type: VersioningType.URI })
@@ -268,6 +289,7 @@ async function createApplication(): Promise<INestApplication> {
 	// If express.json() runs first, it consumes the stream and Better Auth sees
 	// an empty body → sign-in/sign-up return null.
 	setupBetterAuth(app)
+	setupPartnerDelegation(app)
 	configureAppWithOptions(app, { skipCors: true })
 	setupVersioning(app)
 	await setupSwagger(app)

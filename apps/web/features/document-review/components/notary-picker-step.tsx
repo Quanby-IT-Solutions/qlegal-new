@@ -45,8 +45,10 @@ export function NotaryPickerStep({
 		return () => window.clearInterval(id)
 	}, [directoryQuery, pollPresence, showPresence])
 
+	const viewerId = profileQ.data?.id
+
 	const entries = React.useMemo(() => {
-		const raw = directoryQuery.data ?? []
+		const raw = (directoryQuery.data ?? []).filter(n => n.id !== viewerId)
 		if (!query.trim()) return raw
 		const q = query.trim().toLowerCase()
 		return raw.filter(n => {
@@ -58,7 +60,7 @@ export function NotaryPickerStep({
 				n.specializations.some(s => s.toLowerCase().includes(q))
 			)
 		})
-	}, [directoryQuery.data, query])
+	}, [directoryQuery.data, query, viewerId])
 
 	return (
 		<div className="space-y-4">

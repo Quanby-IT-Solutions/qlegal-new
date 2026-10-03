@@ -37,8 +37,8 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toMatch(/sessionUsesVideoMeeting\(apt\.sessionMode\)/)
-		expect(method).toMatch(/requireLiveParticipants && !participantIds\.has/)
+		expect(method).toMatch(/signerUsesVideoMeeting\(apt\.sessionMode/)
+		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
 	})
 
 	it("allows assigned secretaries to manage meeting signing", () => {

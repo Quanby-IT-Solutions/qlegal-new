@@ -23,6 +23,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/kyc/hooks/use-pending-identity-status-refresh", () => ({
+	usePendingIdentityStatusRefresh: vi.fn(),
+}))
+
 vi.mock("@/features/kyc/api/identity-workflow-flags.hooks", () => ({
 	useIdentityLatestWorkflowFlagsQuery: () => ({
 		get data() {
@@ -52,6 +56,13 @@ describe("TermsIdentityVerificationSection", () => {
 		render(<TermsIdentityVerificationSection initialIdentityStatus="verified" role="client" />)
 		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
 		expect(screen.getByText("Verified")).toBeInTheDocument()
+	})
+
+	it("hides Start verification while the verification awaits review", () => {
+		render(<TermsIdentityVerificationSection initialIdentityStatus="pending" role="client" />)
+		expect(screen.queryByRole("button", { name: /start verification/i })).not.toBeInTheDocument()
+		expect(screen.getByText("In progress")).toBeInTheDocument()
+		expect(screen.getByText(/being reviewed/i)).toBeInTheDocument()
 	})
 
 	it("shows HyperVerge workflow flags when identity is declined", () => {

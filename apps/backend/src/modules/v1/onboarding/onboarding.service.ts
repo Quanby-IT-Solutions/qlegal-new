@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
@@ -11,29 +11,26 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
+	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
-import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
+import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
-import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
-import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
-import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 const STEP_ORDER = [
 	"profile",
@@ -79,45 +76,10 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
-	private readonly log = new Logger(OnboardingService.name)
-
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
-		private readonly integration: IntegrationService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly lmsSync: LmsSyncService,
-		private readonly files: FilesService
+		private readonly integration: IntegrationService
 	) {}
-
-	private scheduleKycArtifactSync(
-		txn: { id: string; userId: string },
-		hvTransactionId: string
-	): void {
-		void syncKycArtifactsFromHyperverge(
-			{ kycLogs: this.hypervergeKycLogs, files: this.files },
-			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
-		)
-	}
-
-	/** Respond to the Web SDK immediately; HyperVerge OCR sync can take several seconds. */
-	private scheduleKycSuccessSideEffects(
-		txn: { id: string; userId: string },
-		hvTransactionId: string
-	): void {
-		void (async () => {
-			try {
-				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
-				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, hvTransactionId)
-				this.scheduleKycArtifactSync(txn, hvTransactionId)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
-			} catch (error) {
-				const msg = error instanceof Error ? error.message : String(error)
-				this.log.warn(
-					`KYC success side effects failed for user ${txn.userId} transaction ${hvTransactionId}: ${msg}`
-				)
-			}
-		})()
-	}
 
 	/**
 	 * HyperVerge needs an ENP or client workspace row. Profile UI can show as Principal
@@ -270,6 +232,32 @@ export class OnboardingService {
 		})
 	}
 
+	/**
+	 * A submitted KYC still awaiting HyperVerge's decision (review or success promotion) blocks a new
+	 * attempt. A transaction HyperVerge no longer knows about never locks the user out.
+	 */
+	private async assertNoKycAwaitingDecision(
+		profile:
+			| Pick<typeof enpProfiles.$inferSelect, "identityStatus" | "latestHypervergeTxnId">
+			| undefined
+	): Promise<void> {
+		if (profile?.identityStatus !== "pending" || !profile.latestHypervergeTxnId) return
+		const [txn] = await db
+			.select({
+				status: hypervergeTransactions.status,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, profile.latestHypervergeTxnId))
+			.limit(1)
+		if (!txn || (txn.status !== "needs_review" && txn.status !== "success")) return
+		if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return
+		throw new ORPCError("CONFLICT", {
+			message:
+				"Your identity verification is being reviewed. You can start a new verification once the review is complete.",
+		})
+	}
+
 	async startHypervergeAttempt(
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"
@@ -279,6 +267,10 @@ export class OnboardingService {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
 			})
+		}
+
+		if (workflow === "onboarding") {
+			await this.assertNoKycAwaitingDecision(enp ?? client)
 		}
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
@@ -345,9 +337,6 @@ export class OnboardingService {
 				sdkCallbackAt: txn.sdkCallbackAt,
 				now,
 			})
-			if (dbStatus === "success" && workflowKind !== "liveness") {
-				this.scheduleKycSuccessSideEffects(txn, tid)
-			}
 			return { ok: true as const }
 		}
 
@@ -383,7 +372,7 @@ export class OnboardingService {
 				.where(eq(clientProfiles.userId, txn.userId))
 				.limit(1)
 
-			if (workflowKind === "liveness") {
+			if (isLivenessWorkflowKind(workflowKind)) {
 				const auditSubOrgId = enpRow?.subOrgId ?? clientRow?.subOrgId ?? null
 				await tx.insert(auditEvents).values({
 					id: randomUUID(),
@@ -401,12 +390,20 @@ export class OnboardingService {
 			const profileRow = enpRow ?? clientRow
 			if (!profileRow) return
 
-			const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
-				workflowKind,
-				webhookReceivedAt: txn.webhookReceivedAt,
-				sdkCallbackAt: txn.sdkCallbackAt,
-				now,
-			})
+			// The webhook owns success: it runs dedupe and promotes `pending` → `verified`.
+			const profileUpdate =
+				dbStatus === "success" && txn.webhookReceivedAt
+					? { apply: false as const, bumpRetake: false }
+					: resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
+							workflowKind,
+							webhookReceivedAt: txn.webhookReceivedAt,
+							sdkCallbackAt: txn.sdkCallbackAt,
+							now,
+							txnBlockedAsDuplicate:
+								dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson) === "rejected",
+							successPendingDedupe: true,
+							txnCreatedAt: txn.createdAt,
+						})
 
 			let auditSubOrgId: string | null = null
 			if (enpRow) {
@@ -460,10 +457,6 @@ export class OnboardingService {
 				occurredAt: now,
 			})
 		})
-
-		if (dbStatus === "success" && workflowKind !== "liveness") {
-			this.scheduleKycSuccessSideEffects(txn, tid)
-		}
 
 		return { ok: true as const }
 	}

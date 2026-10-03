@@ -23,7 +23,7 @@ import { getClientNotaryRating } from "@/features/notary-directory/lib/client-no
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -63,17 +63,30 @@ export function ClientAppointmentCard({
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
 	const startWindowOpen = a.canStart === true
-	const canOpenMeetingLobby = canAccessMeetingLobby(a)
+	const canOpenMeetingLobby = canAccessMeetingLobby(a, { viewerUserId: a.clientId })
+	const clientUsesIenSigning = viewerIsHybridIenBookingClient(a, a.clientId)
+	const showIenSigning =
+		clientUsesIenSigning && kycVerified && (a.status === "confirmed" || a.status === "in_session")
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
-	const showKycHint = canOpenMeetingLobby && !kycVerified
+	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
 	const modeLabel =
 		a.sessionMode === "in_person"
 			? SESSION_MODE_LABELS.in_person
 			: SESSION_MODE_LABELS[a.sessionMode]
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: a.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: a.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
@@ -154,6 +167,17 @@ export function ClientAppointmentCard({
 					Review quote
 				</Button>
 			) : null}
+			{showIenSigning ? (
+				<Link
+					href={`/appointments/${a.id}/ien-sign?role=principal` as Route}
+					className={cn(
+						buttonVariants({ size: joinButtonSize, variant: "default" }),
+						"inline-flex"
+					)}
+				>
+					Open signing link
+				</Link>
+			) : null}
 			{showJoinSlot ? (
 				meetingStarted ? (
 					<Link
@@ -163,7 +187,7 @@ export function ClientAppointmentCard({
 							"inline-flex"
 						)}
 					>
-						Join meeting
+						{joinMeetingLabel}
 					</Link>
 				) : showClientStart ? (
 					<Link
@@ -173,7 +197,7 @@ export function ClientAppointmentCard({
 							"inline-flex"
 						)}
 					>
-						Start meeting
+						{startMeetingLabel}
 					</Link>
 				) : showClientWaitingForWindow ? (
 					<TooltipProvider delay={150}>
@@ -188,7 +212,7 @@ export function ClientAppointmentCard({
 											"inline-flex cursor-not-allowed opacity-50"
 										)}
 									>
-										Start meeting
+										{startMeetingLabel}
 									</button>
 								}
 							/>

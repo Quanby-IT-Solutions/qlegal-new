@@ -61,6 +61,7 @@ import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verif
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
+import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
@@ -111,6 +112,8 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"hearing_apply",
 		"sub_org_grant",
 		"storage_upgrade",
+		"ren_reschedule",
+		"voucher_redeem",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -1084,7 +1087,7 @@ export class TokensService {
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			enpUserId,
 		})
-		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const workspaceSubOrgId = await this.resolveEnpWalletWorkspaceForActor(ctx, enpUserId)
 		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
 
 		return {
@@ -2262,6 +2265,20 @@ export class TokensService {
 	private async workspaceFromCtx(ctx: QlegalSessionContext): Promise<string> {
 		if (ctx.activeSubOrgId?.trim()) return ctx.activeSubOrgId.trim()
 		return this.resolvePersonalWorkspaceSubOrgId(ctx.userId)
+	}
+
+	/**
+	 * ENP wallet workspace for review-request Qredit checks. When someone else (a firm
+	 * secretary) acts for the ENP, their session workspace is not the ENP's — use the
+	 * ENP's firm wallet (where firm grants land), else the ENP's personal wallet.
+	 */
+	async resolveEnpWalletWorkspaceForActor(
+		ctx: QlegalSessionContext,
+		enpUserId: string
+	): Promise<string> {
+		if (ctx.userId === enpUserId) return this.workspaceFromCtx(ctx)
+		const firmSubOrgId = await firmSubOrgIdForEnpUser(enpUserId)
+		return firmSubOrgId ?? this.resolvePersonalWorkspaceSubOrgId(enpUserId)
 	}
 
 	/**

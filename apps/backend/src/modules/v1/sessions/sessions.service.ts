@@ -7,6 +7,8 @@ import {
 	canAccessRenSessionRecording,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
+	signerUsesIenSigningPath,
+	signerUsesVideoMeeting,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -33,7 +35,10 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
+import {
+	buildHybridAppearanceChoiceEmail,
+	buildSessionGuestInviteEmail,
+} from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
@@ -54,6 +59,7 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
+import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -82,6 +88,7 @@ export class SessionsService {
 		private readonly contentFilter: ContentFilterService,
 		private readonly livekitUsage: LivekitUsageService,
 		private readonly tokens: TokensService,
+		private readonly signerQueue: SessionSignerQueueService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
@@ -271,6 +278,10 @@ export class SessionsService {
 		const isClient = ctx.userId === apt.clientUserId
 		const isLegacyCommissionHearingAppointment = apt.kind === "commission_hearing"
 
+		if (isClient && !isEnp && !signerUsesVideoMeeting(apt.sessionMode, apt.clientAppearanceMode)) {
+			return { kind: "forbidden" }
+		}
+
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
 		if (isEnp || isClient) {
@@ -310,8 +321,18 @@ export class SessionsService {
 		}
 
 		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
-		if (guestOk === "invalid") return { kind: "guest_invite_invalid" }
-		if (guestOk === "expired") return { kind: "guest_invite_expired" }
+		if (guestOk !== "ok") {
+			/**
+			 * The room keeps one link token, so each new invite replaces it. Guests invited
+			 * by email still get in with an older link once signed in with that email.
+			 */
+			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
+			if (!invited) {
+				return guestOk === "expired"
+					? { kind: "guest_invite_expired" }
+					: { kind: "guest_invite_invalid" }
+			}
+		}
 
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
 			const hv = await this.hasSuccessfulHyperverge(ctx.userId)
@@ -831,7 +852,12 @@ export class SessionsService {
 	async inviteSessionGuest(
 		ctx: QlegalSessionContext | null,
 		input: InviteSessionGuestInput
-	): Promise<{ guestInviteToken: string; expiresAt: string; joinMeetingUrl: string }> {
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		inviteKind: "meeting" | "signing"
+	}> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [apt] = await db
@@ -865,17 +891,7 @@ export class SessionsService {
 			})
 		}
 
-		await this.ensureRoomForGuestInvite(apt.id)
-		const [room] = await db
-			.select()
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-		if (!room || room.endedAt) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not prepare this meeting for guest invites",
-			})
-		}
+		const room = await this.prepareGuestInviteRoom(apt.id)
 
 		const signerCap = Math.max(2, apt.expectedSessionSignerCount ?? 2)
 		const emailNorm = input.recipientEmail.trim().toLowerCase()
@@ -895,22 +911,120 @@ export class SessionsService {
 			})
 		}
 
+		return this.deliverGuestInvite(apt, room.id, ctx.userId, input)
+	}
+
+	/**
+	 * Hybrid: registers an invite without an appearance and emails the guest a page where
+	 * they choose IEN or REN themselves; the matching link is sent once they choose.
+	 */
+	async inviteGuestToChooseAppearance(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		invitedByUserId: string,
+		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
+	): Promise<void> {
+		await this.registerInvitedGuestForSignerList(
+			sessionRoomId,
+			invitedByUserId,
+			input.recipientEmail,
+			input.intendedRole
+		)
+		const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
+		const base = publicAppUrl().replace(/\/$/, "")
+		const email = buildHybridAppearanceChoiceEmail({
+			enpName,
+			appointmentTitle: apt.title,
+			intendedRoleLabel: input.intendedRole === "principal" ? "a principal" : "a witness",
+			choiceUrl: `${base}/appointments/${encodeURIComponent(apt.id)}/signer-choice`,
+			scheduledAtLabel: apt.scheduledAt
+				? new Date(apt.scheduledAt).toLocaleString(undefined, {
+						dateStyle: "medium",
+						timeStyle: "short",
+					})
+				: null,
+		})
+		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
+	}
+
+	/** Current link for a hybrid signer's appearance (mints a fresh meeting token for REN). */
+	async buildHybridSignerLink(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		role: "principal" | "witness",
+		appearanceMode: SignerAppearanceMode
+	): Promise<string> {
+		if (signerUsesIenSigningPath(apt.sessionMode, appearanceMode)) {
+			return this.buildHybridInPersonSigningInviteUrl(apt.id, role)
+		}
+		const { token } = await this.mintGuestInviteToken(sessionRoomId, role, apt.scheduledAt)
+		return this.buildGuestMeetingUrl(apt.id, token)
+	}
+
+	/** Session room used for pre-session guest invites (created early when needed). */
+	async prepareGuestInviteRoom(appointmentId: string): Promise<typeof sessionRooms.$inferSelect> {
+		await this.ensureRoomForGuestInvite(appointmentId)
+		const [room] = await db
+			.select()
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room || room.endedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Could not prepare this meeting for guest invites",
+			})
+		}
+		return room
+	}
+
+	/**
+	 * Registers the invite and builds the link: IEN signing page for hybrid in-person
+	 * signers, meeting guest link otherwise. Callers enforce access and signer caps.
+	 */
+	async deliverGuestInvite(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		invitedByUserId: string,
+		input: {
+			recipientEmail: string
+			intendedRole?: SessionGuestIntendedRole
+			appearanceMode?: SignerAppearanceMode
+			sendEmail?: boolean
+		}
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		inviteKind: "meeting" | "signing"
+	}> {
 		const { token, expiresAt } = await this.mintGuestInviteToken(
-			room.id,
+			sessionRoomId,
 			input.intendedRole,
 			apt.scheduledAt
 		)
-		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
+
+		const usesIenSigningInvite = signerUsesIenSigningPath(
+			apt.sessionMode,
+			input.appearanceMode ?? null
+		)
+		const inviteKind = usesIenSigningInvite ? ("signing" as const) : ("meeting" as const)
+		const intendedRole =
+			input.intendedRole === "principal" || input.intendedRole === "witness"
+				? input.intendedRole
+				: "witness"
+		const joinMeetingUrl = usesIenSigningInvite
+			? await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
+			: this.buildGuestMeetingUrl(apt.id, token)
 
 		await this.registerInvitedGuestForSignerList(
-			room.id,
-			ctx.userId,
+			sessionRoomId,
+			invitedByUserId,
 			input.recipientEmail,
 			input.intendedRole,
 			input.appearanceMode
 		)
 
-		if (input.sendEmail) {
+		if (input.sendEmail ?? true) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
 			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
 			const scheduledAtLabel = apt.scheduledAt
@@ -927,6 +1041,7 @@ export class SessionsService {
 				sessionMode: apt.sessionMode,
 				appearanceMode: input.appearanceMode,
 				scheduledAtLabel,
+				inviteKind,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -935,6 +1050,7 @@ export class SessionsService {
 			guestInviteToken: token,
 			expiresAt: expiresAt.toISOString(),
 			joinMeetingUrl,
+			inviteKind,
 		}
 	}
 
@@ -1110,6 +1226,8 @@ export class SessionsService {
 				meetingEndsAt: sessionRooms.meetingEndsAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				signerAdmissionMode: appointments.signerAdmissionMode,
+				enpUserId: appointments.enpUserId,
 			})
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
@@ -1117,6 +1235,13 @@ export class SessionsService {
 			.limit(1)
 
 		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		await this.signerQueue.assertCanMintLiveKitToken({
+			appointmentId: roomMeta.appointmentId,
+			userId,
+			isEnp: userId === roomMeta.enpUserId,
+			signerAdmissionMode: roomMeta.signerAdmissionMode ?? "shared_room",
+		})
 
 		let meetingEndsAt = roomMeta.meetingEndsAt
 		const isRen =
@@ -1177,6 +1302,25 @@ export class SessionsService {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const q = new URLSearchParams({ guest: guestInviteToken })
 		return `${base}/appointments/${appointmentId}/meeting?${q.toString()}`
+	}
+
+	/**
+	 * Hybrid in-person guests skip LiveKit and use the IEN signing page (like pure IEN).
+	 * Prefer a document already on the appointment; without one the page waits for assignment.
+	 */
+	private async buildHybridInPersonSigningInviteUrl(
+		appointmentId: string,
+		role: "principal" | "witness"
+	): Promise<string> {
+		const base = publicAppUrl().replace(/\/$/, "")
+		const [doc] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+			.limit(1)
+		const params = new URLSearchParams({ role })
+		if (doc?.fileObjectId) params.set("documentFileId", doc.fileObjectId)
+		return `${base}/appointments/${encodeURIComponent(appointmentId)}/ien-sign?${params.toString()}`
 	}
 
 	private async registerInvitedGuestForSignerList(
@@ -1377,6 +1521,72 @@ export class SessionsService {
 		if (effective.includes("witness") && !effective.includes("principal")) return false
 		// Legacy / default shared meeting (often default DB roles ["enp","principal"]).
 		return true
+	}
+
+	/** Email invite on file for this user that entitles them to the video meeting. */
+	private async hasMeetingInviteForUser(
+		sessionRoomId: string,
+		userId: string,
+		apt: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const emailNorm = user?.email?.trim().toLowerCase() ?? ""
+		const [invite] = await db
+			.select({ appearanceMode: sessionRoomGuestInvites.appearanceMode })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					emailNorm
+						? or(
+								eq(sessionRoomGuestInvites.inviteeUserId, userId),
+								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+							)
+						: eq(sessionRoomGuestInvites.inviteeUserId, userId)
+				)
+			)
+			.limit(1)
+		if (!invite) return false
+		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
+		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
+	}
+
+	/** Revokes a pending or accepted email invite (seat reassigned or cleared). */
+	async removeGuestInvite(sessionRoomId: string, inviteeEmail: string): Promise<void> {
+		const emailNorm = inviteeEmail.trim().toLowerCase()
+		const [invite] = await db
+			.select({ inviteeUserId: sessionRoomGuestInvites.inviteeUserId })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+				)
+			)
+			.limit(1)
+		if (!invite) return
+		await db
+			.delete(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+				)
+			)
+		if (invite.inviteeUserId) {
+			await db
+				.delete(sessionRoomGuests)
+				.where(
+					and(
+						eq(sessionRoomGuests.sessionRoomId, sessionRoomId),
+						eq(sessionRoomGuests.userId, invite.inviteeUserId)
+					)
+				)
+		}
 	}
 
 	private async hasGuestInviteForEmail(

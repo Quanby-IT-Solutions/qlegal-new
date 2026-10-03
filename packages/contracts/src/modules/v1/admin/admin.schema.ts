@@ -55,6 +55,10 @@ export const AdminUserSchema = z.object({
 	phone: z.string().nullable(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
+	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
+	emailMfaEnabled: z.boolean().optional(),
+	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
+	kycBypass: z.boolean().optional(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
@@ -195,6 +199,11 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
+})
+
+export const AdminSetUserEmailMfaSchema = z.object({
+	userId: z.string().min(1),
+	enabled: z.boolean(),
 })
 
 export const AdminGrantExamRetakeSchema = z.object({
@@ -1125,6 +1134,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"sub_org_grant",
 	"storage_upgrade",
 	"ren_reschedule",
+	"voucher_redeem",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1147,6 +1157,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"sub_org_grant",
 	"storage_upgrade",
 	"ren_reschedule",
+	"voucher_redeem",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -1247,13 +1258,55 @@ export type AdminApproveChatbotDocumentUploadInput = z.infer<
 >
 
 /** Integration API key scopes for external `/external/*` routes. */
-export const IntegrationApiKeyScopeEnum = z.enum(["enps:read"])
+export const IntegrationApiKeyScopeEnum = z.enum(["enps:read", "notarization"])
+
+const PartnerRedirectUriSchema = z
+	.string()
+	.trim()
+	.url()
+	.max(2000)
+	.refine(value => {
+		try {
+			const url = new URL(value)
+			if (url.hash) return false
+			if (url.protocol === "https:") return true
+			return (
+				url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+			)
+		} catch {
+			return false
+		}
+	}, "Redirect URIs must be https (http allowed only for localhost) and have no fragment")
+
+const PartnerWebhookUrlSchema = z
+	.string()
+	.trim()
+	.url()
+	.max(2000)
+	.refine(value => {
+		try {
+			const url = new URL(value)
+			return (
+				url.protocol === "https:" ||
+				(url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1"))
+			)
+		} catch {
+			return false
+		}
+	}, "Webhook URL must be https (http allowed only for localhost)")
 
 export const AdminIntegrationApiKeySchema = z.object({
 	id: z.string().min(1),
 	name: z.string().min(1).max(120),
 	keyPrefix: z.string().min(1),
 	scopes: z.array(IntegrationApiKeyScopeEnum).min(1),
+	/** Allowed `/connect` redirect URIs (exact match). */
+	redirectUris: z.array(z.string()),
+	webhookUrl: z.string().nullable(),
+	hasWebhookSecret: z.boolean(),
+	/** Partner endpoint receiving notarized PDFs (`{dmsDocumentId}` placeholder allowed). */
+	documentReturnUrl: z.string().nullable(),
+	hasDocumentReturnApiKey: z.boolean(),
 	/** True when encrypted plaintext is stored and can be revealed. */
 	hasRevealableKey: z.boolean(),
 	createdByUserId: z.string().nullable(),
@@ -1269,11 +1322,37 @@ export const AdminCreateIntegrationApiKeyInputSchema = z.object({
 	scopes: z.array(IntegrationApiKeyScopeEnum).min(1).optional().default(["enps:read"]),
 	/** Optional ISO expiry; omit for non-expiring keys. */
 	expiresAt: z.string().datetime({ offset: true }).optional(),
+	redirectUris: z.array(PartnerRedirectUriSchema).max(20).optional().default([]),
+	webhookUrl: PartnerWebhookUrlSchema.optional(),
 })
 
 export const AdminCreateIntegrationApiKeyResultSchema = AdminIntegrationApiKeySchema.extend({
 	/** Plaintext key — also returned on create for convenience. */
 	apiKey: z.string().min(16),
+	/** Plaintext webhook signing secret, returned when a webhook URL was configured. */
+	webhookSecret: z.string().nullable(),
+})
+
+export const AdminUpdateIntegrationApiKeyInputSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().trim().min(1).max(120).optional(),
+	scopes: z.array(IntegrationApiKeyScopeEnum).min(1).optional(),
+	redirectUris: z.array(PartnerRedirectUriSchema).max(20).optional(),
+	/** `null` clears the webhook. */
+	webhookUrl: PartnerWebhookUrlSchema.nullable().optional(),
+	/** `null` clears it. `{dmsDocumentId}` is replaced with the partner's document id. */
+	documentReturnUrl: PartnerWebhookUrlSchema.nullable().optional(),
+	/** Partner-issued API key sent with document returns; `null` clears it. Write-only. */
+	documentReturnApiKey: z.string().trim().min(8).max(500).nullable().optional(),
+})
+
+export const AdminRotateIntegrationWebhookSecretInputSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminRotateIntegrationWebhookSecretResultSchema = z.object({
+	id: z.string().min(1),
+	webhookSecret: z.string().min(16),
 })
 
 export const AdminListIntegrationApiKeysResultSchema = z.object({
@@ -1312,4 +1391,10 @@ export type AdminRevealIntegrationApiKeyInput = z.infer<
 >
 export type AdminRevealIntegrationApiKeyResult = z.infer<
 	typeof AdminRevealIntegrationApiKeyResultSchema
+>
+export type AdminUpdateIntegrationApiKeyInput = z.infer<
+	typeof AdminUpdateIntegrationApiKeyInputSchema
+>
+export type AdminRotateIntegrationWebhookSecretResult = z.infer<
+	typeof AdminRotateIntegrationWebhookSecretResultSchema
 >

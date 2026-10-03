@@ -1,6 +1,7 @@
 import {
 	extractDecisionInputsFromLinkKycResults,
 	extractWorkflowFlagsFromResults,
+	FACE_AUTH_MISMATCH_MESSAGE,
 	formatHypervergeModuleLabel,
 	isSparseFailDecision,
 	makeLivenessDecision,
@@ -93,6 +94,33 @@ describe("extractDecisionInputsFromLinkKycResults", () => {
 			workflowFlags: ["Face Match: Face match failed with high confidence"],
 		})
 	})
+
+	it("reads face-auth mismatch from the faceauth workflow", () => {
+		const inputs = extractDecisionInputsFromLinkKycResults({
+			status: "success",
+			result: {
+				results: [
+					{
+						moduleId: "module_liveness",
+						apiResponse: {
+							result: { details: { liveFace: { value: "yes" } }, summary: { action: "pass" } },
+						},
+					},
+					{
+						moduleId: "module_faceauth",
+						apiResponse: {
+							result: { data: { match: "no", matchScore: 10 }, summary: { action: "fail" } },
+						},
+					},
+				],
+			},
+		})
+		expect(inputs).toMatchObject({
+			liveFaceValue: "yes",
+			summaryAction: "fail",
+			faceAuthMatch: "no",
+		})
+	})
 })
 
 describe("makeLivenessDecision", () => {
@@ -111,6 +139,15 @@ describe("makeLivenessDecision", () => {
 		const decision = makeLivenessDecision("unknown", "fail")
 		expect(decision.message).toBe("Liveness verification failed. No live face detected.")
 		expect(isSparseFailDecision(decision)).toBe(true)
+	})
+
+	it("fails on face-auth mismatch even when liveness passed", () => {
+		const decision = makeLivenessDecision("yes", "pass", undefined, [], "no")
+		expect(decision.isApproved).toBe(false)
+		expect(decision.summaryAction).toBe("fail")
+		expect(decision.faceAuthMatch).toBe("no")
+		expect(decision.message).toBe(FACE_AUTH_MISMATCH_MESSAGE)
+		expect(isSparseFailDecision(decision)).toBe(false)
 	})
 
 	it("includes HyperVerge empty flags message on approve", () => {
