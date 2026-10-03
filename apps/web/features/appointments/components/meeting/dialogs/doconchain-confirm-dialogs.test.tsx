@@ -6,7 +6,7 @@ import { PlotConfirmDialog } from "./plot-confirm-dialog"
 import { SignConfirmDialog } from "./sign-confirm-dialog"
 
 describe("DocOnChain confirmation dialogs", () => {
-	it("marks plotting complete from the secondary action", async () => {
+	it("dismisses plotting without marking it complete from No", async () => {
 		const onConfirm = vi.fn()
 		const onOpenChange = vi.fn()
 
@@ -22,8 +22,26 @@ describe("DocOnChain confirmation dialogs", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "No" }))
 
+		expect(onConfirm).not.toHaveBeenCalled()
+		expect(onOpenChange).toHaveBeenCalledWith(false)
+	})
+
+	it("marks plotting complete from Yes", async () => {
+		const onConfirm = vi.fn()
+
+		render(
+			<PlotConfirmDialog
+				open
+				onOpenChange={vi.fn()}
+				documentName="Document.pdf"
+				isConfirming={false}
+				onConfirm={onConfirm}
+			/>
+		)
+
+		await userEvent.click(screen.getByRole("button", { name: "Yes" }))
+
 		expect(onConfirm).toHaveBeenCalledTimes(1)
-		expect(onOpenChange).not.toHaveBeenCalledWith(false)
 	})
 
 	it("marks signing complete from the secondary action", async () => {
