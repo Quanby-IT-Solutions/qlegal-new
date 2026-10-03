@@ -51,6 +51,7 @@ export async function resolveDmParticipantKind(userId: string): Promise<DmPartic
 	if (!user) return "other"
 	if (user.platformRole === "super_admin") return "tech"
 	if (user.platformRole === "sales") return "sales"
+	if (user.platformRole === "accounting") return "accounting"
 	if (user.platformRole === "secretary") return "secretary"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
 	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
@@ -158,8 +159,8 @@ export async function assertClientEnaDmAllowed(userIdA: string, userIdB: string)
 		resolveDmParticipantKind(userIdA),
 		resolveDmParticipantKind(userIdB),
 	])
-	// Sales may message clients, ENPs, and operators without the secretary/ENA restrictions.
-	if (kindA === "sales" || kindB === "sales") {
+	// Sales and accounting may message clients, ENPs, and operators without the secretary/ENA restrictions.
+	if (kindA === "sales" || kindB === "sales" || kindA === "accounting" || kindB === "accounting") {
 		return
 	}
 	if (kindA === "secretary" || kindB === "secretary") {
