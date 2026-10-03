@@ -682,7 +682,7 @@ export function AdminUsersContent() {
 													</span>
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
-															KYC bypass
+															eKYC + liveness bypass
 														</Badge>
 													) : null}
 												</div>
