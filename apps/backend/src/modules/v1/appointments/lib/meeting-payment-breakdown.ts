@@ -41,6 +41,7 @@ export function estimateAppointmentQreditsConsumed(input: {
 	enpRecordingRequested?: boolean | null
 	enpUserId?: string | null
 	documentCount?: number
+	uploadLimitMb?: number | null
 }): number {
 	const declaredCount = Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
 	const estimate = estimateSessionTokenCharge({
@@ -52,6 +53,7 @@ export function estimateAppointmentQreditsConsumed(input: {
 		durationMinutes: input.durationMinutes,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
+		uploadLimitMb: input.uploadLimitMb,
 		enpUserId: input.enpUserId?.trim() || "system",
 	})
 	return estimate.totalTokens
