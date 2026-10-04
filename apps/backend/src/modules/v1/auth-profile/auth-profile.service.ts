@@ -2,7 +2,11 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
-import { normalizeLegalSpecializations, resolveAccountRoleBadge } from "@repo/contracts"
+import {
+	normalizeLegalSpecializations,
+	normalizeNotarialActRates,
+	resolveAccountRoleBadge,
+} from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -771,6 +775,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
+				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1328,6 +1333,10 @@ export class AuthProfileService {
 			}
 			if (data.legalSpecializations !== undefined) {
 				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.notarialActRates !== undefined) {
+				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
