@@ -1748,6 +1748,14 @@ export const enpProfiles = createTable(
 		openAvailabilityJson: t
 			.jsonb("open_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly schedule (`"0"` Sunday … `"6"` Saturday → `HH:mm` strings).
+		 * When set, it applies to every date and takes precedence over `openAvailabilityJson`.
+		 * Empty array for a weekday = closed every week on that day.
+		 */
+		weeklyAvailabilityJson: t
+			.jsonb("weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
