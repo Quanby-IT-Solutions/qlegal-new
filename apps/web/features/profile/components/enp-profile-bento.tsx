@@ -56,6 +56,7 @@ export function EnpProfileBento({
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
+	actRatesCard,
 	firmInviteCard,
 	className,
 }: {
@@ -69,6 +70,7 @@ export function EnpProfileBento({
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
+	actRatesCard?: ReactNode
 	firmInviteCard?: ReactNode
 	className?: string
 }) {
@@ -158,13 +160,14 @@ export function EnpProfileBento({
 			<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
 				<SectionLabel
 					icon={File01Icon}
-					hint="Attestation wording, document prices, and firm client invite"
+					hint="Attestation wording, document and notarial act prices, and firm client invite"
 				>
 					<span id="enp-profile-toolkit">Notary toolkit</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					<BentoCell>{attestationCard}</BentoCell>
 					<BentoCell>{documentTypesCard}</BentoCell>
+					{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
 					{firmInviteCard ? (
 						<BentoCell className="lg:col-span-2">{firmInviteCard}</BentoCell>
 					) : null}

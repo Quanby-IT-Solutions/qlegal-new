@@ -1689,6 +1689,12 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Default fee in PHP per notarial act (snake_case act key → whole pesos); pre-fills quotes. */
+		notarialActRates: t
+			.jsonb("notarial_act_rates")
+			.$type<Record<string, number>>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()

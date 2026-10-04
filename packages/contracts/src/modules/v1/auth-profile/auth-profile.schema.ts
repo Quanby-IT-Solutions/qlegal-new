@@ -11,6 +11,7 @@ import {
 } from "../shared/enums.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
+import { NotarialActRatesSchema } from "./notarial-act-rates.js"
 import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
@@ -104,6 +105,8 @@ export const UserProfileSchema = z.object({
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
 	legalSpecializations: z.array(z.string()).optional(),
+	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
+	notarialActRates: NotarialActRatesSchema.optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
@@ -320,6 +323,7 @@ export const UpdateProfileSchema = z
 		commissionArea: z.string().max(500).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
+		notarialActRates: NotarialActRatesSchema.optional(),
 	})
 	.superRefine((data, ctx) => {
 		for (const issue of collectNotarialCredentialIssues(data)) {
