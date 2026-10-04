@@ -9,6 +9,7 @@ import type { NotaryDirectoryEntry } from "@repo/contracts"
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import {
 	Select,
 	SelectContent,
@@ -23,12 +24,17 @@ import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
 } from "./consultation-booking-dialog"
-import { ConsultationLawyerCard, lawyerDisplayName } from "./consultation-lawyer-card"
+import {
+	ConsultationLawyerCard,
+	lawyerDisplayName,
+	type ConsultationProfessionalKind,
+} from "./consultation-lawyer-card"
 import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 
 const ANY = "any"
 
 type SortOption = "recommended" | "rating" | "name"
+type KindFilter = typeof ANY | ConsultationProfessionalKind
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "recommended", label: "Recommended" },
@@ -36,9 +42,44 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "name", label: "Name (A–Z)" },
 ]
 
+const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
+	{ value: ANY, label: "Lawyers & ENPs" },
+	{ value: "lawyer", label: "Lawyers" },
+	{ value: "enp", label: "Electronic Notaries (ENP)" },
+]
+
+const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
+const VALUE_CLASS = "min-w-0 truncate"
+
 function uniqueSorted(values: Iterable<string>): string[] {
 	return [...new Set([...values].map(v => v.trim()).filter(Boolean))].toSorted((a, b) =>
 		a.localeCompare(b)
+	)
+}
+
+function matchesSpecialization(entry: NotaryDirectoryEntry, value: string): boolean {
+	if (value === ANY) return true
+	return (entry.legalSpecializations ?? []).some(item => item.trim() === value)
+}
+
+function FilterField({
+	id,
+	label,
+	className,
+	children,
+}: {
+	id: string
+	label: string
+	className?: string
+	children: React.ReactNode
+}) {
+	return (
+		<div className={className}>
+			<Label htmlFor={id} className="text-muted-foreground mb-1.5 text-xs font-medium">
+				{label}
+			</Label>
+			{children}
+		</div>
 	)
 }
 
@@ -51,16 +92,27 @@ function compareLawyers(sort: SortOption) {
 }
 
 export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boolean }) {
-	const directoryQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
+	const allQuery = useNotaryDirectoryQuery({})
+	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
 	const [search, setSearch] = React.useState("")
-	const [practiceArea, setPracticeArea] = React.useState(ANY)
+	const [specialization, setSpecialization] = React.useState(ANY)
+	const [kind, setKind] = React.useState<KindFilter>(ANY)
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 
-	const lawyers = React.useMemo(() => directoryQuery.data ?? [], [directoryQuery.data])
+	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
+	const lawyerIds = React.useMemo(
+		() => new Set((lawyersQuery.data ?? []).map(entry => entry.id)),
+		[lawyersQuery.data]
+	)
+	const kindOf = React.useCallback(
+		(entry: NotaryDirectoryEntry): ConsultationProfessionalKind =>
+			lawyerIds.has(entry.id) ? "lawyer" : "enp",
+		[lawyerIds]
+	)
 
-	const practiceAreaOptions = React.useMemo(
+	const specializationOptions = React.useMemo(
 		() => uniqueSorted(lawyers.flatMap(l => l.legalSpecializations ?? [])),
 		[lawyers]
 	)
@@ -73,9 +125,9 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 		const q = search.trim().toLowerCase()
 		return lawyers
 			.filter(lawyer => {
-				if (practiceArea !== ANY && !(lawyer.legalSpecializations ?? []).includes(practiceArea)) {
-					return false
-				}
+				const lawyerKind = kindOf(lawyer)
+				if (kind !== ANY && lawyerKind !== kind) return false
+				if (!matchesSpecialization(lawyer, specialization)) return false
 				if (region !== ANY && lawyer.province !== region && lawyer.city !== region) {
 					return false
 				}
@@ -88,13 +140,17 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 				].some(value => value?.toLowerCase().includes(q))
 			})
 			.toSorted(compareLawyers(sort))
-	}, [lawyers, search, practiceArea, region, sort])
+	}, [lawyers, kindOf, search, kind, specialization, region, sort])
 
-	const hasFilters = search.trim() !== "" || practiceArea !== ANY || region !== ANY
+	const hasFilters =
+		search.trim() !== "" || specialization !== ANY || kind !== ANY || region !== ANY
+	const isPending = allQuery.isPending || lawyersQuery.isPending
+	const isError = allQuery.isError || lawyersQuery.isError
 
 	function clearFilters() {
 		setSearch("")
-		setPracticeArea(ANY)
+		setSpecialization(ANY)
+		setKind(ANY)
 		setRegion(ANY)
 	}
 
@@ -113,85 +169,135 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 				</p>
 			</div>
 
-			<div className="mx-auto grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
-				<div className="relative sm:col-span-2 lg:col-span-1">
+			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
+				<div className="relative">
 					<HugeiconsIcon
 						icon={Search01Icon}
 						strokeWidth={1.75}
-						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
 						aria-hidden
 					/>
 					<Input
 						value={search}
 						onChange={event => setSearch(event.target.value)}
-						placeholder="Search lawyers…"
-						aria-label="Search lawyers"
-						className="bg-background h-10 rounded-full pl-9"
+						placeholder="Search by name, city, or area of law…"
+						aria-label="Search lawyers and ENPs"
+						className="bg-background h-11 rounded-lg pl-10"
 					/>
 				</div>
-				<Select value={practiceArea} onValueChange={value => setPracticeArea(value ?? ANY)}>
-					<SelectTrigger
-						aria-label="What do you need help with?"
-						className="bg-background h-10 w-full rounded-full"
-					>
-						<SelectValue>{(value: string) => (value === ANY ? "What do you need help with?" : value)}</SelectValue>
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={ANY}>What do you need help with?</SelectItem>
-						{practiceAreaOptions.map(option => (
-							<SelectItem key={option} value={option}>
-								{option}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
-					<SelectTrigger aria-label="Region" className="bg-background h-10 w-full rounded-full">
-						<SelectValue>{(value: string) => (value === ANY ? "All regions" : value)}</SelectValue>
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={ANY}>All regions</SelectItem>
-						{regionOptions.map(option => (
-							<SelectItem key={option} value={option}>
-								{option}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				<Select
-					value={sort}
-					onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
-				>
-					<SelectTrigger aria-label="Sort by" className="bg-background h-10 w-full rounded-full">
-						<SelectValue>{(value: SortOption) => SORT_OPTIONS.find(option => option.value === value)?.label ?? "Sort by"}</SelectValue>
-					</SelectTrigger>
-					<SelectContent>
-						{SORT_OPTIONS.map(option => (
-							<SelectItem key={option.value} value={option.value}>
-								{option.label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
+
+				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+					<FilterField id="consultation-specialization" label="Specialization">
+						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
+							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
+								<SelectValue className={VALUE_CLASS}>
+									{(value: string) => (value === ANY ? "All specializations" : value)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent alignItemWithTrigger={false} className="max-h-80">
+								<SelectItem value={ANY}>All specializations</SelectItem>
+								{specializationOptions.map(option => (
+									<SelectItem key={option} value={option}>
+										{option}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</FilterField>
+
+					<FilterField id="consultation-kind" label="Professional">
+						<Select
+							value={kind}
+							onValueChange={value => setKind((value as KindFilter | null) ?? ANY)}
+						>
+							<SelectTrigger id="consultation-kind" className={TRIGGER_CLASS}>
+								<SelectValue className={VALUE_CLASS}>
+									{(value: KindFilter) =>
+										KIND_OPTIONS.find(option => option.value === value)?.label ?? "Lawyers & ENPs"
+									}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent alignItemWithTrigger={false}>
+								{KIND_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</FilterField>
+
+					<FilterField id="consultation-region" label="Location">
+						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
+							<SelectTrigger id="consultation-region" className={TRIGGER_CLASS}>
+								<SelectValue className={VALUE_CLASS}>
+									{(value: string) => (value === ANY ? "All locations" : value)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent alignItemWithTrigger={false} className="max-h-80">
+								<SelectItem value={ANY}>All locations</SelectItem>
+								{regionOptions.map(option => (
+									<SelectItem key={option} value={option}>
+										{option}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</FilterField>
+
+					<FilterField id="consultation-sort" label="Sort by">
+						<Select
+							value={sort}
+							onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
+						>
+							<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
+								<SelectValue className={VALUE_CLASS}>
+									{(value: SortOption) =>
+										SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
+									}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent alignItemWithTrigger={false}>
+								{SORT_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</FilterField>
+				</div>
+
+				{hasFilters ? (
+					<div className="flex justify-end">
+						<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+							Clear filters
+						</Button>
+					</div>
+				) : null}
 			</div>
 
-			{directoryQuery.isPending ? (
+			{isPending ? (
 				<div className="space-y-4">
 					{Array.from({ length: 3 }, (_, index) => (
 						<Skeleton key={index} className="h-56 rounded-2xl" />
 					))}
 				</div>
-			) : directoryQuery.isError ? (
+			) : isError ? (
 				<ErrorState
 					message="Could not load lawyers right now."
-					onRetry={() => void directoryQuery.refetch()}
+					onRetry={() => {
+						void allQuery.refetch()
+						void lawyersQuery.refetch()
+					}}
 				/>
 			) : (
 				<>
 					<div className="text-muted-foreground space-y-1 text-center text-sm">
 						<p>
-							We&apos;ve found <span className="text-foreground font-semibold">{filtered.length}</span>{" "}
-							lawyer{filtered.length === 1 ? "" : "s"} available for online consultation.
+							We&apos;ve found{" "}
+							<span className="text-foreground font-semibold">{filtered.length}</span> lawyer
+							{filtered.length === 1 ? "" : "s"} available for online consultation.
 						</p>
 						<p className="text-xs">Times are shown in each lawyer&apos;s timezone.</p>
 					</div>
@@ -213,6 +319,7 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 								<ConsultationLawyerCard
 									key={lawyer.id}
 									lawyer={lawyer}
+									kind={kindOf(lawyer)}
 									onSelectSlot={handleSelectSlot}
 								/>
 							))}

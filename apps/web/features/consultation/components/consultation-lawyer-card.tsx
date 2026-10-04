@@ -17,6 +17,8 @@ import {
 
 const MAX_VISIBLE_SPECIALIZATIONS = 4
 
+export type ConsultationProfessionalKind = "lawyer" | "enp"
+
 export function lawyerDisplayName(entry: NotaryDirectoryEntry): string {
 	return `Atty. ${entry.firstName} ${entry.lastName}`.trim()
 }
@@ -27,10 +29,15 @@ export function lawyerLocation(entry: NotaryDirectoryEntry): string {
 
 interface ConsultationLawyerCardProps {
 	lawyer: NotaryDirectoryEntry
+	kind: ConsultationProfessionalKind
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
 }
 
-export function ConsultationLawyerCard({ lawyer, onSelectSlot }: ConsultationLawyerCardProps) {
+export function ConsultationLawyerCard({
+	lawyer,
+	kind,
+	onSelectSlot,
+}: ConsultationLawyerCardProps) {
 	const displayName = lawyerDisplayName(lawyer)
 	const initials = `${lawyer.firstName.charAt(0)}${lawyer.lastName.charAt(0)}`.toUpperCase() || "?"
 	const specializations = lawyer.legalSpecializations ?? []
@@ -49,9 +56,17 @@ export function ConsultationLawyerCard({ lawyer, onSelectSlot }: ConsultationLaw
 
 				<div className="min-w-0 flex-1 space-y-2">
 					<div className="space-y-0.5">
-						<h2 className="text-foreground truncate text-lg font-semibold tracking-tight sm:text-xl">
-							{displayName}
-						</h2>
+						<div className="flex min-w-0 items-center gap-2">
+							<h2 className="text-foreground truncate text-lg font-semibold tracking-tight sm:text-xl">
+								{displayName}
+							</h2>
+							<Badge
+								variant={kind === "enp" ? "default" : "secondary"}
+								className="h-5 shrink-0 px-2 text-[0.7rem]"
+							>
+								{kind === "enp" ? "ENP" : "Lawyer"}
+							</Badge>
+						</div>
 						<p className="text-muted-foreground flex items-center gap-2 text-sm">
 							{lawyerLocation(lawyer)}
 							{lawyer.isOnline ? (
