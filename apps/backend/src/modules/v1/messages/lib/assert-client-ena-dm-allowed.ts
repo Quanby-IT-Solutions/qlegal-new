@@ -72,6 +72,7 @@ async function hasAssignedAppointmentClient(
 		.where(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(secretarySubOrgMemberships.kind, "enp"),
 				eq(appointments.clientUserId, clientUserId)
 			)
 		)
@@ -91,6 +92,7 @@ async function hasAssignedDocumentReviewClient(
 		.where(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(secretarySubOrgMemberships.kind, "enp"),
 				eq(documentReviewRequests.clientUserId, clientUserId)
 			)
 		)
@@ -110,6 +112,7 @@ async function hasAssignedEnbAccessClient(
 		.where(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(secretarySubOrgMemberships.kind, "enp"),
 				eq(enbAccessRequests.requesterUserId, clientUserId)
 			)
 		)
@@ -133,6 +136,7 @@ async function hasAssignedQuicksignPrincipalClient(
 		.where(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(secretarySubOrgMemberships.kind, "enp"),
 				eq(ienNotarialAttestations.role, "principal"),
 				eq(ienNotarialAttestations.userId, clientUserId)
 			)

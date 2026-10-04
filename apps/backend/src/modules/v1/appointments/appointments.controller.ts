@@ -70,11 +70,11 @@ export class AppointmentsController {
 		})
 	}
 
+	@AllowAnonymous()
 	@Implement(v1.appointment.listEnpOpenSlots)
-	async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession) {
-		requireAuthSession(session)
+	async listEnpOpenSlots(@Req() req: Request) {
 		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
-			return this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)
+			return this.service.listEnpOpenSlots(readOptionalQlegal(context, req), input)
 		})
 	}
 

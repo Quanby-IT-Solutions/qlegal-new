@@ -70,7 +70,7 @@ import {
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { secretaryCanViewForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
@@ -1182,7 +1182,7 @@ export class TokensService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
-			const canAct = row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))
+			const canAct = row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))
 			if (!canAct) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Only the assigned ENP or client can view session token charges",
@@ -1265,7 +1265,7 @@ export class TokensService {
 		const enpUserId = row.enpUserId ?? ctx.userId
 		const canView =
 			ctx.userId === enpUserId ||
-			(row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) ||
+			(row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) ||
 			(row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId)))
 		if (!canView) {
 			throw new ORPCError("FORBIDDEN", {

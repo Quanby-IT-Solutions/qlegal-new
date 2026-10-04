@@ -95,7 +95,10 @@ import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orph
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
-import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import {
+	secretaryCanActForEnp,
+	secretaryCanViewForEnp,
+} from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
 import {
 	assertEnpCanViewClientKycForReview,
@@ -1410,6 +1413,7 @@ export class DocumentReviewRequestsService {
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
 		// updated status before a later step failed (e.g. zero-fee payment shell).
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
 
@@ -2957,7 +2961,7 @@ export class DocumentReviewRequestsService {
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
-		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent">; enpOnly?: boolean }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
@@ -2972,6 +2976,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		const isAssignedEnp = row.enpUserId === ctx.userId
+		if (opts?.enpOnly && !isAssignedEnp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can send a quote",
+			})
+		}
 		const isSecretaryForEnp = isAssignedEnp
 			? false
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -3786,7 +3795,7 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
-		if (row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) return
+		if (row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
 			if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })

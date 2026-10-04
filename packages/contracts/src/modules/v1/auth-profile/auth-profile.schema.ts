@@ -107,6 +107,8 @@ export const UserProfileSchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
+	/** Secretary accounts only: `enp` (signing prep) or `enterprise` (view-only). */
+	secretaryKind: z.enum(["enp", "enterprise"]).nullable().optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
@@ -396,6 +398,7 @@ export const SessionBootstrapSchema = z.object({
 	appointmentsModuleEnabled: z.boolean(),
 	tokenPurchaseModuleEnabled: z.boolean(),
 	paymentsModuleEnabled: z.boolean(),
+	secretaryKind: z.enum(["enp", "enterprise"]).nullable().optional(),
 	firmBranding: z
 		.object({
 			subOrgId: z.string(),
