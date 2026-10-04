@@ -246,7 +246,7 @@ export function EnbAccessRequestsPanel({
 													row.certifiedTrueCopy && row.quotedFeePhp == null
 														? "Send a fee quote first"
 														: row.certifiedTrueCopy && row.ctcPaymentStatus !== "succeeded"
-															? "Client must pay from their wallet before you can grant"
+															? "Client must pay the e-invoice before you can grant"
 															: undefined
 												}
 												onClick={() => setDecideTarget(row)}

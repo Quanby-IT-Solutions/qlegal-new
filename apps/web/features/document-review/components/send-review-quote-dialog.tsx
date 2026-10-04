@@ -408,6 +408,7 @@ export function SendReviewQuoteDialog({
 						durationMinutes: consultationDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
+						uploadLimitMb: request.uploadLimitMb,
 					}
 				: null,
 		[
