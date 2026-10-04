@@ -97,7 +97,6 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
-import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -250,7 +249,6 @@ export class DocumentReviewRequestsService {
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService,
 		private readonly googleCalendar: GoogleCalendarService,
-		private readonly uploadLimitPayment: DocumentUploadLimitPaymentService,
 		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
@@ -637,14 +635,13 @@ export class DocumentReviewRequestsService {
 			input.durationMinutes
 		)
 
+		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			ctx.userId,
 			input.documents.map(d => d.fileObjectId),
 			{
 				skipTotalSizeLimit: appointmentPurpose === "consultation",
-				maxBytes: requestMaxBytesForLimitMb(
-					await this.uploadLimitPayment.resolveCurrentLimitMb(ctx.userId)
-				),
+				maxBytes: requestMaxBytesForLimitMb(uploadLimitMb),
 			}
 		)
 
@@ -667,11 +664,6 @@ export class DocumentReviewRequestsService {
 		} else {
 			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 		}
-
-		const uploadLimitMb = await this.uploadLimitPayment.consumeUpgradeForRequest({
-			userId: ctx.userId,
-			paymentIntentId: input.uploadLimitPaymentIntentId,
-		})
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
@@ -970,6 +962,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
+				uploadLimitMb: documentReviewRequests.uploadLimitMb,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
@@ -1014,6 +1007,7 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
 			clientRecordingRequested: Boolean(openRow.clientRecordingRequested),
 			enpRecordingRequested: Boolean(openRow.enpRecordingRequested),
+			uploadLimitMb: openRow.uploadLimitMb,
 			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
@@ -1173,6 +1167,7 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
@@ -1521,6 +1516,7 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
 				ctx,
 				requireAssignedEnpUserId(row)

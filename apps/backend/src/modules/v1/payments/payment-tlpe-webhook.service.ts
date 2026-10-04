@@ -10,10 +10,10 @@ import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
+import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
 import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
-import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
@@ -211,21 +211,6 @@ export class PaymentTlpeWebhookService {
 						status: "succeeded" as const,
 					}
 			await this.tokens.creditFromSucceededPurchase(succeededIntent)
-			return
-		}
-
-		if (intent.purpose === "wallet_topup") {
-			const succeededIntent = alreadySucceeded
-				? intent
-				: {
-						...intent,
-						status: "succeeded" as const,
-					}
-			await this.wallet.creditFromSucceededTopUp(succeededIntent)
-			this.events.emitToUser(intent.userId, "wallet:topup-updated", {
-				paymentIntentId: intent.id,
-				status: "succeeded" as const,
-			})
 			return
 		}
 
