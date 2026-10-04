@@ -38,6 +38,11 @@ export const users = createTable("users", t => ({
 	 */
 	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	/**
+	 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
+	 * passed for this account, and government-ID expiry never reverts its identity.
+	 */
+	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
 	 */
@@ -1678,6 +1683,12 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Areas of law the ENP practices (e.g. Corporate Law); shown on profile and directory. */
+		legalSpecializations: t
+			.text("legal_specializations")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -2344,6 +2355,11 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When false, there is no concurrent cap (per-upload one-time approve still applies).
 	 */
 	enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
+	/**
+	 * Default email OTP MFA for new sign-ups. Toggling it also applies the value to every
+	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
+	 */
+	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),

@@ -52,6 +52,7 @@ export function EnpProfileBento({
 	scheduleCard,
 	personalInformationCard,
 	credentialsCard,
+	specializationsCard,
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
@@ -64,6 +65,7 @@ export function EnpProfileBento({
 	scheduleCard: ReactNode
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
+	specializationsCard?: ReactNode
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
@@ -125,6 +127,7 @@ export function EnpProfileBento({
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					</div>
 					<aside className="min-w-0 lg:col-span-5">
 						<div className="mb-3 flex items-center gap-2 lg:hidden">

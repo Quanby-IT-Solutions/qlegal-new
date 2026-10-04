@@ -137,7 +137,6 @@ import {
 	DynamicPlotConfirmDialog,
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
-	DynamicSignConfirmDialog,
 } from "./meeting/meeting-dynamic-panels"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
@@ -574,7 +573,6 @@ export function AppointmentMeetingContent({
 	const documentSigning = useDocumentSigning(appointmentId)
 	const documentPlotting = useMeetingPlotting(appointmentId)
 	const signingScreenShareGateRef = React.useRef<SigningScreenShareGateHandle | null>(null)
-	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
 	const requireSigningScreenShare = React.useCallback(
@@ -2073,18 +2071,6 @@ export function AppointmentMeetingContent({
 				</div>
 			</div>
 
-			<DynamicSignConfirmDialog
-				open={signDialogOpen}
-				onOpenChange={open => {
-					if (!open && !documentSigning.isConfirmingSign) {
-						documentSigning.setSignConfirmDocumentId(null)
-					}
-				}}
-				documentName={documentSigning.signConfirmDocumentName}
-				isConfirming={documentSigning.isConfirmingSign}
-				onConfirm={() => void documentSigning.handleConfirmSignDone()}
-			/>
-
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
 				onOpenChange={open => {
@@ -2095,6 +2081,7 @@ export function AppointmentMeetingContent({
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+				onDecline={() => void documentPlotting.handleDeclinePlotDone()}
 			/>
 
 			<DynamicNotarialAttestationDialog

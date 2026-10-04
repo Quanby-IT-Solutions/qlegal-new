@@ -848,6 +848,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	city: z.string(),
 	province: z.string(),
 	specializations: z.array(AppointmentNotarizationTypeEnum),
+	/** Areas of law the ENP practices (e.g. Corporate Law). */
+	legalSpecializations: z.array(z.string()).optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
