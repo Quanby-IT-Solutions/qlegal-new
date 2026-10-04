@@ -2,7 +2,8 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { Footer } from "@/features/home/footer"
-import { Navbar, type NavbarItem } from "@/features/home/navbar"
+import type { NavbarItem } from "@/features/home/lib/landing-nav-items"
+import { Navbar } from "@/features/home/navbar"
 
 import "@/features/home/landing-brand.css"
 
