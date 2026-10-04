@@ -1,7 +1,7 @@
 const GA_MEASUREMENT_ID_PATTERN = /^G-[A-Z0-9]+$/
 const GOOGLE_ADS_CONVERSION_ID_PATTERN = /^AW-\d+$/
 
-export const DEFAULT_GA_MEASUREMENT_ID = "G-FCG92SV27P"
+export const DEFAULT_GA_MEASUREMENT_ID = "G-XQEGCRZNQ2"
 
 /** Returns a GA4 measurement ID, or undefined when the value is missing/invalid. */
 export function parseGaMeasurementId(value: string | null | undefined): string | undefined {
