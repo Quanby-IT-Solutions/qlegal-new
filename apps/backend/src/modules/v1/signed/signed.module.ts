@@ -6,7 +6,6 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { EventsModule } from "../events/events.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { RegistryModule } from "../registry/registry.module"
-import { WalletModule } from "../wallet/wallet.module"
 import { CtcPaymentService } from "./ctc-payment.service"
 import { SignedController } from "./signed.controller"
 import { SignedService } from "./signed.service"
@@ -16,7 +15,6 @@ import { SignedService } from "./signed.service"
 		RegistryModule,
 		TlpeModule,
 		EventsModule,
-		WalletModule,
 		QuoteEinvoiceModule,
 		NotarizedPdfDeliveryModule,
 	],
