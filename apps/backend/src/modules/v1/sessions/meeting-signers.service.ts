@@ -2649,6 +2649,11 @@ export class MeetingSignersService {
 				.limit(1)
 			if (syncedRow?.status === "signed") {
 				signerStatus = "signed"
+			} else {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"DocuSign does not show your signature yet. Finish signing in the DocuSign tab, then try again.",
+				})
 			}
 		}
 

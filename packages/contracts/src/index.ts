@@ -427,6 +427,20 @@ export {
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export {
+	LEGAL_SPECIALIZATION_MAX_LENGTH,
+	LEGAL_SPECIALIZATION_PRESETS,
+	LEGAL_SPECIALIZATIONS_MAX,
+	LegalSpecializationsSchema,
+	normalizeLegalSpecializations,
+} from "./modules/v1/auth-profile/legal-specializations.js"
+export {
+	NOTARIAL_ACT_RATE_MAX_PHP,
+	NotarialActRatesSchema,
+	normalizeNotarialActRates,
+	notarialActRateFor,
+	type NotarialActRates,
+} from "./modules/v1/auth-profile/notarial-act-rates.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
