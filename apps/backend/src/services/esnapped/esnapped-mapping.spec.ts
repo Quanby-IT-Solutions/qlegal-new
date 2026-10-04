@@ -1,7 +1,9 @@
 import {
+	applyEsnappedCreditToItems,
 	buildEsnappedBilling,
 	buildEsnappedCustomer,
 	buildEsnappedInvoiceRequest,
+	buildEsnappedNotes,
 	buildEsnappedQuoteItems,
 	companyCodeFromEsnappedMerchantReference,
 	esnappedDueDate,
@@ -169,5 +171,46 @@ describe("buildEsnappedInvoiceRequest", () => {
 				dueDate: "2026-10-01",
 			})
 		).toThrow()
+	})
+})
+
+describe("wallet credit", () => {
+	const items = buildEsnappedQuoteItems([{ name: "Affidavit", feePhp: 300 }], {
+		qreditsConsumed: 2,
+		qreditsFeePhp: 100,
+		processingFeePhp: 0,
+		vatPhp: 48,
+	})
+
+	it("bills the upload limit upgrade inside the Qredits line, not as its own line", () => {
+		expect(items.map(i => [i.productName, i.unitPrice])).toEqual([
+			["Notarial fee: Affidavit", 300],
+			["Qredits (2)", 100],
+			["VAT", 48],
+		])
+		expect(sumEsnappedItems(items)).toBe(448)
+	})
+
+	it("deducts credit from lines in order and never emits a non-positive unitPrice", () => {
+		const credited = applyEsnappedCreditToItems(items, 320)
+
+		expect(sumEsnappedItems(credited)).toBe(448 - 320)
+		expect(credited.every(i => i.unitPrice > 0)).toBe(true)
+		expect(credited.some(i => i.productName.startsWith("Notarial fee"))).toBe(false)
+	})
+
+	it("leaves items untouched without credit", () => {
+		expect(applyEsnappedCreditToItems(items, 0)).toEqual(items)
+	})
+
+	it("states applied credit in the notes", () => {
+		const notes = buildEsnappedNotes({
+			issuerName: "Juan Dela Cruz",
+			companyCode: "A1Z",
+			isFirm: false,
+			context: "Notarial quote",
+			walletCreditPhp: 320,
+		})
+		expect(notes).toContain("QLegal Wallet credit applied: ₱320")
 	})
 })
