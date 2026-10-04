@@ -427,7 +427,7 @@ export function DocumentsUploadStep({
 									<span className="block text-sm font-medium">{mb} MB</span>
 									<span className="text-muted-foreground block text-xs">
 										{mb === DOCUMENT_UPLOAD_LIMIT_MAX_MB
-											? "+1 Qredit will be added to your ENP's quote"
+											? "Upgrade to 50 MB to add more files."
 											: "Included"}
 									</span>
 								</button>

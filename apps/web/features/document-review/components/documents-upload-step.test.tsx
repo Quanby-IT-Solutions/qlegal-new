@@ -30,7 +30,7 @@ describe("DocumentsUploadStep", () => {
 		)
 
 		expect(screen.getByRole("radio", { name: /25 MB/i })).toHaveAttribute("aria-checked", "true")
-		expect(screen.getByText(/\+1 Qredit will be added to your ENP's quote/i)).toBeInTheDocument()
+		expect(screen.getByText(/Upgrade to 50 MB to add more files./i)).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("radio", { name: /50 MB/i }))
 		expect(onUploadLimitChange).toHaveBeenCalledWith(50)
