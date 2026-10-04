@@ -74,8 +74,8 @@ export function SendCtcQuoteDialog({ open, onOpenChange, request }: SendCtcQuote
 				<DialogHeader className="text-left">
 					<DialogTitle>Send CTC fee quote</DialogTitle>
 					<DialogDescription>
-						Set the certified true copy fee. The client pays this fee (through the emailed e-invoice
-						or their QLegal Wallet) before you can grant the request.
+						Set the certified true copy fee. The client pays this fee through the emailed e-invoice
+						before you can grant the request.
 					</DialogDescription>
 				</DialogHeader>
 
