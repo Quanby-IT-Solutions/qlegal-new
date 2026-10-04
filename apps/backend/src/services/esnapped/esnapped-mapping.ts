@@ -110,6 +110,30 @@ export function buildEsnappedQuoteItems(
 	return items
 }
 
+/**
+ * e-Snapped rejects non-positive unit prices, so wallet credit is taken off the lines in order
+ * (notarial fees first). Lines reduced to ₱0 are dropped; the credit is stated in the notes.
+ */
+export function applyEsnappedCreditToItems(
+	items: EsnappedInvoiceItem[],
+	creditPhp: number
+): EsnappedInvoiceItem[] {
+	let remaining = wholePhp(creditPhp)
+	const out: EsnappedInvoiceItem[] = []
+	for (const item of items) {
+		const lineTotal = item.quantity * item.unitPrice
+		if (remaining <= 0 || lineTotal <= 0) {
+			out.push(item)
+			continue
+		}
+		const take = Math.min(remaining, lineTotal)
+		remaining -= take
+		const left = lineTotal - take
+		if (left > 0) out.push({ ...item, quantity: 1, unitPrice: left })
+	}
+	return out
+}
+
 export function sumEsnappedItems(items: EsnappedInvoiceItem[]): number {
 	return items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0)
 }
@@ -175,12 +199,18 @@ export function buildEsnappedNotes(input: {
 	commissionNo?: string | null
 	rollNo?: string | null
 	context: string
+	/** Wallet credit already deducted from the line items. */
+	walletCreditPhp?: number
 }): string {
+	const credit = wholePhp(input.walletCreditPhp ?? 0)
 	const lines = [
 		`${input.context} — issued on behalf of ${input.issuerName} (${input.isFirm ? "firm" : "ENP"} code ${input.companyCode}).`,
 		input.isFirm && input.enpName ? `Notary: ${input.enpName}` : null,
 		input.commissionNo ? `Commission No.: ${input.commissionNo}` : null,
 		input.rollNo ? `Roll No.: ${input.rollNo}` : null,
+		credit > 0
+			? `QLegal Wallet credit applied: ₱${credit.toLocaleString("en-PH")} (already deducted from the amounts above).`
+			: null,
 		"Pay this invoice to confirm your QLegal booking.",
 	]
 	return clip(lines.filter(Boolean).join("\n"), NOTES_MAX)
