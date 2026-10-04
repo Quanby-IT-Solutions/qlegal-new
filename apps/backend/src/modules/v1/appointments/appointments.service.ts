@@ -169,7 +169,10 @@ import {
 	QuoteEinvoiceService,
 } from "../quote-einvoice/quote-einvoice.service"
 import type { RegistryService } from "../registry/registry.service"
-import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import {
+	secretaryCanActForEnp,
+	secretaryCanViewForEnp,
+} from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -1440,7 +1443,7 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 		return (await this.shapeMany([row]))[0]!
 	}
 
@@ -2092,7 +2095,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 
 		return this.loadBookedDocumentTypes(appointmentId)
 	}
@@ -2412,7 +2415,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 
 		await this.ensureConsultationMeetingDocumentsFromReview(row)
 
@@ -7626,10 +7629,14 @@ export class AppointmentsService {
 
 	private async assertAppointmentParticipantAccess(
 		ctx: QlegalSessionContext,
-		row: typeof appointments.$inferSelect
+		row: typeof appointments.$inferSelect,
+		opts?: { allowViewOnlySecretary?: boolean }
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
-		if (await secretaryCanActForEnp(ctx.userId, row.enpUserId)) return
+		const secretaryAllowed = opts?.allowViewOnlySecretary
+			? await secretaryCanViewForEnp(ctx.userId, row.enpUserId)
+			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
+		if (secretaryAllowed) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
 		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
 		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return

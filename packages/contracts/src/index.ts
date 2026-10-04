@@ -517,6 +517,7 @@ export type {
 	AdminScSyncStatus,
 	AdminSalesLead,
 	AdminSecretary,
+	SecretaryKind,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
@@ -544,7 +545,10 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
-export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export {
+	CHATBOT_FEATURED_QUESTION_LIMIT,
+	SecretaryKindEnum,
+} from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
 	IntegrationEnpProfile,

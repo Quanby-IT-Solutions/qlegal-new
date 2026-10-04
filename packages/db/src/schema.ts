@@ -1085,6 +1085,11 @@ export const secretarySubOrgMemberships = createTable(
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * `enp` = ENP Secretary (signing prep for the sub-org's ENPs).
+		 * `enterprise` = Enterprise Secretary (view-only appointments and reviews).
+		 */
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.notNull()

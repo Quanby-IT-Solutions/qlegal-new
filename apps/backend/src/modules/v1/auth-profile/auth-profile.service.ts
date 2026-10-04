@@ -72,6 +72,7 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { getSecretaryKind } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForOwner, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
@@ -936,6 +937,7 @@ export class AuthProfileService {
 			identityReverifyReason: null,
 			identityBlockedReference: null,
 			hasEnpProfile: false,
+			secretaryKind: role === "secretary" ? await getSecretaryKind(userId) : null,
 			lmsCertificationEnabled,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -1023,11 +1025,14 @@ export class AuthProfileService {
 				: clientRow
 					? mapIdentityFromEnp(clientRow.identityStatus)
 					: "unverified"
-		const dailyLiveness = await resolveDailyLivenessProfileFields({
-			userId,
-			role,
-			identityStatus,
-		})
+		const [dailyLiveness, secretaryKind] = await Promise.all([
+			resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			}),
+			role === "secretary" ? getSecretaryKind(userId) : Promise.resolve(null),
+		])
 
 		return {
 			id: userRow.id,
@@ -1035,6 +1040,7 @@ export class AuthProfileService {
 			name: userRow.name,
 			role,
 			accountRoleBadge,
+			secretaryKind,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 			hasEnpProfile,

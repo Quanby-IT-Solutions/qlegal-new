@@ -374,12 +374,14 @@ export class AdminService {
     subOrgId: string
     subOrgName: string
     coveredEnpCount: number
+    kind: "enp" | "enterprise"
   }): AdminSecretary {
     return {
       id: input.user.id,
       email: input.user.email,
       name: input.user.name,
       role: "secretary",
+      kind: input.kind,
       isActive: input.user.deletedAt === null,
       subOrgId: input.subOrgId,
       subOrgName: input.subOrgName,
@@ -1485,6 +1487,7 @@ export class AdminService {
         user: users,
         subOrgId: secretarySubOrgMemberships.subOrgId,
         subOrgName: subOrgs.name,
+        kind: secretarySubOrgMemberships.kind,
       })
       .from(secretarySubOrgMemberships)
       .innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
@@ -1602,6 +1605,7 @@ export class AdminService {
     const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
     const name = input.name.trim()
     const email = input.email.trim().toLowerCase()
+    const kind = input.kind ?? "enp"
     if (!name) throw new BadRequestException("Secretary name is required")
     const [subOrg] = await db
       .select({ id: subOrgs.id, name: subOrgs.name })
@@ -1659,6 +1663,7 @@ export class AdminService {
       await tx.insert(secretarySubOrgMemberships).values({
         secretaryUserId: createdSecretaryUserId,
         subOrgId,
+        kind,
         createdByUserId: actorUserId,
         createdAt: now,
         updatedAt: now,
@@ -1670,7 +1675,7 @@ export class AdminService {
         eventType: "sub_org_secretary_created",
         targetTable: "users",
         targetId: createdSecretaryUserId,
-        payload: { email },
+        payload: { email, kind },
       })
 
       return created
@@ -1682,6 +1687,7 @@ export class AdminService {
         subOrgId,
         subOrgName: subOrg.name,
         coveredEnpCount,
+        kind,
       }),
       temporaryPassword,
     }

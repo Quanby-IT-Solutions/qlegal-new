@@ -39,6 +39,12 @@ const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
 	cancelled: "Cancelled",
 }
 
+export const ENTERPRISE_SECRETARY_REQUEST_VIEWS: ReadonlySet<SecretaryRequestsView> = new Set([
+	"needs_quote",
+	"quote_sent",
+	"appointments",
+])
+
 const VIEWS = new Set<SecretaryRequestsView>(SECRETARY_REQUEST_VIEWS.map(view => view.id))
 
 export function secretaryRequestsViewFromSearch(params: {
