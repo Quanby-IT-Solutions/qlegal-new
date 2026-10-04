@@ -4,6 +4,7 @@ import { useRef } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
+	Calendar03Icon,
 	Certificate01Icon,
 	File01Icon,
 	Shield01Icon,
@@ -385,6 +386,21 @@ export function Hero({
 										)}
 									>
 										Find an ENP
+									</Link>
+									<Link
+										href={"/consultation" as Route}
+										className={cn(
+											buttonVariants({ variant: "outline", size: "lg" }),
+											"h-12 w-full gap-2 px-6 sm:w-auto"
+										)}
+									>
+										<HugeiconsIcon
+											icon={Calendar03Icon}
+											strokeWidth={1.75}
+											className="size-5"
+											aria-hidden
+										/>
+										Book a consultation
 									</Link>
 								</>
 							)}

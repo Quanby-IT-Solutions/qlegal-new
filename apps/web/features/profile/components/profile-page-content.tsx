@@ -1000,7 +1000,7 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Open times appear on Find a Lawyer. Block days you're unavailable for consultations."
+						description="Open times appear on Find a Lawyer and repeat every week."
 					/>
 				}
 				personalInformationCard={personalInformationCard}
@@ -1031,7 +1031,7 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Notarization availability"
-						description="Open times appear when clients book you. Block days you're unavailable for notarization."
+						description="Open times appear when clients book you and repeat every week."
 					/>
 				}
 				personalInformationCard={personalInformationCard}

@@ -29,6 +29,7 @@ export type NavbarItem = {
 
 /** In-page anchors matching the landing wireframe section order. */
 export const defaultNavItems: NavbarItem[] = [
+	{ label: "Book a consultation", href: "/consultation" },
 	{ label: "Services", href: "#services" },
 	{ label: "How It Works", href: "#how-it-works" },
 	{ label: "Notarize Options", href: "#notarize-options" },

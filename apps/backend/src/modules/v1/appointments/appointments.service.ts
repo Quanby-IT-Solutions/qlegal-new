@@ -200,9 +200,11 @@ import {
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
 import {
+	defaultWeeklyAvailability,
 	effectiveAvailabilityForOpenSlots,
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
+	normalizeWeeklyAvailability,
 	resolveAvailabilityDaysForRange,
 	toDateKeyInTimeZone,
 	toLocalDateKey,
@@ -798,15 +800,18 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		input: ListEnpOpenSlotsInput
 	): Promise<ListEnpOpenSlotsResult> {
-		if (!ctx?.userId) {
-			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		}
 		const enpId = input.enpId.trim()
 		if (!enpId) {
 			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, enpId, { clientActiveContext: ctx.activeContext })
+		if (ctx?.userId) {
+			await assertSameFirmOrIndependent(ctx.userId, enpId, {
+				clientActiveContext: ctx.activeContext,
+			})
+		} else {
+			await this.assertEnpListedForGuests(enpId)
+		}
 
 		const { fromMs, toMs } = resolveOpenSlotsWindow({
 			from: input.from,
@@ -818,7 +823,10 @@ export class AppointmentsService {
 		try {
 			const [[enpRow], { timeZone, busy }, bookedStarts] = await Promise.all([
 				db
-					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.select({
+						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
@@ -834,6 +842,7 @@ export class AppointmentsService {
 				busy,
 				bookedStarts,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
 		} catch (error) {
 			if (error instanceof ORPCError) throw error
@@ -843,7 +852,10 @@ export class AppointmentsService {
 
 			const [[enpRow], bookedStarts] = await Promise.all([
 				db
-					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.select({
+						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
@@ -858,7 +870,26 @@ export class AppointmentsService {
 				busy: [],
 				bookedStarts,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
+		}
+	}
+
+	/** Guests may only see schedules of ENPs shown in the public (marketplace) directory. */
+	private async assertEnpListedForGuests(enpId: string): Promise<void> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.userId, enpId),
+					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null))
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: "Lawyer not found" })
 		}
 	}
 
@@ -870,11 +901,14 @@ export class AppointmentsService {
 		busy: BusyPeriod[]
 		bookedStarts: string[]
 		openAvailabilityJson: unknown
+		weeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
 		const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 		const saved = normalizeAvailabilityMap(input.openAvailabilityJson)
+		const weekly = normalizeWeeklyAvailability(input.weeklyAvailabilityJson)
 		const configured =
-			input.openAvailabilityJson !== null && input.openAvailabilityJson !== undefined
+			weekly !== null ||
+			(input.openAvailabilityJson !== null && input.openAvailabilityJson !== undefined)
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const slots = generateEnpOpenSlots({
@@ -884,7 +918,7 @@ export class AppointmentsService {
 			busy: input.busy,
 			bookedStarts: input.bookedStarts,
 			availableByDate: configured
-				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey)
+				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
 				: null,
 		})
 
@@ -953,6 +987,7 @@ export class AppointmentsService {
 			db
 				.select({
 					openAvailabilityJson: enpProfiles.openAvailabilityJson,
+					weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 					certificateStatus: enpProfiles.certificateStatus,
 				})
 				.from(enpProfiles)
@@ -967,13 +1002,17 @@ export class AppointmentsService {
 		}
 
 		const timeZone = resolveEnpOpenSlotsTimeZone(calendarBusy.timeZone)
-		const configured = enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined
+		const weekly = normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
+		const configured =
+			weekly !== null ||
+			(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
 		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
 		const days = resolveAvailabilityDaysForRange({
 			configured,
 			saved,
 			fromDate: input.fromDate,
 			toDate: input.toDate,
+			weekly,
 		})
 
 		return {
@@ -981,6 +1020,8 @@ export class AppointmentsService {
 			timeZone,
 			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
 			days,
+			weekly: weekly ?? defaultWeeklyAvailability(),
+			weeklyConfigured: weekly !== null,
 		}
 	}
 
@@ -993,7 +1034,10 @@ export class AppointmentsService {
 		}
 
 		const [enp] = await db
-			.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+			.select({
+				openAvailabilityJson: enpProfiles.openAvailabilityJson,
+				weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, ctx.userId))
 			.limit(1)
@@ -1002,14 +1046,23 @@ export class AppointmentsService {
 		}
 
 		const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
-		const merged = mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+		const merged = input.days
+			? mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+			: current
+		const weekly = input.weekly
+			? normalizeWeeklyAvailability(input.weekly)
+			: normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
 		const now = new Date()
 		await db
 			.update(enpProfiles)
-			.set({ openAvailabilityJson: merged, updatedAt: now })
+			.set({
+				openAvailabilityJson: merged,
+				...(input.weekly ? { weeklyAvailabilityJson: weekly } : {}),
+				updatedAt: now,
+			})
 			.where(eq(enpProfiles.userId, ctx.userId))
 
-		const dateKeys = Object.keys(input.days).toSorted()
+		const dateKeys = Object.keys(input.days ?? {}).toSorted()
 		const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
 		const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
 
@@ -1030,7 +1083,10 @@ export class AppointmentsService {
 				saved: merged,
 				fromDate,
 				toDate,
+				weekly,
 			}),
+			weekly: weekly ?? defaultWeeklyAvailability(),
+			weeklyConfigured: weekly !== null,
 		}
 	}
 

@@ -135,6 +135,7 @@ export type {
 	ListEnpOpenSlotsResult,
 	GetMyEnpAvailabilityInput,
 	GetMyEnpAvailabilityResult,
+	EnpWeeklyAvailability,
 	UpdateMyEnpAvailability,
 	UpdateMyEnpAvailabilityResult,
 	ListPendingPrincipalIenQuicksignResponse,
