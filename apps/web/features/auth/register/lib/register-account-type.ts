@@ -42,7 +42,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 			},
 			{
 				label: "File Size Limit",
-				detail: "15MB upload limit per document.",
+				detail: "25MB upload limit per request (50MB available).",
 			},
 			{
 				label: "Standard Transaction Access",
@@ -58,7 +58,7 @@ export const REGISTER_ACCOUNT_TYPE_COPY = {
 		audience:
 			"Designed for individual signers and authorized SCP Commissioned ENPs to instantly get started with digital notarization.",
 		description:
-			"Free registration with no recurring platform fees. Fast eKYC onboarding, pay-per-notarization IEN/REN access, up to 2 free document templates, and 15MB per file.",
+			"Free registration with no recurring platform fees. Fast eKYC onboarding, pay-per-notarization IEN/REN access, up to 2 free document templates, and 25MB uploads per request.",
 	},
 	enterprise: {
 		id: "enterprise" as const,

@@ -27,7 +27,7 @@ const plans = [
 			"Pay in Cash or Online",
 			"Electronic documentary stamp purchase",
 			"Secured messaging",
-			"Unlimited Document Upload (15MB free; upgrade to 25MB or 50MB)",
+			"Unlimited Document Upload (25MB included; 50MB for +₱50 on your quote)",
 			"Secured document upload and Review",
 			"Password-secured Document Verification",
 			"Personal Client Workspace",

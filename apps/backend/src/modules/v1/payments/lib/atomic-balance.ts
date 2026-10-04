@@ -162,7 +162,8 @@ export async function atomicAdjustClientWalletPhp(
 export async function atomicAdjustEnpWalletPhp(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; deltaPhp: number; now?: Date }
+	/** `allowNegative`: receivables (amount owed by the ENP) may push the balance below zero. */
+	input: { userId: string; deltaPhp: number; now?: Date; allowNegative?: boolean }
 ): Promise<number | null> {
 	const delta = Math.floor(input.deltaPhp)
 	if (delta === 0) return null
@@ -177,7 +178,12 @@ export async function atomicAdjustEnpWalletPhp(
 				updatedAt: now,
 			})
 			.where(
-				and(eq(enpWallets.userId, input.userId), sql`${enpWallets.availableBalancePhp} >= ${debit}`)
+				input.allowNegative
+					? eq(enpWallets.userId, input.userId)
+					: and(
+							eq(enpWallets.userId, input.userId),
+							sql`${enpWallets.availableBalancePhp} >= ${debit}`
+						)
 			)
 			.returning({ availableBalancePhp: enpWallets.availableBalancePhp })
 		return rows[0]?.availableBalancePhp ?? null

@@ -903,7 +903,7 @@ export class AuthProfileService {
 			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
-			phone: null,
+			phone: userRow.phoneE164 ?? null,
 			organization: null,
 			position: null,
 			namePrefix: null,
@@ -1198,6 +1198,13 @@ export class AuthProfileService {
 					.update(clientProfiles)
 					.set({ phoneE164: data.phone || null, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
+			}
+			/** Platform roles (sub_org_admin, etc.) have no ENP/client row — persist on users. */
+			if (!enpRow && !clientRow) {
+				await db
+					.update(users)
+					.set({ phoneE164: data.phone || null, updatedAt: now })
+					.where(eq(users.id, userId))
 			}
 		}
 

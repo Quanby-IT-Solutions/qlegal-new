@@ -45,6 +45,10 @@ import {
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -216,7 +220,7 @@ export function SendBookingQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!appointment || sendQuote.isPending) return
+		if (!appointment || sendQuote.isPending || esnappedBlocked) return
 
 		const lineItems = []
 		for (const line of lines) {
@@ -296,6 +300,9 @@ export function SendBookingQuoteDialog({
 		qreditsConsumed,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
+	const esnappedBlocked = useEsnappedQuoteBlocked(
+		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -521,6 +528,7 @@ export function SendBookingQuoteDialog({
 							<p className="text-sm font-medium">
 								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
 							</p>
+							<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 						</form>
 					)}
 				</div>
@@ -530,7 +538,11 @@ export function SendBookingQuoteDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
-						<Button type="submit" form="send-booking-quote-form" disabled={sendQuote.isPending}>
+						<Button
+							type="submit"
+							form="send-booking-quote-form"
+							disabled={sendQuote.isPending || esnappedBlocked}
+						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}
 						</Button>
 					</DialogFooter>
