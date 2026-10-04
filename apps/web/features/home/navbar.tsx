@@ -21,21 +21,7 @@ import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingNotarizeLinkButton } from "@/features/home/components/landing-notarize-button"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-
-export type NavbarItem = {
-	label: string
-	href: string
-}
-
-export const defaultNavItems: NavbarItem[] = [
-	{ label: "Book a consultation", href: "/consultation" },
-	{ label: "Why QLegal", href: "#why-qlegal" },
-	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Features", href: "#solutions" },
-	{ label: "Pricing", href: "#get-started" },
-	{ label: "FAQs", href: "#faqs" },
-	{ label: "Contact", href: "#contact" },
-]
+import { defaultNavItems, type NavbarItem } from "@/features/home/lib/landing-nav-items"
 
 export function Navbar({
 	user,
