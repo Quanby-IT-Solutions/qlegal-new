@@ -4,7 +4,9 @@ import * as React from "react"
 import Link from "next/link"
 
 import {
+	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	estimateSessionTokenCharge,
 	sessionUsesVideoMeeting,
 	type SessionSignerRole,
@@ -51,6 +53,16 @@ export type DocumentReviewQreditLiveDraft = {
 	clientRecordingRequested?: boolean
 	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
 	enpRecordingRequested?: boolean
+	/** Client upload cap (+1 Qredit for 50 MB). */
+	uploadLimitMb?: number | null
+}
+
+const UPLOAD_LIMIT_UPGRADE_LABEL = buildUploadLimitQreditBreakdown(DOCUMENT_UPLOAD_LIMIT_MAX_MB)[0]
+	?.label
+
+/** Server previews resolve the linked review's upload cap; keep it when recomputing locally. */
+function previewHasUploadLimitUpgrade(preview: SessionTokenChargePreview): boolean {
+	return preview.breakdown.some(row => row.label === UPLOAD_LIMIT_UPGRADE_LABEL)
 }
 
 function mergeLiveDraftPreview(
@@ -66,6 +78,7 @@ function mergeLiveDraftPreview(
 		durationMinutes: liveDraft.durationMinutes,
 		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
 		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
+		uploadLimitMb: liveDraft.uploadLimitMb,
 		enpUserId: "preview",
 	})
 
@@ -198,6 +211,9 @@ export function useAppointmentQreditPreview(
 			appointmentPurpose,
 			clientRecordingRequested: Boolean(clientRecordingRequested),
 			enpRecordingRequested: Boolean(enpRecordingRequested),
+			uploadLimitMb: previewHasUploadLimitUpgrade(previewQ.data)
+				? DOCUMENT_UPLOAD_LIMIT_MAX_MB
+				: null,
 		})
 	}, [
 		previewQ.data,
