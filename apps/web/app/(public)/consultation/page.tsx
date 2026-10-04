@@ -4,7 +4,8 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { ConsultationDirectoryContent } from "@/features/consultation/components/consultation-directory-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
-import { defaultNavItems, Navbar } from "@/features/home/navbar"
+import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
+import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
 	title: "Book a Lawyer Consultation Online | Philippines",
@@ -23,9 +24,7 @@ export default async function ConsultationPage() {
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHrefForRole(profile?.role)}
-				items={defaultNavItems.map(item =>
-					item.href.startsWith("#") ? { ...item, href: `/${item.href}` } : item
-				)}
+				items={landingNavItemsForSubpage()}
 			/>
 			<ConsultationDirectoryContent isLoggedIn={Boolean(user)} />
 		</div>
