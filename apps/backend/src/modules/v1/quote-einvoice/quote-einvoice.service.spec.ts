@@ -1,4 +1,5 @@
 import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
+import { db } from "@/common/database/database.client"
 
 import { QuoteEinvoiceService } from "./quote-einvoice.service"
 
@@ -298,5 +299,156 @@ describe("QuoteEinvoiceService.assertCanInvoiceQuote", () => {
 
 		await expect(service.assertCanInvoiceQuote("enp-1", null)).resolves.toBeUndefined()
 		expect(accounts.isReadyForQuote).not.toHaveBeenCalled()
+	})
+})
+
+describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
+	const esnapped = { isEnabled: jest.fn(() => true) }
+	const walletCredit = {
+		reserveForQuote: jest.fn(),
+		releaseQuoteCredit: jest.fn(),
+		confirmQuoteCoveredByCredit: jest.fn(),
+	}
+	const mockDb = db as unknown as { select: jest.Mock; insert: jest.Mock }
+	let insertedValues: Record<string, unknown> | null
+	let service: QuoteEinvoiceService
+	let supersedeOpen: jest.SpyInstance
+	let attemptIssue: jest.SpyInstance
+
+	function givenAppointment(apt: Record<string, unknown>) {
+		mockDb.select = jest.fn(() => ({
+			from: () => ({ where: () => ({ limit: async () => [apt] }) }),
+		}))
+	}
+
+	function givenPricing(totalPhp: number) {
+		jest.spyOn(service as never, "appointmentPricing").mockResolvedValue({
+			totalPhp,
+			breakdown: { totalPhp },
+			outstandingCancellationFeesPhp: 0,
+		} as never)
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		insertedValues = null
+		mockDb.insert = jest.fn(() => ({
+			values: (v: Record<string, unknown>) => {
+				insertedValues = v
+				return { returning: async () => [{ id: "intent-new", ...v }] }
+			},
+		}))
+		service = new QuoteEinvoiceService(esnapped as never, {} as never, {} as never)
+		service.registerWalletCredit(walletCredit)
+		supersedeOpen = jest.spyOn(service, "supersedeOpen").mockResolvedValue(0)
+		jest.spyOn(service as never, "findReusableOpenIntent").mockResolvedValue(null as never)
+		attemptIssue = jest
+			.spyOn(service as never, "attemptIssue")
+			.mockImplementation((async (id: string) => ({ id })) as never)
+	})
+
+	const quoteSent = {
+		id: "apt-1",
+		status: "quote_sent",
+		bookingPaymentMethod: "online",
+		clientUserId: "client-1",
+		workspaceSubOrgId: "ws-1",
+		title: "Affidavit",
+	}
+
+	it("invoices only the amount left after auto-applied credit", async () => {
+		givenAppointment(quoteSent)
+		givenPricing(1500)
+		walletCredit.reserveForQuote.mockResolvedValue(400)
+
+		await service.issueForAppointment("apt-1")
+
+		expect(walletCredit.reserveForQuote).toHaveBeenCalledWith({
+			appointmentId: "apt-1",
+			clientUserId: "client-1",
+			workspaceSubOrgId: "ws-1",
+			quoteTotalPhp: 1500,
+		})
+		expect(insertedValues).toMatchObject({
+			amount: 1100,
+			metadata: expect.objectContaining({ walletAppliedPhp: 400 }),
+		})
+		expect(supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "apt-1" },
+			"Quote was revised",
+			null,
+			{
+				keepWalletCredit: true,
+			}
+		)
+		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
+	})
+
+	it("confirms the quote without an invoice when credit covers the full total", async () => {
+		givenAppointment(quoteSent)
+		givenPricing(1500)
+		walletCredit.reserveForQuote.mockResolvedValue(1500)
+
+		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
+
+		expect(mockDb.insert).not.toHaveBeenCalled()
+		expect(supersedeOpen).toHaveBeenCalledWith(
+			{ appointmentId: "apt-1" },
+			"Quote is fully covered by wallet credit",
+			null,
+			{ keepWalletCredit: true }
+		)
+		expect(walletCredit.confirmQuoteCoveredByCredit).toHaveBeenCalledWith("apt-1")
+	})
+
+	it("does not reserve credit for cash bookings", async () => {
+		givenAppointment({ ...quoteSent, bookingPaymentMethod: "cash" })
+		givenPricing(1500)
+
+		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
+		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("releases held credit (no keep flag) when the quote drops to ₱0", async () => {
+		givenAppointment(quoteSent)
+		givenPricing(0)
+
+		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
+		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
+		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote total is now ₱0")
+	})
+})
+
+describe("QuoteEinvoiceService.supersedeOpen wallet credit", () => {
+	const walletCredit = {
+		reserveForQuote: jest.fn(),
+		releaseQuoteCredit: jest.fn(),
+		confirmQuoteCoveredByCredit: jest.fn(),
+	}
+	const mockDb = db as unknown as { select: jest.Mock }
+	let service: QuoteEinvoiceService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select = jest.fn(() => ({ from: () => ({ where: async () => [] }) }))
+		service = new QuoteEinvoiceService({} as never, {} as never, {} as never)
+		service.registerWalletCredit(walletCredit)
+	})
+
+	it("returns appointment credit unless the caller keeps it for a replacement invoice", async () => {
+		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was cancelled")
+		expect(walletCredit.releaseQuoteCredit).toHaveBeenCalledWith("apt-1")
+
+		walletCredit.releaseQuoteCredit.mockClear()
+		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was revised", null, {
+			keepWalletCredit: true,
+		})
+		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
+	})
+
+	it("never touches wallet credit for CTC invoices", async () => {
+		await service.supersedeOpen({ enbAccessRequestId: "ctc-1" }, "CTC quote revised")
+		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
 	})
 })
