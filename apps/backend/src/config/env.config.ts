@@ -203,6 +203,35 @@ export const env = createEnv({
 		TLPE_AUTHORIZATION: z.string().optional(),
 		TLPE_SECRET: z.string().optional(),
 		TLPE_API_URL: z.string().url().optional(),
+
+		/**
+		 * Billeroo Voucher API (test: https://test-edc-api.billeroo.com).
+		 * When URL + AUTHORIZATION are set, ENP Qredit purchase calls
+		 * PUT /voucher/company + POST /voucher/purchase-request and skips TLPE checkout;
+		 * the ENP pays via the invoice Billeroo emails them.
+		 * Qredit credit is driven by the inbound generate webhook (not confirm-payment).
+		 * Voucher fee reuses TOKEN_PHP_PER_TOKEN (₱50); company codes are per ENP.
+		 */
+		BILLEROO_VOUCHER_API_URL: z.string().url().optional(),
+		BILLEROO_VOUCHER_AUTHORIZATION: z.string().optional(),
+		/**
+		 * Optional shared secret for inbound Billeroo generate/redeem webhooks.
+		 * When set, requests must send matching `Authorization` header.
+		 */
+		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/**
+		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
+		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
+		 * are set, ENP quotes are billed through an emailed e-Snapped e-invoice instead of the
+		 * client wallet. HMAC secret is issued by AltPayNet.
+		 */
+		ESNAPPED_ENABLED: z.enum(["true", "false"]).optional(),
+		ESNAPPED_API_URL: z.string().url().optional(),
+		ESNAPPED_USERNAME: z.string().optional(),
+		ESNAPPED_PASSWORD: z.string().optional(),
+		ESNAPPED_HMAC_SECRET: z.string().optional(),
+		/** Days after issue for the invoice due date (minimum tomorrow). Default 3. */
+		ESNAPPED_INVOICE_DUE_DAYS: z.coerce.number().int().min(1).max(90).optional(),
 		/**
 		 * Checkout JWT alg. Default HS256 (required for current AltPayNet live + test merchants).
 		 * Set RS256 only if AltPayNet confirms RSA verification for this merchant.

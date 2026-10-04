@@ -9,6 +9,7 @@ import {
 	adjustQuotedFeePhpForEdstCount,
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
+	notarialActRateFor,
 	parseQuotedFeePhp,
 	resolveQuotedFeeAndEdst,
 	seedQuotedFeePhp,
@@ -16,6 +17,7 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type NotarialActRates,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -42,6 +44,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { AttestationTemplateEditorDialog } from "@/features/appointments/components/attestation-templates/attestation-template-editor-dialog"
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -114,6 +120,8 @@ export function SendBookingQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = actOptions[0] ?? "acknowledgment"
+	const actRates = profileQ.data?.notarialActRates
+	const actRatesKey = JSON.stringify(actRates ?? {})
 	const selectedTemplateKeys = React.useMemo(() => {
 		if (!appointment) return []
 		const roles = ["enp", "principal", "witness"] as const
@@ -140,12 +148,16 @@ export function SendBookingQuoteDialog({
 		const bookedTypes = bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined
 		if (!open || !attachments) return
 		const defaultType = bookedTypes?.[0]
+		const rates = JSON.parse(actRatesKey) as NotarialActRates
+		const seedFeePhp = defaultType
+			? defaultType.pricePhpSnapshot
+			: (notarialActRateFor(rates, defaultAct) ?? 0)
 		setLines(
 			attachments.map(att => ({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feePhp: String(seedQuotedFeePhp(defaultType?.pricePhpSnapshot ?? 0, EDST_COUNT_DEFAULT)),
+				feePhp: String(seedQuotedFeePhp(seedFeePhp, EDST_COUNT_DEFAULT)),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
@@ -154,7 +166,14 @@ export function SendBookingQuoteDialog({
 		setEnpRecordingRequested(Boolean(appointment?.enpRecordingRequested))
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
-	}, [open, attachmentsQ.data, bookedTypesQ.data, defaultAct, appointment?.enpRecordingRequested])
+	}, [
+		open,
+		attachmentsQ.data,
+		bookedTypesQ.data,
+		defaultAct,
+		actRatesKey,
+		appointment?.enpRecordingRequested,
+	])
 
 	const bookedTypes = bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined
 
@@ -201,7 +220,7 @@ export function SendBookingQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!appointment || sendQuote.isPending) return
+		if (!appointment || sendQuote.isPending || esnappedBlocked) return
 
 		const lineItems = []
 		for (const line of lines) {
@@ -281,6 +300,9 @@ export function SendBookingQuoteDialog({
 		qreditsConsumed,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
+	const esnappedBlocked = useEsnappedQuoteBlocked(
+		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	)
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -355,11 +377,16 @@ export function SendBookingQuoteDialog({
 													<Label className="text-xs">Notarial act</Label>
 													<Select
 														value={line.notarizationType}
-														onValueChange={v =>
+														onValueChange={v => {
+															const act = v as NotarizationType
+															const rate = notarialActRateFor(actRates, act)
 															patchLine(line.fileObjectId, {
-																notarizationType: v as NotarizationType,
+																notarizationType: act,
+																...(rate !== null && !line.enpDocumentTypeId
+																	? { feePhp: String(seedQuotedFeePhp(rate, line.edstCount)) }
+																	: {}),
 															})
-														}
+														}}
 													>
 														<SelectTrigger className="w-full min-w-0">
 															<span className="truncate text-left">
@@ -367,11 +394,16 @@ export function SendBookingQuoteDialog({
 															</span>
 														</SelectTrigger>
 														<SelectContent>
-															{actOptions.map(opt => (
-																<SelectItem key={opt} value={opt}>
-																	{NOTARIZATION_TYPE_LABELS[opt]}
-																</SelectItem>
-															))}
+															{actOptions.map(opt => {
+																const rate = notarialActRateFor(actRates, opt)
+																return (
+																	<SelectItem key={opt} value={opt}>
+																		{rate !== null
+																			? `${NOTARIZATION_TYPE_LABELS[opt]} · ${formatPhpLabel(rate)}`
+																			: NOTARIZATION_TYPE_LABELS[opt]}
+																	</SelectItem>
+																)
+															})}
 														</SelectContent>
 													</Select>
 												</div>
@@ -496,6 +528,7 @@ export function SendBookingQuoteDialog({
 							<p className="text-sm font-medium">
 								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
 							</p>
+							<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 						</form>
 					)}
 				</div>
@@ -505,7 +538,11 @@ export function SendBookingQuoteDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
-						<Button type="submit" form="send-booking-quote-form" disabled={sendQuote.isPending}>
+						<Button
+							type="submit"
+							form="send-booking-quote-form"
+							disabled={sendQuote.isPending || esnappedBlocked}
+						>
 							{sendQuote.isPending ? "Sending…" : "Send quote"}
 						</Button>
 					</DialogFooter>

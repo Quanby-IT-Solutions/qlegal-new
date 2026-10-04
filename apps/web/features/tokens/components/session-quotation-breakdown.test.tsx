@@ -73,4 +73,25 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.getByText("₱461")).toBeInTheDocument()
 		expect(screen.getByText("₱49")).toBeInTheDocument()
 	})
+
+	it("bills the 50 MB upgrade Qredit inside the Platform fee and nets out wallet credit", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[{ label: "Upload limit upgrade (50 MB) × 1 Qredit", tokens: 1 }]}
+				qreditsConsumed={3}
+				notarialFeePhp={300}
+				walletCreditPhp={100}
+			/>
+		)
+
+		// 300 + 150 platform + VAT 54 = 504, - 100 credit = 404
+		expect(screen.queryByText("Upload limit upgrade (50 MB)")).not.toBeInTheDocument()
+		expect(screen.getByText("₱150")).toBeInTheDocument()
+		expect(screen.getByText("₱504")).toBeInTheDocument()
+		expect(screen.getByText("Wallet credit applied")).toBeInTheDocument()
+		expect(screen.getByText("-₱100")).toBeInTheDocument()
+		expect(screen.getByText("₱404")).toBeInTheDocument()
+		expect(screen.queryByText("Signer wallet")).not.toBeInTheDocument()
+	})
 })

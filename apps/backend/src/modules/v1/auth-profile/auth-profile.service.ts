@@ -2,7 +2,11 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
-import { resolveAccountRoleBadge } from "@repo/contracts"
+import {
+	normalizeLegalSpecializations,
+	normalizeNotarialActRates,
+	resolveAccountRoleBadge,
+} from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -770,6 +774,8 @@ export class AuthProfileService {
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
+				legalSpecializations: enpRow.legalSpecializations ?? [],
+				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -897,7 +903,7 @@ export class AuthProfileService {
 			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
-			phone: null,
+			phone: userRow.phoneE164 ?? null,
 			organization: null,
 			position: null,
 			namePrefix: null,
@@ -1193,6 +1199,13 @@ export class AuthProfileService {
 					.set({ phoneE164: data.phone || null, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
 			}
+			/** Platform roles (sub_org_admin, etc.) have no ENP/client row — persist on users. */
+			if (!enpRow && !clientRow) {
+				await db
+					.update(users)
+					.set({ phoneE164: data.phone || null, updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		}
 
 		if (data.governmentIdExpiry !== undefined && (enpRow || clientRow)) {
@@ -1323,6 +1336,14 @@ export class AuthProfileService {
 			}
 			if (data.residentialAddress !== undefined) {
 				enpPatch.homeStreet = data.residentialAddress || null
+				dirty = true
+			}
+			if (data.legalSpecializations !== undefined) {
+				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.notarialActRates !== undefined) {
+				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {

@@ -149,7 +149,7 @@ describe("assertProfileKycVerified", () => {
 			})
 			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
 			expect(mockExpireIdentityIfNeeded.mock.invocationCallOrder[0]).toBeLessThan(
-				(db.select as jest.Mock).mock.invocationCallOrder[0]
+				(db.select as jest.Mock).mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
 			)
 		})
 	})

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import type { NotarialActRates, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -41,9 +41,12 @@ import { DailyLivenessCard } from "./daily-liveness-card"
 import { EditableCard } from "./editable-card"
 import { EnpAvailabilityCalendarCard } from "./enp-availability-calendar-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
+import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
+import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpReviewsCard } from "./enp-reviews-card"
+import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
@@ -52,6 +55,9 @@ import { ProfileDatePicker } from "./profile-date-picker"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+const EMPTY_LIST: readonly string[] = []
+const EMPTY_ACT_RATES: NotarialActRates = {}
 
 function roleDisplayLabel(
 	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
@@ -308,22 +314,25 @@ export function ProfilePageContent({
 			focus !== "notarial" &&
 			focus !== "tokens" &&
 			focus !== "attestation" &&
-			focus !== "wallet"
+			focus !== "wallet" &&
+			focus !== "esnapped"
 		) {
 			return
 		}
 		const targetId =
-			focus === "kyc"
-				? "profile-kyc-verification"
-				: focus === "liveness"
-					? "profile-daily-liveness"
-					: focus === "notarial"
-						? "profile-notarial-credentials"
-						: focus === "attestation"
-							? "profile-attestation-text"
-							: focus === "wallet"
-								? "profile-wallet"
-								: "profile-tokens"
+			focus === "esnapped"
+				? "profile-esnapped"
+				: focus === "kyc"
+					? "profile-kyc-verification"
+					: focus === "liveness"
+						? "profile-daily-liveness"
+						: focus === "notarial"
+							? "profile-notarial-credentials"
+							: focus === "attestation"
+								? "profile-attestation-text"
+								: focus === "wallet"
+									? "profile-wallet"
+									: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -1016,6 +1025,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
+						<EsnappedAccountCard />
 					</div>
 				}
 				scheduleCard={
@@ -1026,6 +1036,9 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				specializationsCard={
+					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
+				}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
@@ -1036,6 +1049,12 @@ export function ProfilePageContent({
 					<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 						<EnpDocumentTypesCard />
 					</div>
+				}
+				actRatesCard={
+					<EnpNotarialActRatesCard
+						saved={profile.notarialActRates ?? EMPTY_ACT_RATES}
+						offeredActs={profile.directorySpecializations}
+					/>
 				}
 				firmInviteCard={
 					profile.firmBranding ? (
