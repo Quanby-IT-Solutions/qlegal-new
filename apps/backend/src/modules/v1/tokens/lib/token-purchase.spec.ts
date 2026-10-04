@@ -116,6 +116,44 @@ describe("session token charge formula (ENP-only payer)", () => {
 		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 4 }])
 	})
 
+	it("adds 1 Qredit to the ENP debit when the client chose the 50 MB upload limit", () => {
+		const base = {
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "in_person" as const,
+		}
+		expect(buildSessionTokenDebits({ ...base, uploadLimitMb: 50 })).toEqual([
+			{ userId: "enp-1", entryType: "session_fee", amountTokens: 3 },
+		])
+		expect(buildSessionTokenDebits({ ...base, uploadLimitMb: 25 })).toEqual([
+			{ userId: "enp-1", entryType: "session_fee", amountTokens: 2 },
+		])
+		expect(
+			buildSessionTokenDebitsFromParticipantCount({
+				enpUserId: "enp-1",
+				participantCount: 2,
+				documentCount: 1,
+				sessionMode: "remote",
+				uploadLimitMb: 50,
+			})
+		).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 3 }])
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			uploadLimitMb: 50,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(3)
+		expect(estimate.breakdown.at(-1)).toEqual({
+			label: "Upload limit upgrade (50 MB) × 1 Qredit",
+			tokens: 1,
+		})
+	})
+
 	it("adds recording opt-in Qredits to the session_fee debit", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",

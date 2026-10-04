@@ -46,6 +46,7 @@ import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpReviewsCard } from "./enp-reviews-card"
+import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
@@ -313,22 +314,25 @@ export function ProfilePageContent({
 			focus !== "notarial" &&
 			focus !== "tokens" &&
 			focus !== "attestation" &&
-			focus !== "wallet"
+			focus !== "wallet" &&
+			focus !== "esnapped"
 		) {
 			return
 		}
 		const targetId =
-			focus === "kyc"
-				? "profile-kyc-verification"
-				: focus === "liveness"
-					? "profile-daily-liveness"
-					: focus === "notarial"
-						? "profile-notarial-credentials"
-						: focus === "attestation"
-							? "profile-attestation-text"
-							: focus === "wallet"
-								? "profile-wallet"
-								: "profile-tokens"
+			focus === "esnapped"
+				? "profile-esnapped"
+				: focus === "kyc"
+					? "profile-kyc-verification"
+					: focus === "liveness"
+						? "profile-daily-liveness"
+						: focus === "notarial"
+							? "profile-notarial-credentials"
+							: focus === "attestation"
+								? "profile-attestation-text"
+								: focus === "wallet"
+									? "profile-wallet"
+									: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -1021,6 +1025,7 @@ export function ProfilePageContent({
 						{profile.dailyLivenessRequired ? (
 							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
 						) : null}
+						<EsnappedAccountCard />
 					</div>
 				}
 				scheduleCard={

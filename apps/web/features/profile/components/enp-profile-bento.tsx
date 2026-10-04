@@ -166,8 +166,10 @@ export function EnpProfileBento({
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					<BentoCell>{attestationCard}</BentoCell>
-					<BentoCell>{documentTypesCard}</BentoCell>
-					{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
+					<div className="flex min-w-0 flex-col gap-4">
+						{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
+						<BentoCell>{documentTypesCard}</BentoCell>
+					</div>
 					{firmInviteCard ? (
 						<BentoCell className="lg:col-span-2">{firmInviteCard}</BentoCell>
 					) : null}

@@ -43,6 +43,10 @@ import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -274,7 +278,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending) return
+		if (!request || sendQuote.isPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -411,6 +415,7 @@ export function SendReviewQuoteDialog({
 						durationMinutes: consultationDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
+						uploadLimitMb: request.uploadLimitMb,
 					}
 				: null,
 		[
@@ -436,6 +441,7 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const esnappedBlocked = useEsnappedQuoteBlocked(totalPhp > 0)
 
 	return (
 		<>
@@ -887,6 +893,7 @@ export function SendReviewQuoteDialog({
 										}
 									/>
 								) : null}
+								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 							</form>
 						)}
 					</div>
@@ -911,6 +918,7 @@ export function SendReviewQuoteDialog({
 								form="send-review-quote-form"
 								disabled={
 									sendQuote.isPending ||
+									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}

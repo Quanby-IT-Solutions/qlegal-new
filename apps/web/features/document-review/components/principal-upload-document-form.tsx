@@ -29,8 +29,6 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
   useCreateDocumentReviewRequestMutation,
-  useUploadLimitPaymentRealtimeSync,
-  useUploadLimitPaymentStatusQuery,
 } from "../api/document-review.hooks"
 import type {
   WizardAppointmentPurpose,
@@ -187,9 +185,6 @@ export function PrincipalUploadDocumentForm({
   const [uploadLimitMb, setUploadLimitMb] = React.useState<DocumentUploadLimitMb>(
     DOCUMENT_UPLOAD_LIMIT_BASE_MB
   )
-  const [uploadLimitPaymentIntentId, setUploadLimitPaymentIntentId] = React.useState<string | null>(
-    null
-  )
 
   React.useEffect(() => {
     if (!lockConsultationRen) return
@@ -208,28 +203,6 @@ export function PrincipalUploadDocumentForm({
   }, [sessionMode])
 
   const createMutation = useCreateDocumentReviewRequestMutation()
-  const uploadLimitStatusQ = useUploadLimitPaymentStatusQuery({
-    enabled: kycVerified,
-    pollWhileUnpaid: kycVerified,
-  })
-  useUploadLimitPaymentRealtimeSync(kycVerified)
-
-  React.useEffect(() => {
-    const status = uploadLimitStatusQ.data
-    if (!status) return
-    if (status.currentLimitMb > uploadLimitMb) {
-      setUploadLimitMb(status.currentLimitMb)
-    } else if (
-      status.paid &&
-      status.targetLimitMb != null &&
-      status.targetLimitMb > uploadLimitMb
-    ) {
-      setUploadLimitMb(status.targetLimitMb)
-    }
-    if (status.paid && status.paymentIntentId) {
-      setUploadLimitPaymentIntentId(status.paymentIntentId)
-    }
-  }, [uploadLimitMb, uploadLimitStatusQ.data])
 
   const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
   const isConsultation = appointmentPurpose === "consultation"
@@ -299,7 +272,7 @@ export function PrincipalUploadDocumentForm({
         ...(appointmentPurpose === "consultation"
           ? { durationMinutes: consultationDurationMinutes }
           : {}),
-        ...(uploadLimitPaymentIntentId ? { uploadLimitPaymentIntentId } : {}),
+        ...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
       })
       // Close immediately after create resolves — do not wait on navigation compile.
       onSubmitted?.()
@@ -457,11 +430,8 @@ export function PrincipalUploadDocumentForm({
               onUploadingChange={setDocsUploading}
               skipTotalUploadLimit={isConsultation}
               uploadLimitMb={uploadLimitMb}
-              allowUploadLimitUpgrade={!isConsultation}
-              onUploadLimitChange={({ limitMb, paymentIntentId }) => {
-                setUploadLimitMb(limitMb)
-                setUploadLimitPaymentIntentId(paymentIntentId)
-              }}
+              allowUploadLimitChoice={!isConsultation}
+              onUploadLimitChange={setUploadLimitMb}
             />
           )}
         </section>
