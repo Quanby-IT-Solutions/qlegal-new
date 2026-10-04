@@ -60,6 +60,7 @@ import {
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
+import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/lib/resolve-upload-limit-mb"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	atomicApplySessionTokenDebit,
@@ -110,6 +111,7 @@ type SessionChargeComputation = {
 	legacyCharged: boolean
 	documentCount: number
 	chargeDurationMinutes: number | null
+	uploadLimitMb: number | null
 	debits: SessionTokenDebit[]
 	summary: ReturnType<typeof summarizeSessionTokenDebits>
 }
@@ -1019,6 +1021,7 @@ export class TokensService {
 		durationMinutes?: number | null
 		clientRecordingRequested?: boolean
 		enpRecordingRequested?: boolean
+		uploadLimitMb?: number | null
 		workspaceSubOrgId?: string | null
 	}): Promise<void> {
 		const enpUserId = input.enpUserId.trim()
@@ -1035,6 +1038,7 @@ export class TokensService {
 			durationMinutes: input.durationMinutes,
 			clientRecordingRequested: Boolean(input.clientRecordingRequested),
 			enpRecordingRequested: Boolean(input.enpRecordingRequested),
+			uploadLimitMb: input.uploadLimitMb,
 			enpUserId,
 		})
 		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
@@ -1198,6 +1202,7 @@ export class TokensService {
 			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb: computed.uploadLimitMb,
 			enpUserId: row.enpUserId,
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
@@ -1248,6 +1253,7 @@ export class TokensService {
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 				quoteDurationMinutes: documentReviewRequests.quoteDurationMinutes,
+				uploadLimitMb: documentReviewRequests.uploadLimitMb,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, reviewRequestId))
@@ -1300,6 +1306,7 @@ export class TokensService {
 			durationMinutes: row.quoteDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb: row.uploadLimitMb,
 			enpUserId,
 		})
 		const workspaceSubOrgId = await this.resolveEnpWalletWorkspaceForActor(ctx, enpUserId)
@@ -2150,10 +2157,13 @@ export class TokensService {
 			),
 		]
 
-		const [docCountRow] = await db
-			.select({ n: count() })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		const [[docCountRow], uploadLimitMb] = await Promise.all([
+			db
+				.select({ n: count() })
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, appointmentId)),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
 		const documentCount = Number(docCountRow?.n ?? 0)
 
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
@@ -2184,6 +2194,7 @@ export class TokensService {
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb,
 		})
 		const summary = summarizeSessionTokenDebits(debits)
 
@@ -2192,6 +2203,7 @@ export class TokensService {
 			legacyCharged,
 			documentCount,
 			chargeDurationMinutes,
+			uploadLimitMb,
 			debits,
 			summary,
 		}
@@ -2497,7 +2509,10 @@ export class TokensService {
 	}
 
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
-		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const [notarialFeePhp, uploadLimitMb] = await Promise.all([
+			resolveMeetingSessionFeeTotal(appointmentId),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
 		const [row] = await db
 			.select({
 				clientUserId: appointments.clientUserId,
@@ -2523,6 +2538,7 @@ export class TokensService {
 					clientRecordingRequested: row.clientRecordingRequested,
 					enpRecordingRequested: row.enpRecordingRequested,
 					enpUserId: row.enpUserId,
+					uploadLimitMb,
 				})
 			: 0
 		const breakdownTotal = computeTokensMeetingPaymentBreakdown(
