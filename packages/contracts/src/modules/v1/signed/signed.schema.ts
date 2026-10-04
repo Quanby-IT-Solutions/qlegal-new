@@ -98,12 +98,10 @@ export const CtcRequestIdSchema = z.object({
 export const CtcPaymentStatusSchema = z.object({
 	requestId: z.string(),
 	required: z.boolean(),
-	/** True until the ENP sends a fee quote; wallet payment is blocked meanwhile. */
+	/** True until the ENP sends a fee quote; the e-invoice is issued after the quote. */
 	quotePending: z.boolean().optional(),
 	quotedFeePhp: z.number().int().positive().nullable().optional(),
 	totalFeePhp: z.number().int().nonnegative(),
-	/** Available QLegal Wallet balance for the client's active workspace. */
-	walletBalancePhp: z.number().int().nonnegative().optional(),
 	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
@@ -113,7 +111,7 @@ export const CtcPaymentStatusSchema = z.object({
 	paymentProvider: z.enum(["tlpe", "wallet", "esnapped"]).optional(),
 	/** Present when the CTC fee is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
-	/** True when CTC fees are paid through e-Snapped e-invoices (wallet payment disabled). */
+	/** True when CTC fees are paid through e-Snapped e-invoices. */
 	einvoiceEnabled: z.boolean().optional(),
 	tlpeTestMode: z.boolean().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
@@ -129,12 +127,6 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
-export const PayCtcFromWalletResultSchema = CtcPaymentStatusSchema.extend({
-	paymentIntentId: z.string(),
-	status: z.literal("succeeded"),
-	availableBalancePhp: z.number().int().nonnegative(),
-})
-
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
 export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
@@ -142,4 +134,3 @@ export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySc
 export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>
-export type PayCtcFromWalletResult = z.infer<typeof PayCtcFromWalletResultSchema>
