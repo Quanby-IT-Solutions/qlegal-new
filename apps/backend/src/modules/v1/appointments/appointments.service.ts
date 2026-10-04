@@ -184,7 +184,7 @@ import {
 } from "./lib/aggregate-document-type-overview"
 import {
 	bookingQuoteCashAllowed,
-	bookingQuoteRequiresWalletPayment,
+	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -246,6 +246,7 @@ import {
 } from "./lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
+import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -4002,7 +4003,7 @@ export class AppointmentsService {
 		if (paymentMethod === "cash") {
 			if (!bookingQuoteCashAllowed(row.sessionMode)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Remote appointments must be paid from your wallet before confirmation",
+					message: "Remote appointments must be paid through the e-invoice before confirmation",
 				})
 			}
 			await this.quoteEinvoice.supersedeOpen(
@@ -4012,19 +4013,27 @@ export class AppointmentsService {
 			return this.finalizeBookingQuoteAcceptance(row, "cash")
 		}
 
-		const payFirstMessage = this.quoteEinvoice.isEnabled()
-			? "Pay the e-invoice emailed to you before accepting this quote"
-			: "Pay this quote from your wallet before accepting"
-		if (bookingQuoteRequiresWalletPayment(row.sessionMode) && paymentMethod !== "online") {
+		const payFirstMessage = "Pay the e-invoice emailed to you before accepting this quote"
+		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
 			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded) {
+		if (!succeeded && !(await this.quoteCoveredByWalletCredit(row))) {
 			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		return this.finalizeBookingQuoteAcceptance(row, "online")
+	}
+
+	private async quoteCoveredByWalletCredit(
+		row: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		const walletAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(row.id)
+		if (walletAppliedPhp <= 0) return false
+		const { breakdown } = await this.resolveMeetingPaymentFees(row.id)
+		const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
+		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
 	private async finalizeBookingQuoteAcceptance(
@@ -5203,20 +5212,23 @@ export class AppointmentsService {
 	}
 
 	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
-		const [row] = await db
-			.select({
-				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
-				sessionSignerRoles: appointments.sessionSignerRoles,
-				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
-				clientRecordingRequested: appointments.clientRecordingRequested,
-				enpRecordingRequested: appointments.enpRecordingRequested,
-				enpUserId: appointments.enpUserId,
-				durationMinutes: appointments.durationMinutes,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
+		const [[row], uploadLimitMb] = await Promise.all([
+			db
+				.select({
+					expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+					sessionSignerRoles: appointments.sessionSignerRoles,
+					sessionMode: appointments.sessionMode,
+					appointmentPurpose: appointments.appointmentPurpose,
+					clientRecordingRequested: appointments.clientRecordingRequested,
+					enpRecordingRequested: appointments.enpRecordingRequested,
+					enpUserId: appointments.enpUserId,
+					durationMinutes: appointments.durationMinutes,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
 		if (!row) return 0
 		return estimateAppointmentQreditsConsumed({
 			expectedSessionSignerCount: row.expectedSessionSignerCount,
@@ -5227,6 +5239,7 @@ export class AppointmentsService {
 			clientRecordingRequested: row.clientRecordingRequested,
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,
+			uploadLimitMb,
 		})
 	}
 
@@ -5352,7 +5365,10 @@ export class AppointmentsService {
 		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">,
 		tokenCreditAppliedPhp = 0,
 		tokenCreditAppliedTokens = 0,
-		outstanding?: { outstandingCancellationFeePhp: number; outstandingCancellationFeeCount: number }
+		outstanding?: {
+			outstandingCancellationFeePhp: number
+			outstandingCancellationFeeCount: number
+		}
 	) {
 		return {
 			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
@@ -6682,7 +6698,7 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		/** Cancelled-booking wallet credit is opt-in via wallet.applyToQuote — never auto-apply. */
+		/** Wallet credit is auto-applied when the quote e-invoice is issued (QuoteEinvoiceService). */
 		const walletAppliedAfterCredit = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokensAfterCredit = 0
 		const paymentCtxAfterCredit = {
@@ -6700,19 +6716,10 @@ export class AppointmentsService {
 			breakdown.totalPhp + outstanding.outstandingCancellationFeePhp - walletAppliedAfterCredit
 		)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
-			await this.wallet.collectPendingCancellationFeeDebts({
-				clientUserId: row.clientUserId,
-				collectedOnAppointmentId: appointmentId,
+			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This quote is fully covered by your QLegal Wallet credit",
 			})
-			return {
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, {
-					...paymentCtxAfterCredit,
-					reusableTokenCreditPhp: 0,
-					reusableTokenCreditTokens: 0,
-				}),
-				paymentIntentId: `wallet:${appointmentId}`,
-				status: "succeeded",
-			}
 		}
 		if (chargePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -7097,8 +7104,8 @@ export class AppointmentsService {
 		const outstandingPhp = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0
-		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
+		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 
 		const tokenCreditApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		if (tokenCreditApplied >= totalDuePhp) return
@@ -7327,7 +7334,7 @@ export class AppointmentsService {
 						// Cash bookings are settled in person; no online intent required.
 					} else if (
 						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresWalletPayment(row.sessionMode)
+						bookingQuoteRequiresOnlinePayment(row.sessionMode)
 					) {
 						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
