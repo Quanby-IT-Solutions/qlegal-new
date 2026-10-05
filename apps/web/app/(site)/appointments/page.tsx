@@ -22,6 +22,7 @@ export const metadata: Metadata = {
 
 export default async function AppointmentsPage() {
 	const initialProfile = await loadSessionBootstrap()
+	const bootstrapUnavailable = initialProfile === null
 	const moduleEnabled = initialProfile?.appointmentsModuleEnabled === true
 
 	return (
@@ -31,10 +32,12 @@ export default async function AppointmentsPage() {
 				description={
 					moduleEnabled
 						? "Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
-						: "Appointments are temporarily paused on this platform."
+						: bootstrapUnavailable
+							? "We could not confirm appointments availability. Please try again."
+							: "Appointments are temporarily paused on this platform."
 				}
 				actions={
-					moduleEnabled ? undefined : (
+					moduleEnabled || bootstrapUnavailable ? undefined : (
 						<Link
 							href={"/dashboard" as Route}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -49,6 +52,24 @@ export default async function AppointmentsPage() {
 					<AppointmentsUploadsRedirect />
 					<NotarizationHubContent />
 				</Suspense>
+			) : bootstrapUnavailable ? (
+				<Card>
+					<CardHeader>
+						<CardTitle>Appointments status unavailable</CardTitle>
+						<CardDescription>
+							We could not load your session status. This can happen if the profile service is slow
+							or temporarily unreachable.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-wrap gap-2">
+						<a href="/appointments" className={buttonVariants({ variant: "default" })}>
+							Try again
+						</a>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline" })}>
+							Return to dashboard
+						</Link>
+					</CardContent>
+				</Card>
 			) : (
 				<Card>
 					<CardHeader>
