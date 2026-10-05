@@ -91,6 +91,13 @@ type PartnerForm = any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PartnerFieldApi = any
 
+type PartnerSubscriptionState = {
+	values: Pick<
+		EnpPartnerNetworkForm,
+		"affiliatedWithEnf" | "interests" | "clientCoverage" | "documents"
+	>
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
 	return (
 		<section className="border-border bg-card space-y-5 rounded-2xl border p-5 shadow-sm sm:p-6">
@@ -535,10 +542,9 @@ export function EnpPartnerNetworkContent() {
 											{ value: "no", label: "No" },
 										]}
 									/>
-									<form.Subscribe
-										selector={state => state.values.affiliatedWithEnf}
-										children={affiliated =>
-											affiliated === "yes" ? (
+									<form.Subscribe>
+										{(state: PartnerSubscriptionState) =>
+											state.values.affiliatedWithEnf === "yes" ? (
 												<div className="grid gap-4 sm:grid-cols-2">
 													<TextField form={form} name="enfName" label="Name of ENF" />
 													<TextField
@@ -549,7 +555,7 @@ export function EnpPartnerNetworkContent() {
 												</div>
 											) : null
 										}
-									/>
+									</form.Subscribe>
 									<RadioGroupField
 										form={form}
 										name="hasElectronicSeal"
@@ -586,24 +592,22 @@ export function EnpPartnerNetworkContent() {
 										label="Why are you interested in joining the NotarioPH by QLegal ENP Partner Network?"
 										options={INTEREST_OPTIONS}
 									/>
-									<form.Subscribe
-										selector={state => state.values.interests}
-										children={interests =>
-											interests.includes("other") ? (
+									<form.Subscribe>
+										{(state: PartnerSubscriptionState) =>
+											state.values.interests.includes("other") ? (
 												<TextField form={form} name="interestOther" label="Other interest" />
 											) : null
 										}
-									/>
+									</form.Subscribe>
 									<CheckboxGroupField
 										form={form}
 										name="clientCoverage"
 										label="Preferred Client Coverage"
 										options={CLIENT_COVERAGE_OPTIONS}
 									/>
-									<form.Subscribe
-										selector={state => state.values.clientCoverage}
-										children={coverage =>
-											coverage.includes("other") ? (
+									<form.Subscribe>
+										{(state: PartnerSubscriptionState) =>
+											state.values.clientCoverage.includes("other") ? (
 												<TextField
 													form={form}
 													name="clientCoverageOther"
@@ -611,7 +615,7 @@ export function EnpPartnerNetworkContent() {
 												/>
 											) : null
 										}
-									/>
+									</form.Subscribe>
 								</FieldGroup>
 							</Section>
 
@@ -627,14 +631,13 @@ export function EnpPartnerNetworkContent() {
 										label="Documents you can provide"
 										options={DOCUMENT_OPTIONS}
 									/>
-									<form.Subscribe
-										selector={state => state.values.documents}
-										children={documents =>
-											documents.includes("other") ? (
+									<form.Subscribe>
+										{(state: PartnerSubscriptionState) =>
+											state.values.documents.includes("other") ? (
 												<TextField form={form} name="documentsOther" label="Other documents" />
 											) : null
 										}
-									/>
+									</form.Subscribe>
 								</FieldGroup>
 							</Section>
 						</>

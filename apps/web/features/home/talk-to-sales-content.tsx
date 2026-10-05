@@ -74,6 +74,13 @@ const stagger = {
 
 type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
 
+type TalkToSalesSubscriptionState = {
+	values: {
+		helpTopic: SalesLeadHelpTopic
+		acceptedTerms: boolean
+	}
+}
+
 interface SalesLeadSubmitInput {
 	firstName: string
 	lastName: string
@@ -471,14 +478,14 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe selector={state => state.values.helpTopic}>
-											{helpTopic => (
+										<form.Subscribe>
+											{(state: TalkToSalesSubscriptionState) => (
 												<form.Field
 													name="helpDetails"
 													children={field => {
 														const isInvalid =
 															field.state.meta.isTouched && !field.state.meta.isValid
-														const isRequired = helpTopic === "other"
+														const isRequired = state.values.helpTopic === "other"
 														return (
 															<Field data-invalid={isInvalid} className="gap-1.5">
 																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
@@ -560,11 +567,11 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe selector={state => state.values.acceptedTerms}>
-											{acceptedTerms => (
+										<form.Subscribe>
+											{(state: TalkToSalesSubscriptionState) => (
 												<Button
 													type="submit"
-													disabled={isSubmitting || !acceptedTerms}
+													disabled={isSubmitting || !state.values.acceptedTerms}
 													className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}
