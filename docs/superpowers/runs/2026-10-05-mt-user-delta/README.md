@@ -36,8 +36,8 @@
 - Pre-import duplicate audit: passed on 2026-10-05 after applying MT schema foundation to both duplicate MT databases; bad duplicate/conflict result sets returned zero rows.
 - QLegal delta preview: passed; 876 active staged source users, 903 staged provider accounts, 36 missing users by provider account, 0 email-only misses, 36 new global profiles needed.
 - Notario delta preview: passed; 257 active staged source users, 257 staged provider accounts, 38 missing users by provider account, 0 email-only misses, 38 new global profiles needed.
-- QLegal import: pending
-- Notario import: pending
+- QLegal import: committed; inserted 36 users, 36 accounts, 15 sub-orgs, 1 file object, 16 Hyperverge transactions, 27 client profiles, and 6 ENP profiles. Post-import preview has 0 missing users.
+- Notario import: committed; inserted 38 users, 39 accounts, 28 sub-orgs, 16 file objects, 21 Hyperverge transactions, 35 client profiles, and 11 ENP profiles. Post-import preview has 0 missing users.
 - Branch updates: pending
 - Merged DB sync: pending
 
@@ -93,6 +93,38 @@ Bad duplicate/conflict checks returned zero rows.
 | Email-only new global profiles | 0 |
 
 Bad duplicate/conflict checks returned zero rows.
+
+## Import Results
+
+### QLegal
+
+| Result | Count |
+| ------ | ----- |
+| Imported users | 36 |
+| Imported accounts | 36 |
+| Imported sub-orgs | 15 |
+| Imported file objects | 1 |
+| Imported Hyperverge transactions | 16 |
+| Imported client profiles | 27 |
+| Imported ENP profiles | 6 |
+| Remaining missing provider-account users | 0 |
+
+Post-import duplicate/global-profile/provider-account audits returned zero rows.
+
+### Notario
+
+| Result | Count |
+| ------ | ----- |
+| Imported users | 38 |
+| Imported accounts | 39 |
+| Imported sub-orgs | 28 |
+| Imported file objects | 16 |
+| Imported Hyperverge transactions | 21 |
+| Imported client profiles | 35 |
+| Imported ENP profiles | 11 |
+| Remaining missing provider-account users | 0 |
+
+Post-import duplicate/global-profile/provider-account audits returned zero rows.
 
 ## Staging Row Counts
 
