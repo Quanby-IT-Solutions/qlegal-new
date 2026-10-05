@@ -72,11 +72,8 @@ const stagger = {
 
 type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
 
-type TalkToSalesSubscriptionState = {
-	values: {
-		helpTopic: SalesLeadHelpTopic
-		acceptedTerms: boolean
-	}
+type FormValuesSubscriptionState = {
+	values: Record<string, unknown>
 }
 
 interface SalesLeadSubmitInput {
@@ -492,38 +489,43 @@ export function TalkToSalesContent() {
 										/>
 
 										<form.Subscribe>
-											{(state: TalkToSalesSubscriptionState) => (
-												<form.Field
-													name="helpDetails"
-													children={field => {
-														const isInvalid =
-															field.state.meta.isTouched && !field.state.meta.isValid
-														const isRequired = state.values.helpTopic === "other"
-														return (
-															<Field data-invalid={isInvalid} className="gap-1.5">
-																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-																	{isRequired
-																		? "Tell us how we can help*"
-																		: "Tell us more (optional)"}
-																</FieldLabel>
-																<Textarea
-																	id={field.name}
-																	name={field.name}
-																	value={field.state.value}
-																	onBlur={field.handleBlur}
-																	onChange={e => field.handleChange(e.target.value)}
-																	aria-invalid={isInvalid}
-																	disabled={isSubmitting}
-																	placeholder="Describe your needs, timeline, or any questions…"
-																	rows={4}
-																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
-																/>
-																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-															</Field>
-														)
-													}}
-												/>
-											)}
+											{(state: FormValuesSubscriptionState) => {
+												const isHelpDetailsRequired = state.values.helpTopic === "other"
+												return (
+													<form.Field
+														name="helpDetails"
+														children={field => {
+															const isInvalid =
+																field.state.meta.isTouched && !field.state.meta.isValid
+															return (
+																<Field data-invalid={isInvalid} className="gap-1.5">
+																	<FieldLabel
+																		htmlFor={field.name}
+																		className="text-xs font-semibold"
+																	>
+																		{isHelpDetailsRequired
+																			? "Tell us how we can help*"
+																			: "Tell us more (optional)"}
+																	</FieldLabel>
+																	<Textarea
+																		id={field.name}
+																		name={field.name}
+																		value={field.state.value}
+																		onBlur={field.handleBlur}
+																		onChange={e => field.handleChange(e.target.value)}
+																		aria-invalid={isInvalid}
+																		disabled={isSubmitting}
+																		placeholder="Describe your needs, timeline, or any questions…"
+																		rows={4}
+																		className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																	/>
+																	{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+																</Field>
+															)
+														}}
+													/>
+												)
+											}}
 										</form.Subscribe>
 
 										<form.Field
@@ -581,10 +583,10 @@ export function TalkToSalesContent() {
 										/>
 
 										<form.Subscribe>
-											{(state: TalkToSalesSubscriptionState) => (
+											{(state: FormValuesSubscriptionState) => (
 												<Button
 													type="submit"
-													disabled={isSubmitting || !state.values.acceptedTerms}
+													disabled={isSubmitting || state.values.acceptedTerms !== true}
 													className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}
