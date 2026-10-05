@@ -102,14 +102,21 @@ class NotificationPreferencesScreen extends StatelessWidget {
                 children: <Widget>[
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
+                  // Shrinks only when the word is wider than the page: at 310% it
+                  // broke as "Notification" / "s" (NTF-19 row 22, as the centre did).
                   Semantics(
                     key: const Key('settings-detail-header'),
                     header: true,
-                    child: Text(
-                      l10n.setNotifications,
-                      style: stacked
-                          ? theme.textTheme.titleLarge
-                          : theme.textTheme.headlineMedium,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        l10n.setNotifications,
+                        maxLines: 1,
+                        style: stacked
+                            ? theme.textTheme.titleLarge
+                            : theme.textTheme.headlineMedium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
