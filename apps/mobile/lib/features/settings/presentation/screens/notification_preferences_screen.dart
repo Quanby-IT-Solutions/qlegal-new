@@ -412,12 +412,14 @@ class _PreferenceSwitch extends StatelessWidget {
             ),
     );
 
-    Widget accessible(Widget child) => Semantics(
-      label: subtitle == null ? title : '$title. $subtitle',
-      toggled: value,
-      enabled: true,
-      onTap: () => onChanged(!value),
-      child: ExcludeSemantics(child: child),
+    // The label merges onto the switch's own node rather than replacing it, so the
+    // switch's tap handler still sends the event TalkBack reads the new state from
+    // (see CompactSettingsSwitch).
+    Widget accessible(Widget child) => MergeSemantics(
+      child: Semantics(
+        label: subtitle == null ? title : '$title. $subtitle',
+        child: child,
+      ),
     );
 
     if (!stacked) return tile;

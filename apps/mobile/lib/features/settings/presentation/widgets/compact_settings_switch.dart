@@ -23,26 +23,26 @@ class CompactSettingsSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final String semanticLabel = subtitle == null ? title : '$title. $subtitle';
-    return Semantics(
-      label: semanticLabel,
-      toggled: value,
-      enabled: true,
-      onTap: () => onChanged(!value),
-      child: ExcludeSemantics(
-        child: InkWell(
-          onTap: () => onChanged(!value),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.xxs,
-            ),
-            child: Row(
-              children: <Widget>[
-                if (leading != null) ...<Widget>[
-                  leading!,
-                  const SizedBox(width: AppSpacing.sm),
-                ],
-                Expanded(
+    // One merged node whose toggle state belongs to the real Switch. A hand-set
+    // `Semantics(toggled:, onTap:)` over an excluded Switch read correctly on focus but
+    // toggled in silence under TalkBack: only the Switch's own tap handler sends the
+    // tap event Android turns into TYPE_VIEW_CLICKED (NTF-19 row 24).
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xxs,
+          ),
+          child: Row(
+            children: <Widget>[
+              if (leading != null) ...<Widget>[
+                ExcludeSemantics(child: leading!),
+                const SizedBox(width: AppSpacing.sm),
+              ],
+              Expanded(
+                child: ExcludeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -60,10 +60,13 @@ class CompactSettingsSwitch extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Switch.adaptive(value: value, onChanged: onChanged),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Semantics(
+                label: semanticLabel,
+                child: Switch.adaptive(value: value, onChanged: onChanged),
+              ),
+            ],
           ),
         ),
       ),
