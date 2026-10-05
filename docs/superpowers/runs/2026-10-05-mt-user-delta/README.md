@@ -33,9 +33,9 @@
 
 - Environment gate: passed on 2026-10-05 by sourcing ignored local file `.env.mt.local`; all required env vars are present and Postgres-URL-shaped without printing values.
 - Worktree branch/status gate: passed on 2026-10-05; QLegal MT, Notario MT, and merged backend worktrees are on the expected branches. Notario worktree contains this run's uncommitted docs before the Task 1 setup commit.
-- Pre-import duplicate audit: pending
-- QLegal delta preview: pending
-- Notario delta preview: pending
+- Pre-import duplicate audit: passed on 2026-10-05 after applying MT schema foundation to both duplicate MT databases; bad duplicate/conflict result sets returned zero rows.
+- QLegal delta preview: passed; 876 active staged source users, 903 staged provider accounts, 36 missing users by provider account, 0 email-only misses, 36 new global profiles needed.
+- Notario delta preview: passed; 257 active staged source users, 257 staged provider accounts, 38 missing users by provider account, 0 email-only misses, 38 new global profiles needed.
 - QLegal import: pending
 - Notario import: pending
 - Branch updates: pending
@@ -50,6 +50,49 @@
 - Placeholder check failed earlier with literal `...` hosts; `.env.mt.local` was corrected before any real database work continued.
 - QLegal staging restore completed in `QLEGAL_MT_DATABASE_URL` under `stage_qlegal_20261005`.
 - Notario staging restore completed in `NOTARIO_MT_DATABASE_URL` under `stage_notario_20261005`.
+- Ruling: Task 3/4 require `global_profiles`, `global_profile_accounts`, `users.global_profile_id`, and `accounts.platform_id`, but both duplicate MT databases still had the pre-global-profile schema. The schema foundation was applied before import previews, using the guarded target assertion first. `drizzle-kit migrate` could not be used because the cloned DBs already had base tables but incomplete Drizzle migration history, so the reviewed idempotent MT migrations were applied directly with `psql` after the guard.
+- Ruling: `20261001010000_tenant_scoped_merge_uniques` has legacy defaults for `qlegal` on two non-user tables. It was applied as-is to qlegalmt and applied to notariomt with only that platform literal changed to `notarioph`, because notariomt contains only the `notarioph` platform row.
+
+## Schema Foundation Applied To MT Targets
+
+| Target | Applied SQL |
+| ------ | ----------- |
+| qlegalmt | `20261001010000_tenant_scoped_merge_uniques`, `20261001020000_global_profiles` |
+| notariomt | `20261001010000_tenant_scoped_merge_uniques` with `notarioph` literal, `20261001020000_global_profiles` |
+
+Post-apply schema checks confirmed `global_profiles`, `global_profile_accounts`, `users.global_profile_id`, and `accounts.platform_id` exist in both MT targets.
+
+## Delta Preview Results
+
+### QLegal
+
+| Result | Count |
+| ------ | ----- |
+| Active staged source users | 876 |
+| Staged provider accounts | 903 |
+| Missing users by provider account | 36 |
+| Missing users by email without provider | 0 |
+| Provider accounts linked to existing global profile | 839 |
+| Provider accounts creating new global profile | 36 |
+| Provider accounts linked by email global profile | 0 |
+| Email-only new global profiles | 0 |
+
+Bad duplicate/conflict checks returned zero rows.
+
+### Notario
+
+| Result | Count |
+| ------ | ----- |
+| Active staged source users | 257 |
+| Staged provider accounts | 257 |
+| Missing users by provider account | 38 |
+| Missing users by email without provider | 0 |
+| Provider accounts linked to existing global profile | 215 |
+| Provider accounts creating new global profile | 38 |
+| Provider accounts linked by email global profile | 0 |
+| Email-only new global profiles | 0 |
+
+Bad duplicate/conflict checks returned zero rows.
 
 ## Staging Row Counts
 
