@@ -6,6 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// Annex A-2 screen 1 — the front door (NAV-1, FR-NAV-01, FR-NAV-06).
 ///
@@ -102,7 +103,8 @@ class HomeDashboard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xxs),
-                  Text(
+                  // NTF-22: at 310% "afternoon," was wider than the page and broke.
+                  QWordSafeText(
                     key: const Key('home-greeting'),
                     greeting(l10n, summary.firstName, now ?? DateTime.now()),
                     style: theme.textTheme.headlineLarge,

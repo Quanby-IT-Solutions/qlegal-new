@@ -71,4 +71,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('NTF-22: at 3.1x no word in a category label breaks', (
+    WidgetTester tester,
+  ) async {
+    await pumpScreen(tester, 3.1);
+    final String label = NotificationCategory.document.labelOf(l10n);
+    final Finder text = find.text(label);
+    expect(text, findsOneWidget);
+    final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
+      text,
+    );
+    int start = 0;
+    for (final String word in label.split(' ')) {
+      final Set<double> tops = paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: start + word.length),
+          )
+          .map((TextBox b) => b.top)
+          .toSet();
+      expect(tops, hasLength(1), reason: '"$word" is broken across lines');
+      start += word.length + 1;
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

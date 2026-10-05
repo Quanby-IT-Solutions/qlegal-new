@@ -9,6 +9,7 @@ import 'package:mobile/features/notifications/presentation/widgets/notification_
 import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// Notification preferences (SET-1, FR-SET-03; NOT-1 owns the rules).
 ///
@@ -435,7 +436,8 @@ class _PreferenceSwitch extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ExcludeSemantics(
-          child: Text(title, style: theme.textTheme.titleMedium),
+          // NTF-22: "Your documents" broke as "document" / "s" at 310% on iOS.
+          child: QWordSafeText(title, style: theme.textTheme.titleMedium),
         ),
         if (subtitle != null)
           ExcludeSemantics(
