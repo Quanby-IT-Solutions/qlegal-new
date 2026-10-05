@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 
 /// A compact, whole-row switch used by grouped settings at standard text size.
 class CompactSettingsSwitch extends StatelessWidget {
@@ -22,7 +23,7 @@ class CompactSettingsSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final String semanticLabel = subtitle == null ? title : '$title. $subtitle';
+    final String semanticLabel = QSemantics.spoken(<String?>[title, subtitle]);
     // One merged node whose toggle state belongs to the real Switch. A hand-set
     // `Semantics(toggled:, onTap:)` over an excluded Switch read correctly on focus but
     // toggled in silence under TalkBack: only the Switch's own tap handler sends the

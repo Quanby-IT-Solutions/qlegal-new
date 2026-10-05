@@ -386,12 +386,12 @@ class _NotificationRow extends StatelessWidget {
     // A support reply has no body by design (WN-259); an empty line would be read as
     // ". ." and drawn as a gap.
     final bool hasBody = notification.body.trim().isNotEmpty;
-    final String announcement = <String>[
+    final String announcement = QSemantics.spoken(<String?>[
       unread ? l10n.notUnread : l10n.notRead,
       notification.title,
-      if (hasBody) notification.body,
+      notification.body,
       notification.stampFor(now),
-    ].join('. ');
+    ]);
 
     final Widget icon = DecoratedBox(
       decoration: BoxDecoration(

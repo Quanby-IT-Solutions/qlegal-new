@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 
 class SettingsSectionHeading extends StatelessWidget {
   const SettingsSectionHeading(this.title, {super.key});
@@ -81,7 +82,7 @@ class SettingsNavigationRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: subtitle == null ? title : '$title. $subtitle',
+      label: QSemantics.spoken(<String?>[title, subtitle]),
       excludeSemantics: true,
       child: QTapTarget(
         child: Material(
@@ -202,7 +203,7 @@ class SettingsSwitchRow extends StatelessWidget {
                   ),
                   MergeSemantics(
                     child: Semantics(
-                      label: '$title. $subtitle',
+                      label: QSemantics.spoken(<String?>[title, subtitle]),
                       child: SwitchListTile.adaptive(
                         value: value,
                         onChanged: onChanged,

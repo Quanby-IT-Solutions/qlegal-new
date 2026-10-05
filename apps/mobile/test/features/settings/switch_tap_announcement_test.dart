@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -78,8 +79,10 @@ void main() {
       bool? toggledTo;
       await pumpScreen(tester, scale, (bool on) => toggledTo = on);
 
-      final String spoken =
-          '${l10n.notQuietHoursOverrideLabel}. ${l10n.notQuietHoursOverride}';
+      final String spoken = QSemantics.spoken(<String>[
+        l10n.notQuietHoursOverrideLabel,
+        l10n.notQuietHoursOverride,
+      ]);
       // Exactly one toggled node, so TalkBack has one thing to focus and read.
       expect(find.bySemanticsLabel(spoken), findsOneWidget);
 

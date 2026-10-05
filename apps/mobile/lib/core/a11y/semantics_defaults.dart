@@ -38,6 +38,30 @@ class QSemantics {
     );
   }
 
+  /// One spoken label from several parts (NTF-19 finding 5).
+  ///
+  /// TalkBack reads a label and then puts its own ". " before the role ("Switch",
+  /// "Button"), so a label must not end in a full stop: "finishes." was heard as
+  /// "finishes.. Switch". Parts are trimmed, empty ones skipped (an empty body read as
+  /// ". ." on the support card), a part's own closing full stop is dropped, and parts are
+  /// joined with ". ", or a space after a part that ends in "?" or "!".
+  static String spoken(Iterable<String?> parts) {
+    final StringBuffer out = StringBuffer();
+    for (final String? raw in parts) {
+      String part = (raw ?? '').trim();
+      while (part.endsWith('.')) {
+        part = part.substring(0, part.length - 1).trimRight();
+      }
+      if (part.isEmpty) continue;
+      if (out.isNotEmpty) {
+        final String sofar = out.toString();
+        out.write(sofar.endsWith('?') || sofar.endsWith('!') ? ' ' : '. ');
+      }
+      out.write(part);
+    }
+    return out.toString();
+  }
+
   /// Whether a screen reader is running.
   ///
   /// For behaviour that should differ — a carousel that autoplays for sighted users and

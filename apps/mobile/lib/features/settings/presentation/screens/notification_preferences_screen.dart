@@ -10,6 +10,7 @@ import 'package:mobile/features/notifications/presentation/widgets/notifications
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 
 /// Notification preferences (SET-1, FR-SET-03; NOT-1 owns the rules).
 ///
@@ -425,7 +426,7 @@ class _PreferenceSwitch extends StatelessWidget {
     // (see CompactSettingsSwitch).
     Widget accessible(Widget child) => MergeSemantics(
       child: Semantics(
-        label: subtitle == null ? title : '$title. $subtitle',
+        label: QSemantics.spoken(<String?>[title, subtitle]),
         child: child,
       ),
     );
