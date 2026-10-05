@@ -38,7 +38,7 @@
 - Notario delta preview: passed; 257 active staged source users, 257 staged provider accounts, 38 missing users by provider account, 0 email-only misses, 38 new global profiles needed.
 - QLegal import: committed; inserted 36 users, 36 accounts, 15 sub-orgs, 1 file object, 16 Hyperverge transactions, 27 client profiles, and 6 ENP profiles. Post-import preview has 0 missing users.
 - Notario import: committed; inserted 38 users, 39 accounts, 28 sub-orgs, 16 file objects, 21 Hyperverge transactions, 35 client profiles, and 11 ENP profiles. Post-import preview has 0 missing users.
-- Branch updates: pending
+- Branch updates: QLegal MT merged `origin/dev` in commit `911cdede8`; Notario MT merged `origin/notario.ph-redep` in commit `7743c17e7`. Focused DB/auth/backend builds passed on both worktrees, and post-merge duplicate audits returned zero rows.
 - Merged DB sync: pending
 
 ## Safety Notes
@@ -125,6 +125,34 @@ Post-import duplicate/global-profile/provider-account audits returned zero rows.
 | Remaining missing provider-account users | 0 |
 
 Post-import duplicate/global-profile/provider-account audits returned zero rows.
+
+## Branch Update Results
+
+### QLegal MT
+
+- Branch: `mt/qlegal-schema-foundation`
+- Upstream merged: `origin/dev`
+- Commit: `911cdede8`
+- Conflict rulings: kept MT platform/global-profile auth behavior, platform-scoped support peers, same-platform dedupe blocking, and tenant-scoped schema indexes while accepting upstream MFA default, KYC bypass, Billeroo/eSnapped, vouchers, consultation, and secretary updates.
+- Verification:
+  - `pnpm -F @repo/db build`
+  - `pnpm -F @repo/auth build`
+  - `pnpm -F backend build`
+  - `00_duplicate_audits.sql` against `QLEGAL_MT_DATABASE_URL`: zero rows in all bad duplicate checks.
+- Schema note: guarded target assertion passed. `pnpm db:generate:tenant` reached an interactive Drizzle ambiguity for an existing unique/index rename and did not produce a new migration file.
+
+### Notario MT
+
+- Branch: `mt/notario-schema-foundation`
+- Upstream merged: `origin/notario.ph-redep`
+- Commit: `7743c17e7`
+- Conflict rulings: kept MT platform/global-profile auth behavior, platform-scoped support peers, same-platform dedupe blocking, and tenant-scoped schema indexes while accepting Notario firm-scoped admin coverage, Notario bootstrap timeout, FAQ/theme content, MFA default, KYC bypass, Billeroo/eSnapped, vouchers, consultation, and secretary updates.
+- Verification:
+  - `pnpm -F @repo/db build`
+  - `pnpm -F @repo/auth build`
+  - `pnpm -F backend build`
+  - `00_duplicate_audits.sql` against `NOTARIO_MT_DATABASE_URL`: zero rows in all bad duplicate checks.
+- Schema note: guarded target assertion passed. `pnpm db:generate:tenant` reached the same interactive Drizzle ambiguity for an existing unique/index rename and did not produce a new migration file.
 
 ## Staging Row Counts
 
