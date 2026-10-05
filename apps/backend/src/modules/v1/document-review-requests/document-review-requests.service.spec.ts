@@ -104,4 +104,14 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(applyFn).toContain("before approving this upload")
 	})
+
+	it("bootstraps client profiles under the current platform when ENPs upload as principals", () => {
+		const createFn = source.slice(source.indexOf("async create("), source.indexOf("async createOnBehalfOfClient("))
+
+		expect(createFn).toContain('const platformId = ctx.platformId ?? "qlegal"')
+		expect(createFn).toContain("eq(clientProfiles.platformId, platformId)")
+		expect(createFn).toContain("platformId,")
+		expect(createFn).toContain('assertProfileKycVerified(ctx.userId, "enp", "booking", platformId)')
+		expect(createFn).toContain("assertGovernmentIdAllowsNotarialActs(ctx.userId, platformId)")
+	})
 })

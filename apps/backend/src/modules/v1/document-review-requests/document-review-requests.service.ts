@@ -539,13 +539,15 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
 
+		const platformId = ctx.platformId ?? "qlegal"
+
 		// Bootstrap a client profile if missing (mirrors appointments.create logic)
 		let canSendAsClient = ctx.role === "client"
 		if (!canSendAsClient) {
 			const [existingClient] = await db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, ctx.userId))
+				.where(and(eq(clientProfiles.userId, ctx.userId), eq(clientProfiles.platformId, platformId)))
 				.limit(1)
 			canSendAsClient = Boolean(existingClient)
 		}
@@ -559,7 +561,13 @@ export class DocumentReviewRequestsService {
 				const { firstName, lastName } = splitDisplayName(user.name ?? "")
 				await db
 					.insert(clientProfiles)
-					.values({ userId: ctx.userId, firstName, lastName, updatedAt: new Date() })
+					.values({
+						userId: ctx.userId,
+						platformId,
+						firstName,
+						lastName,
+						updatedAt: new Date(),
+					})
 					.onConflictDoNothing({ target: clientProfiles.userId })
 				canSendAsClient = true
 			}
@@ -573,12 +581,12 @@ export class DocumentReviewRequestsService {
 		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
 		const kyc =
 			ctx.role === "enp"
-				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
-				: await assertProfileKycVerified(ctx.userId, "client", "booking")
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking", platformId)
+				: await assertProfileKycVerified(ctx.userId, "client", "booking", platformId)
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
-		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId, platformId)
 		if (!clientGovId.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}

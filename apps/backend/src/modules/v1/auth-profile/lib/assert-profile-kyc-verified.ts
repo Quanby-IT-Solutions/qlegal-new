@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
@@ -46,18 +46,31 @@ function devRelaxesPlatformEntryKyc(): boolean {
 
 /** Platform entry: verified on either ENP or client workspace profile. */
 export async function assertPlatformEntryKycVerified(
-	userId: string
+	userId: string,
+	platformId?: string
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	if (devRelaxesPlatformEntryKyc()) return { ok: true }
 	if (await isKycBypassed(userId)) return { ok: true }
 
 	await expireIdentityIfNeeded(userId)
 
-	const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+	const [enp] = await db
+		.select()
+		.from(enpProfiles)
+		.where(
+			platformId
+				? and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, platformId))
+				: eq(enpProfiles.userId, userId)
+		)
+		.limit(1)
 	const [client] = await db
 		.select()
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
+		.where(
+			platformId
+				? and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, platformId))
+				: eq(clientProfiles.userId, userId)
+		)
 		.limit(1)
 
 	if (enp?.identityStatus === "verified" || client?.identityStatus === "verified") {
@@ -71,7 +84,8 @@ export async function assertPlatformEntryKycVerified(
 export async function assertProfileKycVerified(
 	userId: string,
 	role: ProfileKycRole,
-	context: ProfileKycContext = "meeting"
+	context: ProfileKycContext = "meeting",
+	platformId?: string
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
 		return { ok: true }
@@ -90,7 +104,15 @@ export async function assertProfileKycVerified(
 	const detail = detailForContext(role, context)
 
 	if (role === "enp") {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(
+				platformId
+					? and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, platformId))
+					: eq(enpProfiles.userId, userId)
+			)
+			.limit(1)
 		if (!enp) return { ok: false, detail: "ENP profile is required." }
 		if (enp.identityStatus !== "verified") return { ok: false, detail }
 		return { ok: true }
@@ -99,7 +121,11 @@ export async function assertProfileKycVerified(
 	const [client] = await db
 		.select()
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
+		.where(
+			platformId
+				? and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, platformId))
+				: eq(clientProfiles.userId, userId)
+		)
 		.limit(1)
 	if (!client) return { ok: false, detail: "Client profile is required." }
 	if (client.identityStatus !== "verified") return { ok: false, detail }

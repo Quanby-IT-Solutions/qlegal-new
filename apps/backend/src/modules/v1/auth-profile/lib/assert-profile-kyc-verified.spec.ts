@@ -1,5 +1,6 @@
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { and, eq } from "drizzle-orm"
 
 import {
 	assertPlatformEntryKycVerified,
@@ -14,8 +15,8 @@ const mutableEnv = env as {
 }
 
 jest.mock("@repo/db/schema", () => ({
-	enpProfiles: { userId: "userId" },
-	clientProfiles: { userId: "userId" },
+	enpProfiles: { userId: "userId", platformId: "platformId" },
+	clientProfiles: { userId: "userId", platformId: "platformId" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -25,6 +26,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("drizzle-orm", () => ({
+	and: jest.fn((...args: unknown[]) => ["and", ...args]),
 	eq: jest.fn((...args: unknown[]) => args),
 }))
 
@@ -139,6 +141,16 @@ describe("assertProfileKycVerified", () => {
 			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
 		})
 
+		it("scopes ENP profile checks to platform when provided", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp", "booking", "notarioph")).resolves.toEqual({
+				ok: true,
+			})
+			expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+			expect(and).toHaveBeenCalled()
+		})
+
 		it("rejects with first-signin copy after expiry flips stale verified to unverified", async () => {
 			mockExpireIdentityIfNeeded.mockResolvedValue(true)
 			mockSelectLimit([{ identityStatus: "unverified" }])
@@ -199,6 +211,18 @@ describe("assertProfileKycVerified", () => {
 			await expect(assertProfileKycVerified("client-1", "client", "meeting")).resolves.toEqual({
 				ok: true,
 			})
+		})
+
+		it("scopes client profile checks to platform when provided", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(
+				assertProfileKycVerified("client-1", "client", "booking", "notarioph")
+			).resolves.toEqual({
+				ok: true,
+			})
+			expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+			expect(and).toHaveBeenCalled()
 		})
 
 		it("returns applyEnp copy when identity is not verified", async () => {
