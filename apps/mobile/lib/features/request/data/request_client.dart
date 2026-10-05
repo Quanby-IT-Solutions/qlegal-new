@@ -9,6 +9,7 @@ import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 
 /// One thing this notary will notarise, and what they charge for it.
@@ -989,7 +990,13 @@ class HttpRequestClient implements RequestClient {
         // what adds a Qredit to the ENP's quote — so the chosen cap is stated explicitly
         // rather than left to a default that would quote the cheaper session for the
         // larger upload.
-        'uploadLimitMb': draft.uploadLimitMb,
+        //
+        // **Normalised on the way out, where the contract's constraint is.**
+        // `DocumentUploadLimitMbSchema` is a union of the two literals, so any other
+        // integer is a 400 on create — and the draft's field is a plain `int` that a future
+        // caller could set to anything. Normalising here makes the wire value correct by
+        // construction rather than by every writer remembering to be.
+        'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
         // The client suggests no times. Scheduling is the ENP's, at quote time.
         'proposedSlots': const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and

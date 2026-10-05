@@ -297,6 +297,19 @@ void main() {
       );
     });
 
+    test('the wire value is one of the two literals, whatever the draft holds', () {
+      // `DocumentUploadLimitMbSchema` is a union of 25 and 50, so anything else is a 400 on
+      // create. The draft's field is a plain `int`, so the send normalises rather than
+      // trusting every writer to.
+      for (final int odd in <int>[0, 15, 30, 99, -5]) {
+        expect(
+          uploadLimitChoicesMb.contains(normalizeUploadLimitMb(odd)),
+          isTrue,
+          reason: '$odd must normalise onto a cap the contract accepts',
+        );
+      }
+    });
+
     test(
       'the larger cap costs a Qredit on the quote, not pesos from the wallet',
       () {
