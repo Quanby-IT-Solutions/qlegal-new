@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
@@ -435,10 +436,93 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   }
 
   Future<void> _cancelSession(EnpRecord row) async {
-    final reason = await _reason('Cancel this appointment?');
-    if (reason == null || !mounted) return;
+    const reasons = {
+      'schedule_conflict': 'Schedule conflict',
+      'client_unresponsive': 'Client unresponsive',
+      'incomplete_documents': 'Incomplete documents',
+      'cannot_notarize': 'Cannot notarize this instrument',
+      'personal_emergency': 'Personal emergency',
+      'other': 'Other',
+    };
+    String? selected;
+    final other = TextEditingController();
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const Text('Cancel appointment'),
+          content: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'You are about to cancel ${row.clientName} · ${row.title}. Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash.',
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Reason'),
+                    items: reasons.entries
+                        .map(
+                          (e) => DropdownMenuItem(
+                            value: e.key,
+                            child: Text(e.value),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => update(() => selected = v),
+                    validator: (v) => v == null ? 'Select a reason' : null,
+                  ),
+                  if (selected == 'other')
+                    TextFormField(
+                      controller: other,
+                      maxLines: 3,
+                      maxLength: 2000,
+                      decoration: const InputDecoration(
+                        labelText: 'Tell us more',
+                      ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Enter a reason'
+                          : null,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Keep appointment'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) {
+                  Navigator.pop(ctx, {
+                    'reason': selected == 'other'
+                        ? other.text.trim()
+                        : reasons[selected]!,
+                    'reasonCode': selected!,
+                  });
+                }
+              },
+              child: const Text('Cancel appointment'),
+            ),
+          ],
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    other.dispose();
+    if (result == null || !mounted) return;
     await _act(row.id, () async {
-      await _api.cancelSession(row.id, reason);
+      await _api.cancelSession(
+        row.id,
+        result['reason']!,
+        reasonCode: result['reasonCode']!,
+      );
       await _load();
       _say('Appointment cancelled.');
     });
@@ -446,15 +530,25 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
 
   Future<void> _details(EnpRecord row) async {
     final tab = _tab;
-    List<Map<String, dynamic>> files = [];
-    if (tab == 0) {
-      try {
-        files = await _api.attachments(row.id);
-      } catch (e) {
-        _say(enpError(e));
-        return;
-      }
-      if (!mounted) return;
+    if (tab != 2 || row.text('appointmentId').isNotEmpty) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => Theme(
+            data: EnpTheme.from(Theme.of(context)),
+            child: EnpAppointmentDetailScreen(
+              id: tab == 2 ? row.text('appointmentId') : row.id,
+              review: tab == 1,
+              profile: widget.profile,
+              onClaim: _claim,
+              onQuote: _quote,
+              onCancel: _cancelSession,
+              fileBuilder: _fileTile,
+            ),
+          ),
+        ),
+      );
+      if (mounted) await _load();
+      return;
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -492,21 +586,6 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     ),
                     child: Text(row.text(key)),
                   ),
-              if (tab == 0) ...[
-                const Divider(),
-                ...files.map(
-                  (f) => _fileTile({
-                    ...f,
-                    'displayName':
-                        f['documentName'] ?? f['documentType'] ?? 'Document',
-                  }),
-                ),
-              ],
-              if (tab == 1) ...[
-                const Divider(),
-                ...row.objects('files').map(_fileTile),
-                _qredits(row),
-              ],
               if (tab == 2) ...[
                 const Divider(),
                 const Text(
