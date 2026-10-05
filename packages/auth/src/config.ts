@@ -960,17 +960,17 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							.from(users)
 							.where(eq(users.id, account.userId))
 							.limit(1)
-						const globalProfile = userRow
-							? await ensureGlobalProfileForAuthUser(globalProfileStore, {
-									userId: userRow.id,
-									email: userRow.email,
-									name: userRow.name,
-									image: userRow.image,
-									emailVerified: userRow.emailVerified,
-									providerId: account.providerId,
-									accountId: account.accountId,
-								})
-							: null
+						if (userRow) {
+							await ensureGlobalProfileForAuthUser(globalProfileStore, {
+								userId: userRow.id,
+								email: userRow.email,
+								name: userRow.name,
+								image: userRow.image,
+								emailVerified: userRow.emailVerified,
+								providerId: account.providerId,
+								accountId: account.accountId,
+							})
+						}
 
 						return {
 							data: {

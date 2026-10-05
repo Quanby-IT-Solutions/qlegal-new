@@ -52,6 +52,7 @@ describe("ensureGlobalProfileForAuthUser", () => {
 			accountId: "google-subject",
 		})
 
+		if (!first || !second) throw new Error("Expected global profiles to be returned")
 		expect(first.id).toBe("global-profile-1")
 		expect(second.id).toBe("global-profile-1")
 		expect(profileAccountLinks).toEqual([
