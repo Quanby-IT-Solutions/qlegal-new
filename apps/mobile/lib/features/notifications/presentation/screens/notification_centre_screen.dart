@@ -375,10 +375,13 @@ class _NotificationRow extends StatelessWidget {
     // dot and a tint; a dot is a shape and therefore a second channel beside the colour
     // (SF-07), but neither reaches a screen reader, which would otherwise announce two
     // identical-sounding rows one of which the user has already dealt with.
+    // A support reply has no body by design (WN-259); an empty line would be read as
+    // ". ." and drawn as a gap.
+    final bool hasBody = notification.body.trim().isNotEmpty;
     final String announcement = <String>[
       unread ? l10n.notUnread : l10n.notRead,
       notification.title,
-      notification.body,
+      if (hasBody) notification.body,
       notification.stampFor(now),
     ].join('. ');
 
@@ -435,8 +438,10 @@ class _NotificationRow extends StatelessWidget {
               Flexible(child: stamp),
             ],
           ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(notification.body, style: theme.textTheme.bodyMedium),
+        if (hasBody) ...<Widget>[
+          const SizedBox(height: AppSpacing.xxs),
+          Text(notification.body, style: theme.textTheme.bodyMedium),
+        ],
         if (stacked || !stampBesideTitle) ...<Widget>[
           const SizedBox(height: AppSpacing.xxs),
           stamp,
