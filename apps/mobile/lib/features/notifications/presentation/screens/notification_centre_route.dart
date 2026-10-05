@@ -168,6 +168,11 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       return true;
     }
   },
+  // NTF-23: message cards are derived from the server's unread list, so a conversation
+  // that changed makes the centre stale. Rebuilt in place: the screen keeps the current
+  // list on screen while the new one loads.
+  onConversationUpdated: (String _) =>
+      ref.invalidate(notificationCentreProvider),
   buildPayload: (String conversationId, DateTime at) => supportMessagePayload(
     conversationId,
     at,
@@ -398,7 +403,11 @@ class NotificationCentre extends _$NotificationCentre {
     // WIR-19 — an unread support reply belongs in the one place the user already looks
     // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
     // stops appearing here on the next read without a second write to keep in step.
-    return withCanonicalSupportCards(stored).merge(await _supportReplies(l10n));
+    // NTF-23: stored message cards are dropped, not merged. A read copy written by an
+    // older build would otherwise win over the server's unread state for good.
+    return withCanonicalSupportCards(
+      stored,
+    ).withoutMessageCards.merge(await _supportReplies(l10n));
   }
 
   /// Unread support conversations, as inbox entries.
@@ -484,7 +493,9 @@ class NotificationCentre extends _$NotificationCentre {
     if (supportConversationIdFromNotificationId(id) == null) {
       unawaited(ref.read(notificationPresenterProvider).dismiss(id));
     }
-    await ref.read(notificationStoreProvider).saveInbox(next);
+    await ref
+        .read(notificationStoreProvider)
+        .saveInbox(next.withoutMessageCards);
   }
 
   /// FR-NOT-04's "Mark all as read". Idempotent — running it on an already-read list
@@ -494,7 +505,9 @@ class NotificationCentre extends _$NotificationCentre {
     if (current == null) return;
     final NotificationInbox next = current.markAllRead();
     state = AsyncValue<NotificationInbox>.data(next);
-    await ref.read(notificationStoreProvider).saveInbox(next);
+    await ref
+        .read(notificationStoreProvider)
+        .saveInbox(next.withoutMessageCards);
   }
 }
 

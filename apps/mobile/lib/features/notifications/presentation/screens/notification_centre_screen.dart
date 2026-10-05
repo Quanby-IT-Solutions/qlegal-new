@@ -186,7 +186,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           // draws it always, but a control that provably does nothing is worse
                           // than an absent one: a user taps it, nothing changes, and the app
                           // looks broken. Divergence recorded in WN-052.
-                          if (widget.inbox.unreadCount > 0)
+                          if (widget.inbox.markableUnreadCount > 0)
                             QTapTarget(
                               child: TextButton(
                                 onPressed: widget.onMarkAllRead,

@@ -31,10 +31,12 @@ class MessageAlerts {
     required PushPayload Function(String conversationId, DateTime at)
     buildPayload,
     required Future<bool> Function(String conversationId) isUnread,
+    void Function(String conversationId)? onConversationUpdated,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
        _isUnread = isUnread,
+       _onUpdated = onConversationUpdated,
        _readToken = readToken,
        _redacted = redactedPreview,
        _buildPayload = buildPayload,
@@ -63,6 +65,11 @@ class MessageAlerts {
   /// The payload carries no sender to filter on, so the server is asked instead: a message
   /// you sent leaves nothing unread for you.
   final Future<bool> Function(String conversationId) _isUnread;
+
+  /// Told about every conversation update, news or not (NTF-23): the centre's message
+  /// cards are derived from the server's unread list, so they are stale the moment a
+  /// conversation changes, whether or not a banner is raised for it.
+  final void Function(String conversationId)? _onUpdated;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -153,6 +160,7 @@ class MessageAlerts {
     QDiagnostics.debugPrint(
       '[messages] update for conversation $conversationId',
     );
+    _onUpdated?.call(conversationId);
     unawaited(_raise(conversationId));
   }
 
