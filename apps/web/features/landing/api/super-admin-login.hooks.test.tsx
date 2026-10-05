@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
+	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "qlegal" } }),
 	authClient: {
 		signIn: {
 			email: mocks.signInEmail,
