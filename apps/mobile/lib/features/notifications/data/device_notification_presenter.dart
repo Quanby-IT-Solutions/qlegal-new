@@ -192,6 +192,16 @@ class DeviceNotificationPresenter implements NotificationPresenter {
     }
   }
 
+  @override
+  Future<void> dismissAll() async {
+    try {
+      await _ensureReady();
+      await _plugin.cancelAll();
+    } on Object {
+      // As above.
+    }
+  }
+
   /// **Initialising to ask this is safe, and that is not an accident** (SEC-10, `WN-026`).
   ///
   /// `getNotificationAppLaunchDetails` needs the plugin initialised, and the rule is that
