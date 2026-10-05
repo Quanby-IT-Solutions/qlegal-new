@@ -19,6 +19,8 @@ export type ClientQuoteQuotationInput = {
 	durationMinutes?: number | null
 	clientRecordingRequested?: boolean | null
 	enpRecordingRequested?: boolean | null
+	/** Client upload cap (+1 Qredit for 50 MB). */
+	uploadLimitMb?: number | null
 	/** Per-file rows when available (document review quote). */
 	files?: Array<{
 		expectedSessionSignerCount?: number | null
@@ -75,6 +77,7 @@ export function buildClientQuoteQuotation(
 		durationMinutes,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
+		uploadLimitMb: input.uploadLimitMb,
 		enpUserId: "client-preview",
 	})
 

@@ -38,3 +38,11 @@ export function mapHypervergeStatusToDbStatus(s: string): "success" | "fail" | "
 	}
 	return "fail"
 }
+
+/** A HyperVerge reviewer's dashboard decision, or null for automatic / undecided statuses. */
+export function manualReviewDecision(s: string | null | undefined): "approved" | "declined" | null {
+	const x = s?.toLowerCase().trim().replace(/\s+/g, "_")
+	if (x === "manually_approved" || x === "manuallyapproved") return "approved"
+	if (x === "manually_declined" || x === "manuallydeclined") return "declined"
+	return null
+}

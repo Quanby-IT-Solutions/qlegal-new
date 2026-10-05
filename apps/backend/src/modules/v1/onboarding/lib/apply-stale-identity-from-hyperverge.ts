@@ -4,7 +4,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
+import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -52,6 +52,7 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 		sdkCallbackAt: input.sdkCallbackAt,
 		now,
 		successPendingDedupe: true,
+		reviewerApproved: manualReviewDecision(input.hyperStatus) === "approved",
 		txnCreatedAt: input.txnCreatedAt,
 	})
 	if (!profileUpdate.apply) return false

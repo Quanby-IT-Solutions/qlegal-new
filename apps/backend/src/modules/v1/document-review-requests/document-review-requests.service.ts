@@ -77,6 +77,7 @@ import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
+import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
@@ -95,9 +96,12 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
-import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
+import {
+	secretaryCanActForEnp,
+	secretaryCanViewForEnp,
+} from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
-import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -250,7 +254,7 @@ export class DocumentReviewRequestsService {
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService,
 		private readonly googleCalendar: GoogleCalendarService,
-		private readonly uploadLimitPayment: DocumentUploadLimitPaymentService
+		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
 	private enqueueCalendarSync(
@@ -346,9 +350,13 @@ export class DocumentReviewRequestsService {
 		// claiming it was refused.
 		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
 
-		// Firm clients: stamp matches firm workspace. Personal clients booking a firm ENP
-		// (Find a Notary) stamp a personal / null workspace — those must still surface for
-		// the assigned ENP. So workspace filter applies only to client-owned rows.
+		// Only narrows the firm-context *list* below — it no longer gates pool browsing, which
+		// is what WN-223 above replaced with `filterOpenPoolByFirm`.
+		const inFirmContext =
+			ctx.activeContext === "firm" && Boolean(await firmSubOrgIdForEnpUser(ctx.userId))
+
+		// Personal clients booking a firm ENP stamp a personal / null workspace; those surface
+		// in the ENP's Personal workspace (filtered below), never the firm one.
 		const ownedWorkspaceFilter =
 			ctx.activeSubOrgId && ctx.activeContext === "firm"
 				? eq(documentReviewRequests.workspaceSubOrgId, ctx.activeSubOrgId)
@@ -398,6 +406,10 @@ export class DocumentReviewRequestsService {
 			candidateRows = visible.filter(r =>
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
+		} else if (inFirmContext) {
+			// Same policy as appointments: firm lists only show jobs stamped with this firm.
+			// Filters `visible`, not `rows`, so the open-pool firm filter still applies.
+			candidateRows = visible.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
 		}
 
 		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
@@ -640,14 +652,13 @@ export class DocumentReviewRequestsService {
 			input.durationMinutes
 		)
 
+		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			ctx.userId,
 			input.documents.map(d => d.fileObjectId),
 			{
 				skipTotalSizeLimit: appointmentPurpose === "consultation",
-				maxBytes: requestMaxBytesForLimitMb(
-					await this.uploadLimitPayment.resolveCurrentLimitMb(ctx.userId)
-				),
+				maxBytes: requestMaxBytesForLimitMb(uploadLimitMb),
 			}
 		)
 
@@ -670,11 +681,6 @@ export class DocumentReviewRequestsService {
 		} else {
 			signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 		}
-
-		const uploadLimitMb = await this.uploadLimitPayment.consumeUpgradeForRequest({
-			userId: ctx.userId,
-			paymentIntentId: input.uploadLimitPaymentIntentId,
-		})
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
@@ -967,6 +973,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerRoles: documentReviewRequests.sessionSignerRoles,
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
+				uploadLimitMb: documentReviewRequests.uploadLimitMb,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
@@ -1014,6 +1021,7 @@ export class DocumentReviewRequestsService {
 			appointmentPurpose: openRow.appointmentPurpose ?? "notarization",
 			clientRecordingRequested: Boolean(openRow.clientRecordingRequested),
 			enpRecordingRequested: Boolean(openRow.enpRecordingRequested),
+			uploadLimitMb: openRow.uploadLimitMb,
 			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
@@ -1173,6 +1181,7 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: ctx.activeSubOrgId,
 		})
 
@@ -1415,6 +1424,7 @@ export class DocumentReviewRequestsService {
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
 		// updated status before a later step failed (e.g. zero-fee payment shell).
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
+			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
 
@@ -1521,11 +1531,25 @@ export class DocumentReviewRequestsService {
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
 				: false,
+			uploadLimitMb: row.uploadLimitMb,
 			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(
 				ctx,
 				requireAssignedEnpUserId(row)
 			),
 		})
+
+		const inputQuoteTotalPhp =
+			(consultationOnlyFee ?? 0) +
+			input.lineItems.reduce(
+				(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+				0
+			)
+		if (inputQuoteTotalPhp > 0) {
+			await this.quoteEinvoice.assertCanInvoiceQuote(
+				requireAssignedEnpUserId(row),
+				row.workspaceSubOrgId
+			)
+		}
 
 		const bookedTypes = await db
 			.select({ enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId })
@@ -1698,7 +1722,15 @@ export class DocumentReviewRequestsService {
 		const quotedFileLinks = await this.loadOrderedReviewFiles(updated.id)
 		const quoteFeeTotal = this.resolveReviewQuoteFeeTotalPhp(updated, quotedFileLinks)
 		if (quoteFeeTotal > 0) {
-			await this.ensureQuoteAppointmentForRow(updated)
+			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(updated, null, {
+				refreshFromQuote: true,
+			})
+			await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+		} else if (updated.quoteAppointmentId) {
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId: updated.quoteAppointmentId },
+				"Quote revised to ₱0"
+			)
 		}
 
 		const [refreshed] = await db
@@ -2940,7 +2972,7 @@ export class DocumentReviewRequestsService {
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
-		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent">; enpOnly?: boolean }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
@@ -2955,6 +2987,11 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		const isAssignedEnp = row.enpUserId === ctx.userId
+		if (opts?.enpOnly && !isAssignedEnp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can send a quote",
+			})
+		}
 		const isSecretaryForEnp = isAssignedEnp
 			? false
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -3009,6 +3046,19 @@ export class DocumentReviewRequestsService {
 	}
 
 	/** File fees win; consultation-only quotes fall back to `quoteFeePhp`. */
+	/** Issue the e-Snapped e-invoice for a review quote shell; provider failures are retried by cron. */
+	private async issueQuoteEinvoiceSafe(appointmentId: string): Promise<void> {
+		if (!this.quoteEinvoice.isEnabled()) return
+		try {
+			await this.quoteEinvoice.issueForAppointment(appointmentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`e-Snapped review quote e-invoice failed for appointment ${appointmentId}: ${msg}`
+			)
+		}
+	}
+
 	private resolveReviewQuoteFeeTotalPhp(
 		row: Pick<DocumentReviewRequestRow, "quoteFeePhp">,
 		fileLinks: { feePhp: number | null }[]
@@ -3566,6 +3616,10 @@ export class DocumentReviewRequestsService {
 						inArray(appointments.status, ["quote_sent", "confirmed"])
 					)
 				)
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId: row.quoteAppointmentId },
+				"Document review returned to the open pool"
+			)
 		}
 
 		await db
@@ -3790,7 +3844,7 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
-		if (row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) return
+		if (row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
 			if (!(await enpMayTakeOpenUpload(row.clientUserId, ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -3961,7 +4015,8 @@ export class DocumentReviewRequestsService {
 
 	private async ensureQuoteAppointmentForRow(
 		row: DocumentReviewRequestRow,
-		selectedSlot?: string | null
+		selectedSlot?: string | null,
+		opts?: { refreshFromQuote?: boolean }
 	): Promise<string> {
 		const lockedScheduledAt = selectedSlot?.trim()
 			? resolveAcceptedQuoteSlot(row, selectedSlot)
@@ -3973,7 +4028,17 @@ export class DocumentReviewRequestsService {
 				.from(appointments)
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
-			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
+			/** Re-sent quote with different fees: the shell's copied documents carry stale fees, so recreate it. */
+			const staleShellFees =
+				opts?.refreshFromQuote === true &&
+				existing?.status === "quote_sent" &&
+				(await resolveMeetingSessionFeeTotal(existing.id)) !==
+					this.resolveReviewQuoteFeeTotalPhp(row, await this.loadOrderedReviewFiles(row.id))
+			if (
+				existing &&
+				!staleShellFees &&
+				(existing.status === "quote_sent" || existing.status === "confirmed")
+			) {
 				// Notarization IEN: drop unused quote staging PDFs. Consultation keeps linked meeting docs.
 				if (
 					row.sessionMode === "in_person" &&
@@ -3982,6 +4047,7 @@ export class DocumentReviewRequestsService {
 					await pruneOrphanAppointmentDocumentLinks(existing.id)
 				}
 				const now = new Date()
+				const refresh = opts?.refreshFromQuote === true && existing.status === "quote_sent"
 				await db
 					.update(appointments)
 					.set({
@@ -3992,6 +4058,18 @@ export class DocumentReviewRequestsService {
 						clientRecordingRequested: row.clientRecordingRequested ?? false,
 						enpRecordingRequested: row.enpRecordingRequested ?? false,
 						...(lockedScheduledAt ? { scheduledAt: lockedScheduledAt } : {}),
+						...(refresh
+							? {
+									expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
+									sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
+									...(row.quoteDurationMinutes
+										? { durationMinutes: row.quoteDurationMinutes }
+										: {}),
+									quoteNotes: row.quoteNotes,
+									notes: row.quoteNotes ?? null,
+									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+								}
+							: {}),
 						updatedAt: now,
 					})
 					.where(eq(appointments.id, existing.id))
@@ -4038,6 +4116,10 @@ export class DocumentReviewRequestsService {
 				.where(
 					and(eq(appointments.id, row.quoteAppointmentId), eq(appointments.status, "quote_sent"))
 				)
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId: row.quoteAppointmentId },
+				"Replaced by updated quote checkout"
+			)
 		}
 
 		/** IEN quote appointments are payment shells; QuickSign attaches the signed PDF at session finalize. */

@@ -368,6 +368,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	const portalLabel = consultationsOnly
 		? LANDING_BRAND.portalLabel.lawyer
 		: LANDING_BRAND.portalLabel.enp
+	// Follows the active workspace only — null in Personal even when the ENP belongs to a firm.
+	const workspaceBranding = profile?.firmBranding ?? null
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -397,8 +399,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
 							portalLabel={portalLabel}
-							brandName={profile?.firmBranding?.name}
-							logoUrl={profile?.firmBranding?.logoUrl}
+							brandName={workspaceBranding?.name}
+							logoUrl={workspaceBranding?.logoUrl}
 						/>
 					</SidebarHeader>
 
@@ -412,7 +414,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{profile?.role === "enp" && !profile.firmBranding ? (
+						{profile?.role === "enp" && !workspaceBranding ? (
 							<EnpClientInviteSidebarQr enabled />
 						) : null}
 						{user ? <EnpUserMenu user={user} /> : null}
@@ -427,7 +429,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
 							<span className="text-sm font-semibold md:hidden">
-								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+								{workspaceBranding?.name ?? LANDING_BRAND.name}
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />

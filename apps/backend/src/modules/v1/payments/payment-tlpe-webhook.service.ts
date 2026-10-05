@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
+import { intentUsesBillerooGenerateCredit } from "@/services/billeroo/billeroo-mapping"
 import { validateTlpeNotifyAuthorization } from "@/services/tlpe/tlpe-notify"
 import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
@@ -128,18 +129,40 @@ export class PaymentTlpeWebhookService {
 
 		const now = new Date()
 		const alreadySucceeded = intent.status === "succeeded"
+		const billerooGenerateCredit = intentUsesBillerooGenerateCredit(intent)
 
 		if (!alreadySucceeded) {
 			const shouldStoreExternalId =
 				Boolean(transactionId) && (!intent.externalId || intent.externalId === intent.id)
-			const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
-			await db
-				.update(paymentIntents)
-				.set({
-					...capture,
-					...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
-				})
-				.where(eq(paymentIntents.id, intent.id))
+			const prevMeta =
+				typeof intent.metadata === "object" && intent.metadata
+					? (intent.metadata as Record<string, unknown>)
+					: {}
+
+			if (billerooGenerateCredit && intent.purpose === "token_purchase") {
+				/** Do not mark succeeded — Qredit credit waits for Billeroo generate webhook. */
+				await db
+					.update(paymentIntents)
+					.set({
+						...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
+						metadata: {
+							...prevMeta,
+							...(transactionId ? { tlpeTransactionId: transactionId } : {}),
+							tlpePaidAwaitingBillerooGenerate: true,
+						},
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, intent.id))
+			} else {
+				const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+				await db
+					.update(paymentIntents)
+					.set({
+						...capture,
+						...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+			}
 		}
 
 		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {
@@ -175,6 +198,12 @@ export class PaymentTlpeWebhookService {
 		}
 
 		if (intent.purpose === "token_purchase") {
+			if (billerooGenerateCredit) {
+				this.log.log(
+					`TLPE webhook for Billeroo-backed token purchase ${intent.id}; awaiting generate webhook for credit`
+				)
+				return
+			}
 			const succeededIntent = alreadySucceeded
 				? intent
 				: {
@@ -182,21 +211,6 @@ export class PaymentTlpeWebhookService {
 						status: "succeeded" as const,
 					}
 			await this.tokens.creditFromSucceededPurchase(succeededIntent)
-			return
-		}
-
-		if (intent.purpose === "wallet_topup") {
-			const succeededIntent = alreadySucceeded
-				? intent
-				: {
-						...intent,
-						status: "succeeded" as const,
-					}
-			await this.wallet.creditFromSucceededTopUp(succeededIntent)
-			this.events.emitToUser(intent.userId, "wallet:topup-updated", {
-				paymentIntentId: intent.id,
-				status: "succeeded" as const,
-			})
 			return
 		}
 

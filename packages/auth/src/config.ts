@@ -11,7 +11,7 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
-import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -770,17 +770,17 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						data: {
 							...user,
 							emailVerified: true,
-							// MFA on by default; users can turn it off in Settings → Security.
-							emailMfaEnabled: true,
+							// Super-admin controlled default; users can still change it in Settings → Security.
+							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 						},
 					}),
 					after: async user => {
-						// Enforce MFA on at create time even if a database's column default is still false.
+						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
-								emailMfaEnabled: true,
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))

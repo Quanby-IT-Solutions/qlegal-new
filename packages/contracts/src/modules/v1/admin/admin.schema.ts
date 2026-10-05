@@ -55,6 +55,10 @@ export const AdminUserSchema = z.object({
 	phone: z.string().nullable(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
+	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
+	emailMfaEnabled: z.boolean().optional(),
+	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
+	kycBypass: z.boolean().optional(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
@@ -121,11 +125,15 @@ export const AdminListUsersResultSchema = z.object({
 	summary: AdminUserSummarySchema,
 })
 
+/** `enp` = ENP Secretary (signing prep); `enterprise` = Enterprise Secretary (view-only). */
+export const SecretaryKindEnum = z.enum(["enp", "enterprise"])
+
 export const AdminSecretarySchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
 	role: z.literal("secretary"),
+	kind: SecretaryKindEnum,
 	isActive: z.boolean(),
 	subOrgId: z.string(),
 	subOrgName: z.string(),
@@ -136,6 +144,7 @@ export const AdminSecretarySchema = z.object({
 export const AdminCreateSecretaryInputSchema = z.object({
 	name: z.string().trim().min(1).max(255),
 	email: z.string().trim().email().max(255),
+	kind: SecretaryKindEnum.default("enp"),
 })
 
 export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
@@ -195,6 +204,11 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
+})
+
+export const AdminSetUserEmailMfaSchema = z.object({
+	userId: z.string().min(1),
+	enabled: z.boolean(),
 })
 
 export const AdminGrantExamRetakeSchema = z.object({
@@ -1193,8 +1207,9 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminListUsersInput = z.infer<typeof AdminListUsersInputSchema>
 export type AdminListUsersResult = z.infer<typeof AdminListUsersResultSchema>
 export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>
+export type SecretaryKind = z.infer<typeof SecretaryKindEnum>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
-export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
