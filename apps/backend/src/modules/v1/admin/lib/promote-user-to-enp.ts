@@ -5,6 +5,8 @@ import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const parts = name.trim().split(/\s+/).filter(Boolean)
 	if (parts.length === 0) return { firstName: "ENP", lastName: "." }
@@ -25,6 +27,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 			message: "Platform staff accounts cannot be promoted to ENP.",
 		})
 	}
+	const profilePlatformId = user.platformId ?? DEFAULT_PLATFORM_ID
 
 	const [client] = await db
 		.select()
@@ -81,6 +84,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 			.set({
 				firstName: existingEnp.firstName || fromClient.firstName,
 				lastName: existingEnp.lastName || fromClient.lastName,
+				platformId: profilePlatformId,
 				...completionFields,
 			})
 			.where(eq(enpProfiles.userId, userId))
@@ -94,6 +98,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 				ownerId: userId,
 				name: `${fromClient.firstName} ${fromClient.lastName}`.trim() || "ENP workspace",
 				kind: "personal",
+				platformId: profilePlatformId,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -102,6 +107,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 
 		await tx.insert(enpProfiles).values({
 			userId,
+			platformId: profilePlatformId,
 			subOrgId: sub.id,
 			firstName: fromClient.firstName,
 			lastName: fromClient.lastName,
