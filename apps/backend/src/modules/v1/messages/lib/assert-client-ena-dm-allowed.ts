@@ -25,6 +25,12 @@ import {
 export type { DmParticipantKind }
 export { CLIENT_ENA_DM_FORBIDDEN_MESSAGE, isClientEnaDmPair }
 
+const UNRESTRICTED_DM_KINDS: ReadonlySet<DmParticipantKind> = new Set([
+	"sales",
+	"accounting",
+	"warehouse",
+])
+
 const SECRETARY_DM_FORBIDDEN_MESSAGE =
 	"Secretary direct messaging is limited to clients connected to an ENP in the secretary's sub-organization."
 
@@ -52,6 +58,7 @@ export async function resolveDmParticipantKind(userId: string): Promise<DmPartic
 	if (user.platformRole === "super_admin") return "tech"
 	if (user.platformRole === "sales") return "sales"
 	if (user.platformRole === "accounting") return "accounting"
+	if (user.platformRole === "warehouse") return "warehouse"
 	if (user.platformRole === "secretary") return "secretary"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
 	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
@@ -163,8 +170,8 @@ export async function assertClientEnaDmAllowed(userIdA: string, userIdB: string)
 		resolveDmParticipantKind(userIdA),
 		resolveDmParticipantKind(userIdB),
 	])
-	// Sales and accounting may message clients, ENPs, and operators without the secretary/ENA restrictions.
-	if (kindA === "sales" || kindB === "sales" || kindA === "accounting" || kindB === "accounting") {
+	// Sales, accounting and warehouse may message clients, ENPs, and operators without the secretary/ENA restrictions.
+	if (UNRESTRICTED_DM_KINDS.has(kindA) || UNRESTRICTED_DM_KINDS.has(kindB)) {
 		return
 	}
 	if (kindA === "secretary" || kindB === "secretary") {
