@@ -229,6 +229,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       MaterialPageRoute(
         builder: (_) => EnpQuoteSheet(
           record: row,
+          loadDocumentTypes: () => _api.quoteDocumentTypes(row),
           onSend: (body) async {
             await _api.reviewAction(row.id, 'send-quote', body);
           },
@@ -403,6 +404,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 .toList(),
           }),
           bookingQuote: true,
+          loadDocumentTypes: () =>
+              _api.quoteDocumentTypes(row, bookingQuote: true),
           onSend: (body) => _api.quoteSession(row.id, body),
         ),
       ),

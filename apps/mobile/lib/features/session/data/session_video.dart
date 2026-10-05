@@ -111,19 +111,15 @@ class VideoRoomState {
   /// notary who joins and drops has still dropped.
   final bool hasSeenAnyone;
 
-  /// Whether this device can send audio at all (`WN-200`).
+  /// Whether the latest microphone publish succeeded. A failed attempt can be retried.
   ///
   /// **The simulator fails this too**, with `AudioProcessingException(applyFailed)`. A
   /// Mute button on a microphone that never published is the same lie the camera control
   /// told before `WN-198`.
   final bool hasMicrophone;
 
-  /// Whether this device can send video at all (`WN-198`).
+  /// Whether the latest camera publish succeeded. A failed attempt can be retried.
   ///
-  /// **False is a property of the device, not a choice the user made.** The iOS Simulator
-  /// has no camera and a phone whose camera permission was denied has none it may use; in
-  /// both the session still runs, and the camera control must say so rather than offering
-  /// a tap that fails silently every time (WN-089, SF-08).
   final bool hasCamera;
 
   /// Whoever is sharing a screen, if anyone (`WN-204`).
@@ -274,10 +270,14 @@ class LiveKitSessionVideo implements SessionVideo {
     @visibleForTesting Future<void> Function()? stopCaptureServiceOverride,
     @visibleForTesting
     Future<void> Function(bool on)? screenShareEnableOverride,
+    @visibleForTesting Future<void> Function(bool on)? cameraEnableOverride,
+    @visibleForTesting Future<void> Function(bool on)? microphoneEnableOverride,
     @visibleForTesting int screenShareMaxAttempts = 5,
     @visibleForTesting
     Duration screenShareRetryDelay = const Duration(milliseconds: 300),
-  }) : _requestCapturePermissionOverride = requestCapturePermissionOverride,
+  }) : _cameraEnableOverride = cameraEnableOverride,
+       _microphoneEnableOverride = microphoneEnableOverride,
+       _requestCapturePermissionOverride = requestCapturePermissionOverride,
        _startCaptureServiceOverride = startCaptureServiceOverride,
        _stopCaptureServiceOverride = stopCaptureServiceOverride,
        _screenShareEnableOverride = screenShareEnableOverride,
@@ -298,6 +298,8 @@ class LiveKitSessionVideo implements SessionVideo {
   final int _screenShareMaxAttempts;
   final Duration _screenShareRetryDelay;
 
+  final Future<void> Function(bool on)? _cameraEnableOverride;
+  final Future<void> Function(bool on)? _microphoneEnableOverride;
   Room? _room;
   EventsListener<RoomEvent>? _events;
   final StreamController<VideoRoomState> _changes =
@@ -464,10 +466,6 @@ class LiveKitSessionVideo implements SessionVideo {
           phase: VideoPhase.connected,
           isCameraOn: camera,
           isMicrophoneOn: microphone,
-          // A camera that would not publish is one this session does not have. Recorded
-          // once here rather than re-probed, so the answer cannot change under the user
-          // mid-call and leave the control disagreeing with the tracks.
-          //
           // **A camera we never asked for is not a missing one.** On an audio-only join
           // it stays available, so the control offers video back rather than reporting
           // hardware that is sitting right there — and if it then fails, `setCamera`
@@ -493,7 +491,9 @@ class LiveKitSessionVideo implements SessionVideo {
     required String what,
   }) async {
     try {
-      await enable();
+      final work = enable();
+      if (work == null) return false;
+      await work;
       return true;
     } on Object catch (error) {
       QDiagnostics.debugPrint('[session] no $what: $error');
@@ -587,11 +587,10 @@ class LiveKitSessionVideo implements SessionVideo {
 
   @override
   Future<void> setMicrophone({required bool on}) async {
-    // Nothing to unmute. Retrying a publish that already failed logs the same error on
-    // every tap and changes nothing (`WN-200`).
-    if (!_state.hasMicrophone) return;
     final bool ok = await _publish(
-      () => _room?.localParticipant?.setMicrophoneEnabled(on),
+      () =>
+          _microphoneEnableOverride?.call(on) ??
+          _room?.localParticipant?.setMicrophoneEnabled(on),
       what: 'microphone',
     );
     _emit(_state.copyWith(isMicrophoneOn: on && ok, hasMicrophone: ok || !on));
@@ -600,12 +599,10 @@ class LiveKitSessionVideo implements SessionVideo {
 
   @override
   Future<void> setCamera({required bool on}) async {
-    // **Nothing to turn on.** Retrying a publish that already failed once cannot succeed
-    // and would log an identical failure on every tap; the screen disables the control
-    // instead and says why.
-    if (!_state.hasCamera) return;
     final bool ok = await _publish(
-      () => _room?.localParticipant?.setCameraEnabled(on),
+      () =>
+          _cameraEnableOverride?.call(on) ??
+          _room?.localParticipant?.setCameraEnabled(on),
       what: 'camera',
     );
     _emit(_state.copyWith(isCameraOn: on && ok, hasCamera: ok || !on));

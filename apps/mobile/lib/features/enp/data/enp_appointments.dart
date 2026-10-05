@@ -301,6 +301,30 @@ class EnpAppointmentsClient {
     );
   }
 
+  Future<List<Map<String, dynamic>>> quoteDocumentTypes(
+    EnpRecord record, {
+    bool bookingQuote = false,
+  }) async {
+    final enpId = record.text('enpId');
+    final response = await dio.get<Object?>(
+      bookingQuote
+          ? '$base/appointments/${Uri.encodeComponent(record.id)}/booked-document-types'
+          : enpId.isEmpty
+          ? '$base/enp-document-types/me'
+          : '$base/enp-document-types',
+      queryParameters: !bookingQuote && enpId.isNotEmpty
+          ? {'enpId': enpId}
+          : null,
+    );
+    final data = response.data;
+    final rows = mapList(data is Map ? data['data'] : data);
+    return [
+      for (final row in rows)
+        if (row['isActive'] != false)
+          {...row, 'pricePhp': row['pricePhpSnapshot'] ?? row['pricePhp']},
+    ];
+  }
+
   Future<void> quoteSession(String id, Map<String, dynamic> body) async {
     await dio.post<Object?>(
       '$base/appointments/${Uri.encodeComponent(id)}/booking-quote',

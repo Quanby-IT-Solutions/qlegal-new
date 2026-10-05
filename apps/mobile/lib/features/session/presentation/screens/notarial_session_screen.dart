@@ -43,6 +43,10 @@ class NotarialSessionScreen extends StatelessWidget {
     this.signingStatus,
     this.signingStatusIsError = false,
     this.onViewDocument,
+    this.onManageDocuments,
+    this.onRetryMedia,
+    this.onMediaSettings,
+    this.mediaStatus,
     this.onDownloadDocument,
     this.documentDownloaded = false,
     this.documentPassword,
@@ -83,6 +87,10 @@ class NotarialSessionScreen extends StatelessWidget {
   final String? signingStatus;
   final bool signingStatusIsError;
   final VoidCallback? onViewDocument;
+  final VoidCallback? onManageDocuments;
+  final VoidCallback? onRetryMedia;
+  final VoidCallback? onMediaSettings;
+  final String? mediaStatus;
 
   /// Keeps the notarized document on the phone. Null while there is nothing to keep.
   ///
@@ -296,6 +304,10 @@ class NotarialSessionScreen extends StatelessWidget {
       signActionLabel: signActionLabel,
       signingStatus: signingStatus,
       onViewDocument: onViewDocument,
+      onManageDocuments: onManageDocuments,
+      onRetryMedia: onRetryMedia,
+      onMediaSettings: onMediaSettings,
+      mediaStatus: mediaStatus,
     );
     final Widget? sheet = signing;
     if (sheet == null) return session;

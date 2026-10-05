@@ -1,0 +1,501 @@
+import 'package:flutter/material.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/enp_session_documents.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+
+/// Document preparation stays over the meeting so the media room stays connected.
+class EnpSessionDocumentsPanel extends StatefulWidget {
+  const EnpSessionDocumentsPanel({
+    super.key,
+    required this.api,
+    required this.meetingId,
+    required this.onSelectDocument,
+  });
+  final EnpSessionDocuments api;
+  final String meetingId;
+  final ValueChanged<String> onSelectDocument;
+
+  @override
+  State<EnpSessionDocumentsPanel> createState() =>
+      _EnpSessionDocumentsPanelState();
+}
+
+class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
+  List<Map<String, dynamic>> _documents = [];
+  final Map<String, Map<String, dynamic>> _rosters = {};
+  bool _busy = true;
+  bool _editing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    await _run(() async {
+      final docs = await widget.api.documents(widget.meetingId);
+      final rosters = <String, Map<String, dynamic>>{};
+      for (final doc in docs) {
+        final id = doc['fileObjectId'] as String;
+        rosters[id] = await widget.api.signers(widget.meetingId, id);
+      }
+      if (mounted) {
+        setState(() {
+          _documents = docs;
+          _rosters.clear();
+          _rosters.addAll(rosters);
+        });
+      }
+    });
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (mounted) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+    }
+    try {
+      await action();
+    } on Object catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = FailureCopy.of(
+            context.l10n,
+            FailureMapper.map(error),
+          ).body,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _editing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _assign(String doc) async {
+    await _run(() async {
+      final participants = await widget.api.participants(widget.meetingId);
+      final saved = await widget.api.assignments(widget.meetingId, doc);
+      if (!mounted) return;
+      setState(() => _editing = true);
+      final selection = await showModalBottomSheet<List<Map<String, dynamic>>>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => _SignerPicker(participants: participants, saved: saved),
+      );
+      if (!mounted || selection == null) return;
+      setState(() => _editing = false);
+      await widget.api.assign(widget.meetingId, doc, selection);
+      await _load();
+    });
+  }
+
+  Future<void> _plot(String doc) async {
+    await _run(() async {
+      final link = await widget.api.plotLink(widget.meetingId, doc);
+      if (!mounted) return;
+      setState(() => _editing = true);
+      final returned = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (plotContext) => Scaffold(
+            body: SessionSigningSheet(
+              title: 'Plot signature fields',
+              isPlotting: true,
+              signUrl: link,
+              refusal: null,
+              onOutcome: (_) {},
+              onProviderReturn: (url) => Navigator.of(plotContext).pop(url),
+              onClose: () => Navigator.of(plotContext).pop(),
+            ),
+          ),
+        ),
+      );
+      if (!mounted) return;
+      final ending = returned == null ? null : DocusignReturn.parse(returned);
+      // Save/cancel/discard must never send the envelope via plot-complete.
+      if (ending?.event != null && !plotReturnSent(returned!)) {
+        setState(
+          () => _error =
+              'Plotting closed without sending. Open Plot signature fields to continue.',
+        );
+        return;
+      }
+      final sent = returned != null && plotReturnSent(returned);
+      final confirm =
+          sent ||
+          await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Confirm signature plotting'),
+                  content: const Text(
+                    'Did you finish placing the fields and choose Send or Send & Sign Later in the plotter? Confirming will make signing available to the assigned signers.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Not yet'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Yes, I sent it'),
+                    ),
+                  ],
+                ),
+              ) ==
+              true;
+      if (!mounted || !confirm) return;
+      setState(() => _editing = false);
+      await widget.api.confirmPlot(widget.meetingId, doc);
+      await _load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .9,
+      child: Column(
+        children: [
+          ListTile(
+            title: const Text('Session documents'),
+            trailing: IconButton(
+              tooltip: 'Close',
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              icon: const Icon(Icons.close),
+            ),
+          ),
+          if (_busy && !_editing) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_documents.isEmpty && !_busy)
+                    const Text('No session documents found.'),
+                  for (final doc in _documents) _card(doc),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Refresh documents'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _card(Map<String, dynamic> doc) {
+    final id = doc['fileObjectId'] as String;
+    final roster = _rosters[id] ?? {};
+    final hasProject =
+        (roster['doconchainProjectUuid'] ??
+            doc['doconchainProjectUuid'] ??
+            doc['quicksignProjectId']) !=
+        null;
+    final signers = (roster['signers'] as List?) ?? [];
+    final plotted = roster['plotCompletedAt'] != null;
+    final complete = roster['completed'] == true;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              doc['documentName'] as String? ?? 'Document',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              complete
+                  ? 'Signing complete'
+                  : plotted
+                  ? 'Signature fields saved'
+                  : 'Prepare signature fields for this document.',
+            ),
+            for (final raw in signers)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '${raw['displayName']} · ${raw['role']} · ${raw['status']}',
+                ),
+              ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (!hasProject)
+                  FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(() async {
+                            await widget.api.createProject(
+                              widget.meetingId,
+                              id,
+                            );
+                            await _load();
+                          }),
+                    child: const Text('Create signing project'),
+                  ),
+                if (hasProject && !plotted && !complete)
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _assign(id),
+                    child: const Text('Assign signers'),
+                  ),
+                if (hasProject && !complete)
+                  FilledButton(
+                    onPressed: _busy || signers.isEmpty
+                        ? null
+                        : () => _plot(id),
+                    child: const Text('Plot signature fields'),
+                  ),
+                if (plotted || complete)
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            widget.onSelectDocument(id);
+                            Navigator.pop(context);
+                          },
+                    child: const Text('Open signing status'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SignerPicker extends StatefulWidget {
+  const _SignerPicker({required this.participants, required this.saved});
+  final List<Map<String, dynamic>> participants;
+  final List<Map<String, dynamic>> saved;
+  @override
+  State<_SignerPicker> createState() => _SignerPickerState();
+}
+
+class _SignerPickerState extends State<_SignerPicker> {
+  late final List<Map<String, dynamic>> _selected = [
+    for (final s
+        in [...widget.saved]..sort(
+          (a, b) =>
+              (a['signingOrder'] as int).compareTo(b['signingOrder'] as int),
+        ))
+      {
+        'userId': s['userId'],
+        'role': s['role'],
+        if (s['appearanceMode'] != null) 'appearanceMode': s['appearanceMode'],
+      },
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    // Match the web picker: the session ENP is always included as notary.
+    for (final p in widget.participants.where((p) => p['role'] == 'enp')) {
+      final existing = _selected.where((s) => s['userId'] == p['userId']);
+      if (existing.isEmpty) {
+        _selected.add({'userId': p['userId'], 'role': 'notary'});
+      } else {
+        existing.first['role'] = 'notary';
+      }
+    }
+    _normalizeOrder();
+  }
+
+  // Keep selection order within each role while fixing the role boundaries.
+  void _normalizeOrder() {
+    final ordered = [
+      ..._selected.where((s) => s['role'] == 'principal'),
+      ..._selected.where((s) => s['role'] == 'witness'),
+      ..._selected.where((s) => s['role'] == 'notary'),
+    ];
+    _selected
+      ..clear()
+      ..addAll(ordered);
+  }
+
+  bool _isNotary(Map<String, dynamic> p) =>
+      p['role'] == 'enp' ||
+      _selected.any((s) => s['userId'] == p['userId'] && s['role'] == 'notary');
+
+  bool _canMove(int index, int offset) {
+    final target = index + offset;
+    return target >= 0 &&
+        target < _selected.length &&
+        _selected[index]['role'] != 'notary' &&
+        _selected[index]['role'] == _selected[target]['role'];
+  }
+
+  bool get _canSave =>
+      _selected.any((s) => s['role'] == 'principal') &&
+      _selected.any((s) => s['role'] == 'notary');
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .85,
+    child: Column(
+      children: [
+        const ListTile(
+          title: Text('Assign signers'),
+          subtitle: Text(
+            'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.',
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              for (final p in [
+                ...widget.participants.where((p) => !_isNotary(p)),
+                ...widget.participants.where(_isNotary),
+              ])
+                CheckboxListTile(
+                  title: Text(p['displayName'] as String? ?? ''),
+                  subtitle: Text(
+                    _isNotary(p)
+                        ? 'Notary · always signs last'
+                        : p['pendingJoin'] == true
+                        ? 'Waiting for this participant to join'
+                        : p['email'] as String? ?? '',
+                  ),
+                  value: _selected.any((s) => s['userId'] == p['userId']),
+                  onChanged: p['pendingJoin'] == true || _isNotary(p)
+                      ? null
+                      : (checked) => setState(() {
+                          if (checked == true) {
+                            _selected.add({
+                              'userId': p['userId'],
+                              'role': p['role'] == 'enp'
+                                  ? 'notary'
+                                  : p['intendedSignerRole'] ?? 'principal',
+                              if (p['appearanceMode'] != null)
+                                'appearanceMode': p['appearanceMode'],
+                            });
+                          } else {
+                            _selected.removeWhere(
+                              (s) => s['userId'] == p['userId'],
+                            );
+                          }
+                          _normalizeOrder();
+                        }),
+                ),
+              const Divider(),
+              for (var i = 0; i < _selected.length; i++) _selectedRow(i),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!_canSave)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Select at least one principal and include the notary to continue.',
+                  ),
+                ),
+              FilledButton(
+                onPressed: !_canSave
+                    ? null
+                    : () {
+                        _normalizeOrder();
+                        Navigator.pop(context, _selected);
+                      },
+                child: const Text('Save signer assignments'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget _selectedRow(int i) {
+    final s = _selected[i];
+    final matches = widget.participants.where(
+      (p) => p['userId'] == s['userId'],
+    );
+    final person = matches.isEmpty ? null : matches.first;
+    return Padding(
+      key: ValueKey('signer-order-${s['userId']}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${i + 1}. ${person?['displayName'] ?? s['userId']}'),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: s['role'] as String,
+                  items: [
+                    for (final role
+                        in (person?['role'] == 'enp' || s['role'] == 'notary')
+                            ? ['notary']
+                            : ['principal', 'witness'])
+                      DropdownMenuItem(value: role, child: Text(role)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        s['role'] = value;
+                        _normalizeOrder();
+                      });
+                    }
+                  },
+                ),
+              ),
+              IconButton(
+                tooltip: 'Move earlier',
+                onPressed: !_canMove(i, -1)
+                    ? null
+                    : () => setState(() {
+                        _selected.insert(i - 1, _selected.removeAt(i));
+                      }),
+                icon: const Icon(Icons.arrow_upward),
+              ),
+              IconButton(
+                tooltip: 'Move later',
+                onPressed: !_canMove(i, 1)
+                    ? null
+                    : () => setState(() {
+                        _selected.insert(i + 1, _selected.removeAt(i));
+                      }),
+                icon: const Icon(Icons.arrow_downward),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

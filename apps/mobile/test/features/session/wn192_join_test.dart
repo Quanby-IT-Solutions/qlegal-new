@@ -1,4 +1,5 @@
 import 'dart:io' as io;
+import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -12,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
@@ -94,88 +96,120 @@ void main() {
   });
 
   group('WN192-T05 — tapping Join actually opens the session', () {
-    testWidgets('the ticket reaches VID-2', (WidgetTester tester) async {
-      // Pumped rather than read: the source assertions above would still pass if the
-      // push were unreachable, and "unreachable but present" is exactly the shape of
-      // every one of the eight defects this pattern has produced.
-      JoinTicket? delivered;
-      final Dio dio = Dio()..httpClientAdapter = _JoinRoutes();
-      final GoRouter router = GoRouter(
-        initialLocation: '/lobby',
-        routes: <RouteBase>[
-          GoRoute(
-            path: '/lobby',
-            builder: (BuildContext context, GoRouterState state) =>
-                const SessionLobbyRoute(appointmentId: 'appt-1'),
-          ),
-          GoRoute(
-            path: AppRoutes.sessionLive,
-            builder: (BuildContext _, GoRouterState state) {
-              final Object? extra = state.extra;
-              // Three fields since VID-2 AC3: `withCamera` rides along so the session
-              // knows whether to publish video when the user joined audio-only.
-              delivered =
-                  extra
-                      is ({
-                        JoinTicket ticket,
-                        String appointmentId,
-                        bool withCamera,
-                      })
-                  ? extra.ticket
-                  : null;
-              return const Scaffold(body: Text('session opened'));
-            },
-          ),
-        ],
+    for (final isEnp in [false, true]) {
+      testWidgets(
+        isEnp
+            ? 'ENP starts the appointment before entering VID-2'
+            : 'the ticket reaches VID-2',
+        (WidgetTester tester) async {
+          // Pumped rather than read: the source assertions above would still pass if the
+          // push were unreachable, and "unreachable but present" is exactly the shape of
+          // every one of the eight defects this pattern has produced.
+          JoinTicket? delivered;
+          final adapter = _JoinRoutes(isEnp: isEnp);
+          final Dio dio = Dio()..httpClientAdapter = adapter;
+          final GoRouter router = GoRouter(
+            initialLocation: '/lobby',
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/lobby',
+                builder: (BuildContext context, GoRouterState state) =>
+                    const SessionLobbyRoute(appointmentId: 'appt-1'),
+              ),
+              GoRoute(
+                path: AppRoutes.sessionLive,
+                builder: (BuildContext _, GoRouterState state) {
+                  final Object? extra = state.extra;
+                  // Three fields since VID-2 AC3: `withCamera` rides along so the session
+                  // knows whether to publish video when the user joined audio-only.
+                  delivered =
+                      extra
+                          is ({
+                            JoinTicket ticket,
+                            String appointmentId,
+                            bool withCamera,
+                          })
+                      ? extra.ticket
+                      : null;
+                  return const Scaffold(body: Text('session opened'));
+                },
+              ),
+            ],
+          );
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                dioProvider.overrideWithValue(dio),
+                connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
+                mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
+                batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+                sharedPreferencesProvider.overrideWithValue(prefs),
+              ],
+              child: MaterialApp.router(
+                routerConfig: router,
+                theme: AppTheme.light(),
+                locale: AppLocale.english,
+                localizationsDelegates: AppL10n.localizationsDelegates,
+                supportedLocales: AppLocale.supported,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // FR-VID-02 — both confirmations come before Join, and neither is inferred from a
+          // check passing. A preview nobody looked at is not a confirmation.
+          for (final String label in <String>[
+            'Yes, I can see myself',
+            'Yes, I could hear it',
+          ]) {
+            final Finder button = find.text(label);
+            expect(button, findsOneWidget, reason: label);
+            await tester.ensureVisible(button);
+            await tester.pumpAndSettle();
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+          }
+
+          final screen = tester.widget<SessionLobbyScreen>(
+            find.byType(SessionLobbyScreen),
+          );
+          expect(
+            screen.readiness.canJoin,
+            isTrue,
+            reason:
+                '${screen.readiness.results.map((r) => '${r.check}: ${r.state} ${r.failure}').join(', ')} ${screen.entryMessage}',
+          );
+          final Finder join = find.text(
+            isEnp ? 'Start session' : 'Join session',
+          );
+          expect(join, findsOneWidget, reason: 'the lobby must offer a way in');
+          await tester.ensureVisible(join);
+          await tester.pumpAndSettle();
+          await tester.tap(join);
+          await tester.pumpAndSettle();
+
+          expect(
+            delivered?.roomName,
+            'qlegal-apt-1',
+            reason: 'Join minted a token and went nowhere',
+          );
+          expect(find.text('session opened'), findsOneWidget);
+          expect(delivered?.isEnp, isEnp);
+          final starts = adapter.calls.where((o) => o.method == 'PUT').toList();
+          expect(starts.length, isEnp ? 1 : 0);
+          if (isEnp) {
+            expect(starts.single.data, {'status': 'in_session'});
+            expect(
+              adapter.calls.indexOf(starts.single),
+              lessThan(
+                adapter.calls.indexWhere((o) => o.path.endsWith('/join-token')),
+              ),
+            );
+          }
+        },
       );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            dioProvider.overrideWithValue(dio),
-            mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
-            batteryProbeProvider.overrideWithValue(const _BatteryOk()),
-            sharedPreferencesProvider.overrideWithValue(prefs),
-          ],
-          child: MaterialApp.router(
-            routerConfig: router,
-            theme: AppTheme.light(),
-            locale: AppLocale.english,
-            localizationsDelegates: AppL10n.localizationsDelegates,
-            supportedLocales: AppLocale.supported,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // FR-VID-02 — both confirmations come before Join, and neither is inferred from a
-      // check passing. A preview nobody looked at is not a confirmation.
-      for (final String label in <String>[
-        'Yes, I can see myself',
-        'Yes, I could hear it',
-      ]) {
-        final Finder button = find.text(label);
-        expect(button, findsOneWidget, reason: label);
-        await tester.ensureVisible(button);
-        await tester.pumpAndSettle();
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-      }
-
-      final Finder join = find.text('Join session');
-      expect(join, findsOneWidget, reason: 'the lobby must offer a way in');
-      await tester.ensureVisible(join);
-      await tester.pumpAndSettle();
-      await tester.tap(join);
-      await tester.pumpAndSettle();
-
-      expect(
-        delivered?.roomName,
-        'qlegal-apt-1',
-        reason: 'Join minted a token and went nowhere',
-      );
-      expect(find.text('session opened'), findsOneWidget);
-    });
+    }
   });
 
   group('WN192-T06 — arriving without a ticket is not a session', () {
@@ -224,6 +258,7 @@ void main() {
         ProviderScope(
           overrides: [
             dioProvider.overrideWithValue(dio),
+            connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
             sharedPreferencesProvider.overrideWithValue(prefs),
@@ -556,7 +591,10 @@ void main() {
 String _read(String path) => io.File(path).readAsStringSync();
 
 class _JoinRoutes implements HttpClientAdapter {
-  _JoinRoutes({this.failJoinToken = false});
+  _JoinRoutes({this.failJoinToken = false, this.isEnp = false});
+  final bool isEnp;
+  bool started = false;
+  final List<RequestOptions> calls = [];
 
   /// Stands in for the backend being unreachable, which is what actually happened.
   final bool failJoinToken;
@@ -570,6 +608,8 @@ class _JoinRoutes implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    calls.add(options);
+    if (options.path.endsWith('/appointments/appt-1/status')) started = true;
     if (failJoinToken && options.path.endsWith('/sessions/join-token')) {
       throw DioException.connectionError(
         requestOptions: options,
@@ -577,16 +617,22 @@ class _JoinRoutes implements HttpClientAdapter {
       );
     }
     final String body = switch (options.path) {
-      final String p when p.endsWith('/sessions/liveness/status') =>
+      final String p when p.endsWith('/profile/me') => '{"id":"enp-1"}',
+      final String p when p.endsWith('/appointments/appt-1') =>
+        '{"id":"appt-1","enpId":"enp-1","canStart":true,"status":"${started ? 'in_session' : 'confirmed'}"}',
+      final String p
+          when p.endsWith('/sessions/lobby-check') && isEnp && !started =>
+        '{"kind":"wrong_status","status":"confirmed"}',
+      final String p when p.endsWith('/sessions/liveness/daily/status') =>
         '{"isVerified":true,"verifiedAt":"2026-09-02T00:00:00Z","transactionId":"t"}',
       final String p when p.endsWith('/sessions/lobby-check') =>
         '{"kind":"ok",'
             '"livekitRoomName":"qlegal-apt-1","displayName":"Client",'
-            '"participantRole":"client"}',
+            '"participantRole":"${isEnp ? 'enp' : 'client'}"}',
       final String p when p.endsWith('/sessions/join-token') =>
         '{"token":"jwt","livekitUrl":"wss://livekit.example",'
             '"livekitRoomName":"qlegal-apt-1","sessionRoomId":"sr-1",'
-            '"participantRole":"client","displayName":"Client"}',
+            '"participantRole":"${isEnp ? 'enp' : 'client'}","displayName":"Client"}',
       _ => '{}',
     };
     return ResponseBody.fromString(
@@ -626,4 +672,11 @@ Future<bool> _tryPublish(Future<void>? Function() enable) async {
   } on Object {
     return false;
   }
+}
+
+class _OnlineProbe implements ConnectivityProbe {
+  @override
+  Future<bool> isReachable() async => true;
+  @override
+  Future<Reachability> probe() async => Reachability.reachable;
 }

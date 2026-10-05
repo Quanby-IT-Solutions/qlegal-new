@@ -34,6 +34,10 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.onManageDocuments,
+    this.onRetryMedia,
+    this.onMediaSettings,
+    this.mediaStatus,
   });
 
   final NotarialSessionState state;
@@ -59,6 +63,10 @@ class SessionLiveView extends StatelessWidget {
   final String? signActionLabel;
   final String? signingStatus;
   final VoidCallback? onViewDocument;
+  final VoidCallback? onManageDocuments;
+  final VoidCallback? onRetryMedia;
+  final VoidCallback? onMediaSettings;
+  final String? mediaStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +123,14 @@ class SessionLiveView extends StatelessWidget {
                 ),
               ),
             ),
+          if (onManageDocuments != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.primary(
+                label: l10n.vidEnpDocuments,
+                onPressed: onManageDocuments,
+              ),
+            ),
           if (onSign != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -140,14 +156,40 @@ class SessionLiveView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: Text(
-                !hasMicrophone
-                    ? l10n.vidNoMediaNotice
-                    : l10n.vidAudioOnlyNotice,
+                mediaStatus ??
+                    (!hasMicrophone && !hasCamera
+                        ? l10n.vidMediaUnavailable
+                        : !hasMicrophone
+                        ? l10n.vidMicrophoneUnavailable
+                        : l10n.vidCameraUnavailable),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onInverseSurface,
                 ),
               ),
+            ),
+          if (!hasCamera || !hasMicrophone)
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.sm,
+              children: [
+                if (onRetryMedia != null)
+                  TextButton(
+                    onPressed: onRetryMedia,
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onInverseSurface,
+                    ),
+                    child: Text(l10n.vidRetryMedia),
+                  ),
+                if (onMediaSettings != null)
+                  TextButton(
+                    onPressed: onMediaSettings,
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onInverseSurface,
+                    ),
+                    child: Text(l10n.vidMediaSettings),
+                  ),
+              ],
             ),
           SessionLiveControls(
             state: state,

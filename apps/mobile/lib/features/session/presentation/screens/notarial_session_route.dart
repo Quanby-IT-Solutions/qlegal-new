@@ -27,6 +27,9 @@ import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/enp_session_documents.dart';
+import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/widgets/enp_session_documents_panel.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -40,6 +43,10 @@ import 'package:mobile/features/session/presentation/widgets/signing_attestation
 import 'package:mobile/shared/widgets/widgets.dart';
 
 part 'notarial_session_route.g.dart';
+
+final sessionMediaProbeProvider = Provider<MediaDeviceProbe>(
+  (ref) => const DeviceMediaDeviceProbe(),
+);
 
 /// Keeps the screen awake for the session (FR-VID-08).
 @Riverpod(keepAlive: true)
@@ -178,6 +185,75 @@ enum _NotarizedFetchState { idle, fetching, ready, failed }
 class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   NotarialSessionState _state = const NotarialSessionState();
   bool _available = true;
+  bool get _isEnp => widget.ticket?.isEnp == true;
+  bool _retryingMedia = false;
+  String? _mediaStatus;
+
+  Future<void> _manageDocuments() async {
+    final id = widget.appointmentId;
+    if (!_isEnp || id == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => EnpSessionDocumentsPanel(
+        api: EnpSessionDocuments(ref.read(dioProvider)),
+        meetingId: id,
+        onSelectDocument: (doc) => setState(() {
+          _documentFileId = doc;
+          _roster = null;
+          _attestation = const SignerAttestation(
+            required_: true,
+            role: 'enp',
+            text: null,
+            acknowledged: false,
+          );
+          _signingNotice = null;
+          _notarizedFile = null;
+          _notarizedFetchState = _NotarizedFetchState.idle;
+          _notarizedFetchFailure = null;
+          _documentDownloaded = false;
+          _passwordCopied = false;
+        }),
+      ),
+    );
+    if (mounted) await _refreshSigning(awaitProviderSync: true);
+  }
+
+  Future<void> _retryMedia() async {
+    if (_retryingMedia) return;
+    setState(() {
+      _retryingMedia = true;
+      _mediaStatus = null;
+    });
+    try {
+      final probe = ref.read(sessionMediaProbeProvider);
+      if (!_room.hasCamera) {
+        final result = await probe.camera();
+        if (!mounted) return;
+        if (result.state == CheckState.passed) {
+          await _videoRoom.setCamera(on: true);
+        }
+      }
+      if (!_room.hasMicrophone) {
+        final result = await probe.microphone();
+        if (!mounted) return;
+        if (result.state == CheckState.passed) {
+          await _videoRoom.setMicrophone(on: true);
+        }
+      }
+      if (mounted &&
+          (!_videoRoom.state.hasCamera || !_videoRoom.state.hasMicrophone)) {
+        setState(() => _mediaStatus = context.l10n.vidMediaRetryFailed);
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _mediaStatus = context.l10n.vidMediaRetryFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _retryingMedia = false);
+    }
+  }
 
   /// The three things `dispose` must release, captured while the widget is still mounted.
   ///
@@ -448,9 +524,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           // never happened. The comment here claimed that was "exactly what it says". It
           // was not; I had not read the string.
           VideoPhase.connected
-              when room.remotes.isEmpty && !room.hasSeenAnyone =>
+              when !_isEnp && room.remotes.isEmpty && !room.hasSeenAnyone =>
             ConnectionPhase.notaryNotJoinedYet,
-          VideoPhase.connected when room.remotes.isEmpty =>
+          VideoPhase.connected when !_isEnp && room.remotes.isEmpty =>
             ConnectionPhase.waitingForNotary,
           VideoPhase.connected => ConnectionPhase.connected,
           VideoPhase.idle ||
@@ -820,7 +896,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               documentId: doc,
               awaitProviderSync: awaitProviderSync,
             );
-        if (mounted) setState(() => _roster = roster);
+        if (mounted && _documentFileId == doc) setState(() => _roster = roster);
       } on Object catch (error) {
         // The roster keeps whatever it had. A stale roster still names the person the
         // document is waiting on; an emptied one would silently retract the only
@@ -832,7 +908,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         final SignerAttestation attestation = await ref
             .read(ienAttestationClientProvider)
             .read(appointmentId: id, documentFileId: doc);
-        if (mounted) setState(() => _attestation = attestation);
+        if (mounted && _documentFileId == doc) {
+          setState(() => _attestation = attestation);
+        }
       } on Object catch (error) {
         // Keeps whatever it had. **Not defaulted to "not required"** on a failed read:
         // that would offer a signing control the server is about to refuse, which is the
@@ -1091,7 +1169,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     if (!folder.existsSync()) folder.createSync(recursive: true);
     final File file = File('${folder.path}/$doc.pdf');
     await file.writeAsBytes(bytes, flush: true);
-    _notarizedFile = file;
+    if (_documentFileId == doc) _notarizedFile = file;
     return file;
   }
 
@@ -1371,7 +1449,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       ),
       // Not an error: the notary is mid-preparation and the signer has nothing to fix.
       SigningStage.awaitingPlot => (
-        text: l10n.vidSignAwaitingPlot,
+        text: _isEnp ? l10n.vidEnpAwaitingPlot : l10n.vidSignAwaitingPlot,
         isError: false,
       ),
       SigningStage.waitingForTurn => (
@@ -1448,7 +1526,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
       state: _state,
-      notaryName: widget.notaryName ?? '',
+      notaryName: _isEnp && _room.remotes.isEmpty
+          ? context.l10n.vidEnpWaitingParticipants
+          : _isEnp
+          ? _room.remotes.first.name
+          : widget.notaryName ?? '',
+      onManageDocuments: _isEnp && widget.appointmentId != null
+          ? _manageDocuments
+          : null,
+      onRetryMedia: _retryingMedia ? null : _retryMedia,
+      onMediaSettings: () => ref.read(sessionMediaProbeProvider).openSettings(),
+      mediaStatus: _mediaStatus,
       isAvailable: _available,
       onToggle: _toggle,
       // **Opens the support sheet, and navigates nowhere** (`WN-203`).
