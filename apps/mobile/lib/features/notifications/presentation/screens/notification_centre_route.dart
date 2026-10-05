@@ -582,13 +582,23 @@ void pushRegistrationFollowsSession(Ref ref) {
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
 @Riverpod(keepAlive: true)
 class NotificationPrePromptState extends _$NotificationPrePromptState {
+  /// "Not now" in **this install** (NTF-20). The answer itself lives in the secure store,
+  /// which on iOS is the Keychain and outlives deleting the app, so a reinstall inherited
+  /// it and never offered notifications again. App preferences go with the app on both
+  /// platforms, so the answer counts only when this marker agrees.
+  static const String declinedThisInstallKey =
+      'notifications_pre_prompt_declined_this_install';
+
   @override
   Future<NotificationPermissionPolicy> build() async =>
       NotificationPermissionPolicy(
         authorization: await ref.read(notificationPermissionProvider).status(),
-        hasDeclinedPrePrompt: await ref
-            .read(notificationStoreProvider)
-            .hasDeclinedPrePrompt(),
+        hasDeclinedPrePrompt:
+            await ref.read(notificationStoreProvider).hasDeclinedPrePrompt() &&
+            (ref
+                    .read(sharedPreferencesProvider)
+                    .getBool(declinedThisInstallKey) ??
+                false),
       );
 
   /// The user said yes to **our** prompt; only now may the OS one appear.
@@ -615,6 +625,9 @@ class NotificationPrePromptState extends _$NotificationPrePromptState {
     final NotificationPermissionPolicy? policy = state.value;
     if (policy == null) return;
     await ref.read(notificationStoreProvider).declinePrePrompt();
+    await ref
+        .read(sharedPreferencesProvider)
+        .setBool(declinedThisInstallKey, true);
     state = AsyncValue<NotificationPermissionPolicy>.data(
       NotificationPermissionPolicy(
         authorization: policy.authorization,
