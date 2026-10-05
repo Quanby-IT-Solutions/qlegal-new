@@ -50,6 +50,13 @@ const STEPS = [
 
 type StepId = (typeof STEPS)[number]["id"]
 
+type OrderSubscriptionState = {
+	values: Pick<
+		OrderFormValues,
+		"businessType" | "initialTerm" | "includeWhiteLabel" | "includeApiIntegration" | "acceptedTerms"
+	>
+}
+
 const fieldClass =
 	"h-10 w-full bg-background/90 dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 
@@ -591,9 +598,9 @@ export function OrderFormContent() {
 															}}
 														/>
 
-														<form.Subscribe selector={state => state.values.businessType}>
-															{businessType =>
-																businessType === "other" ? (
+														<form.Subscribe>
+															{(state: OrderSubscriptionState) =>
+																state.values.businessType === "other" ? (
 																	<form.Field
 																		name="businessTypeOther"
 																		children={field => {
@@ -837,9 +844,9 @@ export function OrderFormContent() {
 															}}
 														/>
 
-														<form.Subscribe selector={state => state.values.initialTerm}>
-															{initialTerm =>
-																initialTerm === "other" ? (
+														<form.Subscribe>
+															{(state: OrderSubscriptionState) =>
+																state.values.initialTerm === "other" ? (
 																	<form.Field
 																		name="initialTermOther"
 																		children={field => {
@@ -908,9 +915,9 @@ export function OrderFormContent() {
 																/>
 															</div>
 
-															<form.Subscribe selector={state => state.values.includeWhiteLabel}>
-																{includeWhiteLabel =>
-																	includeWhiteLabel ? (
+															<form.Subscribe>
+																{(state: OrderSubscriptionState) =>
+																	state.values.includeWhiteLabel ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase dark:text-white/45">
 																				New Domain
@@ -1053,11 +1060,9 @@ export function OrderFormContent() {
 																/>
 															</div>
 
-															<form.Subscribe
-																selector={state => state.values.includeApiIntegration}
-															>
-																{includeApiIntegration =>
-																	includeApiIntegration ? (
+															<form.Subscribe>
+																{(state: OrderSubscriptionState) =>
+																	state.values.includeApiIntegration ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<form.Field
 																				name="apiSystemForIntegration"
@@ -1328,11 +1333,11 @@ export function OrderFormContent() {
 												<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
 											</Button>
 										) : (
-											<form.Subscribe selector={state => state.values.acceptedTerms}>
-												{acceptedTerms => (
+											<form.Subscribe>
+												{(state: OrderSubscriptionState) => (
 													<Button
 														type="submit"
-														disabled={isSubmitting || !acceptedTerms}
+														disabled={isSubmitting || !state.values.acceptedTerms}
 														className="min-w-36"
 													>
 														{isSubmitting ? "Submitting…" : "Submit Order Form"}
