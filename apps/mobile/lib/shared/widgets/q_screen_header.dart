@@ -154,11 +154,21 @@ class QScreenHeader extends StatelessWidget {
                             Icons.person_outline,
                             color: theme.colorScheme.primary,
                           )
-                        : Text(
-                            initials!,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
+                        // The circle is a fixed size and the letters scale with the
+                        // OS text setting, so at 310% "MI" wrapped and showed only "M".
+                        // Shrink to fit rather than grow the circle into the title.
+                        : Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xxs),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                initials!,
+                                maxLines: 1,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
                           ),
                   ),
