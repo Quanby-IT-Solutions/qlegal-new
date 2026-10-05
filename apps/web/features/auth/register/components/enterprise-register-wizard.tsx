@@ -179,6 +179,10 @@ type FormValues = Omit<CreateEnterpriseApplicationInput, "acceptedTerms"> & {
 	acceptedTerms: boolean
 }
 
+type TrainingScheduleSubscriptionState = {
+	values: Pick<FormValues, "trainingScheduleOption">
+}
+
 function emptyDocumentStagingIds(): FormValues["documentStagingIds"] {
 	return {
 		sec_dti_certificate: "",
@@ -968,9 +972,9 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 									</Field>
 								)}
 							</form.Field>
-							<form.Subscribe selector={state => state.values.trainingScheduleOption}>
-								{(option: string) =>
-									option === "standard" ? (
+							<form.Subscribe>
+								{(state: TrainingScheduleSubscriptionState) =>
+									state.values.trainingScheduleOption === "standard" ? (
 										<div className="space-y-2">
 											<form.Field name="standardSlotTuesday">
 												{field => (
