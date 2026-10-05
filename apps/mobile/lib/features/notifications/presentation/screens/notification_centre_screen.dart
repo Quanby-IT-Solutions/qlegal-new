@@ -165,13 +165,21 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                         spacing: AppSizing.minNeighbourSpacing,
                         runSpacing: AppSpacing.xxs,
                         children: <Widget>[
+                          // Shrinks only when the word is wider than the page: at 310%
+                          // the step-down below still left "Notifications" too wide, and
+                          // it broke mid-word (NTF-19 row 22).
                           Semantics(
                             header: true,
-                            child: Text(
-                              l10n.notCentreTitle,
-                              style: enlargedText
-                                  ? theme.textTheme.titleLarge
-                                  : theme.textTheme.displaySmall,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                l10n.notCentreTitle,
+                                maxLines: 1,
+                                style: enlargedText
+                                    ? theme.textTheme.titleLarge
+                                    : theme.textTheme.displaySmall,
+                              ),
                             ),
                           ),
                           // "Mark all as read" appears only when something is unread. Annex A-2
