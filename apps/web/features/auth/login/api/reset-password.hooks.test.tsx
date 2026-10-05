@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
+	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "qlegal" } }),
 	authClient: {
 		resetPassword: mocks.resetPassword,
 	},
