@@ -333,7 +333,9 @@ void main() {
       final PrefsDailyLivenessPromptStore store = PrefsDailyLivenessPromptStore(
         prefs,
       );
-      final DateTime now = DateTime(2026, 10, 1, 9);
+      // The real clock, because isSnoozed reads it: a fixed date expired at 09:00 on
+      // 2026-10-02 and the test has failed for everyone since.
+      final DateTime now = DateTime.now();
 
       expect(store.isSnoozed('u1'), isFalse);
       await store.snooze('u1', now: now);
