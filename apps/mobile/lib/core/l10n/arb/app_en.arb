@@ -6475,5 +6475,19 @@
   "ctcEinvoicePending": "An invoice is being prepared for this fee. Settling it is handled outside the app.",
   "@ctcEinvoicePending": {
     "description": "NPR-6 — the e-invoice exists but has no number yet (still being created or sent)."
+  },
+  "reqQuoteEinvoiceIssued": "Invoice {reference} has been emailed to you. Once you've paid it, come back and we'll confirm your booking.",
+  "@reqQuoteEinvoiceIssued": {
+    "description": "REQ-2 — the quote is billed by e-Snapped e-invoice, so there is no checkout page to open. Names the invoice and what to do next, rather than reporting a failure to open a page that was never issued.",
+    "placeholders": {
+      "reference": {
+        "type": "String",
+        "example": "INV-00123"
+      }
+    }
+  },
+  "reqQuoteEinvoicePending": "We're emailing you an invoice for this price. Once you've paid it, come back and we'll confirm your booking.",
+  "@reqQuoteEinvoicePending": {
+    "description": "REQ-2 — same as reqQuoteEinvoiceIssued but the invoice has no number yet (still being created or sent)."
   }
 }

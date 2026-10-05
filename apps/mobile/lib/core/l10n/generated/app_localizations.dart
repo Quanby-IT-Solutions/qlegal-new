@@ -8627,6 +8627,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'An invoice is being prepared for this fee. Settling it is handled outside the app.'**
   String get ctcEinvoicePending;
+
+  /// REQ-2 — the quote is billed by e-Snapped e-invoice, so there is no checkout page to open. Names the invoice and what to do next, rather than reporting a failure to open a page that was never issued.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice {reference} has been emailed to you. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
+  String reqQuoteEinvoiceIssued(String reference);
+
+  /// REQ-2 — same as reqQuoteEinvoiceIssued but the invoice has no number yet (still being created or sent).
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
+  String get reqQuoteEinvoicePending;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

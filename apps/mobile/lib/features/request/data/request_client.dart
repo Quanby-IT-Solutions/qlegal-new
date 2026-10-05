@@ -124,6 +124,9 @@ class QuotePayment {
     this.breakdown,
     this.refundRequestStatus,
     this.savedCreditPhp,
+    this.einvoiceEnabled = false,
+    this.einvoiceReferenceNo,
+    this.einvoiceIssuing = false,
   });
 
   /// The staging appointment the payment belongs to — created by `ensureQuoteAppointment`
@@ -170,7 +173,28 @@ class QuotePayment {
   /// a refund would be the wrong word and set the wrong expectation.
   final int? savedCreditPhp;
 
-  bool get isReadyToPay => (checkoutUrl ?? '').isNotEmpty;
+  /// Whether this quote is billed through an e-Snapped e-invoice instead of a checkout.
+  ///
+  /// **`einvoiceEnabled` on the payment status.** When the platform runs with
+  /// `ESNAPPED_ENABLED=true`, reading the quote's payment status *issues* an invoice and
+  /// emails it; there is no hosted checkout to open, so `checkoutUrl` is null by design
+  /// rather than by failure. Without this the handoff read that null as "the provider did
+  /// not issue one" and said it could not open the payment page — which is not what
+  /// happened and leaves the client with no idea an invoice is on its way.
+  final bool einvoiceEnabled;
+
+  /// The e-Snapped invoice number, once issued. Null while it is still being created.
+  final String? einvoiceReferenceNo;
+
+  /// True while the invoice exists but has not been emailed yet.
+  final bool einvoiceIssuing;
+
+  /// Whether the client settles this themselves at a checkout, or waits for the invoice.
+  bool get isInvoiced => einvoiceEnabled;
+
+  /// **Never ready to pay when the fee is invoiced.** There is no page to open, and
+  /// offering one would start a second settlement path for money already on an invoice.
+  bool get isReadyToPay => !isInvoiced && (checkoutUrl ?? '').isNotEmpty;
 
   /// Whether there is anything worth showing as a receipt (NPR-2).
   ///
@@ -791,6 +815,7 @@ class HttpRequestClient implements RequestClient {
     final Object? credit = json['releasedPaymentCreditPhp'];
     final Object? settledAt = json['settledAt'];
     final Object? breakdown = json['breakdown'];
+    final Object? invoice = json['einvoice'];
     return QuotePayment(
       appointmentId: (json['appointmentId'] as String?) ?? fallbackId,
       // Absent reads as unpaid: treating an unreadable answer as settled would let the app
@@ -810,6 +835,15 @@ class HttpRequestClient implements RequestClient {
           : null,
       refundRequestStatus: json['refundRequestStatus'] as String?,
       savedCreditPhp: credit is num ? credit.toInt() : null,
+      // **`== true`, so an absent flag is "not invoiced".** The field is `undefined` unless
+      // the platform has e-invoicing on, and reading that as invoiced would hide the
+      // checkout from every client who is meant to use one.
+      einvoiceEnabled: json['einvoiceEnabled'] == true,
+      einvoiceReferenceNo: invoice is Map<String, Object?>
+          ? invoice['referenceNo'] as String?
+          : null,
+      einvoiceIssuing:
+          invoice is Map<String, Object?> && invoice['issuing'] == true,
     );
   }
 

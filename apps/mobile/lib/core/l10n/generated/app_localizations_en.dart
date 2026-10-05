@@ -5044,6 +5044,15 @@ class AppL10nEn extends AppL10n {
   @override
   String get ctcEinvoicePending =>
       'An invoice is being prepared for this fee. Settling it is handled outside the app.';
+
+  @override
+  String reqQuoteEinvoiceIssued(String reference) {
+    return 'Invoice $reference has been emailed to you. Once you\'ve paid it, come back and we\'ll confirm your booking.';
+  }
+
+  @override
+  String get reqQuoteEinvoicePending =>
+      'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.';
 }
 
 /// The translations for English (`en_XA`).
@@ -10252,4 +10261,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ctcEinvoicePending =>
       '«Áñ îñvôîçé îš béîñğ přépářéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String reqQuoteEinvoiceIssued(String reference) {
+    return '«Îñvôîçé $reference ĥáš bééñ émáîļéð ţô ÿôû. Ôñçé ÿôû\'vé páîð îţ, çômé báçķ áñð ŵé\'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get reqQuoteEinvoicePending =>
+      '«Ŵé\'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû\'vé páîð îţ, çômé báçķ áñð ŵé\'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 }

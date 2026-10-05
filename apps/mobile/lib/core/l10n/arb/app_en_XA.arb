@@ -1422,5 +1422,7 @@
   "docUploadLimitStillTooLarge": "«Ţĥôšé fîļéš ţôţáļ {total}, ŵĥîçĥ îš šţîļļ ôvéř {limit}. Šéñð féŵéř áţ á ţîmé. ng ang mga sa ay at ito para»",
   "ctcPayCouldNotOpen": "«Ŵé çôûļð ñôţ ôpéñ ţĥé páÿméñţ páğé. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»",
   "ctcEinvoiceIssued": "«Îñvôîçé {reference} ĥáš bééñ îššûéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng»",
-  "ctcEinvoicePending": "«Áñ îñvôîçé îš béîñğ přépářéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng ang»"
+  "ctcEinvoicePending": "«Áñ îñvôîçé îš béîñğ přépářéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng ang»",
+  "reqQuoteEinvoiceIssued": "«Îñvôîçé {reference} ĥáš bééñ émáîļéð ţô ÿôû. Ôñçé ÿôû'vé páîð îţ, çômé báçķ áñð ŵé'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga»",
+  "reqQuoteEinvoicePending": "«Ŵé'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû'vé páîð îţ, çômé báçķ áñð ŵé'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»"
 }

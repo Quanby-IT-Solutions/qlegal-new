@@ -809,6 +809,26 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
         return;
       }
 
+      // **An invoiced quote has nothing to open, and that is not a failure.** With
+      // `ESNAPPED_ENABLED=true` the server issues an e-invoice and emails it when the
+      // payment status is read, so `checkoutUrl` is null by design. Falling through to the
+      // "could not open the payment page" refusal below told the client something had gone
+      // wrong and left them unaware an invoice was on its way.
+      if (payment.isInvoiced) {
+        setState(() {
+          _paymentAppointmentId = payment.appointmentId;
+          _paidSlot = selectedSlot;
+        });
+        _say(
+          (payment.einvoiceReferenceNo ?? '').trim().isEmpty
+              ? l10n.reqQuoteEinvoicePending
+              : l10n.reqQuoteEinvoiceIssued(
+                  payment.einvoiceReferenceNo!.trim(),
+                ),
+        );
+        return;
+      }
+
       if (!payment.isReadyToPay) {
         _say(l10n.reqQuotePayCouldNotOpen);
         return;
