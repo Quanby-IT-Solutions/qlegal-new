@@ -21,6 +21,8 @@ export interface NotaryProfile {
 	city: string
 	province: string
 	specializations: NotarizationType[]
+	/** Areas of law the ENP practices (e.g. Corporate Law). */
+	legalSpecializations?: string[]
 	rating: number
 	reviewCount: number
 	baseFee: number

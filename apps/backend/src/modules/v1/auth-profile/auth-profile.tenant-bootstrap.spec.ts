@@ -11,8 +11,11 @@ describe("AuthProfileService tenant bootstrap", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toContain("platformId = DEFAULT_PLATFORM_ID")
-		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId,/)
+		expect(method).not.toContain("platformId = DEFAULT_PLATFORM_ID")
+		expect(method).toContain("platformId?: string | null")
+		expect(method).toContain("platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID")
+		expect(method).toContain("eq(clientProfiles.platformId, profilePlatformId)")
+		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId: profilePlatformId/)
 	})
 
 	it("stamps ENP bootstrap profile and personal sub-org rows with the active platform", () => {
@@ -22,8 +25,12 @@ describe("AuthProfileService tenant bootstrap", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toContain("platformId = DEFAULT_PLATFORM_ID")
-		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId,/)
-		expect(method).toMatch(/insert\(enpProfiles\)[\s\S]*platformId,/)
+		expect(method).not.toContain("platformId = DEFAULT_PLATFORM_ID")
+		expect(method).toContain("platformId?: string | null")
+		expect(method).toContain("platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID")
+		expect(method).toContain("eq(clientProfiles.platformId, profilePlatformId)")
+		expect(method).toContain("eq(enpProfiles.platformId, profilePlatformId)")
+		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).toMatch(/insert\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
 	})
 })

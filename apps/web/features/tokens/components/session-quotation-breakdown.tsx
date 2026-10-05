@@ -68,6 +68,7 @@ export function SessionQuotationBreakdown({
 	/** Selected TLPE brand MDR (client online pay). 0 when cash or not yet chosen. */
 	onlineFacilityFeePhp = 0,
 	onlineFacilityHint,
+	walletCreditPhp = 0,
 	className,
 }: {
 	qreditLines: SessionQuotationBreakdownLine[]
@@ -87,6 +88,8 @@ export function SessionQuotationBreakdown({
 	onlineFacilityFeePhp?: number
 	/** e.g. "Card · 3%" from selected TLPE brand. */
 	onlineFacilityHint?: string | null
+	/** Cancellation credit auto-applied to this quote's e-invoice. */
+	walletCreditPhp?: number
 	className?: string
 }) {
 	if (isLoading) {
@@ -112,6 +115,9 @@ export function SessionQuotationBreakdown({
 			? qreditsConsumed - availableTokens
 			: 0
 	const isClient = audience === "client"
+	const creditPhp = Math.max(0, Math.floor(walletCreditPhp))
+	const quoteTotalPhp = showVat ? peso.totalPhp : peso.subtotalPhp
+	const appliedCreditPhp = Math.min(creditPhp, quoteTotalPhp)
 	const facilityHint =
 		onlineFacilityHint?.trim() ||
 		(facilityPhp > 0
@@ -200,18 +206,28 @@ export function SessionQuotationBreakdown({
 								amountPhp={peso.onlineFacilityFeePhp}
 								hint={facilityHint}
 							/>
-							<PesoRow label="Signer wallet" amountPhp={0} />
 						</>
 					) : null}
-					{showVat ? <PesoRow label="VAT (12%)" amountPhp={peso.vatPhp} /> : null}
+					{showVat ? <PesoRow label="VAT (12%)" amountPhp={peso.vatPhp} /> : null}{" "}
 					<div className="border-foreground/15 border-t pt-2">
-						<PesoRow
-							label="TOTAL"
-							amountPhp={showVat ? peso.totalPhp : peso.subtotalPhp}
-							emphasize
-							rightAlignLabel
-						/>
+						<PesoRow label="TOTAL" amountPhp={quoteTotalPhp} emphasize rightAlignLabel />
 					</div>
+					{appliedCreditPhp > 0 ? (
+						<>
+							<div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm">
+								<span className="text-muted-foreground leading-snug">Wallet credit applied</span>
+								<span className="shrink-0 text-right text-emerald-700 tabular-nums dark:text-emerald-300">
+									-{formatPhp(appliedCreditPhp)}
+								</span>
+							</div>
+							<PesoRow
+								label="Amount due"
+								amountPhp={quoteTotalPhp - appliedCreditPhp}
+								emphasize
+								rightAlignLabel
+							/>
+						</>
+					) : null}
 				</div>
 			</section>
 		</div>

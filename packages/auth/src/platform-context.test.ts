@@ -24,6 +24,25 @@ describe("resolvePlatformIdFromHeaders", () => {
 		expect(platformId).toBe("notarioph")
 	})
 
+	it("uses the platform cookie for OAuth callbacks that cannot send custom headers", () => {
+		const platformId = resolvePlatformIdFromHeaders({
+			cookie: "other=1; qlegal.platform_id=notarioph; better-auth.state=abc",
+			host: "localhost:3001",
+		})
+
+		expect(platformId).toBe("notarioph")
+	})
+
+	it("prefers the explicit platform header over the platform cookie", () => {
+		const platformId = resolvePlatformIdFromHeaders({
+			"x-qlegal-platform-id": "qlegal",
+			cookie: "qlegal.platform_id=notarioph",
+			host: "localhost:3001",
+		})
+
+		expect(platformId).toBe("qlegal")
+	})
+
 	it("defaults to qlegal when no tenant signal is present", () => {
 		const platformId = resolvePlatformIdFromHeaders({
 			host: "localhost:3080",

@@ -2,7 +2,11 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
-import { resolveAccountRoleBadge } from "@repo/contracts"
+import {
+	normalizeLegalSpecializations,
+	normalizeNotarialActRates,
+	resolveAccountRoleBadge,
+} from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -68,6 +72,7 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { getSecretaryKind } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForOwner, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
@@ -428,28 +433,33 @@ export class AuthProfileService {
 
 	async ensureClientProfile(
 		userId: string,
-		platformId = DEFAULT_PLATFORM_ID
+		platformId?: string | null
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		const [existing] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		if (!existing) {
 			await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
 			const [afterClaim] = await db
 				.select()
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
 				.limit(1)
 			if (!afterClaim) {
 				const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 				const now = new Date()
 				await db.insert(clientProfiles).values({
-					platformId,
+					platformId: profilePlatformId,
 					userId,
 					firstName,
 					middleName,
@@ -467,24 +477,25 @@ export class AuthProfileService {
 	async bootstrapRole(
 		userId: string,
 		input: BootstrapRoleInput,
-		platformId = DEFAULT_PLATFORM_ID
+		platformId?: string | null
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		if (input.role === "client") {
-			return this.ensureClientProfile(userId, platformId)
+			return this.ensureClientProfile(userId, profilePlatformId)
 		}
 
 		const [enpBefore] = await db
 			.select()
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			.limit(1)
 		if (enpBefore) {
 			const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
 				input.enpOnboardingSubOrgId,
-				platformId
+				profilePlatformId
 			)
 			if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 				throw new BadRequestException("Unknown or inactive ENP onboarding group")
@@ -497,34 +508,53 @@ export class AuthProfileService {
 				const now = new Date()
 				const previousSubOrgId = enpBefore.subOrgId
 				await db.transaction(async tx => {
+					let personalId = previousSubOrgId
+					const [personalOrg] = await tx
+						.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+						.from(subOrgs)
+						.where(eq(subOrgs.id, previousSubOrgId))
+						.limit(1)
+					if (!personalOrg || personalOrg.kind !== "personal" || personalOrg.deletedAt) {
+						const [created] = await tx
+							.insert(subOrgs)
+							.values({
+								platformId: profilePlatformId,
+								ownerId: userId,
+								name:
+									`${enpBefore.firstName ?? ""} ${enpBefore.lastName ?? ""}`.trim() ||
+									"ENP workspace",
+								kind: "personal",
+								createdAt: now,
+								updatedAt: now,
+							})
+							.returning({ id: subOrgs.id })
+						if (!created) throw new NotFoundException("Failed to create personal workspace")
+						personalId = created.id
+					}
 					await tx
 						.update(enpProfiles)
 						.set({
-							subOrgId: selectedSubOrg.id,
+							subOrgId: personalId,
+							firmSubOrgId: selectedSubOrg.id,
 							onboardingPartnerLocked: Boolean(input.enpOnboardingSubOrgLocked),
 							updatedAt: now,
 						})
-						.where(eq(enpProfiles.userId, userId))
-					if (previousSubOrgId && previousSubOrgId !== selectedSubOrg.id) {
-						await tx
-							.update(subOrgs)
-							.set({ deletedAt: now, updatedAt: now })
-							.where(
-								and(
-									eq(subOrgs.id, previousSubOrgId),
-									eq(subOrgs.ownerId, userId),
-									eq(subOrgs.kind, "personal"),
-									isNull(subOrgs.deletedAt)
-								)
-							)
-					}
+						.where(
+							and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId))
+						)
+					await tx
+						.update(users)
+						.set({ activeWorkspace: "firm", updatedAt: now })
+						.where(eq(users.id, userId))
 				})
 			}
 			await this.tryAutoJoinDoconchainOrganization(userRow)
 			const [clientRow] = await db
 				.select()
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
 				.limit(1)
 			return this.getProfile(
 				userId,
@@ -532,7 +562,7 @@ export class AuthProfileService {
 			)
 		}
 
-		await this.ensureClientProfile(userId, platformId)
+		await this.ensureClientProfile(userId, profilePlatformId)
 
 		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
 		if (!kyc.ok) {
@@ -544,14 +574,16 @@ export class AuthProfileService {
 		const [clientBeforeEnp] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
 		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(
 			input.enpOnboardingSubOrgId,
-			platformId
+			profilePlatformId
 		)
 		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
 			throw new BadRequestException("Unknown or inactive ENP onboarding group")
@@ -559,16 +591,29 @@ export class AuthProfileService {
 		const subOrgLocked = Boolean(input.enpOnboardingSubOrgLocked)
 
 		await db.transaction(async tx => {
-			let subOrgId: string
-			if (firmClaim) {
-				subOrgId = firmClaim.qlegalSubOrgId
-			} else if (selectedSubOrg) {
-				subOrgId = selectedSubOrg.id
+			let personalId: string
+			let firmSubOrgId: string | null = null
+
+			if (firmClaim || selectedSubOrg) {
+				firmSubOrgId = firmClaim?.qlegalSubOrgId ?? selectedSubOrg!.id
+				const [personal] = await tx
+					.insert(subOrgs)
+					.values({
+						platformId: profilePlatformId,
+						ownerId: userId,
+						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+						kind: "personal",
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+				if (!personal) throw new NotFoundException("Failed to create sub-organization for ENP")
+				personalId = personal.id
 			} else {
 				const [sub] = await tx
 					.insert(subOrgs)
 					.values({
-						platformId,
+						platformId: profilePlatformId,
 						ownerId: userId,
 						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
 						kind: "personal",
@@ -577,13 +622,14 @@ export class AuthProfileService {
 					})
 					.returning()
 				if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
-				subOrgId = sub.id
+				personalId = sub.id
 			}
 
 			await tx.insert(enpProfiles).values({
-				platformId,
+				platformId: profilePlatformId,
 				userId,
-				subOrgId,
+				subOrgId: personalId,
+				firmSubOrgId,
 				firstName,
 				middleName,
 				lastName,
@@ -592,6 +638,12 @@ export class AuthProfileService {
 				createdAt: now,
 				updatedAt: now,
 			})
+			if (firmSubOrgId) {
+				await tx
+					.update(users)
+					.set({ activeWorkspace: "firm", updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		})
 
 		if (firmClaim) {
@@ -605,12 +657,14 @@ export class AuthProfileService {
 		const [enpAfter] = await db
 			.select()
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			.limit(1)
 		const [clientAfter] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		return this.getProfile(
 			userId,
@@ -624,8 +678,13 @@ export class AuthProfileService {
 	async cancelEnpOnboarding(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+			.limit(1)
 		if (!enp) {
 			throw new NotFoundException("No ENP profile found")
 		}
@@ -639,7 +698,9 @@ export class AuthProfileService {
 		const now = new Date()
 
 		await db.transaction(async tx => {
-			await tx.delete(enpProfiles).where(eq(enpProfiles.userId, userId))
+			await tx
+				.delete(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 			await tx
 				.update(subOrgs)
 				.set({ deletedAt: now, updatedAt: now })
@@ -653,11 +714,13 @@ export class AuthProfileService {
 				)
 		})
 
-		await this.ensureClientProfile(userId)
+		await this.ensureClientProfile(userId, profilePlatformId)
 		const [clientRow] = await db
 			.select()
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 			.limit(1)
 		return this.getProfile(
 			userId,
@@ -672,6 +735,7 @@ export class AuthProfileService {
 	): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
 		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
@@ -696,8 +760,18 @@ export class AuthProfileService {
 		}
 
 		const [[enpRow], [clientRow], workspace] = await Promise.all([
-			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db
+				.select()
+				.from(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+				.limit(1),
+			db
+				.select()
+				.from(clientProfiles)
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
+				.limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 		])
 
@@ -796,6 +870,8 @@ export class AuthProfileService {
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
+				legalSpecializations: enpRow.legalSpecializations ?? [],
+				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -923,7 +999,7 @@ export class AuthProfileService {
 			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
-			phone: null,
+			phone: userRow.phoneE164 ?? null,
 			organization: null,
 			position: null,
 			namePrefix: null,
@@ -956,6 +1032,7 @@ export class AuthProfileService {
 			identityReverifyReason: null,
 			identityBlockedReference: null,
 			hasEnpProfile: false,
+			secretaryKind: role === "secretary" ? await getSecretaryKind(userId) : null,
 			lmsCertificationEnabled,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -987,6 +1064,7 @@ export class AuthProfileService {
 				email: users.email,
 				name: users.name,
 				image: users.image,
+				platformId: users.platformId,
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				termsAcceptedAt: users.termsAcceptedAt,
@@ -996,6 +1074,7 @@ export class AuthProfileService {
 			.where(eq(users.id, userId))
 			.limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
@@ -1014,8 +1093,18 @@ export class AuthProfileService {
 			tokenPurchaseModuleEnabled,
 			paymentsModuleEnabled,
 		] = await Promise.all([
-			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			db
+				.select()
+				.from(enpProfiles)
+				.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
+				.limit(1),
+			db
+				.select()
+				.from(clientProfiles)
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+				)
+				.limit(1),
 			resolveUserWorkspace(userId, sessionActiveWorkspace),
 			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
@@ -1043,11 +1132,14 @@ export class AuthProfileService {
 				: clientRow
 					? mapIdentityFromEnp(clientRow.identityStatus)
 					: "unverified"
-		const dailyLiveness = await resolveDailyLivenessProfileFields({
-			userId,
-			role,
-			identityStatus,
-		})
+		const [dailyLiveness, secretaryKind] = await Promise.all([
+			resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			}),
+			role === "secretary" ? getSecretaryKind(userId) : Promise.resolve(null),
+		])
 
 		return {
 			id: userRow.id,
@@ -1055,6 +1147,7 @@ export class AuthProfileService {
 			name: userRow.name,
 			role,
 			accountRoleBadge,
+			secretaryKind,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 			hasEnpProfile,
@@ -1219,6 +1312,13 @@ export class AuthProfileService {
 					.set({ phoneE164: data.phone || null, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
 			}
+			/** Platform roles (sub_org_admin, etc.) have no ENP/client row — persist on users. */
+			if (!enpRow && !clientRow) {
+				await db
+					.update(users)
+					.set({ phoneE164: data.phone || null, updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		}
 
 		if (data.governmentIdExpiry !== undefined && (enpRow || clientRow)) {
@@ -1349,6 +1449,14 @@ export class AuthProfileService {
 			}
 			if (data.residentialAddress !== undefined) {
 				enpPatch.homeStreet = data.residentialAddress || null
+				dirty = true
+			}
+			if (data.legalSpecializations !== undefined) {
+				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.notarialActRates !== undefined) {
+				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {

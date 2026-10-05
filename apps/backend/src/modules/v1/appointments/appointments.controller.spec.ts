@@ -20,13 +20,21 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain("return readQlegal(context) ?? req.qlegalSessionContext ?? null")
 	})
 
-	it("resolves open slots with request session when oRPC qlegal is null", () => {
+	it("serves open slots to guests and signed-in users with the optional session fallback", () => {
+		expect(source).toContain("@AllowAnonymous()\n\t@Implement(v1.appointment.listEnpOpenSlots)")
+		expect(source).toContain("async listEnpOpenSlots(@Req() req: Request)")
 		expect(source).toContain(
-			"async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession)"
+			"this.service.listEnpOpenSlots(readOptionalQlegal(context, req), input)"
 		)
-		expect(source).toContain(
-			"this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)"
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async listEnpOpenSlots("),
+			serviceSource.indexOf("private buildListEnpOpenSlotsResult(")
 		)
+		expect(method).toContain("await this.assertEnpListedForGuests(enpId)")
+		expect(method).toContain("resolveDirectoryFirmAudience(null)")
+	})
+
+	it("keeps ENP availability management authenticated", () => {
 		expect(source).toContain(
 			"async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession)"
 		)
@@ -78,6 +86,53 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain(
 			"resolveQlegalContext(context, session, req)\n\t\t\t\treturn this.service.listPendingPrincipalIenQuicksign(qlegal)"
 		)
+	})
+
+	it("resolves lobby appointment reads with request session when oRPC qlegal is null", () => {
+		expect(source).toContain("async get(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.getOne(qlegal, input.id)"
+		)
+		expect(source).toContain(
+			"async listAttachments(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"return this.service.listAttachments(qlegal, input.id)"
+		)
+		expect(source).toContain(
+			"async listBookedDocumentTypes(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"return this.service.listBookedDocumentTypes(qlegal, input.id)"
+		)
+	})
+
+	it("resolves appointment status updates with request session when oRPC qlegal is null", () => {
+		expect(source).toContain(
+			"async updateStatus(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.updateStatus("
+		)
+	})
+
+	it("resolves live meeting document and recording actions with request session", () => {
+		for (const signature of [
+			"async listMeetingRecordings(@Req() req: Request, @Session() session: UserSession)",
+			"async linkMeetingDocument(@Req() req: Request, @Session() session: UserSession)",
+			"async createMeetingDocumentProject(@Req() req: Request, @Session() session: UserSession)",
+			"async updateMeetingDocumentFee(@Req() req: Request, @Session() session: UserSession)",
+			"async deleteMeetingDocument(@Req() req: Request, @Session() session: UserSession)",
+			"async linkMeetingRecording(@Req() req: Request, @Session() session: UserSession)",
+			"async deleteMeetingRecording(@Req() req: Request, @Session() session: UserSession)",
+		]) {
+			expect(source).toContain(signature)
+		}
+		const liveMeetingSlice = source.slice(
+			source.indexOf("@Implement(v1.appointment.listMeetingRecordings)"),
+			source.indexOf("@Implement(v1.appointment.getSigningScreenShareStatus)")
+		)
+		expect(liveMeetingSlice.match(/resolveQlegalContext\(context, session, req\)/g)).toHaveLength(7)
 	})
 
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {

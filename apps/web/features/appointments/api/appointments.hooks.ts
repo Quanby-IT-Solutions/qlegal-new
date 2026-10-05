@@ -11,6 +11,7 @@ import type {
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
+	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
@@ -20,6 +21,7 @@ import type {
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
@@ -146,20 +148,17 @@ export function useMyEnpAvailabilityQuery(input: {
 			(orpcClient as any).appointment.getMyEnpAvailability({
 				fromDate: input.fromDate,
 				toDate: input.toDate,
-			}) as Promise<{
-				configured: boolean
-				timeZone: string
-				slotDurationMinutes: number
-				days: Record<string, string[]>
-			}>,
+			}) as Promise<GetMyEnpAvailabilityResult>,
 	})
 }
 
 export function useUpdateMyEnpAvailabilityMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { days: Record<string, string[]> }) =>
-			(orpcClient as any).appointment.updateMyEnpAvailability(input),
+		mutationFn: async (input: UpdateMyEnpAvailability) =>
+			(orpcClient as any).appointment.updateMyEnpAvailability(
+				input
+			) as Promise<GetMyEnpAvailabilityResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: ["appointments", "my-enp-availability"],

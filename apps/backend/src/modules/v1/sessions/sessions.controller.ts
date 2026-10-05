@@ -446,6 +446,21 @@ export class SessionsController {
 		)
 	}
 
+	@Implement(v1.session.syncMeetingDocumentPlotStatus)
+	async syncMeetingDocumentPlotStatus(@Session() session: UserSession) {
+		return implement(v1.session.syncMeetingDocumentPlotStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.syncMeetingDocumentPlotStatus(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.markSignedForCurrentUser)
 	async markSignedForCurrentUser(@Session() session: UserSession) {
 		return implement(v1.session.markSignedForCurrentUser).handler(async ({ input, context }) => {

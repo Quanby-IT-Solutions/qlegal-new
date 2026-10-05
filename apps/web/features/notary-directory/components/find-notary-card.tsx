@@ -196,18 +196,22 @@ export function FindNotaryCard({
 								{notary.title} · {notary.commissionArea}
 							</p>
 						</div>
-						<p className="text-foreground flex items-center gap-1.5 text-xs font-medium">
-							<HugeiconsIcon
-								icon={StarIcon}
-								strokeWidth={0}
-								className="size-3.5 fill-amber-400 text-amber-400"
-								aria-hidden
-							/>
-							<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
-							<span className="text-muted-foreground font-normal">
-								{notary.reviewCount > 0 ? `· ${notary.reviewCount} reviews` : "· Lawyer"}
-							</span>
-						</p>
+						{notary.reviewCount > 0 ? (
+							<p className="text-foreground flex items-center gap-1.5 text-xs font-medium">
+								<HugeiconsIcon
+									icon={StarIcon}
+									strokeWidth={0}
+									className="size-3.5 fill-amber-400 text-amber-400"
+									aria-hidden
+								/>
+								<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
+								<span className="text-muted-foreground font-normal">
+									· {notary.reviewCount} reviews
+								</span>
+							</p>
+						) : (
+							<p className="text-muted-foreground text-xs">No reviews yet</p>
+						)}
 					</div>
 				</div>
 
@@ -248,18 +252,22 @@ export function FindNotaryCard({
 								{notary.title} · {notary.commissionArea}
 							</p>
 						</div>
-						<p className="text-foreground flex items-center gap-1.5 text-xs font-medium">
-							<HugeiconsIcon
-								icon={StarIcon}
-								strokeWidth={0}
-								className="size-3.5 fill-amber-400 text-amber-400"
-								aria-hidden
-							/>
-							<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
-							<span className="text-muted-foreground font-normal">
-								{notary.reviewCount > 0 ? `· ${notary.reviewCount} reviews` : "· Lawyer"}
-							</span>
-						</p>
+						{notary.reviewCount > 0 ? (
+							<p className="text-foreground flex items-center gap-1.5 text-xs font-medium">
+								<HugeiconsIcon
+									icon={StarIcon}
+									strokeWidth={0}
+									className="size-3.5 fill-amber-400 text-amber-400"
+									aria-hidden
+								/>
+								<span className="tabular-nums">{notary.rating.toFixed(1)}</span>
+								<span className="text-muted-foreground font-normal">
+									· {notary.reviewCount} reviews
+								</span>
+							</p>
+						) : (
+							<p className="text-muted-foreground text-xs">No reviews yet</p>
+						)}
 					</div>
 				</div>
 

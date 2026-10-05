@@ -70,11 +70,11 @@ export class AppointmentsController {
 		})
 	}
 
+	@AllowAnonymous()
 	@Implement(v1.appointment.listEnpOpenSlots)
-	async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession) {
-		requireAuthSession(session)
+	async listEnpOpenSlots(@Req() req: Request) {
 		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
-			return this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)
+			return this.service.listEnpOpenSlots(readOptionalQlegal(context, req), input)
 		})
 	}
 
@@ -144,28 +144,28 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.get)
-	async get(@Session() session: UserSession) {
+	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.get).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.getOne(qlegal, input.id)
 		})
 	}
 
 	@Implement(v1.appointment.listAttachments)
-	async listAttachments(@Session() session: UserSession) {
+	async listAttachments(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.listAttachments).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.listAttachments(qlegal, input.id)
 		})
 	}
 
 	@Implement(v1.appointment.listBookedDocumentTypes)
-	async listBookedDocumentTypes(@Session() session: UserSession) {
+	async listBookedDocumentTypes(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.listBookedDocumentTypes).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.listBookedDocumentTypes(qlegal, input.id)
 		})
 	}
@@ -180,19 +180,19 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.listMeetingRecordings)
-	async listMeetingRecordings(@Session() session: UserSession) {
+	async listMeetingRecordings(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.listMeetingRecordings).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.listMeetingRecordings(qlegal, input.id)
 		})
 	}
 
 	@Implement(v1.appointment.linkMeetingDocument)
-	async linkMeetingDocument(@Session() session: UserSession) {
+	async linkMeetingDocument(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.linkMeetingDocument).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.linkMeetingDocument(qlegal, input.id, {
 				fileObjectId: input.fileObjectId,
 				documentName: input.documentName,
@@ -204,11 +204,11 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.createMeetingDocumentProject)
-	async createMeetingDocumentProject(@Session() session: UserSession) {
+	async createMeetingDocumentProject(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.createMeetingDocumentProject).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.createMeetingDocumentProject(qlegal, input.id, {
 					fileObjectId: input.fileObjectId,
 					feePhp: input.feePhp,
@@ -219,11 +219,11 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.updateMeetingDocumentFee)
-	async updateMeetingDocumentFee(@Session() session: UserSession) {
+	async updateMeetingDocumentFee(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.updateMeetingDocumentFee).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.updateMeetingDocumentFee(
 					qlegal,
 					input.id,
@@ -235,19 +235,19 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.deleteMeetingDocument)
-	async deleteMeetingDocument(@Session() session: UserSession) {
+	async deleteMeetingDocument(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.deleteMeetingDocument).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.deleteMeetingDocument(qlegal, input.id, input.fileObjectId)
 		})
 	}
 
 	@Implement(v1.appointment.linkMeetingRecording)
-	async linkMeetingRecording(@Session() session: UserSession) {
+	async linkMeetingRecording(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.linkMeetingRecording).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.linkMeetingRecording(qlegal, input.id, {
 				fileObjectId: input.fileObjectId,
 				fileName: input.fileName,
@@ -256,10 +256,10 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.deleteMeetingRecording)
-	async deleteMeetingRecording(@Session() session: UserSession) {
+	async deleteMeetingRecording(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.deleteMeetingRecording).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.deleteMeetingRecording(qlegal, input.id, input.fileObjectId)
 		})
 	}
@@ -336,10 +336,10 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.updateStatus)
-	async updateStatus(@Session() session: UserSession) {
+	async updateStatus(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.updateStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.updateStatus(
 				qlegal,
 				input.id,

@@ -3,6 +3,7 @@ import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 	computeTokensMeetingPaymentBreakdown,
+	estimateAppointmentQreditsConsumed,
 } from "./meeting-payment-breakdown"
 
 jest.mock("@/config/env.config", () => ({
@@ -53,6 +54,21 @@ describe("resolveAltPayNetMdr", () => {
 			bps: 300,
 			label: "Card",
 		})
+	})
+})
+
+describe("estimateAppointmentQreditsConsumed", () => {
+	it("counts the 50 MB upload limit as 1 Qredit billed in the Platform fee with VAT", () => {
+		const base = { expectedSessionSignerCount: 2, sessionMode: "remote" as const }
+		expect(estimateAppointmentQreditsConsumed(base)).toBe(2)
+		expect(estimateAppointmentQreditsConsumed({ ...base, uploadLimitMb: 25 })).toBe(2)
+
+		const qreditsConsumed = estimateAppointmentQreditsConsumed({ ...base, uploadLimitMb: 50 })
+		expect(qreditsConsumed).toBe(3)
+		const breakdown = computeTokensMeetingPaymentBreakdown(500, qreditsConsumed)
+		expect(breakdown.qreditsFeePhp).toBe(150)
+		expect(breakdown.vatPhp).toBe(78)
+		expect(breakdown.totalPhp).toBe(728)
 	})
 })
 

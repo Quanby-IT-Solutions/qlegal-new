@@ -19,6 +19,7 @@ import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 	identityRenewalCopy,
+	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
@@ -117,6 +118,18 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			busyRef.current = false
 			setStatus("done")
 			onCompleteRef.current?.("error")
+			return
+		}
+
+		if (
+			workflow === "onboarding" &&
+			profile.identityStatus === "pending" &&
+			!isIdentityBlockedAsDuplicate(profile)
+		) {
+			toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
+			busyRef.current = false
+			setStatus("done")
+			onCompleteRef.current?.("blocked")
 			return
 		}
 

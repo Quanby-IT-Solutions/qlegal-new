@@ -156,7 +156,7 @@ describe("AppointmentRow", () => {
 			/>
 		)
 
-		expect(screen.queryByRole("button", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Reschedule" })).toBeVisible()
 	})
 
@@ -176,6 +176,6 @@ describe("AppointmentRow", () => {
 			/>
 		)
 
-		expect(screen.getByRole("button", { name: "Start meeting" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeVisible()
 	})
 })

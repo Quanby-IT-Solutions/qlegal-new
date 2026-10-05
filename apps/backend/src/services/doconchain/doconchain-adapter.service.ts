@@ -1490,20 +1490,22 @@ export class DoconchainAdapterService {
 	> {
 		const uuid = subOrganizationUuid.trim()
 		if (!uuid) throw new Error("Sub-organization UUID is required")
-		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"user-token": token,
-				"Accept": "application/json",
-			},
+		const raw = await this.withParentOrgAuthRetry(async token => {
+			const res = await fetch(url, {
+				headers: {
+					"Authorization": `Bearer ${token}`,
+					"user-token": token,
+					"Accept": "application/json",
+				},
+			})
+			const text = await res.text()
+			if (!res.ok) {
+				throw new Error(`DC sub-organization members HTTP ${res.status}: ${text.slice(0, 200)}`)
+			}
+			return text
 		})
-		const raw = await res.text()
-		if (!res.ok) {
-			throw new Error(`DC sub-organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
-		}
 		let json: unknown = null
 		try {
 			json = raw ? JSON.parse(raw) : null
@@ -6262,6 +6264,22 @@ export class DoconchainAdapterService {
 		throw new Error(`Could not obtain DocOnChain sub-org token. Last failure: ${minted.failure}`)
 	}
 
+	/** True when parent credentials mint a real per-user JWT for `email` (no static/mock fallback). */
+	async canMintParentTokenForEmail(email: string): Promise<boolean> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		const trimmed = email.trim()
+		if (!baseUrl || !trimmed) return false
+		const credentials = await resolveDoconchainApiCredentialsForEmail(trimmed, { forceParent: true })
+		if (!credentials?.clientKey || !credentials.clientSecret) return false
+		const minted = await this.mintAndCacheTokenForEmail(
+			trimmed,
+			baseUrl,
+			credentials.clientKey,
+			credentials.clientSecret
+		)
+		return "token" in minted
+	}
+
 	private async getParentOrgAccessToken(): Promise<string> {
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!env.DOCONCHAIN_API_URL?.trim()) {
@@ -6389,11 +6407,22 @@ export class DoconchainAdapterService {
 		)
 		if (typeId) typeById.set(typeId, input.subOrganizationTypeName.trim())
 		const mapped = this.mapDoconchainSubOrg(subData, typeById, new Map())
-		const credentials = this.extractDoconchainClientCredentials(root, subData)
+		const extracted = this.extractDoconchainClientCredentials(root, subData)
+		const credentials = {
+			clientKey: extracted.clientKey ?? mapped.clientKey ?? mapped.clientId,
+			clientSecret: extracted.clientSecret ?? mapped.clientSecret,
+		}
 		this.log.log(
 			`DC create sub-org ok uuid=${mapped.uuid.slice(0, 8)}… credentials=${credentials.clientKey ? "present" : "missing"}`
 		)
 		if (!credentials.clientKey || !credentials.clientSecret) {
+			this.log.warn(
+				`DC create sub-org missing credentials (key=${Boolean(credentials.clientKey)} secret=${Boolean(
+					credentials.clientSecret
+				)}) status=${res.status} rootKeys=[${Object.keys(root ?? {}).join(",")}] subKeys=[${Object.keys(
+					subData
+				).join(",")}]`
+			)
 			const remoteId = mapped.uuid?.trim() || mapped.id?.trim()
 			if (remoteId) {
 				try {

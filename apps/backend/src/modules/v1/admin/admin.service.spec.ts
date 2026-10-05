@@ -325,6 +325,7 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		email: "user@example.com",
 		emailVerified: true,
 		image: null,
+		globalProfileId: null,
 		platformRole: "none",
 		complianceAuditAccess: false,
 		termsAcceptedAt: null,
@@ -1360,8 +1361,10 @@ describe("AdminService DocOnChain tenant listing", () => {
 			})
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([{ ownerId: null }]),
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest.fn().mockResolvedValue([]),
+						}),
 					}),
 				}),
 			})
@@ -1421,8 +1424,10 @@ describe("AdminService DocOnChain tenant listing", () => {
 			})
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([{ ownerId: "former-admin-1" }]),
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest.fn().mockResolvedValue([{ ownerId: "former-admin-1" }]),
+						}),
 					}),
 				}),
 			})
@@ -1456,6 +1461,51 @@ describe("AdminService DocOnChain tenant listing", () => {
 			"soft-delete-user",
 			"soft-delete-user",
 		])
+	})
+
+	it("does not retire the deleting admin when they still own the placeholder firm", async () => {
+		const softDeletedIds: unknown[] = []
+		const service = createService({
+			deleteSubOrganization: jest.fn().mockResolvedValue({ message: "deleted" }),
+			fetchSubOrganizationMembers: jest.fn().mockResolvedValue([]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ qlegalSubOrgId: "firm-org-1" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest.fn().mockResolvedValue([]),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnThis(),
+					where: jest.fn().mockResolvedValue([{ secretaryUserId: "admin-user-1" }]),
+				}),
+			})
+		const setMock = jest.fn().mockImplementation((values: { deletedAt?: Date }) => ({
+			where: jest.fn().mockImplementation(() => {
+				softDeletedIds.push(values)
+				return Promise.resolve(undefined)
+			}),
+		}))
+		dbMock.update.mockReturnValue({ set: setMock })
+		dbMock.delete.mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
+		mockAuditInsert()
+
+		await service.deleteDoconchainSubOrg("dc-sub-uuid-1", "admin-user-1")
+
+		// Only the sub-org row itself is soft-deleted; no user accounts.
+		expect(softDeletedIds).toHaveLength(1)
 	})
 })
 

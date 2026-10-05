@@ -2,9 +2,11 @@ import { describe, expect, it } from "@jest/globals"
 
 import {
 	defaultBusinessHourTimes,
+	defaultWeeklyAvailability,
 	effectiveAvailabilityForOpenSlots,
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
+	normalizeWeeklyAvailability,
 	resolveAvailabilityDaysForRange,
 	toDateKeyInTimeZone,
 } from "./enp-availability"
@@ -32,6 +34,33 @@ describe("enp availability", () => {
 			toDate: "2026-09-22",
 		})
 		expect(days["2026-09-22"]).toEqual(["10:00", "10:30"])
+	})
+
+	it("applies a weekly schedule to every matching weekday over saved dates", () => {
+		const weekly = normalizeWeeklyAvailability({
+			"1": ["09:00", "09:30"],
+			"3": ["13:00"],
+		})
+		// 2026-10-05 and 2026-10-12 are Mondays; 2026-10-06 is a Tuesday.
+		const days = resolveAvailabilityDaysForRange({
+			configured: true,
+			saved: { "2026-10-05": ["15:00"] },
+			fromDate: "2026-10-05",
+			toDate: "2026-10-12",
+			weekly,
+		})
+		expect(days["2026-10-05"]).toEqual(["09:00", "09:30"])
+		expect(days["2026-10-12"]).toEqual(["09:00", "09:30"])
+		expect(days["2026-10-06"]).toEqual([])
+		expect(days["2026-10-07"]).toEqual(["13:00"])
+	})
+
+	it("defaults the weekly template to weekday business hours", () => {
+		const weekly = defaultWeeklyAvailability()
+		expect(weekly["0"]).toEqual([])
+		expect(weekly["6"]).toEqual([])
+		expect(weekly["1"]).toEqual(defaultBusinessHourTimes())
+		expect(normalizeWeeklyAvailability(null)).toBeNull()
 	})
 
 	it("keeps empty saved days unavailable", () => {

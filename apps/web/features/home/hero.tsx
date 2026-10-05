@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { Calendar03Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -146,6 +146,21 @@ export function Hero({
 							) : (
 								<>
 									<LandingNotarizeButton className="h-12 w-full px-6 sm:w-auto" />
+									<Link
+										href={"/consultation" as Route}
+										className={cn(
+											buttonVariants({ variant: "outline", size: "lg" }),
+											"h-12 w-full gap-2 px-7 text-base sm:w-auto sm:text-lg"
+										)}
+									>
+										<HugeiconsIcon
+											icon={Calendar03Icon}
+											strokeWidth={1.75}
+											className="size-5"
+											aria-hidden
+										/>
+										Book a consultation
+									</Link>
 									<a
 										href="/talk-to-sales"
 										className={cn(

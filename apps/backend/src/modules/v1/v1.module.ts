@@ -23,6 +23,7 @@ import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-par
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EnterprisePrefilledFormsModule } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.module"
+import { EsnappedAccountsModule } from "./esnapped-accounts/esnapped-accounts.module"
 import { EventsModule } from "./events/events.module"
 import { ExternalApiModule } from "./external-api/external-api.module"
 import { FilesModule } from "./files/files.module"
@@ -42,6 +43,7 @@ import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
+import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SalesEventsModule } from "./sales-events/sales-events.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
@@ -54,6 +56,7 @@ import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
+import { VouchersModule } from "./vouchers/vouchers.module"
 import { WalletModule } from "./wallet/wallet.module"
 import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
@@ -76,6 +79,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		OnboardingPartnersModule,
 		AuthProfileModule,
 		EmailMfaModule,
+		EsnappedAccountsModule,
 		EmailVerificationModule,
 		OnboardingModule,
 		CertExamModule,
@@ -101,6 +105,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EnpClientInviteModule,
 		EnterpriseIntakeModule,
 		SubOrgTokensModule,
+		VouchersModule,
 		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
@@ -115,6 +120,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
+		QuoteEinvoiceSyncModule,
 	],
 })
 export class V1Module {}

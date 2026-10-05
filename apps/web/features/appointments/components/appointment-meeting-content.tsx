@@ -137,7 +137,6 @@ import {
 	DynamicPlotConfirmDialog,
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
-	DynamicSignConfirmDialog,
 } from "./meeting/meeting-dynamic-panels"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
@@ -574,7 +573,6 @@ export function AppointmentMeetingContent({
 	const documentSigning = useDocumentSigning(appointmentId)
 	const documentPlotting = useMeetingPlotting(appointmentId)
 	const signingScreenShareGateRef = React.useRef<SigningScreenShareGateHandle | null>(null)
-	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
 	const requireSigningScreenShare = React.useCallback(
@@ -1851,7 +1849,7 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={(e: unknown) => {
+						onError={e => {
 							clearJoinPayload(appointmentId)
 							setPayload(null)
 							preparedRef.current = false
@@ -2051,14 +2049,14 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
-													getRecordingHref={(fileObjectId: string) =>
+													getRecordingHref={fileObjectId =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,
 															""
 														)}/v1/files/${encodeURIComponent(fileObjectId)}`
 													}
 													onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
-													isDeletingRecording={(fileObjectId: string) =>
+													isDeletingRecording={fileObjectId =>
 														deleteRecording.isPending &&
 														deleteRecording.variables?.fileObjectId === fileObjectId
 													}
@@ -2073,21 +2071,9 @@ export function AppointmentMeetingContent({
 				</div>
 			</div>
 
-			<DynamicSignConfirmDialog
-				open={signDialogOpen}
-				onOpenChange={(open: boolean) => {
-					if (!open && !documentSigning.isConfirmingSign) {
-						documentSigning.setSignConfirmDocumentId(null)
-					}
-				}}
-				documentName={documentSigning.signConfirmDocumentName}
-				isConfirming={documentSigning.isConfirmingSign}
-				onConfirm={() => void documentSigning.handleConfirmSignDone()}
-			/>
-
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
 						documentPlotting.setPlotConfirmDocumentId(null)
 					}
@@ -2095,11 +2081,12 @@ export function AppointmentMeetingContent({
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+				onDecline={() => void documentPlotting.handleDeclinePlotDone()}
 			/>
 
 			<DynamicNotarialAttestationDialog
 				open={enpAttestationOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !isSubmittingEnpAttestation) {
 						setEnpAttestationOpen(false)
 						setEnpAttestationAcknowledged(false)
@@ -2119,7 +2106,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicNotarialAttestationDialog
 				open={signAttestationOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !isSubmittingSignAttestation) {
 						setSignAttestationOpen(false)
 						setPendingSignAttestation(null)
@@ -2161,7 +2148,7 @@ export function AppointmentMeetingContent({
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
 				useDoconchainPrincipalSignature={false}
-				onSign={(requestId: string, acknowledgment: string, signatureImageData: string | undefined) =>
+				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}
 			/>
@@ -2169,7 +2156,7 @@ export function AppointmentMeetingContent({
 			{isEnp ? (
 				<AlertDialog
 					open={Boolean(timeBlockNotice)}
-					onOpenChange={(open: boolean) => {
+					onOpenChange={open => {
 						if (!open) setTimeBlockNotice(null)
 					}}
 				>

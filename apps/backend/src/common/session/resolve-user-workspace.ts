@@ -45,7 +45,17 @@ async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
  * Ensure the client has a personal sub-org (creates one if missing).
  * Reuses an existing ENP personal org when present so dual-role users share one workspace.
  */
-export async function ensureClientPersonalSubOrgId(userId: string): Promise<string> {
+export async function ensureClientPersonalSubOrgId(
+	userId: string,
+	platformId?: string | null
+): Promise<string> {
+	const [user] = await db
+		.select({ name: users.name, platformId: users.platformId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const profilePlatformId = platformId ?? user?.platformId ?? "qlegal"
+
 	const [client] = await db
 		.select({
 			subOrgId: clientProfiles.subOrgId,
@@ -53,7 +63,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			lastName: clientProfiles.lastName,
 		})
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
+		.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId)))
 		.limit(1)
 
 	if (client?.subOrgId) {
@@ -72,7 +82,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			lastName: enpProfiles.lastName,
 		})
 		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, userId))
+		.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 		.limit(1)
 	if (enp?.subOrgId) {
 		const [enpOrg] = await db
@@ -85,17 +95,16 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 				await db
 					.update(clientProfiles)
 					.set({ subOrgId: enpOrg.id, updatedAt: new Date() })
-					.where(eq(clientProfiles.userId, userId))
+					.where(
+						and(
+							eq(clientProfiles.userId, userId),
+							eq(clientProfiles.platformId, profilePlatformId)
+						)
+					)
 			}
 			return enpOrg.id
 		}
 	}
-
-	const [user] = await db
-		.select({ name: users.name })
-		.from(users)
-		.where(eq(users.id, userId))
-		.limit(1)
 
 	const now = new Date()
 	const personalId = randomUUID()
@@ -103,6 +112,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 
 	await db.insert(subOrgs).values({
 		id: personalId,
+		platformId: profilePlatformId,
 		ownerId: userId,
 		name: label,
 		kind: "personal",
@@ -114,9 +124,10 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 		await db
 			.update(clientProfiles)
 			.set({ subOrgId: personalId, updatedAt: now })
-			.where(eq(clientProfiles.userId, userId))
+			.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId)))
 	} else {
 		await db.insert(clientProfiles).values({
+			platformId: profilePlatformId,
 			userId,
 			subOrgId: personalId,
 			firstName: user?.name?.split(/\s+/)[0] || "User",
@@ -137,19 +148,21 @@ export async function resolveUserWorkspace(
 	userId: string,
 	sessionActiveWorkspace?: ActiveWorkspace | null
 ): Promise<ResolvedWorkspace> {
-	const [[user], [client], [enp]] = await Promise.all([
-		db
-			.select({ activeWorkspace: users.activeWorkspace })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1),
+	const [user] = await db
+		.select({ activeWorkspace: users.activeWorkspace, platformId: users.platformId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const platformId = user?.platformId ?? "qlegal"
+
+	const [[client], [enp]] = await Promise.all([
 		db
 			.select({
 				subOrgId: clientProfiles.subOrgId,
 				firmSubOrgId: clientProfiles.firmSubOrgId,
 			})
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, platformId)))
 			.limit(1),
 		db
 			.select({
@@ -157,7 +170,7 @@ export async function resolveUserWorkspace(
 				firmSubOrgId: enpProfiles.firmSubOrgId,
 			})
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, platformId)))
 			.limit(1),
 	])
 
