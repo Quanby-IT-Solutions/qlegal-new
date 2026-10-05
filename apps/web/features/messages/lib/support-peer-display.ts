@@ -9,6 +9,9 @@ export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
 export const SALES_SUPPORT_TAG = "Sales & enterprise"
 
+export const ACCOUNTING_SUPPORT_DISPLAY_NAME = "QLegal Accounting"
+export const ACCOUNTING_SUPPORT_TAG = "Billing & payments"
+
 export function getPeerSupportTag(
 	conversation: Conversation,
 	currentUserId: string
@@ -28,6 +31,10 @@ export function isLegalSupportTag(tag: string | null | undefined): boolean {
 
 export function isSalesSupportTag(tag: string | null | undefined): boolean {
 	return tag === SALES_SUPPORT_TAG
+}
+
+export function isAccountingSupportTag(tag: string | null | undefined): boolean {
+	return tag === ACCOUNTING_SUPPORT_TAG
 }
 
 export function findSalesSupportPeer(peers: DmPeer[]): DmPeer | null {

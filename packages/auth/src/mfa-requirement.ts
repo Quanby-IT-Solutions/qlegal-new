@@ -1,18 +1,18 @@
 import { eq } from "drizzle-orm"
 
 import { createDBClient } from "@repo/db/client"
-import { users } from "@repo/db/schema"
+import { platformModuleFlags, users } from "@repo/db/schema"
 
 const CACHE_TTL_MS = 15_000
 
 const cache = new Map<string, { enabled: boolean; at: number }>()
 
 /** Platform roles that never go through the email OTP step, regardless of their stored preference. */
-const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary"])
+const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary", "super_admin", "admin"])
 
 /**
  * Whether this user has email OTP MFA enabled in Settings → Security.
- * Secretaries are always exempt.
+ * Secretaries, super admins, and admins are always exempt.
  * New users default to MFA on (column default + auth create hooks). Missing rows and DB read
  * failures still treat as off so an outage cannot lock everyone out of sign-in.
  * Cached briefly so session hooks / guards do not hit the DB every call.
@@ -43,6 +43,24 @@ export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean
 export function invalidateEmailMfaPreferenceCache(userId?: string): void {
 	if (userId) cache.delete(userId)
 	else cache.clear()
+}
+
+/**
+ * Super-admin default for new accounts (`platform_module_flags.email_mfa_default_enabled`).
+ * Missing row or read failure falls back to on, matching the column default.
+ */
+export async function getEmailMfaDefaultEnabled(): Promise<boolean> {
+	try {
+		const db = createDBClient()
+		const [row] = await db
+			.select({ enabled: platformModuleFlags.emailMfaDefaultEnabled })
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, "singleton"))
+			.limit(1)
+		return row?.enabled ?? true
+	} catch {
+		return true
+	}
 }
 
 /** @deprecated Use {@link isEmailMfaRequiredForUser}. Always returns false (no global gate). */

@@ -133,6 +133,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const showPerChildMeetingStarts = hasSplitRenChildren && !isSharedRenSignerSchedule(signerSlots)
 	const startWindowOpen = appointment.canStart === true
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const startMeetingLabel = isConsultation
+		? "Start consultation"
+		: appointment.sessionMode === "remote"
+			? "Start REN"
+			: "Start meeting"
+	const joinMeetingLabel = isConsultation
+		? "Join consultation"
+		: appointment.sessionMode === "remote"
+			? "Join REN"
+			: "Join meeting"
 	const isRenSession = sessionUsesVideoMeeting(appointment.sessionMode)
 	const canEditRenSchedules =
 		isRenSession &&
@@ -215,7 +225,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showStartAction ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
-					Start meeting
+					{startMeetingLabel}
 				</Link>
 			) : null}
 			{showPrepareLobbyAction ? (
@@ -225,7 +235,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						disabled
 						title="Start opens shortly before the scheduled signing time."
 					>
-						Start meeting
+						{startMeetingLabel}
 					</Button>
 					<Link
 						href={`/appointments/${appointment.id}/lobby` as Route}
@@ -237,7 +247,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			) : null}
 			{showJoinAction ? (
 				<Link href={`/appointments/${appointment.id}/lobby` as Route} className={buttonVariants()}>
-					Join meeting
+					{joinMeetingLabel}
 				</Link>
 			) : null}
 			{showSplitRenActions ? (

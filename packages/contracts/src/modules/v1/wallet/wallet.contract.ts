@@ -1,25 +1,14 @@
 import { oc } from "@orpc/contract"
 
 import {
-	CreateCancellationFeePaymentInputSchema,
-	CreateCancellationFeePaymentResultSchema,
-	CreateWalletTopUpInputSchema,
-	CreateWalletTopUpResultSchema,
 	EnpWalletListLedgerInputSchema,
 	EnpWalletListLedgerResultSchema,
 	EnpWalletSchema,
-	GetWalletTopUpStatusInputSchema,
-	WalletApplyToQuoteInputSchema,
-	WalletApplyToQuoteResultSchema,
 	WalletListLedgerInputSchema,
 	WalletListLedgerResultSchema,
-	WalletPaymentBrandsSchema,
-	WalletRemoveFromQuoteInputSchema,
-	WalletRemoveFromQuoteResultSchema,
 	WalletRequestRefundInputSchema,
 	WalletRequestRefundResultSchema,
 	WalletSchema,
-	WalletTopUpStatusSchema,
 } from "./wallet.schema.js"
 
 export const walletContract = {
@@ -61,26 +50,6 @@ export const walletContract = {
 		.input(EnpWalletListLedgerInputSchema)
 		.output(EnpWalletListLedgerResultSchema),
 
-	applyToQuote: oc
-		.route({
-			method: "POST",
-			path: "/wallet/apply-to-quote",
-			summary: "Apply QLegal Wallet balance toward a booking quote payment",
-			tags: ["Wallet"],
-		})
-		.input(WalletApplyToQuoteInputSchema)
-		.output(WalletApplyToQuoteResultSchema),
-
-	removeFromQuote: oc
-		.route({
-			method: "POST",
-			path: "/wallet/remove-from-quote",
-			summary: "Remove previously applied QLegal Wallet balance from a booking quote",
-			tags: ["Wallet"],
-		})
-		.input(WalletRemoveFromQuoteInputSchema)
-		.output(WalletRemoveFromQuoteResultSchema),
-
 	requestRefund: oc
 		.route({
 			method: "POST",
@@ -90,43 +59,4 @@ export const walletContract = {
 		})
 		.input(WalletRequestRefundInputSchema)
 		.output(WalletRequestRefundResultSchema),
-
-	createCancellationFeePayment: oc
-		.route({
-			method: "POST",
-			path: "/wallet/cancellation-fee-payment",
-			summary: "Create a ₱50 cancellation fee payment when wallet balance is insufficient",
-			tags: ["Wallet"],
-		})
-		.input(CreateCancellationFeePaymentInputSchema)
-		.output(CreateCancellationFeePaymentResultSchema),
-
-	listTopUpBrands: oc
-		.route({
-			method: "GET",
-			path: "/wallet/top-up/payment-brands",
-			summary: "List AltPayNet TLPE brands for peso wallet top-up",
-			tags: ["Wallet"],
-		})
-		.output(WalletPaymentBrandsSchema),
-
-	createTopUp: oc
-		.route({
-			method: "POST",
-			path: "/wallet/top-up",
-			summary: "Create AltPayNet checkout to top up the peso QLegal Wallet",
-			tags: ["Wallet"],
-		})
-		.input(CreateWalletTopUpInputSchema)
-		.output(CreateWalletTopUpResultSchema),
-
-	getTopUpStatus: oc
-		.route({
-			method: "GET",
-			path: "/wallet/top-up/{paymentIntentId}",
-			summary: "Get wallet top-up payment status (optional TLPE sync)",
-			tags: ["Wallet"],
-		})
-		.input(GetWalletTopUpStatusInputSchema)
-		.output(WalletTopUpStatusSchema),
 }

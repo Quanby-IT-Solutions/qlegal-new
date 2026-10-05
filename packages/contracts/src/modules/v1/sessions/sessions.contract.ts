@@ -62,6 +62,7 @@ import {
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
 	StopSessionRecordingResultSchema,
+	SyncMeetingDocumentPlotStatusResultSchema,
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
 	UpdateSessionStatusSchema,
@@ -421,6 +422,17 @@ export const sessionsContract = {
 		})
 		.input(MarkMeetingDocumentPlotCompleteInputSchema)
 		.output(MarkMeetingDocumentPlotCompleteResultSchema),
+
+	syncMeetingDocumentPlotStatus: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-status-sync",
+			summary:
+				"ENP or assigned secretary: record plotting complete only if DocOnChain/DocuSign already sent the document",
+			tags: ["Sessions"],
+		})
+		.input(MarkMeetingDocumentPlotCompleteInputSchema)
+		.output(SyncMeetingDocumentPlotStatusResultSchema),
 
 	markSignedForCurrentUser: oc
 		.route({

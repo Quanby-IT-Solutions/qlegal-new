@@ -385,8 +385,8 @@ describe("applyDedupeOutcomeFromKyc", () => {
 		expect(inserted).toHaveLength(0)
 	})
 
-	describe("blockOnly", () => {
-		it("blocks a foreign match before HyperVerge's review finishes", async () => {
+	describe("hold", () => {
+		it("records a foreign match for HyperVerge's reviewer without touching the profile", async () => {
 			mockDb.select
 				.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
 				.mockReturnValueOnce(
@@ -397,17 +397,26 @@ describe("applyDedupeOutcomeFromKyc", () => {
 			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
 				...baseArgs,
 				outcome: outcome({ matchedUids: ["hv-other-9"] }),
-				blockOnly: true,
+				mode: "hold",
 			})
 
-			expect(result).toEqual({ kind: "blocked", matchedUid: "hv-other-9" })
+			expect(result).toEqual({ kind: "held", matchedUid: "hv-other-9" })
+			expect(updateSets).toHaveLength(1)
+			expect(updateSets[0]).not.toHaveProperty("identityStatus")
+			expect(updateSets[0]).not.toHaveProperty("status")
 			expect(updateSets[0]).toMatchObject({
-				identityStatus: "failed",
-				identityReviewReason: "dedupe_match",
+				rawResponseJson: {
+					dedupeReview: {
+						status: "pending",
+						reason: "duplicate_suspected",
+						matchedUids: ["hv-other-9"],
+					},
+				},
 			})
+			expect(inserted[0]).toMatchObject({ eventType: "hyperverge_dedupe_review_pending" })
 		})
 
-		it("records a clear result without enrolling or auto-verifying", async () => {
+		it("still auto-verifies a re-KYC that only matches the user's own record", async () => {
 			mockDb.select
 				.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
 				.mockReturnValueOnce(
@@ -420,32 +429,83 @@ describe("applyDedupeOutcomeFromKyc", () => {
 
 			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
 				...baseArgs,
-				outcome: outcome({ enrolled: true, matchedUids: ["hv-own-0"] }),
-				blockOnly: true,
+				outcome: outcome({ matchedUids: ["hv-own-0"] }),
+				mode: "hold",
 			})
 
-			expect(result).toEqual({ kind: "clear" })
-			expect(updateSets).toHaveLength(1)
-			expect(updateSets[0]).not.toHaveProperty("identityStatus")
-			expect(updateSets[0]).not.toHaveProperty("hypervergeDedupeUid")
-			expect(updateSets[0]).toHaveProperty("rawResponseJson")
-			expect(inserted).toHaveLength(0)
+			expect(result).toEqual({ kind: "enrolled", uid: "hv-own-0", autoVerified: true })
 		})
+	})
 
-		it("records undecided when Logs have no dedupe data yet", async () => {
-			mockDb.select.mockReturnValueOnce(
-				selectReturning([{ rawResponseJson: {}, status: "needs_review" }])
-			)
+	describe("reviewer_approved", () => {
+		it("enrolls an approved duplicate instead of blocking it", async () => {
+			mockDb.select
+				.mockReturnValueOnce(
+					selectReturning([
+						{
+							rawResponseJson: { dedupeReview: { status: "approved" } },
+							status: "success",
+						},
+					])
+				)
+				.mockReturnValueOnce(
+					selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }])
+				)
+				.mockReturnValueOnce(selectReturning([heldProfile]))
 
 			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
 				...baseArgs,
-				outcome: null,
-				blockOnly: true,
+				outcome: outcome({ enrolled: true, matchedUids: ["hv-other-9"] }),
+				mode: "reviewer_approved",
 			})
 
-			expect(result).toEqual({ kind: "none", reason: "no_outcome" })
-			expect(updateSets).toHaveLength(1)
-			expect(updateSets[0]).toHaveProperty("rawResponseJson")
+			expect(result).toEqual({ kind: "enrolled", uid: "hv-own-1", autoVerified: false })
+			expect(updateSets[0]).not.toHaveProperty("identityStatus")
+			expect(updateSets[0]).toMatchObject({ hypervergeDedupeUid: "hv-own-1" })
+			expect(inserted.map(e => (e as { eventType: string }).eventType)).toEqual([
+				"hyperverge_dedupe_review_approved",
+				"hyperverge_dedupe_enrolled",
+			])
+		})
+
+		it("still blocks a blocklist hit", async () => {
+			mockDb.select
+				.mockReturnValueOnce(
+					selectReturning([
+						{
+							rawResponseJson: { dedupeReview: { status: "approved" } },
+							status: "success",
+						},
+					])
+				)
+				.mockReturnValueOnce(
+					selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }])
+				)
+				.mockReturnValueOnce(selectReturning([heldProfile]))
+
+			const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+				...baseArgs,
+				outcome: outcome({ blocklisted: true }),
+				mode: "reviewer_approved",
+			})
+
+			expect(result).toEqual({ kind: "blocked", matchedUid: null })
+			expect(updateSets[0]).toMatchObject({
+				identityStatus: "failed",
+				identityReviewReason: "dedupe_match",
+			})
+		})
+	})
+
+	it("skips an approved review in decide mode", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectReturning([
+				{ rawResponseJson: { dedupeReview: { status: "approved" } }, status: "success" },
+			])
+		)
+
+		await expect(applyDedupeOutcomeFromKyc(kycLogs, baseArgs)).resolves.toEqual({
+			kind: "skipped_resolved",
 		})
 	})
 

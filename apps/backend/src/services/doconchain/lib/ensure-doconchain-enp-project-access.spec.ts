@@ -106,6 +106,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			.fn()
 			.mockResolvedValue({ memberId: "1", alreadyMember: false }),
 		moveExistingOrganizationMemberToOrganization: jest.fn().mockResolvedValue(true),
+		canMintParentTokenForEmail: jest.fn().mockResolvedValue(false),
 		invalidateOrganizationMemberCaches: jest.fn(),
 	} as unknown as DoconchainAdapterService
 
@@ -119,6 +120,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			},
 		])
 		;(dc.moveExistingOrganizationMemberToOrganization as jest.Mock).mockResolvedValue(true)
+		;(dc.canMintParentTokenForEmail as jest.Mock).mockResolvedValue(false)
 		;(dc.autoJoinMemberInOrganization as jest.Mock).mockResolvedValue({
 			memberId: "1",
 			alreadyMember: false,
@@ -201,7 +203,33 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		})
 	})
 
-	it("rethrows when personal auto-join conflict cannot be resolved by move", async () => {
+	it("skips the parent move when the conflicting email already mints a parent token", async () => {
+		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
+			source: "parent",
+			clientKey: "parent-key",
+			clientSecret: "parent-secret",
+		})
+		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
+		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+			new Error(
+				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
+			)
+		)
+		;(dc.canMintParentTokenForEmail as jest.Mock).mockResolvedValue(true)
+
+		await ensureDoconchainEnpMembershipForProjectCreate(dc, {
+			enpUserId: "enp-1",
+			email: "jocelynmarquezlaranang@gmail.com",
+			firstName: "Jocelyn",
+			lastName: "Laranang",
+			activeContext: "personal",
+		})
+
+		expect(dc.canMintParentTokenForEmail).toHaveBeenCalledWith("jocelynmarquezlaranang@gmail.com")
+		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
+	})
+
+	it("continues to token mint when personal auto-join conflict cannot be resolved by move", async () => {
 		;(resolveDoconchainApiCredentialsForEmail as jest.Mock).mockResolvedValue({
 			source: "parent",
 			clientKey: "parent-key",
@@ -223,6 +251,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 				lastName: "Vega",
 				activeContext: "personal",
 			})
-		).rejects.toThrow(/could not place .* on parent org 156/i)
+		).resolves.toBeUndefined()
+		expect(dc.moveExistingOrganizationMemberToOrganization).toHaveBeenCalled()
 	})
 })

@@ -137,6 +137,9 @@ export function patchTokenPurchaseStatusCache(
 		selectedPaymentBrand: data.selectedPaymentBrand,
 		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
 		tokenDebt: "tokenDebt" in data ? data.tokenDebt : undefined,
+		billerooInvoiceReference:
+			"billerooInvoiceReference" in data ? data.billerooInvoiceReference : undefined,
+		billerooPaymentEmail: "billerooPaymentEmail" in data ? data.billerooPaymentEmail : undefined,
 	}
 	queryClient.setQueryData(tokenPurchaseStatusQueryKey(paymentIntentId), status)
 }

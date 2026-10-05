@@ -9,7 +9,6 @@ import {
 	CreateCtcPaymentResultSchema,
 	CtcPaymentStatusSchema,
 	CtcRequestIdSchema,
-	PayCtcFromWalletResultSchema,
 	RequestCertifiedTrueCopySchema,
 	RequestVoidDocumentSchema,
 	SignedDocumentSchema,
@@ -74,16 +73,6 @@ export const signedContract = {
 		})
 		.input(CreateCtcPaymentInputSchema)
 		.output(CreateCtcPaymentResultSchema),
-
-	payCtcFromWallet: oc
-		.route({
-			method: "POST",
-			path: "/signed/ctc/{requestId}/payment/wallet",
-			summary: "Pay a certified true copy quote from the client's QLegal Wallet",
-			tags: ["Signed"],
-		})
-		.input(CtcRequestIdSchema)
-		.output(PayCtcFromWalletResultSchema),
 
 	simulateCtcPayment: oc
 		.route({

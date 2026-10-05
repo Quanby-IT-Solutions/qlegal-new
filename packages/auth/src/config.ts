@@ -17,7 +17,7 @@ import {
 	createDrizzleGlobalProfileStore,
 	ensureGlobalProfileForAuthUser,
 } from "./global-profile.js"
-import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
 	getCurrentAuthPlatformId,
 	PLATFORM_ID_COOKIE_NAME,
@@ -891,8 +891,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								platformId,
 								globalProfileId: globalProfile?.id,
 								emailVerified: true,
-								// MFA on by default; users can turn it off in Settings → Security.
-								emailMfaEnabled: true,
+								// Super-admin controlled default; users can still change it in Settings → Security.
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 							},
 						}
 					},
@@ -907,14 +907,14 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							emailVerified:
 								(user as { emailVerified?: boolean | null }).emailVerified ?? true,
 						})
-						// Enforce MFA on at create time even if a database's column default is still false.
+						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								platformId: createdPlatformId,
 								globalProfileId: globalProfile?.id,
 								emailVerified: true,
-								emailMfaEnabled: true,
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))

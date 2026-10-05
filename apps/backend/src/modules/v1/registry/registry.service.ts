@@ -88,6 +88,7 @@ import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-l
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import {
 	ScRegistryAdapterService,
+	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
 import {
@@ -107,6 +108,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
@@ -243,6 +245,14 @@ function executedAtToIso(d: Date | string): string {
 }
 
 /** Live SC reference from a prior successful sync (not stub/mock). */
+type ScActSyncResult = BulkScSyncResult["results"][number]
+
+/** Fresh book entries are left to their insert-time sync before the sweep picks them up. */
+const SC_AUTO_SYNC_SETTLE_MS = 2 * 60_000
+/** Backoff before retrying a failed SC registration or PDF upload. */
+const SC_AUTO_SYNC_RETRY_MS = 10 * 60_000
+const SC_AUTO_SYNC_BATCH = 25
+
 function hasLiveScExternalRef(ref: string | null | undefined): boolean {
 	const raw = ref?.trim() ?? ""
 	if (!raw || raw.startsWith("mock_sc_") || raw.startsWith("NRID-STUB-")) return false
@@ -476,6 +486,7 @@ export class RegistryService {
 	/** Avoid vault GET storms when QuickSign polls call ensureNotarizedDocumentUrlForDocument. */
 	private readonly notarizedUrlBackfillAt = new Map<string, number>()
 	private readonly notarizedUrlBackfillThrottleMs = 60_000
+	private readonly scSyncInFlight = new Map<string, Promise<ScActSyncResult>>()
 
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
@@ -485,7 +496,8 @@ export class RegistryService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -1255,19 +1267,7 @@ export class RegistryService {
 						args.appointmentId
 					)
 					if (publishToNotarialBook) {
-						const [fresh] = await db
-							.select()
-							.from(registryActs)
-							.where(eq(registryActs.id, existingAct.id))
-							.limit(1)
-						if (fresh && !fresh.scSyncedAt) {
-							void this.tryScSyncRegistryActAfterInsert({
-								enpUserId: args.enpUserId,
-								row: fresh,
-								sessionMode: appt.sessionMode,
-								meetingDocumentType: link.notarizationType ?? link.documentType,
-							})
-						}
+						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingAct.id)
 					}
 					skipped++
 					continue
@@ -1341,19 +1341,7 @@ export class RegistryService {
 						args.appointmentId
 					)
 					if (publishToNotarialBook) {
-						const [fresh] = await db
-							.select()
-							.from(registryActs)
-							.where(eq(registryActs.id, existingBeforeInsert.id))
-							.limit(1)
-						if (fresh && !fresh.scSyncedAt) {
-							void this.tryScSyncRegistryActAfterInsert({
-								enpUserId: args.enpUserId,
-								row: fresh,
-								sessionMode: appt.sessionMode,
-								meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
-							})
-						}
+						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, existingBeforeInsert.id)
 					}
 					skipped++
 					continue
@@ -1410,12 +1398,7 @@ export class RegistryService {
 					// Mid-session ENB populate must not SC-sync yet — early NRIDs race onto sibling
 					// stamp rows and surface as duplicate Synced entries (often with ₱0 fees).
 					if (publishToNotarialBook) {
-						void this.tryScSyncRegistryActAfterInsert({
-							enpUserId: args.enpUserId,
-							row: inserted,
-							sessionMode: appt.sessionMode,
-							meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
-						})
+						void this.tryScSyncRegistryActAfterInsert(args.enpUserId, inserted.id)
 					}
 				}
 			}
@@ -1634,6 +1617,10 @@ export class RegistryService {
 				`Consolidated ${removed} duplicate registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
 			)
 		}
+
+		void this.autoSyncPendingScActs(enpUserId).catch(e => {
+			this.log.debug(`SC auto-sync skipped: ${e instanceof Error ? e.message : e}`)
+		})
 	}
 
 	async findAllForEnp(
@@ -2667,6 +2654,7 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
 		this.scheduleEnbBackup(row.id)
+		void this.tryScSyncRegistryActAfterInsert(enpUserId, row.id)
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -2735,6 +2723,13 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
 		this.scheduleEnbBackup(row.id)
+		// Acts tied to a still-running session reach the book (and SC) once it ends, via the sweep.
+		if (
+			!row.appointmentId ||
+			(await this.loadAppointmentStatusForAct(row.appointmentId)) === "ended"
+		) {
+			void this.tryScSyncRegistryActAfterInsert(enpUserId, row.id)
+		}
 		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
 		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
 		return rowToAct(row, sessionMode, appointmentPurpose)
@@ -2979,44 +2974,24 @@ export class RegistryService {
 	}
 
 	/**
-	 * Best-effort SC sync after registry insert (legacy `populateNotarialRegistryOnMeetingEnd`).
-	 * Errors are logged only — meeting end / registry populate must not fail.
+	 * Best-effort SC sync as soon as an act lands in the notarial book.
+	 * Errors are logged only — meeting end / registry populate must not fail; the background
+	 * sweep (`autoSyncPendingScActs`) retries anything that did not sync here.
 	 */
-	private async tryScSyncRegistryActAfterInsert(args: {
-		enpUserId: string
-		row: typeof registryActs.$inferSelect
-		sessionMode: "remote" | "in_person" | "hybrid" | null
-		meetingDocumentType: string | null | undefined
-	}): Promise<void> {
-		if (!this.scRegistry.isConfigured()) return
-
-		const enpCreds = await this.loadEnpCredentialsForScSync(args.enpUserId)
-		if (!enpCreds?.rollNumber || !enpCreds.npn) return
-
+	private async tryScSyncRegistryActAfterInsert(enpUserId: string, actId: string): Promise<void> {
 		try {
-			const [pdf, parties] = await Promise.all([
-				this.loadPdfBytesForRegistryAct(args.enpUserId, args.row),
-				this.resolveScPartiesForAct(args.row),
-			])
-			const submit = await this.scRegistry.submitAct({
-				enpUserId: args.enpUserId,
-				externalActId: args.row.id,
-				actNumber: args.row.actNumber,
-				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
-				title: args.row.title,
-				parties,
-				executedAtIso: executedAtToIso(args.row.executedAt),
-				bookNo: args.row.bookNo,
-				pageNo: args.row.pageNo,
-				description: args.row.description,
-				enp: enpCreds,
-				sessionMode: args.sessionMode,
-				pdf,
-			})
-			await this.persistScSubmitResult(args.row.id, submit, parties)
+			if (!this.scRegistry.isConfigured()) return
+
+			const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
+			if (!enpCreds?.rollNumber || !enpCreds.npn) return
+
+			const result = await this.syncActToSupremeCourt(enpUserId, enpCreds, actId)
+			if (!result.success) {
+				this.log.warn(`SC auto-sync after registry insert ${actId}: ${result.error ?? "failed"}`)
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
+			this.log.warn(`SC auto-sync after registry insert ${actId}: ${msg.slice(0, 240)}`)
 		}
 	}
 
@@ -3193,104 +3168,8 @@ export class RegistryService {
 			}
 		}
 
-		const rows = await db
-			.select()
-			.from(registryActs)
-			.where(and(eq(registryActs.enpUserId, enpUserId), inArray(registryActs.id, actIds)))
-
-		const byId = new Map(rows.map(r => [r.id, r]))
-		const now = new Date()
-
 		const results = await Promise.all(
-			actIds.map(async actId => {
-				try {
-					const row = byId.get(actId)
-					if (!row) return { actId, success: false, error: `Act ${actId} not found` } as const
-
-					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
-						row.appointmentId,
-						row.description
-					)
-
-					if (
-						row.scStatus === "synced" ||
-						row.scStatus === "approved" ||
-						hasLiveScExternalRef(row.scExternalRef)
-					) {
-						if (row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf") {
-							return { actId, success: true, error: null } as const
-						}
-						const uploadError = await this.retryScDocumentUpload(
-							enpUserId,
-							row,
-							meetingDocumentType
-						)
-						return uploadError
-							? ({
-									actId,
-									success: false,
-									error: `Registered with the Supreme Court, but document upload failed: ${uploadError}`,
-								} as const)
-							: ({ actId, success: true, error: null } as const)
-					}
-
-					const [pdf, sessionMode, parties] = await Promise.all([
-						this.loadPdfBytesForRegistryAct(enpUserId, row),
-						this.loadSessionModeForAct(row.appointmentId),
-						this.resolveScPartiesForAct(row),
-					])
-
-					const submit = await this.scRegistry.submitAct({
-						enpUserId,
-						externalActId: row.id,
-						actNumber: row.actNumber,
-						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
-						title: row.title,
-						parties,
-						executedAtIso: executedAtToIso(row.executedAt),
-						bookNo: row.bookNo,
-						pageNo: row.pageNo,
-						description: row.description,
-						enp: enpCreds,
-						sessionMode,
-						pdf,
-					})
-					await this.persistScSubmitResult(actId, submit, parties)
-
-					if (!submit.ok) {
-						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
-					}
-					if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
-						const reason =
-							submit.upload.status === "failed"
-								? submit.upload.error
-								: "Notarized PDF is not available yet."
-						return {
-							actId,
-							success: false,
-							error: `Registered with the Supreme Court, but document upload failed: ${reason}`,
-						} as const
-					}
-					return { actId, success: true, error: null } as const
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.warn(`SC bulk sync act ${actId}: ${msg.slice(0, 240)}`)
-					try {
-						await db
-							.update(registryActs)
-							.set({
-								scStatus: "sync_failed",
-								scRejectionReason: msg.slice(0, 500),
-								updatedAt: now,
-							})
-							.where(eq(registryActs.id, actId))
-						this.scheduleEnbBackup(actId)
-					} catch {
-						/* ignore secondary DB failure */
-					}
-					return { actId, success: false, error: msg.slice(0, 500) } as const
-				}
-			})
+			actIds.map(actId => this.syncActToSupremeCourt(enpUserId, enpCreds, actId))
 		)
 
 		const normalized = actIds.map(actId => {
@@ -3310,6 +3189,201 @@ export class RegistryService {
 			failed: normalized.filter(r => !r.success).length,
 			results: normalized,
 		}
+	}
+
+	/**
+	 * Registers one act with the Supreme Court (or retries its PDF upload when already registered).
+	 * Concurrent callers for the same act share one run so SC never receives a duplicate record.
+	 */
+	private syncActToSupremeCourt(
+		enpUserId: string,
+		enpCreds: ScRegistryEnpCredentials,
+		actId: string
+	): Promise<ScActSyncResult> {
+		const inFlight = this.scSyncInFlight.get(actId)
+		if (inFlight) return inFlight
+		const run = this.syncActToSupremeCourtInner(enpUserId, enpCreds, actId).finally(() =>
+			this.scSyncInFlight.delete(actId)
+		)
+		this.scSyncInFlight.set(actId, run)
+		return run
+	}
+
+	private async syncActToSupremeCourtInner(
+		enpUserId: string,
+		enpCreds: ScRegistryEnpCredentials,
+		actId: string
+	): Promise<ScActSyncResult> {
+		try {
+			const [row] = await db
+				.select()
+				.from(registryActs)
+				.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.id, actId)))
+				.limit(1)
+			if (!row) return { actId, success: false, error: `Act ${actId} not found` }
+
+			const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
+				row.appointmentId,
+				row.description
+			)
+
+			if (
+				row.scStatus === "synced" ||
+				row.scStatus === "approved" ||
+				hasLiveScExternalRef(row.scExternalRef)
+			) {
+				if (row.scUploadStatus !== "failed" && row.scUploadStatus !== "missing_pdf") {
+					return { actId, success: true, error: null }
+				}
+				const uploadError = await this.retryScDocumentUpload(enpUserId, row, meetingDocumentType)
+				return uploadError
+					? {
+							actId,
+							success: false,
+							error: `Registered with the Supreme Court, but document upload failed: ${uploadError}`,
+						}
+					: { actId, success: true, error: null }
+			}
+
+			const [pdf, sessionMode, parties] = await Promise.all([
+				this.loadPdfBytesForRegistryAct(enpUserId, row),
+				this.loadSessionModeForAct(row.appointmentId),
+				this.resolveScPartiesForAct(row),
+			])
+
+			const submit = await this.scRegistry.submitAct({
+				enpUserId,
+				externalActId: row.id,
+				actNumber: row.actNumber,
+				actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
+				title: row.title,
+				parties,
+				executedAtIso: executedAtToIso(row.executedAt),
+				bookNo: row.bookNo,
+				pageNo: row.pageNo,
+				description: row.description,
+				enp: enpCreds,
+				sessionMode,
+				pdf,
+			})
+			await this.persistScSubmitResult(actId, submit, parties)
+
+			if (!submit.ok) {
+				return { actId, success: false, error: submit.error ?? "SC sync failed" }
+			}
+			if (submit.upload?.status === "failed" || submit.upload?.status === "missing_pdf") {
+				const reason =
+					submit.upload.status === "failed"
+						? submit.upload.error
+						: "Notarized PDF is not available yet."
+				return {
+					actId,
+					success: false,
+					error: `Registered with the Supreme Court, but document upload failed: ${reason}`,
+				}
+			}
+			return { actId, success: true, error: null }
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC sync act ${actId}: ${msg.slice(0, 240)}`)
+			try {
+				await db
+					.update(registryActs)
+					.set({
+						scStatus: "sync_failed",
+						scRejectionReason: msg.slice(0, 500),
+						updatedAt: new Date(),
+					})
+					.where(eq(registryActs.id, actId))
+				this.scheduleEnbBackup(actId)
+			} catch {
+				/* ignore secondary DB failure */
+			}
+			return { actId, success: false, error: msg.slice(0, 500) }
+		}
+	}
+
+	/**
+	 * Background auto-sync for notarial book entries that have not reached the Supreme Court yet,
+	 * failed a previous attempt, or were registered without their notarized PDF.
+	 * Scoped to one ENP when `enpUserId` is set; otherwise sweeps all ENPs (cron).
+	 * Returns how many acts finished fully synced.
+	 */
+	async autoSyncPendingScActs(enpUserId?: string): Promise<number> {
+		if (!this.scRegistry.isConfigured()) return 0
+
+		const now = Date.now()
+		const settledBefore = new Date(now - SC_AUTO_SYNC_SETTLE_MS)
+		const retryBefore = new Date(now - SC_AUTO_SYNC_RETRY_MS)
+
+		const candidates = await db
+			.select({ row: registryActs })
+			.from(registryActs)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(
+				and(
+					enpUserId ? eq(registryActs.enpUserId, enpUserId) : undefined,
+					eq(registryActs.completionStatus, "completed"),
+					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+					isNotNull(enpProfiles.rollNo),
+					ne(enpProfiles.rollNo, ""),
+					isNotNull(enpProfiles.npnCommissionNo),
+					ne(enpProfiles.npnCommissionNo, ""),
+					or(
+						and(
+							inArray(registryActs.scStatus, ["draft", "pending_upload", "uploaded"]),
+							lt(registryActs.updatedAt, settledBefore)
+						),
+						and(
+							eq(registryActs.scStatus, "sync_failed"),
+							lt(registryActs.updatedAt, retryBefore)
+						),
+						and(
+							inArray(registryActs.scStatus, ["synced", "approved"]),
+							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
+							lt(registryActs.updatedAt, retryBefore)
+						)
+					)
+				)
+			)
+			.orderBy(asc(registryActs.executedAt))
+			.limit(SC_AUTO_SYNC_BATCH)
+
+		const pending = candidates
+			.map(c => c.row)
+			.filter(row => !isUnresolvedDoconchainStampAct(row))
+		if (pending.length === 0) return 0
+
+		const byEnp = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of pending) {
+			const list = byEnp.get(row.enpUserId) ?? []
+			list.push(row)
+			byEnp.set(row.enpUserId, list)
+		}
+
+		let synced = 0
+		for (const [enp, rows] of byEnp) {
+			const enpCreds = await this.loadEnpCredentialsForScSync(enp)
+			if (!enpCreds?.rollNumber || !enpCreds.npn) continue
+
+			// Duplicate rows for one document must not each get their own SC record.
+			const siblings = await db
+				.select()
+				.from(registryActs)
+				.where(eq(registryActs.enpUserId, enp))
+			const canonicalIds = new Set(this.dedupeRegistryActRows(siblings).map(r => r.id))
+
+			for (const row of rows) {
+				if (!canonicalIds.has(row.id)) continue
+				const result = await this.syncActToSupremeCourt(enp, enpCreds, row.id)
+				if (result.success) synced++
+				else this.log.debug(`SC auto-sync act ${row.id}: ${result.error ?? "failed"}`)
+			}
+		}
+
+		if (synced > 0) this.log.log(`SC auto-sync: ${synced} notarial act(s) synced`)
+		return synced
 	}
 
 	async recordIncompleteAct(enpUserId: string, input: RecordIncompleteAct): Promise<RegistryAct> {
@@ -5203,7 +5277,9 @@ export class RegistryService {
 				.limit(1)
 			if (!paid) {
 				throw new BadRequestException(
-					"Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
+					this.quoteEinvoice.isEnabled()
+						? "Client must pay the certified true copy e-invoice before you can grant this request"
+						: "Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
 				)
 			}
 		}
@@ -5280,6 +5356,13 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("ENB access request not found")
 
+		if (row.certifiedTrueCopy && row.outcome === "refused") {
+			await this.quoteEinvoice.supersedeOpen(
+				{ enbAccessRequestId: row.id },
+				"Certified true copy request refused"
+			)
+		}
+
 		let actTitle: string | null = null
 		let entryNumber: string | null = null
 		if (row.registryActId) {
@@ -5322,6 +5405,7 @@ export class RegistryService {
 		if (feePhp < 1) {
 			throw new BadRequestException("Quote fee must be at least ₱1")
 		}
+		await this.quoteEinvoice.assertCanInvoiceCtcQuote(existing.enpUserId, existing.appointmentId)
 
 		const now = new Date()
 		const [row] = await db
@@ -5334,6 +5418,15 @@ export class RegistryService {
 			.where(eq(enbAccessRequests.id, input.id))
 			.returning()
 		if (!row) throw new NotFoundException("Certified true copy request not found")
+
+		if (this.quoteEinvoice.isEnabled()) {
+			try {
+				await this.quoteEinvoice.issueForCtc(row.id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(`e-Snapped CTC e-invoice failed for request ${row.id}: ${msg}`)
+			}
+		}
 
 		if (row.requesterUserId) {
 			this.events.emitToUser(row.requesterUserId, "signed:ctc-payment-updated", {

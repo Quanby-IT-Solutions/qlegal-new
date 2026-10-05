@@ -68,7 +68,9 @@ export function NotaryProfileSheet({
 							<Badge variant="outline">Unavailable</Badge>
 						)}
 						<span className="text-muted-foreground text-xs">
-							★ {notary.rating} · {notary.reviewCount} reviews
+							{notary.reviewCount > 0
+								? `★ ${notary.rating} · ${notary.reviewCount} reviews`
+								: "No reviews yet"}
 						</span>
 					</div>
 
@@ -107,9 +109,24 @@ export function NotaryProfileSheet({
 
 					<Separator />
 
-					{/* Specializations */}
+					{notary.legalSpecializations?.length ? (
+						<div className="space-y-2">
+							<h4 className="text-xs font-medium tracking-wide uppercase">
+								Legal Specializations
+							</h4>
+							<div className="flex flex-wrap gap-1">
+								{notary.legalSpecializations.map(s => (
+									<Badge key={s} variant="outline" className="text-[10px] font-normal">
+										{s}
+									</Badge>
+								))}
+							</div>
+						</div>
+					) : null}
+
+					{/* Notarial acts offered */}
 					<div className="space-y-2">
-						<h4 className="text-xs font-medium tracking-wide uppercase">Specializations</h4>
+						<h4 className="text-xs font-medium tracking-wide uppercase">Notarial Acts</h4>
 						<div className="flex flex-wrap gap-1">
 							{notary.specializations.map(s => (
 								<Badge key={s} variant="outline" className="text-[10px] font-normal">
