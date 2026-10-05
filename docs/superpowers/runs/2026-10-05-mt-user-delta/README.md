@@ -39,7 +39,7 @@
 - QLegal import: committed; inserted 36 users, 36 accounts, 15 sub-orgs, 1 file object, 16 Hyperverge transactions, 27 client profiles, and 6 ENP profiles. Post-import preview has 0 missing users.
 - Notario import: committed; inserted 38 users, 39 accounts, 28 sub-orgs, 16 file objects, 21 Hyperverge transactions, 35 client profiles, and 11 ENP profiles. Post-import preview has 0 missing users.
 - Branch updates: QLegal MT merged `origin/dev` in commit `911cdede8`; Notario MT merged `origin/notario.ph-redep` in commit `7743c17e7`. Focused DB/auth/backend builds passed on both worktrees, and post-merge duplicate audits returned zero rows.
-- Merged DB sync: pending
+- Merged DB sync: committed; staged qlegalmt and notariomt snapshots into the merged DB, imported 36 QLegal users and 38 Notario users, and post-import duplicate/global-profile/provider-account audits returned zero rows.
 
 ## Safety Notes
 
@@ -153,6 +153,40 @@ Post-import duplicate/global-profile/provider-account audits returned zero rows.
   - `pnpm -F backend build`
   - `00_duplicate_audits.sql` against `NOTARIO_MT_DATABASE_URL`: zero rows in all bad duplicate checks.
 - Schema note: guarded target assertion passed. `pnpm db:generate:tenant` reached the same interactive Drizzle ambiguity for an existing unique/index rename and did not produce a new migration file.
+
+## Merged Backend / DB Sync Results
+
+- Branch: `mt/qlegal-notario-merged-backend`
+- QLegal MT merge commit: `b47709ce5`
+- Notario MT merge commit: `df3604cd1`
+- Merged DB schema guard: passed against `QLEGAL_MERGED_DATABASE_URL`.
+- Schema note: `pnpm db:generate:tenant` reached the same interactive Drizzle ambiguity for an existing unique/index rename and did not produce a new migration file.
+- Staging schemas restored into merged DB:
+  - `stage_qlegalmt_20261005.users`: 878 rows
+  - `stage_notariomt_20261005.users`: 258 rows
+- Preview:
+  - QLegal staged active users: 876
+  - QLegal missing users by provider/email: 36
+  - Notario staged active users: 257
+  - Notario missing users by provider/email: 38
+  - Bad duplicate target email/platform: zero rows
+  - Bad duplicate target global-profile/platform: zero rows
+  - Bad provider account multiple global profiles: zero rows
+  - Review-only findings: shared staged system user IDs already exist on another platform; historical Notario sub-org IDs are raw UUIDs rather than `notarioph__`-prefixed IDs.
+- Dry-run: rollback import passed with the same counts as the committed import.
+- Import:
+  - QLegal imported 36 users, 36 accounts, 15 sub-orgs, 1 file object, 16 Hyperverge transactions, 27 client profiles, and 6 ENP profiles.
+  - Notario imported 38 users, 39 accounts, 28 sub-orgs, 16 file objects, 21 Hyperverge transactions, 35 client profiles, and 11 ENP profiles.
+- Post-import merged DB counts:
+  - `qlegal`: 878 users
+  - `notarioph`: 259 users
+  - `global_profiles`: 1063 rows
+  - `global_profile_accounts`: 1119 rows
+- Post-import validation:
+  - Missing active staged users in merged DB: zero rows.
+  - `00_duplicate_audits.sql` against `QLEGAL_MERGED_DATABASE_URL`: zero rows in all bad duplicate checks; cross-platform email rows are expected review evidence.
+  - `00_duplicate_audits.sql` against `QLEGAL_MT_DATABASE_URL`: zero rows in all bad duplicate checks.
+  - `00_duplicate_audits.sql` against `NOTARIO_MT_DATABASE_URL`: zero rows in all bad duplicate checks.
 
 ## Staging Row Counts
 
