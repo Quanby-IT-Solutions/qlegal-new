@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import 'package:mobile/core/shell/draft_store.dart';
@@ -15,9 +16,24 @@ import 'package:mobile/features/notifications/data/notification_permission.dart'
 ///
 /// The moment is still `NotificationPermissionPolicy`'s to decide; this only obeys.
 class DeviceNotificationPermission implements NotificationPermission {
-  DeviceNotificationPermission(this._store);
+  DeviceNotificationPermission(
+    this._store, {
+    Future<bool?> Function()? openNotificationSettings,
+    Future<bool> Function()? openAppSettings,
+  }) : _openNotificationSettings =
+           openNotificationSettings ??
+           FlutterLocalNotificationsPlugin().openAppNotificationSettings,
+       _openAppSettings = openAppSettings ?? ph.openAppSettings;
 
   final SecureKeyValueStore _store;
+
+  /// The app's own notification settings (NTF-21): Android's app notification page,
+  /// iOS 15.4+'s Notifications page for the app. The plugin falls back to the app page
+  /// itself where the OS has no such screen, and reports false when nothing opened.
+  final Future<bool?> Function() _openNotificationSettings;
+
+  /// The app's general settings page, for when the notification page could not open.
+  final Future<bool> Function() _openAppSettings;
 
   /// Whether the system dialog has ever been shown **by us**.
   ///
@@ -78,8 +94,15 @@ class DeviceNotificationPermission implements NotificationPermission {
 
   @override
   Future<bool> openSettings() async {
+    // NTF-21: the general app page is App info on Android, one tap short of the switch
+    // the blocked notice exists to reach. Try the notification page first.
     try {
-      return await ph.openAppSettings();
+      if (await _openNotificationSettings() ?? false) return true;
+    } on Object {
+      // Fall through to the app page: a settings shortcut is not worth an error.
+    }
+    try {
+      return await _openAppSettings();
     } on Object {
       return false;
     }
