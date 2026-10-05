@@ -131,7 +131,14 @@ export class SessionContextService {
 					? db
 							.select({ subOrgId: secretarySubOrgMemberships.subOrgId })
 							.from(secretarySubOrgMemberships)
-							.where(eq(secretarySubOrgMemberships.secretaryUserId, userId))
+							.innerJoin(subOrgs, eq(secretarySubOrgMemberships.subOrgId, subOrgs.id))
+							.where(
+								and(
+									eq(secretarySubOrgMemberships.secretaryUserId, userId),
+									eq(subOrgs.platformId, requestPlatformId),
+									isNull(subOrgs.deletedAt)
+								)
+							)
 					: Promise.resolve([]),
 			])
 		} catch (error: unknown) {
@@ -161,7 +168,8 @@ export class SessionContextService {
 			userId,
 			sessionActiveWorkspace === "personal" || sessionActiveWorkspace === "firm"
 				? sessionActiveWorkspace
-				: null
+				: null,
+			requestPlatformId
 		)
 
 		// Active workspace + owned/secretary orgs, plus ENP practice org for qs_original tenancy.
