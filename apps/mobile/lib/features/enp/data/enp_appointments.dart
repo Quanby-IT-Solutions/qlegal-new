@@ -201,6 +201,55 @@ class EnpAppointmentsClient {
       (await dio.get<Object?>(reviewPath(id))).data as Map,
     ),
   );
+  Future<EnpRecord> appointment(String id) async => EnpRecord(
+    Map<String, dynamic>.from(
+      (await dio.get<Object?>(
+            '$base/appointments/${Uri.encodeComponent(id)}',
+          )).data
+          as Map,
+    ),
+  );
+  Future<void> reschedule(String id, List<Map<String, dynamic>> slots) async {
+    await dio.put<Object?>(
+      '$base/appointments/${Uri.encodeComponent(id)}/ren-signer-slots',
+      data: {'sessionSignerSlots': slots},
+    );
+  }
+
+  Future<Map<String, dynamic>> payment(String id) async =>
+      Map<String, dynamic>.from(
+        (await dio.get<Object?>(
+              '$base/appointments/${Uri.encodeComponent(id)}/meeting-payment',
+            )).data
+            as Map,
+      );
+  Future<Map<String, dynamic>> invite(Map<String, dynamic> body) async =>
+      Map<String, dynamic>.from(
+        (await dio.post<Object?>(
+              '$base/sessions/invite-guest',
+              data: body,
+            )).data
+            as Map,
+      );
+  Future<Map<String, dynamic>> hybridSetup(String id) async =>
+      Map<String, dynamic>.from(
+        (await dio.get<Object?>(
+              '$base/sessions/hybrid-signer-setup/${Uri.encodeComponent(id)}',
+            )).data
+            as Map,
+      );
+  Future<void> saveHybridSetup(Map<String, dynamic> body) async {
+    await dio.post<Object?>('$base/sessions/hybrid-signer-setup', data: body);
+  }
+
+  Future<EnpRecord> quicksign(String id) async => EnpRecord(
+    Map<String, dynamic>.from(
+      (await dio.get<Object?>(
+            '$base/quicksign/${Uri.encodeComponent(id)}',
+          )).data
+          as Map,
+    ),
+  );
   Future<EnpRecord> claim(String id) => reviewAction(id, 'claim', {});
   Future<EnpRecord> reviewAction(
     String id,
@@ -241,10 +290,14 @@ class EnpAppointmentsClient {
     );
   }
 
-  Future<void> cancelSession(String id, String reason) async {
+  Future<void> cancelSession(
+    String id,
+    String reason, {
+    String reasonCode = 'other',
+  }) async {
     await dio.post<Object?>(
       '$base/appointments/${Uri.encodeComponent(id)}/cancel',
-      data: {'reason': reason, 'reasonCode': 'other'},
+      data: {'reason': reason, 'reasonCode': reasonCode},
     );
   }
 

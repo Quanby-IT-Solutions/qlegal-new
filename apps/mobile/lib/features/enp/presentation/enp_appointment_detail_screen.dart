@@ -1,0 +1,1271 @@
+import 'dart:async';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/enp_theme.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+
+/// Native counterpart of the web upload and appointment detail pages.
+/// Fetches the detail contract instead of treating a list snapshot as current data.
+class EnpAppointmentDetailScreen extends ConsumerStatefulWidget {
+  const EnpAppointmentDetailScreen({
+    super.key,
+    required this.id,
+    required this.review,
+    required this.profile,
+    required this.onClaim,
+    required this.onQuote,
+    required this.onCancel,
+    required this.fileBuilder,
+  });
+  final String id;
+  final bool review;
+  final UserProfile profile;
+  final Future<void> Function(EnpRecord) onClaim, onQuote, onCancel;
+  final Widget Function(Map<String, dynamic>) fileBuilder;
+  @override
+  ConsumerState<EnpAppointmentDetailScreen> createState() => _DetailState();
+}
+
+class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
+    with WidgetsBindingObserver {
+  EnpRecord? _row, _meeting;
+  Map<String, EnpRecord> _children = {};
+  String? _error;
+  bool _fetching = false, _busy = false, _foreground = true;
+  Timer? _timer;
+  EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_foreground && (ModalRoute.of(context)?.isCurrent ?? false)) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _load();
+  }
+
+  Future<void> _load() async {
+    if (_fetching || _busy) return;
+    _fetching = true;
+    try {
+      final row = widget.review
+          ? await api.review(widget.id)
+          : await api.appointment(widget.id);
+      final meetingId = row.text('approvedAppointmentId');
+      final meeting =
+          widget.review &&
+              row.status == 'approved' &&
+              row.text('approvedPath') == 'meeting' &&
+              meetingId.isNotEmpty
+          ? await api.appointment(meetingId)
+          : widget.review
+          ? null
+          : row;
+      final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
+          .whereType<String>();
+      final children = await Future.wait(childIds.map(api.appointment));
+      if (mounted) {
+        setState(() {
+          _row = row;
+          _meeting = meeting;
+          _children = {for (final child in children) child.id: child};
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      _fetching = false;
+    }
+  }
+
+  Future<void> _act(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(enpError(e))));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  String date(Object? value) {
+    final parsed = DateTime.tryParse('$value');
+    return parsed == null
+        ? 'Not yet'
+        : DateFormat('MMM d, yyyy · h:mm a').format(parsed.toLocal());
+  }
+
+  String money(num n) => '₱${NumberFormat('#,##0.##').format(n)}';
+  bool get allowed =>
+      widget.profile.identityStatus.isVerified &&
+      !widget.profile.commissionBlocked;
+  Widget badge(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: EnpTheme.primary.withValues(alpha: .09),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: EnpTheme.border),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+    ),
+  );
+  Widget item(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: Theme.of(context).hintColor,
+            letterSpacing: .6,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+      ],
+    ),
+  );
+  Widget card(String title, List<Widget> children, {String? description}) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: EnpTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            if (description != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            ...children,
+          ],
+        ),
+      );
+  String reviewLabel(EnpRecord r) => switch (r.status) {
+    'pending' => 'Awaiting review',
+    'quote_sent' => 'Quote sent',
+    'approved' =>
+      r.flag('notarizationComplete')
+          ? 'Completed'
+          : r.text('approvedPath') == 'meeting'
+          ? 'Scheduled'
+          : 'Approved',
+    'declined' => 'Quote declined',
+    _ => r.statusLabel,
+  };
+  String reviewDescription(EnpRecord r) => switch (r.status) {
+    'open' =>
+      'Approve this upload to review it exclusively, then send a quote.',
+    'pending' => 'The ENP is reviewing this upload.',
+    'quote_sent' => 'Waiting for the client to review and pay.',
+    'approved' => 'The quote has been accepted.',
+    _ => r.text(
+      'declineReason',
+      r.text('rejectionReason', 'No further action is needed.'),
+    ),
+  };
+  (String, String) summary(EnpRecord r) => switch (r.status) {
+    'quote_sent' => (
+      'Quote ready',
+      r.number('quoteTotalPhp') > 0
+          ? '${money(r.data['quoteTotalPhp'] as num)} is ready for review.'
+          : 'Review the notary quote.',
+    ),
+    'confirmed' => (
+      'Appointment confirmed',
+      r.text('confirmedAt').isEmpty
+          ? 'Your appointment is confirmed.'
+          : 'Confirmed ${date(r.text('confirmedAt'))}.',
+    ),
+    'in_session' => (
+      'Session in progress',
+      'Return to the lobby when the meeting is active.',
+    ),
+    'ended' => (
+      'Appointment complete',
+      'Receipts and completed payment details are available here.',
+    ),
+    'cancelled' => (
+      'Appointment cancelled',
+      r.text('declineReason', 'This appointment is no longer active.'),
+    ),
+    'declined' => (
+      'Request declined',
+      r.text('declineReason', 'The notary declined this appointment request.'),
+    ),
+    _ => (
+      'Waiting for notary review',
+      'Your notary will review the appointment and send the next step.',
+    ),
+  };
+  List<({String title, String description, Object? time, String state})> steps(
+    EnpRecord r,
+  ) {
+    final paid = r.status == 'approved' || r.text('respondedAt').isNotEmpty;
+    final started = ['in_session', 'ended'].contains(_meeting?.status);
+    final quoted = r.text('quoteSentAt').isNotEmpty;
+    return [
+      (
+        title: 'Upload received',
+        description:
+            '${r.clientName} submitted ${r.objects('files').length} document${r.objects('files').length == 1 ? '' : 's'}.',
+        time: r.data['createdAt'],
+        state: 'complete',
+      ),
+      (
+        title: 'Quotation sent',
+        description: quoted
+            ? '${r.text('enpName', 'The ENP')} issued a quote for this upload.'
+            : 'Waiting for the ENP to issue a quote.',
+        time: r.data['quoteSentAt'],
+        state: quoted
+            ? 'complete'
+            : r.status == 'pending'
+            ? 'current'
+            : 'pending',
+      ),
+      (
+        title: 'Payment received',
+        description: paid
+            ? 'Quote accepted${r.text('respondedAt').isEmpty ? ' and payment confirmed' : ''}.'
+            : 'Waiting for the principal to accept and pay the quote.',
+        time: r.data['respondedAt'] ?? _meeting?.data['confirmedAt'],
+        state: paid
+            ? 'complete'
+            : r.status == 'quote_sent'
+            ? 'current'
+            : 'pending',
+      ),
+      (
+        title: 'Session started',
+        description: started
+            ? 'Remote online notarization room opened.'
+            : 'Waiting for the ENP to open the room.',
+        time: started
+            ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
+            : null,
+        state: started
+            ? 'complete'
+            : paid
+            ? 'current'
+            : 'pending',
+      ),
+    ];
+  }
+
+  String next(EnpRecord r) {
+    if (r.status == 'open') return 'Approve the upload, then send a quote.';
+    if (r.status == 'pending') {
+      return r.ownedBy(widget.profile.id)
+          ? 'Send the quote to the principal.'
+          : 'Wait for the ENP to send a quote.';
+    }
+    if (r.status == 'quote_sent') return 'Wait for the principal to pay.';
+    if (_meeting != null) {
+      return switch (_meeting!.status) {
+        'in_session' => 'Join the live notarial session.',
+        'confirmed' => 'Start the live notarial session.',
+        'cancelled' || 'declined' => 'No further action is available.',
+        _ => 'No further action is needed.',
+      };
+    }
+    if (r.status == 'approved' && r.text('approvedPath') == 'meeting') {
+      return 'Wait for the appointment to become available.';
+    }
+    if (r.status == 'approved' && r.text('approvedPath') == 'quicksign') {
+      return 'Open the IEN session.';
+    }
+    return 'No further action is needed.';
+  }
+
+  Widget actions(EnpRecord r) {
+    final m = _meeting;
+    final owns = m?.ownedBy(widget.profile.id) ?? false;
+    final remote =
+        m != null && ['remote', 'hybrid'].contains(m.text('sessionMode'));
+    final children = m?.data['childAppointmentIds'] as List? ?? [];
+    final slots =
+        m
+            ?.objects('sessionSignerSlots')
+            .where((s) => s['role'] != 'enp')
+            .toList() ??
+        [];
+    final split =
+        children.isNotEmpty &&
+        slots
+                .map(
+                  (s) =>
+                      (DateTime.tryParse(
+                            '${s['scheduledAt']}',
+                          )?.millisecondsSinceEpoch ??
+                          0) ~/
+                      60000,
+                )
+                .toSet()
+                .length >
+            1;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (widget.review && r.status == 'open')
+          FilledButton(
+            onPressed: !_busy && allowed && r.canClaim
+                ? () => _act(() => widget.onClaim(r))
+                : null,
+            child: const Text('Approve'),
+          ),
+        if (widget.review &&
+            r.status == 'pending' &&
+            r.ownedBy(widget.profile.id))
+          FilledButton(
+            onPressed: !_busy && allowed
+                ? () => _act(() => widget.onQuote(r))
+                : null,
+            child: const Text('Send quote'),
+          ),
+        if (m != null &&
+            owns &&
+            [
+              'pending',
+              'quote_sent',
+              'confirmed',
+              'in_session',
+            ].contains(m.status))
+          OutlinedButton(
+            onPressed: !_busy && allowed
+                ? () => _act(() => widget.onCancel(m))
+                : null,
+            child: const Text('Cancel appointment'),
+          ),
+        if (m != null &&
+            remote &&
+            owns &&
+            allowed &&
+            !split &&
+            m.status == 'confirmed') ...[
+          FilledButton(
+            onPressed: m.flag('canStart')
+                ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
+                : null,
+            child: const Text('Start meeting'),
+          ),
+          if (!m.flag('canStart'))
+            OutlinedButton(
+              onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
+              child: const Text('Prepare lobby'),
+            ),
+        ],
+        if (m != null &&
+            remote &&
+            owns &&
+            allowed &&
+            !split &&
+            m.status == 'in_session' &&
+            m.flag('canRejoin'))
+          FilledButton(
+            onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
+            child: const Text('Join meeting'),
+          ),
+        if (m != null && owns && allowed && split)
+          for (var i = 0; i < children.length; i++) ...[
+            OutlinedButton(
+              onPressed:
+                  _children['${children[i]}']?.flag('canStart') == true ||
+                      (_children['${children[i]}']?.status == 'in_session' &&
+                          _children['${children[i]}']?.flag('canRejoin') ==
+                              true)
+                  ? () => context.push(
+                      AppRoutes.sessionLobbyFor('${children[i]}'),
+                    )
+                  : null,
+              child: Text(
+                '${_children['${children[i]}']?.status == 'in_session' ? 'Join' : 'Start'} ${i < slots.length ? role('${slots[i]['role']}') : 'Signer ${i + 1}'} meeting',
+              ),
+            ),
+            if (_children['${children[i]}']?.status == 'confirmed' &&
+                _children['${children[i]}']?.flag('canStart') != true)
+              OutlinedButton(
+                onPressed: () =>
+                    context.push(AppRoutes.sessionLobbyFor('${children[i]}')),
+                child: const Text('Prepare lobby'),
+              ),
+          ],
+        if (widget.review &&
+            r.status == 'approved' &&
+            r.text('approvedPath') == 'quicksign' &&
+            r.ownedBy(widget.profile.id) &&
+            r.text('activeQuicksignProjectId').isNotEmpty)
+          FilledButton(
+            onPressed: _busy || !allowed
+                ? null
+                : () => _act(() async {
+                    final project = await api.quicksign(
+                      r.text('activeQuicksignProjectId'),
+                    );
+                    if (!mounted) return;
+                    if (project.text('appointmentId').isEmpty) {
+                      throw const FormatException(
+                        'Signing has not been prepared yet.',
+                      );
+                    }
+                    await openAppointmentSigning(
+                      context,
+                      ref,
+                      project.text('appointmentId'),
+                    );
+                  }),
+            child: const Text('Open IEN session'),
+          ),
+        if (!widget.review && r.status == 'quote_sent')
+          OutlinedButton(
+            onPressed: _busy ? null : () => _quoteReview(r),
+            child: const Text('Review quote'),
+          ),
+        if (m != null && remote && !allowed)
+          const Text('Verify identity on Profile to join'),
+      ],
+    );
+  }
+
+  String role(String value) => switch (value) {
+    'principal' => 'Client',
+    'witness' => 'Witness',
+    'credible_witness' => 'Credible witness',
+    'enp' => 'ENP',
+    _ => value.replaceAll('_', ' '),
+  };
+  Widget schedules(EnpRecord r, {bool edit = false}) {
+    final slots = r
+        .objects('sessionSignerSlots')
+        .where((s) => s['role'] != 'enp')
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (slots.isEmpty)
+          item('Schedule', date(r.data['scheduledAt']))
+        else ...[
+          const Text(
+            'Signer schedules',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          for (final s in slots)
+            item(role('${s['role']}'), date(s['scheduledAt'])),
+          const Text(
+            'You sign last in each signer meeting.',
+            style: TextStyle(fontSize: 12),
+          ),
+          if (edit &&
+              allowed &&
+              r.ownedBy(widget.profile.id) &&
+              !r.isConsultation &&
+              ['confirmed', 'in_session'].contains(r.status))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => _reschedule(r),
+                child: const Text('Edit schedules'),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _reschedule(EnpRecord r) async {
+    final slots = r
+        .objects('sessionSignerSlots')
+        .map((s) => Map<String, dynamic>.from(s))
+        .toList();
+    var dirty = false;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Signer schedules'),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (r.status == 'in_session')
+                    const Text(
+                      'Updating schedules closes the live meeting and charges 1 Qredit.',
+                    ),
+                  for (final s in slots.where((s) => s['role'] != 'enp'))
+                    ListTile(
+                      title: Text(role('${s['role']}')),
+                      subtitle: Text(date(s['scheduledAt'])),
+                      trailing: const Icon(Icons.edit_calendar),
+                      onTap: () async {
+                        final now = DateTime.now();
+                        final selected = await showDatePicker(
+                          context: ctx,
+                          initialDate: now,
+                          firstDate: now,
+                          lastDate: DateTime(now.year + 2),
+                        );
+                        if (selected == null || !ctx.mounted) return;
+                        final time = await showTimePicker(
+                          context: ctx,
+                          initialTime: TimeOfDay.now(),
+                        );
+                        if (time == null || !ctx.mounted) return;
+                        final value = DateTime(
+                          selected.year,
+                          selected.month,
+                          selected.day,
+                          time.hour,
+                          time.minute,
+                        );
+                        if (value.isBefore(DateTime.now())) return;
+                        setLocal(() {
+                          s['scheduledAt'] = value.toUtc().toIso8601String();
+                          dirty = true;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: dirty ? () => Navigator.pop(ctx, true) : null,
+              child: const Text('Save schedules'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true || !mounted) return;
+    final times =
+        slots
+            .where((s) => s['role'] != 'enp')
+            .map((s) => DateTime.parse('${s['scheduledAt']}'))
+            .toList()
+          ..sort();
+    if (times.isEmpty) return;
+    for (final s in slots.where((s) => s['role'] == 'enp')) {
+      s['scheduledAt'] = times.last.toUtc().toIso8601String();
+    }
+    await _act(() => api.reschedule(r.id, slots));
+  }
+
+  Widget upload(EnpRecord r) {
+    final files = r.objects('files');
+    final amount =
+        ((r.data['quoteTotalPhp'] as num?) != null &&
+                (r.data['quoteTotalPhp'] as num) > 0
+            ? r.data['quoteTotalPhp'] as num
+            : null) ??
+        files.fold<num>(0, (sum, f) => sum + ((f['feePhp'] as num?) ?? 0));
+    final timeline = steps(r);
+    final completed = timeline.where((s) => s.state == 'complete').length;
+    final status = _meeting == null
+        ? ('Status', reviewDescription(r))
+        : summary(_meeting!);
+    final recording = r.flag('clientRecordingRequested')
+        ? (r.flag('enpRecordingRequested')
+              ? 'Yes — client and ENP'
+              : 'Yes — client only')
+        : (r.flag('enpRecordingRequested') ? 'Yes — ENP only' : 'No');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card(
+          'Upload details',
+          [
+            item('Client', r.clientName),
+            item('ENP', r.text('enpName', 'Not assigned')),
+            item('Quote', amount > 0 ? money(amount) : 'Not quoted yet'),
+            item(
+              'Documents',
+              '${files.length} document${files.length == 1 ? '' : 's'}',
+            ),
+            if (r.isConsultation && r.number('quoteDurationMinutes') > 0)
+              item('Duration', '${r.number('quoteDurationMinutes')} minutes'),
+            if (_meeting != null) schedules(_meeting!),
+            if (_meeting != null &&
+                _meeting!.text('sessionMode') == 'hybrid' &&
+                _meeting!.ownedBy(widget.profile.id) &&
+                allowed &&
+                !_meeting!.isConsultation &&
+                (_meeting!.data['childAppointmentIds'] as List? ?? [])
+                    .isEmpty &&
+                _meeting!.text('parentAppointmentId').isEmpty &&
+                ['confirmed', 'in_session'].contains(_meeting!.status))
+              OutlinedButton(
+                onPressed: _busy ? null : () => _hybrid(_meeting!),
+                child: const Text('Signer setup'),
+              ),
+            if (!r.isConsultation &&
+                ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
+              item('Recording', recording),
+              const Text(
+                'Only parties who opted in can access the session recording after the meeting.',
+                style: TextStyle(fontSize: 12, height: 1.5),
+              ),
+            ],
+          ],
+          description: '${date(r.data['createdAt'])} · ${r.modeLabel}',
+        ),
+        card(
+          'Timeline history',
+          [
+            Text(
+              'Updated ${date(r.data['updatedAt'])}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 20),
+            for (var i = 0; i < timeline.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: EnpTheme.primary.withValues(alpha: .1),
+                      child: timeline[i].state == 'complete'
+                          ? const Icon(Icons.check, size: 16)
+                          : Text(
+                              '${i + 1}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            timeline[i].title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (timeline[i].state != 'complete')
+                            badge(
+                              timeline[i].state == 'current'
+                                  ? 'In progress'
+                                  : 'Pending',
+                            ),
+                          const SizedBox(height: 6),
+                          Text(
+                            timeline[i].description,
+                            style: const TextStyle(fontSize: 13, height: 1.5),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            date(timeline[i].time),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          description: 'Every step of this notarization, in order.',
+        ),
+        card(status.$1, [
+          Text('Progress · $completed of ${timeline.length} steps'),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(value: completed / timeline.length),
+          const SizedBox(height: 12),
+          Text('Next: ${next(r)}'),
+        ], description: status.$2),
+        card('Documents', [
+          for (final f in files) widget.fileBuilder(f),
+          if (files.isEmpty) const Text('No documents attached.'),
+        ], description: 'Files attached to this upload.'),
+      ],
+    );
+  }
+
+  Widget session(EnpRecord r) {
+    final status = summary(r);
+    final count = r.number('documentsCount');
+    final docLabel = '$count document${count == 1 ? '' : 's'}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card(status.$1, [
+          if (r.status == 'quote_sent' && r.text('quoteNotes').isNotEmpty)
+            item('Quote notes', r.text('quoteNotes')),
+          item('Notary', r.text('enpName')),
+          item('Client', r.clientName),
+          item('Session', r.modeLabel),
+          if (r.isConsultation)
+            item('Duration', '${r.number('durationMinutes')} minutes'),
+          item(
+            'Notarization',
+            r.isConsultation
+                ? 'Consultation'
+                : ({
+                        'acknowledgment': 'Acknowledgment',
+                        'jurat': 'Jurat',
+                        'oath_affirmation': 'Oath / Affirmation',
+                        'copy_certification': 'Copy Certification',
+                        'signature_witnessing': 'Signature Witnessing',
+                      }[r.text('notarizationType')] ??
+                      r.text('notarizationType')),
+          ),
+          item('Documents', docLabel),
+          schedules(r, edit: true),
+          if (allowed &&
+              r.ownedBy(widget.profile.id) &&
+              !r.isConsultation &&
+              ['confirmed', 'in_session'].contains(r.status) &&
+              ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
+            if (r.text('sessionMode') == 'hybrid' &&
+                (r.data['childAppointmentIds'] as List? ?? []).isEmpty &&
+                r.text('parentAppointmentId').isEmpty)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _hybrid(r),
+                child: const Text('Signer setup'),
+              ),
+            if (_children.isEmpty)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _invite(r),
+                child: const Text('Invite Witness / Principal'),
+              )
+            else
+              ...guestInvites(r),
+          ],
+        ], description: status.$2),
+        card(
+          'Payment and changes',
+          [
+            if (r.data['appliedSavedPaymentCredit'] is Map) ...[
+              const Text('Saved payment applied'),
+              Text(
+                money(
+                  ((r.data['appliedSavedPaymentCredit'] as Map)['amountPhp']
+                          as num?) ??
+                      0,
+                ),
+              ),
+            ] else if (r.status == 'cancelled')
+              Text(
+                r.text('refundRequestStatus').isNotEmpty
+                    ? 'Refund status: ${r.text('refundRequestStatus').replaceAll('_', ' ')}'
+                    : r.text(
+                        'declineReason',
+                        'This appointment is no longer active.',
+                      ),
+              )
+            else if (r.status == 'ended')
+              OutlinedButton(
+                onPressed: _busy ? null : () => _receipt(r),
+                child: const Text('Payment receipt'),
+              )
+            else
+              const Text(
+                'No payment changes are recorded for this appointment yet.',
+              ),
+          ],
+          description: 'Current payment, receipt, and notary change status.',
+        ),
+        card('Documents', [
+          Text('$docLabel currently attached for this appointment.'),
+        ], description: '$docLabel attached to this appointment.'),
+      ],
+    );
+  }
+
+  Future<void> _quoteReview(EnpRecord r) => _act(() async {
+    final files = await api.attachments(r.id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Review quote'),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(r.title),
+                const SizedBox(height: 16),
+                item('Proposed meeting', date(r.data['scheduledAt'])),
+                for (final f in files)
+                  item(
+                    '${f['documentName'] ?? f['documentType'] ?? 'Document'}',
+                    money((f['feePhp'] as num?) ?? 0),
+                  ),
+                item(
+                  'Quoted total',
+                  money((r.data['quoteTotalPhp'] as num?) ?? 0),
+                ),
+                if (r.text('quoteNotes').isNotEmpty)
+                  item('Notes', r.text('quoteNotes')),
+                const Text('Waiting for the client to review and pay.'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  });
+
+  Future<void> _receipt(EnpRecord r) => _act(() async {
+    final payment = await api.payment(r.id);
+    if (!mounted) return;
+    final breakdown = Map<String, dynamic>.from(
+      payment['breakdown'] as Map? ?? {},
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Payment receipt'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(r.title),
+              const SizedBox(height: 16),
+              for (final entry in {
+                'notarialFeePhp': 'Notarial fee',
+                'qreditsFeePhp': 'Session Qredits',
+                'convenienceFeePhp': 'Convenience fee',
+                'processingFeePhp': 'Processing fee',
+                'vatPhp': 'VAT',
+                'totalPhp': 'Total',
+              }.entries)
+                item(entry.value, money((breakdown[entry.key] as num?) ?? 0)),
+              item(
+                'Payment status',
+                payment['paid'] == true
+                    ? 'Paid'
+                    : '${payment['status'] ?? 'Pending'}',
+              ),
+              if (payment['bookingPaymentMethod'] != null)
+                item('Payment method', '${payment['bookingPaymentMethod']}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  });
+
+  List<Widget> guestInvites(EnpRecord r) {
+    final ids = r.data['childAppointmentIds'] as List? ?? [];
+    final slots = r
+        .objects('sessionSignerSlots')
+        .where((s) => s['role'] != 'enp')
+        .toList();
+    var skippedPrincipal = false;
+    final widgets = <Widget>[];
+    for (var i = 0; i < ids.length && i < slots.length; i++) {
+      final kind = '${slots[i]['role']}';
+      if (kind == 'principal' && !skippedPrincipal) {
+        skippedPrincipal = true;
+        continue;
+      }
+      if (!['principal', 'witness'].contains(kind)) continue;
+      final child = _children['${ids[i]}'];
+      if (child == null) continue;
+      widgets.add(
+        OutlinedButton(
+          onPressed: _busy ? null : () => _invite(child, lockedRole: kind),
+          child: Text(
+            'Invite ${role(kind)} · ${date(slots[i]['scheduledAt'])}',
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  Future<void> _invite(EnpRecord r, {String? lockedRole}) async {
+    final email = TextEditingController();
+    final form = GlobalKey<FormState>();
+    var intendedRole = lockedRole ?? 'witness', appearance = 'remote';
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const Text('Invite Witness or Principal'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                  validator: (v) =>
+                      RegExp(
+                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                      ).hasMatch(v?.trim() ?? '')
+                      ? null
+                      : 'Enter a valid email',
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: intendedRole,
+                  decoration: const InputDecoration(labelText: 'Role'),
+                  items: const [
+                    DropdownMenuItem(value: 'witness', child: Text('Witness')),
+                    DropdownMenuItem(
+                      value: 'principal',
+                      child: Text('Principal'),
+                    ),
+                  ],
+                  onChanged: lockedRole != null
+                      ? null
+                      : (v) => update(() => intendedRole = v!),
+                ),
+                if (r.text('sessionMode') == 'hybrid')
+                  DropdownButtonFormField<String>(
+                    initialValue: appearance,
+                    decoration: const InputDecoration(labelText: 'Appearance'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'remote',
+                        child: Text('REN — meeting link'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'in_person',
+                        child: Text('IEN — signing link'),
+                      ),
+                    ],
+                    onChanged: (v) => update(() => appearance = v!),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            OutlinedButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, false);
+              },
+              child: const Text('Copy invite link'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              child: const Text('Send invite'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final recipient = email.text.trim();
+    // The outgoing dialog can still read its controller during its transition.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    email.dispose();
+    if (send == null || !mounted) return;
+    await _act(() async {
+      final result = await api.invite({
+        'appointmentId': r.id,
+        'recipientEmail': recipient,
+        'intendedRole': intendedRole,
+        'sendEmail': send,
+        if (r.text('sessionMode') == 'hybrid') 'appearanceMode': appearance,
+      });
+      if (!send) {
+        await Clipboard.setData(
+          ClipboardData(text: '${result['joinMeetingUrl']}'),
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(send ? 'Invite email sent.' : 'Invite link copied.'),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _hybrid(EnpRecord r) => _act(() async {
+    final setup = await api.hybridSetup(r.id);
+    final slots = mapList(
+      setup['slots'] ?? [],
+    ).map((s) => Map<String, dynamic>.from(s)).toList();
+    var enpAppearance = setup['enpAppearanceMode'] as String?;
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const Text('Signer setup'),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Choose IEN or REN for each signer. Saving may send invite emails to new signers.',
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: enpAppearance,
+                    decoration: const InputDecoration(
+                      labelText: 'ENP appearance',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'remote',
+                        child: Text('REN — remote'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'in_person',
+                        child: Text('IEN — in person'),
+                      ),
+                    ],
+                    onChanged: (v) => update(() => enpAppearance = v),
+                  ),
+                  for (var i = 0; i < slots.length; i++) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      slots[i]['isBookingClient'] == true
+                          ? 'Client (principal)'
+                          : role('${slots[i]['role']}'),
+                    ),
+                    if (slots[i]['isBookingClient'] != true)
+                      TextFormField(
+                        initialValue: slots[i]['email'] as String?,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(labelText: 'Email'),
+                        onChanged: (v) => slots[i]['email'] = v.trim(),
+                      ),
+                    DropdownButtonFormField<String>(
+                      initialValue: slots[i]['appearanceMode'] as String?,
+                      decoration: const InputDecoration(
+                        labelText: 'Appearance',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'remote',
+                          child: Text('REN — meeting link'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'in_person',
+                          child: Text('IEN — signing link'),
+                        ),
+                      ],
+                      onChanged: (v) =>
+                          update(() => slots[i]['appearanceMode'] = v),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save signer setup'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true) return;
+    final booking = slots
+        .where((s) => s['isBookingClient'] == true)
+        .firstOrNull;
+    await api.saveHybridSetup({
+      'appointmentId': r.id,
+      if (booking?['appearanceMode'] != null)
+        'clientAppearanceMode': booking!['appearanceMode'],
+      'enpAppearanceMode': ?enpAppearance,
+      'guests': slots
+          .where(
+            (s) =>
+                s['isBookingClient'] != true &&
+                '${s['email'] ?? ''}'.trim().isNotEmpty,
+          )
+          .map(
+            (s) => {
+              'role': s['role'],
+              'email': s['email'],
+              if (s['appearanceMode'] != null)
+                'appearanceMode': s['appearanceMode'],
+            },
+          )
+          .toList(),
+    });
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(enpAppointmentEventsProvider, (_, next) {
+      if (next is AsyncData<int> &&
+          _foreground &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        _load();
+      }
+    });
+    final r = _row;
+    return Scaffold(
+      appBar: AppBar(title: const EnpBrandTitle()),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('Back to appointments'),
+              ),
+            ),
+            if (_error != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Text(_error!),
+                      TextButton(onPressed: _load, child: const Text('Retry')),
+                    ],
+                  ),
+                ),
+              ),
+            if (r == null && _error == null)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+            if (r != null) ...[
+              Text(
+                r.title,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (r.isConsultation) badge('Consultation'),
+                  badge(
+                    widget.review
+                        ? reviewLabel(r)
+                        : sessionStatuses[r.status] ?? r.status,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                widget.review
+                    ? r.text(
+                        'enpName',
+                        r.status == 'open'
+                            ? 'Shared pool — waiting for a notary to approve'
+                            : 'Waiting for ENP assignment',
+                      )
+                    : date(r.data['scheduledAt']),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+              const SizedBox(height: 16),
+              actions(r),
+              if (_busy) const LinearProgressIndicator(),
+              const SizedBox(height: 20),
+              if (widget.review) upload(r) else session(r),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

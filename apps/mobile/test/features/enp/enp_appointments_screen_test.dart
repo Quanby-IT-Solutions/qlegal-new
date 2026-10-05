@@ -378,12 +378,15 @@ void main() {
       expect(find.text('Confirmed'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), 'Schedule conflict');
-      await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Schedule conflict').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Cancel appointment'));
       await tester.pumpAndSettle();
       expect(calls.singleWhere((o) => o.path.endsWith('/cancel')).data, {
         'reason': 'Schedule conflict',
-        'reasonCode': 'other',
+        'reasonCode': 'schedule_conflict',
       });
       expect(find.text('Cancelled'), findsOneWidget);
       expect(tester.takeException(), isNull);
