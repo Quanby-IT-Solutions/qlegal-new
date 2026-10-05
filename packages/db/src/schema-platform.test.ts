@@ -5,6 +5,8 @@ import { getTableColumns } from "drizzle-orm"
 
 import {
 	clientProfiles,
+	appointments,
+	documentReviewRequests,
 	enpProfiles,
 	globalProfileAccounts,
 	globalProfiles,
@@ -13,6 +15,7 @@ import {
 	platformTokenLedger,
 	platformTokenSupplyRequests,
 	platformTokenWallets,
+	quicksignProjects,
 	sessions,
 	subOrgs,
 	users,
@@ -50,6 +53,9 @@ describe("platform tenancy schema foundation", () => {
 		["sub_orgs", subOrgs],
 		["client_profiles", clientProfiles],
 		["enp_profiles", enpProfiles],
+		["appointments", appointments],
+		["document_review_requests", documentReviewRequests],
+		["quicksign_projects", quicksignProjects],
 		["platform_module_flags", platformModuleFlags],
 		["platform_token_wallets", platformTokenWallets],
 		["platform_token_supply_requests", platformTokenSupplyRequests],

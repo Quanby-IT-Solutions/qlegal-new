@@ -3392,6 +3392,7 @@ export const appointments = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		clientUserId: t
 			.text("client_user_id")
 			.notNull()
@@ -3517,6 +3518,7 @@ export const appointments = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("appointments_platform_id_idx").on(t.platformId),
 		index("appointments_client_user_id_idx").on(t.clientUserId),
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
 		index("appointments_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
@@ -3744,6 +3746,7 @@ export const quicksignProjects = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		enpUserId: t
 			.text("enp_user_id")
 			.notNull()
@@ -3787,6 +3790,7 @@ export const quicksignProjects = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("quicksign_projects_platform_id_idx").on(t.platformId),
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
@@ -4408,6 +4412,7 @@ export const documentReviewRequests = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		clientUserId: t
 			.text("client_user_id")
 			.notNull()
@@ -4523,6 +4528,7 @@ export const documentReviewRequests = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("document_review_requests_platform_id_idx").on(t.platformId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
