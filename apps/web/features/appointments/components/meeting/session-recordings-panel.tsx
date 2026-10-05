@@ -161,7 +161,7 @@ export function SessionRecordingsPanel({
 				<RecordingPreviewDialog
 					recording={preview}
 					open
-					onOpenChange={open => {
+					onOpenChange={(open: boolean) => {
 						if (!open) setPreview(null)
 					}}
 				/>
