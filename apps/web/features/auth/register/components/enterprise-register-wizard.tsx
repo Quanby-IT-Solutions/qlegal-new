@@ -969,7 +969,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 								)}
 							</form.Field>
 							<form.Subscribe selector={state => state.values.trainingScheduleOption}>
-								{(option: string) =>
+								{option =>
 									option === "standard" ? (
 										<div className="space-y-2">
 											<form.Field name="standardSlotTuesday">

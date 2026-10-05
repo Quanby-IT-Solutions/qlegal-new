@@ -537,7 +537,7 @@ export function EnpPartnerNetworkContent() {
 									/>
 									<form.Subscribe
 										selector={state => state.values.affiliatedWithEnf}
-										children={(affiliated: string) =>
+										children={affiliated =>
 											affiliated === "yes" ? (
 												<div className="grid gap-4 sm:grid-cols-2">
 													<TextField form={form} name="enfName" label="Name of ENF" />
@@ -588,7 +588,7 @@ export function EnpPartnerNetworkContent() {
 									/>
 									<form.Subscribe
 										selector={state => state.values.interests}
-										children={(interests: string[]) =>
+										children={interests =>
 											interests.includes("other") ? (
 												<TextField form={form} name="interestOther" label="Other interest" />
 											) : null
@@ -602,7 +602,7 @@ export function EnpPartnerNetworkContent() {
 									/>
 									<form.Subscribe
 										selector={state => state.values.clientCoverage}
-										children={(coverage: string[]) =>
+										children={coverage =>
 											coverage.includes("other") ? (
 												<TextField
 													form={form}
@@ -629,7 +629,7 @@ export function EnpPartnerNetworkContent() {
 									/>
 									<form.Subscribe
 										selector={state => state.values.documents}
-										children={(documents: string[]) =>
+										children={documents =>
 											documents.includes("other") ? (
 												<TextField form={form} name="documentsOther" label="Other documents" />
 											) : null

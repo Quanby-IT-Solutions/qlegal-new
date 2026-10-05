@@ -128,7 +128,7 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 					onStart={handleTourStart}
 					onStepChange={handleTourStepChange}
 					onComplete={persistTourCompletion}
-					onSkip={(_: unknown, tourName: string) => persistTourCompletion(tourName)}
+					onSkip={(_, tourName) => persistTourCompletion(tourName)}
 				>
 					{children}
 					<TourScrollLock />
