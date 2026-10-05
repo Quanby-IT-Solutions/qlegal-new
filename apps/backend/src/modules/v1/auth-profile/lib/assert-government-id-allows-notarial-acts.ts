@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
@@ -10,7 +10,8 @@ import {
 } from "./government-id-expiry-validation"
 
 export async function assertGovernmentIdAllowsNotarialActs(
-	userId: string
+	userId: string,
+	platformId?: string
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	const [enp] = await db
 		.select({
@@ -19,7 +20,11 @@ export async function assertGovernmentIdAllowsNotarialActs(
 			governmentIdExpiryNoticeSnoozeUntil: enpProfiles.governmentIdExpiryNoticeSnoozeUntil,
 		})
 		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, userId))
+		.where(
+			platformId
+				? and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, platformId))
+				: eq(enpProfiles.userId, userId)
+		)
 		.limit(1)
 
 	if (enp) {
@@ -37,7 +42,11 @@ export async function assertGovernmentIdAllowsNotarialActs(
 			governmentIdExpiryNoticeSnoozeUntil: clientProfiles.governmentIdExpiryNoticeSnoozeUntil,
 		})
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
+		.where(
+			platformId
+				? and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, platformId))
+				: eq(clientProfiles.userId, userId)
+		)
 		.limit(1)
 
 	if (!client) {

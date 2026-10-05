@@ -5,6 +5,7 @@ import { env } from "@/config/env.config"
 
 import { DevAdminBootstrapService } from "./dev-admin-bootstrap.service"
 import { DevAdminController } from "./dev-admin.controller"
+import { PlatformBootstrapService } from "./platform-bootstrap.service"
 
 const isProd = env.NODE_ENV === "production"
 const operatorBootstrapEnabled = Boolean(
@@ -20,6 +21,9 @@ const operatorBootstrapEnabled = Boolean(
 @Module({
 	imports: isProd ? [] : [SessionModule],
 	controllers: isProd ? [] : [DevAdminController],
-	providers: !isProd || operatorBootstrapEnabled ? [DevAdminBootstrapService] : [],
+	providers: [
+		PlatformBootstrapService,
+		...(!isProd || operatorBootstrapEnabled ? [DevAdminBootstrapService] : []),
+	],
 })
 export class BootstrapModule {}

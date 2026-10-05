@@ -133,6 +133,14 @@ function mapIdentityFromEnp(
 	}
 }
 
+function mapEffectiveIdentityStatus(
+	dbStatus: "unverified" | "pending" | "verified" | "failed" | undefined,
+	kycBypass: boolean
+): IdentityStatusApi {
+	if (kycBypass) return "verified"
+	return dbStatus ? mapIdentityFromEnp(dbStatus) : "unverified"
+}
+
 function mapCertificateFromEnp(db: "none" | "certified" | "revoked"): CertificateStatusApi {
 	switch (db) {
 		case "none":
@@ -776,6 +784,7 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
+		const kycBypass = userRow.kycBypass === true
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
 			loadIdentityBlockedReference(enpRow),
 			loadIdentityBlockedReference(clientRow),
@@ -821,7 +830,7 @@ export class AuthProfileService {
 		}
 
 		if (role === "enp" && enpRow) {
-			const identityStatus = mapIdentityFromEnp(enpRow.identityStatus)
+			const identityStatus = mapEffectiveIdentityStatus(enpRow.identityStatus, kycBypass)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -906,7 +915,7 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 						}
-			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
+			const identityStatus = mapEffectiveIdentityStatus(clientRow.identityStatus, kycBypass)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -982,10 +991,11 @@ export class AuthProfileService {
 		}
 
 		const fallbackNameParts = splitDisplayName(userRow.name)
+		const identityStatus = mapEffectiveIdentityStatus(undefined, kycBypass)
 		const dailyLiveness = await resolveDailyLivenessProfileFields({
 			userId,
 			role,
-			identityStatus: "unverified",
+			identityStatus,
 		})
 		return {
 			id: userRow.id,
@@ -1017,7 +1027,7 @@ export class AuthProfileService {
 			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
-			identityStatus: "unverified",
+			identityStatus,
 			...dailyLiveness,
 			certificateStatus: "none",
 			onboardingStep: "complete",
@@ -1067,6 +1077,7 @@ export class AuthProfileService {
 				platformId: users.platformId,
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
+				kycBypass: users.kycBypass,
 				termsAcceptedAt: users.termsAcceptedAt,
 				deletedAt: users.deletedAt,
 			})
@@ -1124,6 +1135,7 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
+		const kycBypass = userRow.kycBypass === true
 		const hasEnpProfile = Boolean(enpRow)
 		const accountRoleBadge = resolveAccountRoleBadge({
 			hasEnpProfile,
@@ -1138,10 +1150,10 @@ export class AuthProfileService {
 			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
 		const identityStatus =
 			role === "enp" && enpRow
-				? mapIdentityFromEnp(enpRow.identityStatus)
+				? mapEffectiveIdentityStatus(enpRow.identityStatus, kycBypass)
 				: clientRow
-					? mapIdentityFromEnp(clientRow.identityStatus)
-					: "unverified"
+					? mapEffectiveIdentityStatus(clientRow.identityStatus, kycBypass)
+					: mapEffectiveIdentityStatus(undefined, kycBypass)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
 				userId,
