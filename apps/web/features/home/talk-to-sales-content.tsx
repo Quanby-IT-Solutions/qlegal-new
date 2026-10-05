@@ -76,7 +76,7 @@ type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
 
 type TalkToSalesSubscriptionState = {
 	values: {
-		helpTopic: SalesLeadHelpTopic
+		helpTopic: string
 		acceptedTerms: boolean
 	}
 }
