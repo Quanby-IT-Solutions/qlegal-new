@@ -230,7 +230,7 @@ export function BookingQuoteReviewDialog({
 
 					{feeRequired && paymentsDisabled ? (
 						<p className="text-muted-foreground text-sm">
-							Wallet payment is coming soon. Total due:{" "}
+							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
 						</p>
 					) : null}

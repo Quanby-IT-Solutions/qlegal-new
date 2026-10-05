@@ -23,7 +23,7 @@ describe("GoogleAnalytics", () => {
 		await waitFor(() => {
 			expect(screen.getByTestId("ga-src")).toHaveAttribute(
 				"src",
-				"https://www.googletagmanager.com/gtag/js?id=G-FCG92SV27P"
+				"https://www.googletagmanager.com/gtag/js?id=G-XQEGCRZNQ2"
 			)
 		})
 	})

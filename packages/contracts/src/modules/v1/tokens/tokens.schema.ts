@@ -132,6 +132,10 @@ export const CreateTokenPurchaseResultSchema = z.object({
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	tlpeTestMode: z.boolean().optional(),
+	/** Set when checkout is Billeroo invoice → pay via email; no AltPayNet link. */
+	billerooInvoiceReference: z.string().nullable().optional(),
+	/** ENP email Billeroo will use for the payment/invoice notice. */
+	billerooPaymentEmail: z.string().nullable().optional(),
 })
 
 export const GetTokenPurchaseStatusInputSchema = z.object({
@@ -152,6 +156,8 @@ export const TokenPurchaseStatusSchema = z.object({
 	selectedPaymentBrand: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative().optional(),
 	tokenDebt: z.number().int().nonnegative().optional(),
+	billerooInvoiceReference: z.string().nullable().optional(),
+	billerooPaymentEmail: z.string().nullable().optional(),
 })
 
 export const TokenPaymentBrandsSchema = MeetingPaymentBrandsSchema
@@ -187,6 +193,12 @@ export const SessionTokenChargePreviewSchema = z.object({
 	meetingTimeNote: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
+	/**
+	 * Unredeemed vouchers on the wallet owner's Billeroo company (ENP viewers only). Ending the
+	 * session redeems `totalTokens` vouchers and is blocked when there aren't enough.
+	 * Null when Billeroo is not configured or unreachable.
+	 */
+	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
 })
 
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>

@@ -56,6 +56,11 @@ export const users = createTable("users", t => ({
 		.notNull()
 		.default("personal")
 		.$type<"personal" | "firm">(),
+	/**
+	 * Contact phone for platform roles (e.g. sub_org_admin) that have no ENP/client profile.
+	 * ENP/client phones stay on their profile tables; this is the admin/ops fallback.
+	 */
+	phoneE164: t.text("phone_e164"),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -881,6 +886,13 @@ export const subOrgs = createTable(
 			.references((): AnyPgColumn => fileObjects.id, { onDelete: "set null" }),
 		/** Reusable client-join QR token (plaintext so ENPs can display the URL). */
 		clientJoinToken: t.text("client_join_token"),
+		/**
+		 * Billeroo firm merchant code (exactly 3 alphanumeric chars) for firm-workspace Qredit buys.
+		 * Shared by ENPs buying while active in this firm.
+		 */
+		billerooCompanyCode: t.text("billeroo_company_code"),
+		/** Last successful Billeroo company upsert for this firm. */
+		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -889,6 +901,9 @@ export const subOrgs = createTable(
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
+		uniqueIndex("sub_orgs_billeroo_company_code_uidx")
+			.on(t.billerooCompanyCode)
+			.where(sql`${t.billerooCompanyCode} is not null`),
 	]
 )
 
@@ -1070,6 +1085,11 @@ export const secretarySubOrgMemberships = createTable(
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * `enp` = ENP Secretary (signing prep for the sub-org's ENPs).
+		 * `enterprise` = Enterprise Secretary (view-only appointments and reviews).
+		 */
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.notNull()
@@ -1668,6 +1688,18 @@ export const enpProfiles = createTable(
 			.array()
 			.notNull()
 			.default(sql`ARRAY[]::text[]`),
+		/** Areas of law the ENP practices (e.g. Corporate Law); shown on profile and directory. */
+		legalSpecializations: t
+			.text("legal_specializations")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		/** Default fee in PHP per notarial act (snake_case act key → whole pesos); pre-fills quotes. */
+		notarialActRates: t
+			.jsonb("notarial_act_rates")
+			.$type<Record<string, number>>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -1702,6 +1734,13 @@ export const enpProfiles = createTable(
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
+		 * Billeroo company code for personal/solo Qredit buys (exactly 3 alphanumeric chars).
+		 * Firm-workspace buys use `sub_orgs.billeroo_company_code` instead.
+		 */
+		billerooCompanyCode: t.text("billeroo_company_code"),
+		/** Last successful Billeroo company upsert timestamp (personal/solo path). */
+		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
+		/**
 		 * Bookable open times by local date (`YYYY-MM-DD` → `HH:mm` strings, 30-min steps).
 		 * Null = never configured (clients see default Mon–Fri 09:00–17:00).
 		 * Empty array for a date = whole day unavailable.
@@ -1709,10 +1748,23 @@ export const enpProfiles = createTable(
 		openAvailabilityJson: t
 			.jsonb("open_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly schedule (`"0"` Sunday … `"6"` Saturday → `HH:mm` strings).
+		 * When set, it applies to every date and takes precedence over `openAvailabilityJson`.
+		 * Empty array for a weekday = closed every week on that day.
+		 */
+		weeklyAvailabilityJson: t
+			.jsonb("weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId)]
+	t => [
+		index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
+		uniqueIndex("enp_profiles_billeroo_company_code_uidx")
+			.on(t.billerooCompanyCode)
+			.where(sql`${t.billerooCompanyCode} is not null`),
+	]
 )
 
 /**
@@ -2337,6 +2389,38 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
 
+/**
+ * Per-ENP e-Snapped merchant API credentials (issued by AltPayNet, entered on the ENP profile).
+ * Quote e-invoices are created, sent, and polled with the quoting ENP's account.
+ */
+export const esnappedAccounts = createTable(
+	"esnapped_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		username: t.text("username").notNull(),
+		passwordEncrypted: t.text("password_encrypted").notNull(),
+		hmacSecretEncrypted: t.text("hmac_secret_encrypted").notNull(),
+		status: t.text("status").notNull().default("connected").$type<"connected" | "invalid">(),
+		verifiedAt: t.timestamp("verified_at"),
+		lastError: t.text("last_error"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		uniqueIndex("esnapped_accounts_enp_user_active_uidx")
+			.on(t.enpUserId)
+			.where(sql`${t.deletedAt} is null`),
+	]
+)
+
 export const paymentIntents = createTable(
 	"payment_intents",
 	t => ({
@@ -2376,7 +2460,9 @@ export const paymentIntents = createTable(
 			.text("provider")
 			.notNull()
 			.default("stub")
-			.$type<"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet">(),
+			.$type<
+				"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo" | "esnapped"
+			>(),
 		appointmentId: t
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
@@ -2387,6 +2473,11 @@ export const paymentIntents = createTable(
 			.text("enb_access_request_id")
 			.references((): AnyPgColumn => enbAccessRequests.id, { onDelete: "set null" }),
 		externalId: t.text("external_id"),
+		/**
+		 * Billeroo invoice reference from POST /voucher/purchase-request (`data.reference`).
+		 * Used to match inbound generate-voucher webhooks for ENP Qredit credit.
+		 */
+		billerooInvoiceReference: t.text("billeroo_invoice_reference"),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		paidAt: t.timestamp("paid_at"),
 		paidViaAdminOverride: t.boolean("paid_via_admin_override").notNull().default(false),
@@ -2416,6 +2507,11 @@ export const paymentIntents = createTable(
 		uniqueIndex("payment_intents_external_id_uidx")
 			.on(t.externalId)
 			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
+		uniqueIndex("payment_intents_billeroo_invoice_reference_uidx")
+			.on(t.billerooInvoiceReference)
+			.where(
+				sql`${t.billerooInvoiceReference} is not null and ${t.status} in ('pending', 'processing', 'succeeded')`
+			),
 	]
 )
 
@@ -2596,7 +2692,12 @@ export const enpWallets = createTable("enp_wallets", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export type EnpWalletLedgerEntryType = "no_show_fee" | "cancellation_fee" | "payout"
+export type EnpWalletLedgerEntryType =
+	| "no_show_fee"
+	| "cancellation_fee"
+	| "payout"
+	/** Client refund credited to wallet for a quote the ENP collected via e-Snapped. */
+	| "esnapped_refund_receivable"
 
 /** Append-only ledger for ENP earnings movements. */
 export const enpWalletLedger = createTable(
@@ -2803,6 +2904,9 @@ export const clientTokenLedger = createTable(
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
+		index("client_token_ledger_billeroo_redeem_ref_idx")
+			.on(sql`(${t.metadata} ->> 'billerooRedeemReference')`)
+			.where(sql`${t.metadata} ->> 'billerooRedeemReference' is not null`),
 	]
 )
 

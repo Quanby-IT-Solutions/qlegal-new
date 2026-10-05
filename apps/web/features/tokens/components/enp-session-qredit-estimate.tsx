@@ -1,15 +1,20 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import {
+	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	estimateSessionTokenCharge,
 	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
@@ -48,6 +53,16 @@ export type DocumentReviewQreditLiveDraft = {
 	clientRecordingRequested?: boolean
 	/** ENP recording opt-in from quote checkbox (+1 Qredit on video/REN). */
 	enpRecordingRequested?: boolean
+	/** Client upload cap (+1 Qredit for 50 MB). */
+	uploadLimitMb?: number | null
+}
+
+const UPLOAD_LIMIT_UPGRADE_LABEL = buildUploadLimitQreditBreakdown(DOCUMENT_UPLOAD_LIMIT_MAX_MB)[0]
+	?.label
+
+/** Server previews resolve the linked review's upload cap; keep it when recomputing locally. */
+function previewHasUploadLimitUpgrade(preview: SessionTokenChargePreview): boolean {
+	return preview.breakdown.some(row => row.label === UPLOAD_LIMIT_UPGRADE_LABEL)
 }
 
 function mergeLiveDraftPreview(
@@ -63,6 +78,7 @@ function mergeLiveDraftPreview(
 		durationMinutes: liveDraft.durationMinutes,
 		clientRecordingRequested: Boolean(liveDraft.clientRecordingRequested),
 		enpRecordingRequested: Boolean(liveDraft.enpRecordingRequested),
+		uploadLimitMb: liveDraft.uploadLimitMb,
 		enpUserId: "preview",
 	})
 
@@ -195,6 +211,9 @@ export function useAppointmentQreditPreview(
 			appointmentPurpose,
 			clientRecordingRequested: Boolean(clientRecordingRequested),
 			enpRecordingRequested: Boolean(enpRecordingRequested),
+			uploadLimitMb: previewHasUploadLimitUpgrade(previewQ.data)
+				? DOCUMENT_UPLOAD_LIMIT_MAX_MB
+				: null,
 		})
 	}, [
 		previewQ.data,
@@ -255,14 +274,41 @@ export function AppointmentQreditEstimate({
 		? consultationQreditCountLabel(isEstimate, resolvedDuration)
 		: sessionSignerCountLabel(count, isEstimate)
 
+	const vouchers = preview?.billerooAvailableVouchers
+	const vouchersShort =
+		typeof vouchers === "number" &&
+		preview &&
+		!preview.alreadyCharged &&
+		vouchers < preview.totalTokens
+
 	return (
-		<SessionQreditEstimateCard
-			className={className}
-			preview={preview}
-			isLoading={previewQ.isLoading}
-			isError={previewQ.isError}
-			signerCountLabel={signerCountLabel}
-			isConsultation={isConsultation}
-		/>
+		<>
+			<SessionQreditEstimateCard
+				className={className}
+				preview={preview}
+				isLoading={previewQ.isLoading}
+				isError={previewQ.isError}
+				signerCountLabel={signerCountLabel}
+				isConsultation={isConsultation}
+			/>
+			{vouchersShort ? (
+				<Alert variant="destructive" className={className}>
+					<AlertTitle>Not enough Qredits on Billeroo</AlertTitle>
+					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+						<p>
+							This session needs {preview.totalTokens} Qredit{preview.totalTokens === 1 ? "" : "s"}{" "}
+							but your Billeroo account has {vouchers}. You won&apos;t be able to end the session
+							until you buy more.
+						</p>
+						<Link
+							href={profilePath("enp", { focus: "tokens" })}
+							className="font-medium underline underline-offset-2"
+						>
+							Buy Qredits
+						</Link>
+					</AlertDescription>
+				</Alert>
+			) : null}
+		</>
 	)
 }

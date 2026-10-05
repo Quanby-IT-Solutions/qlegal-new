@@ -86,6 +86,26 @@ describe("DocumentReviewQreditEstimate live draft", () => {
 		expect(screen.getByText("4 Qredits")).toBeInTheDocument()
 	})
 
+	it("adds 1 Qredit when the client chose the 50 MB upload limit", () => {
+		render(
+			<DocumentReviewQreditEstimate
+				reviewRequestId="rev_1"
+				expectedSessionSignerCount={2}
+				liveDraft={{
+					expectedSessionSignerCount: 2,
+					sessionSignerRoles: ["enp", "principal"],
+					documentCount: 1,
+					sessionMode: "remote",
+					appointmentPurpose: "notarization",
+					uploadLimitMb: 50,
+				}}
+			/>
+		)
+
+		expect(screen.getByText("Upload limit upgrade (50 MB) × 1 Qredit")).toBeInTheDocument()
+		expect(screen.getByText("3 Qredits")).toBeInTheDocument()
+	})
+
 	it("shows consultation time-block breakdown (1 Qredit / 30 min)", () => {
 		render(
 			<DocumentReviewQreditEstimate

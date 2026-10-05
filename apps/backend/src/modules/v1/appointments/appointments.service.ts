@@ -146,6 +146,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
@@ -163,12 +164,21 @@ import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
+import {
+	esnappedInvoiceSummary,
+	QuoteEinvoiceService,
+} from "../quote-einvoice/quote-einvoice.service"
+import type { RegistryService } from "../registry/registry.service"
+import {
+	secretaryCanActForEnp,
+	secretaryCanViewForEnp,
+} from "../secretary/lib/secretary-can-act-for-enp"
 import { canPrepareMeetingSigning } from "../sessions/lib/can-prepare-meeting-signing"
 import { isIenQuicksignWitnessOnAppointment } from "../sessions/lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
+import type { MeetingEnbSigningService } from "../sessions/meeting-enb-signing.service"
 import type { SessionsService } from "../sessions/sessions.service"
-import { TokensService } from "../tokens/tokens.service"
+import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
@@ -177,7 +187,7 @@ import {
 } from "./lib/aggregate-document-type-overview"
 import {
 	bookingQuoteCashAllowed,
-	bookingQuoteRequiresWalletPayment,
+	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -190,9 +200,11 @@ import {
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
 import {
+	defaultWeeklyAvailability,
 	effectiveAvailabilityForOpenSlots,
 	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
+	normalizeWeeklyAvailability,
 	resolveAvailabilityDaysForRange,
 	toDateKeyInTimeZone,
 	toLocalDateKey,
@@ -239,6 +251,7 @@ import {
 } from "./lib/reschedule-ien-signer-slots"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
+import { resolveUploadLimitMbForAppointment } from "./lib/resolve-upload-limit-mb"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -249,15 +262,14 @@ const getSessionsService = () =>
 
 const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
-		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
+		.MeetingEnbSigningService as typeof MeetingEnbSigningService
 
 const getRegistryService = () =>
-	require("../registry/registry.service")
-		.RegistryService as typeof import("../registry/registry.service").RegistryService
+	require("../registry/registry.service").RegistryService as typeof RegistryService
 
 const getDocumentReviewRequestsService = () =>
 	require("../document-review-requests/document-review-requests.service")
-		.DocumentReviewRequestsService as typeof import("../document-review-requests/document-review-requests.service").DocumentReviewRequestsService
+		.DocumentReviewRequestsService as typeof DocumentReviewRequestsService
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -358,6 +370,7 @@ export class AppointmentsService {
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly googleCalendar: GoogleCalendarService,
+		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
 	) {}
 
@@ -547,6 +560,16 @@ export class AppointmentsService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
+		let preparedCharge: PreparedSessionCharge | null
+		try {
+			preparedCharge = await this.tokens.prepareSessionCharge(appointmentId)
+		} catch (e) {
+			this.log.warn(
+				`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${e instanceof Error ? e.message : String(e)}`
+			)
+			return false
+		}
+
 		const [updated] = await db
 			.update(appointments)
 			.set({
@@ -563,7 +586,7 @@ export class AppointmentsService {
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
+		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
 
 		const payload = { appointmentId, status: "ended" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
@@ -732,6 +755,7 @@ export class AppointmentsService {
 				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
+				legalSpecializations: enpProfiles.legalSpecializations,
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
@@ -761,6 +785,7 @@ export class AppointmentsService {
 				city,
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
+				legalSpecializations: r.legalSpecializations ?? [],
 				baseFee: r.baseFee,
 				availableModes: (r.modes ?? []) as NotaryDirectoryEntry["availableModes"],
 				rating: 0,
@@ -775,15 +800,18 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		input: ListEnpOpenSlotsInput
 	): Promise<ListEnpOpenSlotsResult> {
-		if (!ctx?.userId) {
-			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		}
 		const enpId = input.enpId.trim()
 		if (!enpId) {
 			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, enpId, { clientActiveContext: ctx.activeContext })
+		if (ctx?.userId) {
+			await assertSameFirmOrIndependent(ctx.userId, enpId, {
+				clientActiveContext: ctx.activeContext,
+			})
+		} else {
+			await this.assertEnpListedForGuests(enpId)
+		}
 
 		const { fromMs, toMs } = resolveOpenSlotsWindow({
 			from: input.from,
@@ -795,7 +823,10 @@ export class AppointmentsService {
 		try {
 			const [[enpRow], { timeZone, busy }, bookedStarts] = await Promise.all([
 				db
-					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.select({
+						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
@@ -811,6 +842,7 @@ export class AppointmentsService {
 				busy,
 				bookedStarts,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
 		} catch (error) {
 			if (error instanceof ORPCError) throw error
@@ -820,7 +852,10 @@ export class AppointmentsService {
 
 			const [[enpRow], bookedStarts] = await Promise.all([
 				db
-					.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+					.select({
+						openAvailabilityJson: enpProfiles.openAvailabilityJson,
+						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
@@ -835,7 +870,26 @@ export class AppointmentsService {
 				busy: [],
 				bookedStarts,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
+				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
+		}
+	}
+
+	/** Guests may only see schedules of ENPs shown in the public (marketplace) directory. */
+	private async assertEnpListedForGuests(enpId: string): Promise<void> {
+		const [row] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.userId, enpId),
+					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null))
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: "Lawyer not found" })
 		}
 	}
 
@@ -847,10 +901,14 @@ export class AppointmentsService {
 		busy: BusyPeriod[]
 		bookedStarts: string[]
 		openAvailabilityJson: unknown
+		weeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
 		const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 		const saved = normalizeAvailabilityMap(input.openAvailabilityJson)
-		const configured = input.openAvailabilityJson != null
+		const weekly = normalizeWeeklyAvailability(input.weeklyAvailabilityJson)
+		const configured =
+			weekly !== null ||
+			(input.openAvailabilityJson !== null && input.openAvailabilityJson !== undefined)
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const slots = generateEnpOpenSlots({
@@ -860,7 +918,7 @@ export class AppointmentsService {
 			busy: input.busy,
 			bookedStarts: input.bookedStarts,
 			availableByDate: configured
-				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey)
+				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
 				: null,
 		})
 
@@ -929,6 +987,7 @@ export class AppointmentsService {
 			db
 				.select({
 					openAvailabilityJson: enpProfiles.openAvailabilityJson,
+					weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 					certificateStatus: enpProfiles.certificateStatus,
 				})
 				.from(enpProfiles)
@@ -943,13 +1002,17 @@ export class AppointmentsService {
 		}
 
 		const timeZone = resolveEnpOpenSlotsTimeZone(calendarBusy.timeZone)
-		const configured = enp.openAvailabilityJson != null
+		const weekly = normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
+		const configured =
+			weekly !== null ||
+			(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
 		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
 		const days = resolveAvailabilityDaysForRange({
 			configured,
 			saved,
 			fromDate: input.fromDate,
 			toDate: input.toDate,
+			weekly,
 		})
 
 		return {
@@ -957,6 +1020,8 @@ export class AppointmentsService {
 			timeZone,
 			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
 			days,
+			weekly: weekly ?? defaultWeeklyAvailability(),
+			weeklyConfigured: weekly !== null,
 		}
 	}
 
@@ -969,7 +1034,10 @@ export class AppointmentsService {
 		}
 
 		const [enp] = await db
-			.select({ openAvailabilityJson: enpProfiles.openAvailabilityJson })
+			.select({
+				openAvailabilityJson: enpProfiles.openAvailabilityJson,
+				weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, ctx.userId))
 			.limit(1)
@@ -978,14 +1046,23 @@ export class AppointmentsService {
 		}
 
 		const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
-		const merged = mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+		const merged = input.days
+			? mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
+			: current
+		const weekly = input.weekly
+			? normalizeWeeklyAvailability(input.weekly)
+			: normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
 		const now = new Date()
 		await db
 			.update(enpProfiles)
-			.set({ openAvailabilityJson: merged, updatedAt: now })
+			.set({
+				openAvailabilityJson: merged,
+				...(input.weekly ? { weeklyAvailabilityJson: weekly } : {}),
+				updatedAt: now,
+			})
 			.where(eq(enpProfiles.userId, ctx.userId))
 
-		const dateKeys = Object.keys(input.days).toSorted()
+		const dateKeys = Object.keys(input.days ?? {}).toSorted()
 		const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
 		const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
 
@@ -1006,7 +1083,10 @@ export class AppointmentsService {
 				saved: merged,
 				fromDate,
 				toDate,
+				weekly,
 			}),
+			weekly: weekly ?? defaultWeeklyAvailability(),
+			weeklyConfigured: weekly !== null,
 		}
 	}
 
@@ -1419,7 +1499,7 @@ export class AppointmentsService {
 		const [row] = await db.select().from(appointments).where(eq(appointments.id, id)).limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${id} not found` })
 
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 		return (await this.shapeMany([row]))[0]!
 	}
 
@@ -1701,6 +1781,7 @@ export class AppointmentsService {
 				status: appointments.status,
 				durationMinutes: appointments.durationMinutes,
 				sessionSignerSlots: appointments.sessionSignerSlots,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
 			.where(
@@ -2070,7 +2151,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 
 		return this.loadBookedDocumentTypes(appointmentId)
 	}
@@ -2390,7 +2471,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		await this.assertAppointmentParticipantAccess(ctx, row)
+		await this.assertAppointmentParticipantAccess(ctx, row, { allowViewOnlySecretary: true })
 
 		await this.ensureConsultationMeetingDocumentsFromReview(row)
 
@@ -3888,6 +3969,14 @@ export class AppointmentsService {
 		const bookedTypes = await this.loadBookedDocumentTypes(appointmentId)
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.id))
 
+		const quotedTotalPhp = input.lineItems.reduce(
+			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
+			0
+		)
+		if (quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash") {
+			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
+		}
+
 		const now = new Date()
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
@@ -3929,6 +4018,8 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.returning()
 		if (!updated) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+
+		await this.issueQuoteEinvoice(appointmentId)
 
 		const shaped = (await this.shapeMany([updated]))[0]!
 		this.events.emitToUser(row.clientUserId, "appointments:updated", {
@@ -3977,26 +4068,37 @@ export class AppointmentsService {
 		if (paymentMethod === "cash") {
 			if (!bookingQuoteCashAllowed(row.sessionMode)) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "Remote appointments must be paid from your wallet before confirmation",
+					message: "Remote appointments must be paid through the e-invoice before confirmation",
 				})
 			}
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Client chose to pay cash in person"
+			)
 			return this.finalizeBookingQuoteAcceptance(row, "cash")
 		}
 
-		if (bookingQuoteRequiresWalletPayment(row.sessionMode) && paymentMethod !== "online") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Pay this quote from your wallet before accepting",
-			})
+		const payFirstMessage = "Pay the e-invoice emailed to you before accepting this quote"
+		if (bookingQuoteRequiresOnlinePayment(row.sessionMode) && paymentMethod !== "online") {
+			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		if (!succeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Pay this quote from your wallet before accepting",
-			})
+		if (!succeeded && !(await this.quoteCoveredByWalletCredit(row))) {
+			throw new ORPCError("BAD_REQUEST", { message: payFirstMessage })
 		}
 
 		return this.finalizeBookingQuoteAcceptance(row, "online")
+	}
+
+	private async quoteCoveredByWalletCredit(
+		row: typeof appointments.$inferSelect
+	): Promise<boolean> {
+		const walletAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(row.id)
+		if (walletAppliedPhp <= 0) return false
+		const { breakdown } = await this.resolveMeetingPaymentFees(row.id)
+		const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
+		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
 	private async finalizeBookingQuoteAcceptance(
@@ -4749,6 +4851,11 @@ export class AppointmentsService {
 			}
 		}
 
+		await this.quoteEinvoice.supersedeOpen(
+			{ appointmentId: row.id },
+			`Appointment cancelled by ${cancelledBy}`
+		)
+
 		/** Always reclaim wallet applied to the quote (ENP cancel must never keep those funds stuck). */
 		if (!opts?.skipQuoteApplyRestore) {
 			await this.wallet.restoreQuoteApplyOnCancel({
@@ -5170,20 +5277,23 @@ export class AppointmentsService {
 	}
 
 	private async resolveMeetingQreditsConsumed(appointmentId: string): Promise<number> {
-		const [row] = await db
-			.select({
-				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
-				sessionSignerRoles: appointments.sessionSignerRoles,
-				sessionMode: appointments.sessionMode,
-				appointmentPurpose: appointments.appointmentPurpose,
-				clientRecordingRequested: appointments.clientRecordingRequested,
-				enpRecordingRequested: appointments.enpRecordingRequested,
-				enpUserId: appointments.enpUserId,
-				durationMinutes: appointments.durationMinutes,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
+		const [[row], uploadLimitMb] = await Promise.all([
+			db
+				.select({
+					expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+					sessionSignerRoles: appointments.sessionSignerRoles,
+					sessionMode: appointments.sessionMode,
+					appointmentPurpose: appointments.appointmentPurpose,
+					clientRecordingRequested: appointments.clientRecordingRequested,
+					enpRecordingRequested: appointments.enpRecordingRequested,
+					enpUserId: appointments.enpUserId,
+					durationMinutes: appointments.durationMinutes,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
 		if (!row) return 0
 		return estimateAppointmentQreditsConsumed({
 			expectedSessionSignerCount: row.expectedSessionSignerCount,
@@ -5194,6 +5304,7 @@ export class AppointmentsService {
 			clientRecordingRequested: row.clientRecordingRequested,
 			enpRecordingRequested: row.enpRecordingRequested,
 			enpUserId: row.enpUserId,
+			uploadLimitMb,
 		})
 	}
 
@@ -5284,11 +5395,12 @@ export class AppointmentsService {
 
 	private intentPaymentProvider(
 		intent: typeof paymentIntents.$inferSelect | null
-	): MeetingPaymentProviderName {
+	): MeetingPaymentProviderName | "esnapped" {
 		if (
 			intent?.provider === "hitpay" ||
 			intent?.provider === "tlpe" ||
-			intent?.provider === "visa_src"
+			intent?.provider === "visa_src" ||
+			intent?.provider === "esnapped"
 		) {
 			return intent.provider
 		}
@@ -5318,7 +5430,10 @@ export class AppointmentsService {
 		row: Pick<typeof appointments.$inferSelect, "bookingPaymentMethod" | "status">,
 		tokenCreditAppliedPhp = 0,
 		tokenCreditAppliedTokens = 0,
-		outstanding?: { outstandingCancellationFeePhp: number; outstandingCancellationFeeCount: number }
+		outstanding?: {
+			outstandingCancellationFeePhp: number
+			outstandingCancellationFeeCount: number
+		}
 	) {
 		return {
 			bookingPaymentMethod: row.bookingPaymentMethod ?? null,
@@ -5434,6 +5549,8 @@ export class AppointmentsService {
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
+			einvoice: esnappedInvoiceSummary(intent),
+			einvoiceEnabled: this.quoteEinvoice.isEnabled() || undefined,
 			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
@@ -5593,7 +5710,65 @@ export class AppointmentsService {
 		if (intent.provider === "tlpe") {
 			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
 		}
+		if (intent.provider === "esnapped") {
+			const polled = await this.quoteEinvoice.pollIntent(intent)
+			if (!polled?.paid) return polled?.intent ?? null
+			return this.markMeetingPaymentIntentSucceeded(polled.intent, apt.clientUserId, apt.enpUserId)
+		}
 		return null
+	}
+
+	/**
+	 * Issue (or re-issue after a fee change) the e-Snapped e-invoice for a `quote_sent`
+	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
+	 */
+	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		if (!this.quoteEinvoice.isEnabled()) return
+		try {
+			const intent = await this.quoteEinvoice.issueForAppointment(appointmentId)
+			if (!intent) return
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (apt) this.emitMeetingPaymentRefresh(appointmentId, apt.clientUserId, apt.enpUserId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`e-Snapped quote e-invoice failed for appointment ${appointmentId}: ${msg}`)
+		}
+	}
+
+	/**
+	 * Success path for a paid e-Snapped meeting invoice (Billeroo redeem webhook or status
+	 * poll). Idempotent; returns null when the intent is not an open esnapped meeting intent.
+	 */
+	async confirmEsnappedMeetingPayment(
+		intentId: string
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		const [intent] = await db
+			.select()
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, intentId))
+			.limit(1)
+		if (!intent || intent.provider !== "esnapped" || intent.purpose !== "meeting_session") {
+			return null
+		}
+		if (
+			intent.status !== "pending" &&
+			intent.status !== "processing" &&
+			intent.status !== "succeeded"
+		) {
+			return null
+		}
+		if (!intent.appointmentId) return null
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, intent.appointmentId))
+			.limit(1)
+		if (!apt) return null
+		return this.markMeetingPaymentIntentSucceeded(intent, apt.clientUserId, apt.enpUserId)
 	}
 
 	private async trySyncMeetingPaymentFromTlpe(
@@ -5658,7 +5833,8 @@ export class AppointmentsService {
 	private async syncPendingOnlineBookingQuotePaymentsForClient(
 		clientUserId: string
 	): Promise<void> {
-		if (!this.tlpe.isConfigured()) return
+		const esnappedOn = this.quoteEinvoice.isEnabled()
+		if (!this.tlpe.isConfigured() && !esnappedOn) return
 
 		const rows = await db
 			.select({
@@ -5680,6 +5856,12 @@ export class AppointmentsService {
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
 				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
+				continue
+			}
+			if (!esnappedOn) continue
+			const active = await this.findActiveMeetingPaymentIntent(row.id)
+			if (active?.provider === "esnapped") {
+				await this.trySyncMeetingPaymentFromRemote(active, row)
 			}
 		}
 	}
@@ -5690,6 +5872,18 @@ export class AppointmentsService {
 		clientUserId: string,
 		enpUserId: string
 	): Promise<void> {
+		if (this.quoteEinvoice.isEnabled()) {
+			const [apt] = await db
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (apt?.status === "quote_sent") {
+				await this.issueQuoteEinvoice(appointmentId)
+				return
+			}
+		}
+
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (!active) return
 
@@ -5698,6 +5892,7 @@ export class AppointmentsService {
 		const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(clientUserId)
 		if (Math.floor(active.amount) === breakdown.totalPhp + outstandingPhp) return
 
+		await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Session fees changed")
 		const now = new Date()
 		await db
 			.update(paymentIntents)
@@ -5952,6 +6147,16 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Quote payment status is only available while a quote is open",
 			})
+		}
+
+		if (
+			this.quoteEinvoice.isEnabled() &&
+			row.status === "quote_sent" &&
+			!row.bookingPaymentMethod &&
+			!(await this.findSucceededMeetingPaymentIntent(appointmentId)) &&
+			!(await this.findActiveMeetingPaymentIntent(appointmentId))
+		) {
+			await this.issueQuoteEinvoice(appointmentId)
 		}
 
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
@@ -6558,7 +6763,7 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		/** Cancelled-booking wallet credit is opt-in via wallet.applyToQuote — never auto-apply. */
+		/** Wallet credit is auto-applied when the quote e-invoice is issued (QuoteEinvoiceService). */
 		const walletAppliedAfterCredit = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokensAfterCredit = 0
 		const paymentCtxAfterCredit = {
@@ -6576,19 +6781,10 @@ export class AppointmentsService {
 			breakdown.totalPhp + outstanding.outstandingCancellationFeePhp - walletAppliedAfterCredit
 		)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
-			await this.wallet.collectPendingCancellationFeeDebts({
-				clientUserId: row.clientUserId,
-				collectedOnAppointmentId: appointmentId,
+			await this.wallet.confirmQuoteCoveredByCredit(appointmentId)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This quote is fully covered by your QLegal Wallet credit",
 			})
-			return {
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, {
-					...paymentCtxAfterCredit,
-					reusableTokenCreditPhp: 0,
-					reusableTokenCreditTokens: 0,
-				}),
-				paymentIntentId: `wallet:${appointmentId}`,
-				status: "succeeded",
-			}
 		}
 		if (chargePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -6973,8 +7169,8 @@ export class AppointmentsService {
 		const outstandingPhp = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
 			: 0
-		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
+		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 
 		const tokenCreditApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
 		if (tokenCreditApplied >= totalDuePhp) return
@@ -7203,7 +7399,7 @@ export class AppointmentsService {
 						// Cash bookings are settled in person; no online intent required.
 					} else if (
 						row.bookingPaymentMethod === "online" ||
-						bookingQuoteRequiresWalletPayment(row.sessionMode)
+						bookingQuoteRequiresOnlinePayment(row.sessionMode)
 					) {
 						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
@@ -7286,6 +7482,17 @@ export class AppointmentsService {
 			nextCanRejoin = true
 		}
 
+		/** Redeem Billeroo vouchers first: a refused redeem must leave the session open. */
+		let preparedCharge: PreparedSessionCharge | null = null
+		let preparedParentCharge: PreparedSessionCharge | null = null
+		if (status === "ended" && row.status !== "ended" && row.kind !== "commission_hearing") {
+			if (!row.parentAppointmentId) {
+				preparedCharge = await this.tokens.prepareSessionCharge(id)
+			} else if (await this.isLastOpenRenChild(row.parentAppointmentId, id)) {
+				preparedParentCharge = await this.tokens.prepareSessionCharge(row.parentAppointmentId)
+			}
+		}
+
 		const [updated] = await db
 			.update(appointments)
 			.set({
@@ -7321,7 +7528,7 @@ export class AppointmentsService {
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 				/** Child REN meetings roll billing/Qredit up to the parent when all siblings end. */
 				if (!row.parentAppointmentId) {
-					await this.tokens.chargeEnpTokensForCompletedSession(id)
+					await this.tokens.chargeEnpTokensForCompletedSession(id, preparedCharge)
 				}
 			}
 			/** Cash settlement at end of meeting — collect deferred cancellation fees. */
@@ -7332,7 +7539,10 @@ export class AppointmentsService {
 				})
 			}
 			if (row.parentAppointmentId) {
-				await this.maybeCompleteParentRenAppointmentAfterChildEnded(row.parentAppointmentId)
+				await this.maybeCompleteParentRenAppointmentAfterChildEnded(
+					row.parentAppointmentId,
+					preparedParentCharge
+				)
 			}
 		}
 
@@ -7374,8 +7584,23 @@ export class AppointmentsService {
 	}
 
 	/** When all split-REN child meetings have ended, close the parent shell and charge Qredit once. */
+	private async isLastOpenRenChild(parentAppointmentId: string, childId: string): Promise<boolean> {
+		const [parent] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, parentAppointmentId))
+			.limit(1)
+		if (!parent || parent.status === "ended" || parent.status === "cancelled") return false
+		const siblings = await db
+			.select({ id: appointments.id, status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.parentAppointmentId, parentAppointmentId))
+		return siblings.every(s => s.id === childId || s.status === "ended")
+	}
+
 	private async maybeCompleteParentRenAppointmentAfterChildEnded(
-		parentAppointmentId: string
+		parentAppointmentId: string,
+		preparedCharge?: PreparedSessionCharge | null
 	): Promise<void> {
 		const [parent] = await db
 			.select()
@@ -7404,7 +7629,7 @@ export class AppointmentsService {
 			.returning()
 		if (!updated) return
 
-		await this.tokens.chargeEnpTokensForCompletedSession(parentAppointmentId)
+		await this.tokens.chargeEnpTokensForCompletedSession(parentAppointmentId, preparedCharge)
 
 		const payload = { appointmentId: parentAppointmentId, status: "ended" as const }
 		this.events.emitToUser(parent.clientUserId, "appointments:updated", payload)
@@ -7464,10 +7689,14 @@ export class AppointmentsService {
 
 	private async assertAppointmentParticipantAccess(
 		ctx: QlegalSessionContext,
-		row: typeof appointments.$inferSelect
+		row: typeof appointments.$inferSelect,
+		opts?: { allowViewOnlySecretary?: boolean }
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
-		if (await secretaryCanActForEnp(ctx.userId, row.enpUserId)) return
+		const secretaryAllowed = opts?.allowViewOnlySecretary
+			? await secretaryCanViewForEnp(ctx.userId, row.enpUserId)
+			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
+		if (secretaryAllowed) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
 		// IEN witnesses sign without joining a LiveKit room — still need getOne for the presence gate.
 		if (await isIenQuicksignWitnessOnAppointment(row, ctx.userId)) return

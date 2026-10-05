@@ -20,21 +20,8 @@ import {
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { defaultNavItems, type NavbarItem } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-
-export type NavbarItem = {
-	label: string
-	href: string
-}
-
-/** In-page anchors matching the landing wireframe section order. */
-export const defaultNavItems: NavbarItem[] = [
-	{ label: "Services", href: "#services" },
-	{ label: "How It Works", href: "#how-it-works" },
-	{ label: "Notarize Options", href: "#notarize-options" },
-	{ label: "Network", href: "#network" },
-	{ label: "Frequently Asked Questions", href: "#faqs" },
-]
 
 export function Navbar({
 	user,

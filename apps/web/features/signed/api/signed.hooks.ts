@@ -126,23 +126,6 @@ export function useCreateCtcPaymentMutation(requestId: string) {
 	})
 }
 
-export function usePayCtcFromWalletMutation(requestId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: () => (orpcClient as any).signed.payCtcFromWallet({ requestId }),
-		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({
-					queryKey: api.signed.getCtcPaymentStatus.key({ input: { requestId } }),
-				}),
-				queryClient.invalidateQueries({ queryKey: api.signed.listDocuments.key() }),
-				queryClient.invalidateQueries({ queryKey: api.registry.listEnbAccessRequests.key() }),
-				queryClient.invalidateQueries({ queryKey: ["wallet"] }),
-			])
-		},
-	})
-}
-
 export function useSimulateCtcPaymentMutation(requestId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({

@@ -108,6 +108,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
@@ -495,7 +496,8 @@ export class RegistryService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -5275,7 +5277,9 @@ export class RegistryService {
 				.limit(1)
 			if (!paid) {
 				throw new BadRequestException(
-					"Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
+					this.quoteEinvoice.isEnabled()
+						? "Client must pay the certified true copy e-invoice before you can grant this request"
+						: "Client must pay the quoted fee from their QLegal Wallet before you can grant this certified true copy"
 				)
 			}
 		}
@@ -5352,6 +5356,13 @@ export class RegistryService {
 			.returning()
 		if (!row) throw new NotFoundException("ENB access request not found")
 
+		if (row.certifiedTrueCopy && row.outcome === "refused") {
+			await this.quoteEinvoice.supersedeOpen(
+				{ enbAccessRequestId: row.id },
+				"Certified true copy request refused"
+			)
+		}
+
 		let actTitle: string | null = null
 		let entryNumber: string | null = null
 		if (row.registryActId) {
@@ -5394,6 +5405,7 @@ export class RegistryService {
 		if (feePhp < 1) {
 			throw new BadRequestException("Quote fee must be at least ₱1")
 		}
+		await this.quoteEinvoice.assertCanInvoiceCtcQuote(existing.enpUserId, existing.appointmentId)
 
 		const now = new Date()
 		const [row] = await db
@@ -5406,6 +5418,15 @@ export class RegistryService {
 			.where(eq(enbAccessRequests.id, input.id))
 			.returning()
 		if (!row) throw new NotFoundException("Certified true copy request not found")
+
+		if (this.quoteEinvoice.isEnabled()) {
+			try {
+				await this.quoteEinvoice.issueForCtc(row.id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(`e-Snapped CTC e-invoice failed for request ${row.id}: ${msg}`)
+			}
+		}
 
 		if (row.requesterUserId) {
 			this.events.emitToUser(row.requesterUserId, "signed:ctc-payment-updated", {

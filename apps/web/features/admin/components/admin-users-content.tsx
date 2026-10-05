@@ -682,7 +682,7 @@ export function AdminUsersContent() {
 													</span>
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
-															KYC bypass
+															eKYC + liveness bypass
 														</Badge>
 													) : null}
 												</div>
@@ -1264,13 +1264,13 @@ function AdminUserActionsMenu({
 					{manageAccess && user.isActive ? (
 						<DropdownMenuItem
 							className="text-destructive focus:text-destructive"
-							onSelect={() => openDialog("deactivate")}
+							onClick={() => openDialog("deactivate")}
 						>
 							Deactivate account
 						</DropdownMenuItem>
 					) : null}
 					{manageAccess && !user.isActive ? (
-						<DropdownMenuItem onSelect={() => openDialog("reactivate")}>
+						<DropdownMenuItem onClick={() => openDialog("reactivate")}>
 							Reactivate account
 						</DropdownMenuItem>
 					) : null}
@@ -1278,21 +1278,21 @@ function AdminUserActionsMenu({
 						<>
 							{manageAccess ? <DropdownMenuSeparator /> : null}
 							{certRevoked ? (
-								<DropdownMenuItem onSelect={() => openDialog("reinstateCert")}>
+								<DropdownMenuItem onClick={() => openDialog("reinstateCert")}>
 									Reinstate certificate
 								</DropdownMenuItem>
 							) : (
 								<DropdownMenuItem
 									className="text-destructive focus:text-destructive"
-									onSelect={() => openDialog("revokeCert")}
+									onClick={() => openDialog("revokeCert")}
 								>
 									Revoke certificate
 								</DropdownMenuItem>
 							)}
-							<DropdownMenuItem onSelect={() => openDialog("editScStatus")}>
+							<DropdownMenuItem onClick={() => openDialog("editScStatus")}>
 								Edit SC commission status
 							</DropdownMenuItem>
-							<DropdownMenuItem onSelect={() => openDialog("syncSc")}>
+							<DropdownMenuItem onClick={() => openDialog("syncSc")}>
 								Sync SC status from Supreme Court
 							</DropdownMenuItem>
 						</>
@@ -1300,10 +1300,10 @@ function AdminUserActionsMenu({
 					{canPromoteEnp ? (
 						<>
 							<DropdownMenuSeparator />
-							<DropdownMenuItem onSelect={() => openDialog("promoteEnp")}>
+							<DropdownMenuItem onClick={() => openDialog("promoteEnp")}>
 								{isEnp ? "Auto-pass ENP requirements" : "Promote to ENP"}
 							</DropdownMenuItem>
-							<DropdownMenuItem onSelect={() => openDialog("kycBypass")}>
+							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
 							</DropdownMenuItem>
 						</>

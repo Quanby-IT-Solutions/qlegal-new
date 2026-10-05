@@ -135,6 +135,7 @@ export type {
 	ListEnpOpenSlotsResult,
 	GetMyEnpAvailabilityInput,
 	GetMyEnpAvailabilityResult,
+	EnpWeeklyAvailability,
 	UpdateMyEnpAvailability,
 	UpdateMyEnpAvailabilityResult,
 	ListPendingPrincipalIenQuicksignResponse,
@@ -143,6 +144,7 @@ export type {
 	ResolvedBookingInvite,
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
+	EsnappedInvoiceSummary,
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
@@ -263,6 +265,7 @@ export type {
 	StartHostedLivenessResponse,
 	CompleteDailyLivenessInput,
 	CompleteSessionLivenessResponse,
+	SyncMeetingDocumentPlotStatusResult,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	CheckVpnInput,
@@ -320,7 +323,6 @@ export type {
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
-	PayCtcFromWalletResult,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
@@ -426,6 +428,20 @@ export {
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export {
+	LEGAL_SPECIALIZATION_MAX_LENGTH,
+	LEGAL_SPECIALIZATION_PRESETS,
+	LEGAL_SPECIALIZATIONS_MAX,
+	LegalSpecializationsSchema,
+	normalizeLegalSpecializations,
+} from "./modules/v1/auth-profile/legal-specializations.js"
+export {
+	NOTARIAL_ACT_RATE_MAX_PHP,
+	NotarialActRatesSchema,
+	normalizeNotarialActRates,
+	notarialActRateFor,
+	type NotarialActRates,
+} from "./modules/v1/auth-profile/notarial-act-rates.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -502,6 +518,7 @@ export type {
 	AdminScSyncStatus,
 	AdminSalesLead,
 	AdminSecretary,
+	SecretaryKind,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
@@ -529,7 +546,10 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
-export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export {
+	CHATBOT_FEATURED_QUESTION_LIMIT,
+	SecretaryKindEnum,
+} from "./modules/v1/admin/admin.schema.js"
 export type {
 	GetIntegrationEnpInput,
 	IntegrationEnpProfile,
@@ -711,6 +731,27 @@ export {
 	parseEnterpriseEmailDomains,
 } from "./modules/v1/enterprise-applications/enterprise-applications.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
+export type {
+	BillerooCompanyUpsertItem,
+	BillerooCompanyUpsertRequest,
+	BillerooPurchaseRequestBody,
+	BillerooPurchaseRequestResponse,
+	BillerooPurchaseRequestResponseData,
+	BillerooVoucherGenerateWebhook,
+	BillerooVoucherRedeemWebhook,
+	BillerooVoucherWebhookAck,
+} from "./modules/v1/vouchers/vouchers.schema.js"
+export {
+	BillerooCompanyUpsertItemSchema,
+	BillerooCompanyUpsertRequestSchema,
+	BillerooCompanyUpsertResponseSchema,
+	BillerooPurchaseRequestBodySchema,
+	BillerooPurchaseRequestResponseDataSchema,
+	BillerooPurchaseRequestResponseSchema,
+	BillerooVoucherGenerateWebhookSchema,
+	BillerooVoucherRedeemWebhookSchema,
+	BillerooVoucherWebhookAckSchema,
+} from "./modules/v1/vouchers/vouchers.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	SessionSignerQueueEntry,
@@ -758,6 +799,12 @@ export type {
 	EmailMfaStatus,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
+export {
+	ConnectEsnappedAccountInputSchema,
+	EsnappedAccountStatusSchema,
+	type ConnectEsnappedAccountInput,
+	type EsnappedAccountStatus,
+} from "./modules/v1/esnapped/esnapped-account.schema.js"
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
@@ -806,8 +853,6 @@ export type {
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
-	CreateUploadLimitPaymentInput,
-	CreateUploadLimitPaymentResult,
 	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
 	DocumentReviewClientKycId,
@@ -817,12 +862,9 @@ export type {
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
-	DocumentUploadLimitTargetMb,
-	PayUploadLimitWithWalletInput,
 	RejectDocumentReviewRequest,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
-	UploadLimitPaymentStatus,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -839,12 +881,8 @@ export type { ConsultationDurationMinutes } from "./modules/v1/document-review-r
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
-	DOCUMENT_UPLOAD_LIMIT_MID_MB,
-	DOCUMENT_UPLOAD_LIMIT_STEP_PHP,
 	bytesForUploadLimitMb,
 	normalizeDocumentUploadLimitMb,
-	resolveUploadLimitUpgradePricePhp,
-	uploadLimitUpgradeOptions,
 } from "./modules/v1/document-review-requests/document-upload-limit.js"
 export type {
 	DenyEnpCommissionApplication,
@@ -904,34 +942,20 @@ export {
 	ClientCancelPreviewSchema,
 	EnpWalletSchema,
 	WALLET_REFUND_MIN_PHP,
-	WALLET_TOPUP_MAX_PHP,
-	WALLET_TOPUP_MIN_PHP,
-	WALLET_TOPUP_STEP_PHP,
-	WalletApplyToQuoteInputSchema,
-	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
-	WalletRemoveFromQuoteInputSchema,
-	WalletRemoveFromQuoteResultSchema,
 	WalletRequestRefundInputSchema,
 	WalletRequestRefundResultSchema,
 	WalletSchema,
 } from "./modules/v1/wallet/wallet.schema.js"
 export type {
 	ClientCancelPreview,
-	CreateWalletTopUpInput,
-	CreateWalletTopUpResult,
 	EnpWallet,
 	EnpWalletLedgerEntry,
 	Wallet,
-	WalletApplyToQuoteInput,
-	WalletApplyToQuoteResult,
 	WalletLedgerEntry,
 	WalletListLedgerResult,
-	WalletRemoveFromQuoteInput,
-	WalletRemoveFromQuoteResult,
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
-	WalletTopUpStatus,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
 	CreateTokenPurchaseInputSchema,
@@ -956,6 +980,7 @@ export {
 	buildRecordingOptInQreditBreakdown,
 	buildRenSessionTokenBreakdown,
 	buildSignerQreditBreakdown,
+	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	CONSULTATION_QREDITS_PER_BLOCK,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -971,7 +996,9 @@ export {
 	SESSION_RECORDED_LIVE_QREDITS_PER_PARTICIPANT,
 	SESSION_RECORDING_QREDITS_CLIENT,
 	SESSION_RECORDING_QREDITS_ENP,
+	SESSION_UPLOAD_LIMIT_QREDITS,
 	sessionParticipantRoles,
+	uploadLimitQreditTotal,
 	type SessionTokenChargeEstimate,
 	type SessionTokenChargeEstimateInput,
 } from "./modules/v1/tokens/session-token-charge-estimate.js"
@@ -984,6 +1011,7 @@ export type {
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
 	QuanbyTokenBankTransferInstructions,
+	SubOrgRestockPaymentBrands,
 	SubOrgRestockPurchaseStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
