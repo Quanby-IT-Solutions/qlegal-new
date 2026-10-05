@@ -1,3 +1,5 @@
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
 type JsonLdGraphNode = Record<string, unknown>
 
 function normalizeBaseUrl(baseUrl: string) {
@@ -6,14 +8,19 @@ function normalizeBaseUrl(baseUrl: string) {
 
 export function buildLandingJsonLd(baseUrl: string) {
 	const base = normalizeBaseUrl(baseUrl)
+	const description =
+		"Supreme Court-aligned electronic notarization for individuals, businesses, and Electronic Notaries Public in the Philippines."
 
 	const organization: JsonLdGraphNode = {
 		"@type": "Organization",
 		"@id": `${base}/#organization`,
-		"name": "Quanby Legal",
-		"alternateName": ["QLegal", "Quanby Solutions Inc."],
+		"name": LANDING_BRAND.name,
+		"alternateName": ["Notario PH", "Quanby Legal", "QLegal"],
 		"url": `${base}/`,
-		"logo": `${base}/LOGO.png`,
+		"logo": {
+			"@type": "ImageObject",
+			"url": `${base}/notarioph-primary-logo.png`,
+		},
 		"email": "inquiries@quanbyit.com",
 		"contactPoint": [
 			{
@@ -46,11 +53,24 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@type": "WebSite",
 				"@id": `${base}/#website`,
 				"url": `${base}/`,
-				"name": "Quanby Legal",
-				"description":
-					"Supreme Court-aligned electronic notarization for individuals, businesses, and Electronic Notaries Public in the Philippines.",
+				"name": LANDING_BRAND.name,
+				"description": description,
 				"inLanguage": "en-PH",
 				"publisher": { "@id": `${base}/#organization` },
+			},
+			{
+				"@type": "WebPage",
+				"@id": `${base}/#webpage`,
+				"url": `${base}/`,
+				"name": "Online Electronic Notarization in the Philippines | NotarioPH by QLegal",
+				"description": description,
+				"isPartOf": { "@id": `${base}/#website` },
+				"about": { "@id": `${base}/#electronic-notarization-service` },
+				"primaryImageOfPage": {
+					"@type": "ImageObject",
+					"url": `${base}/notarioph-primary-logo.png`,
+				},
+				"inLanguage": "en-PH",
 			},
 			organization,
 			{
@@ -61,7 +81,10 @@ export function buildLandingJsonLd(baseUrl: string) {
 					"Online notarization workflows with identity verification, document signing, secured records, and notarial register support.",
 				"serviceType": "Electronic notarization",
 				"provider": { "@id": `${base}/#organization` },
-				"areaServed": "PH",
+				"areaServed": {
+					"@type": "Country",
+					"name": "Philippines",
+				},
 				"audience": [
 					{ "@type": "Audience", "audienceType": "Individuals" },
 					{ "@type": "Audience", "audienceType": "Businesses" },

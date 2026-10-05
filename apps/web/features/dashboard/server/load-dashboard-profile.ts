@@ -5,6 +5,7 @@ import { cache } from "react"
 import type { UserProfile } from "@repo/contracts"
 
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
 /**
@@ -30,6 +31,7 @@ const PROFILE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 2_500 : 8_000
 /**
  * Loads the current user profile on the server (RSC) using the browser Cookie header.
  * Deduped per request via React.cache — site layout previously hit `/profile/me` 3×.
+ * Prefer bootstrap in layouts; only call this where full profile fields are required.
  */
 export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> => {
 	const cookie = await getCookieHeader()
@@ -41,7 +43,7 @@ export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> 
 
 	try {
 		const res = await fetch(url, {
-			headers: { cookie },
+			headers: { cookie, [PLATFORM_ID_HEADER]: getPlatformId() },
 			cache: "no-store",
 			signal: AbortSignal.timeout(PROFILE_FETCH_TIMEOUT_MS),
 		})

@@ -426,7 +426,7 @@ export function OrderFormContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="NotarioPH"
+						text="NotarioPH by QLegal"
 						size="sm"
 						className="truncate dark:text-white"
 					/>
@@ -592,7 +592,7 @@ export function OrderFormContent() {
 														/>
 
 														<form.Subscribe selector={state => state.values.businessType}>
-															{businessType =>
+															{(businessType: string) =>
 																businessType === "other" ? (
 																	<form.Field
 																		name="businessTypeOther"
@@ -838,7 +838,7 @@ export function OrderFormContent() {
 														/>
 
 														<form.Subscribe selector={state => state.values.initialTerm}>
-															{initialTerm =>
+															{(initialTerm: string) =>
 																initialTerm === "other" ? (
 																	<form.Field
 																		name="initialTermOther"
@@ -909,7 +909,7 @@ export function OrderFormContent() {
 															</div>
 
 															<form.Subscribe selector={state => state.values.includeWhiteLabel}>
-																{includeWhiteLabel =>
+																{(includeWhiteLabel: boolean) =>
 																	includeWhiteLabel ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase dark:text-white/45">
@@ -1056,7 +1056,7 @@ export function OrderFormContent() {
 															<form.Subscribe
 																selector={state => state.values.includeApiIntegration}
 															>
-																{includeApiIntegration =>
+																{(includeApiIntegration: boolean) =>
 																	includeApiIntegration ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<form.Field
@@ -1276,7 +1276,9 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={event => event.stopPropagation()}
+																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																						event.stopPropagation()
+																					}
 																				>
 																					Terms and Conditions
 																				</Link>{" "}
@@ -1286,7 +1288,9 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={event => event.stopPropagation()}
+																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																						event.stopPropagation()
+																					}
 																				>
 																					Privacy Policy
 																				</Link>
@@ -1329,7 +1333,7 @@ export function OrderFormContent() {
 											</Button>
 										) : (
 											<form.Subscribe selector={state => state.values.acceptedTerms}>
-												{acceptedTerms => (
+												{(acceptedTerms: boolean) => (
 													<Button
 														type="submit"
 														disabled={isSubmitting || !acceptedTerms}

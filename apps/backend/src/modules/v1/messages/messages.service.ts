@@ -34,6 +34,7 @@ import {
 import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
+const DEFAULT_PLATFORM_ID = "qlegal"
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -86,13 +87,14 @@ export class MessagesService {
 
 	private async ensureConversationForUsers(
 		userA: string,
-		userB: string
+		userB: string,
+		platformId = DEFAULT_PLATFORM_ID
 	): Promise<typeof dmConversations.$inferSelect> {
 		const key = convKeyFor(userA, userB)
 		const [existing] = await db
 			.select()
 			.from(dmConversations)
-			.where(eq(dmConversations.convKey, key))
+			.where(and(eq(dmConversations.convKey, key), eq(dmConversations.platformId, platformId)))
 			.limit(1)
 		if (existing) return existing
 
@@ -101,6 +103,7 @@ export class MessagesService {
 		const [inserted] = await db
 			.insert(dmConversations)
 			.values({
+				platformId,
 				convKey: key,
 				lowUserId: low,
 				highUserId: high,
@@ -227,7 +230,9 @@ export class MessagesService {
 		senderUserId: string
 		recipientUserId: string
 		content: string
+		platformId?: string
 	}): Promise<boolean> {
+		const platformId = args.platformId ?? DEFAULT_PLATFORM_ID
 		const senderUserId = args.senderUserId.trim()
 		const recipientUserId = args.recipientUserId.trim()
 		const content = args.content.trim()
@@ -240,16 +245,26 @@ export class MessagesService {
 		const [peer] = await db
 			.select({ id: users.id })
 			.from(users)
-			.where(and(eq(users.id, recipientUserId), isNull(users.deletedAt)))
+			.where(
+				and(
+					eq(users.id, recipientUserId),
+					eq(users.platformId, platformId),
+					isNull(users.deletedAt)
+				)
+			)
 			.limit(1)
 		if (!peer) return false
 
-		const conv = await this.ensureConversationForUsers(senderUserId, recipientUserId)
-		await this.sendMessage(senderUserId, {
-			conversationId: conv.id,
-			content,
-			type: "text",
-		})
+		const conv = await this.ensureConversationForUsers(senderUserId, recipientUserId, platformId)
+		await this.sendMessage(
+			senderUserId,
+			{
+				conversationId: conv.id,
+				content,
+				type: "text",
+			},
+			platformId
+		)
 		return true
 	}
 
@@ -432,14 +447,17 @@ export class MessagesService {
 		return { namesByUserId, verifiedByUserId, supportTagsByUserId }
 	}
 
-	async listConversations(viewerUserId: string) {
+	async listConversations(viewerUserId: string, platformId = DEFAULT_PLATFORM_ID) {
 		const rows = await db
 			.select()
 			.from(dmConversations)
 			.where(
-				or(
-					eq(dmConversations.lowUserId, viewerUserId),
-					eq(dmConversations.highUserId, viewerUserId)
+				and(
+					eq(dmConversations.platformId, platformId),
+					or(
+						eq(dmConversations.lowUserId, viewerUserId),
+						eq(dmConversations.highUserId, viewerUserId)
+					)
 				)
 			)
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
@@ -498,12 +516,15 @@ export class MessagesService {
 	async getMessages(
 		viewerUserId: string,
 		conversationId: string,
-		options: { limit?: number; before?: string } = {}
+		options: { limit?: number; before?: string } = {},
+		platformId = DEFAULT_PLATFORM_ID
 	) {
 		const [conv] = await db
 			.select()
 			.from(dmConversations)
-			.where(eq(dmConversations.id, conversationId))
+			.where(
+				and(eq(dmConversations.id, conversationId), eq(dmConversations.platformId, platformId))
+			)
 			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
@@ -617,7 +638,11 @@ export class MessagesService {
 		}
 	}
 
-	async openConversation(viewerUserId: string, peerUserId: string) {
+	async openConversation(
+		viewerUserId: string,
+		peerUserId: string,
+		platformId = DEFAULT_PLATFORM_ID
+	) {
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
@@ -630,7 +655,9 @@ export class MessagesService {
 		const [peer] = await db
 			.select({ id: users.id })
 			.from(users)
-			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
+			.where(
+				and(eq(users.id, peerUserId), eq(users.platformId, platformId), isNull(users.deletedAt))
+			)
 			.limit(1)
 		if (!peer) throw new NotFoundException("Peer user not found")
 
@@ -638,7 +665,7 @@ export class MessagesService {
 		const [existing] = await db
 			.select()
 			.from(dmConversations)
-			.where(eq(dmConversations.convKey, key))
+			.where(and(eq(dmConversations.convKey, key), eq(dmConversations.platformId, platformId)))
 			.limit(1)
 		const now = new Date()
 		let conv = existing
@@ -647,6 +674,7 @@ export class MessagesService {
 			const [inserted] = await db
 				.insert(dmConversations)
 				.values({
+					platformId,
 					convKey: key,
 					lowUserId: low,
 					highUserId: high,
@@ -670,7 +698,7 @@ export class MessagesService {
 		)
 	}
 
-	async resolvePeerByEmail(viewerUserId: string, email: string) {
+	async resolvePeerByEmail(viewerUserId: string, email: string, platformId = DEFAULT_PLATFORM_ID) {
 		const normalized = email.trim().toLowerCase()
 		if (!normalized) return null
 
@@ -691,6 +719,7 @@ export class MessagesService {
 			.where(
 				and(
 					sql`lower(${users.email}) = ${normalized}`,
+					eq(users.platformId, platformId),
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID)
@@ -710,13 +739,18 @@ export class MessagesService {
 		const [existingConversation] = await db
 			.select({ id: dmConversations.id })
 			.from(dmConversations)
-			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peer.id)))
+			.where(
+				and(
+					eq(dmConversations.convKey, convKeyFor(viewerUserId, peer.id)),
+					eq(dmConversations.platformId, platformId)
+				)
+			)
 			.limit(1)
 
 		return this.mapDmPeer(peer, existingConversation?.id ?? null)
 	}
 
-	async searchPeers(viewerUserId: string, query: string) {
+	async searchPeers(viewerUserId: string, query: string, platformId = DEFAULT_PLATFORM_ID) {
 		const normalized = query.trim()
 		if (!normalized) return []
 
@@ -740,6 +774,7 @@ export class MessagesService {
 			.where(
 				and(
 					isNull(users.deletedAt),
+					eq(users.platformId, platformId),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
 					or(
@@ -774,7 +809,9 @@ export class MessagesService {
 		const existingConversations = await db
 			.select({ id: dmConversations.id, key: dmConversations.convKey })
 			.from(dmConversations)
-			.where(inArray(dmConversations.convKey, keys))
+			.where(
+				and(inArray(dmConversations.convKey, keys), eq(dmConversations.platformId, platformId))
+			)
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
@@ -783,7 +820,7 @@ export class MessagesService {
 		)
 	}
 
-	async listSupportPeers(viewerUserId: string) {
+	async listSupportPeers(viewerUserId: string, platformId = DEFAULT_PLATFORM_ID) {
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
 		// Clients: tech + sales + accounting. ENPs/operators: tech + ENA/admin + sales + accounting.
 		// Ordered: tech support, legal/ENA, sales, accounting.
@@ -810,6 +847,7 @@ export class MessagesService {
 					.where(
 						and(
 							isNull(users.deletedAt),
+							eq(users.platformId, platformId),
 							ne(users.id, viewerUserId),
 							ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
 							eq(users.platformRole, role)
@@ -827,7 +865,9 @@ export class MessagesService {
 		const existingConversations = await db
 			.select({ id: dmConversations.id, key: dmConversations.convKey })
 			.from(dmConversations)
-			.where(inArray(dmConversations.convKey, keys))
+			.where(
+				and(inArray(dmConversations.convKey, keys), eq(dmConversations.platformId, platformId))
+			)
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
@@ -836,7 +876,7 @@ export class MessagesService {
 		)
 	}
 
-	async getPeerProfile(viewerUserId: string, peerUserId: string) {
+	async getPeerProfile(viewerUserId: string, peerUserId: string, platformId = DEFAULT_PLATFORM_ID) {
 		if (peerUserId === viewerUserId) return null
 
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
@@ -870,7 +910,9 @@ export class MessagesService {
 			.from(users)
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
 			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
-			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
+			.where(
+				and(eq(users.id, peerUserId), eq(users.platformId, platformId), isNull(users.deletedAt))
+			)
 			.limit(1)
 
 		if (!peer) return null
@@ -938,12 +980,15 @@ export class MessagesService {
 			type?: string
 			fileUrl?: string
 			ticketId?: number
-		}
+		},
+		platformId = DEFAULT_PLATFORM_ID
 	) {
 		const [conv] = await db
 			.select()
 			.from(dmConversations)
-			.where(eq(dmConversations.id, data.conversationId))
+			.where(
+				and(eq(dmConversations.id, data.conversationId), eq(dmConversations.platformId, platformId))
+			)
 			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${data.conversationId} not found`)
 		if (conv.lowUserId !== senderUserId && conv.highUserId !== senderUserId) {
@@ -1077,11 +1122,13 @@ export class MessagesService {
 		return { ...ticket, ticketCode: formatTicketCode(ticket.category, ticket.id) }
 	}
 
-	async markRead(viewerUserId: string, conversationId: string) {
+	async markRead(viewerUserId: string, conversationId: string, platformId = DEFAULT_PLATFORM_ID) {
 		const [conv] = await db
 			.select()
 			.from(dmConversations)
-			.where(eq(dmConversations.id, conversationId))
+			.where(
+				and(eq(dmConversations.id, conversationId), eq(dmConversations.platformId, platformId))
+			)
 			.limit(1)
 		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {

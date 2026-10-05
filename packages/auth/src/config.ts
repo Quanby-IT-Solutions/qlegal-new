@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto"
+
 import { createEnv } from "@t3-oss/env-core"
-import { betterAuth } from "better-auth"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { createDBClient } from "@repo/db/client"
@@ -11,7 +13,18 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import {
+	createDrizzleGlobalProfileStore,
+	ensureGlobalProfileForAuthUser,
+} from "./global-profile.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getCurrentAuthPlatformId,
+	PLATFORM_ID_COOKIE_NAME,
+	resolvePlatformIdFromHeaders,
+	setCurrentAuthPlatformContext,
+} from "./platform-context.js"
+import { withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -86,6 +99,119 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
 
 	return { clientId, clientSecret }
+}
+
+async function resolveCurrentAuthPlatformId(): Promise<string> {
+	return getCurrentAuthPlatformId()
+}
+
+async function ensurePlatformUserForAuthSession(
+	db: ReturnType<typeof createDBClient>,
+	globalProfileStore: ReturnType<typeof createDrizzleGlobalProfileStore>,
+	input: {
+		userId: string
+		platformId: string
+	}
+): Promise<string> {
+	const [sourceUser] = await db
+		.select({
+			id: users.id,
+			platformId: users.platformId,
+			globalProfileId: users.globalProfileId,
+			email: users.email,
+			name: users.name,
+			image: users.image,
+			emailVerified: users.emailVerified,
+			emailMfaEnabled: users.emailMfaEnabled,
+		})
+		.from(users)
+		.where(eq(users.id, input.userId))
+		.limit(1)
+
+	if (!sourceUser || sourceUser.platformId === input.platformId) return input.userId
+
+	const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+		userId: sourceUser.id,
+		email: sourceUser.email,
+		name: sourceUser.name,
+		image: sourceUser.image,
+		emailVerified: sourceUser.emailVerified,
+	})
+
+	const [existingPlatformUser] = await db
+		.select({ id: users.id })
+		.from(users)
+		.where(sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = lower(${sourceUser.email})`)
+		.limit(1)
+
+	const platformUserId = existingPlatformUser?.id ?? `${input.platformId}__${randomUUID()}`
+	if (!existingPlatformUser) {
+		await db.insert(users).values({
+			id: platformUserId,
+			platformId: input.platformId,
+			globalProfileId: globalProfile?.id ?? sourceUser.globalProfileId,
+			email: sourceUser.email,
+			name: sourceUser.name,
+			image: sourceUser.image,
+			emailVerified: sourceUser.emailVerified,
+			emailMfaEnabled: sourceUser.emailMfaEnabled,
+			platformRole: "none",
+			activeWorkspace: "personal",
+		})
+	}
+
+	const sourceAccounts = await db
+		.select({
+			platformId: accounts.platformId,
+			accountId: accounts.accountId,
+			providerId: accounts.providerId,
+			accessToken: accounts.accessToken,
+			refreshToken: accounts.refreshToken,
+			idToken: accounts.idToken,
+			accessTokenExpiresAt: accounts.accessTokenExpiresAt,
+			refreshTokenExpiresAt: accounts.refreshTokenExpiresAt,
+			scope: accounts.scope,
+			password: accounts.password,
+		})
+		.from(accounts)
+		.where(eq(accounts.userId, sourceUser.id))
+
+	const now = new Date()
+	for (const account of sourceAccounts) {
+		await db
+			.insert(accounts)
+			.values({
+				id: randomUUID(),
+				platformId: input.platformId,
+				accountId: account.accountId,
+				providerId: account.providerId,
+				userId: platformUserId,
+				accessToken: account.accessToken,
+				refreshToken: account.refreshToken,
+				idToken: account.idToken,
+				accessTokenExpiresAt: account.accessTokenExpiresAt,
+				refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+				scope: account.scope,
+				password: account.password,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [accounts.platformId, accounts.providerId, accounts.accountId],
+				set: {
+					userId: platformUserId,
+					accessToken: account.accessToken,
+					refreshToken: account.refreshToken,
+					idToken: account.idToken,
+					accessTokenExpiresAt: account.accessTokenExpiresAt,
+					refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+					scope: account.scope,
+					password: account.password,
+					updatedAt: now,
+				},
+			})
+	}
+
+	return platformUserId
 }
 
 export type AuthUserCreatedPayload = {
@@ -206,6 +332,18 @@ const AUTH_COOKIE_KEYS = [
 	"account_data",
 	"dont_remember",
 ] as const
+const platformIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "platformId",
+} as const
+const globalProfileIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "globalProfileId",
+} as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
@@ -427,6 +565,13 @@ function readRequestCookieHeader(ctx: {
 	return null
 }
 
+function readRequestHeaders(ctx: {
+	headers?: Headers
+	request?: { headers?: Headers }
+}): Headers | undefined {
+	return ctx.headers ?? ctx.request?.headers
+}
+
 function expireAuthCookieTarget(
 	ctx: {
 		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
@@ -568,6 +713,24 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+function setPlatformCookie(
+	ctx: {
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	platformId: string
+) {
+	ctx.setCookie(PLATFORM_ID_COOKIE_NAME, platformId, {
+		httpOnly: true,
+		maxAge: 60 * 10,
+		path: "/",
+		sameSite: "lax",
+		secure: resolveUseSecureCookies({
+			nodeEnv: process.env.NODE_ENV,
+			baseURL: resolveBetterAuthBaseURL(),
+		}),
+	})
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -605,6 +768,59 @@ function emailSignUpHandoffPlugin() {
 	}
 }
 
+function platformContextPlugin() {
+	return {
+		id: "platform-context",
+		hooks: {
+			before: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const headers = readRequestHeaders(ctx)
+						setCurrentAuthPlatformContext(headers)
+					}),
+				},
+			],
+			after: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						setPlatformCookie(ctx, resolvePlatformIdFromHeaders(readRequestHeaders(ctx)))
+					}),
+				},
+			],
+		},
+	}
+}
+
+function tenantAuthSchemaPlugin() {
+	return {
+		id: "tenant-auth-schema",
+		schema: {
+			user: {
+				fields: {
+					platformId: platformIdAuthField,
+					globalProfileId: globalProfileIdAuthField,
+				},
+			},
+			session: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			account: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+		},
+	}
+}
+
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
@@ -627,6 +843,17 @@ function resolveBetterAuthBaseURL(): string | undefined {
  */
 export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
+	const globalProfileStore = createDrizzleGlobalProfileStore(db)
+	const authAdapter = drizzleAdapter(db, {
+		provider: "pg",
+		schema: {
+			users,
+			sessions,
+			accounts,
+			verifications,
+		},
+		usePlural: true,
+	})
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
 	assertProductionOAuthConfig({
@@ -641,35 +868,51 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	})
 
 	return betterAuth({
-		database: drizzleAdapter(db, {
-			provider: "pg",
-			schema: {
-				users,
-				sessions,
-				accounts,
-				verifications,
-			},
-			usePlural: true,
-		}),
+		database: (options: BetterAuthOptions) =>
+			withTenantScopedAuthAdapter(authAdapter(options), resolveCurrentAuthPlatformId),
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
 		databaseHooks: {
 			user: {
 				create: {
-					before: async user => ({
-						data: {
-							...user,
-							emailVerified: true,
-							// Super-admin controlled default; users can still change it in Settings → Security.
-							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
-						},
-					}),
+					before: async (user, context) => {
+						const platformId = resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {}))
+						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+							email: user.email,
+							name: user.name,
+							image: (user as { image?: string | null }).image ?? null,
+							emailVerified: (user as { emailVerified?: boolean | null }).emailVerified ?? true,
+						})
+
+						return {
+							data: {
+								...user,
+								platformId,
+								globalProfileId: globalProfile?.id,
+								emailVerified: true,
+								// Super-admin controlled default; users can still change it in Settings → Security.
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
+							},
+						}
+					},
 					after: async user => {
+						const createdPlatformId =
+							(user as { platformId?: string | null }).platformId ?? resolvePlatformIdFromHeaders()
+						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+							userId: user.id,
+							email: user.email,
+							name: user.name,
+							image: (user as { image?: string | null }).image ?? null,
+							emailVerified:
+								(user as { emailVerified?: boolean | null }).emailVerified ?? true,
+						})
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
+								platformId: createdPlatformId,
+								globalProfileId: globalProfile?.id,
 								emailVerified: true,
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
@@ -702,8 +945,57 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				create: {
+					before: async (account, context) => {
+						const [userRow] = await db
+							.select({
+								id: users.id,
+								email: users.email,
+								name: users.name,
+								image: users.image,
+								emailVerified: users.emailVerified,
+								globalProfileId: users.globalProfileId,
+							})
+							.from(users)
+							.where(eq(users.id, account.userId))
+							.limit(1)
+						const globalProfile = userRow
+							? await ensureGlobalProfileForAuthUser(globalProfileStore, {
+									userId: userRow.id,
+									email: userRow.email,
+									name: userRow.name,
+									image: userRow.image,
+									emailVerified: userRow.emailVerified,
+									providerId: account.providerId,
+									accountId: account.accountId,
+								})
+							: null
+
+						return {
+							data: {
+								...account,
+								platformId: resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {})),
+							},
+						}
+					},
+				},
+			},
 			session: {
 				create: {
+					before: async (session, context) => {
+						const platformId = resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {}))
+						return {
+							data: {
+								...session,
+								platformId,
+								userId: await ensurePlatformUserForAuthSession(db, globalProfileStore, {
+									userId: session.userId,
+									platformId,
+								}),
+							},
+						}
+					},
 					after: async (session, context) => {
 						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
@@ -783,10 +1075,24 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		},
 		session: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,
 			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
 			updateAge: 60 * 60 * 24,
+		},
+		user: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+				globalProfileId: globalProfileIdAuthField,
+			},
+		},
+		account: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 		},
 		advanced: {
 			useSecureCookies,
@@ -813,6 +1119,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			tenantAuthSchemaPlugin(),
+			platformContextPlugin(),
 			authCookieCleanupPlugin(),
 			emailSignUpHandoffPlugin(),
 			openAPI({

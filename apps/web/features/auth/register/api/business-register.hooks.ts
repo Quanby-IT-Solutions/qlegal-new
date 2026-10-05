@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
@@ -24,12 +24,12 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 
 			const name = `${data.firstName.trim()} ${data.lastName.trim()}`.trim()
 			const email = data.email.trim()
-			const fetchOptions = partnerSignUpFetchOptions()
+			const fetchOptions = partnerSignUpFetchOptions() ?? platformAuthFetchOptions()
 			const result = await authClient.signUp.email({
 				name,
 				email,
 				password: data.password,
-				...(fetchOptions ? { fetchOptions } : {}),
+				fetchOptions,
 			})
 			if (result.error) {
 				const completed = await completeProvisionedSubOrgAdminSignup({

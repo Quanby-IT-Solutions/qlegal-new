@@ -58,7 +58,7 @@ const TABS = [
 		title: "Republic Act No. 10173",
 		subtitle: "Data Privacy Act of 2012",
 		href: "https://www.privacy.gov.ph/data-privacy-act/",
-		color: "from-[#0346b4] to-[#021a4a]",
+		color: "from-[#2F6BFF] to-[#0B2A68]",
 		sections: [
 			{
 				heading: "What data we collect",
@@ -313,6 +313,11 @@ export function TermsAcceptanceModal({
 		acknowledgementChecked: checked,
 	})
 	const kycOnlyMode = termsAlreadyAccepted && !KYC_VERIFICATION_TEMPORARILY_DISABLED
+
+	React.useEffect(() => {
+		if (!kycOnlyMode || !kycVerified) return
+		router.refresh()
+	}, [kycOnlyMode, kycVerified, router])
 
 	return (
 		<Dialog open disablePointerDismissal onOpenChange={() => {}}>

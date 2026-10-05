@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
+import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -33,7 +34,10 @@ export default async function SecretaryLayout({
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-	if (profile?.role !== "secretary") {
+	if (!profile) {
+		return <BootstrapUnavailable message="Restoring secretary session…" />
+	}
+	if (profile.role !== "secretary") {
 		return <SecretaryForbidden />
 	}
 

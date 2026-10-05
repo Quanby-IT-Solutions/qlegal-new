@@ -37,6 +37,7 @@
 		"generate": "better-auth generate"
 	},
 	"dependencies": {
+		"@better-auth/core": "1.4.12",
 		"@repo/db": "workspace:*",
 		"@t3-oss/env-core": "catalog:",
 		"better-auth": "catalog:",

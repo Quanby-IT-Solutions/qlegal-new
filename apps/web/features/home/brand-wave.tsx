@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 
-/** NotarioPH brand palette */
+/** NotarioPH by QLegal brand palette */
 const NOTARIO_BLUE = "#0B2A68"
 const NOTARIO_RED = "#D71920"
 const LIGHT_BLUE = "#2F6BFF"
@@ -76,7 +76,7 @@ export function BrandWave({
 					<linearGradient id={g("navy")} x1="0" y1="0" x2="0" y2="1">
 						<stop
 							offset="0%"
-							stopColor={onDark ? (quanby ? "#2a0142" : "#021a4a") : deep}
+							stopColor={onDark ? (quanby ? "#2a0142" : "#0B2A68") : deep}
 							stopOpacity={onDark ? 0.95 : 1}
 						/>
 						<stop
@@ -114,24 +114,72 @@ export function BrandWave({
 				</defs>
 
 				{/* Deep base — high left, trough, right rise */}
-				<path d={WAVE_NAVY} fill={`url(#${g("navy")})`} />
+				<motion.path
+					d={WAVE_NAVY}
+					fill={`url(#${g("navy")})`}
+					initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.22, ease: [0.22, 1, 0.36, 1] }
+					}
+				/>
 
 				{/* Light Blue mid layer */}
-				<path d={WAVE_LIGHT_BLUE} fill={`url(#${g("light-blue")})`} />
+				<motion.path
+					d={WAVE_LIGHT_BLUE}
+					fill={`url(#${g("light-blue")})`}
+					initial={reduceMotion ? false : { opacity: 0, y: 28 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.85, delay: 0.3, ease: [0.22, 1, 0.36, 1] }
+					}
+				/>
 
 				{/* Frost on left peak */}
-				<path d={WAVE_FROST} fill={`url(#${g("frost")})`} opacity={onDark ? 0.7 : 0.85} />
+				<motion.path
+					d={WAVE_FROST}
+					fill={`url(#${g("frost")})`}
+					opacity={onDark ? 0.7 : 0.85}
+					initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+					animate={{ opacity: onDark ? 0.7 : 0.85, y: 0 }}
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.38, ease: [0.22, 1, 0.36, 1] }
+					}
+				/>
 
 				{/* Soft mist ribbon */}
-				<path d={WAVE_MIST} fill={`url(#${g("mist")})`} />
+				<motion.path
+					d={WAVE_MIST}
+					fill={`url(#${g("mist")})`}
+					initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.44, ease: [0.22, 1, 0.36, 1] }
+					}
+				/>
 
 				{/* Accent along right crest */}
-				<path
+				<motion.path
 					d={WAVE_RED_ACCENT}
 					stroke={accent}
 					strokeWidth="3"
 					strokeLinecap="round"
 					fill="none"
+					initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
+					animate={{ pathLength: 1, opacity: 1 }}
+					transition={
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 1.1, delay: 0.55, ease: [0.22, 1, 0.36, 1] }
+					}
 				/>
 			</svg>
 

@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -65,6 +65,17 @@ export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string 
 	// Legacy: ENP still sitting directly on the firm org
 	if (row.kind === "firm" && !row.deletedAt) return row.subOrgId
 	return null
+}
+
+/** Firm membership: `firmSubOrgId` (current) or legacy firm id in `subOrgId`. */
+export function enpInFirm(firmId: string) {
+	return or(eq(enpProfiles.firmSubOrgId, firmId), eq(enpProfiles.subOrgId, firmId))!
+}
+
+/** Same as {@link enpInFirm} for a list of firm ids. */
+export function enpInAnyFirm(firmIds: string[]) {
+	if (firmIds.length === 0) return sql`false`
+	return or(inArray(enpProfiles.firmSubOrgId, firmIds), inArray(enpProfiles.subOrgId, firmIds))!
 }
 
 export async function firmSubOrgIdForClientUser(clientUserId: string): Promise<string | null> {

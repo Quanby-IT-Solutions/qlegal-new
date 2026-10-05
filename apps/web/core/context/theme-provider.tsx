@@ -117,7 +117,10 @@ export function useThemeTransition() {
 	}
 }
 
-export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
+export function ThemeProvider({
+	children,
+	...props
+}: ThemeProviderProps & { children: ReactNode }) {
 	return (
 		<NextThemesProvider {...props}>
 			<ThemeTransitionBridge>{children}</ThemeTransitionBridge>

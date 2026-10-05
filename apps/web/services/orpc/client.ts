@@ -5,6 +5,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 import { v1Contract } from "@repo/contracts"
 
 import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
+import { applyPlatformHeader } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
 export function createOrpcLink(options?: {
@@ -15,6 +16,7 @@ export function createOrpcLink(options?: {
 		fetch: async (url, init) => {
 			const base = (init ?? {}) as RequestInit
 			const headers = new Headers(base.headers)
+			applyPlatformHeader(headers)
 			const cookie = await Promise.resolve(options?.getCookieHeader?.())
 			if (cookie) headers.set("cookie", cookie)
 			const mock = getMockScenarioHeader()

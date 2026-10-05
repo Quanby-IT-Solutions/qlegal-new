@@ -13,6 +13,12 @@ interface JsonResponse {
 	json: (body: Record<string, unknown>) => void
 }
 
+function summarizeSetCookie(cookie: string): string {
+	const [nameValue, ...attributes] = cookie.split(";")
+	const name = nameValue?.split("=", 1)[0]?.trim() || "unknown"
+	return `${name}{${attributes.map(attribute => attribute.trim()).filter(Boolean).join(";")}}`
+}
+
 /**
  * Creates middleware that routes versioned auth paths to Better Auth
  *
@@ -27,6 +33,26 @@ function createAuthMiddleware(versionedAuthPaths: string[]) {
 		const matchedPath = versionedAuthPaths.find(path => url.startsWith(path))
 
 		if (matchedPath) {
+			const originalSetHeader = res.setHeader.bind(res)
+			res.once("finish", () => {
+				if (!/\/callback\/|\/sign-in\//.test(url)) return
+				const value = res.getHeader("set-cookie")
+				const cookies = Array.isArray(value) ? value : value ? [String(value)] : []
+				const cookieSummaries = cookies.map(summarizeSetCookie)
+				logger.warn(
+					`Auth Final Set-Cookie path=${url.split("?", 1)[0]} cookies=${cookieSummaries.join(",")}`
+				)
+			})
+			res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+				if (name.toLowerCase() === "set-cookie" && /\/callback\/|\/sign-in\//.test(url)) {
+					const cookies = Array.isArray(value) ? value : [String(value)]
+					const cookieNames = cookies
+						.map(cookie => cookie.split("=", 1)[0])
+						.filter(Boolean)
+					logger.warn(`Auth Set-Cookie path=${url.split("?", 1)[0]} names=${cookieNames.join(",")}`)
+				}
+				return originalSetHeader(name, value)
+			}) as ServerResponse["setHeader"]
 			req.url = url.replace(matchedPath, AUTH_BASE_PATH)
 			return handler(req, res)
 		}

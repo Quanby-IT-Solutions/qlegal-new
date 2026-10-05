@@ -7,84 +7,164 @@ import { createTable } from "./utils/table.js"
 // BETTER AUTH TABLES
 // ============================================================================
 
-export const users = createTable("users", t => ({
-	id: t.text("id").primaryKey(),
-	name: t.text("name").notNull(),
-	email: t.text("email").notNull().unique(),
-	emailVerified: t.boolean("email_verified").default(true).notNull(),
-	image: t.text("image"),
-	/** Platform operators; ENP/client roles still come from profiles */
-	platformRole: t
-		.text("platform_role")
-		.notNull()
-		.default("none")
-		.$type<
-			| "none"
-			| "admin"
-			| "super_admin"
-			| "sub_org_admin"
-			| "secretary"
-			| "warehouse"
-			| "accounting"
-			| "sales"
-		>(),
-	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
-	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
-	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
-	termsAcceptedAt: t.timestamp("terms_accepted_at"),
-	/**
-	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security. Defaults to on for new users.
-	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
-	/**
-	 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
-	 * passed for this account, and government-ID expiry never reverts its identity.
-	 */
-	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
-	/**
-	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
-	 * Kept for backfill; no longer written by presence heartbeats.
-	 */
-	lastSeenAt: t.timestamp("last_seen_at"),
-	/**
-	 * Last chosen Personal vs Firm workspace for context switch.
-	 * Session may mirror this; firm only valid when user has firm membership.
-	 */
-	activeWorkspace: t
-		.text("active_workspace")
-		.notNull()
-		.default("personal")
-		.$type<"personal" | "firm">(),
-	/**
-	 * Contact phone for platform roles (e.g. sub_org_admin) that have no ENP/client profile.
-	 * ENP/client phones stay on their profile tables; this is the admin/ops fallback.
-	 */
-	phoneE164: t.text("phone_e164"),
-	deletedAt: t.timestamp("deleted_at"),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const platforms = createTable(
+	"platforms",
+	t => ({
+		id: t.text("id").primaryKey().$type<"qlegal" | "notarioph">(),
+		slug: t.text("slug").notNull().unique(),
+		name: t.text("name").notNull(),
+		brandName: t.text("brand_name").notNull(),
+		publicOrigin: t.text("public_origin"),
+		status: t.text("status").notNull().default("active").$type<"active" | "disabled">(),
+		deletedAt: t.timestamp("deleted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("platforms_status_idx").on(t.status),
+		index("platforms_deleted_at_idx").on(t.deletedAt),
+	]
+)
 
-export const sessions = createTable("sessions", t => ({
-	id: t.text("id").primaryKey(),
-	token: t.text("token").notNull().unique(),
-	userId: t
-		.text("user_id")
-		.notNull()
-		.references(() => users.id, { onDelete: "cascade" }),
-	expiresAt: t.timestamp("expires_at").notNull(),
-	ipAddress: t.text("ip_address"),
-	userAgent: t.text("user_agent"),
-	/** Set when this session must complete email OTP MFA before app access. */
-	mfaRequiredAt: t.timestamp("mfa_required_at"),
-	/** Set after email OTP MFA succeeds for this session. */
-	mfaVerifiedAt: t.timestamp("mfa_verified_at"),
-	/** Active Personal/Firm workspace for this login (mirrors users.active_workspace on switch). */
-	activeWorkspace: t.text("active_workspace").$type<"personal" | "firm" | null>(),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const globalProfiles = createTable(
+	"global_profiles",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Lower-cased, trimmed email used to connect platform memberships. */
+		normalizedEmail: t.text("normalized_email").notNull().unique(),
+		email: t.text("email").notNull(),
+		name: t.text("name").notNull().default(""),
+		image: t.text("image"),
+		emailVerified: t.boolean("email_verified").notNull().default(true),
+		deletedAt: t.timestamp("deleted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("global_profiles_deleted_at_idx").on(t.deletedAt),
+		index("global_profiles_normalized_email_idx").on(t.normalizedEmail),
+	]
+)
+
+export const globalProfileAccounts = createTable(
+	"global_profile_accounts",
+	t => ({
+		globalProfileId: t
+			.text("global_profile_id")
+			.notNull()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		providerId: t.text("provider_id").notNull(),
+		accountId: t.text("account_id").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.providerId, t.accountId] }),
+		index("global_profile_accounts_profile_id_idx").on(t.globalProfileId),
+	]
+)
+
+export const users = createTable(
+	"users",
+	t => ({
+		id: t.text("id").primaryKey(),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
+		globalProfileId: t.text("global_profile_id").references(() => globalProfiles.id, {
+			onDelete: "set null",
+		}),
+		name: t.text("name").notNull(),
+		email: t.text("email").notNull(),
+		emailVerified: t.boolean("email_verified").default(true).notNull(),
+		image: t.text("image"),
+		/** Platform operators; ENP/client roles still come from profiles */
+		platformRole: t
+			.text("platform_role")
+			.notNull()
+			.default("none")
+			.$type<
+				| "none"
+				| "admin"
+				| "super_admin"
+				| "sub_org_admin"
+				| "secretary"
+				| "warehouse"
+				| "accounting"
+				| "sales"
+			>(),
+		/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
+		complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+		/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
+		termsAcceptedAt: t.timestamp("terms_accepted_at"),
+		/**
+		 * When true, this user must complete email OTP MFA on each new sign-in.
+		 * Toggleable from Settings → Security. Defaults to on for new users.
+		 */
+		emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
+		/**
+		 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
+		 * passed for this account, and government-ID expiry never reverts its identity.
+		 */
+		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+		/**
+		 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
+		 * Kept for backfill; no longer written by presence heartbeats.
+		 */
+		lastSeenAt: t.timestamp("last_seen_at"),
+		/**
+		 * Last chosen Personal vs Firm workspace for context switch.
+		 * Session may mirror this; firm only valid when user has firm membership.
+		 */
+		activeWorkspace: t
+			.text("active_workspace")
+			.notNull()
+			.default("personal")
+			.$type<"personal" | "firm">(),
+		/**
+		 * Contact phone for platform roles (e.g. sub_org_admin) that have no ENP/client profile.
+		 * ENP/client phones stay on their profile tables; this is the admin/ops fallback.
+		 */
+		phoneE164: t.text("phone_e164"),
+		deletedAt: t.timestamp("deleted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("users_platform_id_idx").on(t.platformId),
+		index("users_global_profile_id_idx").on(t.globalProfileId),
+		uniqueIndex("users_platform_global_profile_uidx")
+			.on(t.platformId, t.globalProfileId)
+			.where(sql`${t.globalProfileId} is not null`),
+		uniqueIndex("users_platform_email_uidx").on(t.platformId, sql`lower(${t.email})`),
+	]
+)
+
+export const sessions = createTable(
+	"sessions",
+	t => ({
+		id: t.text("id").primaryKey(),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
+		token: t.text("token").notNull().unique(),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		ipAddress: t.text("ip_address"),
+		userAgent: t.text("user_agent"),
+		/** Set when this session must complete email OTP MFA before app access. */
+		mfaRequiredAt: t.timestamp("mfa_required_at"),
+		/** Set after email OTP MFA succeeds for this session. */
+		mfaVerifiedAt: t.timestamp("mfa_verified_at"),
+		/** Active Personal/Firm workspace for this login (mirrors users.active_workspace on switch). */
+		activeWorkspace: t.text("active_workspace").$type<"personal" | "firm" | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("sessions_platform_id_idx").on(t.platformId)]
+)
 
 /** @deprecated Secretary scope is now derived from secretarySubOrgMemberships + enpProfiles.subOrgId. */
 export const secretaryEnpAssignments = createTable(
@@ -129,6 +209,7 @@ export const accounts = createTable(
 	"accounts",
 	t => ({
 		id: t.text("id"),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		accountId: t.text("account_id").notNull(),
 		providerId: t.text("provider_id").notNull(),
 		userId: t
@@ -146,8 +227,9 @@ export const accounts = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		// Composite primary key on provider and account
-		primaryKey({ columns: [t.providerId, t.accountId] }),
+		// Composite primary key is tenant-scoped for merged QLegal/Notario auth data.
+		primaryKey({ columns: [t.platformId, t.providerId, t.accountId] }),
+		index("accounts_platform_id_idx").on(t.platformId),
 		index("account_user_id_idx").on(t.userId),
 	]
 )
@@ -686,6 +768,7 @@ export const onboardingPartners = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		slug: t.text("slug").notNull(),
 		displayName: t.text("display_name").notNull(),
 		/** Opaque token for promo QR URLs (`/join/enp-partner/{token}`). */
@@ -696,8 +779,9 @@ export const onboardingPartners = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("onboarding_partners_slug_unique").on(t.slug),
-		uniqueIndex("onboarding_partners_join_token_unique").on(t.joinToken),
+		uniqueIndex("onboarding_partners_platform_slug_uidx").on(t.platformId, t.slug),
+		uniqueIndex("onboarding_partners_platform_join_token_uidx").on(t.platformId, t.joinToken),
+		index("onboarding_partners_platform_id_idx").on(t.platformId),
 		index("onboarding_partners_is_active_sort_idx").on(t.isActive, t.sortOrder),
 	]
 )
@@ -873,6 +957,7 @@ export const subOrgs = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		ownerId: t
 			.text("owner_id")
 			.notNull()
@@ -898,6 +983,7 @@ export const subOrgs = createTable(
 		deletedAt: t.timestamp("deleted_at"),
 	}),
 	t => [
+		index("sub_orgs_platform_id_idx").on(t.platformId),
 		index("sub_orgs_owner_id_idx").on(t.ownerId),
 		index("sub_orgs_kind_idx").on(t.kind),
 		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
@@ -960,6 +1046,7 @@ export const doconchainApiTokens = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		email: t.text("email").notNull(),
 		clientKeyFingerprint: t.text("client_key_fingerprint").notNull(),
 		tokenEncrypted: t.text("token_encrypted").notNull(),
@@ -968,7 +1055,12 @@ export const doconchainApiTokens = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		uniqueIndex("doconchain_api_tokens_email_client_fp_uidx").on(t.email, t.clientKeyFingerprint),
+		uniqueIndex("doconchain_api_tokens_platform_email_client_fp_uidx").on(
+			t.platformId,
+			t.email,
+			t.clientKeyFingerprint
+		),
+		index("doconchain_api_tokens_platform_id_idx").on(t.platformId),
 		index("doconchain_api_tokens_expires_at_idx").on(t.expiresAt),
 	]
 )
@@ -1479,11 +1571,12 @@ export const hypervergeTransactions = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		userId: t
 			.text("user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
-		hvTransactionId: t.text("hv_transaction_id").unique(),
+		hvTransactionId: t.text("hv_transaction_id"),
 		status: t.text("status").notNull().$type<"started" | "success" | "fail" | "needs_review">(),
 		sdkCallbackAt: t.timestamp("sdk_callback_at"),
 		webhookReceivedAt: t.timestamp("webhook_received_at"),
@@ -1503,7 +1596,13 @@ export const hypervergeTransactions = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
+	t => [
+		index("hyperverge_transactions_platform_id_idx").on(t.platformId),
+		index("hyperverge_transactions_user_id_idx").on(t.userId),
+		uniqueIndex("hyperverge_transactions_platform_hv_transaction_uidx")
+			.on(t.platformId, t.hvTransactionId)
+			.where(sql`${t.hvTransactionId} is not null`),
+	]
 )
 
 export const clientProfiles = createTable(
@@ -1513,6 +1612,7 @@ export const clientProfiles = createTable(
 			.text("user_id")
 			.primaryKey()
 			.references(() => users.id, { onDelete: "restrict" }),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 		firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 		invitedByEnpUserId: t
@@ -1572,6 +1672,7 @@ export const clientProfiles = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("client_profiles_platform_id_idx").on(t.platformId),
 		index("client_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
 		index("client_profiles_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 	]
@@ -1584,6 +1685,7 @@ export const enpProfiles = createTable(
 			.text("user_id")
 			.primaryKey()
 			.references(() => users.id, { onDelete: "restrict" }),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		/** Personal practice org (kind=personal after workspace migration). */
 		subOrgId: t
 			.text("sub_org_id")
@@ -1674,7 +1776,7 @@ export const enpProfiles = createTable(
 			.notNull()
 			.default("none")
 			.$type<"none" | "certified" | "revoked">(),
-		certificateId: t.text("certificate_id").unique(),
+		certificateId: t.text("certificate_id"),
 		/** Stored ENP certification PDF (`file_objects`); legacy column — do not drop. */
 		certificateFileObjectId: t
 			.text("certificate_file_object_id")
@@ -1760,7 +1862,11 @@ export const enpProfiles = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("enp_profiles_platform_id_idx").on(t.platformId),
 		index("enp_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
+		uniqueIndex("enp_profiles_platform_certificate_id_uidx")
+			.on(t.platformId, t.certificateId)
+			.where(sql`${t.certificateId} is not null`),
 		uniqueIndex("enp_profiles_billeroo_company_code_uidx")
 			.on(t.billerooCompanyCode)
 			.where(sql`${t.billerooCompanyCode} is not null`),
@@ -2354,36 +2460,41 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
  * Runtime platform module kill-switches (super_admin).
  * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
  */
-export const platformModuleFlags = createTable("platform_module_flags", t => ({
-	id: t.text("id").primaryKey().default("singleton"),
-	/** When false, commission apply/queue/hearing mutators are off and accreditation ENP blocks are lifted. */
-	commissionApplicationsEnabled: t
-		.boolean("commission_applications_enabled")
-		.notNull()
-		.default(false),
-	/** When false, client Notarize (`/book-appointments`) and new document-review/booking creates are off. */
-	notarizeEnabled: t.boolean("notarize_enabled").notNull().default(false),
-	/** When false, ENP Appointments (`/appointments`) hub and new appointment creates are off. */
-	appointmentsEnabled: t.boolean("appointments_enabled").notNull().default(false),
-	/** When false, token buying is off and UIs show Coming soon. */
-	tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
-	/** When false, online session/booking payments are off and UIs show Coming soon. */
-	paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
-	/**
-	 * When true, ENPs may hold at most 3 concurrent open-pool exclusive approvals.
-	 * When false, there is no concurrent cap (per-upload one-time approve still applies).
-	 */
-	enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
-	/**
-	 * Default email OTP MFA for new sign-ups. Toggling it also applies the value to every
-	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
-	 */
-	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
-	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
-		onDelete: "set null",
+export const platformModuleFlags = createTable(
+	"platform_module_flags",
+	t => ({
+		id: t.text("id").primaryKey().default("singleton"),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
+		/** When false, commission apply/queue/hearing mutators are off and accreditation ENP blocks are lifted. */
+		commissionApplicationsEnabled: t
+			.boolean("commission_applications_enabled")
+			.notNull()
+			.default(false),
+		/** When false, client Notarize (`/book-appointments`) and new document-review/booking creates are off. */
+		notarizeEnabled: t.boolean("notarize_enabled").notNull().default(false),
+		/** When false, ENP Appointments (`/appointments`) hub and new appointment creates are off. */
+		appointmentsEnabled: t.boolean("appointments_enabled").notNull().default(false),
+		/** When false, token buying is off and UIs show Coming soon. */
+		tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
+		/** When false, online session/booking payments are off and UIs show Coming soon. */
+		paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
+		/**
+		 * When true, ENPs may hold at most 3 concurrent open-pool exclusive approvals.
+		 * When false, there is no concurrent cap (per-upload one-time approve still applies).
+		 */
+		enpApproveLimitEnabled: t.boolean("enp_approve_limit_enabled").notNull().default(false),
+		/**
+		 * Default email OTP MFA for new sign-ups. Toggling it also applies the value to every
+		 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
+		 */
+		emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
+		updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+	t => [index("platform_module_flags_platform_id_idx").on(t.platformId)]
+)
 
 // ============================================================================
 // CERT EXAM + PAYMENTS (E3)
@@ -3062,12 +3173,17 @@ export const warehouseTokenWallets = createTable("warehouse_token_wallets", t =>
 /** Singleton NotarioPH (superadmin) token inventory, stocked by the warehouse. */
 export const PLATFORM_TOKEN_WALLET_ID = "notarioph"
 
-export const platformTokenWallets = createTable("platform_token_wallets", t => ({
-	id: t.text("id").primaryKey().default(PLATFORM_TOKEN_WALLET_ID),
-	availableTokens: t.integer("available_tokens").notNull().default(0),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const platformTokenWallets = createTable(
+	"platform_token_wallets",
+	t => ({
+		id: t.text("id").primaryKey().default(PLATFORM_TOKEN_WALLET_ID),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
+		availableTokens: t.integer("available_tokens").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("platform_token_wallets_platform_id_idx").on(t.platformId)]
+)
 
 export type PlatformTokenSupplyRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
 
@@ -3079,6 +3195,7 @@ export const platformTokenSupplyRequests = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		requestedByUserId: t
 			.text("requested_by_user_id")
 			.notNull()
@@ -3094,6 +3211,7 @@ export const platformTokenSupplyRequests = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("platform_token_supply_requests_platform_id_idx").on(t.platformId),
 		index("platform_token_supply_requests_status_idx").on(t.status),
 		index("platform_token_supply_requests_requested_by_idx").on(t.requestedByUserId),
 	]
@@ -3136,6 +3254,7 @@ export const platformTokenLedger = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		amountTokens: t.integer("amount_tokens").notNull(),
 		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
 		entryType: t.text("entry_type").notNull().$type<PlatformTokenLedgerEntryType>(),
@@ -3150,6 +3269,7 @@ export const platformTokenLedger = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("platform_token_ledger_platform_id_idx").on(t.platformId),
 		index("platform_token_ledger_entry_type_idx").on(t.entryType),
 		index("platform_token_ledger_created_at_idx").on(t.createdAt),
 		uniqueIndex("platform_token_ledger_supply_request_uidx")
@@ -4998,8 +5118,9 @@ export const dmConversations = createTable(
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
+		platformId: t.text("platform_id").references(() => platforms.id, { onDelete: "restrict" }),
 		/** `min(userA,userB) + ':' + max(userA,userB)` (lexicographic on user ids) */
-		convKey: t.text("conv_key").notNull().unique(),
+		convKey: t.text("conv_key").notNull(),
 		lowUserId: t
 			.text("low_user_id")
 			.notNull()
@@ -5016,8 +5137,10 @@ export const dmConversations = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		index("dm_conversations_platform_id_idx").on(t.platformId),
 		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
 		index("dm_conversations_high_user_id_idx").on(t.highUserId),
+		uniqueIndex("dm_conversations_platform_conv_key_uidx").on(t.platformId, t.convKey),
 	]
 )
 
@@ -5463,6 +5586,9 @@ export const legalTemplateRenderJobs = createTable(
 // ============================================================================
 export const relations = defineRelations(
 	{
+		platforms,
+		globalProfiles,
+		globalProfileAccounts,
 		users,
 		sessions,
 		secretaryEnpAssignments,
@@ -5597,6 +5723,10 @@ export const relations = defineRelations(
 	},
 	r => ({
 		users: {
+			platform: r.one.platforms({
+				from: r.users.platformId,
+				to: r.platforms.id,
+			}),
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
 			googleCalendarConnection: r.one.googleCalendarConnections({
@@ -5796,6 +5926,10 @@ export const relations = defineRelations(
 			}),
 		},
 		sessions: {
+			platform: r.one.platforms({
+				from: r.sessions.platformId,
+				to: r.platforms.id,
+			}),
 			user: r.one.users({
 				from: r.sessions.userId,
 				to: r.users.id,
@@ -6844,6 +6978,7 @@ export const relations = defineRelations(
 // ============================================================================
 export const schema: Record<string, unknown> = Object.assign(
 	{
+		platforms,
 		users,
 		sessions,
 		secretaryEnpAssignments,

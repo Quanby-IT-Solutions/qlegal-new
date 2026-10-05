@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
+	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "qlegal" } }),
 	authClient: {
 		signUp: {
 			email: mocks.signUpEmail,
@@ -89,6 +90,7 @@ describe("useRegisterMutation", () => {
 
 		expect(mocks.signUpEmail).toHaveBeenCalledWith({
 			email: "user@example.com",
+			fetchOptions: { headers: { "x-qlegal-platform-id": "qlegal" } },
 			name: "User One",
 			password: "password123",
 		})
@@ -120,6 +122,7 @@ describe("useRegisterMutation", () => {
 
 		expect(mocks.signUpEmail).toHaveBeenCalledWith({
 			email: "user@example.com",
+			fetchOptions: { headers: { "x-qlegal-platform-id": "qlegal" } },
 			name: "Juan Santos Dela Cruz Jr.",
 			password: "password123",
 		})

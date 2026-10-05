@@ -117,6 +117,7 @@ function createService(
 			assertEmailEligibleForEnpOrgInvite: jest.fn().mockResolvedValue(undefined),
 			attachExistingEnpByEmail: jest.fn(),
 			detachExistingEnpByEmail: jest.fn(),
+			isEnpEmailOnFirm: jest.fn().mockResolvedValue(false),
 			...invites,
 		} as never,
 		{} as never
@@ -127,6 +128,7 @@ type DoconchainInviteMock = {
 	assertEmailEligibleForEnpOrgInvite: jest.Mock
 	attachExistingEnpByEmail: jest.Mock
 	detachExistingEnpByEmail: jest.Mock
+	isEnpEmailOnFirm: jest.Mock
 }
 
 type DoconchainAdapterMock = {
@@ -325,6 +327,7 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		email: "user@example.com",
 		emailVerified: true,
 		image: null,
+		globalProfileId: null,
 		platformRole: "none",
 		complianceAuditAccess: false,
 		termsAcceptedAt: null,
@@ -1208,7 +1211,13 @@ describe("AdminService DocOnChain tenant listing", () => {
 
 		expect(fetchSubOrganizationMembers).toHaveBeenCalledWith("dc-sub-uuid-1")
 		expect(result).toEqual([
-			{ id: "m1", email: "enp@firm.ph", role: "Member", qlegalMember: false },
+			{
+				id: "m1",
+				name: "enp@firm.ph",
+				email: "enp@firm.ph",
+				role: "Member",
+				qlegalMember: false,
+			},
 		])
 	})
 
@@ -1322,6 +1331,31 @@ describe("AdminService DocOnChain tenant listing", () => {
 			"vega.clarence.09@gmail.com",
 			"firm-org-1"
 		)
+	})
+
+	it("fails delete when QLegal firm membership could not be cleared", async () => {
+		const service = createService(
+			{
+				fetchSubOrganizationMembers: jest
+					.fn()
+					.mockResolvedValue([
+						{ id: "m-enp", email: "vega.clarence.09@gmail.com", role: "Member" },
+					]),
+				moveOrganizationMember: jest.fn().mockResolvedValue({}),
+			},
+			{
+				detachExistingEnpByEmail: jest.fn().mockResolvedValue(false),
+				isEnpEmailOnFirm: jest.fn().mockResolvedValue(true),
+			}
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+
+		await expect(
+			service.deleteDoconchainSubOrgMember(
+				{ subOrganizationUuid: "dc-sub-uuid-1", subOrgMemberId: "m-enp" },
+				"admin-user-1"
+			)
+		).rejects.toThrow(/could not clear QLegal firm membership/i)
 	})
 
 	it("returns DocOnChain members and detaches QLegal firm users before deleting a sub-org", async () => {

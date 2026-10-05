@@ -92,7 +92,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH" size="sm" />
+						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
 					</div>
 					<div className="flex items-center gap-2">
 						<Link
