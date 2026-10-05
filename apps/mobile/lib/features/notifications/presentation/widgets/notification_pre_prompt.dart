@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The plain-language pre-prompt that precedes the OS dialog (NOT-1, FR-NOT-02, SEC-10).
@@ -18,9 +19,14 @@ class NotificationPrePrompt extends StatelessWidget {
     required this.moment,
     required this.onAllow,
     required this.onDecline,
+    this.rationale,
   });
 
   final PermissionMoment moment;
+
+  /// The category named above the title, when the caller knows a more specific one than
+  /// [PermissionMoment.rationale] — the Settings switch the user just turned on (NTF-3).
+  final NotificationCategory? rationale;
 
   /// Proceeds to the **system** dialog. Only this path may reach it.
   final VoidCallback onAllow;
@@ -43,7 +49,7 @@ class NotificationPrePrompt extends StatelessWidget {
           // **Above the title, as a label** (`NPH-UI-5`): set small and grey between the
           // sentence and the buttons, "Your documents" read as a stray leftover.
           Text(
-            moment.rationale.labelOf(l10n),
+            (rationale ?? moment.rationale).labelOf(l10n),
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.primary,
             ),

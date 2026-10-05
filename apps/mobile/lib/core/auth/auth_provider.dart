@@ -151,6 +151,13 @@ SignOutPurge signOutPurge(Ref ref) => SignOutPurge(
       // DOC-2's list. The cache is cleared above; without this the previous user's titles
       // and reference numbers stay on screen until a fetch happens to replace them.
       ref.invalidate(documentListControllerProvider);
+      // NOT-1's inbox, preferences and pre-prompt answer (found on the NTF-19 device
+      // pass, row 26). `deregister` empties their drawer above, but all three are kept
+      // alive, so the next account saw the last one's notifications (read state and all)
+      // until the app was restarted; NTF-10's badge put that inbox on every tab.
+      ref.invalidate(notificationCentreProvider);
+      ref.invalidate(notificationPreferencesControllerProvider);
+      ref.invalidate(notificationPrePromptStateProvider);
     },
   ],
 );
@@ -231,6 +238,9 @@ void sessionGainedRefresh(Ref ref) {
     if (now && was == false) {
       ref.invalidate(currentProfileProvider);
       ref.invalidate(documentListControllerProvider);
+      ref.invalidate(notificationCentreProvider);
+      ref.invalidate(notificationPreferencesControllerProvider);
+      ref.invalidate(notificationPrePromptStateProvider);
     }
   });
 }

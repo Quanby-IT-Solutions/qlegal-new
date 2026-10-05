@@ -612,6 +612,12 @@ abstract class AppL10n {
   /// **'Notifications'**
   String get navNotifications;
 
+  /// NTF-10 / SF-07: what a screen reader says for the Notifications tab while it carries an unread badge. The badge's numeral alone is not a second channel; this gives it words.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Notifications, 1 unread} other{Notifications, {count} unread}}'**
+  String navNotificationsUnread(num count);
+
   /// NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040.
   ///
   /// In en, this message translates to:
@@ -4470,12 +4476,6 @@ abstract class AppL10n {
   /// **'Note'**
   String get supChatNoteFrom;
 
-  /// WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks.
-  ///
-  /// In en, this message translates to:
-  /// **'Support replied'**
-  String get notSupportReplyTitle;
-
   /// WIR-3 / FR-GEN-10 — the advance-notice banner heading.
   ///
   /// In en, this message translates to:
@@ -5778,6 +5778,24 @@ abstract class AppL10n {
   /// **'When your notary is ready or your document arrives, we\'ll tell you here.'**
   String get notEmptyBody;
 
+  /// NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check for new notifications. Pull down to try again.'**
+  String get notRefreshFailed;
+
+  /// NTF-7: the Unread filter's empty state when the inbox has notifications but none are unread. Distinct from notEmptyTitle, which says nothing has ever arrived.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re all caught up'**
+  String get notNoUnreadTitle;
+
+  /// NTF-7: points the user to the All filter chip, which is still on screen, so read notifications do not look lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything here has been read. Tap All to see them.'**
+  String get notNoUnreadBody;
+
   /// NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's.
   ///
   /// In en, this message translates to:
@@ -5844,6 +5862,30 @@ abstract class AppL10n {
   /// **'No messages between {from} and {to}.'**
   String notQuietHoursRange(String from, String to);
 
+  /// NTF-6 / FR-NOT-05: the row that sets when quiet hours start. Tapping it opens a time picker; the chosen time is shown beside it.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get notQuietHoursFrom;
+
+  /// NTF-6 / FR-NOT-05: the row that sets when quiet hours end. Tapping it opens a time picker; the chosen time is shown beside it.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get notQuietHoursTo;
+
+  /// NTF-6: shown when the user picks the same start and end time. A zero-length window silences nothing, so the choice is refused rather than saved as something the user would read as 'silence everything'.
+  ///
+  /// In en, this message translates to:
+  /// **'Start and end can\'t be the same time. Choose a different time.'**
+  String get notQuietHoursSameTime;
+
+  /// NTF-16: the short label of the quiet-hours override switch. notQuietHoursOverride, the sentence it used to be labelled with, is now the switch's subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let urgent session alerts through'**
+  String get notQuietHoursOverrideLabel;
+
   /// NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented.
   ///
   /// In en, this message translates to:
@@ -5885,6 +5927,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.'**
   String get notUnavailableBody;
+
+  /// NTF-4 / FR-NOT-02 — the OS permission was refused. The user's setting, not ours: distinct from notUnavailableTitle, which says the app cannot send.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are turned off'**
+  String get notBlockedTitle;
+
+  /// NTF-4 — the only way back from a refused OS prompt is the system settings screen; this says so plainly (SF-15).
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone is blocking notifications from this app. To get them, turn them on in your phone\'s settings.'**
+  String get notBlockedBody;
+
+  /// NTF-4 — opens this app's page in the phone's settings (NotificationPermission.openSettings).
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get notOpenSystemSettings;
 
   /// DEL-1 — adapted from Annex A-2 screen 9 with the legacy emoji removed.
   ///
@@ -6329,6 +6389,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Notifications'**
   String get setNotifications;
+
+  /// NTF-16 / NTF-1: the notification preferences screen's description. Its own words, not the pre-prompt's (which asks for consent). The second sentence is NTF-1's decision stated plainly: until push is set up (DEV-02), alerts reach the user only while the app is open. Change it when push lands.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what we tell you about. For now, alerts only arrive while the app is open.'**
+  String get setNotificationsIntro;
+
+  /// NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get notOpenPreferences;
 
   /// SET-1 — verbatim from the proposed design.
   ///

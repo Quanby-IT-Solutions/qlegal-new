@@ -164,6 +164,15 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       // A send that failed in a thread the user has now left is not this thread's state.
       _failed = false;
     });
+    // NTF-11: the thread is on screen, so a banner for it on the lock screen is stale.
+    // Every way into a conversation ends here (the list, a centre card, a banner tap), so
+    // this is the one place it is cleared. Same id the banner was shown under, since the
+    // plugin keys on its hash.
+    unawaited(
+      ref
+          .read(notificationPresenterProvider)
+          .dismiss(supportConversationNotificationId(conversation.id)),
+    );
     try {
       await ref.read(supportMessagesProvider).markRead(conversation.id);
     } on Object {

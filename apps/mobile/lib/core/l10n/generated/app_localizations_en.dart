@@ -293,6 +293,17 @@ class AppL10nEn extends AppL10n {
   String get navNotifications => 'Notifications';
 
   @override
+  String navNotificationsUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Notifications, $count unread',
+      one: 'Notifications, 1 unread',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get navHelp => 'Help';
 
   @override
@@ -2587,9 +2598,6 @@ class AppL10nEn extends AppL10n {
   String get supChatNoteFrom => 'Note';
 
   @override
-  String get notSupportReplyTitle => 'Support replied';
-
-  @override
   String get opsPlannedTitle => 'Planned maintenance';
 
   @override
@@ -3351,6 +3359,17 @@ class AppL10nEn extends AppL10n {
       'When your notary is ready or your document arrives, we\'ll tell you here.';
 
   @override
+  String get notRefreshFailed =>
+      'We couldn\'t check for new notifications. Pull down to try again.';
+
+  @override
+  String get notNoUnreadTitle => 'You\'re all caught up';
+
+  @override
+  String get notNoUnreadBody =>
+      'Everything here has been read. Tap All to see them.';
+
+  @override
   String get notPrePromptTitle => 'Shall we let you know?';
 
   @override
@@ -3387,6 +3406,19 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get notQuietHoursFrom => 'From';
+
+  @override
+  String get notQuietHoursTo => 'To';
+
+  @override
+  String get notQuietHoursSameTime =>
+      'Start and end can\'t be the same time. Choose a different time.';
+
+  @override
+  String get notQuietHoursOverrideLabel => 'Let urgent session alerts through';
+
+  @override
   String get notQuietHoursOverride =>
       'We\'ll still tell you when your notary is ready — that one can\'t wait.';
 
@@ -3409,6 +3441,16 @@ class AppL10nEn extends AppL10n {
   @override
   String get notUnavailableBody =>
       'Sending notifications isn\'t switched on yet. Keep an eye on your documents list — everything shows up there too.';
+
+  @override
+  String get notBlockedTitle => 'Notifications are turned off';
+
+  @override
+  String get notBlockedBody =>
+      'Your phone is blocking notifications from this app. To get them, turn them on in your phone\'s settings.';
+
+  @override
+  String get notOpenSystemSettings => 'Open settings';
 
   @override
   String get delCompletedTitle => 'Your document has been notarized!';
@@ -3650,6 +3692,13 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get setNotifications => 'Notifications';
+
+  @override
+  String get setNotificationsIntro =>
+      'Choose what we tell you about. For now, alerts only arrive while the app is open.';
+
+  @override
+  String get notOpenPreferences => 'Notification settings';
 
   @override
   String get setNotificationsSubtitle => 'Manage what we send you';
@@ -5293,6 +5342,17 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get navNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String navNotificationsUnread(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ñôţîfîçáţîôñš, $count ûñřéáð',
+      one: 'Ñôţîfîçáţîôñš, 1 ûñřéáð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
 
   @override
   String get navHelp => '«Ĥéļp ng»';
@@ -7663,9 +7723,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get supChatNoteFrom => '«Ñôţé ng»';
 
   @override
-  String get notSupportReplyTitle => '«Šûppôřţ řépļîéð ng ang»';
-
-  @override
   String get opsPlannedTitle => '«Pļáññéð máîñţéñáñçé ng ang mga»';
 
   @override
@@ -7901,7 +7958,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidCheckMicrophone => '«Mîçřôpĥôñé ng ang»';
 
   @override
-  String get vidConnectionReachable => '«Çôññéçţéð»';
+  String get vidConnectionReachable => '«Çôññéçţéð ng ang»';
 
   @override
   String get vidCheckConnection => '«Çôññéçţîôñ ng ang»';
@@ -8457,6 +8514,17 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ ôř ÿôûř ðôçûméñţ ářřîvéš, ŵé\'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»';
 
   @override
+  String get notRefreshFailed =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ fôř ñéŵ ñôţîfîçáţîôñš. Pûļļ ðôŵñ ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notNoUnreadTitle => '«Ÿôû\'řé áļļ çáûğĥţ ûp ng ang mga»';
+
+  @override
+  String get notNoUnreadBody =>
+      '«Évéřÿţĥîñğ ĥéřé ĥáš bééñ řéáð. Ţáp Áļļ ţô šéé ţĥém. ng ang mga sa ay at ito»';
+
+  @override
   String get notPrePromptTitle => '«Šĥáļļ ŵé ļéţ ÿôû ķñôŵ? ng ang mga»';
 
   @override
@@ -8493,6 +8561,20 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
+  String get notQuietHoursFrom => '«Fřôm ng»';
+
+  @override
+  String get notQuietHoursTo => '«Ţô ng»';
+
+  @override
+  String get notQuietHoursSameTime =>
+      '«Šţářţ áñð éñð çáñ\'ţ bé ţĥé šámé ţîmé. Çĥôôšé á ðîfféřéñţ ţîmé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notQuietHoursOverrideLabel =>
+      '«Ļéţ ûřğéñţ šéššîôñ áļéřţš ţĥřôûğĥ ng ang mga sa»';
+
+  @override
   String get notQuietHoursOverride =>
       '«Ŵé\'ļļ šţîļļ ţéļļ ÿôû ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ — ţĥáţ ôñé çáñ\'ţ ŵáîţ. ng ang mga sa ay at ito para»';
 
@@ -8517,6 +8599,16 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notUnavailableBody =>
       '«Šéñðîñğ ñôţîfîçáţîôñš îšñ\'ţ šŵîţçĥéð ôñ ÿéţ. Ķéép áñ éÿé ôñ ÿôûř ðôçûméñţš ļîšţ — évéřÿţĥîñğ šĥôŵš ûp ţĥéřé ţôô. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get notBlockedTitle => '«Ñôţîfîçáţîôñš ářé ţûřñéð ôff ng ang mga sa»';
+
+  @override
+  String get notBlockedBody =>
+      '«Ÿôûř pĥôñé îš bļôçķîñğ ñôţîfîçáţîôñš fřôm ţĥîš ápp. Ţô ğéţ ţĥém, ţûřñ ţĥém ôñ îñ ÿôûř pĥôñé\'š šéţţîñğš. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get notOpenSystemSettings => '«Ôpéñ šéţţîñğš ng ang»';
 
   @override
   String get delCompletedTitle =>
@@ -8769,6 +8861,13 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setNotifications => '«Ñôţîfîçáţîôñš ng ang»';
+
+  @override
+  String get setNotificationsIntro =>
+      '«Çĥôôšé ŵĥáţ ŵé ţéļļ ÿôû ábôûţ. Fôř ñôŵ, áļéřţš ôñļÿ ářřîvé ŵĥîļé ţĥé ápp îš ôpéñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get notOpenPreferences => '«Ñôţîfîçáţîôñ šéţţîñğš ng ang mga»';
 
   @override
   String get setNotificationsSubtitle => '«Máñáğé ŵĥáţ ŵé šéñð ÿôû ng ang mga»';

@@ -17,9 +17,15 @@ import 'package:mobile/features/notifications/domain/notification_category.dart'
 /// for *receiving* this user's notifications, which is precisely why it is in the vault
 /// and not in shared preferences.
 class NotificationStore {
-  const NotificationStore(this._storage);
+  const NotificationStore(
+    this._storage, {
+    DateTime Function() now = DateTime.now,
+  }) : _now = now;
 
   final SecureKeyValueStore _storage;
+
+  /// The clock the retention rule is applied against (NTF-17); injectable for tests.
+  final DateTime Function() _now;
 
   static const String prefix = 'notifications_';
   static const String inboxKey = '${prefix}inbox';
@@ -27,10 +33,16 @@ class NotificationStore {
   static const String tokenKey = '${prefix}device_token';
   static const String prePromptDeclinedKey = '${prefix}pre_prompt_declined';
 
+  /// Writes [inbox], pruned to NTF-17's retention rule first, so the drawer never holds
+  /// more than the rule allows however the list was built.
   Future<void> saveInbox(NotificationInbox inbox) => _storage.write(
     inboxKey,
     jsonEncode(
-      inbox.notifications.map((AppNotification n) => n.toJson()).toList(),
+      inbox
+          .pruned(_now())
+          .notifications
+          .map((AppNotification n) => n.toJson())
+          .toList(),
     ),
   );
 
@@ -44,13 +56,15 @@ class NotificationStore {
     try {
       final Object? decoded = jsonDecode(raw);
       if (decoded is! List) return NotificationInbox.empty;
+      // Pruned on read as well (NTF-17), so an install that stored more before the rule
+      // existed is trimmed the first time it is opened, not left waiting for a write.
       return NotificationInbox(
         decoded
             .whereType<Map<String, Object?>>()
             .map(AppNotification.fromJson)
             .nonNulls
             .toList(),
-      );
+      ).pruned(_now());
     } on FormatException {
       return NotificationInbox.empty;
     }

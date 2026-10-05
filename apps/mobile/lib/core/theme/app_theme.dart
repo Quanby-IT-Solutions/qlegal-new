@@ -173,6 +173,18 @@ class AppTheme {
         thickness: 1,
       ),
 
+      // Material draws the selected AM/PM from `tertiary`, which here is the brand red,
+      // so "PM" read as an error state (found on NTF-6). It takes the same container the
+      // selected hour field already uses.
+      timePickerTheme: TimePickerThemeData(
+        dayPeriodColor: scheme.primaryContainer,
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (Set<WidgetState> states) => states.contains(WidgetState.selected)
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+
       filledButtonTheme: _filledButtonTheme(scheme, text, semantic),
       outlinedButtonTheme: _outlinedButtonTheme(scheme, text, semantic),
       textButtonTheme: _textButtonTheme(scheme, text, semantic),

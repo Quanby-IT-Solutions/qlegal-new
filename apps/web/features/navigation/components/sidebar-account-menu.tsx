@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+	Coupon01FreeIcons,
 	HelpCircleFreeIcons,
 	Logout01FreeIcons,
 	Settings01FreeIcons,
@@ -50,6 +51,7 @@ import {
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
+import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
 
 interface SidebarAccountMenuProps {
 	user: { name: string; email: string; image?: string | null }
@@ -76,6 +78,7 @@ export function SidebarAccountMenu({
 	const bootstrap = useBootstrapRoleMutation()
 	const switchWorkspace = useSwitchWorkspaceMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
+	const [voucherOpen, setVoucherOpen] = React.useState(false)
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
@@ -325,6 +328,15 @@ export function SidebarAccountMenu({
 								{item.label}
 							</DropdownMenuItem>
 						))}
+						{isEnp ? (
+							<DropdownMenuItem
+								className={cn(accountMenuItemClass, "gap-2")}
+								onClick={() => setVoucherOpen(true)}
+							>
+								<HugeiconsIcon icon={Coupon01FreeIcons} className="size-4" strokeWidth={2} />
+								Voucher
+							</DropdownMenuItem>
+						) : null}
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
 							variant="destructive"
@@ -347,6 +359,7 @@ export function SidebarAccountMenu({
 					onVerified={continueEnpOnboarding}
 				/>
 			) : null}
+			{isEnp ? <RedeemVoucherDialog open={voucherOpen} onOpenChange={setVoucherOpen} /> : null}
 		</>
 	)
 }

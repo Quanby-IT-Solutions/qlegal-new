@@ -150,6 +150,39 @@ class NotificationInbox {
         notifications.where((AppNotification n) => !doomed(n)).toList(),
       );
 
+  /// The most entries kept on the device (NTF-17).
+  static const int retainedLimit = 100;
+
+  /// How long a **read** entry is kept (NTF-17).
+  static const Duration readRetention = Duration(days: 90);
+
+  /// This inbox within NTF-17's retention rule, as of [now].
+  ///
+  /// **Read entries age out; unread ones never do.** A read entry older than
+  /// [readRetention] is dropped, and past [retainedLimit] the oldest read entries go first.
+  /// An unread entry is something the user has not seen yet, so it is never ours to throw
+  /// away, which means a phone holding more than [retainedLimit] *unread* entries keeps
+  /// them all. Nothing here needs keeping for audit: every entry is derived from a server
+  /// event, and the server holds the record (decision in
+  /// `docs/integrations/ntf-17-inbox-retention.md`).
+  NotificationInbox pruned(DateTime now) {
+    final DateTime cutoff = now.subtract(readRetention);
+    final List<AppNotification> kept = notifications
+        .where(
+          (AppNotification n) => !n.isRead || !n.receivedAt.isBefore(cutoff),
+        )
+        .toList();
+    int excess = kept.length - retainedLimit;
+    // Newest first, so walking from the end removes the oldest read entries first.
+    for (int i = kept.length - 1; i >= 0 && excess > 0; i--) {
+      if (kept[i].isRead) {
+        kept.removeAt(i);
+        excess--;
+      }
+    }
+    return kept.length == notifications.length ? this : NotificationInbox(kept);
+  }
+
   /// Adds [incoming], replacing any entry with the same id.
   ///
   /// The read state of an entry already in the list **survives** — a re-delivery of a

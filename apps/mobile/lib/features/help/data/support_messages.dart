@@ -423,9 +423,12 @@ AppNotification supportReplyNotification(
   required String title,
 }) => AppNotification(
   id: supportConversationNotificationId(conversation.id),
-  // `account` rather than a new category: FR-NOT-03's preferences are per category, and
-  // adding one would give the user a switch nobody has agreed the wording for.
-  category: NotificationCategory.account,
+  // **`message`, the category the banner for the same reply uses** (NTF-5). This said
+  // `account` from before `message` existed (`WN-150`), so one reply was two categories:
+  // switching Messages off silenced the banner and left a card labelled as an account
+  // notice. A person writing to this user is a message, not the system telling them
+  // something.
+  category: NotificationCategory.message,
   title: title,
   // **Not the preview** (`WN-259`). This carried `lastMessagePreview` verbatim, which is
   // how a notary's message reading "…document password: AMcF-dKuw4vX…" arrived as the
@@ -447,6 +450,44 @@ AppNotification supportReplyNotification(
 /// Where Help opens when no conversation is named. A path, resolved against the FR-NAV-07
 /// registry.
 const String helpDeepLink = '/help';
+
+/// Stored support cards, rewritten to one card per conversation under `message` (NTF-5).
+///
+/// **The inbox on disk can hold cards from before two changes.** `WN-256` re-keyed new
+/// cards from `dm:<id>` to `support-reply-<id>`, and until NTF-5 a card was saved as
+/// `account` (mark-read writes the merged list back, derived cards included). Merging by
+/// id alone would then show one conversation twice, or once under the wrong switch. Each
+/// conversation keeps its newest card, with its read state; everything else is untouched.
+NotificationInbox withCanonicalSupportCards(NotificationInbox inbox) {
+  final List<AppNotification> out = <AppNotification>[];
+  final Map<String, int> slot = <String, int>{};
+  for (final AppNotification n in inbox.notifications) {
+    final String? conversationId = supportConversationIdFromNotificationId(
+      n.id,
+    );
+    if (conversationId == null) {
+      out.add(n);
+      continue;
+    }
+    final AppNotification card = AppNotification(
+      id: supportConversationNotificationId(conversationId),
+      category: NotificationCategory.message,
+      title: n.title,
+      body: n.body,
+      receivedAt: n.receivedAt,
+      isRead: n.isRead,
+      deepLink: n.deepLink,
+    );
+    final int? at = slot[card.id];
+    if (at == null) {
+      slot[card.id] = out.length;
+      out.add(card);
+    } else if (card.receivedAt.isAfter(out[at].receivedAt)) {
+      out[at] = card;
+    }
+  }
+  return NotificationInbox(out);
+}
 
 /// The inbox id every notification about [conversationId] shares (`WN-256`).
 ///

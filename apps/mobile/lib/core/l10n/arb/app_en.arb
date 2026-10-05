@@ -390,6 +390,15 @@
   "@navNotifications": {
     "description": "NAV-1 / FR-NAV-02 — navigation destination 3, verbatim from Annex A-2. Not 'Alerts' — that is the proposed placeholder's wording; Annex A-2 governs (DES-01)."
   },
+  "navNotificationsUnread": "{count, plural, =1{Notifications, 1 unread} other{Notifications, {count} unread}}",
+  "@navNotificationsUnread": {
+    "description": "NTF-10 / SF-07: what a screen reader says for the Notifications tab while it carries an unread badge. The badge's numeral alone is not a second channel; this gives it words.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
   "navHelp": "Help",
   "@navHelp": {
     "description": "NAV-1 / FR-NAV-02 — navigation destination 4, verbatim from Annex A-2. Not 'Profile' — see WN-040."
@@ -3310,10 +3319,6 @@
   "@supChatNoteFrom": {
     "description": "WIR-19 — labels a platform note, so it is not read as something a person typed."
   },
-  "notSupportReplyTitle": "Support replied",
-  "@notSupportReplyTitle": {
-    "description": "WIR-19 / FR-SUP-02 — the unread reply, surfaced in the one place the user already looks."
-  },
   "opsPlannedTitle": "Planned maintenance",
   "@opsPlannedTitle": {
     "description": "WIR-3 / FR-GEN-10 — the advance-notice banner heading."
@@ -4277,6 +4282,18 @@
   "@notEmptyBody": {
     "description": "NOT-1 — names exactly the two things the user story asks to be told about, and nothing else."
   },
+  "notRefreshFailed": "We couldn't check for new notifications. Pull down to try again.",
+  "@notRefreshFailed": {
+    "description": "NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through."
+  },
+  "notNoUnreadTitle": "You're all caught up",
+  "@notNoUnreadTitle": {
+    "description": "NTF-7: the Unread filter's empty state when the inbox has notifications but none are unread. Distinct from notEmptyTitle, which says nothing has ever arrived."
+  },
+  "notNoUnreadBody": "Everything here has been read. Tap All to see them.",
+  "@notNoUnreadBody": {
+    "description": "NTF-7: points the user to the All filter chip, which is still on screen, so read notifications do not look lost."
+  },
   "notPrePromptTitle": "Shall we let you know?",
   "@notPrePromptTitle": {
     "description": "NOT-1 / FR-NOT-02 / SEC-10 — the plain pre-prompt, asked at a meaningful moment and never on first launch. A question, because the answer is the user's."
@@ -4331,6 +4348,22 @@
       }
     }
   },
+  "notQuietHoursFrom": "From",
+  "@notQuietHoursFrom": {
+    "description": "NTF-6 / FR-NOT-05: the row that sets when quiet hours start. Tapping it opens a time picker; the chosen time is shown beside it."
+  },
+  "notQuietHoursTo": "To",
+  "@notQuietHoursTo": {
+    "description": "NTF-6 / FR-NOT-05: the row that sets when quiet hours end. Tapping it opens a time picker; the chosen time is shown beside it."
+  },
+  "notQuietHoursSameTime": "Start and end can't be the same time. Choose a different time.",
+  "@notQuietHoursSameTime": {
+    "description": "NTF-6: shown when the user picks the same start and end time. A zero-length window silences nothing, so the choice is refused rather than saved as something the user would read as 'silence everything'."
+  },
+  "notQuietHoursOverrideLabel": "Let urgent session alerts through",
+  "@notQuietHoursOverrideLabel": {
+    "description": "NTF-16: the short label of the quiet-hours override switch. notQuietHoursOverride, the sentence it used to be labelled with, is now the switch's subtitle."
+  },
   "notQuietHoursOverride": "We'll still tell you when your notary is ready — that one can't wait.",
   "@notQuietHoursOverride": {
     "description": "NOT-1 / FR-NOT-05 — the only override, stated where quiet hours are set rather than discovered at 10pm. The criterion permits time-critical notices to override only where consented."
@@ -4358,6 +4391,18 @@
   "notUnavailableBody": "Sending notifications isn't switched on yet. Keep an eye on your documents list — everything shows up there too.",
   "@notUnavailableBody": {
     "description": "NOT-1 / SF-26 — names the place the same information is available meanwhile, rather than leaving the user with nothing."
+  },
+  "notBlockedTitle": "Notifications are turned off",
+  "@notBlockedTitle": {
+    "description": "NTF-4 / FR-NOT-02 — the OS permission was refused. The user's setting, not ours: distinct from notUnavailableTitle, which says the app cannot send."
+  },
+  "notBlockedBody": "Your phone is blocking notifications from this app. To get them, turn them on in your phone's settings.",
+  "@notBlockedBody": {
+    "description": "NTF-4 — the only way back from a refused OS prompt is the system settings screen; this says so plainly (SF-15)."
+  },
+  "notOpenSystemSettings": "Open settings",
+  "@notOpenSystemSettings": {
+    "description": "NTF-4 — opens this app's page in the phone's settings (NotificationPermission.openSettings)."
   },
   "delCompletedTitle": "Your document has been notarized!",
   "@delCompletedTitle": {
@@ -4668,6 +4713,14 @@
     "description": "SET-1 — says the change is immediate and reversible, because the fear of an irreversible setting is why people do not touch settings."
   },
   "setNotifications": "Notifications",
+  "setNotificationsIntro": "Choose what we tell you about. For now, alerts only arrive while the app is open.",
+  "@setNotificationsIntro": {
+    "description": "NTF-16 / NTF-1: the notification preferences screen's description. Its own words, not the pre-prompt's (which asks for consent). The second sentence is NTF-1's decision stated plainly: until push is set up (DEV-02), alerts reach the user only while the app is open. Change it when push lands."
+  },
+  "notOpenPreferences": "Notification settings",
+  "@notOpenPreferences": {
+    "description": "NTF-14: the spoken label and tooltip of the settings control in the notification centre's header, which opens the notification preferences screen."
+  },
   "@setNotifications": {
     "description": "SET-1 / FR-SET-03 — verbatim from the proposed design."
   },

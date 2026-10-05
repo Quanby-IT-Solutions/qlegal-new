@@ -1011,6 +1011,19 @@ export type {
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
 } from "./modules/v1/sub-org-tokens/sub-org-tokens.schema.js"
+export {
+	QREDIT_VOUCHER_CODE_ALPHABET,
+	QREDIT_VOUCHER_CODE_LENGTH,
+	QREDIT_VOUCHER_MAX_BATCH,
+	QREDIT_VOUCHER_MAX_QREDITS,
+	type GenerateQreditVouchersInput,
+	type GenerateQreditVouchersResult,
+	type ListQreditVouchersInput,
+	type ListQreditVouchersResult,
+	type QreditVoucher,
+	type QreditVoucherStatus,
+	type RedeemQreditVoucherResult,
+} from "./modules/v1/vouchers/vouchers.schema.js"
 export type {
 	ListPlatformTokenSupplyRequestsResult,
 	PlatformInventory,

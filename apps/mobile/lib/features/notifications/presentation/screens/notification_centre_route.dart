@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/notifications/data/device_notification_permission.dart';
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
@@ -46,14 +47,21 @@ SecureKeyValueStore notificationStorage(Ref ref) =>
 NotificationStore notificationStore(Ref ref) =>
     NotificationStore(ref.watch(notificationStorageProvider));
 
+/// Where the push token comes from (INT-08).
+///
+/// BEN-2 delivered the association; the token itself still needs INT-08's plugin and
+/// credentials, so this half refuses and `register()` therefore still fails. Its own
+/// provider so the registration lifecycle can be tested against a source that produces and
+/// rotates tokens (NTF-2), and so the day credentials land only this line changes
+/// (`docs/integrations/ntf-1-push-determination.md`).
+@Riverpod(keepAlive: true)
+PushTokenSource pushTokenSource(Ref ref) => const UnavailablePushTokenSource();
+
 /// The push transport (INT-08). Refuses, until `FCM_*`/`APNS_*` exist — see R-24.
 @Riverpod(keepAlive: true)
 PushRegistrar pushRegistrar(Ref ref) => HttpPushRegistrar(
   dio: ref.watch(dioProvider),
-  // BEN-2 delivered the association; the token itself still needs INT-08's plugin and
-  // credentials, so this half refuses and `register()` therefore still fails. Two seams
-  // rather than one, so it is visible *which* half is missing.
-  source: const UnavailablePushTokenSource(),
+  source: ref.watch(pushTokenSourceProvider),
   identity: DeviceIdentity(
     PreferencesKeyValueStore(ref.watch(sharedPreferencesProvider)),
   ),
@@ -83,9 +91,40 @@ PushGateway pushGateway(Ref ref) =>
 NotificationPresenter notificationPresenter(Ref ref) {
   final DeviceNotificationPresenter presenter = DeviceNotificationPresenter(
     permission: ref.watch(notificationPermissionProvider),
+    // Read at the moment a channel is created, not watched: a language change must not
+    // tear down the presenter and the tap stream the router is listening to.
+    channelNameOf: (NotificationCategory category) =>
+        category.labelOf(lookupAppL10n(ref.read(localeControllerProvider))),
   );
   ref.onDispose(presenter.dispose);
   return presenter;
+}
+
+/// The banner for a support or notary message, from the socket event (`WN-150`).
+///
+/// Top-level so NTF-5's test can hold it beside `supportReplyNotification`, the card for
+/// the same reply: the two must carry one category, or the user's Messages switch governs
+/// half of one event.
+PushPayload supportMessagePayload(
+  String conversationId,
+  DateTime at,
+  AppL10n l10n,
+) {
+  return PushPayload(
+    // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
+    // reply are one card rather than two deliveries of the same message competing in
+    // the same list.
+    id: supportConversationNotificationId(conversationId),
+    category: NotificationCategory.message,
+    title: l10n.notMessageArrivedTitle,
+    body: l10n.notMessageArrivedBody,
+    sentAt: at,
+    // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
+    // so a "New message" card in the centre marked itself read on tap and did nothing
+    // else — the one notification whose entire purpose is to take you to the message.
+    // The id is right here in the event; it was simply being dropped.
+    deepLinkPath: helpConversationDeepLink(conversationId),
+  );
 }
 
 /// **The join `PushGateway` never had** (`WN-149`).
@@ -129,24 +168,11 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       return true;
     }
   },
-  buildPayload: (String conversationId, DateTime at) {
-    final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
-    return PushPayload(
-      // **The id the merged entry uses** (`WN-256`), so the socket alert and the unread
-      // reply are one card rather than two deliveries of the same message competing in
-      // the same list.
-      id: supportConversationNotificationId(conversationId),
-      category: NotificationCategory.message,
-      title: l10n.notMessageArrivedTitle,
-      body: l10n.notMessageArrivedBody,
-      sentAt: at,
-      // **The conversation it arrived in** (`WN-255`). This carried no destination at all,
-      // so a "New message" card in the centre marked itself read on tap and did nothing
-      // else — the one notification whose entire purpose is to take you to the message.
-      // The id is right here in the event; it was simply being dropped.
-      deepLinkPath: helpConversationDeepLink(conversationId),
-    );
-  },
+  buildPayload: (String conversationId, DateTime at) => supportMessagePayload(
+    conversationId,
+    at,
+    lookupAppL10n(ref.read(localeControllerProvider)),
+  ),
 );
 
 @Riverpod(keepAlive: true)
@@ -233,10 +259,21 @@ ValueNotifier<int> notificationTapSignal(Ref ref) {
 @Riverpod(keepAlive: true)
 class PushRegistration extends _$PushRegistration {
   @override
-  Future<String?> build() async =>
-      ref.read(notificationStoreProvider).readToken();
+  Future<String?> build() async {
+    // **Rotation is the platform's event, not ours** (NTF-2). Listened to for as long as
+    // the registration exists; [rotate] ignores a rotation when nothing is registered.
+    final StreamSubscription<String> rotations = ref
+        .read(pushTokenSourceProvider)
+        .rotations
+        .listen((String token) => unawaited(rotate(token)));
+    ref.onDispose(rotations.cancel);
+    return ref.read(notificationStoreProvider).readToken();
+  }
 
-  /// Called after sign-in (FR-NOT-01).
+  /// Called by the pre-prompt after a first grant, and by [registerOnSessionStart].
+  ///
+  /// Never throws: a failure is the `AsyncValue.error` state plus a diagnostic, so it can
+  /// neither block sign-in nor reach the user as an error they cannot act on.
   Future<void> register() async {
     final PushRegistrar registrar = ref.read(pushRegistrarProvider);
     state = const AsyncValue<String?>.loading();
@@ -245,6 +282,44 @@ class PushRegistration extends _$PushRegistration {
       await ref.read(notificationStoreProvider).saveToken(token);
       return token;
     });
+    if (state.hasError) {
+      QDiagnostics.debugPrint('[push] registration failed: ${state.error}');
+    }
+  }
+
+  /// Registers when a session begins, if the OS has already granted permission (NTF-2).
+  ///
+  /// The pre-prompt only covers the *first* grant. A user who granted on a previous
+  /// session, or signs in on a second device, is otherwise never registered. Without a
+  /// grant this does nothing, quietly: not having permission is a state, not a failure.
+  Future<void> registerOnSessionStart() async {
+    final NotificationAuthorization authorization;
+    try {
+      authorization = await ref.read(notificationPermissionProvider).status();
+    } on Object catch (e) {
+      QDiagnostics.debugPrint('[push] permission status unavailable: $e');
+      return;
+    }
+    if (authorization != NotificationAuthorization.granted) return;
+    await register();
+  }
+
+  /// Re-sends a rotated token under the same device id (FR-NOT-01, NTF-2).
+  ///
+  /// Only when a token is stored: no stored token means this device is not registered
+  /// (never was, or the sign-out purge retired it), and the next session start registers
+  /// afresh. The server upserts on `(user, device)`, so this replaces the row.
+  Future<void> rotate(String token) async {
+    final NotificationStore store = ref.read(notificationStoreProvider);
+    if (await store.readToken() == null) return;
+    state = await AsyncValue.guard(() async {
+      await ref.read(pushRegistrarProvider).refresh(token);
+      await store.saveToken(token);
+      return token;
+    });
+    if (state.hasError) {
+      QDiagnostics.debugPrint('[push] token refresh failed: ${state.error}');
+    }
   }
 
   /// Called by the sign-out purge (FR-NOT-01, FR-AU-05).
@@ -307,20 +382,26 @@ String? destinationOf(AppNotification notification) {
 class NotificationCentre extends _$NotificationCentre {
   @override
   Future<NotificationInbox> build() async {
+    // NTF-12: the reply line is resolved here, the way `messageAlerts` resolves its
+    // preview, rather than handed in by the screen: this provider is often built before
+    // the centre has ever mounted (a cold-start link into Messages reads it), and the
+    // screen's hand-off left those cards titled ''. Watching the locale rebuilds the
+    // inbox in the new language when it changes.
+    final AppL10n l10n = lookupAppL10n(ref.watch(localeControllerProvider));
     final NotificationInbox stored = await ref
         .read(notificationStoreProvider)
         .readInbox();
     // WIR-19 — an unread support reply belongs in the one place the user already looks
     // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
     // stops appearing here on the next read without a second write to keep in step.
-    return stored.merge(await _supportReplies());
+    return withCanonicalSupportCards(stored).merge(await _supportReplies(l10n));
   }
 
   /// Unread support conversations, as inbox entries.
   ///
   /// Failing to ask is not an empty inbox: the stored notifications are returned either
   /// way, because a chat outage must not blank the list of everything else.
-  Future<List<AppNotification>> _supportReplies() async {
+  Future<List<AppNotification>> _supportReplies(AppL10n l10n) async {
     try {
       final List<SupportConversation> unread = await ref
           .read(supportMessagesProvider)
@@ -330,12 +411,11 @@ class NotificationCentre extends _$NotificationCentre {
         for (final SupportConversation conversation in unread)
           supportReplyNotification(
             conversation,
-            title:
-                supportReplyLine?.call(
-                  conversation.peerNameFor(selfId),
-                  conversation.unreadCount,
-                ) ??
-                '',
+            title: supportReplyLine(
+              l10n,
+              conversation.peerNameFor(selfId),
+              conversation.unreadCount,
+            ),
           ),
       ];
     } on Object {
@@ -346,10 +426,13 @@ class NotificationCentre extends _$NotificationCentre {
   /// Builds the card's line from the peer and the unread count (`WN-259`).
   ///
   /// **Web's own rule**: "New message from Atty. Reyes", or "3 unread messages from
-  /// Atty. Reyes" — one card per conversation, naming who wrote. Supplied by the screen
-  /// that has an `AppL10n`, because a data layer reaching for a `BuildContext` would be
-  /// the wrong shape (`WN-020`). Null before the screen has mounted once.
-  static String Function(String? peer, int unreadCount)? supportReplyLine;
+  /// Atty. Reyes" — one card per conversation, naming who wrote.
+  static String supportReplyLine(AppL10n l10n, String? peer, int unreadCount) {
+    if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
+    return unreadCount > 1
+        ? l10n.notMessagesFrom(unreadCount, peer)
+        : l10n.notMessageFrom(peer);
+  }
 
   /// Removes the card for [conversationId] once the server says it is gone (`WN-263`).
   ///
@@ -391,6 +474,12 @@ class NotificationCentre extends _$NotificationCentre {
     if (current == null) return;
     final NotificationInbox next = current.markRead(id);
     state = AsyncValue<NotificationInbox>.data(next);
+    // NTF-11: a card opened here has been seen, so its banner is stale. A support reply
+    // is left to the thread, which clears it on opening; doing it here as well would
+    // cancel the same banner twice on the one tap.
+    if (supportConversationIdFromNotificationId(id) == null) {
+      unawaited(ref.read(notificationPresenterProvider).dismiss(id));
+    }
     await ref.read(notificationStoreProvider).saveInbox(next);
   }
 
@@ -403,6 +492,74 @@ class NotificationCentre extends _$NotificationCentre {
     state = AsyncValue<NotificationInbox>.data(next);
     await ref.read(notificationStoreProvider).saveInbox(next);
   }
+}
+
+/// Opens this app's page in the phone's settings (NTF-4).
+///
+/// A `false` answer (the platform could not open it) and a thrown one are both ignored:
+/// there is nothing more the app can offer, and an error dialog about a settings screen
+/// would be noise on top of the notice that is already explaining the situation.
+void openNotificationSettings(WidgetRef ref) {
+  unawaited(
+    ref
+        .read(notificationPermissionProvider)
+        .openSettings()
+        .then<bool>((bool opened) => opened, onError: (Object _) => false),
+  );
+}
+
+/// Re-reads the OS permission whenever the app returns to the foreground (NTF-4).
+///
+/// The policy is read once and kept alive, so without this a user who turned
+/// notifications on in the phone's settings came back to a screen still saying they are
+/// off. Same shape as the identity screen's camera re-check (`identity_route.dart`).
+class RecheckNotificationPermissionOnResume extends ConsumerStatefulWidget {
+  const RecheckNotificationPermissionOnResume({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<RecheckNotificationPermissionOnResume> createState() =>
+      _RecheckNotificationPermissionOnResumeState();
+}
+
+class _RecheckNotificationPermissionOnResumeState
+    extends ConsumerState<RecheckNotificationPermissionOnResume> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(notificationPrePromptStateProvider),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Registers the device each time a session begins (NTF-2, FR-NOT-01).
+///
+/// The sign-in half of the token lifecycle; the sign-out half is `SignOutPurge`. Fires
+/// immediately as well, because a cold start that restores a session is a session start.
+/// Watched by `App`, on the [sessionGainedRefresh] precedent: a provider nobody listens to
+/// is paused, and a paused provider's `ref.listen` hears nothing.
+@Riverpod(keepAlive: true)
+void pushRegistrationFollowsSession(Ref ref) {
+  ref.listen<bool>(hasValidSessionProvider, (bool? was, bool now) {
+    if (now && was != true) {
+      unawaited(
+        ref.read(pushRegistrationProvider.notifier).registerOnSessionStart(),
+      );
+    }
+  }, fireImmediately: true);
 }
 
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
@@ -457,19 +614,23 @@ class NotificationCentreRoute extends ConsumerWidget {
   /// Navigation is the caller's, not this screen's — the router owns where a path leads.
   final void Function(String path) onFollowDeepLink;
 
+  /// Pull-to-refresh (NTF-8). Awaits the re-read, so the indicator stays until the inbox
+  /// is in rather than reporting success the moment the old one is discarded; a failure
+  /// leaves the list where it was and says so.
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
+    try {
+      ref.invalidate(notificationCentreProvider);
+      await ref.read(notificationCentreProvider.future);
+    } on Object {
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.l10n.notRefreshFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // WIR-19 — the one localised string the merge needs, handed down from the screen that
-    // has an `AppL10n`. A data layer reaching for a `BuildContext` would be the wrong
-    // shape, and a hard-coded English title would be a Copy Deck string in Dart (`WN-020`).
-    NotificationCentre.supportReplyLine = (String? peer, int unreadCount) {
-      final AppL10n l10n = context.l10n;
-      if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
-      return unreadCount > 1
-          ? l10n.notMessagesFrom(unreadCount, peer)
-          : l10n.notMessageFrom(peer);
-    };
-
     final AsyncValue<NotificationInbox> inbox = ref.watch(
       notificationCentreProvider,
     );
@@ -477,53 +638,65 @@ class NotificationCentreRoute extends ConsumerWidget {
       notificationPrePromptStateProvider,
     );
 
-    return inbox.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, StackTrace stack) => QErrorView(
-        failure: FailureMapper.map(error),
-        onRetry: () => ref.invalidate(notificationCentreProvider),
-        // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
-        // to go back to. Home is the honest destination, and `navHome` is already the
-        // approved word for it rather than copy invented for a ticket that is not ours.
-        alternativeLabel: context.l10n.navHome,
-        onAlternative: () => context.go(AppRoutes.home),
-      ),
-      data: (NotificationInbox value) => NotificationCentreScreen(
-        // The refetch the tabs used to get by accident (`WN-183`).
-        onRefresh: () async => ref.invalidate(notificationCentreProvider),
-        inbox: value,
-        now: DateTime.now(),
-        // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
-        // it is a moment at which asking is not an interruption. First launch is not a
-        // `PermissionMoment` at all, so no code path can ask there.
-        prePromptMoment:
-            policy.value?.mayPrompt(
-                  PermissionMoment.notificationCentreOpened,
-                ) ==
-                true
-            ? PermissionMoment.notificationCentreOpened
-            : null,
-        onAllowNotifications: () =>
-            ref.read(notificationPrePromptStateProvider.notifier).allow(),
-        onDeclineNotifications: () =>
-            ref.read(notificationPrePromptStateProvider.notifier).decline(),
-        isPushUnavailable:
-            policy.value?.authorization == NotificationAuthorization.unknown,
-        onMarkAllRead: () =>
-            ref.read(notificationCentreProvider.notifier).markAllRead(),
-        // The header avatar reaches Settings the same way the documents list does — Annex
-        // A-2's four-destination bar has no Profile tab (`WN-059`).
-        onOpenProfile: () => context.push(AppRoutes.settings),
-        initials: QScreenHeader.initialsFrom(
-          ref.watch(currentProfileProvider).value?.name,
+    return RecheckNotificationPermissionOnResume(
+      child: inbox.when(
+        // NTF-8: a failed *refresh* keeps the list already on screen; the failure is said
+        // by `_refresh` instead. Only a first load with nothing to show reaches `error`.
+        skipError: true,
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (Object error, StackTrace stack) => QErrorView(
+          failure: FailureMapper.map(error),
+          onRetry: () => ref.invalidate(notificationCentreProvider),
+          // SF-26, and **not** "Back" here: this is a bottom-tab root, so there is nothing
+          // to go back to. Home is the honest destination, and `navHome` is already the
+          // approved word for it rather than copy invented for a ticket that is not ours.
+          alternativeLabel: context.l10n.navHome,
+          onAlternative: () => context.go(AppRoutes.home),
         ),
-        onOpen: (AppNotification notification) {
-          ref
-              .read(notificationCentreProvider.notifier)
-              .markRead(notification.id);
-          final String? path = destinationOf(notification);
-          if (path != null) onFollowDeepLink(path);
-        },
+        data: (NotificationInbox value) => NotificationCentreScreen(
+          // The refetch the tabs used to get by accident (`WN-183`).
+          onRefresh: () => _refresh(context, ref),
+          inbox: value,
+          now: DateTime.now(),
+          // FR-NOT-02 / SEC-10 — the user opened this screen looking for notifications, so
+          // it is a moment at which asking is not an interruption. First launch is not a
+          // `PermissionMoment` at all, so no code path can ask there.
+          prePromptMoment:
+              policy.value?.mayPrompt(
+                    PermissionMoment.notificationCentreOpened,
+                  ) ==
+                  true
+              ? PermissionMoment.notificationCentreOpened
+              : null,
+          onAllowNotifications: () =>
+              ref.read(notificationPrePromptStateProvider.notifier).allow(),
+          onDeclineNotifications: () =>
+              ref.read(notificationPrePromptStateProvider.notifier).decline(),
+          isPushUnavailable:
+              policy.value?.authorization == NotificationAuthorization.unknown,
+          onOpenNotificationSettings:
+              policy.value?.authorization == NotificationAuthorization.denied
+              ? () => openNotificationSettings(ref)
+              : null,
+          onMarkAllRead: () =>
+              ref.read(notificationCentreProvider.notifier).markAllRead(),
+          // The header avatar reaches Settings the same way the documents list does — Annex
+          // A-2's four-destination bar has no Profile tab (`WN-059`).
+          onOpenProfile: () => context.push(AppRoutes.settings),
+          // NTF-14: pushed, not gone to, so Back returns to the tab.
+          onOpenPreferences: () =>
+              context.push(AppRoutes.settingsNotifications),
+          initials: QScreenHeader.initialsFrom(
+            ref.watch(currentProfileProvider).value?.name,
+          ),
+          onOpen: (AppNotification notification) {
+            ref
+                .read(notificationCentreProvider.notifier)
+                .markRead(notification.id);
+            final String? path = destinationOf(notification);
+            if (path != null) onFollowDeepLink(path);
+          },
+        ),
       ),
     );
   }

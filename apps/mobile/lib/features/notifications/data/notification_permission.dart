@@ -57,10 +57,6 @@ class UnavailableNotificationPermission implements NotificationPermission {
 /// not a member. WN-026 records the breach this replaces: `main.dart` used to request
 /// notification authorization during start-up.
 enum PermissionMoment {
-  /// After identity verification succeeds (ONB-10) — the user has just finished something
-  /// and is about to wait for something.
-  onboardingComplete,
-
   /// After a notarial appointment is booked (REQ-1) — "your notary is ready" is now a
   /// message this user is actually waiting for.
   requestSubmitted,
@@ -75,7 +71,6 @@ enum PermissionMoment {
   /// The category whose value explains *why* we are asking, so the pre-prompt can be
   /// specific rather than generic.
   NotificationCategory get rationale => switch (this) {
-    PermissionMoment.onboardingComplete => NotificationCategory.document,
     PermissionMoment.requestSubmitted => NotificationCategory.session,
     PermissionMoment.notificationCentreOpened => NotificationCategory.document,
     PermissionMoment.preferenceEnabled => NotificationCategory.account,
