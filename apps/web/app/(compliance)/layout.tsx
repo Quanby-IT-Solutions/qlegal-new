@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
@@ -35,13 +34,10 @@ export default async function ComplianceLayout({
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-	if (!profile) {
-		return <BootstrapUnavailable message="Restoring compliance session…" />
-	}
 	const platformOperatorRole =
-		profile.role === "admin" || profile.role === "super_admin" ? profile.role : null
+		profile?.role === "admin" || profile?.role === "super_admin" ? profile.role : null
 	const isPlatformOperator = platformOperatorRole !== null
-	const allowed = isPlatformOperator || profile.complianceAuditAccess === true
+	const allowed = isPlatformOperator || profile?.complianceAuditAccess === true
 	if (!allowed) return <ComplianceForbidden />
 
 	const session = auth.session

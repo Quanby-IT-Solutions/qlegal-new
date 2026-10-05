@@ -153,7 +153,7 @@ export function VerifyEmailClient() {
 				Wrong account?{" "}
 				<Link
 					href="/login"
-					onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
+					onClick={e => {
 						e.preventDefault()
 						void handleSignOut()
 					}}

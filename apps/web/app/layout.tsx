@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { Dancing_Script, Geist, Geist_Mono, Montserrat } from "next/font/google"
+import { Geist, Geist_Mono, Inter } from "next/font/google"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
@@ -12,8 +12,8 @@ import "@/core/styles/notarioph-theme.css"
 import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
-/** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */
-const montserrat = Montserrat({
+/** Brand typography: Inter as the primary sans font. */
+const inter = Inter({
 	variable: "--font-sans",
 	subsets: ["latin"],
 	weight: ["400", "500", "600", "700"],
@@ -29,12 +29,6 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 })
 
-const dancingScript = Dancing_Script({
-	variable: "--font-script",
-	subsets: ["latin"],
-	weight: ["500", "600", "700"],
-})
-
 export const metadata: Metadata = {
 	metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
 	title: {
@@ -42,13 +36,10 @@ export const metadata: Metadata = {
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
 	description:
-		"NotarioPH by QLegal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+		"Quanby Legal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 	icons: {
-		icon: [
-			{ url: "/favicon.ico?v=primary-22", sizes: "any" },
-			{ url: "/notarioph-icon.png?v=primary-22", type: "image/png", sizes: "512x512" },
-		],
-		apple: [{ url: "/apple-touch-icon.png?v=primary-22", sizes: "180x180" }],
+		icon: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
+		apple: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
 	},
 	openGraph: {
 		type: "website",
@@ -63,7 +54,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
 	themeColor: [
 		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#061530" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0b0414" },
 	],
 }
 
@@ -73,11 +64,7 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html
-			lang="en-PH"
-			className={`${montserrat.variable} ${dancingScript.variable} scroll-smooth`}
-			suppressHydrationWarning
-		>
+		<html lang="en" className={`${inter.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning

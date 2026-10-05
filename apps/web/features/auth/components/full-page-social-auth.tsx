@@ -176,7 +176,7 @@ export function FullPageSocialAuth({
 			account.
 		</>
 	) : (
-		"Create a free NotarioPH by QLegal account to get started with digital notarization."
+		"Create a free Quanby Legal account to get started with digital notarization."
 	)
 
 	return (

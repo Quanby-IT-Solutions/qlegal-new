@@ -3,17 +3,21 @@ import { describe, expect, it } from "vitest"
 import { faqs } from "@/features/home/lib/faq-content"
 
 describe("FAQ content", () => {
-	it("directs enterprise prospects to the NotarioPH partnership programs", () => {
-		const partnerFaq = faqs.find(
-			entry =>
-				entry.question === "How can our organization become a NotarioPH by QLegal Enterprise Partner?"
+	it("directs business account prospects to the sales-led enterprise flow", () => {
+		const enrollmentFaq = faqs.find(
+			entry => entry.question === "Choose the QLegal Account That Fits Your Needs"
+		)
+		const businessBlock = enrollmentFaq?.blocks.find(
+			block => block.type === "p" && block.href === "/talk-to-sales"
 		)
 
-		expect(partnerFaq?.category).toBe("For Enterprises")
-
-		const programs = partnerFaq?.blocks.find(block => block.type === "ul")
-		expect(programs?.type === "ul" ? programs.items : []).toEqual(
-			expect.arrayContaining([expect.stringMatching(/^NotarioPH by QLegal for Business/)])
+		expect(businessBlock).toMatchObject({
+			type: "p",
+			linkLabel: "Talk to Sales",
+			href: "/talk-to-sales",
+		})
+		expect(businessBlock?.type === "p" ? businessBlock.text : "").toMatch(
+			/sales.*prepares.*enterprise application.*sends/i
 		)
 	})
 })

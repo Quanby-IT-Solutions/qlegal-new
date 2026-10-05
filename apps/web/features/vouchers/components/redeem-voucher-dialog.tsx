@@ -79,7 +79,7 @@ export function RedeemVoucherDialog({ open, onOpenChange }: RedeemVoucherDialogP
 						<InputOTP
 							maxLength={CODE_LENGTH}
 							value={code}
-							onChange={(value: string) => {
+							onChange={value => {
 								setCode(normalizeVoucherCode(value))
 								if (error) setError(null)
 							}}

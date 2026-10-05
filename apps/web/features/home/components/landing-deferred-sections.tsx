@@ -9,39 +9,54 @@ const SectionFallback = ({ className = "min-h-64", id }: { className?: string; i
 	<div id={id} className={className} aria-hidden />
 )
 
-/**
- * Code-split below-fold sections, but keep SSR so crawlers get real HTML,
- * headings, internal links, and section JSON-LD in the first response.
- */
-const HelpPaths = dynamic(() => import("@/features/home/help-paths").then(mod => mod.HelpPaths), {
-	loading: () => <SectionFallback id="help-paths" className="min-h-[480px]" />,
-})
-const ServicesGrid = dynamic(
-	() => import("@/features/home/services-grid").then(mod => mod.ServicesGrid),
-	{ loading: () => <SectionFallback id="services" className="min-h-[420px]" /> }
+const EnsCommissionAnnouncement = dynamic(
+	() =>
+		import("@/features/home/ens-commission-announcement").then(
+			mod => mod.EnsCommissionAnnouncement
+		),
+	{ ssr: false, loading: () => <SectionFallback className="min-h-[680px]" /> }
 )
+const TrustedBy = dynamic(() => import("@/features/home/trusted-by").then(mod => mod.TrustedBy), {
+	ssr: false,
+	loading: () => <SectionFallback className="min-h-40" />,
+})
+const WhyQLegal = dynamic(() => import("@/features/home/why-qlegal").then(mod => mod.WhyQLegal), {
+	ssr: false,
+	loading: () => <SectionFallback id="why-qlegal" className="min-h-[900px]" />,
+})
+const Problem = dynamic(() => import("@/features/home/problem").then(mod => mod.Problem), {
+	ssr: false,
+	loading: () => <SectionFallback className="min-h-[620px]" />,
+})
 const HowItWorks = dynamic(
 	() => import("@/features/home/how-it-works").then(mod => mod.HowItWorks),
-	{ loading: () => <SectionFallback id="how-it-works" className="min-h-[520px]" /> }
+	{
+		ssr: false,
+		loading: () => <SectionFallback id="how-it-works" className="min-h-[760px]" />,
+	}
 )
-const ForBusinesses = dynamic(
-	() => import("@/features/home/for-businesses").then(mod => mod.ForBusinesses),
-	{ loading: () => <SectionFallback id="for-businesses" className="min-h-[560px]" /> }
+const Features = dynamic(() => import("@/features/home/features").then(mod => mod.Features), {
+	ssr: false,
+	loading: () => <SectionFallback id="solutions" className="min-h-[760px]" />,
+})
+const Availability = dynamic(
+	() => import("@/features/home/availability").then(mod => mod.Availability),
+	{
+		ssr: false,
+		loading: () => <SectionFallback className="min-h-[620px]" />,
+	}
 )
-const NotarizeOptions = dynamic(
-	() => import("@/features/home/notarize-options").then(mod => mod.NotarizeOptions),
-	{ loading: () => <SectionFallback id="notarize-options" className="min-h-[640px]" /> }
-)
-const NetworkSection = dynamic(
-	() => import("@/features/home/network-section").then(mod => mod.NetworkSection),
-	{ loading: () => <SectionFallback id="network" className="min-h-[720px]" /> }
-)
-const EnpPractice = dynamic(
-	() => import("@/features/home/enp-practice").then(mod => mod.EnpPractice),
-	{ loading: () => <SectionFallback id="enp-practice" className="min-h-[560px]" /> }
-)
+const CTA = dynamic(() => import("@/features/home/cta").then(mod => mod.CTA), {
+	ssr: false,
+	loading: () => <SectionFallback id="get-started" className="min-h-[520px]" />,
+})
+const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => mod.FinalCTA), {
+	ssr: false,
+	loading: () => <SectionFallback className="min-h-[420px]" />,
+})
 const Footer = dynamic(() => import("@/features/home/footer").then(mod => mod.Footer), {
-	loading: () => <SectionFallback id="contact" className="min-h-[360px]" />,
+	ssr: false,
+	loading: () => <SectionFallback id="contact" className="min-h-[520px]" />,
 })
 
 export function LandingDeferredSections({
@@ -53,19 +68,19 @@ export function LandingDeferredSections({
 	homeHref: HomeHref
 	faq: ReactNode
 }) {
-	// Avoid ScrollScene transforms on the new wireframe layout — they clipped
-	// section headings and made mobile cards appear half-width under parallax.
 	return (
-		<div className="overflow-x-clip">
-			<HelpPaths isLoggedIn={isLoggedIn} homeHref={homeHref} />
-			<ServicesGrid isLoggedIn={isLoggedIn} homeHref={homeHref} />
+		<>
+			<EnsCommissionAnnouncement isLoggedIn={isLoggedIn} />
+			<TrustedBy />
+			<WhyQLegal />
+			<Problem />
 			<HowItWorks />
-			<ForBusinesses />
-			<NotarizeOptions isLoggedIn={isLoggedIn} homeHref={homeHref} />
-			<NetworkSection />
-			<EnpPractice />
+			<Features />
+			<Availability />
+			<CTA />
 			{faq}
+			<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<Footer />
-		</div>
+		</>
 	)
 }

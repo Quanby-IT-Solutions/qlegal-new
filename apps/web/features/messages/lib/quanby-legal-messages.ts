@@ -1,13 +1,7 @@
 import { getPeerName, type Conversation } from "@/features/messages/api/messages.hooks"
 
 /** Historical + white-label system sender names used for detection. */
-const SYSTEM_SENDER_NAMES = new Set([
-	"Quanby Legal",
-	"NotarioPH",
-	"NotarioPH by QLegal",
-	"qLegal",
-	"QLegal",
-])
+const SYSTEM_SENDER_NAMES = new Set(["Quanby Legal", "NotarioPH", "qLegal", "QLegal"])
 
 /** Stable system user id from the backend Quanby Legal messaging account. */
 const QUANBY_LEGAL_SYSTEM_USER_ID = "quanby-legal-system"

@@ -12,12 +12,12 @@ vi.mock("@/features/home/ui/motion-effect", () => ({
 }))
 
 describe("Features", () => {
-	it("uses the updated digital seal description", () => {
+	it("uses the updated blockchain security description", () => {
 		render(<Features />)
 
 		expect(
 			screen.getByText(
-				"Each file carries an accredited notarial seal and a tamper-evident trail of the session."
+				"Every notarized document is protected by a digital notarial seal and blockchain-secured in tamper-evident records ensuring authenticity, integrity, and a verifiable audit trail."
 			)
 		).toBeInTheDocument()
 	})

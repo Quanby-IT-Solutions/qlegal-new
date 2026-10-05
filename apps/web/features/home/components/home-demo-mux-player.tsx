@@ -69,7 +69,7 @@ export function HomeDemoMuxPlayer({
 				<iframe
 					className="absolute inset-0 size-full"
 					src={youtubeSrc}
-					title="NotarioPH by QLegal product demo"
+					title="Quanby Legal product demo"
 					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 					allowFullScreen
 					loading="eager"
@@ -86,7 +86,7 @@ export function HomeDemoMuxPlayer({
 				playbackId={muxPlaybackId}
 				streamType="on-demand"
 				poster={muxPosterSrc}
-				metadata={{ video_title: "NotarioPH by QLegal product demo" }}
+				metadata={{ video_title: "Quanby Legal product demo" }}
 				accentColor={MUX_ACCENT}
 				preload="auto"
 				minResolution="720p"

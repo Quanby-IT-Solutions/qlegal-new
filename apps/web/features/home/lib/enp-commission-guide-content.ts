@@ -1,9 +1,5 @@
 import { env } from "@/env"
 
-function appHref(path: `/${string}`): string {
-	return `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}${path}`
-}
-
 export interface EnpGuideExternalLink {
 	label: string
 	href: string
@@ -47,18 +43,20 @@ export interface EnpGuideCta {
 	description: string
 }
 
+const APP_URL = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+
 const SC_PORTAL = "https://portal.judiciary.gov.ph/"
 const SC_APPLICATION_FORM = "https://sc.judiciary.gov.ph/enotarization/enp-application-form/"
 const JEPS = "https://epayment.judiciary.gov.ph/"
 const ENS_NAV_GUIDE =
 	"https://sc.judiciary.gov.ph/wp-content/uploads/2026/08/ENS-draft-eNotarization-Navigation-Guide-v1.pdf"
 
-/** Public Apply as ENP guide — How to Become a NotarioPH by QLegal ENP Partner. */
+/** Public Apply as ENP guide — How to Become a QLegal ENP Partner. */
 export const ENP_COMMISSION_GUIDE = {
 	badge: "Apply as an ENP",
-	title: "How to Become a NotarioPH by QLegal ENP Partner",
+	title: "How to Become a QLegal ENP Partner",
 	subtitle:
-		"A simple, guided process from NotarioPH by QLegal registration to Supreme Court ENP commissioning and account activation.",
+		"A simple, guided process from QLegal registration to Supreme Court ENP commissioning and account activation.",
 	steps: [
 		{
 			id: "register",
@@ -66,32 +64,37 @@ export const ENP_COMMISSION_GUIDE = {
 			paragraphs: [
 				[
 					{
-						text: "Create your NotarioPH by QLegal account and complete the ENP Application Form with your personal, professional, and notarial information.",
+						text: "Create your QLegal FREE account",
 					},
 				],
 			],
-			links: [{ label: "Create NotarioPH by QLegal account", href: appHref("/register") }],
+			links: [
+				{
+					label: "Create QLegal account",
+					href: `${APP_URL}/register`,
+				},
+			],
 		},
 		{
 			id: "verify",
-			title: "Step 2 — Complete NotarioPH by QLegal Verification",
+			title: "Step 2 — Complete QLegal Verification",
 			paragraphs: [
 				[
 					{
-						text: "Submit the required information and supporting documents for identity, professional, and eligibility verification.",
+						text: "Verify your identity by Liveness and KYC. Click Apply as ENP in your dashboard. Fill up and save your professional information.",
 					},
 				],
 			],
 		},
 		{
 			id: "certify",
-			title: "Step 3 — Complete the NotarioPH by QLegal ENP Certification Course",
+			title: "Step 3 — Complete the QLegal ENP Certification Course",
 			paragraphs: [
 				[
 					{
-						text: "Complete the NotarioPH by QLegal course covering electronic notarization, NotarioPH by QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your ",
+						text: "Click open course on QLearn. Complete the QLegal course covering electronic notarization, QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will automatically receive your ",
 					},
-					{ text: "NotarioPH by QLegal ENP Certificate", bold: true },
+					{ text: "QLegal ENP Certificate", bold: true },
 					{ text: "." },
 				],
 			],
@@ -101,7 +104,7 @@ export const ENP_COMMISSION_GUIDE = {
 			title: "Step 4 — Apply for Your Supreme Court ENP Commission",
 			paragraphs: [
 				[
-					{ text: "Prepare and submit your application through the " },
+					{ text: "Download and save your certificate. Start your application through the " },
 					{
 						text: "Supreme Court Electronic Notarization Portal",
 						href: SC_PORTAL,
@@ -124,7 +127,9 @@ export const ENP_COMMISSION_GUIDE = {
 				{ text: "IBP Certificate of No Pending Case" },
 				{ text: "MCLE Certificate" },
 				{ text: "Current Professional Tax Receipt (PTR)" },
-				{ text: "Electronic Notarization Facility (ENF) Provider Certification" },
+				{
+					text: "Electronic Notarization Facility (ENF) Provider Certification (QLegal ENP Certificate)",
+				},
 			],
 			links: [
 				{ label: "Supreme Court Electronic Notarization Portal", href: SC_PORTAL },
@@ -166,44 +171,50 @@ export const ENP_COMMISSION_GUIDE = {
 		},
 		{
 			id: "submit-commission",
-			title: "Step 5 — Submit Your Commission to NotarioPH by QLegal",
+			title: "Step 5 — Submit Your Commission to QLegal",
 			paragraphs: [
 				[
 					{
-						text: "Upload your Supreme Court ENP Commission Certificate to your NotarioPH by QLegal dashboard and message NotarioPH by QLegal Tech Support for verification.",
+						text: "Upload your Supreme Court ENP Commission Certificate to your QLegal dashboard and message QLegal Tech Support for ENP account activation.",
 					},
 				],
 			],
 			links: [
-				{ label: "Go to dashboard", href: appHref("/login") },
-				{ label: "Contact support", href: appHref("/talk-to-sales") },
+				{
+					label: "Go to dashboard",
+					href: `${APP_URL}/login`,
+				},
+				{
+					label: "Contact support",
+					href: `${APP_URL}/talk-to-sales`,
+				},
 			],
 		},
 		{
 			id: "activate",
-			title: "Step 6 — Activate Your NotarioPH by QLegal ENP Account",
+			title: "Step 6 — Activate Your QLegal ENP Account",
 			paragraphs: [
 				[
-					{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
+					{ text: "Once certified, your Applicant-ENP account is upgraded to a " },
 					{ text: "Certified ENP Account", bold: true },
 					{
-						text: ", giving you access to the applicable NotarioPH by QLegal electronic notarization tools and enabling you to serve clients through the platform.",
+						text: ", giving you access to the applicable QLegal electronic notarization tools and enabling you to serve clients through the platform.",
 					},
 				],
 				[
 					{
-						text: "Once certified, you may now join the NotarioPH by QLegal ENP Partner Network.",
+						text: "Once certified, you are now part of QLegal ENP Partner Network.",
 					},
 				],
 			],
 		},
 	] as EnpGuideStep[],
 	journey: {
-		title: "Your Journey to Becoming a NotarioPH by QLegal ENP",
+		title: "Your Journey to Becoming a QLegal ENP",
 		steps: [
-			{ label: "Register", href: appHref("/register") },
+			{ label: "Register", href: "/register" },
 			{ label: "Verify", href: "#verify" },
-			{ label: "Get NotarioPH by QLegal Certified", href: "#certify" },
+			{ label: "Get QLegal Certified", href: "#certify" },
 			{
 				label: "Apply to the Supreme Court",
 				href: SC_PORTAL,
@@ -213,20 +224,21 @@ export const ENP_COMMISSION_GUIDE = {
 			{ label: "Get Commissioned", href: "#submit-commission" },
 			{ label: "Activate Your ENP Account", href: "#activate" },
 			{
-				label: "Join NotarioPH by QLegal ENP Partner Network",
-				href: appHref("/enp-partner-network"),
+				label: "Join QLegal ENP Partner Network",
+				href: "/enp-partner-network",
 			},
 		] satisfies EnpGuideJourneyStep[],
 	},
 	cta: {
-		title: "Ready to become a NotarioPH by QLegal ENP Partner?",
-		subtitle: "Start enrollment, or contact our team if you already have your commission.",
+		title: "Ready to become a QLegal ENP Partner?",
+		subtitle:
+			"Quanby Legal is the ENP onboarding hub. Start enrollment, or contact our team if you already have your commission.",
 		actions: [
 			{
 				label: "Start ENP Enrollment",
-				href: appHref("/register"),
+				href: "/register",
 				variant: "default",
-				description: "Create your NotarioPH by QLegal account and begin as an Applicant-ENP.",
+				description: "Create your QLegal account and begin as an Applicant-ENP.",
 			},
 			{
 				label: "Open Supreme Court Portal",
@@ -236,9 +248,9 @@ export const ENP_COMMISSION_GUIDE = {
 			},
 			{
 				label: "Join ENP Partner Network",
-				href: appHref("/enp-partner-network"),
+				href: "/enp-partner-network",
 				variant: "secondary",
-				description: "Submit the NotarioPH by QLegal ENP Partner Network application form.",
+				description: "Submit the QLegal ENP Partner Network application form.",
 			},
 		] satisfies EnpGuideCta[],
 	},

@@ -6,9 +6,9 @@ import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels
 
 export { formatScEntryNo } from "./sc-entry-number"
 
-const ENF_NAME = "NotarioPH by QLegal"
+const ENF_NAME = "Quanby Legal"
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = "NotarioPH by QLegal — Electronic Notary Services"
+const FACILITY_NAME = "Quanby Legal — Electronic Notary Services"
 
 /** SC Electronic Notarial Book columns: entry no. (0) + cols 1–11 per Rule on Electronic Notarization. */
 export const NOTARIAL_REGISTER_COLUMN_COUNT = 12
@@ -24,7 +24,7 @@ export type NotarialRegisterExportContext = {
 const REGISTER_ASSET_PATHS = {
 	scSeal: "/registry/supreme-court-seal.png",
 	ensSeal: "/registry/ens-seal.png",
-	enfLogo: "/notarioph-icon.png?v=primary-22",
+	enfLogo: "/LOGO.png",
 } as const
 
 /** Bump when seal/logo assets change so blob/print HTML does not keep stale images. */

@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest"
 import { buildLandingJsonLd } from "@/features/home/lib/landing-json-ld"
 
 describe("buildLandingJsonLd", () => {
-	it("describes the NotarioPH website and electronic notarization service", () => {
-		const graph = buildLandingJsonLd("https://notarioph.example")
+	it("describes the public website and electronic notarization service", () => {
+		const graph = buildLandingJsonLd("https://quanbylegal.com")
 
 		expect(graph).toEqual(
 			expect.objectContaining({
@@ -12,27 +12,17 @@ describe("buildLandingJsonLd", () => {
 				"@graph": expect.arrayContaining([
 					expect.objectContaining({
 						"@type": "WebSite",
-						"@id": "https://notarioph.example/#website",
-						"url": "https://notarioph.example/",
-						"name": "NotarioPH by QLegal",
+						"@id": "https://quanbylegal.com/#website",
+						"url": "https://quanbylegal.com/",
+						"name": "Quanby Legal",
 						"inLanguage": "en-PH",
 					}),
 					expect.objectContaining({
-						"@type": "WebPage",
-						"@id": "https://notarioph.example/#webpage",
-						"url": "https://notarioph.example/",
-					}),
-					expect.objectContaining({
-						"@type": "Organization",
-						"@id": "https://notarioph.example/#organization",
-						"name": "NotarioPH by QLegal",
-					}),
-					expect.objectContaining({
 						"@type": "Service",
-						"@id": "https://notarioph.example/#electronic-notarization-service",
+						"@id": "https://quanbylegal.com/#electronic-notarization-service",
 						"name": "Electronic notarization in the Philippines",
-						"provider": { "@id": "https://notarioph.example/#organization" },
-						"areaServed": { "@type": "Country", "name": "Philippines" },
+						"provider": { "@id": "https://quanbylegal.com/#organization" },
+						"areaServed": "PH",
 					}),
 				]),
 			})

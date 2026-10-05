@@ -1,7 +1,3 @@
-import { env } from "@/env"
-
-const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
-
 /** Shared mock data for the IEN live-signing demo (no real API calls). */
 
 export const ienLiveDemo = {
@@ -53,8 +49,9 @@ export const ienLiveDemo = {
 		quotedTotalPhp: 100,
 		documentCount: 1,
 		currentDocumentIndex: 1,
-		signingLink: `${appBase}/appointments/dd78141c-8fce-4e/ien-sign?documentFileId=demo&role=principal`,
-		enbSigningLink: `${appBase}/appointments/dd78141c-8fce-4e/enb-sign`,
+		signingLink:
+			"http://localhost:3001/appointments/dd78141c-8fce-4e/ien-sign?documentFileId=demo&role=principal",
+		enbSigningLink: "http://localhost:3001/appointments/dd78141c-8fce-4e/enb-sign",
 		appointmentId: "dd78141c-8fce-4e",
 	},
 	files: [

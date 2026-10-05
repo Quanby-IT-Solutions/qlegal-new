@@ -107,7 +107,7 @@ export function VerifyDocumentContent() {
 				</p>
 				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Verify Notarized Document</h1>
 				<p className="text-muted-foreground text-base">
-					Check whether a notarized PDF from NotarioPH by QLegal is authentic and unchanged.
+					Check whether a notarized PDF from Quanby Legal is authentic and unchanged.
 				</p>
 				<p className="text-muted-foreground mx-auto max-w-xl text-sm">
 					Use the <strong>document code</strong> from the sealed PDF or QR. If you do not have the

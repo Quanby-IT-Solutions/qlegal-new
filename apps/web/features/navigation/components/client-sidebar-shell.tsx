@@ -384,13 +384,7 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
-							{user ? (
-								<SidebarAccountMenu
-									user={user}
-									profile={profile}
-									role={profile?.role === "enp" ? "enp" : "client"}
-								/>
-							) : null}
+							{user ? <SidebarAccountMenu user={user} profile={profile} role="client" /> : null}
 						</div>
 						<HeaderExpiryWarningStrip />
 					</header>

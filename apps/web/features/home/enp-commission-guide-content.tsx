@@ -14,24 +14,9 @@ import {
 	type EnpGuideCta,
 	type EnpGuideRichPart,
 } from "@/features/home/lib/enp-commission-guide-content"
-import { env } from "@/env"
-
-const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
-
-function isAppOriginHref(href: string) {
-	return href === appBase || href.startsWith(`${appBase}/`)
-}
 
 function isExternalHref(href: string) {
-	if (!(href.startsWith("http://") || href.startsWith("https://"))) return false
-	return !isAppOriginHref(href)
-}
-
-function toInternalPath(href: string): string {
-	if (isAppOriginHref(href)) {
-		return href.slice(appBase.length) || "/"
-	}
-	return href
+	return href.startsWith("http://") || href.startsWith("https://")
 }
 
 function ExternalHref({ href, children }: { href: string; children: ReactNode }) {
@@ -49,17 +34,16 @@ function ExternalHref({ href, children }: { href: string; children: ReactNode })
 }
 
 function InternalHref({ href, children }: { href: string; children: ReactNode }) {
-	const path = toInternalPath(href)
-	if (path.startsWith("#")) {
+	if (href.startsWith("#")) {
 		return (
-			<a href={path} className="text-primary font-medium underline-offset-2 hover:underline">
+			<a href={href} className="text-primary font-medium underline-offset-2 hover:underline">
 				{children}
 			</a>
 		)
 	}
 	return (
 		<Link
-			href={path as Route}
+			href={href as Route}
 			className="text-primary font-medium underline-offset-2 hover:underline"
 		>
 			{children}
@@ -134,7 +118,7 @@ function GuideCtaButton({ action }: { action: EnpGuideCta }) {
 					<HugeiconsIcon icon={ExternalLink} className="size-4" strokeWidth={2} />
 				</a>
 			) : (
-				<Link href={toInternalPath(action.href) as Route} className={className}>
+				<Link href={action.href as Route} className={className}>
 					{action.label}
 				</Link>
 			)}
@@ -170,7 +154,7 @@ function JourneyLink({
 		)
 	}
 	return (
-		<Link href={toInternalPath(href) as Route} className={className}>
+		<Link href={href as Route} className={className}>
 			{label}
 		</Link>
 	)
@@ -194,7 +178,7 @@ export function EnpCommissionGuideContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
+						<Logo href={"/" as Route} text="Quanby Legal" size="sm" />
 					</div>
 					<div className="flex items-center gap-2">
 						<Link

@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { AdminIntakeContent } from "@/features/enterprise-intake/components/admin-intake-content"
 
@@ -12,8 +12,9 @@ export const metadata: Metadata = {
 
 export default async function AdminIntakePage() {
 	const profile = await loadSessionBootstrap()
-	const denied = denyUnlessBootstrapRole(profile, "sub_org_admin")
-	if (denied) return denied
+	if (profile?.role !== "sub_org_admin") {
+		return <AdminForbidden />
+	}
 
 	return (
 		<div className="space-y-6">

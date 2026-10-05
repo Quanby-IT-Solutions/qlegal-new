@@ -7,14 +7,6 @@ import { OTPInput, OTPInputContext } from "input-otp"
 
 import { cn } from "@/core/lib/utils"
 
-type InputOTPContextValue = {
-	slots: Array<{
-		char?: string | null
-		hasFakeCaret?: boolean
-		isActive?: boolean
-	}>
-}
-
 function InputOTP({
 	className,
 	containerClassName,
@@ -58,7 +50,7 @@ function InputOTPSlot({
 }: React.ComponentProps<"div"> & {
 	index: number
 }) {
-	const inputOTPContext = React.useContext(OTPInputContext) as InputOTPContextValue | null
+	const inputOTPContext = React.useContext(OTPInputContext)
 	const { char, hasFakeCaret, isActive } = inputOTPContext?.slots[index] ?? {}
 
 	return (

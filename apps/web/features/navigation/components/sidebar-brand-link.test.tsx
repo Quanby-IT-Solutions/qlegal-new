@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { SidebarProvider } from "@/core/components/ui/sidebar"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 
 vi.mock("next/image", async () => {
@@ -53,7 +54,14 @@ describe("SidebarBrandLink", () => {
 			href: "/dashboard",
 			portalLabel: "Client Portal",
 		})
-		expect(screen.getByRole("link", { name: /NotarioPH/ })).toBeInTheDocument()
+		expect(
+			screen.getByRole("link", { name: new RegExp(LANDING_BRAND.name, "i") })
+		).toBeInTheDocument()
+		expect(screen.getByText(LANDING_BRAND.name)).toBeInTheDocument()
+		expect(screen.getByRole("img", { name: `${LANDING_BRAND.logoAlt} logo` })).toHaveAttribute(
+			"src",
+			LANDING_BRAND.logoSrc
+		)
 		expect(screen.queryByText("Armando Law")).not.toBeInTheDocument()
 	})
 

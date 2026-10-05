@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
@@ -37,14 +36,7 @@ export default async function WarehouseLayout({
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-	if (!profile) {
-		return (
-			<WarehouseThemeScope>
-				<BootstrapUnavailable message="Restoring warehouse session…" />
-			</WarehouseThemeScope>
-		)
-	}
-	if (profile.role !== "warehouse") {
+	if (profile?.role !== "warehouse") {
 		return (
 			<WarehouseThemeScope>
 				<WarehouseForbidden />

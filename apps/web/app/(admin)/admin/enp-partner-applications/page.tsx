@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { AdminEnpPartnerApplicationsContent } from "@/features/admin/components/admin-enp-partner-applications-content"
-import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { isSalesOperator } from "@/features/auth/lib/operator-portal-roles"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
@@ -12,8 +12,9 @@ export const metadata: Metadata = {
 
 export default async function AdminEnpPartnerApplicationsPage() {
 	const profile = await loadSessionBootstrap()
-	const denied = denyUnlessBootstrapRole(profile, isSalesOperator)
-	if (denied) return denied
+	if (!isSalesOperator(profile?.role)) {
+		return <AdminForbidden />
+	}
 
 	return (
 		<div className="space-y-6">

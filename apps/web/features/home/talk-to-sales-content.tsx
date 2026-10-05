@@ -29,15 +29,13 @@ import { trackLandingConversion } from "@/core/lib/google-ads-conversions"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 
-import "@/features/home/landing-brand.css"
-
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
 const TERMS_HREF = "/terms-of-use" as Route
 const PRIVACY_HREF = "/privacy-policy" as Route
 
 const fieldClass =
-	"h-10 w-full bg-background border-input dark:bg-[var(--brand-midnight-elevated)] dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:placeholder:text-muted-foreground"
+	"h-10 w-full bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 
 const fadeUp = {
 	hidden: { opacity: 0, y: 16 },
@@ -74,10 +72,6 @@ const stagger = {
 
 type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
 
-type FormValuesSubscriptionState = {
-	values: Record<string, unknown>
-}
-
 interface SalesLeadSubmitInput {
 	firstName: string
 	lastName: string
@@ -111,6 +105,19 @@ function resolveErrorMessage(error: unknown): string {
 	}
 
 	return "Something went wrong. Please try again."
+}
+
+export function TalkToSalesAsideMessage() {
+	return (
+		<p className="max-w-sm text-sm leading-relaxed text-white/90">
+			Talk with <strong className="font-bold">QLegal</strong> about enterprise notarization, ENP
+			workflows, and secure integrations for your organization.
+		</p>
+	)
+}
+
+export function TalkToSalesHeaderLogo() {
+	return <Logo href={"/" as Route} text="QLegal" size="sm" className="truncate dark:text-white" />
 }
 
 export function TalkToSalesContent() {
@@ -186,9 +193,9 @@ export function TalkToSalesContent() {
 	}, [router])
 
 	return (
-		<div className="landing-brand bg-background flex min-h-dvh w-full flex-col">
+		<div className="bg-background flex min-h-dvh w-full flex-col dark:bg-[#121018]">
 			<motion.header
-				className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8"
+				className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8 dark:border-white/8"
 				variants={shouldReduceMotion ? undefined : fadeIn}
 				{...motionProps}
 			>
@@ -198,14 +205,14 @@ export function TalkToSalesContent() {
 						onClick={handleBack}
 						className={cn(
 							buttonVariants({ variant: "ghost", size: "sm" }),
-							"text-muted-foreground hover:text-foreground -ml-2 gap-1.5"
+							"text-muted-foreground hover:text-foreground -ml-2 gap-1.5 dark:text-white/60 dark:hover:text-white"
 						)}
 					>
 						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
 						<span className="hidden sm:inline">Back</span>
 					</button>
-					<div className="bg-border hidden h-4 w-px sm:block" />
-					<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" className="truncate" />
+					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
+					<TalkToSalesHeaderLogo />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -215,9 +222,9 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get NotarioPH by QLegal
+						Get QLegal
 					</Link>
-					<div className="border-border/70 bg-muted/50 rounded-full border p-0.5">
+					<div className="rounded-full border border-transparent p-0.5 dark:border-white/10 dark:bg-white/5">
 						<ThemeSwitcher />
 					</div>
 				</div>
@@ -232,27 +239,29 @@ export function TalkToSalesContent() {
 							{...motionProps}
 						>
 							<motion.h1
-								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl"
+								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
-								Contact Sales
+								Talk to Sales
 							</motion.h1>
 							<motion.p
-								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed"
+								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed dark:text-white/55"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore NotarioPH by QLegal demos,
-								enterprise plans, integrations and customized solutions.
+								requirements and our team will help you explore QLegal demos, enterprise plans,
+								integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
 								<motion.div
-									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6"
+									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6 dark:border-white/10 dark:bg-white/[0.04]"
 									variants={shouldReduceMotion ? undefined : fadeUp}
 								>
-									<p className="text-foreground text-base font-semibold">Request received</p>
-									<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+									<p className="text-foreground text-base font-semibold dark:text-white">
+										Request received
+									</p>
+									<p className="text-muted-foreground mt-2 text-sm leading-relaxed dark:text-white/55">
 										Thanks for reaching out. Our sales team will review your details and follow up
 										soon.
 									</p>
@@ -269,7 +278,7 @@ export function TalkToSalesContent() {
 								<motion.form
 									className="mt-8"
 									variants={shouldReduceMotion ? undefined : fadeUp}
-									onSubmit={(e: React.FormEvent<HTMLFormElement>) => {
+									onSubmit={e => {
 										e.preventDefault()
 										form.handleSubmit()
 									}}
@@ -475,44 +484,39 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe>
-											{(state: FormValuesSubscriptionState) => {
-												const isHelpDetailsRequired = state.values.helpTopic === "other"
-												return (
-													<form.Field
-														name="helpDetails"
-														children={field => {
-															const isInvalid =
-																field.state.meta.isTouched && !field.state.meta.isValid
-															return (
-																<Field data-invalid={isInvalid} className="gap-1.5">
-																	<FieldLabel
-																		htmlFor={field.name}
-																		className="text-xs font-semibold"
-																	>
-																		{isHelpDetailsRequired
-																			? "Tell us how we can help*"
-																			: "Tell us more (optional)"}
-																	</FieldLabel>
-																	<Textarea
-																		id={field.name}
-																		name={field.name}
-																		value={field.state.value}
-																		onBlur={field.handleBlur}
-																		onChange={e => field.handleChange(e.target.value)}
-																		aria-invalid={isInvalid}
-																		disabled={isSubmitting}
-																		placeholder="Describe your needs, timeline, or any questions…"
-																		rows={4}
-																		className="bg-background border-input dark:placeholder:text-muted-foreground min-h-24 w-full dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:bg-[var(--brand-midnight-elevated)]"
-																	/>
-																	{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-																</Field>
-															)
-														}}
-													/>
-												)
-											}}
+										<form.Subscribe selector={state => state.values.helpTopic}>
+											{helpTopic => (
+												<form.Field
+													name="helpDetails"
+													children={field => {
+														const isInvalid =
+															field.state.meta.isTouched && !field.state.meta.isValid
+														const isRequired = helpTopic === "other"
+														return (
+															<Field data-invalid={isInvalid} className="gap-1.5">
+																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																	{isRequired
+																		? "Tell us how we can help*"
+																		: "Tell us more (optional)"}
+																</FieldLabel>
+																<Textarea
+																	id={field.name}
+																	name={field.name}
+																	value={field.state.value}
+																	onBlur={field.handleBlur}
+																	onChange={e => field.handleChange(e.target.value)}
+																	aria-invalid={isInvalid}
+																	disabled={isSubmitting}
+																	placeholder="Describe your needs, timeline, or any questions…"
+																	rows={4}
+																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																/>
+																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+															</Field>
+														)
+													}}
+												/>
+											)}
 										</form.Subscribe>
 
 										<form.Field
@@ -536,7 +540,7 @@ export function TalkToSalesContent() {
 															/>
 															<label
 																htmlFor={field.name}
-																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none"
+																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none dark:text-white/45"
 															>
 																By submitting this form you agree to our{" "}
 																<Link
@@ -544,9 +548,7 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																		event.stopPropagation()
-																	}
+																	onClick={event => event.stopPropagation()}
 																>
 																	Terms of Use
 																</Link>
@@ -556,9 +558,7 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																		event.stopPropagation()
-																	}
+																	onClick={event => event.stopPropagation()}
 																>
 																	Privacy Policy
 																</Link>
@@ -573,12 +573,12 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe>
-											{(state: FormValuesSubscriptionState) => (
+										<form.Subscribe selector={state => state.values.acceptedTerms}>
+											{acceptedTerms => (
 												<Button
 													type="submit"
-													disabled={isSubmitting || state.values.acceptedTerms !== true}
-													className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
+													disabled={isSubmitting || !acceptedTerms}
+													className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}
 												</Button>
@@ -609,10 +609,7 @@ export function TalkToSalesContent() {
 						className="absolute inset-0 bg-linear-to-t from-[rgb(18_6_32_/0.45)] via-transparent to-[rgb(18_6_32_/0.15)]"
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
-						<p className="max-w-sm text-sm leading-relaxed text-white/90">
-							Talk with NotarioPH by QLegal about enterprise notarization, ENP workflows, and secure
-							integrations for your organization.
-						</p>
+						<TalkToSalesAsideMessage />
 					</div>
 				</motion.aside>
 			</div>

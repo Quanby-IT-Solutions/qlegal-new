@@ -58,7 +58,7 @@ const TABS = [
 		title: "Republic Act No. 10173",
 		subtitle: "Data Privacy Act of 2012",
 		href: "https://www.privacy.gov.ph/data-privacy-act/",
-		color: "from-[#2F6BFF] to-[#0B2A68]",
+		color: "from-[#0346b4] to-[#021a4a]",
 		sections: [
 			{
 				heading: "What data we collect",

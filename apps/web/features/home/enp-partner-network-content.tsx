@@ -18,6 +18,11 @@ import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { EnpOnboardingSubOrgSelect } from "@/features/enp-onboarding/components/enp-onboarding-sub-org-select"
+import {
+	getStoredEnpOnboardingSubOrgId,
+	isEnpOnboardingSubOrgLocked,
+} from "@/features/enp-onboarding/lib/enp-onboarding-sub-org-cookie"
 
 import {
 	AVAILABILITY_OPTIONS,
@@ -90,13 +95,6 @@ const defaultValues: EnpPartnerNetworkForm = {
 type PartnerForm = any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PartnerFieldApi = any
-
-type PartnerSubscriptionState = {
-	values: Pick<
-		EnpPartnerNetworkForm,
-		"affiliatedWithEnf" | "interests" | "clientCoverage" | "documents"
-	>
-}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
 	return (
@@ -322,6 +320,7 @@ export function EnpPartnerNetworkContent() {
 	const router = useRouter()
 	const [submitting, setSubmitting] = React.useState(false)
 	const [currentStep, setCurrentStep] = React.useState(0)
+	const [partnerLocked, setPartnerLocked] = React.useState(false)
 	const isLastStep = currentStep === TOTAL_STEPS - 1
 
 	const form = useForm({
@@ -337,7 +336,7 @@ export function EnpPartnerNetworkContent() {
 				).enpPartnerApplication.submit(value)
 				toast.success("Application submitted", {
 					description:
-						"Thank you. NotarioPH by QLegal will review your application and follow up about document verification.",
+						"Thank you. QLegal will review your application and follow up about document verification.",
 				})
 				router.push("/" as Route)
 			} catch (error) {
@@ -347,6 +346,17 @@ export function EnpPartnerNetworkContent() {
 			}
 		},
 	})
+
+	React.useEffect(() => {
+		const stored = getStoredEnpOnboardingSubOrgId()
+		const locked = Boolean(stored && isEnpOnboardingSubOrgLocked())
+		if (stored) {
+			form.setFieldValue("subOrgId", stored)
+		}
+		setPartnerLocked(locked)
+		// Prefill once on mount from invite cookie.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-only
+	}, [])
 
 	const goNext = async () => {
 		const values = form.state.values as EnpPartnerNetworkForm
@@ -389,7 +399,7 @@ export function EnpPartnerNetworkContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Back</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
+						<Logo href={"/" as Route} text="Quanby Legal" size="sm" />
 					</div>
 					<ThemeSwitcher />
 				</div>
@@ -400,15 +410,15 @@ export function EnpPartnerNetworkContent() {
 			<main className="relative mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
 				<header className="space-y-3">
 					<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-						NotarioPH by QLegal ENP Partner Network
+						QLegal ENP Partner Network
 					</p>
 					<h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
-						Application Form for Electronic Notary Public Partners
+						Application Form for QLegal ENP Partner
 					</h1>
 					<p className="text-foreground/80 text-justify text-sm leading-relaxed sm:text-base">
-						Thank you for your interest in joining the NotarioPH by QLegal ENP Partner Network.
-						Complete the {TOTAL_STEPS} short steps below. All applications are subject to
-						verification, accreditation, and compliance with applicable Supreme Court rules.
+						Thank you for your interest in joining the QLegal ENP Partner Network. Complete the{" "}
+						{TOTAL_STEPS} short steps below. All applications are subject to verification,
+						accreditation, and compliance with applicable Supreme Court rules.
 					</p>
 				</header>
 
@@ -428,6 +438,25 @@ export function EnpPartnerNetworkContent() {
 				>
 					{currentStep === 0 ? (
 						<>
+							<Section title="Partner group">
+								<form.Field
+									name="subOrgId"
+									children={(field: PartnerFieldApi) => {
+										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+										return (
+											<Field className="gap-1.5">
+												<EnpOnboardingSubOrgSelect
+													value={String(field.state.value ?? "")}
+													onChange={subOrgId => field.handleChange(subOrgId)}
+													locked={partnerLocked}
+												/>
+												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+											</Field>
+										)
+									}}
+								/>
+							</Section>
+
 							<Section title="I. Personal Information">
 								<FieldGroup className="grid gap-4 sm:grid-cols-2">
 									<div className="sm:col-span-2">
@@ -542,9 +571,10 @@ export function EnpPartnerNetworkContent() {
 											{ value: "no", label: "No" },
 										]}
 									/>
-									<form.Subscribe>
-										{(state: PartnerSubscriptionState) =>
-											state.values.affiliatedWithEnf === "yes" ? (
+									<form.Subscribe
+										selector={state => state.values.affiliatedWithEnf}
+										children={affiliated =>
+											affiliated === "yes" ? (
 												<div className="grid gap-4 sm:grid-cols-2">
 													<TextField form={form} name="enfName" label="Name of ENF" />
 													<TextField
@@ -555,7 +585,7 @@ export function EnpPartnerNetworkContent() {
 												</div>
 											) : null
 										}
-									</form.Subscribe>
+									/>
 									<RadioGroupField
 										form={form}
 										name="hasElectronicSeal"
@@ -568,7 +598,7 @@ export function EnpPartnerNetworkContent() {
 									<CheckboxGroupField
 										form={form}
 										name="serviceCoverage"
-										label="Preferred NotarioPH by QLegal Service Coverage"
+										label="Preferred QLegal Service Coverage"
 										options={SERVICE_COVERAGE_OPTIONS}
 									/>
 									<CheckboxGroupField
@@ -584,30 +614,32 @@ export function EnpPartnerNetworkContent() {
 
 					{currentStep === 2 ? (
 						<>
-							<Section title="V. NotarioPH by QLegal Partner Preferences">
+							<Section title="V. QLegal Partner Preferences">
 								<FieldGroup className="space-y-4">
 									<CheckboxGroupField
 										form={form}
 										name="interests"
-										label="Why are you interested in joining the NotarioPH by QLegal ENP Partner Network?"
+										label="Why are you interested in joining the QLegal ENP Partner Network?"
 										options={INTEREST_OPTIONS}
 									/>
-									<form.Subscribe>
-										{(state: PartnerSubscriptionState) =>
-											state.values.interests.includes("other") ? (
+									<form.Subscribe
+										selector={state => state.values.interests}
+										children={interests =>
+											interests.includes("other") ? (
 												<TextField form={form} name="interestOther" label="Other interest" />
 											) : null
 										}
-									</form.Subscribe>
+									/>
 									<CheckboxGroupField
 										form={form}
 										name="clientCoverage"
 										label="Preferred Client Coverage"
 										options={CLIENT_COVERAGE_OPTIONS}
 									/>
-									<form.Subscribe>
-										{(state: PartnerSubscriptionState) =>
-											state.values.clientCoverage.includes("other") ? (
+									<form.Subscribe
+										selector={state => state.values.clientCoverage}
+										children={coverage =>
+											coverage.includes("other") ? (
 												<TextField
 													form={form}
 													name="clientCoverageOther"
@@ -615,7 +647,7 @@ export function EnpPartnerNetworkContent() {
 												/>
 											) : null
 										}
-									</form.Subscribe>
+									/>
 								</FieldGroup>
 							</Section>
 
@@ -623,7 +655,7 @@ export function EnpPartnerNetworkContent() {
 								<FieldGroup className="space-y-4">
 									<p className="text-foreground/80 text-justify text-sm leading-relaxed">
 										Please indicate which clear and valid copies you can provide. After submission,
-										NotarioPH by QLegal will follow up for document upload or email instructions.
+										QLegal will follow up for document upload or email instructions.
 									</p>
 									<CheckboxGroupField
 										form={form}
@@ -631,13 +663,14 @@ export function EnpPartnerNetworkContent() {
 										label="Documents you can provide"
 										options={DOCUMENT_OPTIONS}
 									/>
-									<form.Subscribe>
-										{(state: PartnerSubscriptionState) =>
-											state.values.documents.includes("other") ? (
+									<form.Subscribe
+										selector={state => state.values.documents}
+										children={documents =>
+											documents.includes("other") ? (
 												<TextField form={form} name="documentsOther" label="Other documents" />
 											) : null
 										}
-									</form.Subscribe>
+									/>
 								</FieldGroup>
 							</Section>
 						</>
@@ -653,20 +686,19 @@ export function EnpPartnerNetworkContent() {
 									</li>
 									<li>
 										I understand that submission of this application does not automatically
-										constitute accreditation or appointment as a NotarioPH by QLegal ENP Partner. My
-										application is subject to verification, qualification, and approval by NotarioPH
-										by QLegal and compliance with applicable laws, regulations, and Supreme Court
-										rules.
+										constitute accreditation or appointment as a QLegal ENP Partner. My application
+										is subject to verification, qualification, and approval by QLegal and compliance
+										with applicable laws, regulations, and Supreme Court rules.
 									</li>
 									<li>
 										I agree to comply with the applicable requirements, standards, policies,
 										security procedures, professional responsibilities, and data privacy
-										requirements governing the NotarioPH by QLegal ENP Partner Network.
+										requirements governing the QLegal ENP Partner Network.
 									</li>
 									<li>
-										I authorize NotarioPH by QLegal to verify the information and documents
-										submitted in connection with this application for purposes of accreditation,
-										onboarding, and compliance.
+										I authorize QLegal to verify the information and documents submitted in
+										connection with this application for purposes of accreditation, onboarding, and
+										compliance.
 									</li>
 								</ul>
 								<div className="grid gap-4 sm:grid-cols-2">

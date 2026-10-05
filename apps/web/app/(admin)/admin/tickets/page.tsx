@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminTicketsContent } from "@/features/admin/components/admin-tickets-content"
-import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
@@ -10,8 +10,9 @@ export const metadata: Metadata = {
 
 export default async function AdminTicketsPage() {
 	const profile = await loadSessionBootstrap()
-	const denied = denyUnlessBootstrapRole(profile, "super_admin")
-	if (denied) return denied
+	if (profile?.role !== "super_admin") {
+		return <AdminForbidden />
+	}
 
 	return <AdminTicketsContent />
 }

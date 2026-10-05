@@ -4,12 +4,6 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import Script from "next/script"
 
-const ExternalScript = Script as React.ComponentType<
-	React.ComponentProps<"script"> & {
-		strategy?: "afterInteractive" | "lazyOnload" | "beforeInteractive" | "worker"
-	}
->
-
 declare global {
 	interface Window {
 		dataLayer?: unknown[]
@@ -49,7 +43,7 @@ export function GoogleAnalyticsClient({
 
 	return (
 		<>
-			<ExternalScript
+			<Script
 				src={`https://www.googletagmanager.com/gtag/js?id=${loaderId}`}
 				strategy="afterInteractive"
 			/>

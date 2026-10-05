@@ -6,7 +6,7 @@ import type { FaqEntry } from "./faq-content"
 
 export const feeFaqs: FaqEntry[] = [
 	{
-		category: "Pricing",
+		category: "Fees",
 		question: "Does QLegal require a subscription fee?",
 		blocks: [
 			{
@@ -40,7 +40,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Pricing",
+		category: "Fees",
 		question: "Does QLegal offer free onboarding for ENPs and Business Accounts?",
 		blocks: [
 			{
@@ -54,7 +54,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Pricing",
+		category: "Fees",
 		question:
 			"Does QLegal provide orientation and platform demonstrations for ENPs and businesses?",
 		blocks: [
@@ -67,7 +67,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Pricing",
+		category: "Fees",
 		question:
 			"How much does QLegal charge per notarial transaction to the client needing notarization?",
 		blocks: [
@@ -86,7 +86,7 @@ export const feeFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Pricing",
+		category: "Fees",
 		question:
 			"Does QLegal require a minimum subscription period or a minimum number of transactions?",
 		blocks: [
@@ -128,7 +128,7 @@ export const feeFaqs: FaqEntry[] = [
 
 export const policyFaqs: FaqEntry[] = [
 	{
-		category: "Legal Compliance",
+		category: "Policies",
 		question: "What is QLegal's cancellation and refund policy for notarization transactions?",
 		blocks: [
 			{
@@ -140,8 +140,8 @@ export const policyFaqs: FaqEntry[] = [
 				text: "QLegal does not directly charge the client for the ENP's notarial service. Cancellation, rescheduling, or refund of the notarial service fee is subject to the terms and policies established in agreement with the commissioned ENP. QLegal may assist with the transaction and platform-related concerns, but the ENP determines the applicable refund or cancellation terms for their professional service.",
 			},
 			{
-				type: "p",
-				text: "For the full platform-level appointment framework, see QLegal ENP Cancellation, Rescheduling & No-Show Fee Policy in the Policies tab.",
+				type: "nestedFaq",
+				question: "QLegal ENP Cancellation, Rescheduling & No-Show Fee Policy",
 			},
 			{
 				type: "h",
@@ -152,8 +152,8 @@ export const policyFaqs: FaqEntry[] = [
 				text: "Cancellation and refund terms for QLegal services, subscriptions, tokens, storage, customization, or other enterprise services are governed by the Business Account agreement or proposal. Any applicable refund, cancellation period, or termination conditions will be clearly stated in the commercial terms before the account or service is activated.",
 			},
 			{
-				type: "p",
-				text: "For token expiration, suspension, and non-refund terms applicable to Business Accounts, see the Business Token Policy in the Policies section.",
+				type: "nestedFaq",
+				question: BUSINESS_TOKEN_POLICY_TITLE,
 			},
 			{
 				type: "note",
@@ -162,8 +162,10 @@ export const policyFaqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Legal Compliance",
+		category: "Policies",
 		question: "QLegal ENP Cancellation, Rescheduling & No-Show Fee Policy",
+		nestedUnder: "What is QLegal's cancellation and refund policy for notarization transactions?",
+		sectionNav: true,
 		blocks: [
 			{
 				type: "p",
@@ -385,13 +387,14 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "QLegal. Secure. Compliant. Connected.",
+				text: "QLegal — Secure. Compliant. Connected.",
 			},
 		],
 	},
 	{
-		category: "Legal Compliance",
+		category: "Policies",
 		question: BUSINESS_TOKEN_POLICY_TITLE,
+		nestedUnder: "What is QLegal's cancellation and refund policy for notarization transactions?",
 		sectionNav: true,
 		blocks: businessTokenPolicyBlocks,
 	},

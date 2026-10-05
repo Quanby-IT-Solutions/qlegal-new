@@ -50,13 +50,6 @@ const STEPS = [
 
 type StepId = (typeof STEPS)[number]["id"]
 
-type OrderSubscriptionState = {
-	values: Pick<
-		OrderFormValues,
-		"businessType" | "initialTerm" | "includeWhiteLabel" | "includeApiIntegration" | "acceptedTerms"
-	>
-}
-
 const fieldClass =
 	"h-10 w-full bg-background/90 dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 
@@ -433,7 +426,7 @@ export function OrderFormContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="NotarioPH by QLegal"
+						text="NotarioPH"
 						size="sm"
 						className="truncate dark:text-white"
 					/>
@@ -598,9 +591,9 @@ export function OrderFormContent() {
 															}}
 														/>
 
-														<form.Subscribe>
-															{(state: OrderSubscriptionState) =>
-																state.values.businessType === "other" ? (
+														<form.Subscribe selector={state => state.values.businessType}>
+															{businessType =>
+																businessType === "other" ? (
 																	<form.Field
 																		name="businessTypeOther"
 																		children={field => {
@@ -844,9 +837,9 @@ export function OrderFormContent() {
 															}}
 														/>
 
-														<form.Subscribe>
-															{(state: OrderSubscriptionState) =>
-																state.values.initialTerm === "other" ? (
+														<form.Subscribe selector={state => state.values.initialTerm}>
+															{initialTerm =>
+																initialTerm === "other" ? (
 																	<form.Field
 																		name="initialTermOther"
 																		children={field => {
@@ -915,9 +908,9 @@ export function OrderFormContent() {
 																/>
 															</div>
 
-															<form.Subscribe>
-																{(state: OrderSubscriptionState) =>
-																	state.values.includeWhiteLabel ? (
+															<form.Subscribe selector={state => state.values.includeWhiteLabel}>
+																{includeWhiteLabel =>
+																	includeWhiteLabel ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase dark:text-white/45">
 																				New Domain
@@ -1060,9 +1053,11 @@ export function OrderFormContent() {
 																/>
 															</div>
 
-															<form.Subscribe>
-																{(state: OrderSubscriptionState) =>
-																	state.values.includeApiIntegration ? (
+															<form.Subscribe
+																selector={state => state.values.includeApiIntegration}
+															>
+																{includeApiIntegration =>
+																	includeApiIntegration ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
 																			<form.Field
 																				name="apiSystemForIntegration"
@@ -1281,9 +1276,7 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																						event.stopPropagation()
-																					}
+																					onClick={event => event.stopPropagation()}
 																				>
 																					Terms and Conditions
 																				</Link>{" "}
@@ -1293,9 +1286,7 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																						event.stopPropagation()
-																					}
+																					onClick={event => event.stopPropagation()}
 																				>
 																					Privacy Policy
 																				</Link>
@@ -1337,11 +1328,11 @@ export function OrderFormContent() {
 												<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
 											</Button>
 										) : (
-											<form.Subscribe>
-												{(state: OrderSubscriptionState) => (
+											<form.Subscribe selector={state => state.values.acceptedTerms}>
+												{acceptedTerms => (
 													<Button
 														type="submit"
-														disabled={isSubmitting || !state.values.acceptedTerms}
+														disabled={isSubmitting || !acceptedTerms}
 														className="min-w-36"
 													>
 														{isSubmitting ? "Submitting…" : "Submit Order Form"}

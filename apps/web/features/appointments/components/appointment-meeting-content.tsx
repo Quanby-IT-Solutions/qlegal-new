@@ -1849,7 +1849,7 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={(e: unknown) => {
+						onError={e => {
 							clearJoinPayload(appointmentId)
 							setPayload(null)
 							preparedRef.current = false
@@ -2049,14 +2049,14 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
-													getRecordingHref={(fileObjectId: string) =>
+													getRecordingHref={fileObjectId =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,
 															""
 														)}/v1/files/${encodeURIComponent(fileObjectId)}`
 													}
 													onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
-													isDeletingRecording={(fileObjectId: string) =>
+													isDeletingRecording={fileObjectId =>
 														deleteRecording.isPending &&
 														deleteRecording.variables?.fileObjectId === fileObjectId
 													}
@@ -2073,7 +2073,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
 						documentPlotting.setPlotConfirmDocumentId(null)
 					}
@@ -2086,7 +2086,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicNotarialAttestationDialog
 				open={enpAttestationOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !isSubmittingEnpAttestation) {
 						setEnpAttestationOpen(false)
 						setEnpAttestationAcknowledged(false)
@@ -2106,7 +2106,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicNotarialAttestationDialog
 				open={signAttestationOpen}
-				onOpenChange={(open: boolean) => {
+				onOpenChange={open => {
 					if (!open && !isSubmittingSignAttestation) {
 						setSignAttestationOpen(false)
 						setPendingSignAttestation(null)
@@ -2148,17 +2148,15 @@ export function AppointmentMeetingContent({
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
 				useDoconchainPrincipalSignature={false}
-				onSign={(
-					requestId: string,
-					acknowledgment: string,
-					signatureImageData: string | undefined
-				) => void onSignEnbEntry(requestId, acknowledgment, signatureImageData)}
+				onSign={(requestId, acknowledgment, signatureImageData) =>
+					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
+				}
 			/>
 
 			{isEnp ? (
 				<AlertDialog
 					open={Boolean(timeBlockNotice)}
-					onOpenChange={(open: boolean) => {
+					onOpenChange={open => {
 						if (!open) setTimeBlockNotice(null)
 					}}
 				>
@@ -2223,7 +2221,7 @@ export function AppointmentMeetingContent({
 			{isEnp ? (
 				<AlertDialog
 					open={clientNoShowPromptOpen}
-					onOpenChange={(open: boolean) => {
+					onOpenChange={open => {
 						if (open) {
 							setClientNoShowPromptOpen(true)
 							return
@@ -2325,7 +2323,7 @@ export function AppointmentMeetingContent({
 			{isClient ? (
 				<AlertDialog
 					open={enpNoShowPromptOpen}
-					onOpenChange={(open: boolean) => {
+					onOpenChange={open => {
 						if (open) {
 							setEnpNoShowPromptOpen(true)
 							return
