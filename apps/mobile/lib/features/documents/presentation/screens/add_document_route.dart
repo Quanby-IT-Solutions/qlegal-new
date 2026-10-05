@@ -16,6 +16,7 @@ import 'package:mobile/features/documents/presentation/screens/add_document_scre
 import 'package:mobile/features/documents/presentation/screens/capture_pages_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/onboarding/domain/camera_permission.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/core/shell/shell.dart';
@@ -47,9 +48,20 @@ DocumentIntake documentIntake(Ref ref) => DocumentIntake(
     // exactly where it matters: a client who chose 50 MB and whose draft has not loaded yet
     // would be refused locally at 25 for an upload the server would have accepted. A cap
     // nobody has stated is not a cap, so the server decides until the draft says otherwise.
+    //
+    // **And null for a consultation, because the request has no aggregate cap at all.**
+    // `assertClientUploadFiles` is called with `skipTotalSizeLimit: appointmentPurpose ===
+    // "consultation"` on create, and web threads the same exemption through its upload step
+    // as `skipTotalUploadLimit={isConsultation}`. Mobile enforced the cap on every purpose,
+    // so a consultation was refused locally at 25 MB for an upload the server would have
+    // accepted — and then offered the 50 MB cap as the remedy, which would have put a
+    // Qredit on the ENP's quote to raise a limit that was never going to apply.
     aggregateMaxBytes: switch (ref
         .watch(requestDraftControllerProvider)
         .value) {
+      final RequestDraft draft
+          when draft.effectivePurpose == AppointmentPurpose.consultation =>
+        null,
       final RequestDraft draft => uploadLimitMaxBytes(draft.uploadLimitMb),
       null => null,
     },
@@ -367,7 +379,13 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       // **Offered where it is the remedy** (NPR-1): a set refused for aggregate size, and a
       // draft that is not already on the largest cap. Showing the choice at any other
       // moment would be the app volunteering a Qredit onto the notary's quote.
-      uploadLimitMb: _rejection == UploadRejection.aggregateTooLarge
+      //
+      // Never on a consultation: that request has no aggregate cap, so there is nothing to
+      // raise. Belt and braces — the refusal this keys on cannot happen there now — but the
+      // card is the thing that spends a Qredit, so it says so explicitly.
+      uploadLimitMb:
+          _rejection == UploadRejection.aggregateTooLarge &&
+              draft?.effectivePurpose != AppointmentPurpose.consultation
           ? chosenLimitMb
           : null,
       onChooseUploadLimit: _busy ? null : _chooseUploadLimit,

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
+import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
@@ -145,6 +147,30 @@ void main() {
         AppointmentPurpose.notarization,
         reason:
             'the contract default, for anything that must act before the ask',
+      );
+    });
+  });
+
+  group('a consultation has no aggregate upload cap', () {
+    test('the cap applies to a notarisation and not to a consultation', () {
+      // `assertClientUploadFiles` is called with `skipTotalSizeLimit: appointmentPurpose
+      // === "consultation"` on create, and web passes the same exemption into its upload
+      // step. Enforcing one here refused a consultation at 25 MB for an upload the server
+      // would have taken — and then offered the 50 MB cap as the fix, putting a Qredit on
+      // the ENP's quote to raise a limit that never applied.
+      const int thirtyMb = 30 * 1024 * 1024;
+
+      expect(
+        UploadConstraints(
+          aggregateMaxBytes: uploadLimitMaxBytes(uploadLimitBaseMb),
+        ).rejectTotal(thirtyMb),
+        UploadRejection.aggregateTooLarge,
+        reason: 'a notarisation is still capped',
+      );
+      expect(
+        const UploadConstraints().rejectTotal(thirtyMb),
+        isNull,
+        reason: 'a consultation states no aggregate cap, so nothing is refused',
       );
     });
   });
