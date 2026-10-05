@@ -254,7 +254,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)
@@ -277,7 +277,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
@@ -300,7 +300,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.queryByText("Start opens at the scheduled meeting time")).not.toBeInTheDocument()
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
-		expect(screen.queryByRole("link", { name: "Join meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Join REN" })).not.toBeInTheDocument()
 	})
 
 	it("shows the ENP change request on the upload detail for the principal", () => {
@@ -360,13 +360,13 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("link", { name: "Start meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)
 		expect(screen.getByText("Schedule")).toBeVisible()
 		const cancelButton = screen.getByRole("button", { name: "Cancel" })
-		const startMeetingLink = screen.getByRole("link", { name: "Start meeting" })
+		const startMeetingLink = screen.getByRole("link", { name: "Start REN" })
 		const actions = startMeetingLink.parentElement
 		expect(cancelButton).toBeVisible()
 		expect(actions).not.toBeNull()
@@ -451,7 +451,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Start meeting" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
 		expect(screen.getByRole("link", { name: "Prepare lobby" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
@@ -485,7 +485,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
 		expect(screen.getByTestId("split-ren-actions")).toBeVisible()
 		expect(screen.getByText("Signer schedules")).toBeVisible()
 		expect(screen.getByRole("link", { name: "Start Client meeting" })).toHaveAttribute(
@@ -509,7 +509,7 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("link", { name: "Join meeting" })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: "Join REN" })).toHaveAttribute(
 			"href",
 			"/appointments/apt_123/lobby"
 		)

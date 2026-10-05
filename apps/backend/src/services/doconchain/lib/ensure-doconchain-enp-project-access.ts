@@ -122,6 +122,10 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 			if (!isDoconchainExistingOrganizationEmailError(err)) {
 				throw err
 			}
+			if (await dc.canMintParentTokenForEmail(email).catch(() => false)) {
+				log.log(`DC ${email} already mints with parent credentials; skipping parent move`)
+				return null
+			}
 			// Email already lives in a firm/sibling org — move onto parent so parent
 			// credentials can mint a JWT (required for personal-workspace branding).
 			log.warn(
@@ -136,9 +140,12 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 				log.log(`DC moved ${email} onto parent org ${organizationId}`)
 				return null
 			}
-			throw new Error(
-				`DocOnChain could not place ${email} on parent org ${organizationId} after auto-join conflict: ${message.slice(0, 200)}`
+			// DC says "your or another organization": the email may already be on the parent
+			// even when the roster/search misses it. Let token mint + project create decide.
+			log.warn(
+				`DC could not resolve a movable member for ${email} on parent org ${organizationId}; continuing to token mint`
 			)
+			return null
 		}
 	}
 

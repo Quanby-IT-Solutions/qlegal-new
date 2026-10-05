@@ -26,6 +26,7 @@ import {
 	type SQL,
 } from "drizzle-orm"
 
+import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	formatTicketCode,
@@ -156,7 +157,6 @@ import {
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
-import { enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { enpInAnyFirm, enpInFirm, firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
@@ -171,6 +171,7 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
@@ -372,6 +373,7 @@ export class AdminService {
 		subOrgId: string
 		subOrgName: string
 		coveredEnpCount: number
+		kind: "enp" | "enterprise"
 	}): AdminSecretary {
 		return {
 			id: input.user.id,
@@ -382,6 +384,7 @@ export class AdminService {
 			subOrgId: input.subOrgId,
 			subOrgName: input.subOrgName,
 			coveredEnpCount: input.coveredEnpCount,
+			kind: input.kind,
 			createdAt: input.user.createdAt.toISOString(),
 		}
 	}
@@ -405,7 +408,7 @@ export class AdminService {
 			.select({ value: count() })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(enpInSubOrg(subOrgId), isNull(users.deletedAt)))
+			.where(and(enpInFirm(subOrgId), isNull(users.deletedAt)))
 		return Number(coveredEnpCount)
 	}
 
@@ -1497,6 +1500,7 @@ export class AdminService {
 				user: users,
 				subOrgId: secretarySubOrgMemberships.subOrgId,
 				subOrgName: subOrgs.name,
+				kind: secretarySubOrgMemberships.kind,
 			})
 			.from(secretarySubOrgMemberships)
 			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
@@ -1538,6 +1542,8 @@ export class AdminService {
 			phone,
 			role,
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
+			emailMfaEnabled: u.emailMfaEnabled,
+			kycBypass: u.kycBypass,
 			identityStatus,
 			certificateStatus,
 			...(enp
@@ -1612,6 +1618,7 @@ export class AdminService {
 		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
 		const name = input.name.trim()
 		const email = input.email.trim().toLowerCase()
+		const kind = input.kind ?? "enp"
 		if (!name) throw new BadRequestException("Secretary name is required")
 		const [subOrg] = await db
 			.select({ id: subOrgs.id, name: subOrgs.name })
@@ -1669,6 +1676,7 @@ export class AdminService {
 			await tx.insert(secretarySubOrgMemberships).values({
 				secretaryUserId: createdSecretaryUserId,
 				subOrgId,
+				kind,
 				createdByUserId: actorUserId,
 				createdAt: now,
 				updatedAt: now,
@@ -1680,7 +1688,7 @@ export class AdminService {
 				eventType: "sub_org_secretary_created",
 				targetTable: "users",
 				targetId: createdSecretaryUserId,
-				payload: { email },
+				payload: { email, kind },
 			})
 
 			return created
@@ -1692,6 +1700,7 @@ export class AdminService {
 				subOrgId,
 				subOrgName: subOrg.name,
 				coveredEnpCount,
+				kind,
 			}),
 			temporaryPassword,
 		}
@@ -1803,6 +1812,129 @@ export class AdminService {
 			isActive: after!.deletedAt === null,
 			createdAt: after!.createdAt.toISOString(),
 		}
+	}
+
+	async setUserEmailMfa(userId: string, enabled: boolean, actorUserId: string): Promise<AdminUser> {
+		const now = new Date()
+		const [updated] = await db
+			.update(users)
+			.set({ emailMfaEnabled: enabled, updatedAt: now })
+			.where(eq(users.id, userId))
+			.returning()
+		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		invalidateEmailMfaPreferenceCache(userId)
+		if (!enabled) {
+			await db
+				.update(sessions)
+				.set({ mfaRequiredAt: null, mfaVerifiedAt: now, updatedAt: now })
+				.where(eq(sessions.userId, userId))
+		}
+
+		await this.insertAudit(actorUserId, "admin_user_email_mfa_changed", "users", userId, {
+			enabled,
+			actorId: actorUserId,
+		})
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const [subOrg] = enp?.subOrgId
+			? await db
+					.select({ name: subOrgs.name })
+					.from(subOrgs)
+					.where(
+						and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+					)
+					.limit(1)
+			: []
+		return this.toAdminUser({
+			user: updated,
+			enp: enp ?? null,
+			client: client ?? null,
+			subOrgName: subOrg?.name ?? null,
+		})
+	}
+
+	async setUserKycBypass(
+		userId: string,
+		enabled: boolean,
+		actorUserId: string
+	): Promise<AdminUser> {
+		const now = new Date()
+		const [updated] = await db
+			.update(users)
+			.set({ kycBypass: enabled, updatedAt: now })
+			.where(eq(users.id, userId))
+			.returning()
+		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		if (enabled) {
+			const verified = {
+				identityStatus: "verified" as const,
+				identityVerifiedAt: now,
+				identityLastExpiredAt: null,
+				identityReviewReason: null,
+				identityReverifyReason: null,
+				updatedAt: now,
+			}
+			await db.update(enpProfiles).set(verified).where(eq(enpProfiles.userId, userId))
+			await db
+				.update(clientProfiles)
+				.set({
+					identityStatus: "verified",
+					identityVerifiedAt: now,
+					identityLastExpiredAt: null,
+					identityReviewReason: null,
+					updatedAt: now,
+				})
+				.where(eq(clientProfiles.userId, userId))
+		} else {
+			// Only profiles that never completed a real HyperVerge check go back to unverified.
+			const unverified = {
+				identityStatus: "unverified" as const,
+				identityVerifiedAt: null,
+				updatedAt: now,
+			}
+			await db
+				.update(enpProfiles)
+				.set(unverified)
+				.where(and(eq(enpProfiles.userId, userId), isNull(enpProfiles.latestHypervergeTxnId)))
+			await db
+				.update(clientProfiles)
+				.set(unverified)
+				.where(and(eq(clientProfiles.userId, userId), isNull(clientProfiles.latestHypervergeTxnId)))
+		}
+
+		await this.insertAudit(actorUserId, "admin_user_kyc_bypass_changed", "users", userId, {
+			enabled,
+			actorId: actorUserId,
+		})
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.toAdminUser({
+			user: updated,
+			enp: enp ?? null,
+			client: client ?? null,
+			subOrgName: null,
+		})
+	}
+
+	async promoteUserToEnp(userId: string, actorUserId: string): Promise<{ created: boolean }> {
+		const result = await promoteUserToEnp(userId)
+		await this.insertAudit(actorUserId, "admin_user_promoted_to_enp", "enp_profiles", userId, {
+			created: result.created,
+			actorId: actorUserId,
+		})
+		return result
 	}
 
 	async setComplianceAccess(userId: string, granted: boolean, actorUserId: string) {
@@ -3974,7 +4106,7 @@ export class AdminService {
 		const qlegalSubOrgId = await this.returnDoconchainSubOrgMembersToParent(uuid)
 		const result = await this.dc.deleteSubOrganization(uuid)
 		if (qlegalSubOrgId) {
-			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId)
+			await this.retireQlegalSubOrgAccounts(qlegalSubOrgId, actorUserId)
 		}
 		await db
 			.delete(doconchainSubOrgCredentials)
@@ -4037,11 +4169,16 @@ export class AdminService {
 		return qlegalSubOrgId
 	}
 
-	private async retireQlegalSubOrgAccounts(qlegalSubOrgId: string): Promise<void> {
+	private async retireQlegalSubOrgAccounts(
+		qlegalSubOrgId: string,
+		actorUserId: string
+	): Promise<void> {
+		// Placeholder firms stay owned by the inviting admin until the invitee accepts.
 		const [firm] = await db
 			.select({ ownerId: subOrgs.ownerId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, qlegalSubOrgId))
+			.innerJoin(users, eq(users.id, subOrgs.ownerId))
+			.where(and(eq(subOrgs.id, qlegalSubOrgId), eq(users.platformRole, "sub_org_admin")))
 			.limit(1)
 		const secretaryRows = await db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
@@ -4056,6 +4193,7 @@ export class AdminService {
 		const userIds = new Set<string>()
 		if (firm?.ownerId) userIds.add(firm.ownerId)
 		for (const row of secretaryRows) userIds.add(row.secretaryUserId)
+		userIds.delete(actorUserId)
 		for (const userId of userIds) {
 			await softDeleteUserById(userId)
 		}
@@ -4192,29 +4330,44 @@ export class AdminService {
 		await this.assertDoconchainUuidInTenant(input.subOrganizationUuid, ctx)
 		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
 		if (!parentOrganizationId) {
-			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+			throw new BadRequestException(
+				"DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org"
+			)
 		}
 		const leftoverEmail = emailFromQlegalOnlyMemberId(input.subOrgMemberId)
-		const members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
+		let members: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationMembers"]>> = []
+		try {
+			members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			this.log.error(
+				`DocOnChain members list failed during delete for ${input.subOrganizationUuid}: ${message}`
+			)
+			// QLegal-only leftovers are listed precisely when DC is unavailable; still let admin detach them.
+			if (!leftoverEmail) {
+				throw new BadRequestException(`DocOnChain members unavailable: ${message.slice(0, 240)}`)
+			}
+		}
 		const target = leftoverEmail
 			? members.find(m => (m.email ?? "").trim().toLowerCase() === leftoverEmail)
 			: members.find(m => m.id === input.subOrgMemberId)
 		if (target && (target.role ?? "").trim().toLowerCase() === "owner") {
-			throw new Error("Cannot remove the Owner of a DocOnChain sub-organization")
+			throw new BadRequestException("Cannot remove the Owner of a DocOnChain sub-organization")
 		}
-		if (target?.id) {
-			// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-			await this.dc.moveOrganizationMember({
-				memberId: target.id,
-				organizationId: parentOrganizationId,
-				role: "Member",
-			})
-		} else if (!leftoverEmail) {
-			await this.dc.moveOrganizationMember({
-				memberId: input.subOrgMemberId,
-				organizationId: parentOrganizationId,
-				role: "Member",
-			})
+		const memberIdToMove = target?.id ?? (leftoverEmail ? null : input.subOrgMemberId)
+		if (memberIdToMove) {
+			try {
+				// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+				await this.dc.moveOrganizationMember({
+					memberId: memberIdToMove,
+					organizationId: parentOrganizationId,
+					role: "Member",
+				})
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err)
+				this.log.error(`DocOnChain move-to-parent failed for member ${memberIdToMove}: ${message}`)
+				throw new BadRequestException(message.slice(0, 300))
+			}
 		}
 		const email = target?.email?.trim().toLowerCase() || leftoverEmail || ""
 		if (email) {

@@ -10,7 +10,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AdminCreateSecretaryResult, AdminSecretary } from "@repo/contracts"
+import type { AdminCreateSecretaryResult, AdminSecretary, SecretaryKind } from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -61,6 +61,26 @@ function formatDate(value: string): string {
 	const d = new Date(value)
 	if (Number.isNaN(d.getTime())) return value.slice(0, 10)
 	return d.toLocaleDateString()
+}
+
+const SECRETARY_KIND_COPY: Record<SecretaryKind, { label: string; description: string }> = {
+	enp: {
+		label: "ENP Secretary",
+		description:
+			"Legal secretary for the sub-org's ENPs. Can add signers, plot fields, and create projects, but cannot send quotes.",
+	},
+	enterprise: {
+		label: "Enterprise Secretary",
+		description: "View-only access to the sub-org's appointments and document reviews.",
+	},
+}
+
+function SecretaryKindBadge({ kind }: { kind: SecretaryKind }) {
+	return (
+		<Badge variant={kind === "enp" ? "secondary" : "outline"}>
+			{SECRETARY_KIND_COPY[kind].label}
+		</Badge>
+	)
 }
 
 function SecretaryStatusBadge({ secretary }: { secretary: AdminSecretary }) {
@@ -121,7 +141,11 @@ export function AdminSecretariesContent() {
 	const deactivateSecretary = useDeactivateAdminSecretaryMutation()
 	const secretaries = secretariesQ.data ?? []
 
-	const [createOpen, setCreateOpen] = React.useState(false)
+	const [createKind, setCreateKind] = React.useState<SecretaryKind | null>(null)
+	const createOpen = createKind !== null
+	const setCreateOpen = (open: boolean) => {
+		if (!open) setCreateKind(null)
+	}
 	const [name, setName] = React.useState("")
 	const [email, setEmail] = React.useState("")
 	const [lastCreated, setLastCreated] = React.useState<AdminCreateSecretaryResult | null>(null)
@@ -131,13 +155,14 @@ export function AdminSecretariesContent() {
 
 	async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
+		if (!createKind) return
 		try {
-			const result = await createSecretary.mutateAsync({ name, email })
+			const result = await createSecretary.mutateAsync({ name, email, kind: createKind })
 			setLastCreated(result)
 			setName("")
 			setEmail("")
 			setCreateOpen(false)
-			toast.success("Secretary account created")
+			toast.success(`${SECRETARY_KIND_COPY[createKind].label} account created`)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not create secretary"))
 		}
@@ -169,10 +194,16 @@ export function AdminSecretariesContent() {
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<CardTitle>Secretary accounts</CardTitle>
-					<Button type="button" onClick={() => setCreateOpen(true)}>
-						<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
-						New secretary
-					</Button>
+					<div className="flex flex-wrap gap-2">
+						<Button type="button" onClick={() => setCreateKind("enp")}>
+							<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
+							Create ENP Secretary
+						</Button>
+						<Button type="button" variant="outline" onClick={() => setCreateKind("enterprise")}>
+							<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
+							Create Enterprise Secretary
+						</Button>
+					</div>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{secretariesQ.isError ? (
@@ -193,6 +224,7 @@ export function AdminSecretariesContent() {
 							<TableHeader>
 								<TableRow className="hover:bg-transparent">
 									<TableHead className="min-w-[14rem]">Secretary</TableHead>
+									<TableHead>Type</TableHead>
 									<TableHead>Status</TableHead>
 									<TableHead>Sub-organization</TableHead>
 									<TableHead>Covered ENPs</TableHead>
@@ -210,6 +242,9 @@ export function AdminSecretariesContent() {
 													<p className="font-medium">{secretary.name}</p>
 													<p className="text-muted-foreground text-xs">{secretary.email}</p>
 												</div>
+											</TableCell>
+											<TableCell>
+												<SecretaryKindBadge kind={secretary.kind} />
 											</TableCell>
 											<TableCell>
 												<SecretaryStatusBadge secretary={secretary} />
@@ -246,7 +281,7 @@ export function AdminSecretariesContent() {
 									))}
 								{!secretariesQ.isPending && !secretariesQ.isError && secretaries.length === 0 ? (
 									<TableRow>
-										<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
+										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
 											No secretary accounts have been created.
 										</TableCell>
 									</TableRow>
@@ -261,8 +296,11 @@ export function AdminSecretariesContent() {
 				<DialogContent>
 					<form onSubmit={event => void handleCreate(event)} className="space-y-4">
 						<DialogHeader>
-							<DialogTitle>Create secretary</DialogTitle>
+							<DialogTitle>
+								Create {createKind ? SECRETARY_KIND_COPY[createKind].label : "secretary"}
+							</DialogTitle>
 							<DialogDescription>
+								{createKind ? `${SECRETARY_KIND_COPY[createKind].description} ` : null}
 								The account receives a one-time temporary password after creation.
 							</DialogDescription>
 						</DialogHeader>
@@ -353,6 +391,9 @@ function SecretaryRowsSkeleton() {
 					<Skeleton className="h-4 w-40" />
 					<Skeleton className="h-3 w-52" />
 				</div>
+			</TableCell>
+			<TableCell>
+				<Skeleton className="h-5 w-24 rounded-full" />
 			</TableCell>
 			<TableCell>
 				<Skeleton className="h-5 w-16 rounded-full" />

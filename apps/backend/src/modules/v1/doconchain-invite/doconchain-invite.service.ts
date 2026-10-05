@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -407,6 +407,7 @@ export class DoconchainInviteService {
 		})
 		if (decision.action === "noop") {
 			await this.clearClientFirmMembership(userId, firmSubOrgId)
+			await this.invalidatePendingFirmClaimsForUser(userId, firmSubOrgId)
 			return false
 		}
 
@@ -475,19 +476,16 @@ export class DoconchainInviteService {
 			.where(eq(doconchainSubOrgInvites.qlegalSubOrgId, firmSubOrgId))
 		if (inviteRows.length === 0) return
 
-		const now = new Date()
-		for (const invite of inviteRows) {
-			await db
-				.update(doconchainSubOrgInviteClaims)
-				.set({ claimedAt: now, userId, updatedAt: now })
-				.where(
-					and(
-						eq(doconchainSubOrgInviteClaims.inviteId, invite.id),
-						eq(doconchainSubOrgInviteClaims.email, email),
-						isNull(doconchainSubOrgInviteClaims.claimedAt)
-					)
-				)
-		}
+		// Delete rather than mark claimed: healFirmMembershipFromInviteClaims re-attaches from any claim row.
+		await db.delete(doconchainSubOrgInviteClaims).where(
+			and(
+				inArray(
+					doconchainSubOrgInviteClaims.inviteId,
+					inviteRows.map(invite => invite.id)
+				),
+				eq(doconchainSubOrgInviteClaims.email, email)
+			)
+		)
 	}
 
 	private async clearClientFirmMembership(userId: string, firmSubOrgId: string): Promise<void> {

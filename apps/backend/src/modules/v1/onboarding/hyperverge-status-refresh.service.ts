@@ -18,10 +18,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
-import {
-	dedupeReviewDecisionFromTxnRaw,
-	earlyDedupeStatusFromTxnRaw,
-} from "./lib/apply-dedupe-outcome-from-kyc"
+import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import {
 	HYPERVERGE_REFRESH_GLOBAL_KEY,
@@ -39,8 +36,6 @@ export type HypervergeRefreshResult = "updated" | "unchanged" | "throttled" | "n
 type ThrottleReason = "txn" | "global" | "kick"
 
 const THROTTLED_MESSAGE = "HyperVerge status refresh throttled"
-/** One Logs read per tick; the tick interval is the retry schedule. */
-const EARLY_DEDUPE_REFRESH_RETRY_DELAYS_MS = [0] as const
 
 @Injectable()
 export class HypervergeStatusRefreshService {
@@ -124,19 +119,6 @@ export class HypervergeStatusRefreshService {
 					)
 			if (!hyperStatus || mapHypervergeStatusToDbStatus(hyperStatus) === "needs_review") {
 				await this.recordAttempt(txn.id, now)
-				if (earlyDedupeStatusFromTxnRaw(txn.rawResponseJson) !== "clear") {
-					const dedupe = await this.webhook.checkDuplicateEarly(
-						txn,
-						transactionId,
-						EARLY_DEDUPE_REFRESH_RETRY_DELAYS_MS
-					)
-					if (dedupe.kind === "blocked") {
-						this.log.log(
-							`HV_REFRESH_APPLIED transactionId=${transactionId} status=duplicate_blocked`
-						)
-						return { result: "updated" }
-					}
-				}
 				this.log.log(`HV_REFRESH_UNCHANGED transactionId=${transactionId} reason=still_review`)
 				return { result: "unchanged" }
 			}

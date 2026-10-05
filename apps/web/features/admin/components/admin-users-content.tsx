@@ -68,11 +68,14 @@ import { cn } from "@/core/lib/utils"
 import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
+	usePromoteUserToEnpMutation,
+	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
 	useRevokeCertificateMutation,
 	useSetComplianceAccessMutation,
 	useSetEnpScCommissionStatusMutation,
+	useSetUserEmailMfaMutation,
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -113,6 +116,11 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 function hasBuiltInComplianceAccess(role: UserRole): boolean {
 	return role === "admin" || role === "super_admin"
+}
+
+/** Mirrors `MFA_EXEMPT_PLATFORM_ROLES` in `@repo/auth/mfa-requirement`. */
+function isMfaExemptRole(role: UserRole): boolean {
+	return role === "admin" || role === "super_admin" || role === "secretary"
 }
 
 const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
@@ -205,6 +213,8 @@ export function AdminUsersContent() {
 	const setScCommissionStatus = useSetEnpScCommissionStatusMutation()
 	const syncScCommission = useSyncEnpScCommissionFromScMutation()
 	const complianceAccess = useSetComplianceAccessMutation()
+	const isSuperAdmin = profileQ.data?.role === "super_admin"
+	const userEmailMfa = useSetUserEmailMfaMutation()
 
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
@@ -309,6 +319,17 @@ export function AdminUsersContent() {
 
 	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
 		await complianceAccess.mutateAsync({ userId: user.id, granted })
+	}
+
+	const handleEmailMfaToggle = (user: AdminUser, enabled: boolean) => {
+		void userEmailMfa
+			.mutateAsync({ userId: user.id, enabled })
+			.then(() => {
+				toast.success(`Login MFA ${enabled ? "on" : "off"} for ${user.name}`)
+			})
+			.catch((err: unknown) => {
+				toast.error(err instanceof Error ? err.message : "Could not update login MFA")
+			})
 	}
 
 	const exportMeta = React.useMemo(
@@ -595,13 +616,18 @@ export function AdminUsersContent() {
 								<TableHead className="text-center" title="Grants /compliance audit pages only">
 									Audit access
 								</TableHead>
+								{isSuperAdmin ? (
+									<TableHead className="text-center" title="Email one-time code at login">
+										Login MFA
+									</TableHead>
+								) : null}
 								<TableHead className="min-w-[8rem]">SC status</TableHead>
 								<TableHead className="min-w-[12rem]">QLearn Certificate</TableHead>
 								<TableHead className="px-4 text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{isPending && <AdminUsersTableSkeleton />}
+							{isPending && <AdminUsersTableSkeleton showMfa={isSuperAdmin} />}
 							{!isPending &&
 								visibleUsers.map(user => {
 									const status = userStatus(user)
@@ -654,6 +680,11 @@ export function AdminUsersContent() {
 													<span className="text-muted-foreground text-xs capitalize">
 														{user.identityStatus}
 													</span>
+													{user.kycBypass ? (
+														<Badge variant="outline" className="font-normal">
+															eKYC + liveness bypass
+														</Badge>
+													) : null}
 												</div>
 											</TableCell>
 											<TableCell className="text-center">
@@ -673,6 +704,23 @@ export function AdminUsersContent() {
 													}
 												/>
 											</TableCell>
+											{isSuperAdmin ? (
+												<TableCell className="text-center">
+													<Switch
+														checked={!isMfaExemptRole(user.role) && user.emailMfaEnabled === true}
+														disabled={
+															userEmailMfa.isPending || !user.isActive || isMfaExemptRole(user.role)
+														}
+														onCheckedChange={checked => handleEmailMfaToggle(user, checked)}
+														aria-label={`Login MFA for ${user.name}`}
+														title={
+															isMfaExemptRole(user.role)
+																? "Admins, super admins, and secretaries never get the login OTP"
+																: "Require an emailed code at login"
+														}
+													/>
+												</TableCell>
+											) : null}
 											<TableCell>
 												{isEnp ? (
 													<EnpScCommissionBadge user={user} />
@@ -695,6 +743,7 @@ export function AdminUsersContent() {
 												<AdminUserActionsMenu
 													user={user}
 													canMutateUsers={canMutateUsers}
+													isSuperAdmin={isSuperAdmin}
 													softDeleteUser={softDeleteUser}
 													restoreUser={restoreUser}
 													revokeCert={revokeCert}
@@ -708,7 +757,10 @@ export function AdminUsersContent() {
 								})}
 							{!isPending && !isError && total === 0 && (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground px-4 py-8 text-center">
+									<TableCell
+										colSpan={isSuperAdmin ? 10 : 9}
+										className="text-muted-foreground px-4 py-8 text-center"
+									>
 										No users match the current filters.
 									</TableCell>
 								</TableRow>
@@ -747,7 +799,7 @@ export function AdminUsersContent() {
 	)
 }
 
-function AdminUsersTableSkeleton() {
+function AdminUsersTableSkeleton({ showMfa }: { showMfa: boolean }) {
 	return (
 		<>
 			{Array.from({ length: 10 }).map((_, index) => (
@@ -777,6 +829,11 @@ function AdminUsersTableSkeleton() {
 					<TableCell className="text-center">
 						<Skeleton className="mx-auto h-5 w-9 rounded-full" />
 					</TableCell>
+					{showMfa ? (
+						<TableCell className="text-center">
+							<Skeleton className="mx-auto h-5 w-9 rounded-full" />
+						</TableCell>
+					) : null}
 					<TableCell>
 						<Skeleton className="h-5 w-24 rounded-full" />
 					</TableCell>
@@ -1111,11 +1168,14 @@ type PendingDialog =
 	| "reinstateCert"
 	| "syncSc"
 	| "editScStatus"
+	| "promoteEnp"
+	| "kycBypass"
 	| null
 
 function AdminUserActionsMenu({
 	user,
 	canMutateUsers,
+	isSuperAdmin,
 	softDeleteUser,
 	restoreUser,
 	revokeCert,
@@ -1125,6 +1185,7 @@ function AdminUserActionsMenu({
 }: {
 	user: AdminUser
 	canMutateUsers: boolean
+	isSuperAdmin: boolean
 	softDeleteUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	restoreUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	revokeCert: UseMutationResult<{ ok: true }, Error, string, unknown>
@@ -1143,10 +1204,17 @@ function AdminUserActionsMenu({
 		(user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active"
 	)
 
+	const promoteEnp = usePromoteUserToEnpMutation()
+	const kycBypass = useSetUserKycBypassMutation()
 	const isEnp = user.role === "enp"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
+	const canPromoteEnp =
+		isSuperAdmin && user.isActive && (user.role === "client" || user.role === "enp")
+	const kycBypassed = user.kycBypass === true
 	const isBusy =
+		promoteEnp.isPending ||
+		kycBypass.isPending ||
 		softDeleteUser.isPending ||
 		restoreUser.isPending ||
 		revokeCert.isPending ||
@@ -1155,7 +1223,7 @@ function AdminUserActionsMenu({
 		syncScCommission.isPending
 
 	const hasEnpActions = canMutateUsers && isEnp && user.isActive
-	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions)
+	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions || canPromoteEnp)
 
 	React.useEffect(() => {
 		setScStatusDraft((user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active")
@@ -1196,13 +1264,13 @@ function AdminUserActionsMenu({
 					{manageAccess && user.isActive ? (
 						<DropdownMenuItem
 							className="text-destructive focus:text-destructive"
-							onSelect={() => openDialog("deactivate")}
+							onClick={() => openDialog("deactivate")}
 						>
 							Deactivate account
 						</DropdownMenuItem>
 					) : null}
 					{manageAccess && !user.isActive ? (
-						<DropdownMenuItem onSelect={() => openDialog("reactivate")}>
+						<DropdownMenuItem onClick={() => openDialog("reactivate")}>
 							Reactivate account
 						</DropdownMenuItem>
 					) : null}
@@ -1210,22 +1278,33 @@ function AdminUserActionsMenu({
 						<>
 							{manageAccess ? <DropdownMenuSeparator /> : null}
 							{certRevoked ? (
-								<DropdownMenuItem onSelect={() => openDialog("reinstateCert")}>
+								<DropdownMenuItem onClick={() => openDialog("reinstateCert")}>
 									Reinstate certificate
 								</DropdownMenuItem>
 							) : (
 								<DropdownMenuItem
 									className="text-destructive focus:text-destructive"
-									onSelect={() => openDialog("revokeCert")}
+									onClick={() => openDialog("revokeCert")}
 								>
 									Revoke certificate
 								</DropdownMenuItem>
 							)}
-							<DropdownMenuItem onSelect={() => openDialog("editScStatus")}>
+							<DropdownMenuItem onClick={() => openDialog("editScStatus")}>
 								Edit SC commission status
 							</DropdownMenuItem>
-							<DropdownMenuItem onSelect={() => openDialog("syncSc")}>
+							<DropdownMenuItem onClick={() => openDialog("syncSc")}>
 								Sync SC status from Supreme Court
+							</DropdownMenuItem>
+						</>
+					) : null}
+					{canPromoteEnp ? (
+						<>
+							<DropdownMenuSeparator />
+							<DropdownMenuItem onClick={() => openDialog("promoteEnp")}>
+								{isEnp ? "Auto-pass ENP requirements" : "Promote to ENP"}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
+								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
 							</DropdownMenuItem>
 						</>
 					) : null}
@@ -1332,6 +1411,96 @@ function AdminUserActionsMenu({
 							}}
 						>
 							{reinstateCert.isPending ? "Reinstating…" : "Reinstate certificate"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+
+			<AlertDialog
+				open={pendingDialog === "promoteEnp"}
+				onOpenChange={open => !open && closeDialog()}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{isEnp ? "Auto-pass ENP requirements?" : "Promote to ENP?"}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							<strong>{user.name}</strong> ({user.email}) becomes a certified, identity-verified ENP
+							with an active commission, skipping the course, exam and KYC. Existing profile details
+							are kept; missing ones (NPN, roll, PTR, IBP) get placeholders to edit later. They need
+							to sign out and back in to see ENP pages.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={promoteEnp.isPending}
+							onClick={() => {
+								void promoteEnp
+									.mutateAsync(user.id)
+									.then(() => {
+										toast.success(`${user.name} is now an ENP`)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not promote to ENP")
+									})
+							}}
+						>
+							{promoteEnp.isPending ? "Promoting…" : isEnp ? "Auto-pass" : "Promote"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+
+			<AlertDialog
+				open={pendingDialog === "kycBypass"}
+				onOpenChange={open => !open && closeDialog()}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							{kycBypassed ? "Remove eKYC & liveness bypass?" : "Bypass eKYC & liveness?"}
+						</AlertDialogTitle>
+						<AlertDialogDescription>
+							{kycBypassed ? (
+								<>
+									<strong>{user.name}</strong> will need to pass identity verification and liveness
+									checks again. If they never completed a real HyperVerge check, their identity goes
+									back to unverified.
+								</>
+							) : (
+								<>
+									<strong>{user.name}</strong> ({user.email}) is marked identity-verified and skips
+									HyperVerge eKYC, daily liveness and session liveness checks until you remove the
+									bypass. Government ID expiry will not reset their identity.
+								</>
+							)}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={kycBypass.isPending}
+							onClick={() => {
+								const enabled = !kycBypassed
+								void kycBypass
+									.mutateAsync({ userId: user.id, enabled })
+									.then(() => {
+										toast.success(
+											enabled
+												? `eKYC & liveness bypassed for ${user.name}`
+												: `Bypass removed for ${user.name}`
+										)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not update bypass")
+									})
+							}}
+						>
+							{kycBypass.isPending ? "Saving…" : kycBypassed ? "Remove bypass" : "Bypass"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
