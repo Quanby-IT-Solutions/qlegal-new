@@ -31,6 +31,21 @@ describe("AuthProfileService.getBootstrap", () => {
 			} as never)
 		).toBe("client")
 	})
+
+	it("honors superadmin KYC bypass in the bootstrap identity status", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const start = source.indexOf("async getBootstrap(")
+		const end = source.indexOf("async switchWorkspace(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/kycBypass: users\.kycBypass/)
+		expect(method).toMatch(/const kycBypass = userRow\.kycBypass === true/)
+		expect(method).toMatch(/mapEffectiveIdentityStatus\(enpRow\.identityStatus, kycBypass\)/)
+		expect(method).toMatch(/mapEffectiveIdentityStatus\(clientRow\.identityStatus, kycBypass\)/)
+		expect(method).toMatch(/mapEffectiveIdentityStatus\(undefined, kycBypass\)/)
+	})
 })
 
 describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
