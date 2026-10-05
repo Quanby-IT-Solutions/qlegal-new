@@ -949,11 +949,13 @@ class HttpRequestClient implements RequestClient {
               // the question at all, and the answer was overwritten at quote time anyway.
             },
         ],
-        // **Consumed on create, so it travels with the request** (NPR-1). A succeeded
-        // upload-limit upgrade the client has already paid for would otherwise be lost
-        // between paying and submitting.
-        if ((draft.uploadLimitPaymentIntentId ?? '').isNotEmpty)
-          'uploadLimitPaymentIntentId': draft.uploadLimitPaymentIntentId,
+        // **Sent on every create, not only when it was raised** (NPR-1). This used to be a
+        // succeeded `uploadLimitPaymentIntentId`, back when the cap was bought from the
+        // wallet. The contract now defaults the field to 25 MB, and the 50 MB choice is
+        // what adds a Qredit to the ENP's quote — so the chosen cap is stated explicitly
+        // rather than left to a default that would quote the cheaper session for the
+        // larger upload.
+        'uploadLimitMb': draft.uploadLimitMb,
         // The client suggests no times. Scheduling is the ENP's, at quote time.
         'proposedSlots': const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and

@@ -3622,7 +3622,9 @@
     "description": "VID-1 / FR-VID-01 — check name."
   },
   "vidConnectionReachable": "Connected",
-  "@vidConnectionReachable": {"description": "Session lobby: the service is reachable; not a video bandwidth measurement."},
+  "@vidConnectionReachable": {
+    "description": "Session lobby: the service is reachable; not a video bandwidth measurement."
+  },
   "vidCheckConnection": "Connection",
   "@vidCheckConnection": {
     "description": "VID-1 / FR-VID-01 — check name."
@@ -5477,20 +5479,6 @@
   "@ctcStageGranted": {
     "description": "NPR-6 — granted; the authorised certified content is available with no mislabelled fallback."
   },
-  "ctcStageInsufficientBalance": "Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.",
-  "@ctcStageInsufficientBalance": {
-    "description": "NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.",
-    "placeholders": {
-      "amount": {
-        "type": "String",
-        "example": "PHP 250"
-      },
-      "balance": {
-        "type": "String",
-        "example": "PHP 100"
-      }
-    }
-  },
   "ctcStagePaidAwaitingGrant": "Paid. Your notary is preparing the certified copy.",
   "@ctcStagePaidAwaitingGrant": {
     "description": "NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered."
@@ -5701,10 +5689,6 @@
   "@ctcFormSignatureMissing": {
     "description": "WN-246 / SF-08 — why the send control is unavailable, naming the next thing to do."
   },
-  "ctcPaidConfirmation": "Payment received. Your notary has been told.",
-  "@ctcPaidConfirmation": {
-    "description": "WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged."
-  },
   "ctcRequestSent": "Request sent to {enp}.",
   "@ctcRequestSent": {
     "description": "WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.",
@@ -5712,16 +5696,6 @@
       "enp": {
         "type": "String",
         "example": "Atty. Reyes"
-      }
-    }
-  },
-  "docUploadLimitPaid": "Your upload limit is now {limit}. It applies to the request you send next.",
-  "@docUploadLimitPaid": {
-    "description": "NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.",
-    "placeholders": {
-      "limit": {
-        "type": "String",
-        "example": "25.0 MB"
       }
     }
   },
@@ -5802,34 +5776,6 @@
   "docCameraOpenSettings": "Open Settings",
   "@docCameraOpenSettings": {
     "description": "DOC-1 / QA-DOC-1 AC5 — opens the OS settings page for the app. Its own key rather than reusing onbCameraOpenSettings: the onboarding copy belongs to identity verification and must stay free to change without moving this one."
-  },
-  "docUploadLimitUpgradeTitle": "Need more room?",
-  "@docUploadLimitUpgradeTitle": {
-    "description": "NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer."
-  },
-  "docUploadLimitUpgradeOption": "Raise the limit to {limit} — {price}",
-  "@docUploadLimitUpgradeOption": {
-    "description": "NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.",
-    "placeholders": {
-      "limit": {
-        "type": "String",
-        "example": "25.0 MB"
-      },
-      "price": {
-        "type": "String",
-        "example": "PHP 50"
-      }
-    }
-  },
-  "docUploadLimitInsufficientBalance": "Your wallet has {balance}. Top it up to buy this, or send fewer files for now.",
-  "@docUploadLimitInsufficientBalance": {
-    "description": "NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.",
-    "placeholders": {
-      "balance": {
-        "type": "String",
-        "example": "PHP 20"
-      }
-    }
   },
   "docRejectAggregateTooLarge": "These files come to {total} together, and a request can carry {limit}.",
   "@docRejectAggregateTooLarge": {
@@ -6124,16 +6070,6 @@
   "ctcSignatureHeading": "Sign as the requesting party",
   "@ctcSignatureHeading": {
     "description": "WN-246 — the signature step of the form. The mark is filed with the request."
-  },
-  "ctcStageCheckingBalance": "Your certified copy costs {amount}. Checking your wallet…",
-  "@ctcStageCheckingBalance": {
-    "description": "WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.",
-    "placeholders": {
-      "amount": {
-        "type": "String",
-        "example": "PHP 250"
-      }
-    }
   },
   "msgEmptyBody": "When your notary or the QLegal team writes to you, the conversation appears here.",
   "@msgEmptyBody": {
@@ -6465,5 +6401,79 @@
         "example": "30"
       }
     }
+  },
+  "docUploadLimitChoiceTitle": "Need more room?",
+  "@docUploadLimitChoiceTitle": {
+    "description": "NPR-1 — heading for the aggregate upload-limit choice. Asks rather than announces: staying on the included cap is a normal answer."
+  },
+  "docUploadLimitChoiceBody": "{included} is included. {max} adds {qredits} Qredit to your notary's quote.",
+  "@docUploadLimitChoiceBody": {
+    "description": "NPR-1 — what the larger cap costs. The charge lands on the ENP's quote in Qredits, not on the client's wallet in pesos, so no price is stated.",
+    "placeholders": {
+      "included": {
+        "type": "String",
+        "example": "25.0 MB"
+      },
+      "max": {
+        "type": "String",
+        "example": "50.0 MB"
+      },
+      "qredits": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "docUploadLimitChoiceAction": "Raise the limit to {limit}",
+  "@docUploadLimitChoiceAction": {
+    "description": "NPR-1 — records the larger cap on the request. One control because from the included cap there is only one larger choice.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "example": "50.0 MB"
+      }
+    }
+  },
+  "docUploadLimitChosen": "Upload limit for this request is now {limit}. Add your files again.",
+  "@docUploadLimitChosen": {
+    "description": "NPR-1 — after the choice is recorded and the refused set would now fit. Says to re-add, because the refused files were discarded with the refusal.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "example": "50.0 MB"
+      }
+    }
+  },
+  "docUploadLimitStillTooLarge": "Those files total {total}, which is still over {limit}. Send fewer at a time.",
+  "@docUploadLimitStillTooLarge": {
+    "description": "NPR-1 — the larger cap was recorded but does not admit this set. Keeps the refusal rather than inviting a second attempt that would fail the same way.",
+    "placeholders": {
+      "total": {
+        "type": "String",
+        "example": "60.0 MB"
+      },
+      "limit": {
+        "type": "String",
+        "example": "50.0 MB"
+      }
+    }
+  },
+  "ctcPayCouldNotOpen": "We could not open the payment page. Try again in a moment.",
+  "@ctcPayCouldNotOpen": {
+    "description": "NPR-6 — the AltPayNet checkout could not be opened, or the server issued no checkout URL. Replaces the wallet debit's failure copy."
+  },
+  "ctcEinvoiceIssued": "Invoice {reference} has been issued for this fee. Settling it is handled outside the app.",
+  "@ctcEinvoiceIssued": {
+    "description": "NPR-6 — the CTC fee is billed through an e-Snapped e-invoice, so there is no control to pay with here.",
+    "placeholders": {
+      "reference": {
+        "type": "String",
+        "example": "INV-00123"
+      }
+    }
+  },
+  "ctcEinvoicePending": "An invoice is being prepared for this fee. Settling it is handled outside the app.",
+  "@ctcEinvoicePending": {
+    "description": "NPR-6 — the e-invoice exists but has no number yet (still being created or sent)."
   }
 }

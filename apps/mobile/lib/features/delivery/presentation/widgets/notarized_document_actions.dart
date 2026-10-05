@@ -23,7 +23,7 @@ class NotarizedDocumentActions extends StatelessWidget {
     super.key,
     required this.record,
     required this.onRequestCertifiedCopy,
-    required this.onPayFromWallet,
+    required this.onPayCheckout,
     required this.onVerify,
     required this.onRequestVoid,
     required this.onRefresh,
@@ -38,7 +38,7 @@ class NotarizedDocumentActions extends StatelessWidget {
   /// is false — the control is not drawn there at all.
   final VoidCallback onRequestCertifiedCopy;
 
-  final VoidCallback onPayFromWallet;
+  final VoidCallback onPayCheckout;
 
   /// Opens the registry check.
   final VoidCallback onVerify;
@@ -77,7 +77,7 @@ class NotarizedDocumentActions extends StatelessWidget {
             isRefreshing: isRefreshing,
             failure: failure,
             onRequest: onRequestCertifiedCopy,
-            onPay: onPayFromWallet,
+            onPay: onPayCheckout,
             onRefresh: onRefresh,
           ),
           const SizedBox(height: AppSpacing.md),
@@ -133,14 +133,11 @@ class _CertifiedCopyCard extends StatelessWidget {
     final CertifiedCopyRequest? ctc = record.ctc;
     final CtcStage stage = record.ctcStage;
 
-    // **The figures are the server's, formatted here and computed nowhere.** A client that
-    // worked out its own total would quote a fee the wallet debit then refused.
+    // **The figure is the server's, formatted here and computed nowhere.** A client that
+    // worked out its own total would quote a fee the gateway then refused.
     final String? amount = ctc?.quotedFeePhp == null
         ? null
         : PhFormats.currency(ctc!.quotedFeePhp!);
-    final String? balance = ctc?.walletBalancePhp == null
-        ? null
-        : PhFormats.currency(ctc!.walletBalancePhp!);
 
     return QCard(
       child: Column(
@@ -155,17 +152,27 @@ class _CertifiedCopyCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           _StageLine(
-            // **A shortfall we cannot name is not a shortfall** (`WN-253`). An unreported
-            // balance resolves to `insufficientBalance` by design — NPR-6 refuses to call
-            // an unknown wallet an affordable one — but rendering that sentence with an
-            // empty slot produced "your wallet has . Top up to continue." on every quote,
-            // beside no control to pay with. While the figure is missing the card says
-            // what is actually happening instead.
-            text: stage == CtcStage.insufficientBalance && balance == null
-                ? l10n.ctcStageCheckingBalance(amount ?? '')
-                : stage.labelOf(l10n, amount: amount, balance: balance),
+            // `WN-253`'s shortfall workaround lived here: an unreported wallet balance
+            // resolved to `insufficientBalance`, which rendered "your wallet has . Top up
+            // to continue." beside no control to pay with. There is no wallet in this flow
+            // and no shortfall to name, so the state and its workaround both went.
+            text: stage.labelOf(l10n, amount: amount),
             icon: _iconFor(stage),
           ),
+
+          // **Said plainly when the fee is invoiced, because there is no control for it.**
+          // e-Snapped bills it on the ENP's or firm's behalf, so the client is told what is
+          // happening rather than shown a quote with nothing to tap.
+          if (stage == CtcStage.paymentDue &&
+              ctc?.isClientPayable == false) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              (ctc?.einvoiceReferenceNo ?? '').trim().isEmpty
+                  ? l10n.ctcEinvoicePending
+                  : l10n.ctcEinvoiceIssued(ctc!.einvoiceReferenceNo!.trim()),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
 
           // The ENP's own words, shown verbatim. A refusal a client cannot read is one
           // they cannot answer with a corrected request.
@@ -195,12 +202,12 @@ class _CertifiedCopyCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             QButton.primary(
               label: l10n.ctcPayAction,
-              icon: Icons.account_balance_wallet_outlined,
+              icon: Icons.payment_outlined,
               onPressed: isPaying ? null : onPay,
               disabledReason: isPaying ? l10n.ctcPaying : null,
               isLoading: isPaying,
               loadingLabel: l10n.ctcPaying,
-              analyticsAction: 'ctc_pay_from_wallet',
+              analyticsAction: 'ctc_pay_checkout',
             ),
           ],
 
@@ -241,14 +248,13 @@ class _CertifiedCopyCard extends StatelessWidget {
 
   /// Icon **and** words for every state (SF-07).
   ///
-  /// The five states must stay tellable apart in greyscale, and the two that mean "you owe
-  /// money" are deliberately the same glyph as each other and not the same as "we are
-  /// waiting on your notary".
+  /// The states must stay tellable apart in greyscale, and the one that means "you owe
+  /// money" must not be the same glyph as "we are waiting on your notary". It is no longer
+  /// a wallet: the fee is settled at a gateway or billed on an invoice.
   static IconData _iconFor(CtcStage stage) => switch (stage) {
     CtcStage.available => Icons.description_outlined,
     CtcStage.awaitingQuote => Icons.schedule_outlined,
-    CtcStage.paymentDue => Icons.account_balance_wallet_outlined,
-    CtcStage.insufficientBalance => Icons.account_balance_wallet_outlined,
+    CtcStage.paymentDue => Icons.payment_outlined,
     CtcStage.paidAwaitingGrant => Icons.schedule_outlined,
     CtcStage.granted => Icons.verified_outlined,
     CtcStage.refused => Icons.report_problem_outlined,

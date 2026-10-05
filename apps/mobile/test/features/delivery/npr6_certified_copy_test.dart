@@ -37,14 +37,16 @@ void main() {
     int? fee,
     bool required = false,
     bool paid = false,
-    int? balance,
+    bool einvoiced = false,
+    String? invoiceRef,
   }) => CertifiedCopyRequest(
     id: 'ctc-1',
     outcome: outcome,
     quotedFeePhp: fee,
     paymentRequired: required,
     paymentPaid: paid,
-    walletBalancePhp: balance,
+    einvoiceEnabled: einvoiced,
+    einvoiceReferenceNo: invoiceRef,
   );
 
   group('NPR6 — the five CTC states are distinct', () {
@@ -57,39 +59,32 @@ void main() {
       );
     });
 
-    test('priced, unpaid and affordable is payment due', () {
-      final CertifiedCopyRequest r = request(
-        fee: 250,
-        required: true,
-        balance: 500,
-      );
+    test('priced and unpaid is payment due, whatever the client holds', () {
+      // **One unpaid state now.** There used to be two, split on whether the QLegal Wallet
+      // covered the fee; `payment/wallet` and the `walletBalancePhp` that decision rested
+      // on are both gone, and a gateway cannot be refused in advance for want of a balance.
+      final CertifiedCopyRequest r = request(fee: 250, required: true);
 
       expect(r.stage, CtcStage.paymentDue);
       expect(r.stage.allowsPayment, isTrue);
-      expect(r.walletCovers, isTrue);
+      expect(r.isClientPayable, isTrue);
     });
 
-    test('priced and unaffordable is its own state, with no payment offered', () {
+    test('an invoiced fee is due but not payable here', () {
       final CertifiedCopyRequest r = request(
         fee: 250,
         required: true,
-        balance: 100,
+        einvoiced: true,
       );
 
-      expect(r.stage, CtcStage.insufficientBalance);
+      expect(r.stage, CtcStage.paymentDue);
       expect(
-        r.stage.allowsPayment,
+        r.isClientPayable,
         isFalse,
         reason:
-            'a debit the server would refuse is the doomed payment this rules out',
+            'e-Snapped bills it, so a checkout would open a second way to settle money '
+            'already on an invoice',
       );
-    });
-
-    test('an unreported balance is not an affordable one', () {
-      final CertifiedCopyRequest r = request(fee: 250, required: true);
-
-      expect(r.walletCovers, isFalse);
-      expect(r.stage, CtcStage.insufficientBalance);
     });
 
     test('paid is not granted', () {
@@ -240,17 +235,61 @@ void main() {
     CertifiedCopyRequest? read(Map<String, Object?> body) =>
         HttpCertifiedCopyClient.paymentForTest(body, requestId: 'ctc-1');
 
-    test('a priced, affordable request reads as payment due', () {
+    test('a priced, unpaid request reads as payment due', () {
       final CertifiedCopyRequest? r = read(<String, Object?>{
         'requestId': 'ctc-1',
         'required': true,
         'quotedFeePhp': 250,
-        'walletBalancePhp': 500,
         'paid': false,
       });
 
       expect(r!.stage, CtcStage.paymentDue);
       expect(r.quotedFeePhp, 250);
+      expect(r.isClientPayable, isTrue);
+    });
+
+    test('the checkout URL is read, never built', () {
+      final CertifiedCopyRequest? r = read(<String, Object?>{
+        'requestId': 'ctc-1',
+        'required': true,
+        'quotedFeePhp': 250,
+        'paid': false,
+        'checkoutUrl': 'https://gateway.example/pay/abc',
+      });
+
+      expect(r!.checkoutUrl, 'https://gateway.example/pay/abc');
+    });
+
+    test('an e-invoiced fee is read as not payable here', () {
+      final CertifiedCopyRequest? r = read(<String, Object?>{
+        'requestId': 'ctc-1',
+        'required': true,
+        'quotedFeePhp': 250,
+        'paid': false,
+        'einvoiceEnabled': true,
+        'einvoice': <String, Object?>{
+          'referenceNo': 'INV-42',
+          'issuing': false,
+        },
+      });
+
+      expect(r!.stage, CtcStage.paymentDue);
+      expect(r.isClientPayable, isFalse);
+      expect(r.einvoiceReferenceNo, 'INV-42');
+    });
+
+    test('an absent e-invoice flag is not an invoiced fee', () {
+      // `== true`, never a truthy read: treating a missing field as invoiced would hide
+      // the checkout from the client who is the one meant to pay.
+      final CertifiedCopyRequest? r = read(<String, Object?>{
+        'requestId': 'ctc-1',
+        'required': true,
+        'quotedFeePhp': 250,
+        'paid': false,
+      });
+
+      expect(r!.einvoiceEnabled, isFalse);
+      expect(r.isClientPayable, isTrue);
     });
 
     test('quotePending outranks required — the ENP has not priced it', () {

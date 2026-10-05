@@ -26,8 +26,8 @@ class AddDocumentScreen extends StatelessWidget {
     this.constraints = const UploadConstraints.undecided(),
     this.rejection,
     this.rejectedTotalBytes,
-    this.uploadLimit,
-    this.onBuyUploadLimit,
+    this.uploadLimitMb,
+    this.onChooseUploadLimit,
     this.upload,
     this.onRetryUpload,
     this.isCameraDenied = false,
@@ -37,17 +37,19 @@ class AddDocumentScreen extends StatelessWidget {
   /// What the refused set came to, so the refusal can name it (NPR-1).
   final int? rejectedTotalBytes;
 
-  /// The server's cap and the upgrades it offers, when an upgrade is worth showing
+  /// The aggregate cap chosen for this request, when offering the larger one is the remedy
   /// (NPR-1).
   ///
-  /// **Null unless the server both refused this set for size and named a tier to sell.**
-  /// An upgrade offered at any other moment would be the client inventing a reason to
-  /// charge, and one offered without the server's own option list would be inventing the
-  /// price too.
-  final UploadLimitStatus? uploadLimit;
+  /// **Null unless this set was refused for aggregate size.** The cap used to be a tier the
+  /// server sold, and the card here listed its prices; it is now a choice between
+  /// [uploadLimitBaseMb] and [uploadLimitMaxMb] where the larger adds
+  /// [uploadLimitUpgradeQredits] to the notary's quote. Offered at any other moment it would
+  /// be the app volunteering a charge nobody asked for, which is the same rule as before
+  /// under different billing.
+  final int? uploadLimitMb;
 
-  /// Buys one server-offered tier. Null while another action is in flight.
-  final void Function(UploadLimitUpgrade upgrade)? onBuyUploadLimit;
+  /// Records the larger cap. Null while another action is in flight.
+  final void Function(int mb)? onChooseUploadLimit;
 
   /// True once the OS has told us the camera is refused (QA-DOC-1 AC5).
   ///
@@ -231,63 +233,64 @@ class AddDocumentScreen extends StatelessWidget {
                       ],
 
                       // **The cap and the way past it, next to the refusal that named
-                      // them** (NPR-1). Drawn only when the server both refused this set
-                      // for size and named a tier to sell — an upgrade offered at any
-                      // other moment would be the client inventing a reason to charge.
-                      // Where the wallet does not cover a tier the row says so instead of
-                      // offering a debit the server would refuse — a doomed payment is a
-                      // worse answer than an honest limitation.
-                      if (uploadLimit case final UploadLimitStatus limit?
-                          when limit.offersUpgrade) ...<Widget>[
+                      // them** (NPR-1). Drawn only when this set was refused for aggregate
+                      // size and the request is not already on the largest cap — a raise
+                      // offered at any other moment would be the app volunteering a Qredit
+                      // onto the notary's quote.
+                      //
+                      // **One control, because there is only one move.** The card used to
+                      // list the tiers the server sold, with their prices and an
+                      // affordability check against the wallet. The cap is no longer bought,
+                      // so there is no price to quote and no balance that can refuse it:
+                      // from the included cap the only choice is the larger one, and what
+                      // it costs is stated in the sentence above it rather than priced in
+                      // pesos the client never pays.
+                      if (uploadLimitMb case final int current?
+                          when uploadLimitRaises(current, uploadLimitMaxMb) &&
+                              onChooseUploadLimit != null) ...<Widget>[
                         QCard(
                           tone: QCardTone.tinted,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                l10n.docUploadLimitUpgradeTitle,
+                                l10n.docUploadLimitChoiceTitle,
                                 style: theme.textTheme.titleMedium,
                               ),
-                              const SizedBox(height: AppSpacing.sm),
-                              for (final UploadLimitUpgrade upgrade
-                                  in limit.upgrades)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.xs,
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                l10n.docUploadLimitChoiceBody(
+                                  PhFormats.fileSize(
+                                    uploadLimitMaxBytes(current),
                                   ),
-                                  child: limit.canAfford(upgrade)
-                                      ? QButton.secondary(
-                                          label: l10n
-                                              .docUploadLimitUpgradeOption(
-                                                PhFormats.fileSize(
-                                                  upgrade.targetBytes,
-                                                ),
-                                                PhFormats.currency(
-                                                  upgrade.amountPhp,
-                                                ),
-                                              ),
-                                          // SF-08 / SF-30 — the only reason this control
-                                          // goes quiet is a debit already in flight, and
-                                          // a busy control must say what it is doing
-                                          // rather than sit dead with a reason bolted on.
-                                          isLoading: onBuyUploadLimit == null,
-                                          loadingLabel: l10n.shellLoadingBody,
-                                          onPressed: onBuyUploadLimit == null
-                                              ? null
-                                              : () =>
-                                                    onBuyUploadLimit!(upgrade),
-                                          analyticsAction:
-                                              'document_upload_limit_upgrade',
-                                        )
-                                      : Text(
-                                          l10n.docUploadLimitInsufficientBalance(
-                                            PhFormats.currency(
-                                              limit.availableBalancePhp ?? 0,
-                                            ),
-                                          ),
-                                          style: theme.textTheme.bodyMedium,
-                                        ),
+                                  PhFormats.fileSize(
+                                    bytesForUploadLimitMb(uploadLimitMaxMb),
+                                  ),
+                                  uploadLimitUpgradeQredits,
                                 ),
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              QButton.secondary(
+                                label: l10n.docUploadLimitChoiceAction(
+                                  PhFormats.fileSize(
+                                    bytesForUploadLimitMb(uploadLimitMaxMb),
+                                  ),
+                                ),
+                                // SF-08 / SF-30 — the only reason this control goes quiet
+                                // is a write already in flight, and a busy control must say
+                                // what it is doing rather than sit dead with a reason
+                                // bolted on.
+                                isLoading: onChooseUploadLimit == null,
+                                loadingLabel: l10n.shellLoadingBody,
+                                onPressed: onChooseUploadLimit == null
+                                    ? null
+                                    : () => onChooseUploadLimit!(
+                                        uploadLimitMaxMb,
+                                      ),
+                                analyticsAction:
+                                    'document_upload_limit_upgrade',
+                              ),
                             ],
                           ),
                         ),

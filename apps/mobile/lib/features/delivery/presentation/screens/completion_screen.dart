@@ -182,7 +182,8 @@ class CompletionScreen extends StatelessWidget {
                     // The key to the file, beside the file — the same panel, in the same
                     // place relative to the controls, as the documents list and the live
                     // session both draw it.
-                    if (documentPassword case final String password?) ...<Widget>[
+                    if (documentPassword
+                        case final String password?) ...<Widget>[
                       const SizedBox(height: AppSpacing.sm),
                       QDocumentPasswordPanel(
                         key: const Key('completion-password'),

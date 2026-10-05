@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 
@@ -113,7 +114,7 @@ class RequestDraft {
     this.isOnDemand = false,
     this.documentType,
     this.clientRecordingRequested,
-    this.uploadLimitPaymentIntentId,
+    this.uploadLimitMb = uploadLimitBaseMb,
     this.note,
     this.documentTypeIds = const <String>[],
     this.bookingDocumentIds = const <String>[],
@@ -201,12 +202,19 @@ class RequestDraft {
   /// in-person request sends `false` whatever is stored here.
   final bool? clientRecordingRequested;
 
-  /// A succeeded `document_upload_limit` payment intent to apply to this request (NPR-1).
+  /// The aggregate upload cap chosen for this request — the contract's `uploadLimitMb`.
   ///
-  /// The contract consumes it on create, so it is carried on the draft rather than held in
-  /// screen state: an app killed between paying for the upgrade and submitting would
-  /// otherwise lose a payment the user has already made.
-  final String? uploadLimitPaymentIntentId;
+  /// **A choice on the draft, not a payment read back from the server** (NPR-1). This was a
+  /// succeeded `document_upload_limit` payment intent, because raising the cap used to be a
+  /// wallet purchase. It is now [uploadLimitBaseMb] or [uploadLimitMaxMb], picked while the
+  /// files are being attached, and the larger one adds [uploadLimitUpgradeQredits] to the
+  /// ENP's quote instead of charging the client.
+  ///
+  /// Carried on the draft rather than in screen state for the same reason as every other
+  /// answer: the add-document route enforces it, the submit sends it, and an app killed
+  /// between the two must not silently drop back to the smaller cap after the client has
+  /// already attached more than it allows.
+  final int uploadLimitMb;
 
   /// Anything the reviewing notary should know. Optional, and the contract's `note`.
   final String? note;
@@ -299,7 +307,7 @@ class RequestDraft {
     List<String>? bookingDocumentIds,
     String? documentType,
     bool? clientRecordingRequested,
-    String? uploadLimitPaymentIntentId,
+    int? uploadLimitMb,
     String? note,
     String? bookingInviteToken,
     String? idempotencyKey,
@@ -322,8 +330,7 @@ class RequestDraft {
     documentType: documentType ?? this.documentType,
     clientRecordingRequested:
         clientRecordingRequested ?? this.clientRecordingRequested,
-    uploadLimitPaymentIntentId:
-        uploadLimitPaymentIntentId ?? this.uploadLimitPaymentIntentId,
+    uploadLimitMb: uploadLimitMb ?? this.uploadLimitMb,
     note: note ?? this.note,
     bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -359,7 +366,7 @@ class RequestDraft {
     isOnDemand: isOnDemand,
     documentType: documentType,
     clientRecordingRequested: clientRecordingRequested,
-    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
+    uploadLimitMb: uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
@@ -382,7 +389,7 @@ class RequestDraft {
     isOnDemand: false,
     documentType: documentType,
     clientRecordingRequested: clientRecordingRequested,
-    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
+    uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
@@ -404,7 +411,7 @@ class RequestDraft {
     isOnDemand: true,
     documentType: documentType,
     clientRecordingRequested: clientRecordingRequested,
-    uploadLimitPaymentIntentId: uploadLimitPaymentIntentId,
+    uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
@@ -442,7 +449,7 @@ class RequestDraft {
       'bookingDocumentIds': bookingDocumentIds,
       'documentType': documentType,
       'clientRecordingRequested': clientRecordingRequested,
-      'uploadLimitPaymentIntentId': uploadLimitPaymentIntentId,
+      'uploadLimitMb': uploadLimitMb,
       'note': note,
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
@@ -492,8 +499,9 @@ class RequestDraft {
         // asked", and coercing that to false would silently answer the recording question
         // on the client's behalf.
         clientRecordingRequested: decoded['clientRecordingRequested'] as bool?,
-        uploadLimitPaymentIntentId:
-            decoded['uploadLimitPaymentIntentId'] as String?,
+        // Normalised, not trusted: a draft written before the choice existed (or under
+        // the old 15 MB free tier) decodes to today's included cap rather than to null.
+        uploadLimitMb: normalizeUploadLimitMb(decoded['uploadLimitMb'] as int?),
         note: decoded['note'] as String?,
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,

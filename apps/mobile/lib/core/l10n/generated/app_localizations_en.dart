@@ -4295,11 +4295,6 @@ class AppL10nEn extends AppL10n {
   String get ctcStageGranted => 'Your certified copy is ready.';
 
   @override
-  String ctcStageInsufficientBalance(String amount, String balance) {
-    return 'Your certified copy costs $amount and your wallet has $balance. Top up to continue.';
-  }
-
-  @override
   String get ctcStagePaidAwaitingGrant =>
       'Paid. Your notary is preparing the certified copy.';
 
@@ -4490,17 +4485,8 @@ class AppL10nEn extends AppL10n {
       'Draw your signature, then choose \"Use this signature\".';
 
   @override
-  String get ctcPaidConfirmation =>
-      'Payment received. Your notary has been told.';
-
-  @override
   String ctcRequestSent(String enp) {
     return 'Request sent to $enp.';
-  }
-
-  @override
-  String docUploadLimitPaid(String limit) {
-    return 'Your upload limit is now $limit. It applies to the request you send next.';
   }
 
   @override
@@ -4560,19 +4546,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docCameraOpenSettings => 'Open Settings';
-
-  @override
-  String get docUploadLimitUpgradeTitle => 'Need more room?';
-
-  @override
-  String docUploadLimitUpgradeOption(String limit, String price) {
-    return 'Raise the limit to $limit — $price';
-  }
-
-  @override
-  String docUploadLimitInsufficientBalance(String balance) {
-    return 'Your wallet has $balance. Top it up to buy this, or send fewer files for now.';
-  }
 
   @override
   String docRejectAggregateTooLarge(String total, String limit) {
@@ -4786,11 +4759,6 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get ctcSignatureHeading => 'Sign as the requesting party';
-
-  @override
-  String ctcStageCheckingBalance(String amount) {
-    return 'Your certified copy costs $amount. Checking your wallet…';
-  }
 
   @override
   String get msgEmptyBody =>
@@ -5040,6 +5008,42 @@ class AppL10nEn extends AppL10n {
   String reqConsultationLengthHoursMinutes(int hours, int minutes) {
     return '$hours hours $minutes minutes';
   }
+
+  @override
+  String get docUploadLimitChoiceTitle => 'Need more room?';
+
+  @override
+  String docUploadLimitChoiceBody(String included, String max, int qredits) {
+    return '$included is included. $max adds $qredits Qredit to your notary\'s quote.';
+  }
+
+  @override
+  String docUploadLimitChoiceAction(String limit) {
+    return 'Raise the limit to $limit';
+  }
+
+  @override
+  String docUploadLimitChosen(String limit) {
+    return 'Upload limit for this request is now $limit. Add your files again.';
+  }
+
+  @override
+  String docUploadLimitStillTooLarge(String total, String limit) {
+    return 'Those files total $total, which is still over $limit. Send fewer at a time.';
+  }
+
+  @override
+  String get ctcPayCouldNotOpen =>
+      'We could not open the payment page. Try again in a moment.';
+
+  @override
+  String ctcEinvoiceIssued(String reference) {
+    return 'Invoice $reference has been issued for this fee. Settling it is handled outside the app.';
+  }
+
+  @override
+  String get ctcEinvoicePending =>
+      'An invoice is being prepared for this fee. Settling it is handled outside the app.';
 }
 
 /// The translations for English (`en_XA`).
@@ -9482,11 +9486,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get ctcStageGranted => '«Ÿôûř çéřţîfîéð çôpÿ îš řéáðÿ. ng ang mga sa»';
 
   @override
-  String ctcStageInsufficientBalance(String amount, String balance) {
-    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount áñð ÿôûř ŵáļļéţ ĥáš $balance. Ţôp ûp ţô çôñţîñûé. ng ang mga sa ay at ito para»';
-  }
-
-  @override
   String get ctcStagePaidAwaitingGrant =>
       '«Páîð. Ÿôûř ñôţářÿ îš přépářîñğ ţĥé çéřţîfîéð çôpÿ. ng ang mga sa ay at»';
 
@@ -9679,17 +9678,8 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ðřáŵ ÿôûř šîğñáţûřé, ţĥéñ çĥôôšé \"Ûšé ţĥîš šîğñáţûřé\". ng ang mga sa ay at ito»';
 
   @override
-  String get ctcPaidConfirmation =>
-      '«Páÿméñţ řéçéîvéð. Ÿôûř ñôţářÿ ĥáš bééñ ţôļð. ng ang mga sa ay at»';
-
-  @override
   String ctcRequestSent(String enp) {
     return '«Řéqûéšţ šéñţ ţô $enp. ng ang»';
-  }
-
-  @override
-  String docUploadLimitPaid(String limit) {
-    return '«Ÿôûř ûpļôáð ļîmîţ îš ñôŵ $limit. Îţ áppļîéš ţô ţĥé řéqûéšţ ÿôû šéñð ñéxţ. ng ang mga sa ay at ito para»';
   }
 
   @override
@@ -9751,19 +9741,6 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docCameraOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
-
-  @override
-  String get docUploadLimitUpgradeTitle => '«Ñééð môřé řôôm? ng ang»';
-
-  @override
-  String docUploadLimitUpgradeOption(String limit, String price) {
-    return '«Řáîšé ţĥé ļîmîţ ţô $limit — $price ng ang mga»';
-  }
-
-  @override
-  String docUploadLimitInsufficientBalance(String balance) {
-    return '«Ÿôûř ŵáļļéţ ĥáš $balance. Ţôp îţ ûp ţô bûÿ ţĥîš, ôř šéñð féŵéř fîļéš fôř ñôŵ. ng ang mga sa ay at ito para»';
-  }
 
   @override
   String docRejectAggregateTooLarge(String total, String limit) {
@@ -9985,11 +9962,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ctcSignatureHeading =>
       '«Šîğñ áš ţĥé řéqûéšţîñğ pářţÿ ng ang mga sa»';
-
-  @override
-  String ctcStageCheckingBalance(String amount) {
-    return '«Ÿôûř çéřţîfîéð çôpÿ çôšţš $amount. Çĥéçķîñğ ÿôûř ŵáļļéţ… ng ang mga sa ay at»';
-  }
 
   @override
   String get msgEmptyBody =>
@@ -10244,4 +10216,40 @@ class AppL10nEnXa extends AppL10nEn {
   String reqConsultationLengthHoursMinutes(int hours, int minutes) {
     return '«$hours ĥôûřš $minutes mîñûţéš ng ang»';
   }
+
+  @override
+  String get docUploadLimitChoiceTitle => '«Ñééð môřé řôôm? ng ang»';
+
+  @override
+  String docUploadLimitChoiceBody(String included, String max, int qredits) {
+    return '«$included îš îñçļûðéð. $max áððš $qredits Qřéðîţ ţô ÿôûř ñôţářÿ\'š qûôţé. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String docUploadLimitChoiceAction(String limit) {
+    return '«Řáîšé ţĥé ļîmîţ ţô $limit ng ang mga»';
+  }
+
+  @override
+  String docUploadLimitChosen(String limit) {
+    return '«Ûpļôáð ļîmîţ fôř ţĥîš řéqûéšţ îš ñôŵ $limit. Áðð ÿôûř fîļéš áğáîñ. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String docUploadLimitStillTooLarge(String total, String limit) {
+    return '«Ţĥôšé fîļéš ţôţáļ $total, ŵĥîçĥ îš šţîļļ ôvéř $limit. Šéñð féŵéř áţ á ţîmé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get ctcPayCouldNotOpen =>
+      '«Ŵé çôûļð ñôţ ôpéñ ţĥé páÿméñţ páğé. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String ctcEinvoiceIssued(String reference) {
+    return '«Îñvôîçé $reference ĥáš bééñ îššûéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String get ctcEinvoicePending =>
+      '«Áñ îñvôîçé îš béîñğ přépářéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng ang»';
 }

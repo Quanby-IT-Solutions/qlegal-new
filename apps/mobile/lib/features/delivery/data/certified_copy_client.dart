@@ -38,13 +38,20 @@ abstract interface class CertifiedCopyClient {
   /// `GET /signed/ctc/{requestId}/payment` — fee, breakdown, wallet balance, paid state.
   Future<CertifiedCopyRequest?> paymentStatus(String requestId);
 
-  /// `POST /signed/ctc/{requestId}/payment/wallet`.
+  /// `POST /signed/ctc/{requestId}/payment` — starts AltPayNet checkout.
   ///
-  /// **Exactly one debit.** The server holds a partial unique index limiting a request to
-  /// one succeeded CTC payment, so a repeated call is refused rather than charged twice —
-  /// and an interrupted response is reconciled by reading [paymentStatus] again, never by
-  /// retrying blind.
-  Future<CertifiedCopyRequest?> payFromWallet(String requestId);
+  /// **A repeat call is a refresh, not a second charge.** The server keys the intent to the
+  /// request and holds a partial unique index limiting it to one succeeded CTC payment, so
+  /// an interrupted response is reconciled by reading [paymentStatus] again rather than by
+  /// retrying blind. Returns the status the server now holds, including the `checkoutUrl`
+  /// to hand the client to.
+  ///
+  /// Replaced `POST /signed/ctc/{requestId}/payment/wallet`, which was removed with the
+  /// client wallet path.
+  Future<CertifiedCopyRequest?> startPayment(
+    String requestId, {
+    String? optionCode,
+  });
 
   /// `POST /signed/documents/void-request`.
   Future<void> requestVoid({
@@ -70,9 +77,6 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
 
   static String paymentEndpoint(String requestId) =>
       '${ApiConstants.versionedUrl}/signed/ctc/$requestId/payment';
-
-  static String walletEndpoint(String requestId) =>
-      '${ApiConstants.versionedUrl}/signed/ctc/$requestId/payment/wallet';
 
   @override
   Future<List<SignedDocumentRecord>> documents() async {
@@ -143,9 +147,13 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
   }
 
   @override
-  Future<CertifiedCopyRequest?> payFromWallet(String requestId) async {
+  Future<CertifiedCopyRequest?> startPayment(
+    String requestId, {
+    String? optionCode,
+  }) async {
     final Response<Object?> response = await _dio.post<Object?>(
-      walletEndpoint(requestId),
+      paymentEndpoint(requestId),
+      data: <String, Object?>{'paymentOptionCode': ?optionCode},
     );
     return _paymentFrom(response.data, requestId: requestId);
   }
@@ -205,8 +213,8 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
   }) {
     if (body is! Map<String, Object?>) return null;
     final Object? fee = body['quotedFeePhp'];
-    final Object? balance = body['walletBalancePhp'];
     final Object? sentAt = body['quoteSentAt'];
+    final Object? invoice = body['einvoice'];
     return CertifiedCopyRequest(
       id: (body['requestId'] as String?) ?? requestId,
       // The payment route reports money, not the ENP's decision. `pending` is the only
@@ -217,7 +225,13 @@ class HttpCertifiedCopyClient implements CertifiedCopyClient {
       // `quotePending` true means the ENP has not priced it, whatever else is set.
       paymentRequired: body['required'] == true && body['quotePending'] != true,
       paymentPaid: body['paid'] == true,
-      walletBalancePhp: balance is num ? balance.toInt() : null,
+      checkoutUrl: body['checkoutUrl'] as String?,
+      einvoiceEnabled: body['einvoiceEnabled'] == true,
+      einvoiceReferenceNo: invoice is Map<String, Object?>
+          ? invoice['referenceNo'] as String?
+          : null,
+      einvoiceIssuing:
+          invoice is Map<String, Object?> && invoice['issuing'] == true,
     );
   }
 }
@@ -247,8 +261,10 @@ class UnavailableCertifiedCopyClient implements CertifiedCopyClient {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<CertifiedCopyRequest?> payFromWallet(String requestId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
+  Future<CertifiedCopyRequest?> startPayment(
+    String requestId, {
+    String? optionCode,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<void> requestVoid({

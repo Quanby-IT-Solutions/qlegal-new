@@ -1,159 +1,67 @@
 /// The server's aggregate upload cap for one notarisation request (NPR-1).
 ///
-/// **Transcribed from `document-upload-limit.ts`**, which is where the tiers and the prices
-/// are decided. The values are repeated here because Flutter cannot import the contract, and
-/// nowhere else in the app may restate them: the screen reads the *server's* answer from
-/// [UploadLimitStatus] and uses these only to name a tier the server already offered.
+/// **Transcribed from `document-upload-limit.ts`**, which is where the caps are decided, and
+/// nowhere else in the app may restate them.
+///
+/// **The cap is a client *choice* now, not a purchase.** It used to be a paid tier ladder —
+/// 15 MB free, then ₱50 a step to 25 and 50 — read from
+/// `GET /document-review-requests/upload-limit/payment-status` and bought with a wallet
+/// debit. Both of those endpoints are gone. The client picks 25 or 50 while assembling the
+/// request, the choice travels as `uploadLimitMb` on create, and choosing 50 adds
+/// [uploadLimitUpgradeQredits] to the *ENP's* quote rather than charging the client pesos.
+/// That is why nothing here reads a balance or quotes a price: there is no longer a client
+/// payment to get wrong.
 library;
 
-/// The free tier every request starts on.
-const int uploadLimitBaseMb = 15;
+/// The cap every request includes.
+const int uploadLimitBaseMb = 25;
 
-/// The first paid tier.
-const int uploadLimitMidMb = 25;
-
-/// The largest tier the platform sells.
+/// The larger cap the client may choose, which adds [uploadLimitUpgradeQredits] to the quote.
 const int uploadLimitMaxMb = 50;
+
+/// The free tier older requests were created under, still stored on them.
+///
+/// **Normalised up, not enforced.** `normalizeDocumentUploadLimitMb` maps it to
+/// [uploadLimitBaseMb], so a request made before the change is read as having today's
+/// included cap rather than yesterday's smaller one.
+const int legacyUploadLimitMb = 15;
+
+/// What choosing [uploadLimitMaxMb] adds to the ENP's quote — `SESSION_UPLOAD_LIMIT_QREDITS`.
+///
+/// **Named here only so the copy can say it.** The charge is the server's, applied to the
+/// quote the ENP sends; the client never debits it, so this cannot become a fee the app
+/// invented.
+const int uploadLimitUpgradeQredits = 1;
+
+/// The caps a client may choose, in the order they are offered.
+const List<int> uploadLimitChoicesMb = <int>[
+  uploadLimitBaseMb,
+  uploadLimitMaxMb,
+];
 
 /// `bytesForUploadLimitMb` — megabytes are binary here, as the server computes them.
 int bytesForUploadLimitMb(int mb) => mb <= 0 ? 0 : mb * 1024 * 1024;
 
-/// One upgrade the server says this client may buy.
+/// `normalizeDocumentUploadLimitMb` — anything that is not the max tier reads as the base.
 ///
-/// **Never constructed from a local price table.** `resolveUploadLimitUpgradePricePhp` is
-/// the server's, and a client that computed its own would quote a figure the wallet debit
-/// then refused — the "neither client may invent fees" rule, in the one place it is easiest
-/// to break.
-class UploadLimitUpgrade {
-  const UploadLimitUpgrade({
-    required this.targetLimitMb,
-    required this.amountPhp,
-  });
+/// **An unrecognised value falls to the base cap, never to "no limit".** A client that
+/// assumed the best about a number it does not understand is one that uploads fifty
+/// megabytes and is refused by the server after spending the data.
+int normalizeUploadLimitMb(int? value) =>
+    value == uploadLimitMaxMb ? uploadLimitMaxMb : uploadLimitBaseMb;
 
-  final int targetLimitMb;
+/// The cap in bytes to enforce locally for [mb].
+int uploadLimitMaxBytes(int? mb) =>
+    bytesForUploadLimitMb(normalizeUploadLimitMb(mb));
 
-  /// Integer pesos, as everywhere else in this product.
-  final int amountPhp;
+/// Whether [mb] is a larger cap than [current] — i.e. worth offering as a way past a refusal.
+bool uploadLimitRaises(int? current, int mb) =>
+    mb > normalizeUploadLimitMb(current);
 
-  int get targetBytes => bytesForUploadLimitMb(targetLimitMb);
-
-  static UploadLimitUpgrade? fromJson(Map<String, Object?> json) {
-    final Object? target = json['targetLimitMb'];
-    final Object? amount = json['amountPhp'];
-    if (target is! num || amount is! num) return null;
-    if (target <= 0 || amount <= 0) return null;
-    return UploadLimitUpgrade(
-      targetLimitMb: target.toInt(),
-      amountPhp: amount.toInt(),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      other is UploadLimitUpgrade &&
-      other.targetLimitMb == targetLimitMb &&
-      other.amountPhp == amountPhp;
-
-  @override
-  int get hashCode => Object.hash(targetLimitMb, amountPhp);
-}
-
-/// What the server says this client's cap is, and what raising it would cost.
+/// Whether the bytes already chosen still fit under [mb].
 ///
-/// **The whole of it comes from `GET /document-review-requests/upload-limit/payment-status`.**
-/// A client that guessed any part — the current cap, the price, the balance, or whether a
-/// payment had already succeeded — would either block an upload the server would have
-/// accepted or start a debit the server would refuse.
-class UploadLimitStatus {
-  const UploadLimitStatus({
-    required this.currentLimitMb,
-    this.upgrades = const <UploadLimitUpgrade>[],
-    this.paid = false,
-    this.paymentIntentId,
-    this.availableBalancePhp,
-  }) : _isStated = true;
-
-  /// What a client holds before the server has answered, or when it could not be reached.
-  ///
-  /// **Enforces nothing, and that is the point.** This used to report the base tier, which
-  /// made a failed status read indistinguishable from a server that had answered "15 MB" —
-  /// so a client who had *paid* for 25 or 50 MB was refused locally at 15, for an upload the
-  /// server would have accepted, and offered no upgrade to fix it because there were none to
-  /// offer. A cap nobody stated is not a cap: [maxBytes] is null here and the server decides.
-  const UploadLimitStatus.unknown()
-    : currentLimitMb = uploadLimitBaseMb,
-      _isStated = false,
-      upgrades = const <UploadLimitUpgrade>[],
-      paid = false,
-      paymentIntentId = null,
-      availableBalancePhp = null;
-
-  final int currentLimitMb;
-
-  /// Whether [currentLimitMb] came from the server rather than standing in for it.
-  final bool _isStated;
-
-  final List<UploadLimitUpgrade> upgrades;
-
-  /// Whether an upgrade payment has already succeeded and is waiting to be consumed.
-  final bool paid;
-
-  /// The succeeded intent to send as `uploadLimitPaymentIntentId`. Consumed on create.
-  final String? paymentIntentId;
-
-  /// The active workspace's wallet balance, in integer pesos. Null when unreported.
-  final int? availableBalancePhp;
-
-  /// The aggregate cap to enforce, or null when the server has not stated one.
-  ///
-  /// **Null rather than the base tier.** Enforcing a cap the server never named refuses
-  /// uploads it would have taken — including from the client who paid to raise it.
-  int? get maxBytes => _isStated ? bytesForUploadLimitMb(currentLimitMb) : null;
-
-  /// The tier to name in copy, which always has an answer even when nothing is enforced.
-  int get displayLimitMb => currentLimitMb;
-
-  /// Whether this status is worth offering the client an upgrade from.
-  bool get offersUpgrade => upgrades.isNotEmpty;
-
-  /// The succeeded intent id, or null when there is nothing to claim.
-  ///
-  /// **`paid` and an id, not either alone.** An id without a succeeded payment is an
-  /// abandoned attempt, and claiming it on create would ask the server to consume a
-  /// payment that never landed.
-  String? get consumableIntentId =>
-      paid && (paymentIntentId ?? '').isNotEmpty ? paymentIntentId : null;
-
-  /// Whether the wallet covers [upgrade]. Null balance means the server did not say, and
-  /// an unknown balance is not an affordable one — the funding path is offered instead of
-  /// a debit that would be refused.
-  bool canAfford(UploadLimitUpgrade upgrade) {
-    final int? balance = availableBalancePhp;
-    return balance != null && balance >= upgrade.amountPhp;
-  }
-
-  static UploadLimitStatus fromJson(Map<String, Object?> json) {
-    final Object? current = json['currentLimitMb'];
-    final Object? options = json['upgradeOptions'];
-    final Object? balance = json['availableBalancePhp'];
-    return UploadLimitStatus(
-      // An unrecognised cap falls back to the free tier rather than to "no limit": a
-      // client that assumed the best about a value it does not understand is one that
-      // uploads twenty megabytes and is refused by the server after spending the data.
-      currentLimitMb: current is num && current > 0
-          ? current.toInt()
-          : uploadLimitBaseMb,
-      upgrades: <UploadLimitUpgrade>[
-        if (options is List)
-          for (final Object? row in options)
-            if (row is Map<String, Object?>)
-              if (UploadLimitUpgrade.fromJson(row)
-                  case final UploadLimitUpgrade u)
-                u,
-      ],
-      paid: json['paid'] == true,
-      paymentIntentId: json['paymentIntentId'] as String?,
-      availableBalancePhp: balance is num ? balance.toInt() : null,
-    );
-  }
-}
+/// **Guards the way back down.** Switching to the smaller cap with more than 25 MB already
+/// attached would leave the request over a limit the server enforces on create, so the
+/// choice is refused while the files are there rather than at submit.
+bool uploadLimitFits({required int totalBytes, required int mb}) =>
+    totalBytes <= uploadLimitMaxBytes(mb);
