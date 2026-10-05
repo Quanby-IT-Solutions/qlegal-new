@@ -116,15 +116,33 @@ class PushPayload {
   /// still a *name*: [readTapPayload] resolves it through [RouteRegistry] at tap time, so
   /// an unrecognised one opens the notification centre rather than a screen the sender
   /// chose.
-  String get tapPayload => routeName == null ? id : '$id|$routeName';
+  ///
+  /// **An explicit [deepLinkPath] travels too, as [destination] prefers it** (NTF-19 rows
+  /// 14-16). A message alert names its conversation only through the path (`WN-255`), so
+  /// a payload that carried the route name alone dropped it, and every banner tap opened
+  /// the centre instead of the conversation. A path starts with `/` and a route name
+  /// never does, which is how [readTapPayload] tells them apart.
+  String get tapPayload {
+    final String? explicit = deepLinkPath?.trim();
+    if (explicit != null && explicit.isNotEmpty) return '$id|$explicit';
+    return routeName == null ? id : '$id|$routeName';
+  }
 
-  /// Reads a [tapPayload] back. [path] is `null` when no route was named or the name is
-  /// not in the registry.
+  /// Reads a [tapPayload] back. [path] is `null` when no route was named, the name is not
+  /// in the registry, or the path is not a registered route: the check a route name gets,
+  /// a path gets too, so a banner still cannot open a screen the registry does not know.
   static ({String id, String? path}) readTapPayload(String raw) {
     final int cut = raw.indexOf('|');
     if (cut < 0) return (id: raw, path: null);
-    final String name = raw.substring(cut + 1);
-    return (id: raw.substring(0, cut), path: RouteRegistry.byName(name)?.path);
+    final String id = raw.substring(0, cut);
+    final String target = raw.substring(cut + 1);
+    if (target.startsWith('/')) {
+      return (
+        id: id,
+        path: RouteRegistry.byPath(target) == null ? null : target,
+      );
+    }
+    return (id: id, path: RouteRegistry.byName(target)?.path);
   }
 
   /// What may appear on a locked screen (FR-NOT-06).

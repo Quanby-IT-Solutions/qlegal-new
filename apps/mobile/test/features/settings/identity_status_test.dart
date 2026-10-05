@@ -91,7 +91,7 @@ void main() {
     test('neither screen derives it from how far onboarding got', () {
       // A source guard, in the shape `route_background_test` already uses, because the
       // defect is invisible in a widget test: both screens rendered perfectly, and what was
-      // wrong was *which question they asked*. `_startNotarization` admits a verified user
+      // wrong was *which question they asked*. `_startRequest` admits a verified user
       // straight into the notarisation wizard, so this inference did not merely mislabel a
       // badge — it opened the flow to someone who had never photographed an ID.
       for (final String path in <String>[

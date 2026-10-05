@@ -20,7 +20,9 @@ import 'package:mobile/features/request/domain/request_draft.dart';
 ///   * `documents[].documentType` is the ENP's, set at quote time;
 ///   * Hybrid is not a booking choice on either surface;
 ///   * `clientRecordingRequested` is sent explicitly, and the request's **aggregate**
-///     upload cap is the server's to state and the client's to pay to raise.
+///     upload cap is the contract's to state and the client's to *choose* — 25 MB included,
+///     50 MB adding a Qredit to the ENP's quote. It was a wallet purchase until the tier
+///     ladder and both of its endpoints were removed.
 void main() {
   group('NPR1 — the ENP classifies the instrument, not the client', () {
     test('a file alone completes the document step', () {
@@ -109,8 +111,8 @@ void main() {
     });
   });
 
-  group('NPR1 — the aggregate upload cap is the server\'s', () {
-    test('an unread status refuses nothing', () {
+  group('NPR1 — the aggregate upload cap is the contract\'s', () {
+    test('an unstated cap refuses nothing', () {
       const UploadConstraints unknown = UploadConstraints();
 
       expect(unknown.rejectTotal(999 * 1024 * 1024), isNull);
@@ -118,17 +120,19 @@ void main() {
 
     test('files that each pass are still refused together', () {
       final UploadConstraints capped = UploadConstraints(
-        aggregateMaxBytes: bytesForUploadLimitMb(uploadLimitBaseMb),
+        aggregateMaxBytes: uploadLimitMaxBytes(uploadLimitBaseMb),
       );
-      const int sixMb = 6 * 1024 * 1024;
+      // Sized against the cap rather than written as a literal: these were three 6 MB
+      // files, which cleared the old 15 MB base and sit comfortably inside today's 25 MB.
+      const int tenMb = 10 * 1024 * 1024;
 
       expect(
-        capped.reject(mimeType: 'application/pdf', sizeBytes: sixMb),
+        capped.reject(mimeType: 'application/pdf', sizeBytes: tenMb),
         isNull,
       );
-      expect(capped.rejectTotal(sixMb * 2), isNull);
+      expect(capped.rejectTotal(tenMb * 2), isNull);
       expect(
-        capped.rejectTotal(sixMb * 3),
+        capped.rejectTotal(tenMb * 3),
         UploadRejection.aggregateTooLarge,
         reason: 'the create route caps the request, not the file',
       );
@@ -140,7 +144,7 @@ void main() {
         isNot(UploadRejection.tooLarge),
         reason:
             'one file the server will never take is not the same as a set it would take '
-            'on a tier the client may buy',
+            'on the larger cap the client may choose',
       );
     });
 
@@ -153,13 +157,15 @@ void main() {
           connectivity: ConnectivityMonitor(probe: const _Online()),
         ),
         constraints: UploadConstraints(
-          aggregateMaxBytes: bytesForUploadLimitMb(uploadLimitBaseMb),
+          aggregateMaxBytes: uploadLimitMaxBytes(uploadLimitBaseMb),
         ),
       );
 
+      // 14 MB each: individually acceptable, 28 MB together, which is over the 25 MB
+      // included cap. These were 9 MB apiece, sized against the old 15 MB base.
       final IntakeOutcome outcome = await intake.take(<ChosenDocument>[
-        _file('a.pdf', 9 * 1024 * 1024),
-        _file('b.pdf', 9 * 1024 * 1024),
+        _file('a.pdf', 14 * 1024 * 1024),
+        _file('b.pdf', 14 * 1024 * 1024),
       ]);
 
       expect(outcome, isA<IntakeRejected>());
@@ -175,127 +181,143 @@ void main() {
     });
   });
 
-  group('NPR1 — upgrades and their prices are read, never computed', () {
-    test('the status carries the server\'s tiers and balance', () {
-      final UploadLimitStatus status = UploadLimitStatus.fromJson(
-        <String, Object?>{
-          'currentLimitMb': 15,
-          'upgradeOptions': <Object?>[
-            <String, Object?>{'targetLimitMb': 25, 'amountPhp': 50},
-            <String, Object?>{'targetLimitMb': 50, 'amountPhp': 100},
-          ],
-          'availableBalancePhp': 60,
-          'paid': false,
-          'paymentIntentId': null,
-        },
-      );
-
-      expect(status.currentLimitMb, uploadLimitBaseMb);
-      expect(status.maxBytes, bytesForUploadLimitMb(15));
-      expect(status.upgrades, <UploadLimitUpgrade>[
-        const UploadLimitUpgrade(targetLimitMb: 25, amountPhp: 50),
-        const UploadLimitUpgrade(targetLimitMb: 50, amountPhp: 100),
-      ]);
-      expect(status.canAfford(status.upgrades.first), isTrue);
-      expect(
-        status.canAfford(status.upgrades.last),
-        isFalse,
-        reason: 'the ₱100 tier is beyond a ₱60 balance, so no debit is offered',
-      );
+  group('NPR1 — the aggregate cap is chosen, not bought', () {
+    test('the two caps are the contract\'s, and nothing between them', () {
+      expect(uploadLimitBaseMb, 25);
+      expect(uploadLimitMaxMb, 50);
+      expect(uploadLimitChoicesMb, <int>[uploadLimitBaseMb, uploadLimitMaxMb]);
     });
 
-    test('an unreported balance is not an affordable one', () {
-      const UploadLimitStatus noBalance = UploadLimitStatus(
-        currentLimitMb: 15,
-        upgrades: <UploadLimitUpgrade>[
-          UploadLimitUpgrade(targetLimitMb: 25, amountPhp: 50),
-        ],
-      );
-
-      expect(noBalance.canAfford(noBalance.upgrades.first), isFalse);
-    });
-
-    test('only a succeeded payment is worth claiming on create', () {
-      const UploadLimitStatus abandoned = UploadLimitStatus(
-        currentLimitMb: 15,
-        paid: false,
-        paymentIntentId: 'pi_abandoned',
-      );
-      const UploadLimitStatus succeeded = UploadLimitStatus(
-        currentLimitMb: 25,
-        paid: true,
-        paymentIntentId: 'pi_ok',
-      );
-
-      expect(
-        abandoned.consumableIntentId,
-        isNull,
-        reason:
-            'an id without a succeeded payment is an attempt, not a payment',
-      );
-      expect(succeeded.consumableIntentId, 'pi_ok');
-      expect(
-        const UploadLimitStatus(
-          currentLimitMb: 25,
-          paid: true,
-        ).consumableIntentId,
-        isNull,
-      );
+    test('the old free tier reads as today\'s included cap', () {
+      // `normalizeDocumentUploadLimitMb` maps 15 up to 25, so a request created before the
+      // change is not enforced at a cap the server no longer applies.
+      expect(normalizeUploadLimitMb(legacyUploadLimitMb), uploadLimitBaseMb);
+      expect(normalizeUploadLimitMb(uploadLimitMaxMb), uploadLimitMaxMb);
     });
 
     test(
-      'an unrecognised cap falls back to the free tier, not to no limit',
+      'an unrecognised cap falls back to the included tier, not to no limit',
       () {
-        final UploadLimitStatus odd = UploadLimitStatus.fromJson(
-          <String, Object?>{'currentLimitMb': 'lots'},
+        expect(normalizeUploadLimitMb(null), uploadLimitBaseMb);
+        expect(normalizeUploadLimitMb(0), uploadLimitBaseMb);
+        expect(normalizeUploadLimitMb(999), uploadLimitBaseMb);
+        expect(
+          uploadLimitMaxBytes(999),
+          bytesForUploadLimitMb(uploadLimitBaseMb),
+          reason:
+              'assuming the best about a number we do not understand uploads 50 MB '
+              'and is refused by the server after spending the data',
         );
-
-        expect(odd.currentLimitMb, uploadLimitBaseMb);
-        expect(odd.offersUpgrade, isFalse);
       },
     );
 
-    test('an unread status offers nothing, claims nothing and caps nothing', () {
-      const UploadLimitStatus unknown = UploadLimitStatus.unknown();
+    test(
+      'a draft carries the cap it will send, defaulting to the included one',
+      () {
+        const RequestDraft fresh = RequestDraft();
+        expect(fresh.uploadLimitMb, uploadLimitBaseMb);
+        expect(
+          fresh.copyWith(uploadLimitMb: uploadLimitMaxMb).uploadLimitMb,
+          uploadLimitMaxMb,
+        );
+      },
+    );
 
-      expect(unknown.offersUpgrade, isFalse);
-      expect(unknown.consumableIntentId, isNull);
-      // **The one that matters.** Reporting the base tier here made a failed status read
-      // look identical to a server that answered "15 MB" — so a client who had paid for 50
-      // was refused locally at 15, for an upload the server would have taken, with no
-      // upgrade offered to fix it because there were none to offer.
-      expect(
-        unknown.maxBytes,
-        isNull,
-        reason: 'a cap nobody stated is not a cap; the server decides',
+    test('the choice survives being persisted and read back', () {
+      // It is sent on create, so losing it to process death would quote the cheaper
+      // session for the larger upload.
+      const RequestDraft chose50 = RequestDraft(
+        uploadLimitMb: uploadLimitMaxMb,
       );
+      final RequestDraft restored = RequestDraft.fromDraftValues(
+        chose50.toDraftValues(),
+      );
+      expect(restored.uploadLimitMb, uploadLimitMaxMb);
+
+      // A draft written before the choice existed decodes to the included cap.
       expect(
-        UploadConstraints(
-          aggregateMaxBytes: unknown.maxBytes,
-        ).rejectTotal(400 * 1024 * 1024),
-        isNull,
+        RequestDraft.fromDraftValues(
+          const RequestDraft().toDraftValues(),
+        ).uploadLimitMb,
+        uploadLimitBaseMb,
       );
     });
 
-    test('a stated status caps at exactly what the server said', () {
-      final UploadLimitStatus stated = UploadLimitStatus.fromJson(
-        <String, Object?>{'currentLimitMb': 50},
+    test('an unstated cap caps nothing; the server decides', () {
+      // **The one that matters, and it outlived the purchase flow.** Standing in the base
+      // cap for "not read yet" made an unloaded draft look identical to a client who had
+      // chosen 25 — so a client who chose 50 was refused locally at 25, for an upload the
+      // server would have taken.
+      expect(
+        const UploadConstraints().rejectTotal(400 * 1024 * 1024),
+        isNull,
+        reason: 'a cap nobody stated is not a cap',
+      );
+    });
+
+    test('a chosen cap refuses exactly over it', () {
+      final UploadConstraints at50 = UploadConstraints(
+        aggregateMaxBytes: uploadLimitMaxBytes(uploadLimitMaxMb),
       );
 
-      expect(stated.maxBytes, bytesForUploadLimitMb(50));
+      expect(at50.rejectTotal(bytesForUploadLimitMb(40)), isNull);
+      expect(at50.rejectTotal(bytesForUploadLimitMb(50)), isNull);
       expect(
-        UploadConstraints(
-          aggregateMaxBytes: stated.maxBytes,
-        ).rejectTotal(bytesForUploadLimitMb(40)),
-        isNull,
-      );
-      expect(
-        UploadConstraints(
-          aggregateMaxBytes: stated.maxBytes,
-        ).rejectTotal(bytesForUploadLimitMb(51)),
+        at50.rejectTotal(bytesForUploadLimitMb(51)),
         UploadRejection.aggregateTooLarge,
       );
     });
+
+    test('only the larger cap is a raise, so only it is ever offered', () {
+      expect(uploadLimitRaises(uploadLimitBaseMb, uploadLimitMaxMb), isTrue);
+      expect(
+        uploadLimitRaises(uploadLimitMaxMb, uploadLimitMaxMb),
+        isFalse,
+        reason:
+            'a request already on 50 MB has no remedy to offer, and offering one '
+            'would volunteer a Qredit onto the quote',
+      );
+      expect(uploadLimitRaises(legacyUploadLimitMb, uploadLimitMaxMb), isTrue);
+    });
+
+    test('the way back down is refused while the files are over it', () {
+      expect(
+        uploadLimitFits(
+          totalBytes: bytesForUploadLimitMb(40),
+          mb: uploadLimitBaseMb,
+        ),
+        isFalse,
+      );
+      expect(
+        uploadLimitFits(
+          totalBytes: bytesForUploadLimitMb(40),
+          mb: uploadLimitMaxMb,
+        ),
+        isTrue,
+      );
+    });
+
+    test('the wire value is one of the two literals, whatever the draft holds', () {
+      // `DocumentUploadLimitMbSchema` is a union of 25 and 50, so anything else is a 400 on
+      // create. The draft's field is a plain `int`, so the send normalises rather than
+      // trusting every writer to.
+      for (final int odd in <int>[0, 15, 30, 99, -5]) {
+        expect(
+          uploadLimitChoicesMb.contains(normalizeUploadLimitMb(odd)),
+          isTrue,
+          reason: '$odd must normalise onto a cap the contract accepts',
+        );
+      }
+    });
+
+    test(
+      'the larger cap costs a Qredit on the quote, not pesos from the wallet',
+      () {
+        // `SESSION_UPLOAD_LIMIT_QREDITS`. Named so the copy can state it; the charge itself
+        // is the server's, applied to the ENP's quote.
+        expect(uploadLimitUpgradeQredits, 1);
+      },
+    );
   });
 }
 

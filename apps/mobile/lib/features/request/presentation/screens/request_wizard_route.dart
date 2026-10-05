@@ -24,7 +24,6 @@ import 'package:mobile/features/onboarding/presentation/providers/resume_provide
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -124,23 +123,16 @@ class RequestSubmissionController extends _$RequestSubmissionController {
     // The draft write is inside the guard with the submission: a vault that refuses must
     // surface as a failed submission the user can retry, not as a spinner that never ends.
     state = await AsyncValue.guard<SubmittedRequest?>(() async {
-      // **The upload-limit payment is claimed from the server, at the moment it is
-      // consumed** (NPR-1). It is not cached on the draft: the succeeded intent lives on
-      // the server, `payment-status` reports it, and reading it here means an app killed
-      // between paying and submitting still claims the upgrade the client paid for.
-      //
-      // `consumableIntentId` is null unless the server says the payment succeeded, so an
-      // abandoned checkout is never claimed — and the status read failing leaves the field
-      // absent rather than failing the submission.
-      final String? paidUploadLimitIntentId = (await ref.read(
-        uploadLimitStatusProvider.future,
-      )).consumableIntentId;
-
+      // **Nothing to claim from the server any more** (NPR-1). Raising the cap used to be
+      // a wallet purchase, so this read `payment-status` here to pick up a succeeded
+      // intent at the moment it was consumed. The cap is now a choice already recorded on
+      // the draft by the add-document route, and `submit` sends it as `uploadLimitMb` —
+      // so there is no second source to reconcile, and a submission no longer waits on a
+      // network read that could fail.
       final RequestDraft marked = draft.copyWith(
         idempotencyKey:
             draft.idempotencyKey ?? RequestDraft.newIdempotencyKey(),
         wasSubmitted: true,
-        uploadLimitPaymentIntentId: paidUploadLimitIntentId,
       );
       await ref.read(requestDraftControllerProvider.notifier).record(marked);
       return ref.read(requestClientProvider).submit(marked);
@@ -814,6 +806,26 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           _paidSlot = selectedSlot;
         });
         await _checkPayment();
+        return;
+      }
+
+      // **An invoiced quote has nothing to open, and that is not a failure.** With
+      // `ESNAPPED_ENABLED=true` the server issues an e-invoice and emails it when the
+      // payment status is read, so `checkoutUrl` is null by design. Falling through to the
+      // "could not open the payment page" refusal below told the client something had gone
+      // wrong and left them unaware an invoice was on its way.
+      if (payment.isInvoiced) {
+        setState(() {
+          _paymentAppointmentId = payment.appointmentId;
+          _paidSlot = selectedSlot;
+        });
+        _say(
+          (payment.einvoiceReferenceNo ?? '').trim().isEmpty
+              ? l10n.reqQuoteEinvoicePending
+              : l10n.reqQuoteEinvoiceIssued(
+                  payment.einvoiceReferenceNo!.trim(),
+                ),
+        );
         return;
       }
 

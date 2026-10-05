@@ -33,8 +33,6 @@ jest.mock("./hyperverge-webhook.service", () => ({
 jest.mock("./lib/apply-dedupe-outcome-from-kyc", () => ({
 	dedupeReviewDecisionFromTxnRaw: (raw: { dedupeReview?: { status?: string } } | null) =>
 		raw?.dedupeReview?.status ?? null,
-	earlyDedupeStatusFromTxnRaw: (raw: { earlyDedupe?: { status?: string } } | null) =>
-		raw?.earlyDedupe?.status ?? null,
 }))
 
 type Txn = {
@@ -58,7 +56,7 @@ describe("HypervergeStatusRefreshService", () => {
 	let profile: { identityStatus: string; latestHypervergeTxnId: string | null } | null
 	let txns: Map<string, Txn>
 	let kycLogs: { getKycLogs: jest.Mock }
-	let webhook: { handleVerifiedJsonPayload: jest.Mock; checkDuplicateEarly: jest.Mock }
+	let webhook: { handleVerifiedJsonPayload: jest.Mock }
 	let service: HypervergeStatusRefreshService
 	const updateSet = jest.fn()
 
@@ -118,7 +116,6 @@ describe("HypervergeStatusRefreshService", () => {
 		}
 		webhook = {
 			handleVerifiedJsonPayload: jest.fn(async () => ({})),
-			checkDuplicateEarly: jest.fn(async () => ({ kind: "none", reason: "no_outcome" })),
 		}
 		const redis = { getClient: () => null } as unknown as RedisService
 		service = new HypervergeStatusRefreshService(
@@ -167,29 +164,17 @@ describe("HypervergeStatusRefreshService", () => {
 		await expect(refresh(T0)).resolves.toEqual({ result: "unchanged" })
 		expect(webhook.handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(updateSet).toHaveBeenCalledTimes(1)
-		expect(webhook.checkDuplicateEarly).toHaveBeenCalledWith(
-			expect.objectContaining({ id: "t1" }),
-			"hv-t1",
-			[0]
-		)
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
 	})
 
-	it("returns updated when the early duplicate check blocks during review", async () => {
-		addTxn({ id: "t1" })
-		kycLogs.getKycLogs.mockResolvedValue({ result: { applicationStatus: "needs_review" } })
-		webhook.checkDuplicateEarly.mockResolvedValue({ kind: "blocked", matchedUid: "other" })
-		await expect(refresh(T0)).resolves.toEqual({ result: "updated" })
-		expect(webhook.handleVerifiedJsonPayload).not.toHaveBeenCalled()
-	})
-
-	it("skips the early duplicate check once it came back clear", async () => {
+	it("keeps a suspected duplicate in review instead of blocking it", async () => {
 		addTxn({
 			id: "t1",
-			rawResponseJson: { workflowKind: "onboarding", earlyDedupe: { status: "clear" } },
+			rawResponseJson: { workflowKind: "onboarding", dedupeReview: { status: "pending" } },
 		})
 		kycLogs.getKycLogs.mockResolvedValue({ result: { applicationStatus: "needs_review" } })
 		await expect(refresh(T0)).resolves.toEqual({ result: "unchanged" })
-		expect(webhook.checkDuplicateEarly).not.toHaveBeenCalled()
+		expect(webhook.handleVerifiedJsonPayload).not.toHaveBeenCalled()
 	})
 
 	it("returns unchanged on a HyperVerge rate limit", async () => {

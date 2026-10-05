@@ -22,6 +22,7 @@ import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-pa
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
+import { esnappedAccountContract } from "./esnapped/esnapped-account.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { externalApiContract } from "./external-api/external-api.contract.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
@@ -123,6 +124,7 @@ export type V1Contract = {
 	privacy: typeof privacyContract
 	push: typeof pushContract
 	vouchers: typeof vouchersContract
+	esnappedAccount: typeof esnappedAccountContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -186,5 +188,6 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		wallet: walletContract,
 		tokens: tokensContract,
 		vouchers: vouchersContract,
+		esnappedAccount: esnappedAccountContract,
 	})
 ) as unknown as V1Contract

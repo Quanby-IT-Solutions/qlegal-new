@@ -7,8 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/documents/domain/upload_limit.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -68,9 +66,6 @@ void main() {
       overrides: [
         draftSecureStorageProvider.overrideWithValue(vault),
         currentProfileProvider.overrideWith((Ref ref) async => verified),
-        uploadLimitStatusProvider.overrideWith(
-          (Ref ref) async => const UploadLimitStatus.unknown(),
-        ),
       ],
     );
     addTearDown(container.dispose);

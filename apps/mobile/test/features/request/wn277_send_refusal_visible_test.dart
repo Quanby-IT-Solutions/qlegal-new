@@ -13,8 +13,6 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
-import 'package:mobile/features/documents/domain/upload_limit.dart';
-import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
@@ -83,11 +81,6 @@ void main() {
               ? profileAnswers.first
               : profileAnswers.removeAt(0);
         }),
-        // NPR-1's cap read. It is awaited inside `submit()` before the request is sent, so
-        // a submission cannot be reached without it answering.
-        uploadLimitStatusProvider.overrideWith(
-          (Ref ref) async => const UploadLimitStatus.unknown(),
-        ),
       ],
     );
   }
@@ -110,9 +103,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    container.read(requestStepControllerProvider.notifier).goTo(
-      RequestStep.review,
-    );
+    container
+        .read(requestStepControllerProvider.notifier)
+        .goTo(RequestStep.review);
     await tester.pumpAndSettle();
     return container;
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -323,7 +324,7 @@ class _NotarizedDocumentSectionState
             isRefreshing: _refreshing,
             failure: _failure,
             onRequestCertifiedCopy: () => _openRequestForm(resolved),
-            onPayFromWallet: () => _pay(resolved),
+            onPayCheckout: () => _pay(resolved),
             onVerify: _openVerify,
             onRequestVoid: () => _openVoidForm(resolved),
             // **A control, as well as the poll.** Several stage sentences already tell the
@@ -335,13 +336,17 @@ class _NotarizedDocumentSectionState
     );
   }
 
-  /// Settles the quoted fee from the wallet.
+  /// Starts AltPayNet checkout for the quoted fee and hands the client to it.
   ///
-  /// **Exactly one debit.** The server holds a partial unique index limiting a request to
-  /// one succeeded CTC payment, so the control is disabled for the duration rather than
-  /// left tappable — and the reply is read back onto the row rather than assumed, because
-  /// an interrupted response is reconciled by reading the state again, never by retrying
-  /// blind.
+  /// **Nothing is announced as paid here.** This used to debit the wallet, where a
+  /// succeeded reply *was* the payment, so it announced one. Opening a gateway page is not
+  /// a payment: the money settles out of band, and saying otherwise would tell a user who
+  /// then abandoned the page that they had paid. The resume hook and the `paymentDue` poll
+  /// are what notice the settlement, which is why that stage is in `awaitsDecision`.
+  ///
+  /// **A repeat tap is a refresh, not a second charge.** The server keys the intent to the
+  /// request and limits it to one succeeded CTC payment, so the control is disabled for the
+  /// duration and an interrupted reply is reconciled by reading the state again.
   Future<void> _pay(SignedDocumentRecord record) async {
     final CertifiedCopyRequest? ctc = record.ctc;
     if (ctc == null || _paying) return;
@@ -349,19 +354,35 @@ class _NotarizedDocumentSectionState
     setState(() {
       _paying = true;
       // A previous attempt's failure is not this one's, and left on screen it would sit
-      // under a payment that had just worked.
+      // under a checkout that had just opened.
       _failure = null;
     });
     try {
-      final CertifiedCopyRequest? paid = await ref
+      final CertifiedCopyRequest? started = await ref
           .read(certifiedCopyClientProvider)
-          .payFromWallet(ctc.id);
+          .startPayment(ctc.id);
       if (!mounted) return;
-      ref.read(signedDocumentsProvider.notifier).applyCtc(record.id, paid);
+      ref.read(signedDocumentsProvider.notifier).applyCtc(record.id, started);
       ref.invalidate(ctcPaymentStatusProvider);
-      QSemantics.announce(context, context.l10n.ctcPaidConfirmation);
-      // The grant is the ENP's and may already have happened; the authoritative row is
-      // the server's, so it is re-read rather than inferred from the payment reply.
+
+      // **The server's URL, never one built here.** No checkout page means there is
+      // nothing to hand the client to, which is a refusal rather than a silent no-op.
+      final String? checkoutUrl = started?.checkoutUrl;
+      if (checkoutUrl == null || checkoutUrl.trim().isEmpty) {
+        setState(() => _failure = context.l10n.ctcPayCouldNotOpen);
+        return;
+      }
+      final bool opened = await launchUrl(
+        Uri.parse(checkoutUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        setState(() => _failure = context.l10n.ctcPayCouldNotOpen);
+        return;
+      }
+      // The grant is the ENP's and the settlement is the gateway's; the authoritative row
+      // is the server's, so it is re-read rather than inferred from the checkout reply.
       unawaited(_refreshQuietly());
     } on Object catch (error) {
       if (!mounted) return;

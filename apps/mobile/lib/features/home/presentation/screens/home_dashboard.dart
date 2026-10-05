@@ -19,7 +19,7 @@ class HomeDashboard extends StatelessWidget {
   const HomeDashboard({
     super.key,
     required this.summary,
-    required this.onStartNotarization,
+    required this.onStartRequest,
     required this.onSeeAllDocuments,
     required this.onOpenDocument,
     required this.onOpenSettings,
@@ -32,7 +32,7 @@ class HomeDashboard extends StatelessWidget {
 
   /// The one primary action. Gated by FR-NAV-05 for a browse-only user — the caller
   /// decides, because the explanation and the resume belong to the shell, not here.
-  final VoidCallback onStartNotarization;
+  final VoidCallback onStartRequest;
 
   final VoidCallback onSeeAllDocuments;
   final void Function(HomeDocument document) onOpenDocument;
@@ -127,14 +127,14 @@ class HomeDashboard extends StatelessWidget {
                     // reference draws it: the campaign card sells a service to someone
                     // who already knows what it is, and says nothing to someone who has
                     // never been through the flow. This one names all four steps.
-                    _FirstNotarizationCard(onPressed: onStartNotarization),
+                    _FirstNotarizationCard(onPressed: onStartRequest),
                     const SizedBox(height: AppSpacing.md),
                     // FR-NAV-06 / FR-GEN-09 — never a blank area.
                     _EmptyActivity(key: const Key('home-recent-list')),
                     const SizedBox(height: AppSpacing.md),
                     const _Assurances(),
                   ] else ...<Widget>[
-                    _PrimaryCard(onPressed: onStartNotarization),
+                    _PrimaryCard(onPressed: onStartRequest),
                     const SizedBox(height: AppSpacing.md),
                     // **Grouped by state, as the reference draws it.** One undifferentiated
                     // list made the user read every row to find the one still waiting on
@@ -351,7 +351,7 @@ class _PrimaryCard extends StatelessWidget {
                       icon: Icons.arrow_forward,
                       iconAlignment: IconAlignment.end,
                       fullWidth: true,
-                      analyticsAction: 'start_notarization',
+                      analyticsAction: 'start_request',
                     ),
                   ],
                 ),

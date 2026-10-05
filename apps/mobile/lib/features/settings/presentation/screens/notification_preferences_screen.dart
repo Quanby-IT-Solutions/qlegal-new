@@ -102,14 +102,21 @@ class NotificationPreferencesScreen extends StatelessWidget {
                 children: <Widget>[
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
+                  // Shrinks only when the word is wider than the page: at 310% it
+                  // broke as "Notification" / "s" (NTF-19 row 22, as the centre did).
                   Semantics(
                     key: const Key('settings-detail-header'),
                     header: true,
-                    child: Text(
-                      l10n.setNotifications,
-                      style: stacked
-                          ? theme.textTheme.titleLarge
-                          : theme.textTheme.headlineMedium,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        l10n.setNotifications,
+                        maxLines: 1,
+                        style: stacked
+                            ? theme.textTheme.titleLarge
+                            : theme.textTheme.headlineMedium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -412,12 +419,14 @@ class _PreferenceSwitch extends StatelessWidget {
             ),
     );
 
-    Widget accessible(Widget child) => Semantics(
-      label: subtitle == null ? title : '$title. $subtitle',
-      toggled: value,
-      enabled: true,
-      onTap: () => onChanged(!value),
-      child: ExcludeSemantics(child: child),
+    // The label merges onto the switch's own node rather than replacing it, so the
+    // switch's tap handler still sends the event TalkBack reads the new state from
+    // (see CompactSettingsSwitch).
+    Widget accessible(Widget child) => MergeSemantics(
+      child: Semantics(
+        label: subtitle == null ? title : '$title. $subtitle',
+        child: child,
+      ),
     );
 
     if (!stacked) return tile;

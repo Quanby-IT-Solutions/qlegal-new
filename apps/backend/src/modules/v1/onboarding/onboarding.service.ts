@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
@@ -11,7 +11,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
@@ -25,12 +24,9 @@ import { IntegrationService } from "@/modules/v1/integration/integration.service
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
-import { HypervergeWebhookService } from "./hyperverge-webhook.service"
-import {
-	dedupeReviewDecisionFromTxnRaw,
-	type DedupeApplyResult,
-} from "./lib/apply-dedupe-outcome-from-kyc"
+import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
+import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -78,19 +74,11 @@ function completedStepsBefore(
 	return flow.slice(0, idx) as OnboardingStepKey[]
 }
 
-/** SDK statuses where HyperVerge may already have a dedupe result worth blocking on. */
-const EARLY_DEDUPE_STATUSES = new Set(["needs_review", "success"])
-const EARLY_DEDUPE_CALLBACK_RETRY_DELAYS_MS = [0, 1_500, 3_000] as const
-const EARLY_DEDUPE_CALLBACK_TIMEOUT_MS = 8_000
-
 @Injectable()
 export class OnboardingService {
-	private readonly log = new Logger(OnboardingService.name)
-
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
-		private readonly integration: IntegrationService,
-		private readonly webhook: HypervergeWebhookService
+		private readonly integration: IntegrationService
 	) {}
 
 	/**
@@ -244,6 +232,32 @@ export class OnboardingService {
 		})
 	}
 
+	/**
+	 * A submitted KYC still awaiting HyperVerge's decision (review or success promotion) blocks a new
+	 * attempt. A transaction HyperVerge no longer knows about never locks the user out.
+	 */
+	private async assertNoKycAwaitingDecision(
+		profile:
+			| Pick<typeof enpProfiles.$inferSelect, "identityStatus" | "latestHypervergeTxnId">
+			| undefined
+	): Promise<void> {
+		if (profile?.identityStatus !== "pending" || !profile.latestHypervergeTxnId) return
+		const [txn] = await db
+			.select({
+				status: hypervergeTransactions.status,
+				rawResponseJson: hypervergeTransactions.rawResponseJson,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, profile.latestHypervergeTxnId))
+			.limit(1)
+		if (!txn || (txn.status !== "needs_review" && txn.status !== "success")) return
+		if (isHypervergeTxnPermanentlySkipped(txn.rawResponseJson)) return
+		throw new ORPCError("CONFLICT", {
+			message:
+				"Your identity verification is being reviewed. You can start a new verification once the review is complete.",
+		})
+	}
+
 	async startHypervergeAttempt(
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"
@@ -253,6 +267,10 @@ export class OnboardingService {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
 			})
+		}
+
+		if (workflow === "onboarding") {
+			await this.assertNoKycAwaitingDecision(enp ?? client)
 		}
 
 		/** Profile KYC is free for clients and ENPs — Qredits are only consumed by notarization sessions. */
@@ -440,50 +458,7 @@ export class OnboardingService {
 			})
 		})
 
-		if (!isLivenessWorkflowKind(workflowKind) && EARLY_DEDUPE_STATUSES.has(dbStatus)) {
-			await this.checkDuplicateOnCallback(txn, tid)
-		}
-
 		return { ok: true as const }
-	}
-
-	/**
-	 * HyperVerge sends duplicates to manual review and only webhooks after a reviewer decides; block
-	 * here so the web's post-callback refetch already sees it. Slow Logs continue in the background.
-	 */
-	private async checkDuplicateOnCallback(
-		txn: { id: string; userId: string },
-		transactionId: string
-	): Promise<void> {
-		const quick = this.webhook
-			.checkDuplicateEarly(txn, transactionId, EARLY_DEDUPE_CALLBACK_RETRY_DELAYS_MS)
-			.catch((error: unknown) => {
-				this.log.warn(
-					`EARLY_DEDUPE_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
-				)
-				return null
-			})
-		let timer: ReturnType<typeof setTimeout> | undefined
-		const timedOut = new Promise<"timeout">(resolve => {
-			timer = setTimeout(() => resolve("timeout"), EARLY_DEDUPE_CALLBACK_TIMEOUT_MS)
-		})
-		const first = await Promise.race([quick, timedOut])
-		clearTimeout(timer)
-
-		const retryInBackground = (r: DedupeApplyResult | null) => {
-			const logsNotReady =
-				r?.kind === "none" && (r.reason === "no_outcome" || r.reason === "logs_error")
-			if (!logsNotReady) return
-			void this.webhook
-				.checkDuplicateEarly(txn, transactionId, HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS)
-				.catch((error: unknown) => {
-					this.log.warn(
-						`EARLY_DEDUPE_BACKGROUND_FAILED transactionId=${transactionId}: ${error instanceof Error ? error.message : String(error)}`
-					)
-				})
-		}
-		if (first === "timeout") void quick.then(retryInBackground)
-		else retryInBackground(first)
 	}
 
 	async skipEnpKyc(userId: string) {

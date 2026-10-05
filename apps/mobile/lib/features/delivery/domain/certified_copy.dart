@@ -50,14 +50,14 @@ enum CtcStage {
   awaitingQuote,
 
   /// Priced and unpaid.
-  paymentDue,
-
-  /// Priced, unpaid, and the wallet does not cover it.
   ///
-  /// **Its own state because its remedy is its own.** Offering a wallet debit the server
-  /// would refuse is the "doomed payment" the ticket rules out; this state offers the
-  /// funding path instead.
-  insufficientBalance,
+  /// **One unpaid state, not two.** There used to be an `insufficientBalance` beside this
+  /// one, because the fee was settled from the client's QLegal Wallet and a balance that
+  /// did not cover it had its own remedy. `POST /signed/ctc/{id}/payment/wallet` and the
+  /// `walletBalancePhp` the decision rested on are both gone: the fee is now settled at
+  /// AltPayNet checkout, or billed through an e-Snapped e-invoice. Neither can be refused
+  /// in advance for want of a balance, so there is nothing left to split.
+  paymentDue,
 
   /// Paid, and the ENP has not decided yet.
   paidAwaitingGrant,
@@ -81,24 +81,18 @@ enum CtcStage {
 
   /// What the client is told.
   ///
-  /// **The two money-bearing states take their figures as arguments**, because the figures
-  /// are the server's and this enum holds none: `quotedFeePhp` and `walletBalancePhp` live
-  /// on [CertifiedCopyRequest]. A label that formatted its own numbers would be a second
-  /// place able to state a fee.
-  String labelOf(AppL10n l10n, {String? amount, String? balance}) =>
-      switch (this) {
-        CtcStage.available => l10n.ctcStageAvailable,
-        CtcStage.awaitingQuote => l10n.ctcStageAwaitingQuote,
-        CtcStage.paymentDue => l10n.ctcStagePaymentDue(amount ?? ''),
-        CtcStage.insufficientBalance => l10n.ctcStageInsufficientBalance(
-          amount ?? '',
-          balance ?? '',
-        ),
-        CtcStage.paidAwaitingGrant => l10n.ctcStagePaidAwaitingGrant,
-        CtcStage.granted => l10n.ctcStageGranted,
-        CtcStage.refused => l10n.ctcStageRefused,
-        CtcStage.unknown => l10n.ctcStageUnknown,
-      };
+  /// **The money-bearing state takes its figure as an argument**, because the figure is the
+  /// server's and this enum holds none: `quotedFeePhp` lives on [CertifiedCopyRequest]. A
+  /// label that formatted its own number would be a second place able to state a fee.
+  String labelOf(AppL10n l10n, {String? amount}) => switch (this) {
+    CtcStage.available => l10n.ctcStageAvailable,
+    CtcStage.awaitingQuote => l10n.ctcStageAwaitingQuote,
+    CtcStage.paymentDue => l10n.ctcStagePaymentDue(amount ?? ''),
+    CtcStage.paidAwaitingGrant => l10n.ctcStagePaidAwaitingGrant,
+    CtcStage.granted => l10n.ctcStageGranted,
+    CtcStage.refused => l10n.ctcStageRefused,
+    CtcStage.unknown => l10n.ctcStageUnknown,
+  };
 }
 
 /// The ENB compliance answers a certified-copy request must carry (NPR-6).
@@ -184,7 +178,10 @@ class CertifiedCopyRequest {
     this.quoteSentAt,
     this.paymentRequired = false,
     this.paymentPaid = false,
-    this.walletBalancePhp,
+    this.checkoutUrl,
+    this.einvoiceEnabled = false,
+    this.einvoiceReferenceNo,
+    this.einvoiceIssuing = false,
   });
 
   final String id;
@@ -194,15 +191,30 @@ class CertifiedCopyRequest {
   final String? refusalReason;
 
   /// Integer pesos, and the **server's**. A client that computed its own would quote a
-  /// figure the wallet debit then refused.
+  /// figure the gateway then refused.
   final int? quotedFeePhp;
   final DateTime? quoteSentAt;
   final bool paymentRequired;
   final bool paymentPaid;
 
-  /// The active workspace's wallet balance. Null when the server did not say, which is not
-  /// zero and is not "affordable".
-  final int? walletBalancePhp;
+  /// Where AltPayNet's secure page lives, once a checkout has been started.
+  ///
+  /// **Null until `POST /signed/ctc/{id}/payment` has answered.** The client does not build
+  /// gateway URLs; it opens the one the server issued.
+  final String? checkoutUrl;
+
+  /// Whether this fee is billed through an e-Snapped e-invoice rather than a checkout.
+  ///
+  /// **Decides whether there is anything for the client to pay here at all.** When the
+  /// platform bills by invoice, offering a checkout would start a second settlement path
+  /// for money already invoiced.
+  final bool einvoiceEnabled;
+
+  /// The e-Snapped invoice number, once issued. Null while it is still being created.
+  final String? einvoiceReferenceNo;
+
+  /// True while the invoice exists but has not been sent yet.
+  final bool einvoiceIssuing;
 
   /// Whether the ENP has priced it.
   bool get isQuoted => quotedFeePhp != null && quotedFeePhp! > 0;
@@ -220,23 +232,19 @@ class CertifiedCopyRequest {
   /// alone would lock a granted copy behind a debt nobody had asked for.
   bool get paymentOutstanding => paymentRequired && isQuoted && !paymentPaid;
 
-  /// Whether the wallet covers the quoted fee.
+  /// Whether the client settles this fee themselves, or only waits for an invoice.
   ///
-  /// An unreported balance is **not** an affordable one: the funding path is offered
-  /// rather than a debit the server would refuse.
-  bool get walletCovers {
-    final int? balance = walletBalancePhp;
-    final int? fee = quotedFeePhp;
-    return balance != null && fee != null && balance >= fee;
-  }
+  /// **An invoiced fee offers no control.** `einvoiceEnabled` means e-Snapped bills it on
+  /// the ENP's or firm's behalf, so a checkout button here would open a second way to pay
+  /// money that is already on an invoice.
+  bool get isClientPayable => !einvoiceEnabled;
 
   /// The same request with the money the payment route reports (`WN-253`).
   ///
-  /// **The list does not carry a wallet balance.** `SignedDocumentCtcRequestSchema` has no
-  /// `walletBalancePhp` — only `GET /signed/ctc/{id}/payment` does — so a row read from
-  /// the list alone can never satisfy [walletCovers], and every quote resolved to
-  /// "insufficient balance" with no figure and no way to pay. The ENP's decision stays the
-  /// list's; the money comes from the route that owns it.
+  /// **The list carries the ENP's decision; the payment route carries the settlement.**
+  /// `SignedDocumentCtcRequestSchema` has none of the checkout or invoice fields — only
+  /// `GET /signed/ctc/{id}/payment` does — so merging rather than replacing is what keeps a
+  /// row read from the list alone from looking like an unpaid, uninvoiced fee.
   CertifiedCopyRequest withMoney(
     CertifiedCopyRequest money,
   ) => CertifiedCopyRequest(
@@ -246,10 +254,13 @@ class CertifiedCopyRequest {
     quotedFeePhp: quotedFeePhp,
     quoteSentAt: quoteSentAt,
     paymentRequired: paymentRequired,
-    // The payment route is where a wallet debit lands, so its answer is the fresher
-    // of the two. Never downgraded to unpaid: the list may simply not have caught up.
+    // The payment route is where settlement lands, so its answer is the fresher of the
+    // two. Never downgraded to unpaid: the list may simply not have caught up.
     paymentPaid: paymentPaid || money.paymentPaid,
-    walletBalancePhp: money.walletBalancePhp ?? walletBalancePhp,
+    checkoutUrl: money.checkoutUrl ?? checkoutUrl,
+    einvoiceEnabled: money.einvoiceEnabled || einvoiceEnabled,
+    einvoiceReferenceNo: money.einvoiceReferenceNo ?? einvoiceReferenceNo,
+    einvoiceIssuing: money.einvoiceIssuing,
   );
 
   /// Which of the five client-facing states this is.
@@ -262,20 +273,14 @@ class CertifiedCopyRequest {
         // (`WN-246`). Web keeps view and download locked behind `!paymentDue` whatever the
         // outcome says; collapsing this into `granted` would open certified content
         // against an unpaid quote.
-        if (paymentOutstanding) {
-          return walletCovers
-              ? CtcStage.paymentDue
-              : CtcStage.insufficientBalance;
-        }
+        if (paymentOutstanding) return CtcStage.paymentDue;
         return CtcStage.granted;
       case CtcOutcome.refused:
         return CtcStage.refused;
       case CtcOutcome.pending:
         if (paymentPaid) return CtcStage.paidAwaitingGrant;
         if (!paymentRequired || !isQuoted) return CtcStage.awaitingQuote;
-        return walletCovers
-            ? CtcStage.paymentDue
-            : CtcStage.insufficientBalance;
+        return CtcStage.paymentDue;
     }
   }
 
@@ -283,8 +288,8 @@ class CertifiedCopyRequest {
     final Object? id = json['id'];
     if (id is! String || id.isEmpty) return null;
     final Object? fee = json['quotedFeePhp'];
-    final Object? balance = json['walletBalancePhp'];
     final Object? sentAt = json['quoteSentAt'];
+    final Object? invoice = json['einvoice'];
     return CertifiedCopyRequest(
       id: id,
       outcome: CtcOutcome.fromWire(json['outcome']),
@@ -293,7 +298,15 @@ class CertifiedCopyRequest {
       quoteSentAt: sentAt is String ? DateTime.tryParse(sentAt) : null,
       paymentRequired: json['paymentRequired'] == true,
       paymentPaid: json['paymentPaid'] == true,
-      walletBalancePhp: balance is num ? balance.toInt() : null,
+      checkoutUrl: json['checkoutUrl'] as String?,
+      // **`== true`, so an absent flag is "not invoiced".** Reading a missing field as
+      // invoiced would hide the checkout from a client who is the one meant to pay.
+      einvoiceEnabled: json['einvoiceEnabled'] == true,
+      einvoiceReferenceNo: invoice is Map<String, Object?>
+          ? invoice['referenceNo'] as String?
+          : null,
+      einvoiceIssuing:
+          invoice is Map<String, Object?> && invoice['issuing'] == true,
     );
   }
 }
@@ -424,8 +437,13 @@ class SignedDocumentRecord {
       !isVoided &&
       (ctcStage == CtcStage.available || ctcStage == CtcStage.refused);
 
-  /// Whether the fee may be settled from the wallet now.
-  bool get allowsCtcPayment => !isVoided && ctcStage.allowsPayment;
+  /// Whether the client may start a checkout for the fee now.
+  ///
+  /// **An invoiced fee is not payable here.** When e-Snapped bills it, the money is already
+  /// on an invoice and a checkout would open a second way to settle it — see
+  /// [CertifiedCopyRequest.isClientPayable].
+  bool get allowsCtcPayment =>
+      !isVoided && ctcStage.allowsPayment && (ctc?.isClientPayable ?? false);
 
   /// Whether the certified content may be opened.
   ///
@@ -445,7 +463,6 @@ class SignedDocumentRecord {
       switch (ctcStage) {
         CtcStage.awaitingQuote ||
         CtcStage.paymentDue ||
-        CtcStage.insufficientBalance ||
         CtcStage.paidAwaitingGrant ||
         // An unrecognised outcome is worth re-reading: this build could not place it, and
         // the next answer may be one it can.

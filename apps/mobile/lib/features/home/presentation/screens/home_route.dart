@@ -70,7 +70,7 @@ class HomeRoute extends ConsumerWidget {
           documentsStale: list?.isStale ?? false,
           documentsRetrievedAt: list?.retrievedAt,
           // The server's verdict (`WN-130`). This inferred verification from onboarding
-          // completion, and `_startNotarization` below admits a verified user straight into
+          // completion, and `_startRequest` below admits a verified user straight into
           // the wizard — so the inference did not merely mislabel a badge, it opened the
           // notarisation flow to someone who had never photographed an ID.
           isVerified:
@@ -93,7 +93,7 @@ class HomeRoute extends ConsumerWidget {
       // greeting and whether the notarisation card lets the user through, so a stale one is
       // the difference between being admitted and being sent to verify again.
       onRefresh: () async => ref.invalidate(currentProfileProvider),
-      onStartNotarization: () => _startNotarization(context, ref, data),
+      onStartRequest: () => _startRequest(context, ref, data),
       onSeeAllDocuments: () => context.go(AppRoutes.documents),
       onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
       // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
@@ -107,7 +107,7 @@ class HomeRoute extends ConsumerWidget {
   }
 
   /// FR-NAV-05 — explain, resume, and come back.
-  Future<void> _startNotarization(
+  Future<void> _startRequest(
     BuildContext context,
     WidgetRef ref,
     HomeSummary summary,

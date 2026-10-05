@@ -1,5 +1,4 @@
 import 'dart:io' as io;
-import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -17,6 +16,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 

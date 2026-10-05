@@ -343,6 +343,10 @@ class PushRegistration extends _$PushRegistration {
       // The local drawer goes whether or not the server could be told. Leaving the token
       // behind because the network was down would be the wrong half to skip.
       await store.clear();
+      // So do the banners already on the device (NTF-19 row 26): a cleared inbox under a
+      // shade still saying "You have a new message" is the previous account showing
+      // through on a shared handset, and its tap opened that account's conversation.
+      await ref.read(notificationPresenterProvider).dismissAll();
       state = const AsyncValue<String?>.data(null);
     }
   }

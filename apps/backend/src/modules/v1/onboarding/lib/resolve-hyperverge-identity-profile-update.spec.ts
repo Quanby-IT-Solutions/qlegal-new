@@ -208,4 +208,26 @@ describe("resolveHypervergeIdentityProfileUpdate", () => {
 			clearIdentityLastExpiredAt: false,
 		})
 	})
+
+	it("verifies a reviewer's approval without waiting for dedupe", () => {
+		const now = new Date("2026-10-02T01:00:00.000Z")
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"manually_approved",
+			{ ...verifiedProfile, identityStatus: "pending", identityVerifiedAt: null },
+			{
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: null,
+				now,
+				successPendingDedupe: true,
+				reviewerApproved: true,
+			}
+		)
+		expect(result).toMatchObject({
+			apply: true,
+			identityStatus: "verified",
+			identityVerifiedAt: now,
+			clearIdentityLastExpiredAt: true,
+		})
+	})
 })

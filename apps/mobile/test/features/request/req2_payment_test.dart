@@ -76,6 +76,48 @@ void main() {
       expect(p.isReadyToPay, isTrue);
     });
 
+    test('an e-invoiced quote is not ready to pay, and says why', () async {
+      // With `ESNAPPED_ENABLED=true` the server issues an invoice and emails it when the
+      // payment status is read, so there is no checkout to open. Reading that null as "the
+      // provider issued nothing" made the handoff report a failure to open a page that was
+      // never meant to exist.
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":false,"totalFeePhp":1500,'
+            '"checkoutUrl":null,"paymentProvider":"esnapped",'
+            '"einvoiceEnabled":true,'
+            '"einvoice":{"referenceNo":"INV-7","issuing":false}}',
+      });
+      final QuotePayment p = await clientWith(r).startQuotePayment('r1');
+
+      expect(p.isInvoiced, isTrue);
+      expect(
+        p.isReadyToPay,
+        isFalse,
+        reason:
+            'there is no page to open, and offering one would be a second '
+            'settlement path for money already on an invoice',
+      );
+      expect(p.einvoiceReferenceNo, 'INV-7');
+    });
+
+    test('an absent e-invoice flag leaves the checkout alone', () async {
+      // `== true`, never a truthy read: the field is absent unless the platform has
+      // e-invoicing on, and reading that as invoiced would hide the checkout from every
+      // client who is meant to use one.
+      final _Router r = _Router(<String, String>{
+        'quote-appointment': '{"appointmentId":"apt_1"}',
+        'booking-quote/payment':
+            '{"appointmentId":"apt_1","paid":false,"totalFeePhp":1500,'
+            '"checkoutUrl":"https://pay.example/x"}',
+      });
+      final QuotePayment p = await clientWith(r).startQuotePayment('r1');
+
+      expect(p.isInvoiced, isFalse);
+      expect(p.isReadyToPay, isTrue);
+    });
+
     test('no appointment id is refused, never guessed at', () async {
       // A checkout opened on a guess would take money for an appointment nobody can find.
       await expectLater(

@@ -400,7 +400,7 @@ final class NotificationPresenterProvider
 }
 
 String _$notificationPresenterHash() =>
-    r'9d22b2baaab0e4315233abd756621d1e1b5333c8';
+    r'7f81a3af13077c4f58d5f4d2305f9de5658509cc';
 
 /// **The join `PushGateway` never had** (`WN-149`).
 ///
@@ -473,7 +473,7 @@ final class MessageAlertsProvider
   }
 }
 
-String _$messageAlertsHash() => r'6209d4d3e85224e4ec017b7986fca6a14aca04c2';
+String _$messageAlertsHash() => r'e3a73b950a6bb07cdf5770565ed6d387623e1d58';
 
 @ProviderFor(pushDelivery)
 const pushDeliveryProvider = PushDeliveryProvider._();
@@ -830,7 +830,7 @@ final class NotificationCentreProvider
 }
 
 String _$notificationCentreHash() =>
-    r'58c6722275bedf857eb4960ef5fe89722fe7ba90';
+    r'd1e5a8b402d0faf15688c7ac8e57a14e3d8b4b11';
 
 /// The notification centre's contents (FR-NOT-04).
 

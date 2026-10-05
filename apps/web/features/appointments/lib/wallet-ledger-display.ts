@@ -23,14 +23,16 @@ export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
 			return "Top-up"
 		case "quote_apply":
 			return entry.appointmentTitle
-				? `Applied to quote · ${entry.appointmentTitle}`
-				: "Applied to a quote"
+				? `Credit applied to quote · ${entry.appointmentTitle}`
+				: "Credit applied to a quote"
 		case "quote_apply_reversal":
 			return entry.appointmentTitle
 				? `Restored from quote · ${entry.appointmentTitle}`
 				: "Restored from a quote"
 		case "upload_limit_purchase":
 			return "Upload limit upgrade"
+		case "ctc_fee":
+			return "Certified true copy fee"
 		case "refund_pending":
 			return "Refund requested (pending approval)"
 		case "refund_completed":

@@ -36,7 +36,7 @@ const IDENTITY_LABEL: Record<string, string> = {
 
 const PERMISSIONS = [
 	"Upload documents and create notarization requests for you",
-	"See quotes, pay them from your QLegal wallet, and schedule sessions",
+	"See quotes and schedule sessions",
 	"Send signing links and read the status of your notarizations",
 	"Download your notarized documents",
 ]

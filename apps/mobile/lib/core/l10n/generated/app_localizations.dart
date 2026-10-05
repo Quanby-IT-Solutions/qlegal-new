@@ -2652,16 +2652,16 @@ abstract class AppL10n {
   /// **'Ready to get things notarized today? We\'re here to make it simple.'**
   String get homeGreetingSubtitle;
 
-  /// NAV-1 / FR-NAV-01 — the one dominant primary action, verbatim from Annex A-2 screen 1.
+  /// NAV-1 / FR-NAV-01 — the one dominant primary action. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
   ///
   /// In en, this message translates to:
-  /// **'Start a notarization.'**
+  /// **'What do you need?'**
   String get homePrimaryTitle;
 
-  /// NAV-1 / FR-NAV-01 — verbatim from Annex A-2 screen 1.
+  /// NAV-1 / FR-NAV-01 — opens the request wizard at the purpose step. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
   ///
   /// In en, this message translates to:
-  /// **'Start a notarization'**
+  /// **'Get started'**
   String get homePrimaryAction;
 
   /// NAV-1 — Annex A-2 screen 1 section heading, verbatim.
@@ -2676,10 +2676,10 @@ abstract class AppL10n {
   /// **'View all'**
   String get homeDocumentsSeeAll;
 
-  /// NAV-1 — the line beneath the hero card's heading, verbatim from the approved reference.
+  /// NAV-1 — the line beneath the hero card's heading. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
   ///
   /// In en, this message translates to:
-  /// **'Get your documents notarized online, anywhere in the Philippines.'**
+  /// **'Get a document notarized, or talk to a lawyer on video — anywhere in the Philippines.'**
   String get homePrimaryBody;
 
   /// NAV-1 — heads the documents still being worked on, verbatim from the approved reference. Kept apart from statusInProgress: one names a section, the other labels a badge, and they are free to diverge in translation.
@@ -7434,12 +7434,6 @@ abstract class AppL10n {
   /// **'Your certified copy is ready.'**
   String get ctcStageGranted;
 
-  /// NPR-6 — its own state because its remedy is its own: the funding path, never a debit the server would refuse.
-  ///
-  /// In en, this message translates to:
-  /// **'Your certified copy costs {amount} and your wallet has {balance}. Top up to continue.'**
-  String ctcStageInsufficientBalance(String amount, String balance);
-
   /// NPR-6 — paid is not granted. A second payment is refused by the server's partial unique index and is not offered.
   ///
   /// In en, this message translates to:
@@ -7734,23 +7728,11 @@ abstract class AppL10n {
   /// **'Draw your signature, then choose \"Use this signature\".'**
   String get ctcFormSignatureMissing;
 
-  /// WN-246 — announced after the debit succeeds, because paid is not granted and the screen otherwise looks unchanged.
-  ///
-  /// In en, this message translates to:
-  /// **'Payment received. Your notary has been told.'**
-  String get ctcPaidConfirmation;
-
   /// WN-246 — confirmation after the form is submitted. Names the person it went to, because it goes to a notary rather than into a queue.
   ///
   /// In en, this message translates to:
   /// **'Request sent to {enp}.'**
   String ctcRequestSent(String enp);
-
-  /// NPR-1 — after a succeeded wallet debit. Says when it takes effect, because the payment is consumed on create rather than immediately.
-  ///
-  /// In en, this message translates to:
-  /// **'Your upload limit is now {limit}. It applies to the request you send next.'**
-  String docUploadLimitPaid(String limit);
 
   /// QA-DOC-2 F4 — the cancel endpoint refuses a request that has moved past open, pending or quote_sent, and the connection can fail like any other. Saying so beats a control that appears to have done nothing.
   ///
@@ -7835,24 +7817,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Open Settings'**
   String get docCameraOpenSettings;
-
-  /// NPR-1 — heading for the paid aggregate upload-limit upgrade. Asks rather than announces: declining is a normal answer.
-  ///
-  /// In en, this message translates to:
-  /// **'Need more room?'**
-  String get docUploadLimitUpgradeTitle;
-
-  /// NPR-1 — one server-offered tier. Both numbers come from GET upload-limit/payment-status; neither is computed here.
-  ///
-  /// In en, this message translates to:
-  /// **'Raise the limit to {limit} — {price}'**
-  String docUploadLimitUpgradeOption(String limit, String price);
-
-  /// NPR-1 — shown instead of a pay control the server would refuse. Names the real balance and both ways forward.
-  ///
-  /// In en, this message translates to:
-  /// **'Your wallet has {balance}. Top it up to buy this, or send fewer files for now.'**
-  String docUploadLimitInsufficientBalance(String balance);
 
   /// NPR-1 — the create route caps a request's documents in aggregate, not per file. States both numbers because the remedy depends on the gap: drop a file, or buy a larger tier.
   ///
@@ -8225,12 +8189,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Sign as the requesting party'**
   String get ctcSignatureHeading;
-
-  /// WN-253 — a quote has arrived and the wallet balance has not. Distinct from insufficient balance, which is a figure we actually have; saying 'your wallet has' with a blank is how the quote state used to render.
-  ///
-  /// In en, this message translates to:
-  /// **'Your certified copy costs {amount}. Checking your wallet…'**
-  String ctcStageCheckingBalance(String amount);
 
   /// WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault.
   ///
@@ -8711,6 +8669,66 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.'**
   String get vidPlotPlaceHint;
+
+  /// NPR-1 — heading for the aggregate upload-limit choice. Asks rather than announces: staying on the included cap is a normal answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Need more room?'**
+  String get docUploadLimitChoiceTitle;
+
+  /// NPR-1 — what the larger cap costs. The charge lands on the ENP's quote in Qredits, not on the client's wallet in pesos, so no price is stated.
+  ///
+  /// In en, this message translates to:
+  /// **'{included} is included. {max} adds {qredits} Qredit to your notary\'s quote.'**
+  String docUploadLimitChoiceBody(String included, String max, int qredits);
+
+  /// NPR-1 — records the larger cap on the request. One control because from the included cap there is only one larger choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Raise the limit to {limit}'**
+  String docUploadLimitChoiceAction(String limit);
+
+  /// NPR-1 — after the choice is recorded and the refused set would now fit. Says to re-add, because the refused files were discarded with the refusal.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload limit for this request is now {limit}. Add your files again.'**
+  String docUploadLimitChosen(String limit);
+
+  /// NPR-1 — the larger cap was recorded but does not admit this set. Keeps the refusal rather than inviting a second attempt that would fail the same way.
+  ///
+  /// In en, this message translates to:
+  /// **'Those files total {total}, which is still over {limit}. Send fewer at a time.'**
+  String docUploadLimitStillTooLarge(String total, String limit);
+
+  /// NPR-6 — the AltPayNet checkout could not be opened, or the server issued no checkout URL. Replaces the wallet debit's failure copy.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not open the payment page. Try again in a moment.'**
+  String get ctcPayCouldNotOpen;
+
+  /// NPR-6 — the CTC fee is billed through an e-Snapped e-invoice, so there is no control to pay with here.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice {reference} has been issued for this fee. Settling it is handled outside the app.'**
+  String ctcEinvoiceIssued(String reference);
+
+  /// NPR-6 — the e-invoice exists but has no number yet (still being created or sent).
+  ///
+  /// In en, this message translates to:
+  /// **'An invoice is being prepared for this fee. Settling it is handled outside the app.'**
+  String get ctcEinvoicePending;
+
+  /// REQ-2 — the quote is billed by e-Snapped e-invoice, so there is no checkout page to open. Names the invoice and what to do next, rather than reporting a failure to open a page that was never issued.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice {reference} has been emailed to you. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
+  String reqQuoteEinvoiceIssued(String reference);
+
+  /// REQ-2 — same as reqQuoteEinvoiceIssued but the invoice has no number yet (still being created or sent).
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
+  String get reqQuoteEinvoicePending;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -4,7 +4,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common"
-import { eq } from "drizzle-orm"
+import { eq, or } from "drizzle-orm"
 
 import { enpProfiles, users } from "@repo/db/schema"
 
@@ -36,15 +36,18 @@ export class EnpClientInviteService {
 		}
 
 		const firmId = await firmSubOrgIdForEnpUser(ctx.userId)
-		if (firmId) {
+		if (firmId && ctx.activeContext !== "personal") {
 			throw new ForbiddenException(
-				"Firm notaries use the law firm invite QR on Profile. This upload QR is for independent notaries."
+				"Firm notaries use the law firm invite QR on Profile. Switch to your Personal workspace to share your personal upload QR."
 			)
 		}
+		// Firm members get a separate personal token; `clientJoinToken` is their firm invite token.
+		const tokenColumn = firmId ? "personalClientJoinToken" : "clientJoinToken"
 
 		const [enp] = await db
 			.select({
 				clientJoinToken: enpProfiles.clientJoinToken,
+				personalClientJoinToken: enpProfiles.personalClientJoinToken,
 				certificateStatus: enpProfiles.certificateStatus,
 				prefix: enpProfiles.prefix,
 				firstName: enpProfiles.firstName,
@@ -62,9 +65,10 @@ export class EnpClientInviteService {
 		}
 
 		const enpDisplayName = formatEnpDisplayName(enp)
-		if (enp.clientJoinToken) {
+		const existingToken = enp[tokenColumn]
+		if (existingToken) {
 			return {
-				inviteUrl: this.joinUrl(enp.clientJoinToken),
+				inviteUrl: this.joinUrl(existingToken),
 				enpDisplayName,
 			}
 		}
@@ -72,7 +76,7 @@ export class EnpClientInviteService {
 		const { token } = newFirmClientInviteToken()
 		await db
 			.update(enpProfiles)
-			.set({ clientJoinToken: token, updatedAt: new Date() })
+			.set({ [tokenColumn]: token, updatedAt: new Date() })
 			.where(eq(enpProfiles.userId, ctx.userId))
 
 		return {
@@ -95,10 +99,16 @@ export class EnpClientInviteService {
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
 				image: users.image,
+				personalClientJoinToken: enpProfiles.personalClientJoinToken,
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(enpProfiles.userId, users.id))
-			.where(eq(enpProfiles.clientJoinToken, trimmed))
+			.where(
+				or(
+					eq(enpProfiles.clientJoinToken, trimmed),
+					eq(enpProfiles.personalClientJoinToken, trimmed)
+				)
+			)
 			.limit(1)
 
 		if (!row) {
@@ -108,7 +118,8 @@ export class EnpClientInviteService {
 			throw new NotFoundException("This notary is not available for client uploads right now")
 		}
 
-		const firmId = await firmSubOrgIdForEnpUser(row.userId)
+		const isPersonalToken = row.personalClientJoinToken === trimmed
+		const firmId = isPersonalToken ? null : await firmSubOrgIdForEnpUser(row.userId)
 		if (firmId) {
 			throw new NotFoundException(
 				"This invite is for a firm notary. Ask them for their law firm invite link instead."

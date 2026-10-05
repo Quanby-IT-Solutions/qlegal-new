@@ -217,7 +217,7 @@ final class SignOutPurgeProvider
   }
 }
 
-String _$signOutPurgeHash() => r'836490bef10f3cfcd6c3fd731a05c6a90c622007';
+String _$signOutPurgeHash() => r'70edab45d2eeab74099dd87a1a3e158545cedd0b';
 
 /// AUTH-2's MFA endpoints. Refuses until the native client can authenticate (`R-01`).
 ///
@@ -593,7 +593,7 @@ final class SessionGainedRefreshProvider
 }
 
 String _$sessionGainedRefreshHash() =>
-    r'1fa9298eb5494aae605b4c35ce10f40914408ea3';
+    r'a372863f52004195a1cb9c79ed1f8b22c28f1b4b';
 
 @ProviderFor(hasValidSession)
 const hasValidSessionProvider = HasValidSessionProvider._();

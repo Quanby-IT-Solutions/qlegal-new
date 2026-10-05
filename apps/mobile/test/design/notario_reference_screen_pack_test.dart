@@ -28,9 +28,15 @@ void main() {
     final List<NotarioScreenEntry> screens = NotarioScreenManifest.screens(
       preferences,
     );
+    // The ENP (notary) appointments tab is not a client screen, and this pack is the
+    // client reference. Remove the exemption when a notary pack exists.
+    const Set<String> notInClientPack = <String>{'enp_appointments'};
     expect(
       screens.map((NotarioScreenEntry screen) => screen.routeName).toSet(),
-      RouteRegistry.routes.map((AppRoute route) => route.name).toSet(),
+      RouteRegistry.routes
+          .map((AppRoute route) => route.name)
+          .where((String name) => !notInClientPack.contains(name))
+          .toSet(),
     );
   });
 

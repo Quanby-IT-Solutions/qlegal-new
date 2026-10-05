@@ -5,6 +5,7 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { isKycBypassed } from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
 export type ProfileKycRole = "client" | "enp"
 
@@ -48,6 +49,7 @@ export async function assertPlatformEntryKycVerified(
 	userId: string
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	if (devRelaxesPlatformEntryKyc()) return { ok: true }
+	if (await isKycBypassed(userId)) return { ok: true }
 
 	await expireIdentityIfNeeded(userId)
 
@@ -81,6 +83,7 @@ export async function assertProfileKycVerified(
 	) {
 		return { ok: true }
 	}
+	if (await isKycBypassed(userId)) return { ok: true }
 
 	await expireIdentityIfNeeded(userId)
 
