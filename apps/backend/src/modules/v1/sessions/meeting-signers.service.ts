@@ -758,9 +758,11 @@ export class MeetingSignersService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		await this.assertDocumentOnAppointment(apt.id, documentId)
-
-		let qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		const [, initialQs] = await Promise.all([
+			this.assertDocumentOnAppointment(apt.id, documentId),
+			this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
+		])
+		let qs = initialQs
 
 		if (qs && presignedHasDoconchainProject(qs)) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -771,11 +773,15 @@ export class MeetingSignersService {
 			)
 		}
 
-		const isPreSigned = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: await isPreSignedMeetingDocument(apt.id, documentId)
-		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		const countQsSigners = async (projectId: string | undefined) =>
+			projectId
+				? (
+						await db
+							.select({ id: quicksignSigners.id })
+							.from(quicksignSigners)
+							.where(eq(quicksignSigners.projectId, projectId))
+					).length
+				: 0
 
 		const loadSignatureRows = () =>
 			db
@@ -796,7 +802,18 @@ export class MeetingSignersService {
 				)
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		let rows = await loadSignatureRows()
+		const [isPreSigned, initialRows, initialQsSignerCount, enp] = await Promise.all([
+			qs?.id
+				? this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+				: isPreSignedMeetingDocument(apt.id, documentId),
+			loadSignatureRows(),
+			countQsSigners(qs?.id),
+			this.loadEnpRow(apt.enpUserId),
+		])
+		let rows = initialRows
+		let qsSignerCount = initialQsSignerCount
+		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
 
 		if (
@@ -805,7 +822,6 @@ export class MeetingSignersService {
 			(apt.status === "in_session" || apt.status === "confirmed") &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
-			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
@@ -826,8 +842,13 @@ export class MeetingSignersService {
 						)
 					}
 				}
-				rows = await loadSignatureRows()
-				qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
+				const [freshRows, freshQs] = await Promise.all([
+					loadSignatureRows(),
+					this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
+				])
+				rows = freshRows
+				qs = freshQs ?? qs
+				qsSignerCount = await countQsSigners(qs?.id)
 			}
 		}
 
@@ -836,15 +857,6 @@ export class MeetingSignersService {
 			this.loadEmails(userIds),
 			this.loadDisplayNames(userIds),
 		])
-
-		const qsSignerCount = qs
-			? (
-					await db
-						.select({ id: quicksignSigners.id })
-						.from(quicksignSigners)
-						.where(eq(quicksignSigners.projectId, qs.id))
-				).length
-			: 0
 
 		let currentAssigned = false
 		const signers = rows.map(r => {
@@ -885,7 +897,7 @@ export class MeetingSignersService {
 		const signedCount = signers.filter(s => s.status === "signed").length
 		const totalCount = signers.length
 		const doconchainDeclined = this.dcDeclinedDocs.has(declineKey)
-		const enpForCompletion = await this.loadEnpRow(apt.enpUserId)
+		const enpForCompletion = enp
 		const partiesComplete =
 			!isPreSigned &&
 			qs?.id &&

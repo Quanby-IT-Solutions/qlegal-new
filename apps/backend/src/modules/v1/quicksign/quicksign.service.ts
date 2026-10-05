@@ -868,11 +868,22 @@ export class QuicksignService {
 			registrySynced?: boolean
 			registryActId?: string | null
 			notarizedPdfReady?: boolean
+		},
+		preloaded?: {
+			ownerName: string
+			documentTypes: Awaited<ReturnType<QuicksignService["loadProjectDocumentTypes"]>>
 		}
 	): Promise<QuicksignProject> {
-		const enpRow = await this.loadEnpRow(row.enpUserId)
-		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
-		const documentTypes = await this.loadProjectDocumentTypes(row.id)
+		let ownerName: string
+		let documentTypes: Awaited<ReturnType<QuicksignService["loadProjectDocumentTypes"]>>
+		if (preloaded) {
+			ownerName = preloaded.ownerName
+			documentTypes = preloaded.documentTypes
+		} else {
+			const enpRow = await this.loadEnpRow(row.enpUserId)
+			ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
+			documentTypes = await this.loadProjectDocumentTypes(row.id)
+		}
 		return {
 			id: row.id,
 			title: row.title,
@@ -915,12 +926,56 @@ export class QuicksignService {
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.enpUserId, ctx.userId))
 			.orderBy(desc(quicksignProjects.updatedAt))
-		const result: QuicksignProject[] = []
-		for (const r of rows) {
-			const signers = await this.loadSigners(r.id)
-			result.push(await this.shapeProject(r, signers))
+		if (rows.length === 0) return []
+
+		const projectIds = rows.map(r => r.id)
+		const [enpRow, signerRows, documentTypeRows] = await Promise.all([
+			this.loadEnpRow(ctx.userId),
+			db
+				.select()
+				.from(quicksignSigners)
+				.where(inArray(quicksignSigners.projectId, projectIds))
+				.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt)),
+			db
+				.select({
+					projectId: quicksignProjectDocumentTypes.projectId,
+					id: quicksignProjectDocumentTypes.enpDocumentTypeId,
+					name: enpDocumentTypes.name,
+					pricePhpSnapshot: quicksignProjectDocumentTypes.pricePhpSnapshot,
+				})
+				.from(quicksignProjectDocumentTypes)
+				.innerJoin(
+					enpDocumentTypes,
+					eq(enpDocumentTypes.id, quicksignProjectDocumentTypes.enpDocumentTypeId)
+				)
+				.where(inArray(quicksignProjectDocumentTypes.projectId, projectIds))
+				.orderBy(asc(quicksignProjectDocumentTypes.createdAt)),
+		])
+		const ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
+		const signersByProject = new Map<string, SignerRow[]>()
+		for (const signer of signerRows) {
+			const list = signersByProject.get(signer.projectId) ?? []
+			list.push(signer)
+			signersByProject.set(signer.projectId, list)
 		}
-		return result
+		const documentTypesByProject = new Map<
+			string,
+			Awaited<ReturnType<QuicksignService["loadProjectDocumentTypes"]>>
+		>()
+		for (const { projectId, ...documentType } of documentTypeRows) {
+			const list = documentTypesByProject.get(projectId) ?? []
+			list.push(documentType)
+			documentTypesByProject.set(projectId, list)
+		}
+
+		return Promise.all(
+			rows.map(r =>
+				this.shapeProject(r, signersByProject.get(r.id) ?? [], undefined, {
+					ownerName,
+					documentTypes: documentTypesByProject.get(r.id) ?? [],
+				})
+			)
+		)
 	}
 
 	/** Resumable IEN in-person sessions only — fast DB read; heavy sync runs on resume (GET /quicksign/:id). */
@@ -1019,14 +1074,17 @@ export class QuicksignService {
 
 	async getOne(ctx: QlegalSessionContext | null, id: string) {
 		ctx = await this.assertEnp(ctx)
-		const row = await this.loadProjectForEnp(id, ctx.userId)
+		const [row, enp, documentTypes] = await Promise.all([
+			this.loadProjectForEnp(id, ctx.userId),
+			this.loadEnpRow(ctx.userId),
+			this.loadProjectDocumentTypes(id),
+		])
 		await this.notarizedArchive.isPreSignedQuicksignProject(id)
 		let signingComplete = row.status === "completed"
 		let registrySynced = false
 		let registryActId: string | null = null
 
 		if (row.doconchainProjectUuid?.trim() && row.appointmentId) {
-			const enp = await this.loadEnpRow(ctx.userId)
 			if (enp?.email) {
 				const progress = await this.syncSigningProgressForProject(row, enp.email.trim(), {
 					pollSync: true,
@@ -1042,7 +1100,6 @@ export class QuicksignService {
 				}
 			}
 		} else if (row.doconchainProjectUuid?.trim()) {
-			const enp = await this.loadEnpRow(ctx.userId)
 			if (enp?.email) {
 				await this.syncSignatoriesFromDoconchain(id, row.doconchainProjectUuid, enp.email, {
 					pollSync: true,
@@ -1050,12 +1107,10 @@ export class QuicksignService {
 			}
 		}
 
-		const [freshRow] = await db
-			.select()
-			.from(quicksignProjects)
-			.where(eq(quicksignProjects.id, id))
-			.limit(1)
-		const signers = await this.loadSigners(id)
+		const [[freshRow], signers] = await Promise.all([
+			db.select().from(quicksignProjects).where(eq(quicksignProjects.id, id)).limit(1),
+			this.loadSigners(id),
+		])
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
@@ -1068,12 +1123,17 @@ export class QuicksignService {
 				effectiveRow.status === "completed" ||
 				signingComplete
 		}
-		return this.shapeProject(effectiveRow, signers, {
-			signingComplete,
-			registrySynced,
-			registryActId,
-			notarizedPdfReady,
-		})
+		return this.shapeProject(
+			effectiveRow,
+			signers,
+			{
+				signingComplete,
+				registrySynced,
+				registryActId,
+				notarizedPdfReady,
+			},
+			{ ownerName: enp ? formatEnpName(enp) : "ENP", documentTypes }
+		)
 	}
 
 	/** Stream sealed notarized PDF by QuickSign project id (IEN multi-doc review queue). */

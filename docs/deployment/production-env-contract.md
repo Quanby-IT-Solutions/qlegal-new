@@ -66,7 +66,7 @@ is optional at the schema level. Leave unset (or `:-` defaulted) to disable that
 app degrades that one feature rather than refusing to boot.
 
 `NEXT_PUBLIC_GA_MEASUREMENT_ID` must be the GA4 web stream measurement ID, for example
-`G-FCG92SV27P`. If the web image is built outside the VPS compose flow, pass the same variable to
+`G-XQEGCRZNQ2`. If the web image is built outside the VPS compose flow, pass the same variable to
 that image build as well as to the runtime container; public Next.js values can be baked into the
 client bundle during build.
 

@@ -14,7 +14,7 @@ export default function WarehousePage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Token supply"
-				description="Stock the warehouse inventory, then supply tokens to NotarioPH."
+				description="Stock the warehouse inventory, then supply tokens to NotarioPH by QLegal."
 			/>
 			<WarehouseSupplyContent />
 		</div>

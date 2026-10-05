@@ -1083,6 +1083,16 @@ export class AuthProfileService {
 			name: userRow.name,
 		} as typeof users.$inferSelect)
 
+		// Not awaited: the web layout time-boxes this endpoint, so a healed firm membership
+		// shows up on the next bootstrap instead of delaying (or timing out) this one.
+		void this.doconchainInvites
+			.healFirmMembershipFromInviteClaims(userId, userRow.email)
+			.catch((error: unknown) => {
+				this.log.warn(
+					`Firm membership heal failed for ${userId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			})
+
 		const [
 			[enpRow],
 			[clientRow],

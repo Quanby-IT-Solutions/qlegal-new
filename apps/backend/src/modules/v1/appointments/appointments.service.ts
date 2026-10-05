@@ -2500,6 +2500,14 @@ export class AppointmentsService {
 		await this.ensureConsultationMeetingDocumentsFromReview(row)
 
 		try {
+			const linkedReviewPromise = db
+				.select({ signingMode: documentReviewRequests.signingMode })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.limit(1)
+				.then(rows => rows[0])
+			// Settled here so a rejection while the queries below run is not unhandled.
+			void linkedReviewPromise.catch(() => undefined)
 			const links = await db
 				.select({
 					fileObjectId: appointmentDocuments.fileObjectId,
@@ -2567,11 +2575,7 @@ export class AppointmentsService {
 				}
 			}
 
-			const [linkedReview] = await db
-				.select({ signingMode: documentReviewRequests.signingMode })
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
-				.limit(1)
+			const linkedReview = await linkedReviewPromise
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)

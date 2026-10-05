@@ -2,8 +2,8 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminSubOrgTokensContent } from "@/features/admin/components/admin-sub-org-tokens-content"
+import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
@@ -12,9 +12,8 @@ export const metadata: Metadata = {
 
 export default async function AdminSubOrgTokensPage() {
 	const profile = await loadSessionBootstrap()
-	if (profile?.role !== "sub_org_admin") {
-		return <AdminForbidden />
-	}
+	const denied = denyUnlessBootstrapRole(profile, "sub_org_admin")
+	if (denied) return denied
 
 	return (
 		<div className="space-y-6">

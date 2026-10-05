@@ -141,7 +141,7 @@ export function AdminOnboardingPartnersContent() {
 								id="partner-name"
 								value={displayName}
 								onChange={e => setDisplayName(e.target.value)}
-								placeholder="NotarioPH"
+								placeholder="NotarioPH by QLegal"
 								required
 							/>
 						</div>

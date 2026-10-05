@@ -73,13 +73,30 @@ describe("hypervergeIdvApiBase / hypervergeIdvFallbackBase", () => {
 		])
 	})
 
-	it("auth token bases stay on India when primary is India", () => {
+	it("auth token bases try India then Singapore when primary is India", () => {
 		envMod.env.HYPERVERGE_API_URL = HYPERVERGE_IDV_IND
-		expect(hypervergeAuthTokenBases()).toEqual([HYPERVERGE_IDV_IND, HYPERVERGE_IDV_FALLBACK_IND])
+		expect(hypervergeAuthTokenBases()).toEqual([
+			HYPERVERGE_IDV_IND,
+			HYPERVERGE_IDV_FALLBACK_IND,
+			HYPERVERGE_IDV_DEFAULT,
+			HYPERVERGE_IDV_FALLBACK_SGP,
+		])
 	})
 
-	it("hosted start prefers India when SGP is configured (SGP start is unhealthy)", () => {
+	it("ignores auth.hyperverge.co for token minting and uses the IDV API URL", () => {
+		envMod.env.HYPERVERGE_API_URL = HYPERVERGE_IDV_IND
+		envMod.env.HYPERVERGE_AUTH_BASE_URL = "https://auth.hyperverge.co"
+		expect(hypervergeAuthTokenBases()[0]).toBe(HYPERVERGE_IDV_IND)
+	})
+
+	it("hosted start prefers India then Singapore for either configured region", () => {
 		envMod.env.HYPERVERGE_API_URL = HYPERVERGE_IDV_DEFAULT
+		expect(hypervergeHostedStartBases()).toEqual([
+			HYPERVERGE_IDV_IND,
+			HYPERVERGE_IDV_DEFAULT,
+			HYPERVERGE_IDV_FALLBACK_SGP,
+		])
+		envMod.env.HYPERVERGE_API_URL = HYPERVERGE_IDV_IND
 		expect(hypervergeHostedStartBases()).toEqual([
 			HYPERVERGE_IDV_IND,
 			HYPERVERGE_IDV_DEFAULT,

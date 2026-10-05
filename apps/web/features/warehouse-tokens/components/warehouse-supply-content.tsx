@@ -68,7 +68,7 @@ export function WarehouseSupplyContent() {
 				<Card>
 					<CardHeader>
 						<CardTitle>Warehouse inventory</CardTitle>
-						<CardDescription>Tokens available to supply to NotarioPH.</CardDescription>
+						<CardDescription>Tokens available to supply to NotarioPH by QLegal.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-3xl font-semibold tabular-nums">
@@ -115,7 +115,7 @@ export function WarehouseSupplyContent() {
 
 				<Card>
 					<CardHeader>
-						<CardTitle>NotarioPH inventory</CardTitle>
+						<CardTitle>NotarioPH by QLegal inventory</CardTitle>
 						<CardDescription>Tokens already supplied to the superadmin pool.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
@@ -124,7 +124,7 @@ export function WarehouseSupplyContent() {
 						</p>
 						<div className="flex items-end gap-2">
 							<div className="space-y-1.5">
-								<Label htmlFor="warehouse-supply">Supply to NotarioPH</Label>
+								<Label htmlFor="warehouse-supply">Supply to NotarioPH by QLegal</Label>
 								<Input
 									id="warehouse-supply"
 									className="h-9 w-36"
@@ -148,7 +148,9 @@ export function WarehouseSupplyContent() {
 										{
 											onSuccess: () => {
 												setSupplyAmount("")
-												toast.success(`Supplied ${formatTokens(tokens)} tokens to NotarioPH`)
+												toast.success(
+													`Supplied ${formatTokens(tokens)} tokens to NotarioPH by QLegal`
+												)
 											},
 											onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 										}
@@ -164,9 +166,9 @@ export function WarehouseSupplyContent() {
 
 			<Card>
 				<CardHeader>
-					<CardTitle>NotarioPH requests</CardTitle>
+					<CardTitle>NotarioPH by QLegal requests</CardTitle>
 					<CardDescription>
-						Approve a request to transfer tokens from the warehouse to NotarioPH.
+						Approve a request to transfer tokens from the warehouse to NotarioPH by QLegal.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -209,7 +211,8 @@ export function WarehouseSupplyContent() {
 															approveM.mutate(
 																{ requestId: row.id },
 																{
-																	onSuccess: () => toast.success("Tokens supplied to NotarioPH"),
+																	onSuccess: () =>
+																		toast.success("Tokens supplied to NotarioPH by QLegal"),
 																	onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 																}
 															)
