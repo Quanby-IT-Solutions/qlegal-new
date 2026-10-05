@@ -19,6 +19,8 @@ import { eq } from "drizzle-orm"
 import { createDBClient } from "../src/client.js"
 import { clientProfiles, enpProfiles, subOrgs, users } from "../src/schema.js"
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
 	const parts = trimmed.split(/\s+/).filter(Boolean)
@@ -53,6 +55,7 @@ async function main(): Promise<void> {
 		console.error(`No active user found for email: ${email}`)
 		process.exit(1)
 	}
+	const profilePlatformId = user.platformId ?? DEFAULT_PLATFORM_ID
 
 	const [client] = await db
 		.select()
@@ -119,6 +122,7 @@ async function main(): Promise<void> {
 			.set({
 				firstName: existingEnp.firstName || fromClient.firstName,
 				lastName: existingEnp.lastName || fromClient.lastName,
+				platformId: profilePlatformId,
 				...enpCompletionFields,
 			})
 			.where(eq(enpProfiles.userId, user.id))
@@ -131,6 +135,7 @@ async function main(): Promise<void> {
 				ownerId: user.id,
 				name: `${fromClient.firstName} ${fromClient.lastName}`.trim() || "ENP workspace",
 				kind: "personal",
+				platformId: profilePlatformId,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -143,6 +148,7 @@ async function main(): Promise<void> {
 
 		await db.insert(enpProfiles).values({
 			userId: user.id,
+			platformId: profilePlatformId,
 			subOrgId: sub.id,
 			firstName: fromClient.firstName,
 			lastName: fromClient.lastName,
