@@ -76,6 +76,25 @@ const GuidedTourLaunchers = dynamic(
 const brandName = (profile?: UserProfile | SessionBootstrap | null) =>
 	profile?.firmBranding?.name ?? LANDING_BRAND.name
 
+function siteRoleFromProfileRole(
+	profileRole: UserProfile["role"] | SessionBootstrap["role"] | null | undefined
+): SiteRole | null {
+	switch (profileRole) {
+		case "client":
+			return "client"
+		case "enp":
+			return "enp"
+		case "admin":
+			return "admin"
+		case "super_admin":
+			return "super_admin"
+		case "sub_org_admin":
+			return "admin"
+		default:
+			return null
+	}
+}
+
 function SiteBrandMark({
 	profile,
 	size = 36,
@@ -327,7 +346,7 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	const activeRole: SiteRole = role || "client"
+	const activeRole: SiteRole = siteRoleFromProfileRole(profile?.role) ?? role ?? "client"
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = activeRole === "client"
