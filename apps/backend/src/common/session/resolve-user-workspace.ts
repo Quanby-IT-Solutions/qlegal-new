@@ -31,11 +31,11 @@ export type ResolvedWorkspace = {
 	}
 }
 
-async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
+async function loadFirmName(firmSubOrgId: string, platformId: string): Promise<string | null> {
 	const [row] = await db
 		.select({ name: subOrgs.name, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
 		.from(subOrgs)
-		.where(eq(subOrgs.id, firmSubOrgId))
+		.where(and(eq(subOrgs.id, firmSubOrgId), eq(subOrgs.platformId, platformId)))
 		.limit(1)
 	if (!row || row.kind !== "firm" || row.deletedAt) return null
 	return row.name
@@ -68,11 +68,11 @@ export async function ensureClientPersonalSubOrgId(
 
 	if (client?.subOrgId) {
 		const [org] = await db
-			.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt })
+			.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, client.subOrgId))
+			.where(and(eq(subOrgs.id, client.subOrgId), eq(subOrgs.platformId, profilePlatformId)))
 			.limit(1)
-		if (org && !org.deletedAt) return org.id
+		if (org && !org.deletedAt && org.platformId === profilePlatformId) return org.id
 	}
 
 	const [enp] = await db
@@ -86,11 +86,21 @@ export async function ensureClientPersonalSubOrgId(
 		.limit(1)
 	if (enp?.subOrgId) {
 		const [enpOrg] = await db
-			.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+			.select({
+				id: subOrgs.id,
+				kind: subOrgs.kind,
+				deletedAt: subOrgs.deletedAt,
+				platformId: subOrgs.platformId,
+			})
 			.from(subOrgs)
-			.where(eq(subOrgs.id, enp.subOrgId))
+			.where(and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.platformId, profilePlatformId)))
 			.limit(1)
-		if (enpOrg && enpOrg.kind === "personal" && !enpOrg.deletedAt) {
+		if (
+			enpOrg &&
+			enpOrg.kind === "personal" &&
+			!enpOrg.deletedAt &&
+			enpOrg.platformId === profilePlatformId
+		) {
 			if (client) {
 				await db
 					.update(clientProfiles)
@@ -146,14 +156,15 @@ export async function ensureClientPersonalSubOrgId(
  */
 export async function resolveUserWorkspace(
 	userId: string,
-	sessionActiveWorkspace?: ActiveWorkspace | null
+	sessionActiveWorkspace?: ActiveWorkspace | null,
+	platformIdOverride?: string | null
 ): Promise<ResolvedWorkspace> {
 	const [user] = await db
 		.select({ activeWorkspace: users.activeWorkspace, platformId: users.platformId })
 		.from(users)
 		.where(eq(users.id, userId))
 		.limit(1)
-	const platformId = user?.platformId ?? "qlegal"
+	const platformId = platformIdOverride ?? user?.platformId ?? "qlegal"
 
 	const [[client], [enp]] = await Promise.all([
 		db
@@ -174,28 +185,41 @@ export async function resolveUserWorkspace(
 			.limit(1),
 	])
 
-	let personalSubOrgId: string | null = client?.subOrgId ?? null
+	let personalSubOrgId: string | null = null
+	if (client?.subOrgId) {
+		const [clientOrg] = await db
+			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, client.subOrgId), eq(subOrgs.platformId, platformId)))
+			.limit(1)
+		if (clientOrg?.kind === "personal" && !clientOrg.deletedAt) {
+			personalSubOrgId = client.subOrgId
+		}
+	}
 	if (enp?.subOrgId) {
 		const [enpOrg] = await db
-			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, enp.subOrgId))
+			.where(and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.platformId, platformId)))
 			.limit(1)
 		if (enpOrg?.kind === "personal" && !enpOrg.deletedAt) {
 			personalSubOrgId = personalSubOrgId ?? enp.subOrgId
 		}
 	}
+	if (!personalSubOrgId) {
+		personalSubOrgId = await ensureClientPersonalSubOrgId(userId, platformId)
+	}
 
 	const firmCandidate = client?.firmSubOrgId ?? enp?.firmSubOrgId ?? null
 	let firm: WorkspaceFirmInfo | null = null
 	if (firmCandidate) {
-		const name = await loadFirmName(firmCandidate)
+		const name = await loadFirmName(firmCandidate, platformId)
 		if (name) firm = { subOrgId: firmCandidate, name }
 	}
 
 	// Legacy: ENP still sitting directly on a firm org (pre-migration)
 	if (!firm && enp?.subOrgId) {
-		const name = await loadFirmName(enp.subOrgId)
+		const name = await loadFirmName(enp.subOrgId, platformId)
 		if (name) firm = { subOrgId: enp.subOrgId, name }
 	}
 

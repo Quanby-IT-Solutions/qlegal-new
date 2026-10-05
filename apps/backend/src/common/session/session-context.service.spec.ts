@@ -1,4 +1,6 @@
 import type { Request } from "express"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
 import { getAuth, resolvePlatformIdFromHeaders } from "@repo/auth"
 
@@ -25,7 +27,7 @@ jest.mock("@repo/db/schema", () => ({
 	},
 	enpProfiles: { userId: "userId", subOrgId: "subOrgId" },
 	clientProfiles: { userId: "userId" },
-	subOrgs: { id: "id", ownerId: "ownerId", deletedAt: "deletedAt" },
+	subOrgs: { id: "id", ownerId: "ownerId", platformId: "platformId", deletedAt: "deletedAt" },
 	secretarySubOrgMemberships: { secretaryUserId: "secretaryUserId", subOrgId: "subOrgId" },
 }))
 
@@ -51,8 +53,12 @@ function selectWithLimit(rows: unknown[]) {
 }
 
 function selectWithWhere(rows: unknown[]) {
+	const query = { where: jest.fn().mockResolvedValue(rows) }
 	return {
-		from: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(rows) }),
+		from: jest.fn().mockReturnValue({
+			...query,
+			innerJoin: jest.fn().mockReturnValue(query),
+		}),
 	}
 }
 
@@ -192,5 +198,15 @@ describe("SessionContextService", () => {
 
 		expect(context).toBeNull()
 		expect(mockResolveUserWorkspace).not.toHaveBeenCalled()
+	})
+
+	it("filters secretary memberships through same-platform sub-orgs", () => {
+		const source = readFileSync(join(__dirname, "session-context.service.ts"), "utf8")
+		const secretaryQueryStart = source.indexOf("userRow.platformRole === \"secretary\"")
+		const secretaryQuery = source.slice(secretaryQueryStart, source.indexOf(": Promise.resolve([])", secretaryQueryStart))
+
+		expect(secretaryQuery).toContain(".innerJoin(subOrgs")
+		expect(secretaryQuery).toContain("eq(subOrgs.platformId, requestPlatformId)")
+		expect(secretaryQuery).toContain("isNull(subOrgs.deletedAt)")
 	})
 })

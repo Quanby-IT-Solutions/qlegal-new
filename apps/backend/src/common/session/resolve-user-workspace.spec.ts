@@ -47,4 +47,15 @@ describe("ensureClientPersonalSubOrgId platform scoping", () => {
 		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId: profilePlatformId/)
 	})
+
+	it("checks stored personal and firm sub-orgs against the active platform", () => {
+		const source = readFileSync(join(__dirname, "resolve-user-workspace.ts"), "utf8")
+		const start = source.indexOf("export async function resolveUserWorkspace(")
+		const end = source.indexOf("export async function switchUserWorkspace(", start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("eq(subOrgs.platformId, platformId)")
+		expect(method).toContain("loadFirmName(firmCandidate, platformId)")
+		expect(method).toContain("ensureClientPersonalSubOrgId(userId, platformId)")
+	})
 })
