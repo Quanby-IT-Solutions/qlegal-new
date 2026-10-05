@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm"
 
 import {
 	clampPreSignedSessionSignerCount,
@@ -255,6 +255,10 @@ export class DocumentReviewRequestsService {
 		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
+	private reviewPlatformFilter(ctx: QlegalSessionContext): SQL {
+		return eq(documentReviewRequests.platformId, ctx.platformId)
+	}
+
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
@@ -365,7 +369,7 @@ export class DocumentReviewRequestsService {
 		const rows = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(visibility)
+			.where(and(this.reviewPlatformFilter(ctx), visibility))
 			.orderBy(desc(documentReviewRequests.createdAt))
 
 		let candidateRows = rows
@@ -415,7 +419,7 @@ export class DocumentReviewRequestsService {
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, id))
+			.where(and(eq(documentReviewRequests.id, id), this.reviewPlatformFilter(ctx)))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
@@ -437,7 +441,7 @@ export class DocumentReviewRequestsService {
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, id))
+			.where(and(eq(documentReviewRequests.id, id), this.reviewPlatformFilter(ctx)))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
@@ -696,6 +700,7 @@ export class DocumentReviewRequestsService {
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
+				platformId,
 				clientUserId: ctx.userId,
 				enpUserId: targetEnpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
@@ -786,6 +791,7 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
 
+		const platformId = ctx.platformId ?? "qlegal"
 		const enpId = input.enpId.trim()
 		const clientUserId = input.clientUserId.trim()
 		if (!enpId || !clientUserId) {
@@ -800,22 +806,26 @@ export class DocumentReviewRequestsService {
 		const [clientProfile] = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, clientUserId))
+			.where(and(eq(clientProfiles.userId, clientUserId), eq(clientProfiles.platformId, platformId)))
 			.limit(1)
 		if (!clientProfile) {
 			throw new ORPCError("NOT_FOUND", { message: "Client not found" })
 		}
 
-		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking")
+		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking", platformId)
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
-		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId)
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId, platformId)
 		if (!clientGovId.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, enpId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, enpId), eq(enpProfiles.platformId, platformId)))
+			.limit(1)
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
@@ -882,6 +892,7 @@ export class DocumentReviewRequestsService {
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
+				platformId,
 				clientUserId,
 				enpUserId: enpId,
 				title: input.title.trim(),
