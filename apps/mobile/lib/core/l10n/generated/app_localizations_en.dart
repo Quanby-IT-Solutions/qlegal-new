@@ -1479,10 +1479,10 @@ class AppL10nEn extends AppL10n {
       'Ready to get things notarized today? We\'re here to make it simple.';
 
   @override
-  String get homePrimaryTitle => 'Start a notarization.';
+  String get homePrimaryTitle => 'What do you need?';
 
   @override
-  String get homePrimaryAction => 'Start a notarization';
+  String get homePrimaryAction => 'Get started';
 
   @override
   String get homeDocumentsTitle => 'Your notarizations';
@@ -1492,7 +1492,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get homePrimaryBody =>
-      'Get your documents notarized online, anywhere in the Philippines.';
+      'Get a document notarized, or talk to a lawyer on video — anywhere in the Philippines.';
 
   @override
   String get homeSectionInProgress => 'In Progress';
@@ -6593,10 +6593,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Řéáðÿ ţô ğéţ ţĥîñğš ñôţářîžéð ţôðáÿ? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para»';
 
   @override
-  String get homePrimaryTitle => '«Šţářţ á ñôţářîžáţîôñ. ng ang mga»';
+  String get homePrimaryTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';
 
   @override
-  String get homePrimaryAction => '«Šţářţ á ñôţářîžáţîôñ ng ang mga»';
+  String get homePrimaryAction => '«Ğéţ šţářţéð ng ang»';
 
   @override
   String get homeDocumentsTitle => '«Ÿôûř ñôţářîžáţîôñš ng ang mga»';
@@ -6606,7 +6606,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homePrimaryBody =>
-      '«Ğéţ ÿôûř ðôçûméñţš ñôţářîžéð ôñļîñé, áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para»';
+      '«Ğéţ á ðôçûméñţ ñôţářîžéð, ôř ţáļķ ţô á ļáŵÿéř ôñ vîðéô — áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get homeSectionInProgress => '«Îñ Přôğřéšš ng ang»';

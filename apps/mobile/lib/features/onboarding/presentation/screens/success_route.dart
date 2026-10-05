@@ -51,7 +51,7 @@ class SuccessRoute extends ConsumerWidget {
         // does not change during identity verification — so the copy fetched at sign-up,
         // when the user genuinely was unverified, is what Settings and Home keep rendering.
         // Settings then shows "not verified" for a verified user, and Home's
-        // `_startNotarization` sends them to the sheet and back to screen 7 to redo the
+        // `_startRequest` sends them to the sheet and back to screen 7 to redo the
         // check they just passed. Observed on a device: `identity_status` was `verified` in
         // the database while the app said otherwise.
         //

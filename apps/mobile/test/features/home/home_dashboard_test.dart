@@ -73,7 +73,7 @@ void main() {
         body: HomeDashboard(
           summary: summary ?? withDocuments,
           now: at ?? morning,
-          onStartNotarization: onStart ?? () {},
+          onStartRequest: onStart ?? () {},
           onOpenSettings: onSettings ?? () {},
           onSeeAllDocuments: onSeeAll ?? () {},
           onOpenDocument: (HomeDocument _) {},
@@ -141,8 +141,18 @@ void main() {
       );
       expect(find.byType(QBrandLockup), findsOneWidget);
       expect(find.byType(QMascotSlot), findsNothing);
-      expect(find.text('Start a notarization.'), findsOneWidget);
-      expect(find.text('Start a notarization'), findsOneWidget);
+      // **Deliberately not the Annex's "Start a notarization"** — the card opens the
+      // request wizard on the purpose question, so the approved line promised one of the
+      // two products and a client wanting a consultation had no reason to press it. The
+      // composition this test guards (one dominant action, in this position) is unchanged;
+      // only the words cover both now.
+      expect(find.text('What do you need?'), findsOneWidget);
+      expect(find.text('Get started'), findsOneWidget);
+      expect(
+        find.textContaining('talk to a lawyer'),
+        findsOneWidget,
+        reason: 'consultation has to be discoverable from the home card itself',
+      );
       // Grouped by state, each group with its own way through to the full list.
       expect(find.text('In Progress'), findsWidgets);
       expect(find.text('Completed'), findsWidgets);
@@ -340,7 +350,7 @@ void main() {
         reason: 'an empty home is exactly when the user needs the front door',
       );
       expect(find.byKey(const Key('home-primary-action')), findsOneWidget);
-      expect(find.text('Start a notarization'), findsNothing);
+      expect(find.text('Get started'), findsNothing);
     });
   });
 
@@ -360,7 +370,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Start a notarization'));
+      await tester.tap(find.text('Get started'));
       await tester.pump();
       // Below the fold on a small screen — scrolled to rather than tapped blind, which is
       // also the proof that it is reachable at all.
@@ -379,11 +389,11 @@ void main() {
       await tester.pumpWidget(home(onStart: () => started++));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('Start a notarization'));
+      await tester.ensureVisible(find.text('Get started'));
       await tester.pumpAndSettle();
       final Rect button = tester.getRect(
         find.ancestor(
-          of: find.text('Start a notarization'),
+          of: find.text('Get started'),
           matching: find.byType(QButton),
         ),
       );
@@ -551,7 +561,7 @@ void main() {
         builder: (BuildContext context) => HomeDashboard(
           summary: withDocuments,
           now: morning,
-          onStartNotarization: () {},
+          onStartRequest: () {},
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
@@ -568,7 +578,7 @@ void main() {
         builder: (BuildContext context) => HomeDashboard(
           summary: const HomeSummary(firstName: 'Maria'),
           now: morning,
-          onStartNotarization: () {},
+          onStartRequest: () {},
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
@@ -585,7 +595,7 @@ void main() {
         builder: (BuildContext context) => HomeDashboard(
           summary: withDocuments,
           now: morning,
-          onStartNotarization: () {},
+          onStartRequest: () {},
           onOpenSettings: () {},
           onSeeAllDocuments: () {},
           onOpenDocument: (HomeDocument _) {},
