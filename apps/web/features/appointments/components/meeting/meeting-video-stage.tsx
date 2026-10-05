@@ -12,6 +12,10 @@ import { Track } from "livekit-client"
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 import { MeetingScreenShareRequiredGuard } from "@/features/appointments/components/meeting-screen-share-gate"
 
+const StyledGridLayout = GridLayout as React.ComponentType<
+	React.ComponentProps<typeof GridLayout> & { className?: string }
+>
+
 export function MeetingVideoStage({
 	requireCamera = false,
 	requireScreenShare = false,
@@ -44,13 +48,13 @@ export function MeetingVideoStage({
 				<div className="lk-video-conference-inner flex h-full min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
 					<div className="relative flex min-h-0 max-w-full min-w-0 flex-1 flex-col overflow-hidden">
 						<div className="lk-grid-layout-wrapper flex min-h-0 flex-1 flex-col overflow-hidden">
-							<GridLayout
+							<StyledGridLayout
 								key={trackKey}
 								tracks={tracks}
 								className="!h-full min-h-0 flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0"
 							>
 								<ParticipantTile />
-							</GridLayout>
+							</StyledGridLayout>
 						</div>
 					</div>
 					<MeetingScreenShareRequiredGuard requireScreenShare={requireScreenShare}>

@@ -1281,7 +1281,9 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={event => event.stopPropagation()}
+																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																						event.stopPropagation()
+																					}
 																				>
 																					Terms and Conditions
 																				</Link>{" "}
@@ -1291,7 +1293,9 @@ export function OrderFormContent() {
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					className="text-primary underline underline-offset-2"
-																					onClick={event => event.stopPropagation()}
+																					onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																						event.stopPropagation()
+																					}
 																				>
 																					Privacy Policy
 																				</Link>

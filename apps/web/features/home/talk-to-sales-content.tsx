@@ -282,7 +282,7 @@ export function TalkToSalesContent() {
 								<motion.form
 									className="mt-8"
 									variants={shouldReduceMotion ? undefined : fadeUp}
-									onSubmit={e => {
+									onSubmit={(e: React.FormEvent<HTMLFormElement>) => {
 										e.preventDefault()
 										form.handleSubmit()
 									}}
@@ -557,7 +557,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Terms of Use
 																</Link>
@@ -567,7 +569,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Privacy Policy
 																</Link>
