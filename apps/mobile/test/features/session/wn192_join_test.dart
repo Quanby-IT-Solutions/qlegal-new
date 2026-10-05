@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -133,6 +134,9 @@ void main() {
         ProviderScope(
           overrides: [
             dioProvider.overrideWithValue(dio),
+            // The connection check awaits a live probe since 405052b24; without
+            // this the readiness list never settles and Join stays inert.
+            connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
             sharedPreferencesProvider.overrideWithValue(prefs),
@@ -224,6 +228,9 @@ void main() {
         ProviderScope(
           overrides: [
             dioProvider.overrideWithValue(dio),
+            // The connection check awaits a live probe since 405052b24; without
+            // this the readiness list never settles and Join stays inert.
+            connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
             sharedPreferencesProvider.overrideWithValue(prefs),
@@ -597,6 +604,13 @@ class _JoinRoutes implements HttpClientAdapter {
       },
     );
   }
+}
+
+class _OnlineProbe implements ConnectivityProbe {
+  @override
+  Future<bool> isReachable() async => true;
+  @override
+  Future<Reachability> probe() async => Reachability.reachable;
 }
 
 class _AllPass implements MediaDeviceProbe {
