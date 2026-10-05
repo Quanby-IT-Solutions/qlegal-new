@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_card.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// The Qee guidance slot (DES-10, DES-26).
 ///
@@ -81,7 +82,9 @@ class QGuidanceSlot extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 if (title != null) ...<Widget>[
-                  Text(title!, style: theme.textTheme.titleMedium),
+                  // NTF-22: at 310% a long first word broke mid-word ("Notificatio" /
+                  // "ns are turned off" on the blocked notice).
+                  QWordSafeText(title!, style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppSpacing.xxs),
                 ],
                 Text(message, style: theme.textTheme.bodyMedium),
