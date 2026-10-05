@@ -54,7 +54,10 @@ import {
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
-import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
+import {
+	DoconchainEmailInForeignOrganizationError,
+	isDoconchainExistingOrganizationEmailError,
+} from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -239,6 +242,7 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
 /** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
 const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
+const ORGANIZATION_MEMBER_ROSTER_MAX_PAGES = 200
 /** Resolved parent-org membership for auto-join skip (GET /profile/me). */
 const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
 /** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
@@ -1374,11 +1378,29 @@ export class DoconchainAdapterService {
 		token: string
 	): Promise<Array<Record<string, unknown>>> {
 		const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
-		const lastPage = Math.min(paginatorLastPage(first.json), 20)
 		const rows = [...first.rows]
-		for (let page = 2; page <= lastPage; page++) {
+		const reportedLastPage = paginatorLastPage(first.json)
+		if (reportedLastPage > 1) {
+			const lastPage = Math.min(reportedLastPage, ORGANIZATION_MEMBER_ROSTER_MAX_PAGES)
+			for (let page = 2; page <= lastPage; page++) {
+				const next = await this.fetchOrganizationMembersPageWithToken(token, page)
+				rows.push(...next.rows)
+			}
+			return rows
+		}
+
+		// DocOnChain's members endpoint returns a bare `data` array with no paginator
+		// metadata, so walk pages until one comes back empty or short.
+		const pageSize = first.rows.length
+		if (pageSize === 0) return rows
+		const firstId = this.mapOrganizationMemberRow(first.rows[0]!).id
+		for (let page = 2; page <= ORGANIZATION_MEMBER_ROSTER_MAX_PAGES; page++) {
 			const next = await this.fetchOrganizationMembersPageWithToken(token, page)
+			if (next.rows.length === 0) break
+			// Guard against an API that ignores `page` and keeps returning page 1.
+			if (this.mapOrganizationMemberRow(next.rows[0]!).id === firstId) break
 			rows.push(...next.rows)
+			if (next.rows.length < pageSize) break
 		}
 		return rows
 	}
@@ -1948,6 +1970,12 @@ export class DoconchainAdapterService {
 			}
 			if (await inTargetOrg()) return
 			if (await waitUntilInTargetOrg()) return
+			if (isDoconchainExistingOrganizationEmailError(directAddErr)) {
+				this.log.warn(
+					`DC ${email} belongs to an organization outside the parent org tree; cannot add or move`
+				)
+				throw new DoconchainEmailInForeignOrganizationError(email)
+			}
 			if (directAddErr instanceof Error) throw directAddErr
 			throw new Error(`Failed to add ${email} to the sub-organization`)
 		})
