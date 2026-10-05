@@ -6412,6 +6412,11 @@ export class DoconchainAdapterService {
 			clientKey: extracted.clientKey ?? mapped.clientKey ?? mapped.clientId,
 			clientSecret: extracted.clientSecret ?? mapped.clientSecret,
 		}
+		if (!credentials.clientKey || !credentials.clientSecret) {
+			const recovered = await this.recoverCreatedSubOrganizationCredentials(mapped, apiV2)
+			credentials.clientKey = credentials.clientKey ?? recovered.clientKey
+			credentials.clientSecret = credentials.clientSecret ?? recovered.clientSecret
+		}
 		this.log.log(
 			`DC create sub-org ok uuid=${mapped.uuid.slice(0, 8)}… credentials=${credentials.clientKey ? "present" : "missing"}`
 		)
@@ -6452,6 +6457,71 @@ export class DoconchainAdapterService {
 			clientKey: credentials.clientKey ?? mapped.clientKey,
 			clientSecret: credentials.clientSecret ?? mapped.clientSecret,
 		}
+	}
+
+	/**
+	 * DocOnChain sometimes omits client credentials from the create response; the sub-org
+	 * detail or list endpoints may still expose them, so check those before rolling back.
+	 */
+	private async recoverCreatedSubOrganizationCredentials(
+		created: DoconchainSubOrganization,
+		apiV2: string
+	): Promise<{ clientKey: string | null; clientSecret: string | null }> {
+		let clientKey: string | null = null
+		let clientSecret: string | null = null
+		const remoteUuid = created.uuid?.trim() || created.id?.trim()
+
+		if (remoteUuid) {
+			try {
+				const url = `${apiV2}/organizations/sub/${encodeURIComponent(remoteUuid)}?user_type=ENTERPRISE_API`
+				const raw = await this.withParentOrgAuthRetry(async token => {
+					const res = await fetch(url, {
+						headers: {
+							"Authorization": `Bearer ${token}`,
+							"user-token": token,
+							"Accept": "application/json",
+						},
+					})
+					const text = await res.text()
+					if (!res.ok) {
+						throw new Error(`DC sub-organization detail HTTP ${res.status}: ${text.slice(0, 200)}`)
+					}
+					return text
+				})
+				const found = this.findDoconchainClientCredentials(raw ? JSON.parse(raw) : null)
+				clientKey = found.clientKey
+				clientSecret = found.clientSecret
+			} catch (err) {
+				this.log.warn(
+					`DC sub-org detail credential lookup failed for ${remoteUuid.slice(0, 8)}…: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
+
+		if (!clientKey || !clientSecret) {
+			try {
+				this.invalidateAdminOrganizationCaches()
+				const live = await this.fetchSubOrganizations()
+				const match = live.find(
+					org =>
+						(remoteUuid && (org.uuid === remoteUuid || org.id === remoteUuid)) ||
+						(created.id && org.id === created.id)
+				)
+				clientKey = clientKey ?? match?.clientKey ?? match?.clientId ?? null
+				clientSecret = clientSecret ?? match?.clientSecret ?? null
+			} catch (err) {
+				this.log.warn(
+					`DC sub-org list credential lookup failed: ${err instanceof Error ? err.message : String(err)}`
+				)
+			}
+		}
+
+		this.log.log(
+			`DC create sub-org credential recovery key=${Boolean(clientKey)} secret=${Boolean(clientSecret)}`
+		)
+		return { clientKey, clientSecret }
 	}
 
 	/** Pull client key/secret from create-sub-org response (field names and nesting vary by DC version). */

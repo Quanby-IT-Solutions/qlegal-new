@@ -135,6 +135,8 @@ export const AdminSecretarySchema = z.object({
 	role: z.literal("secretary"),
 	kind: SecretaryKindEnum,
 	isActive: z.boolean(),
+	/** True while the email is only reserved — the secretary has not signed up yet (`id` is the invite id). */
+	invitePending: z.boolean().default(false),
 	subOrgId: z.string(),
 	subOrgName: z.string(),
 	coveredEnpCount: z.number().int().nonnegative(),
@@ -147,9 +149,8 @@ export const AdminCreateSecretaryInputSchema = z.object({
 	kind: SecretaryKindEnum.default("enp"),
 })
 
-export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
-	temporaryPassword: z.string().min(16),
-})
+/** The secretary account is created when the invited email signs up (email/password or Google). */
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
