@@ -49,6 +49,16 @@ export class OnboardingController {
 		})
 	}
 
+	@Implement(v1.onboarding.hypervergeSdkConfig)
+	async hypervergeSdkConfig(@Session() session: UserSession) {
+		return implement(v1.onboarding.hypervergeSdkConfig).handler(async ({ input }) => {
+			if (!session.user?.id) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.getHypervergeSdkConfig(input.workflow)
+		})
+	}
+
 	@Implement(v1.onboarding.syncHypervergeSdkCallback)
 	async syncHypervergeSdkCallback(@Session() session: UserSession) {
 		return implement(v1.onboarding.syncHypervergeSdkCallback).handler(async ({ input }) => {

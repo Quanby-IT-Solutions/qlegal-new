@@ -36,6 +36,7 @@ import {
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -334,6 +335,8 @@ export function DocumentReviewQuoteDialog({
 								</p>
 								<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 							</div>
+
+							{request ? <ConsultationScheduleSummary request={request} viewer="client" /> : null}
 
 							{requiresSlot ? (
 								<div className="space-y-2">
