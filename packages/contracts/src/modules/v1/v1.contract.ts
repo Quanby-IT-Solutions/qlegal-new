@@ -22,6 +22,7 @@ import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-pa
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
 import { enterprisePrefilledFormsContract } from "./enterprise-prefilled-forms/enterprise-prefilled-forms.contract.js"
+import { esnappedAccountContract } from "./esnapped/esnapped-account.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { externalApiContract } from "./external-api/external-api.contract.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
@@ -53,6 +54,7 @@ import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
+import { vouchersContract } from "./vouchers/vouchers.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
 import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
 
@@ -117,6 +119,8 @@ export type V1Contract = {
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
+	vouchers: typeof vouchersContract
+	esnappedAccount: typeof esnappedAccountContract
 }
 
 export const v1Contract: V1Contract = oc.prefix("/v1").router(
@@ -177,5 +181,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,
 		tokens: tokensContract,
+		vouchers: vouchersContract,
+		esnappedAccount: esnappedAccountContract,
 	})
 ) as unknown as V1Contract

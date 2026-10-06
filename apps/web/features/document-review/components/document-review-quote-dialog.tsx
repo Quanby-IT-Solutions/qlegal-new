@@ -107,6 +107,7 @@ export function DocumentReviewQuoteDialog({
 				durationMinutes: request.quoteDurationMinutes,
 				clientRecordingRequested: request.clientRecordingRequested,
 				enpRecordingRequested: request.enpRecordingRequested,
+				uploadLimitMb: request.uploadLimitMb,
 				files: quotedLines,
 			})
 		: null

@@ -7,7 +7,6 @@ import type {
 	CtcPaymentStatus,
 	EnbAccessRequest,
 	MeetingPaymentBrands,
-	PayCtcFromWalletResult,
 	RegistryAct,
 	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
@@ -59,11 +58,7 @@ export class SignedService {
 	private async assertClientAccess(ctx: QlegalSessionContext): Promise<void> {
 		// ENPs may also book as principals; every query below is scoped to clientUserId = ctx.userId.
 		if (ctx.role === "client" || ctx.role === "enp") return
-		if (
-			ctx.role === "admin" ||
-			ctx.role === "super_admin" ||
-			ctx.role === "sub_org_admin"
-		) {
+		if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "sub_org_admin") {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Signed documents are available to clients only",
 			})
@@ -258,7 +253,7 @@ export class SignedService {
 				.where(
 					and(
 						inArray(paymentIntents.enbAccessRequestId, unpaidOnlineCtcIds),
-						eq(paymentIntents.provider, "tlpe"),
+						inArray(paymentIntents.provider, ["tlpe", "esnapped"]),
 						eq(paymentIntents.status, "succeeded")
 					)
 				)
@@ -337,7 +332,7 @@ export class SignedService {
 								requesterPaymentMethod: ctc.requesterPaymentMethod ?? null,
 								quotedFeePhp: ctc.quotedFeePhp ?? null,
 								quoteSentAt: ctc.quoteSentAt?.toISOString() ?? null,
-								/** After a quote is sent, wallet payment is required before grant. */
+								/** After a quote is sent, e-invoice payment is required before grant. */
 								paymentRequired: Boolean(ctc.quoteSentAt),
 								paymentPaid: paymentStatus === "succeeded",
 								paymentStatus,
@@ -396,15 +391,6 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
-	}
-
-	async payCtcFromWallet(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<PayCtcFromWalletResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.payFromWallet(ctx, requestId)
 	}
 
 	async simulateCtcPayment(

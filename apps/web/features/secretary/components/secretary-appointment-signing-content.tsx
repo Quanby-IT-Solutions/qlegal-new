@@ -301,6 +301,8 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
+				onDecline={() => void documentPlotting.handleDeclinePlotDone()}
+				provider={documentPlotting.plotConfirmProvider}
 			/>
 		</div>
 	)

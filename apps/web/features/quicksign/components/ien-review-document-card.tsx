@@ -1717,7 +1717,7 @@ export function IenReviewDocumentCard({
 				documentName={documentTitle}
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void handleConfirmPlotDone()}
-				onCancel={plotting.handleCancelPlot}
+				onDecline={plotting.handleCancelPlot}
 				provider={plotting.plotConfirmProvider ?? undefined}
 			/>
 		</>

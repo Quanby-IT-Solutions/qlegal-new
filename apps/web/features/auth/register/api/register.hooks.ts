@@ -8,6 +8,7 @@ import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { partnerSignUpFetchOptions } from "@/features/partner-connect/lib/partner-referral"
 
 import { composeRegisterDisplayName, type Register } from "./register.schema"
 
@@ -28,10 +29,12 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
 			const email = data.email.trim()
 
+			const fetchOptions = partnerSignUpFetchOptions()
 			const result = await authClient.signUp.email({
 				name,
 				email,
 				password: data.password,
+				...(fetchOptions ? { fetchOptions } : {}),
 			})
 			if (result.error) {
 				const completed = await completeProvisionedSubOrgAdminSignup({

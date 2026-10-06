@@ -23,6 +23,7 @@ type PlatformModulesClient = {
 		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 	}
 }
 
@@ -137,6 +138,28 @@ export function useSetEnpApproveLimitMutation() {
 			await Promise.all([
 				invalidateModule(queryClient, () => api.platformModules.getEnpApproveLimit.key()),
 				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
+}
+
+export function useEmailMfaDefaultStatusQuery(enabled = true) {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getEmailMfaDefault.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSetEmailMfaDefaultMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setEmailMfaDefault(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.platformModules.getEmailMfaDefault.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({ queryKey: api.emailMfa.key() }),
 			])
 		},
 	})

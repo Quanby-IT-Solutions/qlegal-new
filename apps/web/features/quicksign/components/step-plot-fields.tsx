@@ -467,7 +467,7 @@ export function StepPlotFields({
 					documentName={documentTitle || projectRef}
 					isConfirming={plotting.isConfirmingPlot}
 					onConfirm={() => void plotting.handleConfirmPlotDone()}
-					onCancel={plotting.handleCancelPlot}
+					onDecline={plotting.handleCancelPlot}
 					provider={plotting.plotConfirmProvider ?? undefined}
 				/>
 			) : null}

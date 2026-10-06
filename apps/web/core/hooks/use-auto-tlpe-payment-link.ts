@@ -12,6 +12,7 @@ interface PaymentStatusLike {
 	selectedPaymentBrand?: string | null
 	qrStale?: boolean
 	paid?: boolean
+	billerooInvoiceReference?: string | null
 }
 
 type TlpePaymentVariables = { paymentOptionCode?: string } | undefined
@@ -32,12 +33,18 @@ interface UseAutoSinglePaymentLinkOptions<TVariables extends void | TlpePaymentV
 	enabled: boolean
 	paymentStatus: PaymentStatusLike | undefined
 	createPayment: Pick<UseMutationResult<unknown, Error, TVariables>, "mutateAsync" | "isPending">
+	/** When this changes (e.g. purchase amount), allow another auto-create attempt. */
+	resetKey?: string
 }
 
 function formatCheckoutError(error: unknown): string {
 	const message = getOrpcMutationErrorMessage(error, "Could not start payment.")
 	if (message.includes("ER.01.00") || message.includes("500 Internal Server Error")) {
 		return "This payment method is temporarily unavailable. Try Maya, Visa, or another option."
+	}
+	/** Billeroo / domain errors — keep the real message (truncate only TLPE noise). */
+	if (/billeroo|invoice|qredit|purchase request|unique|already used/i.test(message)) {
+		return message.length > 280 ? `${message.slice(0, 277)}…` : message
 	}
 	if (message.length > 180) {
 		return "Payment checkout failed. Try another payment method."
@@ -131,10 +138,13 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 	enabled,
 	paymentStatus,
 	createPayment,
+	resetKey = "",
 }: UseAutoSinglePaymentLinkOptions<TVariables>) {
 	const paymentUrl = readPaymentUrl(paymentStatus)
 	const qrStale = paymentStatus?.qrStale ?? false
-	const linkReady = Boolean(paymentUrl) && !qrStale
+	/** Billeroo email invoices have no checkout URL — treat invoice-ready as done. */
+	const invoiceReady = Boolean(paymentStatus?.billerooInvoiceReference?.trim())
+	const linkReady = (Boolean(paymentUrl) || invoiceReady) && !qrStale
 
 	const attemptRef = React.useRef(false)
 	const failedRef = React.useRef(false)
@@ -146,6 +156,12 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 	}, [createPayment.mutateAsync])
 
 	React.useEffect(() => {
+		failedRef.current = false
+		attemptRef.current = false
+		setCheckoutError(prev => (prev === null ? prev : null))
+	}, [resetKey])
+
+	React.useEffect(() => {
 		if (!qrStale) return
 		failedRef.current = false
 		attemptRef.current = false
@@ -155,7 +171,7 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 	React.useEffect(() => {
 		if (!enabled) return
 		if (linkReady) {
-			attemptRef.current = false
+			/** Keep attemptRef true so a brief status flicker cannot start another create. */
 			failedRef.current = false
 			setCheckoutError(prev => (prev === null ? prev : null))
 			return
@@ -171,10 +187,12 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 		void startCheckout(undefined)
 			.then(() => {
 				failedRef.current = false
+				/** Leave attemptRef true until resetKey / disable — success must not re-fire. */
 				setCheckoutError(prev => (prev === null ? prev : null))
 			})
 			.catch(error => {
 				failedRef.current = true
+				attemptRef.current = false
 				const message = formatCheckoutError(error)
 				setCheckoutError(message)
 				toast.error(message)
@@ -182,7 +200,8 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 	}, [enabled, linkReady, createPayment.isPending])
 
 	return {
-		paymentUrl: linkReady ? paymentUrl : "",
+		paymentUrl: linkReady && paymentUrl ? paymentUrl : "",
+		/** Invoice-only Billeroo checkouts have no URL but are still "ready". */
 		linkReady,
 		preparing: enabled && !linkReady && !checkoutError && createPayment.isPending,
 		checkoutError,

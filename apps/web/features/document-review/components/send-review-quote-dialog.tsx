@@ -13,6 +13,7 @@ import {
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	migrateSessionSignerSlotsToSigningMode,
+	notarialActRateFor,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
@@ -22,7 +23,9 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
+	type NotarialActRates,
 	type SessionSignerSlot,
+	type SignerAdmissionMode,
 	type SigningMode,
 } from "@repo/contracts"
 
@@ -39,6 +42,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -117,6 +124,8 @@ export function SendReviewQuoteDialog({
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
+	const [signerAdmissionMode, setSignerAdmissionMode] =
+		React.useState<SignerAdmissionMode>("shared_room")
 	const [highlightRecording, setHighlightRecording] = React.useState(false)
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
@@ -137,6 +146,8 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
+	const actRates = profileQ.data?.notarialActRates
+	const actRatesKey = JSON.stringify(actRates ?? {})
 	React.useEffect(() => {
 		if (!open || !request) return
 		const clientProposed = request.proposedSlots?.[0]?.trim()
@@ -144,20 +155,23 @@ export function SendReviewQuoteDialog({
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
 				? new Date(clientProposed).toISOString()
 				: undefined
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		const rates = JSON.parse(actRatesKey) as NotarialActRates
+		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
 			request.files.map(f => ({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
-				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
+				notarizationType: initialAct,
 				feePhp: String(
-					seedQuotedFeePhp(
-						(request.appointmentPurpose ?? "notarization") === "consultation" &&
-							typeof request.quoteFeePhp === "number" &&
-							request.quoteFeePhp > 0
-							? request.quoteFeePhp
-							: 0,
-						EDST_COUNT_DEFAULT
-					)
+					isConsultation
+						? seedQuotedFeePhp(
+								typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+									? request.quoteFeePhp
+									: 0,
+								EDST_COUNT_DEFAULT
+							)
+						: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 				),
 				enpDocumentTypeId: "",
 				instrumentSelected: "",
@@ -175,9 +189,10 @@ export function SendReviewQuoteDialog({
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
-	}, [open, request, defaultAct])
+	}, [open, request, defaultAct, actRatesKey])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
@@ -233,6 +248,9 @@ export function SendReviewQuoteDialog({
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 					? enpRecordingRequested
 					: false,
+				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+					? signerAdmissionMode
+					: "shared_room",
 				lineItems: draft.lineItems as never,
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
@@ -260,7 +278,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending) return
+		if (!request || sendQuote.isPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -397,6 +415,7 @@ export function SendReviewQuoteDialog({
 						durationMinutes: consultationDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
+						uploadLimitMb: request.uploadLimitMb,
 					}
 				: null,
 		[
@@ -422,6 +441,7 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const esnappedBlocked = useEsnappedQuoteBlocked(totalPhp > 0)
 
 	return (
 		<>
@@ -621,11 +641,20 @@ export function SendReviewQuoteDialog({
 																	<Label>Notarial act</Label>
 																	<Select
 																		value={line.notarizationType}
-																		onValueChange={v =>
+																		onValueChange={v => {
+																			const act = v as NotarizationType
+																			const rate = notarialActRateFor(actRates, act)
 																			patchLine(line.fileObjectId, {
-																				notarizationType: v as NotarizationType,
+																				notarizationType: act,
+																				...(rate !== null && !line.enpDocumentTypeId
+																					? {
+																							feePhp: String(
+																								seedQuotedFeePhp(rate, line.edstCount)
+																							),
+																						}
+																					: {}),
 																			})
-																		}
+																		}}
 																	>
 																		<SelectTrigger className="w-full">
 																			{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
@@ -633,11 +662,16 @@ export function SendReviewQuoteDialog({
 																		<SelectContent>
 																			{NOTARIZATION_TYPE_OPTIONS.filter(o =>
 																				actOptions.includes(o.value)
-																			).map(t => (
-																				<SelectItem key={t.value} value={t.value}>
-																					{t.label}
-																				</SelectItem>
-																			))}
+																			).map(t => {
+																				const rate = notarialActRateFor(actRates, t.value)
+																				return (
+																					<SelectItem key={t.value} value={t.value}>
+																						{rate !== null
+																							? `${t.label} · ${formatPhpLabel(rate)}`
+																							: t.label}
+																					</SelectItem>
+																				)
+																			})}
 																		</SelectContent>
 																	</Select>
 																</div>
@@ -790,6 +824,40 @@ export function SendReviewQuoteDialog({
 								</section>
 
 								{isVideoMeeting ? (
+									<div className="space-y-2">
+										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
+										<Select
+											value={signerAdmissionMode}
+											onValueChange={value => {
+												if (value === "shared_room" || value === "queued_1to1") {
+													setSignerAdmissionMode(value)
+												}
+											}}
+										>
+											<SelectTrigger id="rq-signer-admission" className="w-full">
+												<span className="truncate">
+													{signerAdmissionMode === "queued_1to1"
+														? "Queued one-at-a-time (one ENP, many signers)"
+														: "Shared room (all signers together)"}
+												</span>
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="shared_room">
+													Shared room (all signers together)
+												</SelectItem>
+												<SelectItem value="queued_1to1">
+													Queued one-at-a-time (one ENP, many signers)
+												</SelectItem>
+											</SelectContent>
+										</Select>
+										<p className="text-muted-foreground text-xs">
+											Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
+											Firm (enterprise) ENPs only.
+										</p>
+									</div>
+								) : null}
+
+								{isVideoMeeting ? (
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
 										checked={enpRecordingRequested}
@@ -825,6 +893,7 @@ export function SendReviewQuoteDialog({
 										}
 									/>
 								) : null}
+								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
 							</form>
 						)}
 					</div>
@@ -849,6 +918,7 @@ export function SendReviewQuoteDialog({
 								form="send-review-quote-form"
 								disabled={
 									sendQuote.isPending ||
+									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}

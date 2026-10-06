@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { DocumentsUploadStep } from "./documents-upload-step"
@@ -8,83 +8,79 @@ vi.mock("@/features/appointments/lib/upload-appointment-file", () => ({
 	uploadOpenDocumentFile: vi.fn(),
 }))
 
-vi.mock("./upload-limit-upgrade-dialog", () => ({
-	UploadLimitUpgradeDialog: () => null,
-}))
+const MB = 1024 * 1024
 
 describe("DocumentsUploadStep", () => {
-	it("shows the current aggregate limit (15MB free tier)", () => {
+	it("defaults to the 25MB included limit", () => {
+		render(<DocumentsUploadStep uploaded={[]} onChange={() => {}} />)
+
+		expect(screen.getByText(/25MB total per request/i)).toBeInTheDocument()
+	})
+
+	it("offers 25MB and 50MB choices with the quote fee copy", () => {
+		const onUploadLimitChange = vi.fn()
 		render(
 			<DocumentsUploadStep
 				uploaded={[]}
 				onChange={() => {}}
-				uploadLimitMb={15}
-				allowUploadLimitUpgrade
+				uploadLimitMb={25}
+				onUploadLimitChange={onUploadLimitChange}
+				allowUploadLimitChoice
 			/>
 		)
 
-		expect(screen.getByText(/15MB total per request/i)).toBeInTheDocument()
-		expect(screen.getByText(/0 B \/ 15(\.0)? MB|0 B \/ 15 MB/i)).toBeTruthy()
+		expect(screen.getByRole("radio", { name: /25 MB/i })).toHaveAttribute("aria-checked", "true")
+		expect(screen.getByText(/Upgrade to 50 MB to add more files./i)).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole("radio", { name: /50 MB/i }))
+		expect(onUploadLimitChange).toHaveBeenCalledWith(50)
 	})
 
-	it("offers upgrade when limit is below 50MB", () => {
-		render(
-			<DocumentsUploadStep
-				uploaded={[]}
-				onChange={() => {}}
-				uploadLimitMb={15}
-				allowUploadLimitUpgrade
-			/>
-		)
-
-		expect(screen.getByRole("button", { name: /increase limit/i })).toBeInTheDocument()
-	})
-
-	it("blocks at 15MB without entitlement (at-limit copy + upgrade CTA)", () => {
+	it("blocks switching back to 25MB when files exceed it", () => {
+		const onUploadLimitChange = vi.fn()
 		render(
 			<DocumentsUploadStep
 				uploaded={[
 					{
 						fileObjectId: "f1",
 						displayName: "big.pdf",
-						sizeBytes: 15 * 1024 * 1024,
+						sizeBytes: 30 * MB,
 						mimeType: "application/pdf",
 					},
 				]}
 				onChange={() => {}}
-				uploadLimitMb={15}
-				allowUploadLimitUpgrade
+				uploadLimitMb={50}
+				onUploadLimitChange={onUploadLimitChange}
+				allowUploadLimitChoice
 			/>
 		)
 
-		expect(screen.getByText(/Upload limit reached \(15MB\)/i)).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: /upgrade limit/i })).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("radio", { name: /25 MB/i }))
+		expect(onUploadLimitChange).not.toHaveBeenCalled()
 	})
 
-	it("after paid 25MB entitlement, shows room up to 25MB (not at limit for 15MB used)", () => {
+	it("at 25MB with the choice available, points to the 50MB option", () => {
 		render(
 			<DocumentsUploadStep
 				uploaded={[
 					{
 						fileObjectId: "f1",
 						displayName: "big.pdf",
-						sizeBytes: 15 * 1024 * 1024,
+						sizeBytes: 25 * MB,
 						mimeType: "application/pdf",
 					},
 				]}
 				onChange={() => {}}
 				uploadLimitMb={25}
-				allowUploadLimitUpgrade
+				onUploadLimitChange={() => {}}
+				allowUploadLimitChoice
 			/>
 		)
 
-		expect(screen.getByText(/25MB total per request/i)).toBeInTheDocument()
-		expect(screen.getByText(/15\.0 MB \/ 25\.0 MB/i)).toBeInTheDocument()
-		expect(screen.queryByText(/Upload limit reached \(15MB\)/i)).not.toBeInTheDocument()
-		expect(screen.queryByText(/Upload limit reached \(25MB\)/i)).not.toBeInTheDocument()
+		expect(screen.getByText(/Upload limit reached \(25MB\)\. Choose 50 MB/i)).toBeInTheDocument()
 	})
 
-	it("guests stay on 15MB with sign-up CTA and no pay upgrade button", () => {
+	it("guests stay on 25MB with a sign-up CTA and no limit choice", () => {
 		render(
 			<DocumentsUploadStep
 				uploaded={[]}
@@ -92,20 +88,23 @@ describe("DocumentsUploadStep", () => {
 					{
 						localId: "local-1",
 						displayName: "full.pdf",
-						sizeBytes: 15 * 1024 * 1024,
+						sizeBytes: 25 * MB,
 						mimeType: "application/pdf",
 						file: new File([""], "full.pdf", { type: "application/pdf" }),
 					},
 				]}
 				onChange={() => {}}
 				onLocalChange={() => {}}
+				onUploadLimitChange={() => {}}
+				allowUploadLimitChoice
 				guestMode
-				uploadLimitMb={15}
 			/>
 		)
 
-		expect(screen.getByText(/Upload limit reached \(15MB\)/i)).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /sign up to upgrade/i })).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: /increase limit/i })).not.toBeInTheDocument()
+		expect(screen.getByText(/Upload limit reached \(25MB\)/i)).toBeInTheDocument()
+		expect(
+			screen.getByRole("link", { name: /sign up to choose a higher limit/i })
+		).toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: /50 MB/i })).not.toBeInTheDocument()
 	})
 })

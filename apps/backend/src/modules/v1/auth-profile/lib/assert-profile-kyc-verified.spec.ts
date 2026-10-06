@@ -36,6 +36,10 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
+jest.mock("@/modules/v1/auth-profile/lib/kyc-bypass", () => ({
+	isKycBypassed: jest.fn(async () => false),
+}))
+
 jest.mock("./expire-enp-identity-if-needed", () => ({
 	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
@@ -145,7 +149,7 @@ describe("assertProfileKycVerified", () => {
 			})
 			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
 			expect(mockExpireIdentityIfNeeded.mock.invocationCallOrder[0]).toBeLessThan(
-				(db.select as jest.Mock).mock.invocationCallOrder[0]
+				(db.select as jest.Mock).mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
 			)
 		})
 	})

@@ -19,7 +19,7 @@ export function PlotConfirmDialog({
 	documentName,
 	isConfirming,
 	onConfirm,
-	onCancel,
+	onDecline,
 	provider,
 }: {
 	open: boolean
@@ -27,24 +27,17 @@ export function PlotConfirmDialog({
 	documentName: string | null
 	isConfirming: boolean
 	onConfirm: () => void
-	/**
-	 * Only used when provider is "adobe_sign" — lets "No" actually cancel instead
-	 * of also confirming. Ignored otherwise, where either answer proceeds (see
-	 * description below): DocOnChain/DocuSign plot links are single-use once the
-	 * plotter tab closes, so there's nothing left to "go back" to either way.
-	 */
-	onCancel?: () => void
-	provider?: "doconchain" | "docusign" | "adobe_sign"
+	/** Defaults to closing the dialog without recording plotting. */
+	onDecline?: () => void
+	/** Only affects wording: Adobe has no separate "Send" step — answering Yes is what sends. */
+	provider?: "doconchain" | "docusign" | "adobe_sign" | null
 }) {
 	const label = documentName?.trim() || "this document"
 	// Adobe sends the agreement on confirm and has no reliable "were fields
 	// actually placed" signal (see AdobeSignService docs) — an accidental Yes
 	// locks in Adobe's default field placement with no undo short of
-	// recreating the whole agreement. Worth a real No/Yes split; DocOnChain
-	// and DocuSign plot links are single-use once the plotter tab closes, so
-	// there's nothing left to go back to regardless of which button is hit.
-	const isAdobeSign = provider === "adobe_sign" && Boolean(onCancel)
-	const handleNo = isAdobeSign ? onCancel! : onConfirm
+	// recreating the whole agreement.
+	const isAdobeSign = provider === "adobe_sign"
 
 	return (
 		<Dialog
@@ -59,32 +52,35 @@ export function PlotConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish plotting signatures for <strong>{label}</strong>?
-						<br />
-						<br />
 						{isAdobeSign ? (
 							<>
-								Answering Yes sends the agreement to signers now. If you haven&apos;t placed fields
-								yet, choose No to keep editing — Adobe has no way to undo a send except recreating
-								the agreement from scratch.
+								Did you finish plotting signatures for <strong>{label}</strong>?
+								<br />
+								<br />
+								Answering <strong>Yes</strong> sends the agreement to signers now. If you
+								haven&apos;t placed fields yet, choose <strong>No</strong> to keep editing — Adobe
+								has no way to undo a send except recreating the agreement from scratch.
 							</>
 						) : (
 							<>
-								DocOnChain plot links are single-use after the plotter closes. To keep this
-								session moving, either answer records plotting as complete.
+								Did you finish plotting signatures for <strong>{label}</strong> and click{" "}
+								<strong>Send</strong> in DocOnChain?
+								<br />
+								<br />
+								Choose <strong>No</strong> if you closed the plotter early — signers will not be
+								able to sign until you open Plot Signature Fields again and send the document.
 							</>
 						)}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
-					{" "}
 					<Button
 						type="button"
 						variant="outline"
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={handleNo}
+						onClick={() => (onDecline ? onDecline() : onOpenChange(false))}
 					>
 						No
 					</Button>

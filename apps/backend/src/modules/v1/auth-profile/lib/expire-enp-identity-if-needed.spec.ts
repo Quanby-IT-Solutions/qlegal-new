@@ -1,6 +1,9 @@
 import { db } from "@/common/database/database.client"
 
-import { expireIdentityIfNeeded, expireStaleVerifiedIdentities } from "./expire-enp-identity-if-needed"
+import {
+	expireIdentityIfNeeded,
+	expireStaleVerifiedIdentities,
+} from "./expire-enp-identity-if-needed"
 import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
 
 jest.mock("@repo/db/schema", () => ({
@@ -30,6 +33,10 @@ jest.mock("drizzle-orm", () => ({
 	eq: jest.fn((...args: unknown[]) => args),
 	isNotNull: jest.fn((...args: unknown[]) => args),
 	lt: jest.fn((...args: unknown[]) => args),
+}))
+
+jest.mock("./kyc-bypass", () => ({
+	isKycBypassed: jest.fn(async () => false),
 }))
 
 jest.mock("./government-id-expiry-validation", () => ({

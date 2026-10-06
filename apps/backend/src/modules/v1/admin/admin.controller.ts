@@ -255,6 +255,36 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.setUserEmailMfa)
+	async setUserEmailMfa(@Session() session: UserSession) {
+		return implement(v1.admin.setUserEmailMfa).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserEmailMfa(input.userId, input.enabled, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.setUserKycBypass)
+	async setUserKycBypass(@Session() session: UserSession) {
+		return implement(v1.admin.setUserKycBypass).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserKycBypass(input.userId, input.enabled, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.promoteUserToEnp)
+	async promoteUserToEnp(@Session() session: UserSession) {
+		return implement(v1.admin.promoteUserToEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.promoteUserToEnp(input.userId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {

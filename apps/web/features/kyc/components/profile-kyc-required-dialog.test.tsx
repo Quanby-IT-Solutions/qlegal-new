@@ -60,6 +60,23 @@ describe("ProfileKycRequiredDialog", () => {
 		expect(onVerified).toHaveBeenCalledTimes(1)
 	})
 
+	it("shows an in-progress state instead of a start button while verification is pending", () => {
+		profileMeData = { identityStatus: "pending", identityReviewReason: null }
+		render(
+			<ProfileKycRequiredDialog
+				open
+				onOpenChange={onOpenChange}
+				profile={{ role: "client" }}
+				context="applyEnp"
+				onVerified={onVerified}
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: /verify identity/i })).toBeNull()
+		expect(screen.getByRole("button", { name: /verification in progress/i })).toBeDisabled()
+		expect(launchHyperverge).not.toHaveBeenCalled()
+	})
+
 	it("closes when live profile becomes verified", async () => {
 		const { rerender } = render(
 			<ProfileKycRequiredDialog

@@ -89,6 +89,7 @@ export interface EnterpriseIntakeWorkflow {
 	fields: IntakeFieldDefinition[]
 	documentTitle: string
 	notarizationType: NotarizationType
+	signerAdmissionMode: "shared_room" | "queued_1to1"
 	isActive: boolean
 }
 
@@ -165,6 +166,7 @@ export interface UpsertEnterpriseIntakeWorkflowInput {
 	defaultEnpUserId: string | null
 	legalTemplateFormId: string
 	notarizationType: NotarizationType
+	signerAdmissionMode?: "shared_room" | "queued_1to1"
 }
 
 export interface CreateEnterpriseIntakeTokenInput {

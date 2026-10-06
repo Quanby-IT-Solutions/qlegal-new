@@ -465,6 +465,10 @@ export const MarkMeetingDocumentPlotCompleteResultSchema = z.object({
 	plotCompletedAt: z.string(),
 })
 
+export const SyncMeetingDocumentPlotStatusResultSchema = z.object({
+	plotCompletedAt: z.string().nullable(),
+})
+
 export const MarkSignedForCurrentUserResultSchema = z.object({
 	ok: z.boolean(),
 })
@@ -612,6 +616,9 @@ export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSche
 export type MeetingDocumentPlotLinkResult = z.infer<typeof MeetingDocumentPlotLinkResultSchema>
 export type MarkMeetingDocumentPlotCompleteResult = z.infer<
 	typeof MarkMeetingDocumentPlotCompleteResultSchema
+>
+export type SyncMeetingDocumentPlotStatusResult = z.infer<
+	typeof SyncMeetingDocumentPlotStatusResultSchema
 >
 export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigningResultSchema>
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>

@@ -11,6 +11,7 @@ import { HybridSignerSetupService } from "./hybrid-signer-setup.service"
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
+import { SessionSignerQueueService } from "./session-signer-queue.service"
 import { SessionsService } from "./sessions.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -60,7 +61,8 @@ export class SessionsController {
 		private readonly sessionLiveness: SessionLivenessService,
 		private readonly meetingSigners: MeetingSignersService,
 		private readonly meetingEnbSigning: MeetingEnbSigningService,
-		private readonly hybridSignerSetup: HybridSignerSetupService
+		private readonly hybridSignerSetup: HybridSignerSetupService,
+		private readonly signerQueue: SessionSignerQueueService
 	) {}
 
 	@Implement(v1.session.list)
@@ -444,6 +446,21 @@ export class SessionsController {
 		)
 	}
 
+	@Implement(v1.session.syncMeetingDocumentPlotStatus)
+	async syncMeetingDocumentPlotStatus(@Session() session: UserSession) {
+		return implement(v1.session.syncMeetingDocumentPlotStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.syncMeetingDocumentPlotStatus(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.markSignedForCurrentUser)
 	async markSignedForCurrentUser(@Session() session: UserSession) {
 		return implement(v1.session.markSignedForCurrentUser).handler(async ({ input, context }) => {
@@ -488,6 +505,70 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.meetingEnbSigning.signEntry(qlegal, input)
+		})
+	}
+
+	@Implement(v1.session.getSignerQueue)
+	async getSignerQueue(@Session() session: UserSession) {
+		return implement(v1.session.getSignerQueue).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.getSnapshot(qlegal, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.joinSignerWaiting)
+	async joinSignerWaiting(@Session() session: UserSession) {
+		return implement(v1.session.joinSignerWaiting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.joinWaiting(qlegal, input.appointmentId)
+		})
+	}
+
+	@Implement(v1.session.callNextSigner)
+	async callNextSigner(@Session() session: UserSession) {
+		return implement(v1.session.callNextSigner).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.callNext(qlegal, input.appointmentId, input.idempotencyKey)
+		})
+	}
+
+	@Implement(v1.session.markSignerNoShow)
+	async markSignerNoShow(@Session() session: UserSession) {
+		return implement(v1.session.markSignerNoShow).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.markNoShowOrSkip(
+				qlegal,
+				input.appointmentId,
+				input.signerUserId,
+				"no_show"
+			)
+		})
+	}
+
+	@Implement(v1.session.skipSigner)
+	async skipSigner(@Session() session: UserSession) {
+		return implement(v1.session.skipSigner).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.markNoShowOrSkip(
+				qlegal,
+				input.appointmentId,
+				input.signerUserId,
+				"skipped"
+			)
+		})
+	}
+
+	@Implement(v1.session.confirmSignerConnected)
+	async confirmSignerConnected(@Session() session: UserSession) {
+		return implement(v1.session.confirmSignerConnected).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.signerQueue.confirmConnected(qlegal, input.appointmentId)
 		})
 	}
 }

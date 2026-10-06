@@ -33,6 +33,8 @@ const POPUP_MIN_OPEN_MS = 1500
 const POPUP_FOCUS_RETURN_MIN_MS = 5_000
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+const ALREADY_SENT_MARKED_READY_RE = /already sent in DocOnChain.*marked ready for signing/i
+const ALREADY_SENT_TOAST = "This document was already sent in DocOnChain. Signers can now sign."
 
 function popupReturnedToQlegal(win: Window): boolean {
 	try {
@@ -134,6 +136,25 @@ export function useMeetingPlotting(meetingId: string) {
 		[meetingId, queryClient]
 	)
 
+	const applyPlotCompleted = React.useCallback(
+		(documentId: string, plotCompletedAt: string | null) => {
+			if (plotCompletedAt) {
+				queryClient.setQueryData(
+					api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId },
+					}),
+					(current: { plotCompletedAt?: string | null } | undefined) =>
+						current ? { ...current, plotCompletedAt } : current
+				)
+			}
+			void refetchDocumentSigners(documentId)
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+		[meetingId, queryClient, refetchDocumentSigners]
+	)
+
 	const confirmPlotForDocument = React.useCallback(
 		async (documentId: string): Promise<boolean> => {
 			setIsConfirmingPlot(true)
@@ -142,18 +163,7 @@ export function useMeetingPlotting(meetingId: string) {
 					meetingId,
 					documentId,
 				})) as { plotCompletedAt?: string | null }
-				const plotCompletedAt = result.plotCompletedAt ?? new Date().toISOString()
-				queryClient.setQueryData(
-					api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId },
-					}),
-					(current: { plotCompletedAt?: string | null } | undefined) =>
-						current ? { ...current, plotCompletedAt } : current
-				)
-				void refetchDocumentSigners(documentId)
-				void queryClient.invalidateQueries({
-					queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
-				})
+				applyPlotCompleted(documentId, result.plotCompletedAt ?? new Date().toISOString())
 				toast.success("Signature fields saved. Signers can now sign in order.")
 				return true
 			} catch (e) {
@@ -165,7 +175,7 @@ export function useMeetingPlotting(meetingId: string) {
 				setPlotConfirmDocumentId(null)
 			}
 		},
-		[meetingId, queryClient, refetchDocumentSigners]
+		[applyPlotCompleted, meetingId]
 	)
 
 	const finishPlotAfterDocuSignReturn = React.useCallback(
@@ -307,13 +317,19 @@ export function useMeetingPlotting(meetingId: string) {
 				}
 			} catch (e) {
 				closeDoconchainTab(pendingTab)
-				toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
+				const msg = getOrpcMutationErrorMessage(e, "Could not open signature plotting.")
+				if (ALREADY_SENT_MARKED_READY_RE.test(msg)) {
+					applyPlotCompleted(documentId, null)
+					toast.success(ALREADY_SENT_TOAST)
+				} else {
+					toast.error(msg)
+				}
 			} finally {
 				plotRequestInFlightRef.current = false
 				setPlottingDocumentId(null)
 			}
 		},
-		[clearPlotWatchers, meetingId, queryClient, tryOpenPlotConfirmDialog]
+		[applyPlotCompleted, clearPlotWatchers, meetingId, queryClient, tryOpenPlotConfirmDialog]
 	)
 
 	const handlePlotClick = React.useCallback(
@@ -345,11 +361,26 @@ export function useMeetingPlotting(meetingId: string) {
 		setPlotConfirmProvider(null)
 	}, [confirmPlotForDocument, meetingId, plotConfirmDocumentId])
 
-	/** Adobe-only "No" — closes without sending. Re-plotting resets the popup-close flag itself. */
-	const handleCancelPlot = React.useCallback(() => {
+	const handleDeclinePlotDone = React.useCallback(async () => {
+		const documentId = plotConfirmDocumentId
 		setPlotConfirmDocumentId(null)
 		setPlotConfirmProvider(null)
-	}, [])
+		if (!documentId || !meetingId) return
+		try {
+			const result = (await (orpcClient as any).session.syncMeetingDocumentPlotStatus({
+				meetingId,
+				documentId,
+			})) as { plotCompletedAt?: string | null }
+			if (result.plotCompletedAt) {
+				applyPlotCompleted(documentId, result.plotCompletedAt)
+				toast.success(ALREADY_SENT_TOAST)
+				return
+			}
+		} catch {
+			// Status check is best-effort; the ENP can still re-open Plot Signature Fields.
+		}
+		toast.info("Plotting not confirmed. Open Plot Signature Fields again when you're ready to send.")
+	}, [applyPlotCompleted, meetingId, plotConfirmDocumentId])
 
 	const isPlottingPending = Boolean(plottingDocumentId)
 
@@ -358,11 +389,11 @@ export function useMeetingPlotting(meetingId: string) {
 		setPlotConfirmDocumentId,
 		plotConfirmDocumentName,
 		plotConfirmProvider,
-		handleCancelPlot,
 		isConfirmingPlot,
 		plottingDocumentId,
 		isPlottingPending,
 		handlePlotClick,
 		handleConfirmPlotDone,
+		handleDeclinePlotDone,
 	}
 }

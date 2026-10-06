@@ -111,6 +111,7 @@ import {
 } from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
 import {
@@ -139,7 +140,6 @@ import {
 	DynamicPlotConfirmDialog,
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
-	DynamicSignConfirmDialog,
 } from "./meeting/meeting-dynamic-panels"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
@@ -150,6 +150,7 @@ import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
+import { SignerQueueEnpPanel } from "./meeting/signer-queue-enp-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
@@ -309,7 +310,15 @@ export function AppointmentMeetingContent({
 	const atSessionSignerCap =
 		Array.isArray(participantsQ.data) && participantsQ.data.length >= sessionSignerCap
 	const isClient = payload?.participantRole === "client"
+	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
+	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
+
+	React.useEffect(() => {
+		if (isEnp && isQueuedAdmission) {
+			setMeetingSidebarTab(prev => (prev === "docs" ? "queue" : prev))
+		}
+	}, [isEnp, isQueuedAdmission])
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
@@ -574,7 +583,6 @@ export function AppointmentMeetingContent({
 	const documentSigning = useDocumentSigning(appointmentId)
 	const documentPlotting = useMeetingPlotting(appointmentId)
 	const signingScreenShareGateRef = React.useRef<SigningScreenShareGateHandle | null>(null)
-	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
 
 	const requireSigningScreenShare = React.useCallback(
@@ -1061,6 +1069,9 @@ export function AppointmentMeetingContent({
 		if (!apt) return
 		recordingStartRequestedRef.current = true
 		const roomId = payload.sessionRoomId
+		if (isQueuedAdmission && !isEnp) {
+			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
+		}
 		const shouldRecord = shouldAutoStartRenRoomRecording({
 			sessionMode: apt.sessionMode,
 			appointmentPurpose: apt.appointmentPurpose,
@@ -1758,7 +1769,15 @@ export function AppointmentMeetingContent({
 					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
 				) : null}
 
-				{isEnp && !clientHasJoinedRoom ? (
+				{isEnp && isQueuedAdmission ? (
+					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
+						<span className="font-medium">Queued signer admission is on.</span> Use the{" "}
+						<span className="font-medium">Queue</span> tab to call the next signer. Waiting signers
+						cannot join LiveKit until you call them.
+					</div>
+				) : null}
+
+				{isEnp && !clientHasJoinedRoom && !isQueuedAdmission ? (
 					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
@@ -1880,26 +1899,35 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isGuestParticipant
+											isEnp && isQueuedAdmission
 												? showRecordingsTab
-													? "grid-cols-4"
-													: "grid-cols-3"
-												: isClient
+													? "grid-cols-6"
+													: "grid-cols-5"
+												: isGuestParticipant
 													? showRecordingsTab
-														? "grid-cols-5"
-														: "grid-cols-4"
-													: isEnp
+														? "grid-cols-4"
+														: "grid-cols-3"
+													: isClient
 														? showRecordingsTab
 															? "grid-cols-5"
 															: "grid-cols-4"
-														: showRecordingsTab
-															? "grid-cols-4"
-															: "grid-cols-3"
+														: isEnp
+															? showRecordingsTab
+																? "grid-cols-5"
+																: "grid-cols-4"
+															: showRecordingsTab
+																? "grid-cols-4"
+																: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
+										{isEnp && isQueuedAdmission ? (
+											<TabsTrigger value="queue" className="text-xs">
+												Queue
+											</TabsTrigger>
+										) : null}
 										<TabsTrigger value="chat" className="text-xs">
 											Chat
 										</TabsTrigger>
@@ -1943,6 +1971,14 @@ export function AppointmentMeetingContent({
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
+									{isEnp && isQueuedAdmission ? (
+										<TabsContent
+											value="queue"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										>
+											<SignerQueueEnpPanel appointmentId={appointmentId} />
+										</TabsContent>
+									) : null}
 									<TabsContent
 										value="chat"
 										keepMounted
@@ -2036,27 +2072,15 @@ export function AppointmentMeetingContent({
 				</div>
 			</div>
 
-			<DynamicSignConfirmDialog
-				open={signDialogOpen}
-				onOpenChange={open => {
-					if (!open && !documentSigning.isConfirmingSign) {
-						documentSigning.setSignConfirmDocumentId(null)
-					}
-				}}
-				documentName={documentSigning.signConfirmDocumentName}
-				isConfirming={documentSigning.isConfirmingSign}
-				onConfirm={() => void documentSigning.handleConfirmSignDone()}
-			/>
-
 			<DynamicAdobeSignLinkDialog
 				open={Boolean(documentSigning.adobeSignLink)}
 				onOpenChange={open => {
-					if (!open && !documentSigning.isConfirmingSign) {
+					if (!open && !documentSigning.isConfirmingAdobeSign) {
 						documentSigning.setAdobeSignLink(null)
 					}
 				}}
 				link={documentSigning.adobeSignLink?.link ?? null}
-				isConfirming={documentSigning.isConfirmingSign}
+				isConfirming={documentSigning.isConfirmingAdobeSign}
 				onConfirmSigned={() => void documentSigning.handleConfirmAdobeSignDone()}
 			/>
 
@@ -2070,8 +2094,8 @@ export function AppointmentMeetingContent({
 				documentName={documentPlotting.plotConfirmDocumentName}
 				isConfirming={documentPlotting.isConfirmingPlot}
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
-				onCancel={documentPlotting.handleCancelPlot}
-				provider={documentPlotting.plotConfirmProvider ?? undefined}
+				onDecline={() => void documentPlotting.handleDeclinePlotDone()}
+				provider={documentPlotting.plotConfirmProvider}
 			/>
 
 			<DynamicNotarialAttestationDialog
