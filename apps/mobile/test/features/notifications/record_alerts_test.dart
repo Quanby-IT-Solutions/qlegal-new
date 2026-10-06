@@ -304,7 +304,7 @@ void main() {
             )
           : null,
       recordPreview: () => update,
-      onRecordDelivered: () => refreshed++,
+      onRecordUpdated: () => refreshed++,
       connect: (String uri, Map<String, Object?> options) => socket,
       now: () => at,
     );
@@ -376,6 +376,19 @@ void main() {
 
       expect((await store.readInbox()).notifications, hasLength(1));
     });
+
+    test(
+      'every record event refreshes what shows its status, news or not',
+      () async {
+        // Found on the device, 2026-10-06: "Your session is complete" opened Documents still
+        // reading "Waiting for a lawyer" until a pull to refresh. `approved` raises no alert
+        // but changes the row just the same.
+        await emit(RecordAlertEvents.reviewUpdated, review('approved'));
+        await emit(RecordAlertEvents.appointmentUpdated, apptAt('ended'));
+
+        expect(refreshed, 2);
+      },
+    );
 
     test(
       'without a record builder the channel listens for messages only',

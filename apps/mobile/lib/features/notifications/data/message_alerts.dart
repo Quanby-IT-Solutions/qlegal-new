@@ -41,7 +41,7 @@ class MessageAlerts {
     Future<PushPayload?> Function(String event, Object? data, DateTime at)?
     buildRecordPayload,
     LockScreenPreview Function()? recordPreview,
-    void Function()? onRecordDelivered,
+    void Function()? onRecordUpdated,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
@@ -52,7 +52,7 @@ class MessageAlerts {
        _buildPayload = buildPayload,
        _buildRecordPayload = buildRecordPayload,
        _recordPreview = recordPreview,
-       _onRecordDelivered = onRecordDelivered,
+       _onRecordUpdated = onRecordUpdated,
        _connect = connect ?? io.io,
        _now = now ?? DateTime.now;
 
@@ -97,8 +97,11 @@ class MessageAlerts {
   /// message", which would be untrue (FR-NOT-06 redaction, different words).
   final LockScreenPreview Function()? _recordPreview;
 
-  /// Told after a record card is written, so the centre re-reads its inbox.
-  final void Function()? _onRecordDelivered;
+  /// Told after **every** record event, news or not, so the screens that show a record's
+  /// status re-read it: the centre's inbox, and the documents list a "Your session is
+  /// complete" tap lands on. An event that raises nothing (`approved`) still changed the
+  /// row (found on the device, 2026-10-06).
+  final void Function()? _onRecordUpdated;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -223,12 +226,14 @@ class MessageAlerts {
         locked: true,
         redacted: (_recordPreview ?? _redacted)(),
       );
-      _onRecordDelivered?.call();
       QDiagnostics.debugPrint(
         '[alerts] passed to the presenter: ${payload.id}',
       );
     } on Object catch (error) {
       QDiagnostics.debugPrint('[alerts] could not raise $event: $error');
+    } finally {
+      // After delivery, so a centre that re-reads finds the card just written.
+      _onRecordUpdated?.call();
     }
   }
 

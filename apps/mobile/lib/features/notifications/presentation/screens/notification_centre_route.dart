@@ -21,6 +21,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
@@ -204,7 +205,17 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       body: l10n.notLockScreenUpdateBody,
     );
   },
-  onRecordDelivered: () => ref.invalidate(notificationCentreProvider),
+  onRecordUpdated: () {
+    ref.invalidate(notificationCentreProvider);
+    // The tap on "Your session is complete" lands on Documents; without this it still read
+    // "Waiting for a lawyer" until a pull to refresh. Home's recent list reads it too.
+    unawaited(
+      ref
+          .read(documentListControllerProvider.notifier)
+          .refresh()
+          .catchError((Object _) {}),
+    );
+  },
 );
 
 @Riverpod(keepAlive: true)
