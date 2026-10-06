@@ -91,20 +91,55 @@ function hypervergeSdkUrl(sdkVersion: string | null | undefined): string {
 	return `https://hv-web-sdk-cdn.hyperverge.co/hyperverge-web-sdk@${version}/src/sdk.min.js`
 }
 
-/** `HyperKYCModule.prefetch` resets and re-caches on every call, so run it once per app + workflow per page load. */
-const prefetchedWorkflows = new Set<string>()
+/** Longest a launch waits on an unfinished prefetch before opening the SDK anyway. */
+const PREFETCH_WAIT_BEFORE_LAUNCH_MS = 15_000
 
-async function prefetchHypervergeWorkflow(config: HypervergeSdkConfigResponse): Promise<void> {
-	if (!config.appId) return
-	const key = `${config.appId}:${config.workflowId}`
+/**
+ * `HyperKYCModule.prefetch` resets and re-caches on every call, so run it once per app + workflow per
+ * page load. Each entry settles when the SDK reports prefetch complete (its callback also fires on error).
+ */
+const prefetchedWorkflows = new Map<string, Promise<void>>()
+
+function prefetchKey(appId: string, workflowId: string): string {
+	return `${appId}:${workflowId}`
+}
+
+function prefetchHypervergeWorkflow(config: HypervergeSdkConfigResponse): void {
+	const appId = config.appId
+	if (!appId) return
+	const key = prefetchKey(appId, config.workflowId)
 	if (prefetchedWorkflows.has(key)) return
-	prefetchedWorkflows.add(key)
-	try {
-		await loadScript(hypervergeSdkUrl(config.sdkVersion))
-		window.HyperKYCModule?.prefetch?.(config.appId, config.workflowId)
-	} catch {
-		prefetchedWorkflows.delete(key)
-	}
+	const done = loadScript(hypervergeSdkUrl(config.sdkVersion)).then(
+		() =>
+			new Promise<void>(resolve => {
+				const prefetch = window.HyperKYCModule?.prefetch
+				if (!prefetch) {
+					resolve()
+					return
+				}
+				prefetch(appId, config.workflowId, () => resolve())
+			})
+	)
+	prefetchedWorkflows.set(key, done)
+	done.catch(() => prefetchedWorkflows.delete(key))
+}
+
+/**
+ * HyperVerge: launching while prefetch is still running can leave the workflow stuck loading, so wait
+ * (bounded) for an in-flight prefetch. Never starts one here; prefetch must run well before launch.
+ */
+async function waitForHypervergePrefetch(appId: string | null, workflowId: string): Promise<void> {
+	if (!appId) return
+	const pending = prefetchedWorkflows.get(prefetchKey(appId, workflowId))
+	if (!pending) return
+	let timer: ReturnType<typeof setTimeout> | undefined
+	await Promise.race([
+		pending.catch(() => undefined),
+		new Promise<void>(resolve => {
+			timer = setTimeout(resolve, PREFETCH_WAIT_BEFORE_LAUNCH_MS)
+		}),
+	])
+	clearTimeout(timer)
 }
 
 export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
@@ -118,7 +153,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const sdkConfigQ = useHypervergeSdkConfigQuery(workflow)
 	const sdkConfig = sdkConfigQ.data
 	useEffect(() => {
-		if (sdkConfig) void prefetchHypervergeWorkflow(sdkConfig)
+		if (sdkConfig) prefetchHypervergeWorkflow(sdkConfig)
 	}, [sdkConfig])
 
 	const profileQ = useAuthProfileMeQuery(options.initialProfile)
@@ -245,6 +280,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 
 		setStatus("launching")
+		await waitForHypervergePrefetch(attempt.appId, attempt.workflowId)
 		const config = new HyperKycConfig(attempt.sdkToken, false)
 		if (typeof config.supportDarkMode === "function") {
 			config.supportDarkMode(true)
