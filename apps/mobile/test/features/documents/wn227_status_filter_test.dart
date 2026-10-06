@@ -142,7 +142,7 @@ void main() {
 
       expect(
         tester.getSemantics(find.text('Quote  1')).label,
-        'Your quote is ready, 1 document',
+        'Your quote is ready, 1 of them',
       );
     });
 

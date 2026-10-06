@@ -600,10 +600,10 @@ abstract class AppL10n {
   /// **'Home'**
   String get navHome;
 
-  /// NAV-1 / FR-NAV-02 — navigation destination 2, verbatim from Annex A-2.
+  /// NAV-1 / FR-NAV-02 — navigation destination 2. Annex A-2 says "Documents"; the destination now holds consultations as well, and a consultation may carry no document at all. Recorded as a deviation in docs/governance/decisions/DES-36-requests-tab-name.md (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'Documents'**
+  /// **'Requests'**
   String get navDocuments;
 
   /// NAV-1 / FR-NAV-02 — navigation destination 3, verbatim from Annex A-2. Not 'Alerts' — that is the proposed placeholder's wording; Annex A-2 governs (DES-01).
@@ -3204,16 +3204,16 @@ abstract class AppL10n {
   /// **'Photo'**
   String get docTypePhoto;
 
-  /// DOC-2 — the list heading, verbatim from Annex A-2 screen 10.
+  /// DOC-2 — the list heading. Annex A-2 says "My documents"; see navDocuments and DES-36. The two tabs under it name the product, so the heading stays the container word rather than repeating the open tab one size larger.
   ///
   /// In en, this message translates to:
-  /// **'My documents'**
+  /// **'My requests'**
   String get docListTitle;
 
-  /// DOC-2 — the search field, verbatim from Annex A-2 screen 10.
+  /// DOC-2 / FR-DOC-09 — the search field label. It searches the open tab, which may be consultations (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'Search documents'**
+  /// **'Search requests'**
   String get docListSearchHint;
 
   /// DOC-2 — the line beneath the list heading, verbatim from the approved reference. Drawn for an account that has only notarisations; see docListSubtitleWithConsultations for the other case.
@@ -3234,10 +3234,10 @@ abstract class AppL10n {
   /// **'All'**
   String get docListFilterAll;
 
-  /// DOC-2 — spoken alongside a filter chip's label, so a screen reader announces "Cancelled, 3 documents" rather than "Cancelled 3". The number is visible on the chip; this gives it a noun.
+  /// DOC-2 — how many rows a chip or a tab would show, spoken rather than drawn: "Cancelled, 3 of them". Not "3 documents": under the Consultations tab the rows are bookings, and some carry no document (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 document} other{{count} documents}}'**
+  /// **'{count, plural, =1{1 of them} other{{count} of them}}'**
   String docListFilterCount(num count);
 
   /// DOC-2 — the live-region line announced when a status filter is applied, so a screen-reader user learns the list changed under them. {status} is a docStatus* label, {count} is docListFilterCount.
@@ -3672,16 +3672,16 @@ abstract class AppL10n {
   /// **'You\'re offline. This list may not be current.'**
   String get docListOfflineNoticeUnknown;
 
-  /// DOC-2 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck.
+  /// DOC-2 — the empty state heading, for an account with nothing at all. Not "No documents yet": the screen holds consultations too, and a client who booked a call and nothing else would be told their booking does not exist (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'No documents yet'**
+  /// **'Nothing here yet'**
   String get docListEmptyTitle;
 
-  /// DOC-2 — says what will fill the space, and what the list is for.
+  /// DOC-2 — the empty state body. Names both products, because the screen holds both and a client with neither should be told what either one is (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'Add a document and it will appear here, with its progress in plain words.'**
+  /// **'Send a document for notarization, or book a consultation, and it will appear here with its progress in plain words.'**
   String get docListEmptyBody;
 
   /// DOC-2 — the no-results state, which is not the same as having no documents. Names what to try rather than only reporting failure.
@@ -5358,16 +5358,16 @@ abstract class AppL10n {
   /// **'Consultations'**
   String get docListKindConsultations;
 
-  /// DOC-2 / `WN-283` — how much of the list is drawn, under the last row. A list that simply stops reads as a list that ended; the number says it has not. A live region, so the count is announced when it changes.
+  /// DOC-2 / `WN-283` — how much of the list is drawn, under the last row. No noun for the rows: they are notarisations under one tab and consultations under the other, and a consultation may carry no document (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'Showing {shown} of {total} documents.'**
+  /// **'Showing {shown} of {total}.'**
   String docListShowingCount(int shown, int total);
 
-  /// DOC-2 / `WN-283` — draws the next page of rows. Named for what it adds rather than "Load more", which describes the app's work rather than the user's.
+  /// DOC-2 / `WN-283` — draws the next page of rows. No noun: the rows are notarisations under one tab and consultations under the other (`WN-287`).
   ///
   /// In en, this message translates to:
-  /// **'Show more documents'**
+  /// **'Show more'**
   String get docListShowMore;
 
   /// VID-1 / FR-VID-02 — what the self-view preview is, for a screen reader. The picture itself cannot be described, so the node says what it shows.

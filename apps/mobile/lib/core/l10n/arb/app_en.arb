@@ -382,9 +382,9 @@
   "@navHome": {
     "description": "NAV-1 / FR-NAV-02 — navigation destination 1, verbatim from Annex A-2 screen 1."
   },
-  "navDocuments": "Documents",
+  "navDocuments": "Requests",
   "@navDocuments": {
-    "description": "NAV-1 / FR-NAV-02 — navigation destination 2, verbatim from Annex A-2."
+    "description": "NAV-1 / FR-NAV-02 — navigation destination 2. Annex A-2 says \"Documents\"; the destination now holds consultations as well, and a consultation may carry no document at all. Recorded as a deviation in docs/governance/decisions/DES-36-requests-tab-name.md (`WN-287`)."
   },
   "navNotifications": "Notifications",
   "@navNotifications": {
@@ -2323,13 +2323,13 @@
   "@docTypePhoto": {
     "description": "WN-222 — the stored type for any image/*. \"Photo\" rather than \"Image\" because that is the word the add-document screen, the help topic and the rejection copy all use for the same file."
   },
-  "docListTitle": "My documents",
+  "docListTitle": "My requests",
   "@docListTitle": {
-    "description": "DOC-2 — the list heading, verbatim from Annex A-2 screen 10."
+    "description": "DOC-2 — the list heading. Annex A-2 says \"My documents\"; see navDocuments and DES-36. The two tabs under it name the product, so the heading stays the container word rather than repeating the open tab one size larger."
   },
-  "docListSearchHint": "Search documents",
+  "docListSearchHint": "Search requests",
   "@docListSearchHint": {
-    "description": "DOC-2 — the search field, verbatim from Annex A-2 screen 10."
+    "description": "DOC-2 / FR-DOC-09 — the search field label. It searches the open tab, which may be consultations (`WN-287`)."
   },
   "docListSubtitle": "Manage your notarization requests in one place.",
   "@docListSubtitle": {
@@ -2343,9 +2343,9 @@
   "@docListFilterAll": {
     "description": "DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set."
   },
-  "docListFilterCount": "{count, plural, =1{1 document} other{{count} documents}}",
+  "docListFilterCount": "{count, plural, =1{1 of them} other{{count} of them}}",
   "@docListFilterCount": {
-    "description": "DOC-2 — spoken alongside a filter chip's label, so a screen reader announces \"Cancelled, 3 documents\" rather than \"Cancelled 3\". The number is visible on the chip; this gives it a noun.",
+    "description": "DOC-2 — how many rows a chip or a tab would show, spoken rather than drawn: \"Cancelled, 3 of them\". Not \"3 documents\": under the Consultations tab the rows are bookings, and some carry no document (`WN-287`).",
     "placeholders": {
       "count": {
         "type": "num"
@@ -2607,7 +2607,9 @@
   "@docStatusOffersReadyCountConsultation": {
     "description": "CON-15 — the consultation form of docStatusOffersReadyCount.",
     "placeholders": {
-      "count": {"type": "num"}
+      "count": {
+        "type": "num"
+      }
     }
   },
   "docSessionFacts": "{who} · {when}",
@@ -2633,17 +2635,27 @@
   "@docConsultationFacts": {
     "description": "CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').",
     "placeholders": {
-      "lawyer": {"type": "String"},
-      "when": {"type": "String"},
-      "length": {"type": "String"}
+      "lawyer": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
     }
   },
   "docConsultationFactsNoLawyer": "{when} · {length}",
   "@docConsultationFactsNoLawyer": {
     "description": "CON-15 — docConsultationFacts when no lawyer is named yet.",
     "placeholders": {
-      "when": {"type": "String"},
-      "length": {"type": "String"}
+      "when": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
     }
   },
   "docStatusCancelled": "Cancelled",
@@ -2697,13 +2709,13 @@
   "@docListOfflineNoticeUnknown": {
     "description": "DOC-2 / FR-DOC-09 — used when the cache has no timestamp. Never invents one."
   },
-  "docListEmptyTitle": "No documents yet",
+  "docListEmptyTitle": "Nothing here yet",
   "@docListEmptyTitle": {
-    "description": "DOC-2 / FR-GEN-09 — the empty state. Developer-authored pending the Copy Deck."
+    "description": "DOC-2 — the empty state heading, for an account with nothing at all. Not \"No documents yet\": the screen holds consultations too, and a client who booked a call and nothing else would be told their booking does not exist (`WN-287`)."
   },
-  "docListEmptyBody": "Add a document and it will appear here, with its progress in plain words.",
+  "docListEmptyBody": "Send a document for notarization, or book a consultation, and it will appear here with its progress in plain words.",
   "@docListEmptyBody": {
-    "description": "DOC-2 — says what will fill the space, and what the list is for."
+    "description": "DOC-2 — the empty state body. Names both products, because the screen holds both and a client with neither should be told what either one is (`WN-287`)."
   },
   "docListNoMatches": "Nothing matched \"{query}\". Try part of the name or the reference number.",
   "@docListNoMatches": {
@@ -4008,9 +4020,9 @@
   "@docListKindConsultations": {
     "description": "DOC-2 / `WN-284` — narrows the list to consultations: the other product, which until now could only be found through the two statuses that happen to name it."
   },
-  "docListShowingCount": "Showing {shown} of {total} documents.",
+  "docListShowingCount": "Showing {shown} of {total}.",
   "@docListShowingCount": {
-    "description": "DOC-2 / `WN-283` — how much of the list is drawn, under the last row. A list that simply stops reads as a list that ended; the number says it has not. A live region, so the count is announced when it changes.",
+    "description": "DOC-2 / `WN-283` — how much of the list is drawn, under the last row. No noun for the rows: they are notarisations under one tab and consultations under the other, and a consultation may carry no document (`WN-287`).",
     "placeholders": {
       "shown": {
         "type": "int"
@@ -4020,9 +4032,9 @@
       }
     }
   },
-  "docListShowMore": "Show more documents",
+  "docListShowMore": "Show more",
   "@docListShowMore": {
-    "description": "DOC-2 / `WN-283` — draws the next page of rows. Named for what it adds rather than \"Load more\", which describes the app's work rather than the user's."
+    "description": "DOC-2 / `WN-283` — draws the next page of rows. No noun: the rows are notarisations under one tab and consultations under the other (`WN-287`)."
   },
   "vidSelfViewLabel": "Your camera — this is how your notary will see you.",
   "@vidSelfViewLabel": {

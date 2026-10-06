@@ -287,7 +287,7 @@ class AppL10nEn extends AppL10n {
   String get navHome => 'Home';
 
   @override
-  String get navDocuments => 'Documents';
+  String get navDocuments => 'Requests';
 
   @override
   String get navNotifications => 'Notifications';
@@ -1815,10 +1815,10 @@ class AppL10nEn extends AppL10n {
   String get docTypePhoto => 'Photo';
 
   @override
-  String get docListTitle => 'My documents';
+  String get docListTitle => 'My requests';
 
   @override
-  String get docListSearchHint => 'Search documents';
+  String get docListSearchHint => 'Search requests';
 
   @override
   String get docListSubtitle =>
@@ -1836,8 +1836,8 @@ class AppL10nEn extends AppL10n {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count documents',
-      one: '1 document',
+      other: '$count of them',
+      one: '1 of them',
     );
     return '$_temp0';
   }
@@ -2114,11 +2114,11 @@ class AppL10nEn extends AppL10n {
       'You\'re offline. This list may not be current.';
 
   @override
-  String get docListEmptyTitle => 'No documents yet';
+  String get docListEmptyTitle => 'Nothing here yet';
 
   @override
   String get docListEmptyBody =>
-      'Add a document and it will appear here, with its progress in plain words.';
+      'Send a document for notarization, or book a consultation, and it will appear here with its progress in plain words.';
 
   @override
   String docListNoMatches(String query) {
@@ -3123,11 +3123,11 @@ class AppL10nEn extends AppL10n {
 
   @override
   String docListShowingCount(int shown, int total) {
-    return 'Showing $shown of $total documents.';
+    return 'Showing $shown of $total.';
   }
 
   @override
-  String get docListShowMore => 'Show more documents';
+  String get docListShowMore => 'Show more';
 
   @override
   String get vidSelfViewLabel =>
@@ -5812,7 +5812,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get navHome => '«Ĥômé ng»';
 
   @override
-  String get navDocuments => '«Ðôçûméñţš ng ang»';
+  String get navDocuments => '«Řéqûéšţš ng ang»';
 
   @override
   String get navNotifications => '«Ñôţîfîçáţîôñš ng ang»';
@@ -7399,10 +7399,10 @@ class AppL10nEnXa extends AppL10nEn {
   String get docTypePhoto => '«Pĥôţô ng»';
 
   @override
-  String get docListTitle => '«Mÿ ðôçûméñţš ng ang»';
+  String get docListTitle => '«Mÿ řéqûéšţš ng ang»';
 
   @override
-  String get docListSearchHint => '«Šéářçĥ ðôçûméñţš ng ang»';
+  String get docListSearchHint => '«Šéářçĥ řéqûéšţš ng ang»';
 
   @override
   String get docListSubtitle =>
@@ -7420,8 +7420,8 @@ class AppL10nEnXa extends AppL10nEn {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count ðôçûméñţš',
-      one: '1 ðôçûméñţ',
+      other: '$count ôf ţĥém',
+      one: '1 ôf ţĥém',
     );
     return '«$_temp0 ng ang mga»';
   }
@@ -7704,11 +7704,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû\'řé ôffļîñé. Ţĥîš ļîšţ máÿ ñôţ bé çûřřéñţ. ng ang mga sa ay at»';
 
   @override
-  String get docListEmptyTitle => '«Ñô ðôçûméñţš ÿéţ ng ang»';
+  String get docListEmptyTitle => '«Ñôţĥîñğ ĥéřé ÿéţ ng ang»';
 
   @override
   String get docListEmptyBody =>
-      '«Áðð á ðôçûméñţ áñð îţ ŵîļļ áppéář ĥéřé, ŵîţĥ îţš přôğřéšš îñ pļáîñ ŵôřðš. ng ang mga sa ay at ito para ng»';
+      '«Šéñð á ðôçûméñţ fôř ñôţářîžáţîôñ, ôř bôôķ á çôñšûļţáţîôñ, áñð îţ ŵîļļ áppéář ĥéřé ŵîţĥ îţš přôğřéšš îñ pļáîñ ŵôřðš. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String docListNoMatches(String query) {
@@ -8740,11 +8740,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String docListShowingCount(int shown, int total) {
-    return '«Šĥôŵîñğ $shown ôf $total ðôçûméñţš. ng ang mga»';
+    return '«Šĥôŵîñğ $shown ôf $total. ng ang»';
   }
 
   @override
-  String get docListShowMore => '«Šĥôŵ môřé ðôçûméñţš ng ang mga»';
+  String get docListShowMore => '«Šĥôŵ môřé ng ang»';
 
   @override
   String get vidSelfViewLabel =>

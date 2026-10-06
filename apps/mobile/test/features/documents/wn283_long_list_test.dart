@@ -89,8 +89,8 @@ void main() {
       await tester.pumpWidget(wrap(manyDocuments(100)));
       await tester.pump();
 
-      expect(find.text('Showing 20 of 100 documents.'), findsOneWidget);
-      expect(find.text('Show more documents'), findsOneWidget);
+      expect(find.text('Showing 20 of 100.'), findsOneWidget);
+      expect(find.text('Show more'), findsOneWidget);
     });
 
     testWidgets('a list that fits says nothing about paging', (
@@ -105,7 +105,7 @@ void main() {
         findsNothing,
         reason: 'a count under a complete list is a number with nothing to say',
       );
-      expect(find.text('Show more documents'), findsNothing);
+      expect(find.text('Show more'), findsNothing);
     });
   });
 
@@ -114,14 +114,14 @@ void main() {
       await tester.pumpWidget(wrap(manyDocuments(100)));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('Show more documents'));
+      await tester.ensureVisible(find.text('Show more'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Show more documents'));
+      await tester.tap(find.text('Show more'));
       await tester.pumpAndSettle();
 
       expect(find.text('Document 40'), findsOneWidget);
       expect(find.text('Document 41'), findsNothing);
-      expect(find.text('Showing 40 of 100 documents.'), findsOneWidget);
+      expect(find.text('Showing 40 of 100.'), findsOneWidget);
     });
 
     testWidgets('and the scroll draws it without being asked', (
@@ -153,18 +153,18 @@ void main() {
       await tester.pumpWidget(wrap(manyDocuments(100)));
       await tester.pump();
 
-      await tester.ensureVisible(find.text('Show more documents'));
+      await tester.ensureVisible(find.text('Show more'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Show more documents'));
+      await tester.tap(find.text('Show more'));
       await tester.pumpAndSettle();
-      expect(find.text('Showing 40 of 100 documents.'), findsOneWidget);
+      expect(find.text('Showing 40 of 100.'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).first, 'Document');
       await tester.pumpAndSettle();
 
       // Counted from the top again rather than from page two of the list the user was
       // reading before they typed.
-      expect(find.text('Showing 20 of 100 documents.'), findsOneWidget);
+      expect(find.text('Showing 20 of 100.'), findsOneWidget);
     });
   });
 

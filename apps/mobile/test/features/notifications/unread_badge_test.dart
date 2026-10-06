@@ -248,7 +248,7 @@ void main() {
     expect(vault.inboxReads, 1, reason: 'one read when the shell first shows');
 
     for (final String label in <String>[
-      'Documents',
+      'Requests',
       'Notifications',
       'Help',
       'Home',

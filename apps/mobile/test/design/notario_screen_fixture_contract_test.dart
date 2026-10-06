@@ -31,8 +31,8 @@ void main() {
       const List<(String, int, String)> cases = <(String, int, String)>[
         ('main-home-dashboard-final.png', 0, 'Home'),
         ('main-home-empty-final.png', 0, 'Home'),
-        ('documents-list-final.png', 1, 'Documents'),
-        ('documents-list-offline-final.png', 1, 'Documents'),
+        ('documents-list-final.png', 1, 'Requests'),
+        ('documents-list-offline-final.png', 1, 'Requests'),
         ('notifications-centre-final.png', 2, 'Notifications'),
         ('help-centre-final.png', 3, 'Help'),
       ];
@@ -46,7 +46,7 @@ void main() {
         expect(bar.destinations[index].label, label, reason: file);
         expect(
           bar.destinations.map((QNavDestination item) => item.label),
-          <String>['Home', 'Documents', 'Notifications', 'Help'],
+          <String>['Home', 'Requests', 'Notifications', 'Help'],
           reason: file,
         );
       }
@@ -58,7 +58,7 @@ void main() {
   ) async {
     await _pumpEntry(tester, screens, 'main-home-dashboard-final.png');
 
-    await tester.tap(find.text('Documents').last);
+    await tester.tap(find.text('Requests').last);
     await tester.pump();
     await tester.pump(AppMotion.slow);
 

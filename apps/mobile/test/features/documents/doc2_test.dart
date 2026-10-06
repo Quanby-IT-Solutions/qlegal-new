@@ -740,7 +740,7 @@ void main() {
       await tester.pumpWidget(wrap(const DocumentList.empty()));
       await tester.pump();
 
-      expect(find.text('No documents yet'), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsOneWidget);
       expect(
         find.byType(QTextField),
         findsNothing,
@@ -797,7 +797,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Nothing matched "zzz"'), findsOneWidget);
-      expect(find.text('No documents yet'), findsNothing);
+      expect(find.text('Nothing here yet'), findsNothing);
     });
   });
 

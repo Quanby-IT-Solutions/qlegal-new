@@ -70,10 +70,12 @@ void main() {
       final QNavBar bar = tester.widget<QNavBar>(find.byType(QNavBar));
       expect(
         bar.destinations.map((QNavDestination d) => d.label),
-        <String>['Home', 'Documents', 'Notifications', 'Help'],
+        <String>['Home', 'Requests', 'Notifications', 'Help'],
         reason:
             'the proposed placeholder shows Home/Documents/Notarize/Alerts/Profile; '
-            'Annex A-2 governs under DES-01 (WN-040)',
+            'Annex A-2 governs under DES-01 (WN-040) — except the second label, which '
+            'the annex names "Documents" and which now leads to consultations as well '
+            '(DES-36, `WN-287`)',
       );
       for (final QNavDestination destination in bar.destinations) {
         expect(
@@ -132,7 +134,7 @@ void main() {
       visited.clear();
 
       for (final String label in <String>[
-        'Documents',
+        'Requests',
         'Notifications',
         'Help',
       ]) {
