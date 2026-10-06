@@ -103,10 +103,7 @@ export const users = createTable(
 		 * Toggleable from Settings → Security. Defaults to on for new users.
 		 */
 		emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
-		/**
-		 * Super-admin bypass: eKYC (HyperVerge identity) and session/daily liveness are treated as
-		 * passed for this account, and government-ID expiry never reverts its identity.
-		 */
+		/** Super-admin eKYC bypass. This does not bypass daily/session liveness for real accounts. */
 		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 		/**
 		 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).

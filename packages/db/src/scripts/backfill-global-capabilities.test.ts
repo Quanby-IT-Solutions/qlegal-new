@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import test from "node:test"
 
 import {
@@ -59,4 +61,10 @@ test("formatGlobalCapabilitiesBackfillCounts reports review counts", () => {
 	assert.match(report, /identity_profiles_to_project=1/)
 	assert.match(report, /wallet_global_profiles_to_merge=4/)
 	assert.match(report, /conflicting_same_platform_users=6/)
+})
+
+test("identity backfill does not derive liveness bypass from KYC bypass", () => {
+	const source = readFileSync(join(import.meta.dirname, "backfill-global-capabilities.ts"), "utf8")
+	assert.match(source, /coalesce\(kyc_bypass, false\),\s*false,\s*latest_hyperverge_txn_id/)
+	assert.doesNotMatch(source, /liveness_bypass = .*excluded\.liveness_bypass/)
 })

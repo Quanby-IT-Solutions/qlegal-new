@@ -17,6 +17,8 @@ describe("promoteUserToEnp", () => {
 		expect(source).toMatch(/globalProfileId: user\.globalProfileId/)
 		expect(source).toMatch(/status: "active"/)
 		expect(source).toMatch(/identityStatus: "verified"/)
+		expect(source).toMatch(/livenessBypass: false/)
+		expect(source).not.toMatch(/livenessBypass: true/)
 		expect(source).toMatch(/onConflictDoUpdate/)
 	})
 })

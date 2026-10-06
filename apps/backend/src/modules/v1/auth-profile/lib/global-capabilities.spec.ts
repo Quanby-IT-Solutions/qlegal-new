@@ -78,14 +78,14 @@ describe("resolveGlobalCapabilities", () => {
 				identityStatus: "pending",
 				enpStatus: "none",
 				kycBypass: true,
-				livenessBypass: true,
+				livenessBypass: false,
 			},
 		])
 
 		await expect(resolveGlobalCapabilities("user-1")).resolves.toMatchObject({
 			identityStatus: "verified",
 			kycBypass: true,
-			livenessBypass: true,
+			livenessBypass: false,
 		})
 	})
 })
