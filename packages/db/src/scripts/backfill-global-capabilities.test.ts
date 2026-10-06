@@ -49,6 +49,7 @@ test("assertSafeGlobalCapabilitiesBackfillTarget requires merged target for appl
 test("formatGlobalCapabilitiesBackfillCounts reports review counts", () => {
 	const report = formatGlobalCapabilitiesBackfillCounts(
 		{
+			siblingUsersToAttach: 7,
 			identityProfilesToProject: 1,
 			enpProfilesToProject: 2,
 			walletRowsToMerge: 3,
@@ -58,6 +59,7 @@ test("formatGlobalCapabilitiesBackfillCounts reports review counts", () => {
 		},
 		"dry-run"
 	)
+	assert.match(report, /sibling_users_to_attach=7/)
 	assert.match(report, /identity_profiles_to_project=1/)
 	assert.match(report, /wallet_global_profiles_to_merge=4/)
 	assert.match(report, /conflicting_same_platform_users=6/)
@@ -68,4 +70,14 @@ test("identity backfill prefers real KYC records before bypass-only projections"
 	assert.match(source, /case when coalesce\(kyc_bypass, false\) then 1 else 0 end/)
 	assert.match(source, /identity_verified_at desc nulls last/)
 	assert.match(source, /liveness_bypass = .*excluded\.liveness_bypass/)
+})
+
+test("old-account repair links siblings to certified global profiles without preferring admin certificates", () => {
+	const source = readFileSync(join(import.meta.dirname, "backfill-global-capabilities.ts"), "utf8")
+	assert.match(source, /sibling_users_to_attach/)
+	assert.match(source, /ep\.certificate_status = 'certified'/)
+	assert.match(source, /ep\.certificate_id not ilike 'ADMIN-ENP-%'/)
+	assert.match(source, /partition by provider_id, account_id/)
+	assert.match(source, /update global_profile_accounts gpa/)
+	assert.match(source, /having count\(\*\) = 1/)
 })
