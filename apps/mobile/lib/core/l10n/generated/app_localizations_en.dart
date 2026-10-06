@@ -10279,56 +10279,57 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get vidLobbyStart => '«Start session»';
+  String get vidLobbyStart => '«Šţářţ šéššîôñ ng ang»';
 
   @override
-  String get vidLobbyEntering => '«Opening session…»';
+  String get vidLobbyEntering => '«Ôpéñîñğ šéššîôñ… ng ang»';
 
   @override
   String get vidLobbyStartWindow =>
-      '«This session is outside its scheduled start window. Check the appointment schedule.»';
+      '«Ţĥîš šéššîôñ îš ôûţšîðé îţš šçĥéðûļéð šţářţ ŵîñðôŵ. Çĥéçķ ţĥé áppôîñţméñţ šçĥéðûļé. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidLobbyStartAudioOnly => '«Start with audio only»';
+  String get vidLobbyStartAudioOnly => '«Šţářţ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
 
   @override
-  String get vidEnpDocuments => 'Session documents & plotting';
+  String get vidEnpDocuments => '«Šéššîôñ ðôçûméñţš & pļôţţîñğ ng ang mga sa»';
 
   @override
   String get vidEnpAwaitingPlot =>
-      'Open Session documents & plotting to prepare the signature fields.';
+      '«Ôpéñ Šéššîôñ ðôçûméñţš & pļôţţîñğ ţô přépářé ţĥé šîğñáţûřé fîéļðš. ng ang mga sa ay at ito para»';
 
   @override
-  String get vidEnpWaitingParticipants => 'Waiting for participants';
+  String get vidEnpWaitingParticipants =>
+      '«Ŵáîţîñğ fôř pářţîçîpáñţš ng ang mga»';
 
   @override
   String get vidMediaUnavailable =>
-      'Camera and microphone did not start. You can still receive the call. Retry media access to try again.';
+      '«Çáméřá áñð mîçřôpĥôñé ðîð ñôţ šţářţ. Ÿôû çáñ šţîļļ řéçéîvé ţĥé çáļļ. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get vidMicrophoneUnavailable =>
-      'Microphone did not start. Other participants cannot hear you. Retry media access to try again.';
+      '«Mîçřôpĥôñé ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ ĥéář ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidCameraUnavailable =>
-      'Camera did not start. Other participants cannot see you. Retry media access to try again.';
+      '«Çáméřá ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ šéé ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidRetryMedia => 'Retry media access';
+  String get vidRetryMedia => '«Řéţřÿ méðîá áççéšš ng ang mga»';
 
   @override
-  String get vidMediaSettings => 'App settings';
+  String get vidMediaSettings => '«Ápp šéţţîñğš ng ang»';
 
   @override
   String get vidMediaRetryFailed =>
-      'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.';
+      '«Méðîá çôûļð ñôţ šţářţ. Çĥéçķ Çáméřá áñð Mîçřôpĥôñé îñ Ápp šéţţîñğš, ţĥéñ řéţûřñ áñð řéţřÿ. Á šîmûļáţôř máÿ ñôţ šûppôřţ ţĥéšé ðévîçéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
-  String get vidPlotFit => 'Fit';
+  String get vidPlotFit => '«Fîţ ng»';
 
   @override
   String get vidPlotPlaceHint =>
-      'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.';
+      '«Ûšé Šţáñðářð Fîéļðš îñ ţĥé éðîţôř ţô pļáçé fîéļðš fôř éáçĥ řéçîpîéñţ. Pîñçĥ ţô žôôm; řôţáţé fôř môřé špáçé. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get docUploadLimitChoiceTitle => '«Ñééð môřé řôôm? ng ang»';
