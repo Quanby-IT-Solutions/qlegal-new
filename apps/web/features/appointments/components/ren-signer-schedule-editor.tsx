@@ -11,7 +11,7 @@ import {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -202,7 +202,7 @@ export function RenSignerScheduleEditor({
 						return (
 							<li
 								key={meeting.childAppointmentId}
-								className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] sm:items-end"
+								className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-end"
 							>
 								<div className="min-w-0 space-y-1">
 									<p className="text-sm font-medium break-words">{meeting.label}</p>
@@ -217,14 +217,15 @@ export function RenSignerScheduleEditor({
 									>
 										Schedule
 									</Label>
-									<Input
+									<DateTimeLocalPicker
 										id={`ren-schedule-${meeting.childAppointmentId}`}
-										type="datetime-local"
+										dateLabel={null}
+										timeLabel={null}
+										ariaLabel="Schedule"
+										size="sm"
 										min={scheduleMin}
-										className="max-w-full"
 										value={toDatetimeLocalValue(slot?.scheduledAt ?? meeting.scheduledAt)}
-										onChange={event => {
-											const nextValue = event.target.value
+										onChange={nextValue => {
 											updateNonEnpAt(
 												index,
 												nextValue
@@ -243,14 +244,14 @@ export function RenSignerScheduleEditor({
 					<Label htmlFor="ren-shared-schedule" className="text-muted-foreground text-xs">
 						Meeting time
 					</Label>
-					<Input
+					<DateTimeLocalPicker
 						id="ren-shared-schedule"
-						type="datetime-local"
+						dateLabel={null}
+						timeLabel={null}
+						ariaLabel="Meeting time"
 						min={scheduleMin}
-						className="max-w-full"
 						value={toDatetimeLocalValue(displaySlots[0]?.scheduledAt ?? appointment.scheduledAt)}
-						onChange={event => {
-							const nextValue = event.target.value
+						onChange={nextValue => {
 							updateSharedSchedule(
 								nextValue
 									? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
