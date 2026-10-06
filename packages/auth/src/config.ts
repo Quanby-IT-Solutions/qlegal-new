@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto"
-
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -143,7 +142,9 @@ export async function ensurePlatformUserForAuthSession(
 	const [existingPlatformUser] = await db
 		.select({ id: users.id })
 		.from(users)
-		.where(sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = lower(${sourceUser.email})`)
+		.where(
+			sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = lower(${sourceUser.email})`
+		)
 		.limit(1)
 
 	const platformUserId = existingPlatformUser?.id ?? `${input.platformId}__${randomUUID()}`
@@ -375,6 +376,79 @@ interface ResolveOAuthCookieCleanupTargetsInput {
 interface AssertProductionOAuthConfigInput {
 	nodeEnv: string | undefined
 	betterAuthUrl: string | undefined
+}
+
+export type HeadersLike = Record<string, string | string[] | undefined>
+
+function headerValue(headers: HeadersLike, name: string): string | undefined {
+	const lowerName = name.toLowerCase()
+	const value =
+		headers[name] ?? Object.entries(headers).find(([key]) => key.toLowerCase() === lowerName)?.[1]
+	if (Array.isArray(value)) return value[0]
+	return value
+}
+
+function normalizeOrigin(value: string | undefined): string | null {
+	const trimmed = value?.trim()
+	if (!trimmed) return null
+	try {
+		const url = new URL(trimmed)
+		return url.origin
+	} catch {
+		return null
+	}
+}
+
+export function normalizeTrustedOrigins(value: string | undefined): string[] {
+	const origins = new Set<string>()
+	for (const raw of value?.split(",") ?? []) {
+		const origin = normalizeOrigin(raw)
+		if (origin) origins.add(origin)
+	}
+	return [...origins]
+}
+
+function originFromForwardedHeaders(headers: HeadersLike): string | null {
+	const proto = headerValue(headers, "x-forwarded-proto")?.split(",", 1)[0]?.trim()
+	const host = headerValue(headers, "x-forwarded-host")?.split(",", 1)[0]?.trim()
+	if (!proto || !host) return null
+	return normalizeOrigin(`${proto}://${host}`)
+}
+
+function originFromHostHeader(headers: HeadersLike): string | null {
+	const host = headerValue(headers, "host")?.trim()
+	if (!host) return null
+	return normalizeOrigin(`http://${host}`)
+}
+
+export function resolveRequestAuthOrigin(input: {
+	headers: HeadersLike
+	configuredBaseUrl?: string
+	trustedOrigins: string[]
+	nodeEnv?: string
+}): string | undefined {
+	const trustedOrigins = new Set(
+		input.trustedOrigins
+			.map(origin => normalizeOrigin(origin))
+			.filter((origin): origin is string => Boolean(origin))
+	)
+	const configuredBaseUrl = normalizeOrigin(input.configuredBaseUrl)
+	if (configuredBaseUrl) trustedOrigins.add(configuredBaseUrl)
+
+	const requestOrigin = normalizeOrigin(headerValue(input.headers, "origin"))
+	if (requestOrigin && trustedOrigins.has(requestOrigin)) return requestOrigin
+
+	const forwardedOrigin = originFromForwardedHeaders(input.headers)
+	if (forwardedOrigin && trustedOrigins.has(forwardedOrigin)) return forwardedOrigin
+
+	if (input.nodeEnv !== "production") {
+		const hostOrigin = originFromHostHeader(input.headers)
+		if (hostOrigin) return hostOrigin
+	}
+
+	if (configuredBaseUrl) return configuredBaseUrl
+	if (input.nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
+	return undefined
 }
 
 /**
@@ -724,7 +798,8 @@ function setPlatformCookie(
 	ctx: {
 		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
 	},
-	platformId: string
+	platformId: string,
+	baseURL?: string
 ) {
 	ctx.setCookie(PLATFORM_ID_COOKIE_NAME, platformId, {
 		httpOnly: true,
@@ -733,7 +808,7 @@ function setPlatformCookie(
 		sameSite: "lax",
 		secure: resolveUseSecureCookies({
 			nodeEnv: process.env.NODE_ENV,
-			baseURL: resolveBetterAuthBaseURL(),
+			baseURL,
 		}),
 	})
 }
@@ -775,7 +850,7 @@ function emailSignUpHandoffPlugin() {
 	}
 }
 
-function platformContextPlugin() {
+function platformContextPlugin(baseURL?: string) {
 	return {
 		id: "platform-context",
 		hooks: {
@@ -796,7 +871,7 @@ function platformContextPlugin() {
 						return true
 					},
 					handler: createAuthMiddleware(async ctx => {
-						setPlatformCookie(ctx, resolvePlatformIdFromHeaders(readRequestHeaders(ctx)))
+						setPlatformCookie(ctx, resolvePlatformIdFromHeaders(readRequestHeaders(ctx)), baseURL)
 					}),
 				},
 			],
@@ -828,13 +903,23 @@ function tenantAuthSchemaPlugin() {
 	}
 }
 
-function resolveBetterAuthBaseURL(): string | undefined {
-	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
+export function resolveBetterAuthBaseURL(baseURL?: string): string | undefined {
+	const normalizedBaseURL = normalizeOrigin(baseURL)
+	if (normalizedBaseURL) return normalizedBaseURL
+	const configuredBaseURL = normalizeOrigin(authEnv.BETTER_AUTH_URL)
+	if (configuredBaseURL) return configuredBaseURL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
 	// redirect_uri targets Next (:3001), not the proxied Nest listener (:3000).
 	const nodeEnv = process.env.NODE_ENV ?? "development"
 	if (nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
 	return undefined
+}
+
+function resolveTrustedOrigins(baseURL?: string): string[] {
+	const origins = new Set(normalizeTrustedOrigins(authEnv.BETTER_AUTH_TRUSTED_ORIGINS))
+	const normalizedBaseURL = normalizeOrigin(baseURL)
+	if (normalizedBaseURL) origins.add(normalizedBaseURL)
+	return [...origins]
 }
 
 /**
@@ -848,7 +933,7 @@ function resolveBetterAuthBaseURL(): string | undefined {
  *
  * @returns Better Auth instance
  */
-export function createAuth(): ReturnType<typeof betterAuth> {
+export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 	const globalProfileStore = createDrizzleGlobalProfileStore(db)
 	const authAdapter = drizzleAdapter(db, {
@@ -868,7 +953,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
 	})
 
-	const baseURL = resolveBetterAuthBaseURL()
+	const baseURL = resolveBetterAuthBaseURL(options.baseURL)
 	const useSecureCookies = resolveUseSecureCookies({
 		nodeEnv: process.env.NODE_ENV,
 		baseURL,
@@ -911,8 +996,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							email: user.email,
 							name: user.name,
 							image: (user as { image?: string | null }).image ?? null,
-							emailVerified:
-								(user as { emailVerified?: boolean | null }).emailVerified ?? true,
+							emailVerified: (user as { emailVerified?: boolean | null }).emailVerified ?? true,
 						})
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
@@ -1067,7 +1151,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				},
 			},
 		}),
-		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		trustedOrigins: resolveTrustedOrigins(baseURL),
 		/**
 		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
 		 * Better Auth's default HTML error page at `/api/v1/auth/error`.
@@ -1127,7 +1211,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			tenantAuthSchemaPlugin(),
-			platformContextPlugin(),
+			platformContextPlugin(baseURL),
 			authCookieCleanupPlugin(),
 			emailSignUpHandoffPlugin(),
 			openAPI({
@@ -1143,18 +1227,33 @@ export function createAuth(): ReturnType<typeof betterAuth> {
  *
  * Lazy initialization to ensure environment variables are loaded before creating the instance.
  */
+const DEFAULT_AUTH_INSTANCE_KEY = "__default__"
 let _auth: ReturnType<typeof betterAuth> | null = null
+const authInstancesByOrigin = new Map<string, ReturnType<typeof betterAuth>>()
 
 /**
  * Clear the cached auth instance. Call this when configuration changes.
  */
 export function clearAuthCache(): void {
 	_auth = null
+	authInstancesByOrigin.clear()
+}
+
+export function getAuthForOrigin(origin?: string): ReturnType<typeof betterAuth> {
+	const baseURL = resolveBetterAuthBaseURL(origin)
+	const cacheKey = baseURL ?? DEFAULT_AUTH_INSTANCE_KEY
+	const cached = authInstancesByOrigin.get(cacheKey)
+	if (cached) return cached
+
+	const auth = createAuth(baseURL ? { baseURL } : {})
+	authInstancesByOrigin.set(cacheKey, auth)
+	if (cacheKey === resolveBetterAuthBaseURL()) _auth = auth
+	return auth
 }
 
 export function getAuth(): ReturnType<typeof betterAuth> {
 	if (!_auth) {
-		_auth = createAuth()
+		_auth = getAuthForOrigin(resolveBetterAuthBaseURL())
 	}
 	return _auth!
 }
