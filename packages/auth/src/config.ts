@@ -105,7 +105,7 @@ async function resolveCurrentAuthPlatformId(): Promise<string> {
 	return getCurrentAuthPlatformId()
 }
 
-async function ensurePlatformUserForAuthSession(
+export async function ensurePlatformUserForAuthSession(
 	db: ReturnType<typeof createDBClient>,
 	globalProfileStore: ReturnType<typeof createDrizzleGlobalProfileStore>,
 	input: {
@@ -128,7 +128,7 @@ async function ensurePlatformUserForAuthSession(
 		.where(eq(users.id, input.userId))
 		.limit(1)
 
-	if (!sourceUser || sourceUser.platformId === input.platformId) return input.userId
+	if (!sourceUser) return input.userId
 
 	const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
 		userId: sourceUser.id,
@@ -137,6 +137,8 @@ async function ensurePlatformUserForAuthSession(
 		image: sourceUser.image,
 		emailVerified: sourceUser.emailVerified,
 	})
+
+	if (sourceUser.platformId === input.platformId) return input.userId
 
 	const [existingPlatformUser] = await db
 		.select({ id: users.id })
@@ -157,6 +159,11 @@ async function ensurePlatformUserForAuthSession(
 			emailMfaEnabled: sourceUser.emailMfaEnabled,
 			platformRole: "none",
 			activeWorkspace: "personal",
+		})
+	} else if (globalProfile) {
+		await globalProfileStore.attachUserToGlobalProfile({
+			userId: platformUserId,
+			globalProfileId: globalProfile.id,
 		})
 	}
 

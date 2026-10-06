@@ -5,6 +5,7 @@ import {
 	authCookieNamesForSignOut,
 	clearAuthLifecycleHandlers,
 	collectPresentAuthCookieNames,
+	ensurePlatformUserForAuthSession,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveSignOutCookieDomains,
@@ -175,6 +176,114 @@ describe("shouldClearAuthCookiesBeforePath", () => {
 		expect(shouldClearAuthCookiesBeforePath("/request-password-reset")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath("/reset-password")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath(undefined)).toBe(false)
+	})
+})
+
+describe("ensurePlatformUserForAuthSession", () => {
+	it("attaches the current platform user row to the normalized-email global profile", async () => {
+		const attachUserToGlobalProfile = vi.fn(async () => undefined)
+		const db = {
+			select: vi.fn(() => ({
+				from: vi.fn(() => ({
+					where: vi.fn(() => ({
+						limit: vi.fn(async () => [
+							{
+								id: "notarioph-user",
+								platformId: "notarioph",
+								globalProfileId: null,
+								email: "iceiceicebell@gmail.com",
+								name: "Vencent Quiambao",
+								image: null,
+								emailVerified: true,
+								emailMfaEnabled: false,
+							},
+						]),
+					})),
+				})),
+			})),
+		}
+		const globalProfileStore = {
+			findGlobalProfileByNormalizedEmail: vi.fn(async () => ({
+				id: "global-profile-1",
+				normalizedEmail: "iceiceicebell@gmail.com",
+			})),
+			createGlobalProfile: vi.fn(),
+			updateGlobalProfile: vi.fn(async () => undefined),
+			linkAuthAccount: vi.fn(async () => undefined),
+			attachUserToGlobalProfile,
+		}
+
+		await expect(
+			ensurePlatformUserForAuthSession(db as never, globalProfileStore as never, {
+				userId: "notarioph-user",
+				platformId: "notarioph",
+			})
+		).resolves.toBe("notarioph-user")
+
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "notarioph-user",
+			globalProfileId: "global-profile-1",
+		})
+	})
+
+	it("reattaches an existing platform user row to the authenticated user's global profile", async () => {
+		const attachUserToGlobalProfile = vi.fn(async () => undefined)
+		const selectResults = [
+			[
+				{
+					id: "qlegal-user",
+					platformId: "qlegal",
+					globalProfileId: "global-profile-1",
+					email: "iceiceicebell@gmail.com",
+					name: "Vencent Quiambao",
+					image: null,
+					emailVerified: true,
+					emailMfaEnabled: false,
+				},
+			],
+			[{ id: "notarioph-user" }],
+			[],
+		]
+		const db = {
+			select: vi.fn(() => {
+				const result = selectResults.shift() ?? []
+				return {
+					from: vi.fn(() => ({
+						where: vi.fn(() =>
+							Object.assign(Promise.resolve(result), {
+								limit: vi.fn(async () => result),
+							})
+						),
+					})),
+				}
+			}),
+		}
+		const globalProfileStore = {
+			findGlobalProfileByNormalizedEmail: vi.fn(async () => ({
+				id: "global-profile-1",
+				normalizedEmail: "iceiceicebell@gmail.com",
+			})),
+			createGlobalProfile: vi.fn(),
+			updateGlobalProfile: vi.fn(async () => undefined),
+			linkAuthAccount: vi.fn(async () => undefined),
+			attachUserToGlobalProfile,
+		}
+
+		await expect(
+			ensurePlatformUserForAuthSession(db as never, globalProfileStore as never, {
+				userId: "qlegal-user",
+				platformId: "notarioph",
+			})
+		).resolves.toBe("notarioph-user")
+
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "qlegal-user",
+			globalProfileId: "global-profile-1",
+		})
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "notarioph-user",
+			globalProfileId: "global-profile-1",
+		})
 	})
 })
 
