@@ -104,6 +104,12 @@ abstract final class ConsultationDuration {
           ? l10n.reqConsultationLengthHour
           : l10n.reqConsultationLengthHours(hours);
     }
+    // **One hour and a remainder has its own entry** (`WN-244`). The plural key read
+    // "1 hours 30 minutes" — its own description says the output should be "1 hour 30
+    // minutes", and `formatConsultationDurationLabel` on web branches on `hours === 1`
+    // for the same reason. A translator cannot be asked to decline a word the client
+    // concatenated.
+    if (hours == 1) return l10n.reqConsultationLengthHourMinutes(rest);
     return l10n.reqConsultationLengthHoursMinutes(hours, rest);
   }
 }

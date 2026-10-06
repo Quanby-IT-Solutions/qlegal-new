@@ -13,18 +13,14 @@ class BookingQuoteContent extends StatelessWidget {
     required this.selectedSlot,
     required this.isAccepted,
     required this.isAwaitingPayment,
-    required this.isBusy,
     required this.onSlotSelected,
-    required this.onCheckPayment,
   });
 
   final BookingQuote? quote;
   final DateTime? selectedSlot;
   final bool isAccepted;
   final bool isAwaitingPayment;
-  final bool isBusy;
   final ValueChanged<DateTime> onSlotSelected;
-  final VoidCallback? onCheckPayment;
 
   @override
   Widget build(BuildContext context) {
@@ -120,30 +116,23 @@ class BookingQuoteContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Semantics(
             liveRegion: true,
+            // **The explanation, not the control** (`WN-243`). The check used to be a
+            // second button here, below the fold, while the pinned action still said
+            // "Pay ₱500" — so the screen offered the act the user had just finished and
+            // hid the one that could finish the booking. The act is now the pinned
+            // primary; this says why it is there.
             child: QCard(
               tone: QCardTone.tinted,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          l10n.reqQuotePayReturned,
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  QButton.secondary(
-                    label: l10n.reqQuotePayCheck,
-                    onPressed: isBusy ? null : onCheckPayment,
-                    disabledReason: isBusy ? l10n.shellLoadingBody : null,
-                    analyticsAction: 'request_quote_payment_checked',
+                  const QIcon(QIcons.trackStatus, size: AppSizing.iconLg),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      l10n.reqQuotePayReturned,
+                      style: theme.textTheme.bodyLarge,
+                    ),
                   ),
                 ],
               ),

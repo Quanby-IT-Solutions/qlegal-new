@@ -3312,6 +3312,18 @@ abstract class AppL10n {
   /// **'Opening a secure payment page…'**
   String get reqQuotePayOpening;
 
+  /// REQ-2 / SF-30 — the check-payment control while the server is being asked. A busy control announces what it is doing rather than going quiet (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your payment…'**
+  String get reqQuotePayChecking;
+
+  /// REQ-2 / QA-PAY-1 / SF-30 — the pay control while the real charge is still being read. The figure on screen is the notary's until this finishes, so the control works rather than disables (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the final amount…'**
+  String get reqQuoteReadingAmount;
+
   /// REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying.
   ///
   /// In en, this message translates to:
@@ -3347,6 +3359,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You\'ve already accepted this price.'**
   String get reqQuoteAcceptedAlready;
+
+  /// REQ-2 / SF-30 — the accept control while the server is confirming. Names the act, not the mechanism (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your booking…'**
+  String get reqQuoteAcceptWorking;
 
   /// REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording.
   ///
@@ -4368,6 +4386,30 @@ abstract class AppL10n {
   /// **'Decline'**
   String get reqQuoteCancel;
 
+  /// REQ-2 / SF-30 — the decline control while the server is being told. The tapped control shows its own progress instead of greying out beside the one that was not tapped (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Declining this price…'**
+  String get reqQuoteDeclining;
+
+  /// NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay in cash at the session'**
+  String get reqQuoteAcceptCash;
+
+  /// NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this booking'**
+  String get reqQuoteCancelBooking;
+
+  /// NPR-2 / SF-30 — the cancel-booking control while the server is being asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling your booking…'**
+  String get reqQuoteCancelBookingWorking;
+
   /// WIR-14 / SF-24 — the consequence is stated before the action.
   ///
   /// In en, this message translates to:
@@ -4829,6 +4871,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'The session usually takes 10-15 minutes.'**
   String get vidLobbyDuration;
+
+  /// VID-1 / WN-244 — the length the ENP actually booked, which replaces the generic estimate whenever the appointment states one. The estimate was written for a notarisation and was shown over a 90-minute consultation too.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is booked for {duration}.'**
+  String vidLobbyBookedFor(Object duration);
 
   /// VID-1 / FR-VID-03 — the single large unmistakable action, verbatim from Annex A-2 screen 6.
   ///
@@ -8555,6 +8603,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'1 hour'**
   String get reqConsultationLengthHour;
+
+  /// REQ-1 / NPR-2 / WN-244 — exactly one hour and a remainder. Its own entry because the plural form read "1 hours 30 minutes": the hours word cannot be shared between one and many, which is the reason reqConsultationLengthHour exists one line above.
+  ///
+  /// In en, this message translates to:
+  /// **'1 hour {minutes} minutes'**
+  String reqConsultationLengthHourMinutes(Object minutes);
 
   /// REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.
   ///

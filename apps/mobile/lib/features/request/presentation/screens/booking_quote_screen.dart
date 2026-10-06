@@ -11,6 +11,26 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 export 'package:mobile/features/request/presentation/widgets/request_sent_screen.dart';
 
+/// Which of this screen's acts is in flight (`WN-243`).
+///
+/// **One boolean could not say which.** The screen took a single `isBusy`, so tapping Pay
+/// greyed out Decline as well, and both controls explained themselves with
+/// `shellLoadingBody` — "we're getting this ready for you", which is the sentence for a
+/// screen that is loading, not for an act the user has just taken. Naming the act lets the
+/// control the user tapped show its own progress (SF-30) and lets its neighbours say what
+/// they are waiting for (SF-08).
+enum QuoteAction {
+  pay,
+  accept,
+
+  /// Accepting to settle in cash — its own value because it is its own control, and a
+  /// spinner has to appear on the one that was tapped.
+  acceptCash,
+  checkPayment,
+  decline,
+  cancelBooking,
+}
+
 /// The notary's price, and the two ways out of it (WIR-14, FR-REQ-06, FR-REQ-07).
 ///
 /// **This is the screen that precedes payment**, so this is where FR-REQ-05's rule bites:
@@ -25,6 +45,7 @@ class BookingQuoteScreen extends StatefulWidget {
     required this.onCancel,
     required this.onBack,
     this.isBusy = false,
+    this.busyAction,
     this.isAccepted = false,
     this.onPay,
     this.onCheckPayment,
@@ -81,7 +102,17 @@ class BookingQuoteScreen extends StatefulWidget {
   final bool isAwaitingPayment;
   final VoidCallback onCancel;
   final VoidCallback onBack;
+
+  /// Whether **something** is in flight. Kept for callers that cannot say which act.
+  ///
+  /// With [busyAction] set this is redundant — the screen derives it — and with only this
+  /// set the screen falls back to the old behaviour: every control disabled, none of them
+  /// claiming to know what is happening.
   final bool isBusy;
+
+  /// The act in flight, when the caller knows which (`WN-243`).
+  final QuoteAction? busyAction;
+
   final bool isAccepted;
 
   @override
@@ -92,59 +123,49 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   /// The time the user picked, when the notary offered any.
   DateTime? _slot;
 
+  /// What a control says while it is working (SF-30).
+  ///
+  /// **The sentence names the act, not the screen.** All five used to share
+  /// `shellLoadingBody` — "we're getting this ready for you" — printed in grey under a
+  /// control the user had just tapped, which tells them neither what is happening nor that
+  /// their tap registered.
+  String _working(QuoteAction action, AppL10n l10n) => switch (action) {
+    QuoteAction.pay => l10n.reqQuotePayOpening,
+    QuoteAction.accept || QuoteAction.acceptCash => l10n.reqQuoteAcceptWorking,
+    QuoteAction.checkPayment => l10n.reqQuotePayChecking,
+    QuoteAction.decline => l10n.reqQuoteDeclining,
+    QuoteAction.cancelBooking => l10n.reqQuoteCancelBookingWorking,
+  };
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final BookingQuote? value = widget.quote;
-    final bool needsSlot = value?.requiresSlot ?? false;
-    final bool slotMissing = needsSlot && _slot == null;
 
-    /// Why Accept cannot be used, or null when it can.
-    ///
-    /// Every reason the control is unavailable lives here, in the order the user should be
-    /// told about them: what has already happened, what is happening, then what is missing.
-    final String? blocked = value == null
-        ? l10n.reqQuoteWaiting
-        : widget.isAccepted
-        ? l10n.reqQuoteAcceptedAlready
-        : widget.isBusy
-        ? l10n.shellLoadingBody
-        // **QA-PAY-1 — never agree to a number we have not read.** Ahead of every other
-        // reason: while the charge is pending or unreadable, the figure on screen is the
-        // ENP's, and accepting it is how a PHP 500 quote became a PHP 750 bill.
-        : widget.isChargePending
-        ? l10n.shellLoadingBody
-        : widget.chargeFailureMessage != null
-        ? widget.chargeFailureMessage!
-        // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
-        // unpaid one, so the primary action becomes Pay rather than Accept — and where
-        // payment cannot run at all, the control still says why instead of failing.
-        : value.isPaymentRequired && widget.onPay == null
-        ? l10n.reqQuotePaymentNotInApp
-        // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
-        // can be queried but not accepted.
-        : !value.isItemisable
-        ? l10n.reqReviewFeeUnavailable
-        // Refused here rather than by the server: accepting without one of the offered
-        // times is a BAD_REQUEST the user cannot act on (`WN-180`).
-        : slotMissing
-        ? l10n.reqQuoteSlotRequired
-        : null;
+    final QuoteAction? running = widget.busyAction;
 
-    /// Why Decline cannot be used, or null when it can.
-    ///
-    /// **Accepting settles the price, both ways** (`WN-232`). This control checked only
-    /// `isBusy`, so it stayed live after the quote was accepted and paid — and the server
-    /// refuses it there ("Only pending or quote-sent appointments can be declined"), so
-    /// the one thing a tap could produce was an error about a decision already made.
-    ///
-    /// Same order as `blocked` above: what has already happened, then what is happening.
-    final String? declineBlocked = widget.isAccepted
-        ? l10n.reqQuoteAcceptedAlready
-        : widget.isBusy
+    /// A caller that says only "busy" keeps the behaviour it had: everything disabled, and
+    /// the one sentence that does not pretend to know which act is in flight.
+    final bool busyUnnamed = widget.isBusy && running == null;
+
+    /// Why a control that is **not** the one running is unavailable, or null when nothing
+    /// is running (SF-08).
+    final String? elsewhere = busyUnnamed
         ? l10n.shellLoadingBody
-        : null;
+        : running == null
+        ? null
+        : _working(running, l10n);
+
+    /// The pinned action area, in whichever of its two shapes applies.
+    ///
+    /// **One expression decides every control's state** (`WN-184`'s rule). That ticket
+    /// came from `onPressed` and `disabledReason` being computed separately and
+    /// disagreeing; this keeps going — the label, the handler, the spinner and the reason
+    /// are all resolved together, per control, from the same facts.
+    final ({Widget primary, Widget? secondary}) actions = widget.isAccepted
+        ? _settledActions(l10n, running: running, elsewhere: elsewhere)
+        : _decidingActions(l10n, running: running, elsewhere: elsewhere);
 
     return QAnalyticsStep(
       flow: 'request',
@@ -182,56 +203,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
             ),
             Expanded(
               child: QFormLayout(
-                primaryAction: blocked == null
-                    ? QButton.primary(
-                        key: const Key('booking-quote-action'),
-                        label:
-                            value != null &&
-                                value.isPaymentRequired &&
-                                widget.onPay != null
-                            ? l10n.reqQuotePayAction(
-                                PhFormats.currency(value.totalFeePhp),
-                              )
-                            : l10n.reqQuoteAccept,
-                        icon: Icons.arrow_forward,
-                        iconAlignment: IconAlignment.end,
-                        // **Accepting is its own action.** FR-REQ-06 requires the breakdown in full
-                        // before any payment step, and a price whose parts do not add up has not been
-                        // shown in full — so it cannot be accepted, only queried.
-                        // **One expression decides both** (`WN-184`). This was two — a condition for
-                        // `onPressed` and a separate ladder for `disabledReason` — and they have now
-                        // disagreed twice: `isAccepted` and `isBusy` disabled the control while the
-                        // ladder returned null, which is the SF-08 assertion, on screen, in red, at the
-                        // moment the user tapped Accept. Derived from a single value they cannot fall out
-                        // of step.
-                        onPressed:
-                            value != null &&
-                                value.isPaymentRequired &&
-                                widget.onPay != null
-                            ? () => widget.onPay!(_slot)
-                            : () => widget.onAccept(_slot),
-                        analyticsAction: 'request_quote_accepted',
-                      )
-                    : _BlockedQuoteAction(
-                        label:
-                            value != null &&
-                                value.isPaymentRequired &&
-                                widget.onPay != null
-                            ? l10n.reqQuotePayAction(
-                                PhFormats.currency(value.totalFeePhp),
-                              )
-                            : l10n.reqQuoteAccept,
-                        reason: blocked,
-                      ),
-                secondaryAction: QButton.secondary(
-                  label: l10n.reqQuoteCancel,
-                  fullWidth: true,
-                  // Same rule, same shape as the primary above: disabled and silent is the SF-08
-                  // assertion, and this control had it too (`WN-184`).
-                  onPressed: declineBlocked != null ? null : widget.onCancel,
-                  disabledReason: declineBlocked,
-                  analyticsAction: 'request_cancel_started',
-                ),
+                primaryAction: actions.primary,
+                secondaryAction: actions.secondary,
                 children: <Widget>[
                   Text(
                     l10n.reqEyebrow,
@@ -260,10 +233,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     selectedSlot: _slot,
                     isAccepted: widget.isAccepted,
                     isAwaitingPayment: widget.isAwaitingPayment,
-                    isBusy: widget.isBusy,
                     onSlotSelected: (DateTime slot) =>
                         setState(() => _slot = slot),
-                    onCheckPayment: widget.onCheckPayment,
                   ),
                   // **Before the price is accepted, not after.** Accepting settles the booking;
                   // this is the last screen on which someone can still decline because they have
@@ -329,6 +300,223 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// The action area once the price is settled (`WN-243`).
+  ///
+  /// **The two controls that acted are gone, not greyed.** Accepting settles the price both
+  /// ways (`WN-232`), so Pay and Decline are no longer acts this screen can perform — and a
+  /// dead button labelled "Pay ₱500" with "you've already accepted this price" under it
+  /// spends the one reachable region of the screen describing what cannot happen. What can
+  /// happen goes there instead: carry on, or cancel the booking (NPR-2, SF-24) — the second
+  /// of which this screen has always taken a callback for and never drawn.
+  ({Widget primary, Widget? secondary}) _settledActions(
+    AppL10n l10n, {
+    required QuoteAction? running,
+    required String? elsewhere,
+  }) {
+    final bool cancelling = running == QuoteAction.cancelBooking;
+    return (
+      primary: QButton.primary(
+        key: const Key('booking-quote-done'),
+        label: l10n.commonContinue,
+        icon: Icons.arrow_forward,
+        iconAlignment: IconAlignment.end,
+        onPressed: elsewhere == null ? widget.onBack : null,
+        disabledReason: elsewhere,
+        analyticsAction: 'request_quote_settled_continue',
+      ),
+      secondary: widget.onCancelBooking == null
+          ? null
+          : QButton.secondary(
+              key: const Key('booking-quote-cancel-booking'),
+              label: l10n.reqQuoteCancelBooking,
+              // Non-null while it is the control working: `isLoading` makes it inert, which
+              // is what draws the spinner instead of a grey rectangle.
+              onPressed: cancelling || elsewhere == null
+                  ? widget.onCancelBooking
+                  : null,
+              isLoading: cancelling,
+              loadingLabel: cancelling
+                  ? l10n.reqQuoteCancelBookingWorking
+                  : null,
+              // The working sentence belongs on the control doing the work, and that is
+              // this one — so it is announced as its loading label, not as a reason it
+              // cannot be used.
+              disabledReason: cancelling ? null : elsewhere,
+              analyticsAction: 'request_booking_cancel_started',
+            ),
+    );
+  }
+
+  /// The action area while the price is still the user's to answer (`WN-243`).
+  ///
+  /// Three controls at most, in weight order: the one thing to do next, the cash
+  /// alternative where the server allows one, and the way out.
+  ({Widget primary, Widget? secondary}) _decidingActions(
+    AppL10n l10n, {
+    required QuoteAction? running,
+    required String? elsewhere,
+  }) {
+    final BookingQuote? value = widget.quote;
+    final bool slotMissing = (value?.requiresSlot ?? false) && _slot == null;
+    final bool paysOnline =
+        value != null && value.isPaymentRequired && widget.onPay != null;
+
+    /// **After the checkout, the main action is the check** (`WN-243`).
+    ///
+    /// Returning from the browser used to leave "Pay ₱500" as the primary — the act the
+    /// user had just performed — while the control that could finish the booking sat in a
+    /// card further down the scroll. The one thing left to do is ask the server whether the
+    /// money landed, so that is the pinned action.
+    final bool checkFirst =
+        widget.isAwaitingPayment && widget.onCheckPayment != null;
+
+    final QuoteAction act = checkFirst
+        ? QuoteAction.checkPayment
+        : paysOnline
+        ? QuoteAction.pay
+        : QuoteAction.accept;
+
+    final String label = switch (act) {
+      QuoteAction.checkPayment => l10n.reqQuotePayCheck,
+      QuoteAction.pay => l10n.reqQuotePayAction(
+        PhFormats.currency(value!.totalFeePhp),
+      ),
+      _ => l10n.reqQuoteAccept,
+    };
+
+    final VoidCallback? run = switch (act) {
+      QuoteAction.checkPayment => widget.onCheckPayment,
+      QuoteAction.pay => () => widget.onPay!(_slot),
+      _ => () => widget.onAccept(_slot),
+    };
+
+    /// **QA-PAY-1 — never agree to a number we have not read**, and never by disabling.
+    ///
+    /// While the real charge is still being fetched the figure on screen is the ENP's, and
+    /// accepting it is how a PHP 500 quote became a PHP 750 bill. The control is therefore
+    /// unusable — but as a control that is *working*, which is what it is doing, rather
+    /// than as a dead one under the app's generic loading sentence.
+    final bool reading = widget.isChargePending && value != null;
+
+    /// **The forward chain is one act to the user.** Paying opens a checkout, the checkout
+    /// is checked, and the check confirms the booking — three server calls the client makes
+    /// in sequence from a single tap. The primary therefore stays a working control through
+    /// all three, with its label naming the step it is on, rather than flickering between a
+    /// spinner and a dead button. Cash, declining and cancelling are the sibling acts: each
+    /// of those disables this one and says so.
+    const Set<QuoteAction> forward = <QuoteAction>{
+      QuoteAction.pay,
+      QuoteAction.accept,
+      QuoteAction.checkPayment,
+    };
+    final bool working = running != null && forward.contains(running);
+    final bool busy = working || reading;
+
+    /// Why the primary cannot be used, or null when it can.
+    ///
+    /// Order: what is missing before anything can happen, then what else is in flight,
+    /// then what the price itself refuses.
+    final String? blocked = value == null
+        ? l10n.reqQuoteWaiting
+        : busy
+        ? null
+        : elsewhere ??
+              (widget.chargeFailureMessage != null
+                  ? widget.chargeFailureMessage!
+                  // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
+                  // unpaid one, so the primary becomes Pay rather than Accept — and where payment
+                  // cannot run at all, the control says why instead of failing.
+                  : value.isPaymentRequired && widget.onPay == null
+                  ? l10n.reqQuotePaymentNotInApp
+                  // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
+                  // can be queried but not accepted.
+                  : !value.isItemisable
+                  ? l10n.reqReviewFeeUnavailable
+                  // Refused here rather than by the server: accepting without one of the offered
+                  // times is a BAD_REQUEST the user cannot act on (`WN-180`).
+                  : slotMissing
+                  ? l10n.reqQuoteSlotRequired
+                  : null);
+
+    final Widget primary = blocked != null
+        ? _BlockedQuoteAction(label: label, reason: blocked)
+        : QButton.primary(
+            key: const Key('booking-quote-action'),
+            label: label,
+            icon: Icons.arrow_forward,
+            iconAlignment: IconAlignment.end,
+            onPressed: run,
+            isLoading: busy,
+            loadingLabel: working
+                ? _working(running, l10n)
+                : reading
+                ? l10n.reqQuoteReadingAmount
+                : null,
+            analyticsAction: 'request_quote_accepted',
+          );
+
+    /// Why a lower-weight control is unavailable, or null when it is not.
+    ///
+    /// Cash settles the same price, so everything that blocks agreeing to the figure
+    /// blocks this too — the charge still being read included.
+    final String? cashBlocked =
+        elsewhere ??
+        (reading
+            ? l10n.reqQuoteReadingAmount
+            : slotMissing
+            ? l10n.reqQuoteSlotRequired
+            : null);
+
+    final List<Widget> lower = <Widget>[];
+    if (widget.onAcceptCash case final void Function(DateTime?) cash
+        when value != null && value.allowsCashPayment) {
+      final bool paying = running == QuoteAction.acceptCash;
+      lower.add(
+        QButton.secondary(
+          key: const Key('booking-quote-cash'),
+          label: l10n.reqQuoteAcceptCash,
+          onPressed: paying || cashBlocked == null ? () => cash(_slot) : null,
+          isLoading: paying,
+          loadingLabel: paying ? l10n.reqQuoteAcceptWorking : null,
+          disabledReason: paying ? null : cashBlocked,
+          analyticsAction: 'request_quote_accepted_cash',
+        ),
+      );
+    }
+
+    /// **The way out stays open until the price is settled** (`WN-232`).
+    ///
+    /// Declining needs no slot, no readable charge and no payment — only that nothing else
+    /// is already in flight.
+    final bool declining = running == QuoteAction.decline;
+    lower.add(
+      QButton.secondary(
+        key: const Key('booking-quote-decline'),
+        label: l10n.reqQuoteCancel,
+        onPressed: declining || elsewhere == null ? widget.onCancel : null,
+        isLoading: declining,
+        loadingLabel: declining ? l10n.reqQuoteDeclining : null,
+        disabledReason: declining ? null : elsewhere,
+        analyticsAction: 'request_cancel_started',
+      ),
+    );
+
+    return (
+      primary: primary,
+      secondary: lower.length == 1
+          ? lower.single
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                lower.first,
+                const SizedBox(height: AppSpacing.xs),
+                lower.last,
+              ],
+            ),
     );
   }
 }

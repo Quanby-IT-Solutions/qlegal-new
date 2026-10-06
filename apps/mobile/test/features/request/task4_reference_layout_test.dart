@@ -95,42 +95,45 @@ void main() {
     ],
   );
 
-  testWidgets(
-    'blocked quote action uses the shared secondary button contract',
-    (WidgetTester tester) async {
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      await _pumpPage(
-        tester,
-        BookingQuoteScreen(
-          quote: const BookingQuote(
-            appointmentId: 'request-1',
-            isPaymentRequired: false,
-            totalFeePhp: 0,
-            isPaid: false,
-          ),
-          isAccepted: true,
-          onAccept: (_) {},
-          onCancel: () {},
-          onBack: () {},
+  testWidgets('blocked quote action uses the shared secondary button contract', (
+    WidgetTester tester,
+  ) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    await _pumpPage(
+      tester,
+      // **A price that cannot be paid from here**, which is a real blocked state
+      // (`WN-185`). This used to pump `isAccepted: true`, where the control was a dead
+      // "Pay" button explaining that the price had already been accepted; `WN-243`
+      // replaced that state's action area with the two acts that are still possible, so
+      // the blocked contract is measured where something is genuinely blocked.
+      BookingQuoteScreen(
+        quote: const BookingQuote(
+          appointmentId: 'request-1',
+          isPaymentRequired: true,
+          totalFeePhp: 500,
+          isPaid: false,
         ),
-      );
+        onAccept: (_) {},
+        onCancel: () {},
+        onBack: () {},
+      ),
+    );
 
-      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
-      final QButton action = tester.widget<QButton>(actionFinder);
-      expect(action.variant, QButtonVariant.secondary);
-      expect(action.onPressed, isNull);
-      expect(action.disabledReason, l10n.reqQuoteAcceptedAlready);
-      final Finder explanation = find.descendant(
-        of: actionFinder,
-        matching: find.text(l10n.reqQuoteAcceptedAlready),
-      );
-      expect(explanation, findsOneWidget);
-      expect(
-        tester.getSemantics(explanation).label,
-        l10n.reqQuoteAcceptedAlready,
-      );
-    },
-  );
+    final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
+    final QButton action = tester.widget<QButton>(actionFinder);
+    expect(action.variant, QButtonVariant.secondary);
+    expect(action.onPressed, isNull);
+    expect(action.disabledReason, l10n.reqQuotePaymentNotInApp);
+    final Finder explanation = find.descendant(
+      of: actionFinder,
+      matching: find.text(l10n.reqQuotePaymentNotInApp),
+    );
+    expect(explanation, findsOneWidget);
+    expect(
+      tester.getSemantics(explanation).label,
+      l10n.reqQuotePaymentNotInApp,
+    );
+  });
 
   testWidgets('request review keeps its final fee summary above the action', (
     WidgetTester tester,

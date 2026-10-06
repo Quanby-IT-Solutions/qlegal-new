@@ -67,10 +67,9 @@ SessionLivenessClient sessionLivenessClient(Ref ref) =>
 
 /// VID-1's route — the lobby (FR-VID-01..03).
 class SessionLobbyRoute extends ConsumerStatefulWidget {
-  const SessionLobbyRoute({super.key, this.appointmentId, this.scheduledAt});
+  const SessionLobbyRoute({super.key, this.appointmentId});
 
   final String? appointmentId;
-  final DateTime? scheduledAt;
 
   @override
   ConsumerState<SessionLobbyRoute> createState() => _SessionLobbyRouteState();
@@ -95,6 +94,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   bool _verifying = false;
   bool _entering = false;
   EnpSessionEntry? _hostEntry;
+
+  /// When the ENP scheduled this session, once the appointment has been read (`WN-244`).
+  ///
+  /// Null until then, and null if the read failed — never "now".
+  DateTime? _scheduledAt;
+
+  /// How long the ENP booked it for, when the appointment states a length (`WN-244`).
+  int? _durationMinutes;
   String? _entryError;
 
   /// Whether this signer's document is sealed, once [_decision] says the appointment has
@@ -344,18 +351,38 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       final LobbyDecision decision = await ref
           .read(sessionJoinClientProvider)
           .lobbyCheck(appointmentId);
-      EnpSessionEntry? hostEntry;
-      if (decision.participantRole == 'enp' ||
+
+      /// Whether this viewer is the ENP, for whom the appointment read decides whether
+      /// Start is offered at all — so a failure there is a real failure.
+      final bool isHost =
+          decision.participantRole == 'enp' ||
           (decision.gate == LobbyGate.wrongStatus &&
-              decision.status == 'confirmed')) {
-        hostEntry = await ref
-            .read(sessionJoinClientProvider)
-            .enpSessionEntry(appointmentId);
-      }
+              decision.status == 'confirmed');
+
+      /// **Read for everyone now, because everyone is shown the schedule** (`WN-244`).
+      ///
+      /// This read only ever ran for the ENP, so a client's lobby knew nothing about the
+      /// booking it was the lobby for — and the summary card filled the gap with
+      /// `DateTime.now()`, announcing "Your notary session is ready!" above today's date
+      /// and the current time whatever the ENP had scheduled.
+      ///
+      /// **Tolerant off the host path.** The schedule is a sentence on a card; a lobby
+      /// that refused to open because a date could not be read would trade a missing line
+      /// for a missing session.
+      final EnpSessionEntry? entry = isHost
+          ? await ref
+                .read(sessionJoinClientProvider)
+                .enpSessionEntry(appointmentId)
+          : await _readAppointment(appointmentId);
+
       if (mounted) {
         setState(() {
           _decision = decision;
-          _hostEntry = hostEntry;
+          _hostEntry = isHost ? entry : null;
+          // Kept even when the read failed: null is "we do not know", which the summary
+          // card states by omission rather than by inventing a time.
+          _scheduledAt = entry?.scheduledAt ?? _scheduledAt;
+          _durationMinutes = entry?.durationMinutes ?? _durationMinutes;
           _entryError = null;
         });
       }
@@ -382,6 +409,19 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
           ).body;
         });
       }
+    }
+  }
+
+  /// The appointment, for its schedule alone — or null when it cannot be read (`WN-244`).
+  Future<EnpSessionEntry?> _readAppointment(String appointmentId) async {
+    try {
+      return await ref
+          .read(sessionJoinClientProvider)
+          .enpSessionEntry(appointmentId);
+    } on Object {
+      // Swallowed on purpose, and only here: the caller's own read is the one whose
+      // failure matters. Nothing is shown in place of the schedule.
+      return null;
     }
   }
 
@@ -630,7 +670,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     return Scaffold(
       body: SessionLobbyScreen(
         readiness: _readiness,
-        scheduledAt: widget.scheduledAt ?? DateTime.now(),
+        // **The server's schedule, or nothing** (`WN-244`). This was
+        // `widget.scheduledAt ?? DateTime.now()`, and no caller ever passed a
+        // `scheduledAt` — `AppRoutes.sessionLobbyFor` carries only the appointment id — so
+        // every user saw the current date and time presented as their booking. The
+        // parameter is gone with the fallback: the appointment is the authority on when it
+        // was scheduled, and a second source would be one more thing to disagree.
+        scheduledAt: _scheduledAt,
+        durationMinutes: _durationMinutes,
         isAvailable: _available,
         // **Only when the gate is what closed it.** `_available` also goes false when the
         // join call itself fails with INT-04 unwired, and that is a different sentence.

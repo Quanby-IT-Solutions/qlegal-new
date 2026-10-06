@@ -221,15 +221,31 @@ abstract interface class SessionLobbyClient {
 }
 
 /// Appointment ownership and start window read from the existing web endpoints.
+/// What `GET /appointments/{id}` says about this viewer's entry — and about the booking
+/// itself (`WN-244`).
 class EnpSessionEntry {
   const EnpSessionEntry({
     required this.isAssignedEnp,
     required this.status,
     required this.canStart,
+    this.scheduledAt,
+    this.durationMinutes,
   });
   final bool isAssignedEnp;
   final String status;
   final bool canStart;
+
+  /// When the ENP scheduled this session — **the server's value, or nothing** (`WN-244`).
+  ///
+  /// `AppointmentSchema.scheduledAt` is required on the wire, so null here means the read
+  /// failed or the payload was not an appointment. The lobby omits the line in that case;
+  /// it used to substitute `DateTime.now()`, which printed today's date and the current
+  /// clock time under "Your notary session is ready!" for every user who opened it.
+  final DateTime? scheduledAt;
+
+  /// How long the ENP booked it for (`AppointmentSchema.durationMinutes`).
+  final int? durationMinutes;
+
   bool get needsStart => isAssignedEnp && status == 'confirmed';
 }
 
@@ -295,6 +311,8 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       throw FailureMapper.of(FailureKind.server);
     }
     final viewerId = profile['id'];
+    final Object? scheduledAt = appointment['scheduledAt'];
+    final Object? durationMinutes = appointment['durationMinutes'];
     return EnpSessionEntry(
       isAssignedEnp:
           viewerId is String &&
@@ -302,6 +320,14 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
           appointment['enpId'] == viewerId,
       status: appointment['status'] as String? ?? '',
       canStart: appointment['canStart'] != false,
+      // **`tryParse`, not `parse`** — one unreadable timestamp must not take the whole
+      // lobby with it, and the screen already handles not knowing (`WN-244`).
+      scheduledAt: scheduledAt is String
+          ? DateTime.tryParse(scheduledAt)?.toUtc()
+          : null,
+      durationMinutes: durationMinutes is num && durationMinutes > 0
+          ? durationMinutes.toInt()
+          : null,
     );
   }
 

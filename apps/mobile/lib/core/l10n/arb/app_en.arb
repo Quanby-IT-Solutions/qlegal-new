@@ -2417,6 +2417,14 @@
   "@reqQuotePayOpening": {
     "description": "REQ-2 — the checkout runs on the provider's own page, in the browser, so the user is told where they are going before they get there."
   },
+  "reqQuotePayChecking": "Checking your payment…",
+  "@reqQuotePayChecking": {
+    "description": "REQ-2 / SF-30 — the check-payment control while the server is being asked. A busy control announces what it is doing rather than going quiet (WN-243)."
+  },
+  "reqQuoteReadingAmount": "Checking the final amount…",
+  "@reqQuoteReadingAmount": {
+    "description": "REQ-2 / QA-PAY-1 / SF-30 — the pay control while the real charge is still being read. The figure on screen is the notary's until this finishes, so the control works rather than disables (WN-243)."
+  },
   "reqQuotePayReturned": "Finished paying? Tap below and we'll check.",
   "@reqQuotePayReturned": {
     "description": "REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying."
@@ -2440,6 +2448,10 @@
   "reqQuoteAcceptedAlready": "You've already accepted this price.",
   "@reqQuoteAcceptedAlready": {
     "description": "REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184)."
+  },
+  "reqQuoteAcceptWorking": "Confirming your booking…",
+  "@reqQuoteAcceptWorking": {
+    "description": "REQ-2 / SF-30 — the accept control while the server is confirming. Names the act, not the mechanism (WN-243)."
   },
   "reqQuoteAcceptedVideo": "Accepted. Your online meeting will be ready at the time you chose — we'll tell you when to join.",
   "@reqQuoteAcceptedVideo": {
@@ -3237,6 +3249,22 @@
   "@reqQuoteCancel": {
     "description": "REQ-2 — declines the ENP quote. The label used to read Cancel this request, which described the appointment flow it once called; declining a price does not cancel the request, and the document can be quoted again (WN-182)."
   },
+  "reqQuoteDeclining": "Declining this price…",
+  "@reqQuoteDeclining": {
+    "description": "REQ-2 / SF-30 — the decline control while the server is being told. The tapped control shows its own progress instead of greying out beside the one that was not tapped (WN-243)."
+  },
+  "reqQuoteAcceptCash": "Pay in cash at the session",
+  "@reqQuoteAcceptCash": {
+    "description": "NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only."
+  },
+  "reqQuoteCancelBooking": "Cancel this booking",
+  "@reqQuoteCancelBooking": {
+    "description": "NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap."
+  },
+  "reqQuoteCancelBookingWorking": "Cancelling your booking…",
+  "@reqQuoteCancelBookingWorking": {
+    "description": "NPR-2 / SF-30 — the cancel-booking control while the server is being asked."
+  },
   "reqCancelTitle": "Cancel this request?",
   "@reqCancelTitle": {
     "description": "WIR-14 / SF-24 — the consequence is stated before the action."
@@ -3600,6 +3628,13 @@
   "vidLobbyDuration": "The session usually takes 10-15 minutes.",
   "@vidLobbyDuration": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call."
+  },
+  "vidLobbyBookedFor": "This session is booked for {duration}.",
+  "@vidLobbyBookedFor": {
+    "description": "VID-1 / WN-244 — the length the ENP actually booked, which replaces the generic estimate whenever the appointment states one. The estimate was written for a notarisation and was shown over a 90-minute consultation too.",
+    "placeholders": {
+      "duration": {}
+    }
   },
   "vidLobbyJoin": "Join session",
   "@vidLobbyJoin": {
@@ -6357,6 +6392,13 @@
   "reqConsultationLengthHour": "1 hour",
   "@reqConsultationLengthHour": {
     "description": "REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural."
+  },
+  "reqConsultationLengthHourMinutes": "1 hour {minutes} minutes",
+  "@reqConsultationLengthHourMinutes": {
+    "description": "REQ-1 / NPR-2 / WN-244 — exactly one hour and a remainder. Its own entry because the plural form read \"1 hours 30 minutes\": the hours word cannot be shared between one and many, which is the reason reqConsultationLengthHour exists one line above.",
+    "placeholders": {
+      "minutes": {}
+    }
   },
   "reqConsultationLengthRate": "{amount} per 30 minutes. You can book up to 3 hours.",
   "@reqConsultationLengthRate": {

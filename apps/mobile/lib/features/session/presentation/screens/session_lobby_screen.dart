@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
@@ -20,6 +21,7 @@ class SessionLobbyScreen extends StatelessWidget {
     super.key,
     required this.readiness,
     required this.scheduledAt,
+    this.durationMinutes,
     required this.onJoin,
     required this.onReschedule,
     required this.onRecheck,
@@ -50,7 +52,17 @@ class SessionLobbyScreen extends StatelessWidget {
   final bool entryAllowed;
   final String? entryMessage;
   final SessionReadiness readiness;
-  final DateTime scheduledAt;
+
+  /// When the ENP scheduled this session, or null when the app does not know (`WN-244`).
+  ///
+  /// **Nullable because "we have not read it yet" is a real state.** The route used to
+  /// pass `DateTime.now()` in that case, so the card announced the session was ready above
+  /// today's date and the current clock time — a schedule nobody had set. A line that
+  /// cannot be stated is omitted instead.
+  final DateTime? scheduledAt;
+
+  /// How long the ENP booked it for, when the appointment states a length (`WN-244`).
+  final int? durationMinutes;
 
   /// FR-VID-03 — the single large unmistakable action.
   final VoidCallback onJoin;
@@ -315,23 +327,37 @@ class SessionLobbyScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 Divider(color: theme.colorScheme.outlineVariant),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
-                  children: <Widget>[
-                    SessionLobbyIconLine(
-                      icon: QIcons.calendar,
-                      text: PhFormats.date(scheduledAt),
-                    ),
-                    SessionLobbyIconLine(
-                      icon: QIcons.clock,
-                      text: PhFormats.time(scheduledAt),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                // **The ENP's own schedule, or no line at all** (`WN-244`). Annex A-2
+                // screen 6 shows the time because the time is the point: a user is being
+                // asked to join something they booked. Printing the current clock instead
+                // answered the question wrongly rather than leaving it open.
+                if (scheduledAt case final DateTime at) ...<Widget>[
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.xs,
+                    children: <Widget>[
+                      SessionLobbyIconLine(
+                        icon: QIcons.calendar,
+                        text: PhFormats.date(at),
+                      ),
+                      SessionLobbyIconLine(
+                        icon: QIcons.clock,
+                        text: PhFormats.time(at),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 Text(
-                  l10n.vidLobbyDuration,
+                  // **The length the ENP booked, where there is one.** The generic
+                  // sentence is an estimate of a notarisation; it was shown over a
+                  // 90-minute consultation too, which is the same defect as the date.
+                  switch (durationMinutes) {
+                    final int minutes => l10n.vidLobbyBookedFor(
+                      ConsultationDuration.labelOf(l10n, minutes),
+                    ),
+                    null => l10n.vidLobbyDuration,
+                  },
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

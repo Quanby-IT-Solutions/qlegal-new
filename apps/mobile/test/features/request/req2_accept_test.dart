@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -42,13 +43,27 @@ void main() {
   Widget screen({
     BookingQuote? value,
     bool isBusy = false,
+    QuoteAction? busyAction,
     bool isAccepted = false,
+    bool isAwaitingPayment = false,
+    bool isChargePending = false,
     List<DateTime> slots = const <DateTime>[],
+    void Function(DateTime?)? onPay,
+    VoidCallback? onCheckPayment,
+    void Function(DateTime?)? onAcceptCash,
+    VoidCallback? onCancelBooking,
   }) => wrap(
     BookingQuoteScreen(
       quote: value ?? quote(slots: slots),
       isBusy: isBusy,
+      busyAction: busyAction,
       isAccepted: isAccepted,
+      isAwaitingPayment: isAwaitingPayment,
+      isChargePending: isChargePending,
+      onPay: onPay,
+      onCheckPayment: onCheckPayment,
+      onAcceptCash: onAcceptCash,
+      onCancelBooking: onCancelBooking,
       onAccept: (DateTime? _) {},
       onCancel: () {},
       onBack: () {},
@@ -67,6 +82,39 @@ void main() {
       'once accepted': () => screen(isAccepted: true),
       'when a time must be chosen': () =>
           screen(slots: <DateTime>[DateTime.utc(2026, 9, 2, 1)]),
+      // `WN-243`'s states, pumped for the same reason as the five above.
+      'while paying': () =>
+          screen(busyAction: QuoteAction.pay, onPay: (DateTime? _) {}),
+      'while declining': () => screen(busyAction: QuoteAction.decline),
+      'while the charge is read': () =>
+          screen(isChargePending: true, onPay: (DateTime? _) {}),
+      'back from the checkout': () => screen(
+        isAwaitingPayment: true,
+        onPay: (DateTime? _) {},
+        onCheckPayment: () {},
+      ),
+      'accepted, with a booking to cancel': () =>
+          screen(isAccepted: true, onCancelBooking: () {}),
+      'accepted, cancelling the booking': () => screen(
+        isAccepted: true,
+        busyAction: QuoteAction.cancelBooking,
+        onCancelBooking: () {},
+      ),
+      // Three controls at once — the densest the pinned region ever gets.
+      'in person, with cash offered': () => screen(
+        value: BookingQuote(
+          appointmentId: 'r1',
+          isPaymentRequired: true,
+          totalFeePhp: 500,
+          isPaid: false,
+          sessionMode: SessionMode.inPerson,
+          documentLines: const <QuotedDocument>[
+            QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+          ],
+        ),
+        onPay: (DateTime? _) {},
+        onAcceptCash: (DateTime? _) {},
+      ),
     };
 
     states.forEach((String name, Widget Function() build) {
@@ -131,51 +179,85 @@ void main() {
     });
   });
 
-  group('WN184-T02 — accepted is a reason, not a silence', () {
-    testWidgets('the button says why it is unavailable after accepting', (
+  /// `WN-243` — a settled price is an act that is over, not a control that is off.
+  ///
+  /// This replaces `WN184-T02` and the first half of `WN232-T01`, which asserted the
+  /// weaker rule: that the two dead controls explained themselves. They did, and the
+  /// explanation was all the pinned action area had to say — "you've already accepted this
+  /// price" under a button labelled "Pay ₱500", in the one region of the screen the user is
+  /// guaranteed to be able to reach. Absence is the stronger guarantee: a control that is
+  /// not drawn cannot be tapped, so the refusal `WN-232` came from is unreachable by
+  /// construction rather than by a disabled flag that has to be kept in step.
+  group('WN243-T01 — the settled price offers what can happen next', () {
+    testWidgets('neither paying nor declining is drawn once accepted', (
       WidgetTester tester,
     ) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(isAccepted: true, onPay: (DateTime? _) {}),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const Key('booking-quote-action')),
+        findsNothing,
+        reason: 'the pay/accept control is the act that has already happened',
+      );
+      expect(
+        find.byKey(const Key('booking-quote-decline')),
+        findsNothing,
+        reason: 'the server refuses a decline here (WN-232)',
+      );
+      expect(find.text(l10n.reqQuoteCancel), findsNothing);
+      expect(
+        find.text(l10n.reqQuotePayAction(PhFormats.currency(500))),
+        findsNothing,
+      );
+    });
+
+    testWidgets('it offers the way on, and the way out of the booking', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen(isAccepted: true, onCancelBooking: () {}));
+      await tester.pump();
+
+      final QButton done = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-done')),
+      );
+      expect(done.variant, QButtonVariant.primary);
+      expect(done.onPressed, isNotNull);
+      expect(done.label, l10n.commonContinue);
+
+      final QButton cancel = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-cancel-booking')),
+      );
+      expect(
+        cancel.onPressed,
+        isNotNull,
+        reason:
+            'NPR-2 passed this callback in and the screen never drew it, so cancelling a '
+            'booking was unreachable from the screen that made it',
+      );
+      expect(cancel.label, l10n.reqQuoteCancelBooking);
+    });
+
+    testWidgets('with no booking to cancel it offers only the way on', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(screen(isAccepted: true));
       await tester.pump();
 
-      final Finder actionFinder = find.byKey(const Key('booking-quote-action'));
-      final QButton button = tester.widget<QButton>(actionFinder);
-      expect(button.variant, QButtonVariant.secondary);
-      expect(button.onPressed, isNull);
-      expect(button.disabledReason, l10n.reqQuoteAcceptedAlready);
-      final Finder explanation = find.descendant(
-        of: actionFinder,
-        matching: find.text(l10n.reqQuoteAcceptedAlready),
-      );
-      expect(explanation, findsOneWidget);
+      expect(find.byKey(const Key('booking-quote-done')), findsOneWidget);
       expect(
-        tester.getSemantics(explanation).label,
-        l10n.reqQuoteAcceptedAlready,
+        find.byKey(const Key('booking-quote-cancel-booking')),
+        findsNothing,
       );
     });
   });
 
-  /// WN-232 — the same rule for the way out of the price.
-  ///
-  /// Reported from a device: after paying and accepting, "Decline this price" was still
-  /// live. The server refuses a decline once the quote has been accepted, so the only
-  /// thing the tap could produce was an error about a decision the user had already made.
+  /// `WN-232`'s surviving half: the way out stays open until the price is settled.
   group('WN232-T01 — declining ends when accepting does', () {
-    testWidgets('decline is unavailable once accepted, and says why', (
-      WidgetTester tester,
-    ) async {
-      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-      await tester.pumpWidget(screen(isAccepted: true));
-      await tester.pump();
-
-      final QButton decline = tester.widget<QButton>(
-        find.widgetWithText(QButton, l10n.reqQuoteCancel),
-      );
-      expect(decline.onPressed, isNull);
-      expect(decline.disabledReason, l10n.reqQuoteAcceptedAlready);
-    });
-
     testWidgets('decline stays available on a quote not yet accepted', (
       WidgetTester tester,
     ) async {
@@ -190,6 +272,216 @@ void main() {
       );
       expect(decline.onPressed, isNotNull);
       expect(decline.disabledReason, isNull);
+    });
+  });
+
+  /// `WN-243` — the tap that is working says so, on the control that was tapped.
+  group('WN243-T02 — a running act shows its own progress', () {
+    testWidgets('paying spins on the primary and names the step', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(busyAction: QuoteAction.pay, onPay: (DateTime? _) {}),
+      );
+      await tester.pump();
+
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-action')),
+      );
+      expect(action.isLoading, isTrue);
+      expect(action.loadingLabel, l10n.reqQuotePayOpening);
+      expect(
+        find.text(l10n.shellLoadingBody),
+        findsNothing,
+        reason:
+            'the screen-is-loading sentence is not what a tapped control has to say (SF-30)',
+      );
+
+      final QButton decline = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-decline')),
+      );
+      expect(decline.onPressed, isNull);
+      expect(
+        decline.disabledReason,
+        l10n.reqQuotePayOpening,
+        reason:
+            'the neighbour says what it is waiting for, not "loading" (SF-08)',
+      );
+    });
+
+    testWidgets('declining spins on the decline, not on the primary', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(busyAction: QuoteAction.decline, onPay: (DateTime? _) {}),
+      );
+      await tester.pump();
+
+      final QButton decline = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-decline')),
+      );
+      expect(decline.isLoading, isTrue);
+      expect(decline.loadingLabel, l10n.reqQuoteDeclining);
+      expect(
+        decline.disabledReason,
+        isNull,
+        reason:
+            'the working sentence is its loading label; a second copy as a disabled reason '
+            'would print the same words twice',
+      );
+
+      final Finder action = find.byKey(const Key('booking-quote-action'));
+      expect(tester.widget<QButton>(action).onPressed, isNull);
+      expect(
+        tester.widget<QButton>(action).disabledReason,
+        l10n.reqQuoteDeclining,
+      );
+    });
+
+    testWidgets('cancelling the booking spins on its own control', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(
+          isAccepted: true,
+          busyAction: QuoteAction.cancelBooking,
+          onCancelBooking: () {},
+        ),
+      );
+      await tester.pump();
+
+      final QButton cancel = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-cancel-booking')),
+      );
+      expect(cancel.isLoading, isTrue);
+      expect(cancel.loadingLabel, l10n.reqQuoteCancelBookingWorking);
+
+      final QButton done = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-done')),
+      );
+      expect(done.onPressed, isNull);
+      expect(done.disabledReason, l10n.reqQuoteCancelBookingWorking);
+    });
+
+    testWidgets('a caller that says only "busy" keeps the old behaviour', (
+      WidgetTester tester,
+    ) async {
+      // The screen still takes `isBusy` for callers that cannot name the act, and must not
+      // invent one: everything is disabled under the one honest sentence.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(screen(isBusy: true, onPay: (DateTime? _) {}));
+      await tester.pump();
+
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-action')),
+      );
+      expect(action.isLoading, isFalse);
+      expect(action.disabledReason, l10n.shellLoadingBody);
+    });
+  });
+
+  /// `WN-243` — the forward chain is one act, and the charge read is part of it.
+  group('WN243-T03 — the primary follows the act that is left to do', () {
+    testWidgets('after the checkout it is the check, not another payment', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(
+          isAwaitingPayment: true,
+          onPay: (DateTime? _) {},
+          onCheckPayment: () {},
+        ),
+      );
+      await tester.pump();
+
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-action')),
+      );
+      expect(action.label, l10n.reqQuotePayCheck);
+      expect(action.onPressed, isNotNull);
+      expect(
+        find.text(l10n.reqQuotePayCheck),
+        findsOneWidget,
+        reason:
+            'one control for one act — the card below carries the explanation only',
+      );
+    });
+
+    testWidgets('while the real charge is being read it works rather than dies', (
+      WidgetTester tester,
+    ) async {
+      // QA-PAY-1 — the figure on screen is the ENP's until the charge resolves, so the
+      // control must not be usable. A working control is not a usable one: `isLoading`
+      // blocks the handler, and it says what it is doing instead of going grey.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(isChargePending: true, onPay: (DateTime? _) {}),
+      );
+      await tester.pump();
+
+      final QButton action = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-action')),
+      );
+      expect(action.isLoading, isTrue);
+      expect(action.loadingLabel, l10n.reqQuoteReadingAmount);
+      expect(
+        find.text(l10n.shellLoadingBody),
+        findsNothing,
+        reason: 'reading the amount is a specific thing to be doing',
+      );
+    });
+  });
+
+  /// `WN-243` — the cash alternative the screen took a callback for and never drew.
+  group('WN243-T04 — cash is offered where the server allows it', () {
+    testWidgets('an in-person quote draws the cash control', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        screen(
+          value: BookingQuote(
+            appointmentId: 'r1',
+            isPaymentRequired: true,
+            totalFeePhp: 500,
+            isPaid: false,
+            sessionMode: SessionMode.inPerson,
+            documentLines: const <QuotedDocument>[
+              QuotedDocument(label: 'Affidavit of Loss', feePhp: 500),
+            ],
+          ),
+          onPay: (DateTime? _) {},
+          onAcceptCash: (DateTime? _) {},
+        ),
+      );
+      await tester.pump();
+
+      final QButton cash = tester.widget<QButton>(
+        find.byKey(const Key('booking-quote-cash')),
+      );
+      expect(cash.onPressed, isNotNull);
+      expect(cash.label, l10n.reqQuoteAcceptCash);
+      expect(
+        find.byKey(const Key('booking-quote-decline')),
+        findsOneWidget,
+        reason: 'the way out is not displaced by the cash alternative',
+      );
+    });
+
+    testWidgets('a remote quote draws none, even with the callback passed', (
+      WidgetTester tester,
+    ) async {
+      // `bookingQuoteCashAllowed` is in-person only; the server refuses the rest outright.
+      await tester.pumpWidget(
+        screen(onPay: (DateTime? _) {}, onAcceptCash: (DateTime? _) {}),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('booking-quote-cash')), findsNothing);
     });
   });
 }

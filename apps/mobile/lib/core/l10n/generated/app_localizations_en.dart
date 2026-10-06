@@ -1886,6 +1886,12 @@ class AppL10nEn extends AppL10n {
   String get reqQuotePayOpening => 'Opening a secure payment page…';
 
   @override
+  String get reqQuotePayChecking => 'Checking your payment…';
+
+  @override
+  String get reqQuoteReadingAmount => 'Checking the final amount…';
+
+  @override
   String get reqQuotePayReturned =>
       'Finished paying? Tap below and we\'ll check.';
 
@@ -1906,6 +1912,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteAcceptedAlready => 'You\'ve already accepted this price.';
+
+  @override
+  String get reqQuoteAcceptWorking => 'Confirming your booking…';
 
   @override
   String get reqQuoteAcceptedVideo =>
@@ -2534,6 +2543,18 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteCancel => 'Decline';
 
   @override
+  String get reqQuoteDeclining => 'Declining this price…';
+
+  @override
+  String get reqQuoteAcceptCash => 'Pay in cash at the session';
+
+  @override
+  String get reqQuoteCancelBooking => 'Cancel this booking';
+
+  @override
+  String get reqQuoteCancelBookingWorking => 'Cancelling your booking…';
+
+  @override
   String get reqCancelTitle => 'Cancel this request?';
 
   @override
@@ -2802,6 +2823,11 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidLobbyDuration => 'The session usually takes 10-15 minutes.';
+
+  @override
+  String vidLobbyBookedFor(Object duration) {
+    return 'This session is booked for $duration.';
+  }
 
   @override
   String get vidLobbyJoin => 'Join session';
@@ -4990,6 +5016,11 @@ class AppL10nEn extends AppL10n {
   String get reqConsultationLengthHour => '1 hour';
 
   @override
+  String reqConsultationLengthHourMinutes(Object minutes) {
+    return '1 hour $minutes minutes';
+  }
+
+  @override
   String reqConsultationLengthRate(String amount) {
     return '$amount per 30 minutes. You can book up to 3 hours.';
   }
@@ -7063,6 +7094,12 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ôpéñîñğ á šéçûřé páÿméñţ páğé… ng ang mga sa»';
 
   @override
+  String get reqQuotePayChecking => '«Çĥéçķîñğ ÿôûř páÿméñţ… ng ang mga»';
+
+  @override
+  String get reqQuoteReadingAmount => '«Çĥéçķîñğ ţĥé fîñáļ ámôûñţ… ng ang mga»';
+
+  @override
   String get reqQuotePayReturned =>
       '«Fîñîšĥéð páÿîñğ? Ţáp béļôŵ áñð ŵé\'ļļ çĥéçķ. ng ang mga sa ay at»';
 
@@ -7084,6 +7121,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteAcceptedAlready =>
       '«Ÿôû\'vé áļřéáðÿ áççépţéð ţĥîš přîçé. ng ang mga sa»';
+
+  @override
+  String get reqQuoteAcceptWorking => '«Çôñfîřmîñğ ÿôûř bôôķîñğ… ng ang mga»';
 
   @override
   String get reqQuoteAcceptedVideo =>
@@ -7723,6 +7763,19 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuoteCancel => '«Ðéçļîñé ng»';
 
   @override
+  String get reqQuoteDeclining => '«Ðéçļîñîñğ ţĥîš přîçé… ng ang mga»';
+
+  @override
+  String get reqQuoteAcceptCash => '«Páÿ îñ çášĥ áţ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get reqQuoteCancelBooking => '«Çáñçéļ ţĥîš bôôķîñğ ng ang mga»';
+
+  @override
+  String get reqQuoteCancelBookingWorking =>
+      '«Çáñçéļļîñğ ÿôûř bôôķîñğ… ng ang mga»';
+
+  @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
 
   @override
@@ -8005,6 +8058,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbyDuration =>
       '«Ţĥé šéššîôñ ûšûáļļÿ ţáķéš 10-15 mîñûţéš. ng ang mga sa ay»';
+
+  @override
+  String vidLobbyBookedFor(Object duration) {
+    return '«Ţĥîš šéššîôñ îš bôôķéð fôř $duration. ng ang mga sa»';
+  }
 
   @override
   String get vidLobbyJoin => '«Ĵôîñ šéššîôñ ng ang»';
@@ -10259,6 +10317,11 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqConsultationLengthHour => '«1 ĥôûř ng»';
 
   @override
+  String reqConsultationLengthHourMinutes(Object minutes) {
+    return '«1 ĥôûř $minutes mîñûţéš ng ang»';
+  }
+
+  @override
   String reqConsultationLengthRate(String amount) {
     return '«$amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at»';
   }
@@ -10279,56 +10342,57 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get vidLobbyStart => '«Start session»';
+  String get vidLobbyStart => '«Šţářţ šéššîôñ ng ang»';
 
   @override
-  String get vidLobbyEntering => '«Opening session…»';
+  String get vidLobbyEntering => '«Ôpéñîñğ šéššîôñ… ng ang»';
 
   @override
   String get vidLobbyStartWindow =>
-      '«This session is outside its scheduled start window. Check the appointment schedule.»';
+      '«Ţĥîš šéššîôñ îš ôûţšîðé îţš šçĥéðûļéð šţářţ ŵîñðôŵ. Çĥéçķ ţĥé áppôîñţméñţ šçĥéðûļé. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidLobbyStartAudioOnly => '«Start with audio only»';
+  String get vidLobbyStartAudioOnly => '«Šţářţ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
 
   @override
-  String get vidEnpDocuments => 'Session documents & plotting';
+  String get vidEnpDocuments => '«Šéššîôñ ðôçûméñţš & pļôţţîñğ ng ang mga sa»';
 
   @override
   String get vidEnpAwaitingPlot =>
-      'Open Session documents & plotting to prepare the signature fields.';
+      '«Ôpéñ Šéššîôñ ðôçûméñţš & pļôţţîñğ ţô přépářé ţĥé šîğñáţûřé fîéļðš. ng ang mga sa ay at ito para»';
 
   @override
-  String get vidEnpWaitingParticipants => 'Waiting for participants';
+  String get vidEnpWaitingParticipants =>
+      '«Ŵáîţîñğ fôř pářţîçîpáñţš ng ang mga»';
 
   @override
   String get vidMediaUnavailable =>
-      'Camera and microphone did not start. You can still receive the call. Retry media access to try again.';
+      '«Çáméřá áñð mîçřôpĥôñé ðîð ñôţ šţářţ. Ÿôû çáñ šţîļļ řéçéîvé ţĥé çáļļ. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get vidMicrophoneUnavailable =>
-      'Microphone did not start. Other participants cannot hear you. Retry media access to try again.';
+      '«Mîçřôpĥôñé ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ ĥéář ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidCameraUnavailable =>
-      'Camera did not start. Other participants cannot see you. Retry media access to try again.';
+      '«Çáméřá ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ šéé ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidRetryMedia => 'Retry media access';
+  String get vidRetryMedia => '«Řéţřÿ méðîá áççéšš ng ang mga»';
 
   @override
-  String get vidMediaSettings => 'App settings';
+  String get vidMediaSettings => '«Ápp šéţţîñğš ng ang»';
 
   @override
   String get vidMediaRetryFailed =>
-      'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.';
+      '«Méðîá çôûļð ñôţ šţářţ. Çĥéçķ Çáméřá áñð Mîçřôpĥôñé îñ Ápp šéţţîñğš, ţĥéñ řéţûřñ áñð řéţřÿ. Á šîmûļáţôř máÿ ñôţ šûppôřţ ţĥéšé ðévîçéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
-  String get vidPlotFit => 'Fit';
+  String get vidPlotFit => '«Fîţ ng»';
 
   @override
   String get vidPlotPlaceHint =>
-      'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.';
+      '«Ûšé Šţáñðářð Fîéļðš îñ ţĥé éðîţôř ţô pļáçé fîéļðš fôř éáçĥ řéçîpîéñţ. Pîñçĥ ţô žôôm; řôţáţé fôř môřé špáçé. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get docUploadLimitChoiceTitle => '«Ñééð môřé řôôm? ng ang»';
