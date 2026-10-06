@@ -13,6 +13,7 @@ export type GlobalCapabilitiesBackfillOptions = {
 }
 
 export type GlobalCapabilitiesBackfillCounts = {
+	siblingUsersToAttach: number
 	identityProfilesToProject: number
 	enpProfilesToProject: number
 	walletRowsToMerge: number
@@ -88,6 +89,7 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 	client: pg.Client
 ): Promise<GlobalCapabilitiesBackfillCounts> {
 	const [
+		siblingUsersToAttach,
 		identityProfilesToProject,
 		enpProfilesToProject,
 		walletRowsToMerge,
@@ -95,6 +97,106 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 		conflictingProviderIdentities,
 		conflictingSamePlatformUsers,
 	] = await Promise.all([
+		countOne(
+			client,
+			`
+				with certified_profiles as (
+					select
+						u.global_profile_id,
+						u.email,
+						a.provider_id,
+						a.account_id,
+						case
+							when ep.certificate_id is not null
+								and ep.certificate_id not ilike 'ADMIN-ENP-%'
+							then 1
+							else 0
+						end as real_certificate_rank,
+						ep.updated_at
+					from users u
+					join enp_profiles ep on ep.user_id = u.id
+					left join accounts a on a.user_id = u.id
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and ep.certificate_status = 'certified'
+						and coalesce(ep.sc_commission_status, 'active') not in (
+							'inactive',
+							'cancelled',
+							'revoked',
+							'disqualified'
+						)
+				),
+				provider_canonical as (
+					select provider_id, account_id, global_profile_id
+					from (
+						select
+							provider_id,
+							account_id,
+							global_profile_id,
+							row_number() over (
+								partition by provider_id, account_id
+								order by real_certificate_rank desc, updated_at desc nulls last
+							) as rn
+						from certified_profiles
+						where provider_id is not null and account_id is not null
+					) ranked
+					where rn = 1
+				),
+				provider_targets as (
+					select distinct u.id, pc.global_profile_id
+					from provider_canonical pc
+					join accounts a
+						on a.provider_id = pc.provider_id
+						and a.account_id = pc.account_id
+					join users u on u.id = a.user_id
+					where u.deleted_at is null
+						and u.global_profile_id is distinct from pc.global_profile_id
+						and not exists (
+							select 1
+							from users existing
+							where existing.deleted_at is null
+								and existing.id <> u.id
+								and existing.platform_id is not distinct from u.platform_id
+								and existing.global_profile_id = pc.global_profile_id
+						)
+				),
+				email_canonical as (
+					select email_key, max(global_profile_id) as global_profile_id
+					from (
+						select lower(email) as email_key, global_profile_id
+						from certified_profiles
+						where email is not null and trim(email) <> ''
+						group by lower(email), global_profile_id
+					) grouped
+					group by email_key
+					having count(*) = 1
+				),
+				email_targets as (
+					select distinct u.id, ec.global_profile_id
+					from email_canonical ec
+					join users u on lower(u.email) = ec.email_key
+					where u.deleted_at is null
+						and u.global_profile_id is distinct from ec.global_profile_id
+						and not exists (
+							select 1
+							from users existing
+							where existing.deleted_at is null
+								and existing.id <> u.id
+								and existing.platform_id is not distinct from u.platform_id
+								and existing.global_profile_id = ec.global_profile_id
+						)
+						and not exists (
+							select 1 from provider_targets pt where pt.id = u.id
+						)
+				),
+				targets as (
+					select id from provider_targets
+					union
+					select id from email_targets
+				)
+				select count(*)::int as count from targets
+			`
+		),
 		countOne(
 			client,
 			`
@@ -218,6 +320,7 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 	])
 
 	return {
+		siblingUsersToAttach,
 		identityProfilesToProject,
 		enpProfilesToProject,
 		walletRowsToMerge,
@@ -233,6 +336,7 @@ export function formatGlobalCapabilitiesBackfillCounts(
 ): string {
 	return [
 		`Global capabilities backfill ${mode === "apply" ? "apply" : "dry-run"}`,
+		`sibling_users_to_attach=${counts.siblingUsersToAttach}`,
 		`identity_profiles_to_project=${counts.identityProfilesToProject}`,
 		`enp_profiles_to_project=${counts.enpProfilesToProject}`,
 		`wallet_rows_to_merge=${counts.walletRowsToMerge}`,
@@ -245,6 +349,162 @@ export function formatGlobalCapabilitiesBackfillCounts(
 async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void> {
 	await client.query("begin")
 	try {
+		await client.query(`
+			with certified_profiles as (
+				select
+					u.global_profile_id,
+					u.email,
+					a.provider_id,
+					a.account_id,
+					case
+						when ep.certificate_id is not null
+							and ep.certificate_id not ilike 'ADMIN-ENP-%'
+						then 1
+						else 0
+					end as real_certificate_rank,
+					ep.updated_at
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				left join accounts a on a.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and ep.certificate_status = 'certified'
+					and coalesce(ep.sc_commission_status, 'active') not in (
+						'inactive',
+						'cancelled',
+						'revoked',
+						'disqualified'
+					)
+			),
+			provider_canonical as (
+				select provider_id, account_id, global_profile_id
+				from (
+					select
+						provider_id,
+						account_id,
+						global_profile_id,
+						row_number() over (
+							partition by provider_id, account_id
+							order by real_certificate_rank desc, updated_at desc nulls last
+						) as rn
+					from certified_profiles
+					where provider_id is not null and account_id is not null
+				) ranked
+				where rn = 1
+			),
+			provider_targets as (
+				select distinct u.id, pc.global_profile_id
+				from provider_canonical pc
+				join accounts a
+					on a.provider_id = pc.provider_id
+					and a.account_id = pc.account_id
+				join users u on u.id = a.user_id
+					where u.deleted_at is null
+						and u.global_profile_id is distinct from pc.global_profile_id
+						and not exists (
+							select 1
+							from users existing
+							where existing.deleted_at is null
+								and existing.id <> u.id
+								and existing.platform_id is not distinct from u.platform_id
+								and existing.global_profile_id = pc.global_profile_id
+						)
+				),
+			email_canonical as (
+				select email_key, max(global_profile_id) as global_profile_id
+				from (
+					select lower(email) as email_key, global_profile_id
+					from certified_profiles
+					where email is not null and trim(email) <> ''
+					group by lower(email), global_profile_id
+				) grouped
+				group by email_key
+				having count(*) = 1
+			),
+			email_targets as (
+				select distinct u.id, ec.global_profile_id
+				from email_canonical ec
+				join users u on lower(u.email) = ec.email_key
+				where u.deleted_at is null
+					and u.global_profile_id is distinct from ec.global_profile_id
+					and not exists (
+						select 1
+						from users existing
+						where existing.deleted_at is null
+							and existing.id <> u.id
+							and existing.platform_id is not distinct from u.platform_id
+							and existing.global_profile_id = ec.global_profile_id
+					)
+					and not exists (
+						select 1 from provider_targets pt where pt.id = u.id
+					)
+			),
+			targets as (
+				select id, global_profile_id from provider_targets
+				union
+				select id, global_profile_id from email_targets
+			)
+			update users u
+			set
+				global_profile_id = targets.global_profile_id,
+				updated_at = now()
+			from targets
+			where u.id = targets.id
+				and u.deleted_at is null
+				and u.global_profile_id is distinct from targets.global_profile_id
+		`)
+
+		await client.query(`
+			with certified_profiles as (
+				select
+					u.global_profile_id,
+					a.provider_id,
+					a.account_id,
+					case
+						when ep.certificate_id is not null
+							and ep.certificate_id not ilike 'ADMIN-ENP-%'
+						then 1
+						else 0
+					end as real_certificate_rank,
+					ep.updated_at
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				join accounts a on a.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and ep.certificate_status = 'certified'
+					and coalesce(ep.sc_commission_status, 'active') not in (
+						'inactive',
+						'cancelled',
+						'revoked',
+						'disqualified'
+					)
+			),
+			provider_canonical as (
+				select provider_id, account_id, global_profile_id
+				from (
+					select
+						provider_id,
+						account_id,
+						global_profile_id,
+						row_number() over (
+							partition by provider_id, account_id
+							order by real_certificate_rank desc, updated_at desc nulls last
+						) as rn
+					from certified_profiles
+				) ranked
+				where rn = 1
+			)
+			update global_profile_accounts gpa
+			set
+				global_profile_id = pc.global_profile_id,
+				updated_at = now()
+			from provider_canonical pc
+			where gpa.provider_id = pc.provider_id
+				and gpa.account_id = pc.account_id
+				and gpa.global_profile_id is distinct from pc.global_profile_id
+		`)
+
 		await client.query(`
 			with identity_sources as (
 				select
