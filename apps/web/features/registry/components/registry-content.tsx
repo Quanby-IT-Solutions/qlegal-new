@@ -49,7 +49,7 @@ import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
 import { RegistryCtcRequestsSection } from "./registry-ctc-requests-section"
-import { RegistryFiltersToolbar } from "./registry-filters-toolbar"
+import { RegistryFiltersToolbar, type ScEnvironmentFilter } from "./registry-filters-toolbar"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RegistryTablePagination } from "./registry-table-pagination"
@@ -93,6 +93,7 @@ export function RegistryContent({
 
 	const [search, setSearch] = React.useState("")
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
+	const [scEnvironmentFilter, setScEnvironmentFilter] = React.useState<ScEnvironmentFilter>("all")
 	const activeBookKey = React.useMemo(() => currentBookYearKey(), [])
 	const [bookFilter, setBookFilter] = React.useState<BookYearKey | "all">(activeBookKey)
 	const [sortBy, setSortBy] = React.useState<RegistryBookSort>("book")
@@ -115,6 +116,13 @@ export function RegistryContent({
 		if (resolvedBookKey) {
 			result = result.filter(a => bookYearKey(a) === resolvedBookKey)
 		}
+		if (scEnvironmentFilter !== "all") {
+			result = result.filter(a =>
+				scEnvironmentFilter === "not_synced"
+					? !a.scEnvironment
+					: a.scEnvironment === scEnvironmentFilter
+			)
+		}
 		if (search.trim()) {
 			const q = search.trim()
 			result = result.filter(a => actMatchesSearch(a, q))
@@ -122,7 +130,7 @@ export function RegistryContent({
 		const sorted = [...result]
 		sorted.sort(sortBy === "book" ? compareActsByBookOrder : compareActsByNewest)
 		return sorted
-	}, [acts, actTypeFilter, resolvedBookKey, search, sortBy])
+	}, [acts, actTypeFilter, resolvedBookKey, scEnvironmentFilter, search, sortBy])
 
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const safePage = Math.min(page, totalPages)
@@ -145,7 +153,7 @@ export function RegistryContent({
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, actTypeFilter, bookFilter, sortBy, pageSize])
+	}, [search, actTypeFilter, bookFilter, scEnvironmentFilter, sortBy, pageSize])
 
 	const kpis = React.useMemo(() => {
 		const total = acts.length
@@ -359,6 +367,8 @@ export function RegistryContent({
 				onSortChange={setSortBy}
 				actTypeFilter={actTypeFilter}
 				onActTypeFilterChange={setActTypeFilter}
+				scEnvironmentFilter={scEnvironmentFilter}
+				onScEnvironmentFilterChange={setScEnvironmentFilter}
 				pendingSyncCount={pendingIds.length}
 				onRecordIncomplete={() => setIncompleteOpen(true)}
 				onBulkSync={() => setBulkOpen(true)}
@@ -484,7 +494,7 @@ function RegistryContentSkeleton() {
 			</div>
 
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table className="w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm">
 						<TableHeader>
 							<TableRow>

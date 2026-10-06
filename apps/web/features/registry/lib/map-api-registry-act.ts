@@ -94,6 +94,7 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		scSync,
 		nrid,
 		nrn,
+		scEnvironment: api.scEnvironment ?? null,
 		bookNo: api.bookNo ?? null,
 		pageNo: api.pageNo ?? null,
 		appointmentId: api.appointmentId ?? null,
