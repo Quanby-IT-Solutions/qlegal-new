@@ -1529,6 +1529,7 @@ export class SubOrgTokensService {
 				userId: input.enpUserId,
 				workspaceSubOrgId,
 				creditTokens: tokens,
+				walletScope: "workspace",
 				now,
 			})
 			await tx.insert(subOrgTokenLedger).values({
