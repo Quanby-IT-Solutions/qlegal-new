@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +23,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 
-/// CON-19 (PAL-70) T02 — the consultation screens survive the longest strings at the
+/// CON-19 (PAL-70) — the catalogue holds, and the consultation screens survive the longest strings at the
 /// largest text size.
 ///
 /// Every screen the consultation tickets changed is rendered in the pseudo-locale
@@ -72,7 +75,32 @@ void main() {
     );
   }
 
-  testWidgets('booking: the consultation quote', (tester) async {
+  test(
+    'CON19-T01: every English message has a pseudo-locale twin, and no more',
+    () {
+      Set<String> keys(String file) =>
+          (jsonDecode(File('lib/core/l10n/arb/$file').readAsStringSync())
+                  as Map<String, Object?>)
+              .keys
+              .where((String k) => !k.startsWith('@'))
+              .toSet();
+      final Set<String> en = keys('app_en.arb');
+      final Set<String> xa = keys('app_en_XA.arb');
+      expect(en.difference(xa), isEmpty, reason: 'in en, missing from en_XA');
+      expect(xa.difference(en), isEmpty, reason: 'in en_XA, not in en');
+      // The consultation keys, by name, so a parity pass that lost them all still fails.
+      for (final String key in <String>[
+        'docStatusConsultationComplete',
+        'apptCancelReasonOtherLawyer',
+        'vidEndedConsultationTitle',
+        'reqQuoteConsultationTitle',
+      ]) {
+        expect(en, contains(key));
+      }
+    },
+  );
+
+  testWidgets('CON19-T02 booking: the consultation quote', (tester) async {
     await pump(
       tester,
       BookingQuoteContent(
@@ -97,40 +125,43 @@ void main() {
   });
 
   for (final bool closed in <bool>[false, true]) {
-    testWidgets('session: the lobby, window ${closed ? 'closed' : 'open'}', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SessionLobbyScreen(
-          readiness: SessionReadiness(
-            results: const <CheckResult>[
-              CheckResult.passed(ReadinessCheck.camera),
-              CheckResult.passed(ReadinessCheck.microphone),
-            ],
-            hasConfirmedSelfView: true,
-            hasConfirmedAudio: true,
+    testWidgets(
+      'CON19-T02 session: the lobby, window ${closed ? 'closed' : 'open'}',
+      (tester) async {
+        await pump(
+          tester,
+          SessionLobbyScreen(
+            readiness: SessionReadiness(
+              results: const <CheckResult>[
+                CheckResult.passed(ReadinessCheck.camera),
+                CheckResult.passed(ReadinessCheck.microphone),
+              ],
+              hasConfirmedSelfView: true,
+              hasConfirmedAudio: true,
+            ),
+            scheduledAt: at,
+            onJoin: () {},
+            onReschedule: () {},
+            onRecheck: () {},
+            onConfirmSelfView: () {},
+            onConfirmAudio: () {},
+            onBack: () {},
+            consultation: LobbyConsultation(
+              closesAt: at.add(const Duration(minutes: 90)),
+              minutes: 90,
+              isClosed: closed,
+            ),
+            onMessage: () {},
           ),
-          scheduledAt: at,
-          onJoin: () {},
-          onReschedule: () {},
-          onRecheck: () {},
-          onConfirmSelfView: () {},
-          onConfirmAudio: () {},
-          onBack: () {},
-          consultation: LobbyConsultation(
-            closesAt: at.add(const Duration(minutes: 90)),
-            minutes: 90,
-            isClosed: closed,
-          ),
-          onMessage: () {},
-        ),
-      );
-      expectNothingCutOff(tester);
-    });
+        );
+        expectNothingCutOff(tester);
+      },
+    );
   }
 
-  testWidgets('ended: the consultation complete panel', (tester) async {
+  testWidgets('CON19-T02 ended: the consultation complete panel', (
+    tester,
+  ) async {
     await pump(
       tester,
       NotarialSessionScreen(
@@ -147,50 +178,53 @@ void main() {
     expectNothingCutOff(tester);
   });
 
-  testWidgets('documents: a consultation row in every consultation state', (
+  testWidgets(
+    'CON19-T02 documents: a consultation row in every consultation state',
+    (tester) async {
+      await pump(
+        tester,
+        Scaffold(
+          body: DocumentListScreen(
+            list: DocumentList(
+              documents: <DocumentSummary>[
+                for (final PlainStatus status in <PlainStatus>[
+                  PlainStatus.waitingForNotary,
+                  PlainStatus.quoteReady,
+                  PlainStatus.consultationBooked,
+                  PlainStatus.sessionLive,
+                  PlainStatus.consultationComplete,
+                ])
+                  DocumentSummary(
+                    id: status.name,
+                    title: 'Consultation',
+                    status: status,
+                    purpose: AppointmentPurpose.consultation,
+                    enpName: 'Atty. Maria Reyes',
+                    scheduledAt: at,
+                    durationMinutes: 90,
+                  ),
+              ],
+            ),
+            now: DateTime.utc(2026, 10, 6),
+            onOpen: (_) {},
+            onGetHelp: (_) {},
+          ),
+        ),
+      );
+      // The rows only. The status filter chips above them are not consultation copy, and
+      // one of them is cut at 2.0 in plain English as well ("Waiting for notary  1"
+      // exceeds its three lines), a pre-existing WN-227 / DES-20 defect reported
+      // separately rather than hidden here.
+      expectNothingCutOff(
+        tester,
+        within: find.byType(QCard, skipOffstage: false),
+      );
+    },
+  );
+
+  testWidgets('CON19-T02 cancel: the consultation cancel sheet', (
     tester,
   ) async {
-    await pump(
-      tester,
-      Scaffold(
-        body: DocumentListScreen(
-          list: DocumentList(
-            documents: <DocumentSummary>[
-              for (final PlainStatus status in <PlainStatus>[
-                PlainStatus.waitingForNotary,
-                PlainStatus.quoteReady,
-                PlainStatus.consultationBooked,
-                PlainStatus.sessionLive,
-                PlainStatus.consultationComplete,
-              ])
-                DocumentSummary(
-                  id: status.name,
-                  title: 'Consultation',
-                  status: status,
-                  purpose: AppointmentPurpose.consultation,
-                  enpName: 'Atty. Maria Reyes',
-                  scheduledAt: at,
-                  durationMinutes: 90,
-                ),
-            ],
-          ),
-          now: DateTime.utc(2026, 10, 6),
-          onOpen: (_) {},
-          onGetHelp: (_) {},
-        ),
-      ),
-    );
-    // The rows only. The status filter chips above them are not consultation copy, and
-    // one of them is cut at 2.0 in plain English as well ("Waiting for notary  1"
-    // exceeds its three lines), a pre-existing WN-227 / DES-20 defect reported
-    // separately rather than hidden here.
-    expectNothingCutOff(
-      tester,
-      within: find.byType(QCard, skipOffstage: false),
-    );
-  });
-
-  testWidgets('cancel: the consultation cancel sheet', (tester) async {
     await pump(
       tester,
       AppointmentCancelSheet(
