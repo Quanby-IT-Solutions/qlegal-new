@@ -4878,6 +4878,54 @@ abstract class AppL10n {
   /// **'Your notary is now available.'**
   String get vidLobbySubtitle;
 
+  /// CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation'**
+  String get vidLobbyConsultationTitle;
+
+  /// CON-11 — a confirmed consultation may be started any time before its window ends (computeCanStart). {time} is the end of the window, date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer can start it any time until {time}.'**
+  String vidLobbyConsultationOpen(String time);
+
+  /// CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked for {length}.'**
+  String vidLobbyConsultationLength(String length);
+
+  /// CON-11 — a confirmed consultation whose window ended before it was started.
+  ///
+  /// In en, this message translates to:
+  /// **'The time for this consultation has passed'**
+  String get vidLobbyConsultationClosedTitle;
+
+  /// CON-11 — says what the client can actually do. The server's own advice, Reschedule to continue, names a route a consultation cannot use (per-signer rescheduling is refused). {time} is the end of the window.
+  ///
+  /// In en, this message translates to:
+  /// **'It was booked until {time}. A consultation can\'t be moved to a new time, but you can book a new one or message your lawyer.'**
+  String vidLobbyConsultationClosedBody(String time);
+
+  /// CON-11 — the lobby's Reschedule action for a consultation, which opens a new request rather than moving this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Book a new consultation'**
+  String get vidLobbyConsultationBookNew;
+
+  /// CON-11 — opens Messages from a closed consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Message your lawyer'**
+  String get vidLobbyConsultationMessage;
+
+  /// CON-11 — the lawyer's start refusal for a consultation whose window ended, in place of vidLobbyStartWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'This consultation\'s time has passed, so it can\'t be started. The client can book a new one.'**
+  String get vidLobbyConsultationClosedEnp;
+
   /// VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call.
   ///
   /// In en, this message translates to:

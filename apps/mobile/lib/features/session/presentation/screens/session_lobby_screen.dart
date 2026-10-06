@@ -7,6 +7,7 @@ import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 
 /// Annex A-2 screen 6 plus the checks the criteria require (VID-1, FR-VID-01..03,
 /// NFR-OFF-05, SEC-10).
@@ -42,7 +43,15 @@ class SessionLobbyScreen extends StatelessWidget {
     this.isEntering = false,
     this.entryAllowed = true,
     this.entryMessage,
+    this.consultation,
+    this.onMessage,
   });
+
+  /// What the lobby knows about a consultation, null for a notarisation (CON-11).
+  final LobbyConsultation? consultation;
+
+  /// Opens Messages, offered when a consultation's window has closed (CON-11).
+  final VoidCallback? onMessage;
 
   final String? primaryActionLabel;
   final String? audioOnlyActionLabel;
@@ -160,7 +169,9 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: isAvailable
+                child: consultation?.isClosed == true
+                    ? _consultationClosed(theme, l10n, consultation!)
+                    : isAvailable
                     ? _lobby(context, theme, l10n)
                     : isEndedSession
                     ? (completion ?? _ended(theme, l10n))
@@ -218,6 +229,43 @@ class SessionLobbyScreen extends StatelessWidget {
       Text(l10n.vidLobbyEndedTitle, style: theme.textTheme.headlineMedium),
       const SizedBox(height: AppSpacing.sm),
       Text(l10n.vidLobbyEndedBody, style: theme.textTheme.bodyLarge),
+    ],
+  );
+
+  /// A confirmed consultation whose window ended unstarted (CON-11). The server's advice is
+  /// "Reschedule to continue", but per-signer rescheduling is refused for a consultation,
+  /// so this says what the client can do in this app instead.
+  Widget _consultationClosed(
+    ThemeData theme,
+    AppL10n l10n,
+    LobbyConsultation consultation,
+  ) => QFormLayout(
+    primaryAction: QButton.primary(
+      key: const Key('lobby-consultation-book-new'),
+      label: l10n.vidLobbyConsultationBookNew,
+      onPressed: onReschedule,
+      analyticsAction: 'lobby_consultation_book_new',
+    ),
+    secondaryAction: onMessage == null
+        ? null
+        : QButton.secondary(
+            key: const Key('lobby-consultation-message'),
+            label: l10n.vidLobbyConsultationMessage,
+            onPressed: onMessage,
+            analyticsAction: 'lobby_consultation_message',
+          ),
+    children: <Widget>[
+      Text(
+        l10n.vidLobbyConsultationClosedTitle,
+        style: theme.textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.vidLobbyConsultationClosedBody(
+          PhFormats.dateTime(consultation.closesAt),
+        ),
+        style: theme.textTheme.bodyLarge,
+      ),
     ],
   );
 
@@ -283,7 +331,10 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
               const SizedBox(height: AppSizing.minNeighbourSpacing),
               QButton.secondary(
-                label: l10n.vidLobbyReschedule,
+                // A consultation cannot be moved; this opens a new request (CON-11).
+                label: consultation == null
+                    ? l10n.vidLobbyReschedule
+                    : l10n.vidLobbyConsultationBookNew,
                 onPressed: onReschedule,
                 analyticsAction: 'reschedule_session',
               ),
@@ -304,10 +355,20 @@ class SessionLobbyScreen extends StatelessWidget {
               children: <Widget>[
                 const QIcon(QIcons.videoSession, size: AppSizing.iconLg),
                 const SizedBox(height: AppSpacing.sm),
-                Text(l10n.vidLobbyTitle, style: theme.textTheme.headlineMedium),
+                Text(
+                  consultation == null
+                      ? l10n.vidLobbyTitle
+                      : l10n.vidLobbyConsultationTitle,
+                  style: theme.textTheme.headlineMedium,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  l10n.vidLobbySubtitle,
+                  switch (consultation) {
+                    null => l10n.vidLobbySubtitle,
+                    final LobbyConsultation c => l10n.vidLobbyConsultationOpen(
+                      PhFormats.dateTime(c.closesAt),
+                    ),
+                  },
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -331,7 +392,13 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  l10n.vidLobbyDuration,
+                  switch (consultation) {
+                    LobbyConsultation(minutes: final int minutes) =>
+                      l10n.vidLobbyConsultationLength(
+                        ConsultationDuration.labelOf(l10n, minutes),
+                      ),
+                    _ => l10n.vidLobbyDuration,
+                  },
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -414,4 +481,18 @@ class SessionLobbyScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The consultation facts the lobby draws (CON-11): when the window ends, the booked
+/// length, and whether the window has already closed unstarted.
+class LobbyConsultation {
+  const LobbyConsultation({
+    required this.closesAt,
+    this.minutes,
+    this.isClosed = false,
+  });
+
+  final DateTime closesAt;
+  final int? minutes;
+  final bool isClosed;
 }

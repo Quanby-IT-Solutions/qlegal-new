@@ -2835,6 +2835,38 @@ class AppL10nEn extends AppL10n {
   String get vidLobbySubtitle => 'Your notary is now available.';
 
   @override
+  String get vidLobbyConsultationTitle => 'Your consultation';
+
+  @override
+  String vidLobbyConsultationOpen(String time) {
+    return 'Your lawyer can start it any time until $time.';
+  }
+
+  @override
+  String vidLobbyConsultationLength(String length) {
+    return 'Booked for $length.';
+  }
+
+  @override
+  String get vidLobbyConsultationClosedTitle =>
+      'The time for this consultation has passed';
+
+  @override
+  String vidLobbyConsultationClosedBody(String time) {
+    return 'It was booked until $time. A consultation can\'t be moved to a new time, but you can book a new one or message your lawyer.';
+  }
+
+  @override
+  String get vidLobbyConsultationBookNew => 'Book a new consultation';
+
+  @override
+  String get vidLobbyConsultationMessage => 'Message your lawyer';
+
+  @override
+  String get vidLobbyConsultationClosedEnp =>
+      'This consultation\'s time has passed, so it can\'t be started. The client can book a new one.';
+
+  @override
   String get vidLobbyDuration => 'The session usually takes 10-15 minutes.';
 
   @override
@@ -8077,6 +8109,39 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbySubtitle =>
       '«Ÿôûř ñôţářÿ îš ñôŵ áváîļábļé. ng ang mga sa»';
+
+  @override
+  String get vidLobbyConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String vidLobbyConsultationOpen(String time) {
+    return '«Ÿôûř ļáŵÿéř çáñ šţářţ îţ áñÿ ţîmé ûñţîļ $time. ng ang mga sa ay»';
+  }
+
+  @override
+  String vidLobbyConsultationLength(String length) {
+    return '«Bôôķéð fôř $length. ng ang»';
+  }
+
+  @override
+  String get vidLobbyConsultationClosedTitle =>
+      '«Ţĥé ţîmé fôř ţĥîš çôñšûļţáţîôñ ĥáš páššéð ng ang mga sa ay»';
+
+  @override
+  String vidLobbyConsultationClosedBody(String time) {
+    return '«Îţ ŵáš bôôķéð ûñţîļ $time. Á çôñšûļţáţîôñ çáñ\'ţ bé môvéð ţô á ñéŵ ţîmé, bûţ ÿôû çáñ bôôķ á ñéŵ ôñé ôř méššáğé ÿôûř ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+  }
+
+  @override
+  String get vidLobbyConsultationBookNew =>
+      '«Bôôķ á ñéŵ çôñšûļţáţîôñ ng ang mga»';
+
+  @override
+  String get vidLobbyConsultationMessage => '«Méššáğé ÿôûř ļáŵÿéř ng ang mga»';
+
+  @override
+  String get vidLobbyConsultationClosedEnp =>
+      '«Ţĥîš çôñšûļţáţîôñ\'š ţîmé ĥáš páššéð, šô îţ çáñ\'ţ bé šţářţéð. Ţĥé çļîéñţ çáñ bôôķ á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidLobbyDuration =>

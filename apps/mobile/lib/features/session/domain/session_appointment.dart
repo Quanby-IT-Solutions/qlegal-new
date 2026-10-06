@@ -32,6 +32,34 @@ class SessionAppointment {
 
   bool get isConsultation => purpose == AppointmentPurpose.consultation;
 
+  /// When the scheduled window ends: `scheduledAt + durationMinutes`.
+  DateTime? get windowClosesAt => switch ((scheduledAt, durationMinutes)) {
+    (final DateTime at, final int minutes) => at.add(
+      Duration(minutes: minutes),
+    ),
+    _ => null,
+  };
+
+  /// Whether a confirmed consultation may still be started (CON-11).
+  ///
+  /// **Transcribed from `computeCanStart`** (`apps/backend/src/modules/v1/appointments/lib/
+  /// compute-can-start.ts`): a consultation may start any time after it is confirmed until
+  /// `scheduledAt + durationMinutes` — there is no lead-minutes rule for it, unlike a
+  /// notarisation. The end is exclusive (`t >= endMs` is closed). False for a notarisation:
+  /// its window is the server's, read as `canStart`, and is not modelled here.
+  bool consultationCanStart(DateTime now) =>
+      isConsultation &&
+      status == 'confirmed' &&
+      windowClosesAt != null &&
+      now.isBefore(windowClosesAt!);
+
+  /// Whether a confirmed consultation's window has closed without it being started.
+  bool consultationWindowClosed(DateTime now) =>
+      isConsultation &&
+      status == 'confirmed' &&
+      windowClosesAt != null &&
+      !now.isBefore(windowClosesAt!);
+
   /// Parses `AppointmentSchema`; an unrecognised purpose is a notarisation
   /// ([AppointmentPurpose.fromWire]), never an error.
   static SessionAppointment fromJson(Map<String, Object?> json) {

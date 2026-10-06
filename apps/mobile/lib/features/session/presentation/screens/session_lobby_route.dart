@@ -112,6 +112,31 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// The server's answer, null until the check has run.
   LobbyDecision? _decision;
 
+  /// Purpose, time and length (CON-8). Null until the gate has been asked.
+  SessionAppointment? _appointment;
+
+  bool get _isHost =>
+      _hostEntry?.isAssignedEnp == true || _decision?.participantRole == 'enp';
+
+  /// The consultation facts the lobby draws, or null for a notarisation (CON-11).
+  LobbyConsultation? get _consultation {
+    final SessionAppointment? appointment = _appointment;
+    final DateTime? closesAt = appointment?.windowClosesAt;
+    if (appointment == null ||
+        !appointment.isConsultation ||
+        closesAt == null) {
+      return null;
+    }
+    return LobbyConsultation(
+      closesAt: closesAt,
+      minutes: appointment.durationMinutes,
+      // The client's dead end only: the lawyer keeps the lobby, where the start action
+      // states the refusal (vidLobbyConsultationClosedEnp).
+      isClosed:
+          !_isHost && appointment.consultationWindowClosed(DateTime.now()),
+    );
+  }
+
   /// True while the provider is being opened.
   bool _verifying = false;
   bool _entering = false;
@@ -361,6 +386,12 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   }
 
   Future<void> _checkGate(String appointmentId) async {
+    // CON-8 — asked alongside the gate, not after it, so the purpose is known by the time
+    // the gate's answer is drawn. The provider never throws: a failed read is a
+    // notarisation.
+    final Future<SessionAppointment> facts = ref.read(
+      sessionAppointmentProvider(appointmentId).future,
+    );
     try {
       final LobbyDecision decision = await ref
           .read(sessionJoinClientProvider)
@@ -373,9 +404,11 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
             .read(sessionJoinClientProvider)
             .enpSessionEntry(appointmentId);
       }
+      final SessionAppointment appointment = await facts;
       if (mounted) {
         setState(() {
           _decision = decision;
+          _appointment = appointment;
           _hostEntry = hostEntry;
           _entryError = null;
         });
@@ -676,8 +709,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         entryMessage:
             _entryError ??
             (_hostEntry?.needsStart == true && _hostEntry?.canStart == false
-                ? context.l10n.vidLobbyStartWindow
+                // CON-11 — a consultation is refused only once its window has ended,
+                // so its sentence says that rather than "outside its start window".
+                ? (_consultation == null
+                      ? context.l10n.vidLobbyStartWindow
+                      : context.l10n.vidLobbyConsultationClosedEnp)
                 : _joinFailure),
+        consultation: _consultation,
+        onMessage: () => context.push(AppRoutes.messages),
         onReschedule: () => context.go(AppRoutes.requestWizard),
         onRecheck: _runChecks,
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,

@@ -3643,6 +3643,53 @@
   "@vidLobbySubtitle": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6."
   },
+  "vidLobbyConsultationTitle": "Your consultation",
+  "@vidLobbyConsultationTitle": {
+    "description": "CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session."
+  },
+  "vidLobbyConsultationOpen": "Your lawyer can start it any time until {time}.",
+  "@vidLobbyConsultationOpen": {
+    "description": "CON-11 — a confirmed consultation may be started any time before its window ends (computeCanStart). {time} is the end of the window, date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationLength": "Booked for {length}.",
+  "@vidLobbyConsultationLength": {
+    "description": "CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationClosedTitle": "The time for this consultation has passed",
+  "@vidLobbyConsultationClosedTitle": {
+    "description": "CON-11 — a confirmed consultation whose window ended before it was started."
+  },
+  "vidLobbyConsultationClosedBody": "It was booked until {time}. A consultation can't be moved to a new time, but you can book a new one or message your lawyer.",
+  "@vidLobbyConsultationClosedBody": {
+    "description": "CON-11 — says what the client can actually do. The server's own advice, Reschedule to continue, names a route a consultation cannot use (per-signer rescheduling is refused). {time} is the end of the window.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationBookNew": "Book a new consultation",
+  "@vidLobbyConsultationBookNew": {
+    "description": "CON-11 — the lobby's Reschedule action for a consultation, which opens a new request rather than moving this one."
+  },
+  "vidLobbyConsultationMessage": "Message your lawyer",
+  "@vidLobbyConsultationMessage": {
+    "description": "CON-11 — opens Messages from a closed consultation."
+  },
+  "vidLobbyConsultationClosedEnp": "This consultation's time has passed, so it can't be started. The client can book a new one.",
+  "@vidLobbyConsultationClosedEnp": {
+    "description": "CON-11 — the lawyer's start refusal for a consultation whose window ended, in place of vidLobbyStartWindow."
+  },
   "vidLobbyDuration": "The session usually takes 10-15 minutes.",
   "@vidLobbyDuration": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call."
