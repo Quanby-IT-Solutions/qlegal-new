@@ -1,6 +1,11 @@
 import { eq } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	globalProfileIdentityStatuses,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -101,6 +106,49 @@ export async function syncEnpIdentityFromClientIfNeeded(userId: string): Promise
 				updatedAt: now,
 			})
 			.where(eq(enpProfiles.userId, userId))
+		const [user] = await db
+			.select({
+				globalProfileId: users.globalProfileId,
+				platformId: users.platformId,
+			})
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (user?.globalProfileId) {
+			await db
+				.insert(globalProfileIdentityStatuses)
+				.values({
+					globalProfileId: user.globalProfileId,
+					identityStatus: "verified",
+					identityVerifiedAt: seed.identityVerifiedAt,
+					identityLastExpiredAt: seed.identityLastExpiredAt,
+					governmentIdValidUntil: seed.governmentIdValidUntil,
+					governmentIdType: seed.governmentIdType,
+					governmentIdExpiryKind: seed.governmentIdExpiryKind,
+					latestHypervergeTxnId: seed.latestHypervergeTxnId,
+					hypervergeDedupeUid: seed.hypervergeDedupeUid,
+					sourcePlatformId: user.platformId ?? null,
+					sourceUserId: userId,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: globalProfileIdentityStatuses.globalProfileId,
+					set: {
+						identityStatus: "verified",
+						identityVerifiedAt: seed.identityVerifiedAt,
+						identityLastExpiredAt: seed.identityLastExpiredAt,
+						governmentIdValidUntil: seed.governmentIdValidUntil,
+						governmentIdType: seed.governmentIdType,
+						governmentIdExpiryKind: seed.governmentIdExpiryKind,
+						latestHypervergeTxnId: seed.latestHypervergeTxnId,
+						hypervergeDedupeUid: seed.hypervergeDedupeUid,
+						sourcePlatformId: user.platformId ?? null,
+						sourceUserId: userId,
+						updatedAt: now,
+					},
+				})
+		}
 		return true
 	} catch (e) {
 		console.error("[syncEnpIdentityFromClientIfNeeded] Failed:", e)

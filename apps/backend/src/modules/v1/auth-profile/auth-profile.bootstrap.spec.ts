@@ -42,9 +42,46 @@ describe("AuthProfileService.getBootstrap", () => {
 
 		expect(method).toMatch(/kycBypass: users\.kycBypass/)
 		expect(method).toMatch(/const kycBypass = userRow\.kycBypass === true/)
-		expect(method).toMatch(/mapEffectiveIdentityStatus\(enpRow\.identityStatus, kycBypass\)/)
-		expect(method).toMatch(/mapEffectiveIdentityStatus\(clientRow\.identityStatus, kycBypass\)/)
-		expect(method).toMatch(/mapEffectiveIdentityStatus\(undefined, kycBypass\)/)
+		expect(method).toMatch(
+			/mapGlobalEffectiveIdentityStatus\(enpRow\.identityStatus, kycBypass, globalCapabilities\)/
+		)
+		expect(method).toMatch(/clientRow\.identityStatus,\s*kycBypass,\s*globalCapabilities/)
+		expect(method).toMatch(
+			/mapGlobalEffectiveIdentityStatus\(undefined, kycBypass, globalCapabilities\)/
+		)
+	})
+
+	it("uses global capabilities before resolving bootstrap role and identity", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const start = source.indexOf("async getBootstrap(")
+		const end = source.indexOf("async switchWorkspace(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("await this.projectGlobalEnpCapability(userRow, profilePlatformId)")
+		expect(method).toContain("const globalCapabilities = await resolveGlobalCapabilities(userId)")
+		expect(method).toContain("globalCapabilities.kycBypass")
+		expect(method).toContain("mapGlobalEffectiveIdentityStatus")
+	})
+})
+
+describe("AuthProfileService global ENP projection", () => {
+	it("creates a platform-local ENP profile from global active ENP status", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const start = source.indexOf("private async projectGlobalEnpCapability(")
+		const end = source.indexOf("async getProfile(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("globalCapabilities.enpStatus !== \"active\"")
+		expect(method).toContain("sourceUser: {")
+		expect(method).toContain("globalProfileId: users.globalProfileId")
+		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).toMatch(/insert\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).not.toMatch(/subOrgId: sourceEnp\.subOrgId/)
+		expect(method).not.toMatch(/firmSubOrgId: sourceEnp\.firmSubOrgId/)
 	})
 })
 

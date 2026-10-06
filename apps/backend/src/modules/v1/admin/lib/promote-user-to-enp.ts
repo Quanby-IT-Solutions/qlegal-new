@@ -1,7 +1,14 @@
 import { ORPCError } from "@orpc/server"
 import { eq } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	globalProfileEnpStatuses,
+	globalProfileIdentityStatuses,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -12,6 +19,77 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	if (parts.length === 0) return { firstName: "ENP", lastName: "." }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+async function recordGlobalEnpPromotion(
+	user: typeof users.$inferSelect,
+	profilePlatformId: string,
+	now: Date,
+	completionFields: {
+		certificateStatus: "certified"
+		certificateId: string
+		commissionValidUntil: Date
+		scCommissionStatus: string
+		identityVerifiedAt: Date
+	}
+) {
+	if (!user.globalProfileId) return
+
+	await db
+		.insert(globalProfileIdentityStatuses)
+		.values({
+			globalProfileId: user.globalProfileId,
+			identityStatus: "verified",
+			identityVerifiedAt: completionFields.identityVerifiedAt,
+			kycBypass: true,
+			livenessBypass: true,
+			sourcePlatformId: profilePlatformId,
+			sourceUserId: user.id,
+			createdAt: now,
+			updatedAt: now,
+		})
+		.onConflictDoUpdate({
+			target: globalProfileIdentityStatuses.globalProfileId,
+			set: {
+				identityStatus: "verified",
+				identityVerifiedAt: completionFields.identityVerifiedAt,
+				kycBypass: true,
+				livenessBypass: true,
+				sourcePlatformId: profilePlatformId,
+				sourceUserId: user.id,
+				updatedAt: now,
+			},
+		})
+
+	await db
+		.insert(globalProfileEnpStatuses)
+		.values({
+			globalProfileId: user.globalProfileId,
+			status: "active",
+			certifiedAt: now,
+			certificateStatus: completionFields.certificateStatus,
+			certificateId: completionFields.certificateId,
+			commissionValidUntil: completionFields.commissionValidUntil,
+			scCommissionStatus: completionFields.scCommissionStatus,
+			sourcePlatformId: profilePlatformId,
+			sourceUserId: user.id,
+			createdAt: now,
+			updatedAt: now,
+		})
+		.onConflictDoUpdate({
+			target: globalProfileEnpStatuses.globalProfileId,
+			set: {
+				status: "active",
+				certifiedAt: now,
+				certificateStatus: completionFields.certificateStatus,
+				certificateId: completionFields.certificateId,
+				commissionValidUntil: completionFields.commissionValidUntil,
+				scCommissionStatus: completionFields.scCommissionStatus,
+				sourcePlatformId: profilePlatformId,
+				sourceUserId: user.id,
+				updatedAt: now,
+			},
+		})
 }
 
 /**
@@ -88,6 +166,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 				...completionFields,
 			})
 			.where(eq(enpProfiles.userId, userId))
+		await recordGlobalEnpPromotion(user, profilePlatformId, now, completionFields)
 		return { created: false }
 	}
 
@@ -115,5 +194,6 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 			...completionFields,
 		})
 	})
+	await recordGlobalEnpPromotion(user, profilePlatformId, now, completionFields)
 	return { created: true }
 }

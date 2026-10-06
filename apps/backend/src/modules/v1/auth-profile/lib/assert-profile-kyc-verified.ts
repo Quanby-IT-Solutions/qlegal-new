@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles } from "@repo/db/schema"
+import { clientProfiles, enpProfiles, globalProfileIdentityStatuses, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -44,6 +44,23 @@ function devRelaxesPlatformEntryKyc(): boolean {
 	return false
 }
 
+async function isGlobalIdentityVerified(userId: string): Promise<boolean> {
+	const [row] = await db
+		.select({
+			identityStatus: globalProfileIdentityStatuses.identityStatus,
+			kycBypass: globalProfileIdentityStatuses.kycBypass,
+		})
+		.from(users)
+		.leftJoin(
+			globalProfileIdentityStatuses,
+			eq(globalProfileIdentityStatuses.globalProfileId, users.globalProfileId)
+		)
+		.where(eq(users.id, userId))
+		.limit(1)
+
+	return row?.identityStatus === "verified" || row?.kycBypass === true
+}
+
 /** Platform entry: verified on either ENP or client workspace profile. */
 export async function assertPlatformEntryKycVerified(
 	userId: string,
@@ -76,6 +93,7 @@ export async function assertPlatformEntryKycVerified(
 	if (enp?.identityStatus === "verified" || client?.identityStatus === "verified") {
 		return { ok: true }
 	}
+	if (await isGlobalIdentityVerified(userId)) return { ok: true }
 
 	return { ok: false, detail: PLATFORM_ENTRY_KYC_DETAIL }
 }
@@ -114,7 +132,9 @@ export async function assertProfileKycVerified(
 			)
 			.limit(1)
 		if (!enp) return { ok: false, detail: "ENP profile is required." }
-		if (enp.identityStatus !== "verified") return { ok: false, detail }
+		if (enp.identityStatus !== "verified" && !(await isGlobalIdentityVerified(userId))) {
+			return { ok: false, detail }
+		}
 		return { ok: true }
 	}
 
@@ -128,6 +148,8 @@ export async function assertProfileKycVerified(
 		)
 		.limit(1)
 	if (!client) return { ok: false, detail: "Client profile is required." }
-	if (client.identityStatus !== "verified") return { ok: false, detail }
+	if (client.identityStatus !== "verified" && !(await isGlobalIdentityVerified(userId))) {
+		return { ok: false, detail }
+	}
 	return { ok: true }
 }
