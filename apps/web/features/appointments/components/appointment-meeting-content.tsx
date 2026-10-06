@@ -115,6 +115,7 @@ import { env } from "@/env"
 
 import {
 	isConsultationEndSessionBlocked,
+	principalSessionEndedPanelContent,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
@@ -175,7 +176,7 @@ export function AppointmentMeetingConnectionIssueDialog({
 			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
 				<div className="space-y-5 p-6">
 					<DialogHeader className="gap-4">
-						<div className="flex items-start gap-4">
+						<div className="flex items-start gap-3">
 							<div className="bg-destructive/10 text-destructive grid size-11 shrink-0 place-items-center rounded-lg">
 								<HugeiconsIcon icon={AlertCircleFreeIcons} className="size-5" strokeWidth={2} />
 							</div>
@@ -276,6 +277,7 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
+	const [sessionEndedForPrincipal, setSessionEndedForPrincipal] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
@@ -837,28 +839,30 @@ export function AppointmentMeetingContent({
 				return
 			}
 			sessionEndedRef.current = true
+			clearJoinPayload(appointmentId)
+			if (isClient && !isGuestParticipant) {
+				setSessionEndedForPrincipal(true)
+				return
+			}
 			try {
 				sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
 			} catch {
 				/* ignore quota / private mode */
 			}
-			clearJoinPayload(appointmentId)
 			router.replace(appointmentsHomeHref)
 		})
 		return () => off()
-	}, [appointmentId, appointmentsHomeHref, aptQ, router])
+	}, [appointmentId, appointmentsHomeHref, aptQ, isClient, isGuestParticipant, router])
+
+	const principalSessionEnded =
+		sessionEndedForPrincipal ||
+		Boolean(
+			!isGuestParticipant && apt && shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)
+		)
 
 	React.useEffect(() => {
-		if (isGuestParticipant || !apt) return
-		if (!shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)) return
-		try {
-			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
-		} catch {
-			/* ignore quota / private mode */
-		}
-		clearJoinPayload(appointmentId)
-		router.replace(appointmentsHomeHref)
-	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
+		if (principalSessionEnded) clearJoinPayload(appointmentId)
+	}, [appointmentId, principalSessionEnded])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
@@ -1051,6 +1055,21 @@ export function AppointmentMeetingContent({
 
 	function onDisconnected() {
 		if (sessionEndedRef.current) return
+		if (isClient && !isGuestParticipant) {
+			void aptQ
+				.refetch()
+				.then(res => {
+					if ((res.data as Appointment | undefined)?.status === "ended") {
+						sessionEndedRef.current = true
+						clearJoinPayload(appointmentId)
+						setSessionEndedForPrincipal(true)
+						return
+					}
+					onLeave()
+				})
+				.catch(() => onLeave())
+			return
+		}
 		onLeave()
 	}
 
@@ -1387,10 +1406,20 @@ export function AppointmentMeetingContent({
 	}
 	if (sessionEndedByEnp || (isEnp && apt?.status === "ended")) {
 		return (
-			<EnpSessionEndedPanel
+			<SessionEndedPanel
 				sessionTitle={apt?.title ?? (isConsultation ? "Consultation" : "Notarization session")}
 				appointmentsHref={appointmentsHomeHref}
 				isConsultation={isConsultation}
+			/>
+		)
+	}
+	if (principalSessionEnded) {
+		return (
+			<SessionEndedPanel
+				sessionTitle={apt?.title ?? (isConsultation ? "Consultation" : "Notarization session")}
+				appointmentsHref={appointmentsHomeHref}
+				isConsultation={isConsultation}
+				viewer="principal"
 			/>
 		)
 	}
@@ -2568,76 +2597,118 @@ function EnpNoShowEndedPanel({
 	)
 }
 
-function EnpSessionEndedPanel({
+function SessionEndedPanel({
 	sessionTitle,
 	appointmentsHref,
 	isConsultation = false,
+	viewer = "enp",
 }: {
 	sessionTitle: string
 	appointmentsHref: Route
 	isConsultation?: boolean
+	viewer?: "enp" | "principal"
 }) {
-	const { nextSteps, showNotarialBookCta } = sessionEndedPanelContent(isConsultation)
+	const isPrincipal = viewer === "principal"
+	let nextSteps: readonly string[]
+	let primaryCta: { href: Route; label: string } | null
+	if (isPrincipal) {
+		const content = principalSessionEndedPanelContent(isConsultation)
+		nextSteps = content.nextSteps
+		primaryCta = content.showNotarizedCta
+			? { href: "/signed" as Route, label: "View notarized documents" }
+			: null
+	} else {
+		const content = sessionEndedPanelContent(isConsultation)
+		nextSteps = content.nextSteps
+		primaryCta = content.showNotarialBookCta
+			? { href: "/registry" as Route, label: "Open notarial book" }
+			: null
+	}
 
 	return (
-		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
+		<main className="bg-muted/30 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-6 sm:px-6">
 			<div
 				aria-hidden="true"
-				className="bg-primary/10 absolute top-[-10rem] left-1/2 -z-10 size-80 -translate-x-1/2 rounded-full blur-3xl"
+				className="bg-primary/20 absolute top-[-12rem] left-1/2 -z-10 size-[32rem] -translate-x-1/2 rounded-full blur-3xl"
 			/>
 			<div
 				aria-hidden="true"
-				className="absolute right-[-8rem] bottom-[-10rem] -z-10 size-72 rounded-full bg-emerald-500/10 blur-3xl"
+				className="absolute right-[-10rem] bottom-[-12rem] -z-10 size-[28rem] rounded-full bg-emerald-500/20 blur-3xl"
+			/>
+			<div
+				aria-hidden="true"
+				className="bg-primary/10 absolute bottom-[-8rem] left-[-10rem] -z-10 size-80 rounded-full blur-3xl"
 			/>
 
-			<section className="bg-card ring-border/70 w-full max-w-2xl overflow-hidden rounded-3xl shadow-xl ring-1">
-				<div className="from-primary/10 via-background relative bg-linear-to-br to-emerald-500/10 px-6 py-10 text-center sm:px-10 sm:py-12">
-					<div className="bg-background ring-primary/15 mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl shadow-sm ring-1">
-						<HugeiconsIcon
-							icon={CheckmarkCircle02Icon}
-							className="size-9 text-emerald-600 dark:text-emerald-400"
-							strokeWidth={1.8}
+			<section className="bg-card ring-border/70 w-full max-w-2xl overflow-hidden rounded-3xl shadow-2xl ring-1">
+				<div className="from-primary/15 via-background relative bg-linear-to-br to-emerald-500/15 px-6 py-7 text-center sm:px-10 sm:py-8">
+					<div className="relative mx-auto mb-4 flex size-20 items-center justify-center">
+						<span
+							aria-hidden="true"
+							className="absolute inset-0 rounded-full bg-emerald-500/15 ring-4 ring-emerald-500/10"
 						/>
+						<span className="bg-background relative flex size-14 items-center justify-center rounded-full shadow-md ring-2 ring-emerald-500/30">
+							<HugeiconsIcon
+								icon={CheckmarkCircle02Icon}
+								className="size-9 text-emerald-600 dark:text-emerald-400"
+								strokeWidth={1.8}
+							/>
+						</span>
 					</div>
 					<Badge
 						variant="outline"
-						className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+						className="border-emerald-500/40 bg-emerald-500/15 font-semibold text-emerald-700 dark:text-emerald-300"
 					>
 						Session complete
 					</Badge>
-					<h1 className="text-foreground mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
+					<h1 className="text-foreground mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
 						The meeting has ended
 					</h1>
-					<p className="text-muted-foreground mx-auto mt-3 max-w-lg text-sm leading-6 sm:text-base">
-						<span className="text-foreground font-medium">{sessionTitle}</span> was closed
-						successfully for everyone in the session.
+					<p className="text-muted-foreground mx-auto mt-2 max-w-lg text-sm leading-6 sm:text-base">
+						<span className="text-foreground font-semibold">{sessionTitle}</span>{" "}
+						{isPrincipal
+							? "was ended by your notary. Thank you for joining the session."
+							: "was closed successfully for everyone in the session."}
 					</p>
 				</div>
 
-				<div className="space-y-6 px-6 py-7 sm:px-10 sm:py-8">
+				<div className="space-y-5 px-6 py-6 sm:px-10">
 					<div className="bg-muted/50 rounded-2xl border p-5">
-						<h2 className="text-foreground text-sm font-semibold">What happens next</h2>
-						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
-							{nextSteps.map(step => (
-								<li key={step} className="flex gap-3">
-									<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-									<span>{step}</span>
+						<h2 className="text-foreground text-base font-semibold">What happens next</h2>
+						<ol className="mt-3 space-y-2.5">
+							{nextSteps.map((step, index) => (
+								<li key={step} className="flex items-start gap-3">
+									<span className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold">
+										{index + 1}
+									</span>
+									<span className="text-foreground/80 text-sm leading-6">
+										{step}
+									</span>
 								</li>
 							))}
-						</ul>
+						</ol>
 					</div>
 
 					<div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
 						<Link
 							href={appointmentsHref}
-							className={buttonVariants({ variant: "outline", size: "lg" })}
+							className={cn(
+								buttonVariants({ variant: "outline", size: "lg" }),
+								"h-11 gap-2 rounded-xl px-6 font-semibold"
+							)}
 						>
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
 							Back to appointments
 						</Link>
-						{showNotarialBookCta ? (
-							<Link href={"/registry" as Route} className={buttonVariants({ size: "lg" })}>
-								Open notarial book
+						{primaryCta ? (
+							<Link
+								href={primaryCta.href}
+								className={cn(
+									buttonVariants({ size: "lg" }),
+									"h-11 rounded-xl px-6 font-semibold shadow-md"
+								)}
+							>
+								{primaryCta.label}
 							</Link>
 						) : null}
 					</div>
