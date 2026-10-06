@@ -37,6 +37,7 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
+	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
@@ -300,6 +301,7 @@ function formatEnpPartyName(row: {
 	return parts.join(" ").trim() || "Notary"
 }
 
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
@@ -942,9 +944,12 @@ export class RegistryService {
 				return { created: 0, skipped: 0 }
 			}
 
-			/** Mid-session ENB drafts stay incomplete until End Session publishes the book entry. */
-			const publishToNotarialBook = !args.allowDuringActiveSession
-			const midSessionIncompleteReason = "Awaiting end of notarization session"
+			/**
+			 * Mid-session ENB drafts stay incomplete until End Session publishes the book entry.
+			 * Re-syncs after the meeting ended must not demote published entries back to drafts.
+			 */
+			const publishToNotarialBook = !args.allowDuringActiveSession || appt.status === "ended"
+			const midSessionIncompleteReason = MID_SESSION_INCOMPLETE_REASON
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
@@ -1631,6 +1636,73 @@ export class RegistryService {
 		})
 	}
 
+	async getLedgerSignature(enpUserId: string): Promise<EnpLedgerSignature> {
+		const [row] = await db
+			.select({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return {
+			imageData: row?.imageData ?? null,
+			updatedAt: row?.updatedAt?.toISOString() ?? null,
+		}
+	}
+
+	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+		const now = new Date()
+		const [row] = await db
+			.update(enpProfiles)
+			.set({
+				ledgerSignatureImageData: imageData,
+				ledgerSignatureUpdatedAt: imageData ? now : null,
+				updatedAt: now,
+			})
+			.where(eq(enpProfiles.userId, enpUserId))
+			.returning({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+		if (!row) throw new NotFoundException("ENP profile not found")
+		return { imageData: row.imageData ?? null, updatedAt: row.updatedAt?.toISOString() ?? null }
+	}
+
+	/** Acts left as mid-session drafts after their meeting ended belong in the book as completed. */
+	private async repairDemotedEndedSessionActs(enpUserId: string): Promise<void> {
+		try {
+			const repaired = await db
+				.update(registryActs)
+				.set({
+					completionStatus: "completed",
+					incompleteReason: null,
+					incompleteCircumstances: null,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.completionStatus, "incomplete"),
+						eq(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON),
+						inArray(
+							registryActs.appointmentId,
+							db
+								.select({ id: appointments.id })
+								.from(appointments)
+								.where(and(eq(appointments.enpUserId, enpUserId), eq(appointments.status, "ended")))
+						)
+					)
+				)
+				.returning({ id: registryActs.id })
+			if (repaired.length > 0) {
+				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+			}
+		} catch (e) {
+			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
+		}
+	}
+
 	async findAllForEnp(
 		enpUserId: string,
 		opts?: { runMaintenance?: boolean }
@@ -1640,6 +1712,8 @@ export class RegistryService {
 		if (opts?.runMaintenance ?? true) {
 			await this.runDeferredRegistryMaintenance(enpUserId)
 		}
+
+		await this.repairDemotedEndedSessionActs(enpUserId)
 
 		const rows = await db
 			.select({
@@ -3192,6 +3266,7 @@ export class RegistryService {
 				rollNo: enpProfiles.rollNo,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
 				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, enpUserId))
@@ -3225,6 +3300,7 @@ export class RegistryService {
 			bookNumber,
 			year,
 			month,
+			enpSignatureImageData: prof.ledgerSignatureImageData,
 		})
 
 		const token = await getSupremeCourtAccessToken()

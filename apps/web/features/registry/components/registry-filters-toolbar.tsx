@@ -1,7 +1,7 @@
 "use client"
 
-import type { ReactNode } from "react"
-import { Csv01Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { useState, type ReactNode } from "react"
+import { Csv01Icon, Pdf01Icon, SignatureIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -18,6 +18,7 @@ import {
 	type BookYearKey,
 	type RegistryBookSort,
 } from "../lib/notarial-book-filters"
+import { LedgerSignatureDialog } from "./ledger-signature-dialog"
 
 function FilterField({
 	label,
@@ -71,6 +72,7 @@ export function RegistryFiltersToolbar({
 	onExportPdf: () => void
 	exportPdfDisabled: boolean
 }) {
+	const [signatureOpen, setSignatureOpen] = useState(false)
 	const bookFilterLabel =
 		bookFilter === "all" ? "All monthly books" : labelForBookYearKey(bookFilter)
 
@@ -155,6 +157,11 @@ export function RegistryFiltersToolbar({
 					</Button>
 				) : null}
 				<div className="flex flex-wrap gap-2 sm:ml-auto">
+					<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
+						<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
+						ENP signature
+					</Button>
+					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
 					<Button
 						id={tourAnchors.notarialBookExportCsv}
 						size="sm"

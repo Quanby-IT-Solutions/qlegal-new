@@ -561,13 +561,18 @@ export class AppointmentsService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
-		let preparedCharge: PreparedSessionCharge | null
+		// The notarial book entry must not depend on billing: when Billeroo fails, end anyway and
+		// let the token charge retry Billeroo / fall back to a local debit in the background.
+		let preparedCharge: PreparedSessionCharge | null = null
+		let chargeDeferred = false
 		try {
 			preparedCharge = await this.tokens.prepareSessionCharge(appointmentId)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${msg}`)
-			return { ended: false, reason: `Session Qredit charge failed: ${msg.slice(0, 200)}` }
+			this.log.warn(
+				`IEN QuickSign appointment ${appointmentId}: Qredit redeem failed, publishing to notarial book anyway: ${msg}`
+			)
+			chargeDeferred = true
 		}
 
 		const [updated] = await db
@@ -586,7 +591,14 @@ export class AppointmentsService {
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
+		if (chargeDeferred) {
+			void this.tokens.chargeEnpTokensForCompletedSession(appointmentId, null).catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`)
+			})
+		} else {
+			await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
+		}
 
 		const payload = { appointmentId, status: "ended" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)

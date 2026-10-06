@@ -337,6 +337,7 @@ export type {
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
 	SendCtcQuote,
+	EnpLedgerSignature,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,

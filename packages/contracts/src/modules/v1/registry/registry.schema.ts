@@ -151,6 +151,22 @@ export const BulkScSyncResultSchema = z.object({
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
 
+export const EnpLedgerSignatureSchema = z.object({
+	imageData: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+})
+export type EnpLedgerSignature = z.infer<typeof EnpLedgerSignatureSchema>
+
+/** `imageData: null` clears the saved signature. */
+export const SaveEnpLedgerSignatureSchema = z.object({
+	imageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/png;base64,"), "Signature must be a PNG data URL")
+		.nullable(),
+})
+
 export const SubmitMonthlyNotarialBookSchema = z.object({
 	/** Calendar book key: YYYY-MM (book month = MM). */
 	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
