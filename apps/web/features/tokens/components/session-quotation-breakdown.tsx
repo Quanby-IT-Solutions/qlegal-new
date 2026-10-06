@@ -190,6 +190,11 @@ export function SessionQuotationBreakdown({
 					<PesoRow
 						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}
+						hint={
+							!isClient && peso.notarialFeePhp === 0 && peso.qreditsConsumed > 0
+								? "Not billed to the client on a ₱0 quote. Qredits are still deducted from your wallet."
+								: undefined
+						}
 					/>
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
