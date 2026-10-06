@@ -141,6 +141,131 @@ export const users = createTable(
 	]
 )
 
+export const globalProfileIdentityStatuses = createTable(
+	"global_profile_identity_statuses",
+	t => ({
+		globalProfileId: t
+			.text("global_profile_id")
+			.primaryKey()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		identityStatus: t
+			.text("identity_status")
+			.notNull()
+			.default("unverified")
+			.$type<"unverified" | "pending" | "verified" | "failed">(),
+		identityVerifiedAt: t.timestamp("identity_verified_at"),
+		identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+		governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+		governmentIdType: t.text("government_id_type"),
+		governmentIdExpiryKind: t
+			.text("government_id_expiry_kind")
+			.notNull()
+			.default("unknown")
+			.$type<"dated" | "none" | "unknown">(),
+		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+		livenessBypass: t.boolean("liveness_bypass").notNull().default(false),
+		latestHypervergeTxnId: t
+			.text("latest_hyperverge_txn_id")
+			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		hypervergeDedupeUid: t.text("hyperverge_dedupe_uid"),
+		sourcePlatformId: t.text("source_platform_id").references(() => platforms.id, {
+			onDelete: "set null",
+		}),
+		sourceUserId: t.text("source_user_id").references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("global_profile_identity_statuses_status_idx").on(t.identityStatus),
+		index("global_profile_identity_statuses_source_platform_idx").on(t.sourcePlatformId),
+		index("global_profile_identity_statuses_source_user_idx").on(t.sourceUserId),
+	]
+)
+
+export const globalProfileEnpStatuses = createTable(
+	"global_profile_enp_statuses",
+	t => ({
+		globalProfileId: t
+			.text("global_profile_id")
+			.primaryKey()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "active" | "pending" | "suspended" | "revoked">(),
+		certifiedAt: t.timestamp("certified_at"),
+		certificateStatus: t
+			.text("certificate_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "certified" | "revoked">(),
+		certificateId: t.text("certificate_id"),
+		commissionValidUntil: t.timestamp("commission_valid_until"),
+		scCommissionStatus: t.text("sc_commission_status"),
+		sourcePlatformId: t.text("source_platform_id").references(() => platforms.id, {
+			onDelete: "set null",
+		}),
+		sourceUserId: t.text("source_user_id").references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("global_profile_enp_statuses_status_idx").on(t.status),
+		index("global_profile_enp_statuses_source_platform_idx").on(t.sourcePlatformId),
+		index("global_profile_enp_statuses_source_user_idx").on(t.sourceUserId),
+	]
+)
+
+export const globalProfileQreditWallets = createTable(
+	"global_profile_qredit_wallets",
+	t => ({
+		globalProfileId: t
+			.text("global_profile_id")
+			.primaryKey()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		availableTokens: t.integer("available_tokens").notNull().default(0),
+		tokenDebt: t.integer("token_debt").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("global_profile_qredit_wallets_updated_at_idx").on(t.updatedAt)]
+)
+
+export const globalProfileQreditLedger = createTable(
+	"global_profile_qredit_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		globalProfileId: t
+			.text("global_profile_id")
+			.notNull()
+			.references(() => globalProfiles.id, { onDelete: "cascade" }),
+		sourcePlatformId: t.text("source_platform_id").references(() => platforms.id, {
+			onDelete: "set null",
+		}),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		amount: t.integer("amount").notNull(),
+		entryType: t.text("entry_type").notNull(),
+		metadata: t
+			.jsonb("metadata")
+			.notNull()
+			.default(sql`'{}'::jsonb`)
+			.$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("global_profile_qredit_ledger_profile_created_idx").on(
+			t.globalProfileId,
+			t.createdAt
+		),
+		index("global_profile_qredit_ledger_source_platform_idx").on(t.sourcePlatformId),
+		index("global_profile_qredit_ledger_actor_user_idx").on(t.actorUserId),
+	]
+)
+
 export const sessions = createTable(
 	"sessions",
 	t => ({
@@ -5596,6 +5721,10 @@ export const relations = defineRelations(
 		globalProfiles,
 		globalProfileAccounts,
 		users,
+		globalProfileIdentityStatuses,
+		globalProfileEnpStatuses,
+		globalProfileQreditWallets,
+		globalProfileQreditLedger,
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
@@ -5728,10 +5857,85 @@ export const relations = defineRelations(
 		legalTemplateRenderJobs,
 	},
 	r => ({
+		globalProfiles: {
+			accounts: r.many.globalProfileAccounts(),
+			users: r.many.users(),
+			identityStatus: r.one.globalProfileIdentityStatuses({
+				from: r.globalProfiles.id,
+				to: r.globalProfileIdentityStatuses.globalProfileId,
+			}),
+			enpStatus: r.one.globalProfileEnpStatuses({
+				from: r.globalProfiles.id,
+				to: r.globalProfileEnpStatuses.globalProfileId,
+			}),
+			qreditWallet: r.one.globalProfileQreditWallets({
+				from: r.globalProfiles.id,
+				to: r.globalProfileQreditWallets.globalProfileId,
+			}),
+			qreditLedger: r.many.globalProfileQreditLedger(),
+		},
+		globalProfileAccounts: {
+			globalProfile: r.one.globalProfiles({
+				from: r.globalProfileAccounts.globalProfileId,
+				to: r.globalProfiles.id,
+			}),
+		},
+		globalProfileIdentityStatuses: {
+			globalProfile: r.one.globalProfiles({
+				from: r.globalProfileIdentityStatuses.globalProfileId,
+				to: r.globalProfiles.id,
+			}),
+			sourcePlatform: r.one.platforms({
+				from: r.globalProfileIdentityStatuses.sourcePlatformId,
+				to: r.platforms.id,
+			}),
+			sourceUser: r.one.users({
+				from: r.globalProfileIdentityStatuses.sourceUserId,
+				to: r.users.id,
+			}),
+		},
+		globalProfileEnpStatuses: {
+			globalProfile: r.one.globalProfiles({
+				from: r.globalProfileEnpStatuses.globalProfileId,
+				to: r.globalProfiles.id,
+			}),
+			sourcePlatform: r.one.platforms({
+				from: r.globalProfileEnpStatuses.sourcePlatformId,
+				to: r.platforms.id,
+			}),
+			sourceUser: r.one.users({
+				from: r.globalProfileEnpStatuses.sourceUserId,
+				to: r.users.id,
+			}),
+		},
+		globalProfileQreditWallets: {
+			globalProfile: r.one.globalProfiles({
+				from: r.globalProfileQreditWallets.globalProfileId,
+				to: r.globalProfiles.id,
+			}),
+		},
+		globalProfileQreditLedger: {
+			globalProfile: r.one.globalProfiles({
+				from: r.globalProfileQreditLedger.globalProfileId,
+				to: r.globalProfiles.id,
+			}),
+			sourcePlatform: r.one.platforms({
+				from: r.globalProfileQreditLedger.sourcePlatformId,
+				to: r.platforms.id,
+			}),
+			actorUser: r.one.users({
+				from: r.globalProfileQreditLedger.actorUserId,
+				to: r.users.id,
+			}),
+		},
 		users: {
 			platform: r.one.platforms({
 				from: r.users.platformId,
 				to: r.platforms.id,
+			}),
+			globalProfile: r.one.globalProfiles({
+				from: r.users.globalProfileId,
+				to: r.globalProfiles.id,
 			}),
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
@@ -6985,6 +7189,12 @@ export const relations = defineRelations(
 export const schema: Record<string, unknown> = Object.assign(
 	{
 		platforms,
+		globalProfiles,
+		globalProfileAccounts,
+		globalProfileIdentityStatuses,
+		globalProfileEnpStatuses,
+		globalProfileQreditWallets,
+		globalProfileQreditLedger,
 		users,
 		sessions,
 		secretaryEnpAssignments,
