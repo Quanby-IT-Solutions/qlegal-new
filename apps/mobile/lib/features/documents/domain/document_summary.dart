@@ -319,6 +319,55 @@ class DocumentList {
   List<DocumentSummary> get inProgress =>
       documents.where((DocumentSummary d) => !d.status.isFinished).toList();
 
+  /// The rows with a session to be at — one running now, or one booked for later —
+  /// soonest first (`WN-285`).
+  ///
+  /// **An appointment is not a document, and this list sorted them as one.** Every row is
+  /// ordered by `updatedAt`, so a consultation booked for Thursday sat below a document
+  /// somebody touched an hour ago, with its time in a grey line under the title. The one
+  /// thing a booking needs from a list is to be impossible to miss, and the one question
+  /// it has to answer — *when* — was the one the ordering ignored.
+  ///
+  /// A running session comes first whatever the clock says: it is not upcoming, it is
+  /// happening, and the row's action is Join.
+  ///
+  /// Past its time and still not finished, a row falls back into [inProgress]: a session
+  /// nobody started is no longer something to be at, and leaving it at the top of the
+  /// screen for days would teach the user to ignore the section.
+  List<DocumentSummary> upcomingSessions(DateTime now) {
+    final List<DocumentSummary> rows = documents
+        .where(
+          (DocumentSummary d) =>
+              !d.status.isFinished &&
+              (d.status == PlainStatus.sessionLive ||
+                  (d.scheduledAt?.isAfter(now) ?? false)),
+        )
+        .toList();
+    rows.sort((DocumentSummary a, DocumentSummary b) {
+      final bool aLive = a.status == PlainStatus.sessionLive;
+      final bool bLive = b.status == PlainStatus.sessionLive;
+      if (aLive != bLive) return aLive ? -1 : 1;
+      final DateTime? x = a.scheduledAt;
+      final DateTime? y = b.scheduledAt;
+      if (x == null && y == null) return 0;
+      // Soonest first — the opposite of the rest of this list, and the point of it.
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return x.compareTo(y);
+    });
+    return rows;
+  }
+
+  /// In progress, minus the rows [upcomingSessions] has already drawn.
+  List<DocumentSummary> inProgressWithoutSession(DateTime now) {
+    final Set<String> booked = <String>{
+      for (final DocumentSummary d in upcomingSessions(now)) d.id,
+    };
+    return inProgress
+        .where((DocumentSummary d) => !booked.contains(d.id))
+        .toList();
+  }
+
   List<DocumentSummary> get completed =>
       documents.where((DocumentSummary d) => d.status.isFinished).toList();
 
@@ -341,6 +390,40 @@ class DocumentList {
       if (count > 0) counts[group] = count;
     }
     return counts;
+  }
+
+  /// How many rows each purpose has — notarisations and consultations (`WN-284`).
+  ///
+  /// **Only purposes that are actually present**, the same rule [countsByStatus] keeps and
+  /// for the same reason: a chip for a pile the user does not have is a control whose only
+  /// outcome is an empty list. A client who has never booked a consultation never sees the
+  /// row at all.
+  Map<AppointmentPurpose, int> get countsByPurpose {
+    final Map<AppointmentPurpose, int> counts = <AppointmentPurpose, int>{};
+    for (final AppointmentPurpose purpose in AppointmentPurpose.values) {
+      final int count = documents
+          .where((DocumentSummary d) => d.purpose == purpose)
+          .length;
+      if (count > 0) counts[purpose] = count;
+    }
+    return counts;
+  }
+
+  /// Only the rows of [purpose], or all of them when it is null (`WN-284`).
+  ///
+  /// **A second dimension, not a second status.** A consultation can be waiting for a
+  /// quote, paid, booked, finished or cancelled exactly as a notarisation can, and only
+  /// two of those states say which product they belong to — so without this, "where are
+  /// my consultations?" has no answer on this screen for any of the others.
+  DocumentList wherePurpose(AppointmentPurpose? purpose) {
+    if (purpose == null) return this;
+    return DocumentList(
+      documents: documents
+          .where((DocumentSummary d) => d.purpose == purpose)
+          .toList(),
+      retrievedAt: retrievedAt,
+      isStale: isStale,
+    );
   }
 
   /// The documents under one status, or all of them when [group] is null.

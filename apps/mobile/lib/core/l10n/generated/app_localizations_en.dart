@@ -1825,6 +1825,10 @@ class AppL10nEn extends AppL10n {
       'Manage your notarization requests in one place.';
 
   @override
+  String get docListSubtitleWithConsultations =>
+      'Manage your notarizations and consultations in one place.';
+
+  @override
   String get docListFilterAll => 'All';
 
   @override
@@ -2046,6 +2050,19 @@ class AppL10nEn extends AppL10n {
     );
     return '$_temp0';
   }
+
+  @override
+  String docSessionFacts(Object who, Object when) {
+    return '$who · $when';
+  }
+
+  @override
+  String docSessionFactsNoName(Object when) {
+    return '$when';
+  }
+
+  @override
+  String get docListSectionUpcoming => 'Upcoming';
 
   @override
   String docConsultationFacts(String lawyer, String when, String length) {
@@ -3050,6 +3067,51 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get notShowMore => 'Show more notifications';
+
+  @override
+  String get docChipChecking => 'Checking';
+
+  @override
+  String get docChipNeedsCopy => 'Needs a copy';
+
+  @override
+  String get docChipWaiting => 'Waiting';
+
+  @override
+  String get docChipOffers => 'Offers';
+
+  @override
+  String get docChipQuote => 'Quote';
+
+  @override
+  String get docChipBooked => 'Booked';
+
+  @override
+  String get docChipJoinNow => 'Join now';
+
+  @override
+  String get docChipToSign => 'To sign';
+
+  @override
+  String get docChipInvited => 'Invited';
+
+  @override
+  String get docChipNotarized => 'Notarized';
+
+  @override
+  String get docChipCompleted => 'Completed';
+
+  @override
+  String get docChipExpired => 'Expired';
+
+  @override
+  String get docChipCancelled => 'Cancelled';
+
+  @override
+  String get docListKindNotarizations => 'Notarizations';
+
+  @override
+  String get docListKindConsultations => 'Consultations';
 
   @override
   String docListShowingCount(int shown, int total) {
@@ -7275,6 +7337,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Máñáğé ÿôûř ñôţářîžáţîôñ řéqûéšţš îñ ôñé pļáçé. ng ang mga sa ay at»';
 
   @override
+  String get docListSubtitleWithConsultations =>
+      '«Máñáğé ÿôûř ñôţářîžáţîôñš áñð çôñšûļţáţîôñš îñ ôñé pļáçé. ng ang mga sa ay at ito»';
+
+  @override
   String get docListFilterAll => '«Áļļ ng»';
 
   @override
@@ -7502,6 +7568,19 @@ class AppL10nEnXa extends AppL10nEn {
     );
     return '«$_temp0 ng ang mga sa ay at»';
   }
+
+  @override
+  String docSessionFacts(Object who, Object when) {
+    return '«$who · $when ng»';
+  }
+
+  @override
+  String docSessionFactsNoName(Object when) {
+    return '$when';
+  }
+
+  @override
+  String get docListSectionUpcoming => '«Ûpçômîñğ ng ang»';
 
   @override
   String docConsultationFacts(String lawyer, String when, String length) {
@@ -8533,6 +8612,51 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get notShowMore => '«Šĥôŵ môřé ñôţîfîçáţîôñš ng ang mga»';
+
+  @override
+  String get docChipChecking => '«Çĥéçķîñğ ng ang»';
+
+  @override
+  String get docChipNeedsCopy => '«Ñééðš á çôpÿ ng ang»';
+
+  @override
+  String get docChipWaiting => '«Ŵáîţîñğ ng»';
+
+  @override
+  String get docChipOffers => '«Ôfféřš ng»';
+
+  @override
+  String get docChipQuote => '«Qûôţé ng»';
+
+  @override
+  String get docChipBooked => '«Bôôķéð ng»';
+
+  @override
+  String get docChipJoinNow => '«Ĵôîñ ñôŵ ng ang»';
+
+  @override
+  String get docChipToSign => '«Ţô šîğñ ng»';
+
+  @override
+  String get docChipInvited => '«Îñvîţéð ng»';
+
+  @override
+  String get docChipNotarized => '«Ñôţářîžéð ng ang»';
+
+  @override
+  String get docChipCompleted => '«Çômpļéţéð ng ang»';
+
+  @override
+  String get docChipExpired => '«Éxpîřéð ng»';
+
+  @override
+  String get docChipCancelled => '«Çáñçéļļéð ng ang»';
+
+  @override
+  String get docListKindNotarizations => '«Ñôţářîžáţîôñš ng ang»';
+
+  @override
+  String get docListKindConsultations => '«Çôñšûļţáţîôñš ng ang»';
 
   @override
   String docListShowingCount(int shown, int total) {

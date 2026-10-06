@@ -17,6 +17,7 @@ class HomeDocument {
     this.completedOn,
     this.plainStatus,
     this.isConsultation = false,
+    this.scheduledAt,
   });
 
   final String id;
@@ -39,6 +40,14 @@ class HomeDocument {
 
   /// Words the shared states for a consultation, as the Documents list does (CON-15).
   final bool isConsultation;
+
+  /// When the session is, for a row that has one booked (`WN-285`).
+  ///
+  /// **The one fact a booking has and a document does not.** Home ordered its three rows
+  /// by what changed most recently, so a consultation booked for Thursday ranked below a
+  /// document somebody touched this morning — and the row said "Consultation booked"
+  /// without ever saying when.
+  final DateTime? scheduledAt;
 
   /// The badge, in DOC-2's words whenever Home knows them.
   ///
@@ -84,6 +93,12 @@ class HomeDocument {
   /// screens reading one document must not disagree, and the one with the full vocabulary
   /// is right.
   String? detailOf(AppL10n l10n) => switch (status) {
+    // **When it is, where there is a when** (`WN-285`). The reassuring sentence —
+    // "we'll notify you once a notary is ready" — is the right line for a document
+    // waiting on somebody. For a session with a time on it the user needs the time, and
+    // the badge above already carries the words.
+    HomeDocumentStatus.inProgress when scheduledAt != null =>
+      PhFormats.dateTime(scheduledAt!),
     HomeDocumentStatus.inProgress =>
       plainStatus?.detailOf(l10n, isConsultation: isConsultation) ??
           l10n.statusWaitingForNotary,

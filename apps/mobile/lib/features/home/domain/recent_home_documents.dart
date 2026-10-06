@@ -23,6 +23,7 @@ const int homeRecentDocumentLimit = 3;
 List<HomeDocument> recentHomeDocuments(
   List<DocumentSummary> documents, {
   int limit = homeRecentDocumentLimit,
+  DateTime? now,
 }) {
   // **Newest first, and undated last.** `updatedAt` is nullable — a document uploaded but
   // not yet submitted has no server timestamp — and sorting nulls to the top would put the
@@ -37,8 +38,27 @@ List<HomeDocument> recentHomeDocuments(
       return y.compareTo(x);
     });
 
+  // **What the user has to be at comes before what changed most recently** (`WN-285`).
+  //
+  // Three rows is all Home has, and ranking them by `updatedAt` spent them on whatever
+  // the server touched last: a consultation booked for Thursday fell off the bottom of
+  // the screen because nothing about it had changed since it was booked. An appointment
+  // is the one row here with a claim on the user's calendar, so it goes first, soonest
+  // first — the same rule the Documents list follows, applied to the screen the user
+  // actually opens.
+  final DateTime at = now ?? DateTime.now();
+  final DocumentList list = DocumentList(documents: ordered);
+  final List<DocumentSummary> upcoming = list.upcomingSessions(at);
+  final Set<String> booked = <String>{
+    for (final DocumentSummary d in upcoming) d.id,
+  };
+  final List<DocumentSummary> ranked = <DocumentSummary>[
+    ...upcoming,
+    ...ordered.where((DocumentSummary d) => !booked.contains(d.id)),
+  ];
+
   return <HomeDocument>[
-    for (final DocumentSummary d in ordered.where(_homeCanLabel).take(limit))
+    for (final DocumentSummary d in ranked.where(_homeCanLabel).take(limit))
       HomeDocument(
         id: d.id,
         title: d.title,
@@ -51,6 +71,10 @@ List<HomeDocument> recentHomeDocuments(
         // document. See [HomeDocument.detailOf].
         plainStatus: d.status,
         isConsultation: d.isConsultation,
+        // Only while it is still ahead: a time that has passed is no longer the fact the
+        // row should lead with, and the reassuring sentence is better company for a
+        // session nobody started.
+        scheduledAt: booked.contains(d.id) ? d.scheduledAt : null,
       ),
   ];
 }

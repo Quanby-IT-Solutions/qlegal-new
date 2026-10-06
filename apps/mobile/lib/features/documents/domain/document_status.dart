@@ -197,6 +197,33 @@ enum PlainStatus {
     PlainStatus.cancelled => l10n.docStatusCancelled,
   };
 
+  /// The same pile, in the two or three words a filter chip has room for (`WN-284`).
+  ///
+  /// **The chips carry a different load from the badges.** On a row, the status is the
+  /// thing being said and it gets a sentence — "Your quote is ready", "No longer
+  /// available". In the filter row it is a label on a pile beside twelve others, and with
+  /// every chip carrying its full sentence the row wrapped to four lines on a 390pt
+  /// phone: a third of the screen spent naming piles before a single document.
+  ///
+  /// Short on the eye, full in the ear — the chip's semantics keep [labelOf], so a
+  /// listener still hears the whole status.
+  String chipLabelOf(AppL10n l10n) => switch (this) {
+    PlainStatus.beingChecked || PlainStatus.unknown => l10n.docChipChecking,
+    PlainStatus.needsAnotherCopy => l10n.docChipNeedsCopy,
+    // One pile for a notarisation and a consultation alike, so the chip names neither.
+    PlainStatus.waitingForNotary => l10n.docChipWaiting,
+    PlainStatus.offersReady => l10n.docChipOffers,
+    PlainStatus.quoteReady => l10n.docChipQuote,
+    PlainStatus.consultationBooked => l10n.docChipBooked,
+    PlainStatus.sessionLive => l10n.docChipJoinNow,
+    PlainStatus.readyToSign => l10n.docChipToSign,
+    PlainStatus.invitedToSign => l10n.docChipInvited,
+    PlainStatus.notarized => l10n.docChipNotarized,
+    PlainStatus.consultationComplete => l10n.docChipCompleted,
+    PlainStatus.expired => l10n.docChipExpired,
+    PlainStatus.cancelled => l10n.docChipCancelled,
+  };
+
   /// The reassuring second line, where one helps.
   String? detailOf(AppL10n l10n, {bool isConsultation = false}) =>
       switch (this) {

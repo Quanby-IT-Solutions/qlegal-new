@@ -3216,11 +3216,17 @@ abstract class AppL10n {
   /// **'Search documents'**
   String get docListSearchHint;
 
-  /// DOC-2 — the line beneath the list heading, verbatim from the approved reference.
+  /// DOC-2 — the line beneath the list heading, verbatim from the approved reference. Drawn for an account that has only notarisations; see docListSubtitleWithConsultations for the other case.
   ///
   /// In en, this message translates to:
   /// **'Manage your notarization requests in one place.'**
   String get docListSubtitle;
+
+  /// DOC-2 / `WN-284` — the same line for an account that also has consultations, which the reference's wording excludes. Swapped rather than replaced: a client who has never booked a consultation should not be told this screen manages one.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your notarizations and consultations in one place.'**
+  String get docListSubtitleWithConsultations;
 
   /// DOC-2 — the first chip in the status filter row, which clears the filter and shows every document. Deliberately one word: it sits beside status names the Copy Deck already approved (docStatus*), and the row reads as a set.
   ///
@@ -3575,6 +3581,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 lawyer has quoted} other{{count} lawyers have quoted}}'**
   String docStatusOffersReadyCountConsultation(num count);
+
+  /// DOC-2 / `WN-285` — the facts line for a booked session with no length to state: the notary or lawyer, and when it starts. A notarisation carries no duration the way a consultation does (the client buys the act, not the hour), so the consultation line's third field is dropped rather than left blank.
+  ///
+  /// In en, this message translates to:
+  /// **'{who} · {when}'**
+  String docSessionFacts(Object who, Object when);
+
+  /// DOC-2 / `WN-285` — docSessionFacts before anyone is assigned. The time alone, which is the fact the user has to act on.
+  ///
+  /// In en, this message translates to:
+  /// **'{when}'**
+  String docSessionFactsNoName(Object when);
+
+  /// DOC-2 / `WN-285` — the section above In Progress, holding every row with a session to attend: a consultation booked for Thursday, a notarial session starting in an hour, a meeting running right now. Sorted by when it starts rather than when it last changed, because an appointment is a thing you have to be at.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get docListSectionUpcoming;
 
   /// CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').
   ///
@@ -5231,6 +5255,96 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Show more notifications'**
   String get notShowMore;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: the file is still being scanned. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking'**
+  String get docChipChecking;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: scanning refused the file. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs a copy'**
+  String get docChipNeedsCopy;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: sent, and waiting on a notary or a lawyer — one pile for both, so the chip names neither. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get docChipWaiting;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: notaries have bid in the open pool and the user has to compare them. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers'**
+  String get docChipOffers;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: one notary has answered with a price. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get docChipQuote;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: a consultation with a time on it. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked'**
+  String get docChipBooked;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: the session is running — the full wording is already short, and shortening it further would lose the instruction. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Join now'**
+  String get docChipJoinNow;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: the document is waiting for the user's signature. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'To sign'**
+  String get docChipToSign;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: someone else's document, which the user has been asked to sign. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Invited'**
+  String get docChipInvited;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: finished and sealed. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarized'**
+  String get docChipNotarized;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: a consultation that has happened. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get docChipCompleted;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: the row's own badge keeps the gentler wording; a filter chip is a pile, not a verdict about someone's document. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get docChipExpired;
+
+  /// DOC-2 / `WN-284` — the filter chip for this pile: cancelled by either side. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get docChipCancelled;
+
+  /// DOC-2 / `WN-284` — one of the two product chips in the filter row, beside the statuses. Plural, because the chip names a pile rather than a booking.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarizations'**
+  String get docListKindNotarizations;
+
+  /// DOC-2 / `WN-284` — narrows the list to consultations: the other product, which until now could only be found through the two statuses that happen to name it.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultations'**
+  String get docListKindConsultations;
 
   /// DOC-2 / `WN-283` — how much of the list is drawn, under the last row. A list that simply stops reads as a list that ended; the number says it has not. A live region, so the count is announced when it changes.
   ///

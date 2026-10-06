@@ -80,6 +80,36 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   /// documents while they were reading.
   PlainStatus? _filter;
 
+  /// Which product the list is narrowed to, or null for both (`WN-284`).
+  ///
+  /// **The screen holds two products and could only filter one of them.** A consultation
+  /// is in this list because for the client it is the only handle on the booking there is,
+  /// and only two of its states — booked, and complete — say so in the status. The other
+  /// five (waiting for a quote, paid, in session, cancelled, expired) are the same words a
+  /// notarisation uses, so "show me my consultations" had no answer at all.
+  ///
+  /// **One selection, not two.** The first build of this gave the kind a row of its own
+  /// above the statuses, which composed — cancelled consultations only — and cost a
+  /// second block of wrapped chips: with both rows drawn, the first document sat below
+  /// the fold on a 390pt phone, which is the problem the filter was added to solve, moved
+  /// up the screen. Kinds and statuses are both *piles*, the user does not hold a
+  /// taxonomy, and one row of piles answers "show me my consultations" in one tap. The
+  /// composition case is served by the two statuses that already name the product, and by
+  /// search.
+  AppointmentPurpose? _kind;
+
+  /// Narrows the list to one pile, clearing whichever one was held before.
+  void _selectPile({
+    PlainStatus? status,
+    AppointmentPurpose? purpose,
+  }) => setState(() {
+    _filter = status;
+    _kind = purpose;
+    // A narrower list is a new list: page one of it, not page three of the one
+    // before it (`WN-283`).
+    _shown = _pageSize;
+  });
+
   /// How many rows are on screen (`WN-283`).
   ///
   /// **Every document the account has was built on every frame.** The list is one
@@ -150,16 +180,23 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     final String query = _search.text.trim();
     final DocumentList searched = widget.list.search(query);
 
-    // **Counted before the status filter, never after.** Counting the filtered list would
-    // leave every chip but the selected one reading zero, which is the one number on the
-    // row that cannot be useful.
+    // **Every pile counted on the same list, and counted before anything is narrowed.**
+    // Counting what the selection left would leave every chip but the selected one
+    // reading zero, which is the one number on the row that cannot be useful.
+    //
+    // The two products come first because they are the coarser question (`WN-284`), and
+    // only when the account has both: one kind means one chip that does what "All"
+    // already does.
+    final Map<AppointmentPurpose, int> kinds = searched.countsByPurpose;
     final Map<PlainStatus, int> counts = searched.countsByStatus;
 
-    // A filter whose pile has emptied — the last cancelled document was refiled, or the
-    // search excluded it — falls back to all rather than showing a screen with nothing on
-    // it and a chip insisting something is selected.
+    // A pile that has emptied — the last cancelled document was refiled, or the search
+    // excluded it — falls back to all rather than showing a screen with nothing on it and
+    // a chip insisting something is selected.
     final PlainStatus? filter = counts.containsKey(_filter) ? _filter : null;
-    final DocumentList shown = searched.whereStatus(filter);
+    final AppointmentPurpose? kind =
+        kinds.length > 1 && kinds.containsKey(_kind) ? _kind : null;
+    final DocumentList shown = searched.wherePurpose(kind).whereStatus(filter);
 
     // The window (`WN-283`). Counted across the whole result in the order it is drawn, so
     // "In progress" fills before "Completed" starts and a page never ends mid-section for
@@ -167,11 +204,17 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     final int total = shown.documents.length;
     final int visible = _shown < total ? _shown : total;
     _hasMore = visible < total;
-    final List<DocumentSummary> inProgress = shown.inProgress
+    final DateTime now = widget.now ?? DateTime.now();
+    final List<DocumentSummary> upcoming = shown
+        .upcomingSessions(now)
         .take(visible)
         .toList();
+    final List<DocumentSummary> inProgress = shown
+        .inProgressWithoutSession(now)
+        .take(visible - upcoming.length)
+        .toList();
     final List<DocumentSummary> completed = shown.completed
-        .take(visible - inProgress.length)
+        .take(visible - upcoming.length - inProgress.length)
         .toList();
 
     return QAnalyticsStep(
@@ -244,7 +287,15 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
-                        l10n.docListSubtitle,
+                        // **The reference's line says "notarization requests", and this
+                        // list holds consultations too** (`WN-284`). Swapped rather than
+                        // rewritten: a client who has never booked a consultation is not
+                        // told this screen manages one.
+                        widget.list.countsByPurpose.containsKey(
+                              AppointmentPurpose.consultation,
+                            )
+                            ? l10n.docListSubtitleWithConsultations
+                            : l10n.docListSubtitle,
                         style: theme.textTheme.bodyLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -281,13 +332,22 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       //
                       // Drawn only when there is more than one pile: a single chip beside
                       // "All" is two controls that do the same thing.
-                      if (counts.length > 1) ...<Widget>[
-                        _StatusFilterRow(
+                      // **One row of piles: the two products, then the statuses**
+                      // (`WN-284`). Drawn when there is more than one pile to choose
+                      // between, which is the same rule it always kept.
+                      if (kinds.length + counts.length > 2) ...<Widget>[
+                        _PileFilterRow(
+                          kinds: kinds.length > 1
+                              ? kinds
+                              : const <AppointmentPurpose, int>{},
                           counts: counts,
-                          selected: filter,
+                          selectedKind: kind,
+                          selectedStatus: filter,
                           total: searched.documents.length,
-                          onSelect: (PlainStatus? status) =>
-                              setState(() => _filter = status),
+                          onSelectStatus: (PlainStatus? status) =>
+                              _selectPile(status: status),
+                          onSelectKind: (AppointmentPurpose purpose) =>
+                              _selectPile(purpose: purpose),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -327,6 +387,18 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           onGetHelp: widget.onGetHelp,
                         )
                       else ...<Widget>[
+                        // **What the user has to be at, before what they have to do**
+                        // (`WN-285`). A booked session is the only row on this screen
+                        // with a deadline attached to a person's calendar, and ordering
+                        // the whole list by `updatedAt` buried it under whatever was
+                        // touched most recently.
+                        if (upcoming.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionUpcoming,
+                            documents: upcoming,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                          ),
                         if (inProgress.isNotEmpty)
                           _Section(
                             title: l10n.docListSectionInProgress,
@@ -402,43 +474,78 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 /// **The labels are the row labels.** Every chip reuses `PlainStatus.labelOf`, the same
 /// approved string the document rows carry, so the filter and the thing it filters cannot
 /// drift into two vocabularies for one state.
-class _StatusFilterRow extends StatelessWidget {
-  const _StatusFilterRow({
+/// The piles the list can be narrowed to (`WN-227`, `WN-284`).
+///
+/// **One row, two kinds of pile.** The statuses answer "where has it got to"; the two
+/// products answer "what kind of thing is it", and until `WN-284` only the first question
+/// could be asked — a consultation says so in two of its seven states and is word for word
+/// a notarisation in the other five.
+///
+/// They sit in one single-select row rather than in two composable ones. Two rows was the
+/// first build: it allowed cancelled-consultations-only, and it cost a second block of
+/// wrapped chips that pushed the first document off a 390pt screen — the one-long-scroll
+/// problem this row exists to fix, moved to the top of the page. A pile is a pile; the
+/// user does not hold a taxonomy, and the composition that is actually asked for is
+/// already named by `Consultation booked` and `Consultation complete`.
+///
+/// **Wrapped, not a horizontal strip.** A scrolling row puts the later piles off the right
+/// edge, which is the same "it is all hidden beside the fold" the row exists to fix, and
+/// it hides them behind a swipe (SF-14). Wrapping costs a line and shows every pile at
+/// once, which is what makes the row readable as a summary.
+///
+/// **Every chip capped at the line width** (DES-20, SF-03). `Wrap` hands its children
+/// unbounded width, so a chip wider than the screen does not wrap — it overflows its line
+/// and the label is cut off mid-word. At 200% "Waiting for notary 1" lost its last word
+/// and its count, which on a filter row means losing the number that is half the point.
+class _PileFilterRow extends StatelessWidget {
+  const _PileFilterRow({
+    required this.kinds,
     required this.counts,
-    required this.selected,
+    required this.selectedKind,
+    required this.selectedStatus,
     required this.total,
-    required this.onSelect,
+    required this.onSelectStatus,
+    required this.onSelectKind,
   });
 
+  /// The two products, or empty where the account has only one of them.
+  final Map<AppointmentPurpose, int> kinds;
+
   final Map<PlainStatus, int> counts;
-  final PlainStatus? selected;
+  final AppointmentPurpose? selectedKind;
+  final PlainStatus? selectedStatus;
   final int total;
-  final void Function(PlainStatus?) onSelect;
+  final void Function(PlainStatus?) onSelectStatus;
+  final void Function(AppointmentPurpose) onSelectKind;
+
+  static String _kindLabelOf(AppL10n l10n, AppointmentPurpose purpose) =>
+      switch (purpose) {
+        AppointmentPurpose.notarization => l10n.docListKindNotarizations,
+        AppointmentPurpose.consultation => l10n.docListKindConsultations,
+      };
 
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
+    final String? selectedLabel = switch ((selectedKind, selectedStatus)) {
+      (final AppointmentPurpose purpose?, _) => _kindLabelOf(l10n, purpose),
+      (_, final PlainStatus status?) => status.labelOf(l10n),
+      _ => null,
+    };
+    final int selectedCount =
+        (selectedKind == null ? null : kinds[selectedKind]) ??
+        (selectedStatus == null ? null : counts[selectedStatus]) ??
+        0;
 
     return Semantics(
       // Says what changed, for a user who cannot see the list shorten under them.
       liveRegion: true,
-      label: selected == null
+      label: selectedLabel == null
           ? null
           : l10n.docListFilterSelected(
-              selected!.labelOf(l10n),
-              l10n.docListFilterCount(counts[selected] ?? 0),
+              selectedLabel,
+              l10n.docListFilterCount(selectedCount),
             ),
-      // **Wrapped, not a horizontal strip.** A scrolling row puts the later piles —
-      // "Notarized", "Cancelled" — off the right edge, which is the same "it is all
-      // hidden below/beside the fold" the filter exists to fix, and it hides them behind
-      // a swipe (SF-14). Wrapping costs a second line and shows every pile at once, which
-      // is what makes the row readable as a summary.
-      // **Every chip capped at the line width** (DES-20, SF-03). `Wrap` hands its children
-      // unbounded width, so a chip wider than the screen does not wrap — it overflows its
-      // line and the label is cut off mid-word. At 200% text scale "Waiting for notary 1"
-      // lost its last word and its count, which on a filter row means losing the number
-      // that is half the reason the row exists. Capped, the label wraps inside the chip
-      // and the chip grows taller instead.
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) => Wrap(
           spacing: AppSpacing.xs, // SF-11's minimum between adjacent controls.
@@ -447,17 +554,28 @@ class _StatusFilterRow extends StatelessWidget {
             _FilterChip(
               label: l10n.docListFilterAll,
               count: total,
-              isSelected: selected == null,
+              isSelected: selectedKind == null && selectedStatus == null,
               maxWidth: constraints.maxWidth,
-              onSelected: () => onSelect(null),
+              onSelected: () => onSelectStatus(null),
             ),
+            // The products first: the coarser question, and the one the status chips
+            // cannot answer for five of a consultation's seven states.
+            for (final MapEntry<AppointmentPurpose, int> entry in kinds.entries)
+              _FilterChip(
+                label: _kindLabelOf(l10n, entry.key),
+                count: entry.value,
+                isSelected: selectedKind == entry.key,
+                maxWidth: constraints.maxWidth,
+                onSelected: () => onSelectKind(entry.key),
+              ),
             for (final MapEntry<PlainStatus, int> entry in counts.entries)
               _FilterChip(
-                label: entry.key.labelOf(l10n),
+                label: entry.key.chipLabelOf(l10n),
+                spokenLabel: entry.key.labelOf(l10n),
                 count: entry.value,
-                isSelected: selected == entry.key,
+                isSelected: selectedStatus == entry.key,
                 maxWidth: constraints.maxWidth,
-                onSelected: () => onSelect(entry.key),
+                onSelected: () => onSelectStatus(entry.key),
               ),
           ],
         ),
@@ -473,9 +591,18 @@ class _FilterChip extends StatelessWidget {
     required this.isSelected,
     required this.maxWidth,
     required this.onSelected,
+    this.spokenLabel,
   });
 
   final String label;
+
+  /// What a screen reader says in place of [label].
+  ///
+  /// **Short on the eye, full in the ear** (`WN-284`). The visible chip is two or three
+  /// words because thirteen sentences do not fit on a phone; a listener has no such
+  /// constraint and is better served by the status in full — "Your quote is ready" rather
+  /// than "Quote".
+  final String? spokenLabel;
   final int count;
   final bool isSelected;
 
@@ -525,7 +652,7 @@ class _FilterChip extends StatelessWidget {
           // screen reader reading the digit alone gives it no noun. The eye gets the short
           // form, the ear gets the sentence.
           label: Semantics(
-            label: '$label, ${l10n.docListFilterCount(count)}',
+            label: '${spokenLabel ?? label}, ${l10n.docListFilterCount(count)}',
             excludeSemantics: true,
             // **The label, not the chip, is what has to be told how wide it may be.**
             // Capping the chip alone left the text laying itself out unbounded and being
@@ -777,14 +904,22 @@ class _DocumentRow extends StatelessWidget {
     );
     // CON-15 — the consultation's own facts. For the client this row is the only place
     // the booking appears, so it says who, when and for how long.
-    final String? facts = _consultationFacts(l10n, document);
-    final String? date = document.updatedAt == null
+    final String? facts = _sessionFacts(l10n, document);
+    // **One date per row** (`WN-285`). The trailing stamp is *last changed*; the facts
+    // line above it is *when this is happening*. A booking showed both — "Sep 9, 2:00 PM"
+    // under the title and "Sep 4" under the status — and the one the user has to act on
+    // was the one that looked like an afterthought. Where there is a time to be at, that
+    // is the row's date.
+    final String? date = document.updatedAt == null || facts != null
         ? null
         : PhFormats.date(document.updatedAt!);
 
     // One node per row: title, reference, status, and — when it cannot be opened — why.
     // Five fragments read separately is how a screen-reader user loses the row they are on.
     final String announcement = <String>[
+      // The product first, where it is not the default one: a listener meets the row as a
+      // sentence, and "Consultation" after the title is a correction rather than a label.
+      if (document.isConsultation) l10n.reqPurposeConsultation,
       document.title,
       if (document.reference != null)
         l10n.docListReference(document.reference!),
@@ -830,6 +965,21 @@ class _DocumentRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    // **The row says which product it is** (`WN-284`). CON-15 gave a
+                    // consultation its own words for two of its states and a facts line
+                    // for the booked one; in the other five — waiting for a quote, paid,
+                    // in session, cancelled, expired — the row is word for word a
+                    // notarisation's. One line above the title, and only on the kind that
+                    // is not the default, so the list is legible without the filter.
+                    if (document.isConsultation) ...<Widget>[
+                      Text(
+                        l10n.reqPurposeConsultation,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                    ],
                     Text(document.title, style: theme.textTheme.titleMedium),
                     if (document.reference != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),
@@ -929,19 +1079,30 @@ class _DocumentRow extends StatelessWidget {
 ///
 /// Only for a consultation with a time and a length: a pool request has neither yet, and a
 /// line of blanks says less than no line. The lawyer is optional, since the pool has none.
-String? _consultationFacts(AppL10n l10n, DocumentSummary document) {
+/// When the session is, and who it is with — for either product (CON-15, `WN-285`).
+///
+/// **It used to be a consultation's line alone**, because a consultation is booked for a
+/// length the client chose and that length is part of what they bought. A notarial session
+/// is booked for a time too, and the row said nothing about it: the user read a status and
+/// a date that meant *last changed*. Under a heading that says "Upcoming", a row with no
+/// time on it is the one row that cannot do its job.
+///
+/// The length is still only a consultation's — a notarisation is sold as an act rather
+/// than an hour, and inventing a duration for it would be stating something nobody agreed.
+String? _sessionFacts(AppL10n l10n, DocumentSummary document) {
   final DateTime? at = document.scheduledAt;
-  final int? minutes = document.durationMinutes;
-  if (!document.isConsultation ||
-      at == null ||
-      minutes == null ||
-      minutes <= 0) {
-    return null;
-  }
+  if (at == null) return null;
   final String when = PhFormats.dateTime(at);
-  final String length = ConsultationDuration.labelOf(l10n, minutes);
-  final String? lawyer = document.enpName?.trim();
-  return lawyer == null || lawyer.isEmpty
-      ? l10n.docConsultationFactsNoLawyer(when, length)
-      : l10n.docConsultationFacts(lawyer, when, length);
+  final String? who = document.enpName?.trim();
+  final int? minutes = document.durationMinutes;
+
+  if (document.isConsultation && minutes != null && minutes > 0) {
+    final String length = ConsultationDuration.labelOf(l10n, minutes);
+    return who == null || who.isEmpty
+        ? l10n.docConsultationFactsNoLawyer(when, length)
+        : l10n.docConsultationFacts(who, when, length);
+  }
+  return who == null || who.isEmpty
+      ? l10n.docSessionFactsNoName(when)
+      : l10n.docSessionFacts(who, when);
 }

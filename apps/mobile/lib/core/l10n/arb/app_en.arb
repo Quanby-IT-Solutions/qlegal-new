@@ -2333,7 +2333,11 @@
   },
   "docListSubtitle": "Manage your notarization requests in one place.",
   "@docListSubtitle": {
-    "description": "DOC-2 — the line beneath the list heading, verbatim from the approved reference."
+    "description": "DOC-2 — the line beneath the list heading, verbatim from the approved reference. Drawn for an account that has only notarisations; see docListSubtitleWithConsultations for the other case."
+  },
+  "docListSubtitleWithConsultations": "Manage your notarizations and consultations in one place.",
+  "@docListSubtitleWithConsultations": {
+    "description": "DOC-2 / `WN-284` — the same line for an account that also has consultations, which the reference's wording excludes. Swapped rather than replaced: a client who has never booked a consultation should not be told this screen manages one."
   },
   "docListFilterAll": "All",
   "@docListFilterAll": {
@@ -2605,6 +2609,25 @@
     "placeholders": {
       "count": {"type": "num"}
     }
+  },
+  "docSessionFacts": "{who} · {when}",
+  "@docSessionFacts": {
+    "description": "DOC-2 / `WN-285` — the facts line for a booked session with no length to state: the notary or lawyer, and when it starts. A notarisation carries no duration the way a consultation does (the client buys the act, not the hour), so the consultation line's third field is dropped rather than left blank.",
+    "placeholders": {
+      "who": {},
+      "when": {}
+    }
+  },
+  "docSessionFactsNoName": "{when}",
+  "@docSessionFactsNoName": {
+    "description": "DOC-2 / `WN-285` — docSessionFacts before anyone is assigned. The time alone, which is the fact the user has to act on.",
+    "placeholders": {
+      "when": {}
+    }
+  },
+  "docListSectionUpcoming": "Upcoming",
+  "@docListSectionUpcoming": {
+    "description": "DOC-2 / `WN-285` — the section above In Progress, holding every row with a session to attend: a consultation booked for Thursday, a notarial session starting in an hour, a meeting running right now. Sorted by when it starts rather than when it last changed, because an appointment is a thing you have to be at."
   },
   "docConsultationFacts": "{lawyer} · {when} · {length}",
   "@docConsultationFacts": {
@@ -3916,6 +3939,66 @@
   "notShowMore": "Show more notifications",
   "@notShowMore": {
     "description": "NTF-9 / `WN-283` — draws the next page of rows."
+  },
+  "docChipChecking": "Checking",
+  "@docChipChecking": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: the file is still being scanned. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipNeedsCopy": "Needs a copy",
+  "@docChipNeedsCopy": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: scanning refused the file. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipWaiting": "Waiting",
+  "@docChipWaiting": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: sent, and waiting on a notary or a lawyer — one pile for both, so the chip names neither. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipOffers": "Offers",
+  "@docChipOffers": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: notaries have bid in the open pool and the user has to compare them. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipQuote": "Quote",
+  "@docChipQuote": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: one notary has answered with a price. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipBooked": "Booked",
+  "@docChipBooked": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: a consultation with a time on it. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipJoinNow": "Join now",
+  "@docChipJoinNow": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: the session is running — the full wording is already short, and shortening it further would lose the instruction. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipToSign": "To sign",
+  "@docChipToSign": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: the document is waiting for the user's signature. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipInvited": "Invited",
+  "@docChipInvited": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: someone else's document, which the user has been asked to sign. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipNotarized": "Notarized",
+  "@docChipNotarized": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: finished and sealed. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipCompleted": "Completed",
+  "@docChipCompleted": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: a consultation that has happened. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipExpired": "Expired",
+  "@docChipExpired": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: the row's own badge keeps the gentler wording; a filter chip is a pile, not a verdict about someone's document. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docChipCancelled": "Cancelled",
+  "@docChipCancelled": {
+    "description": "DOC-2 / `WN-284` — the filter chip for this pile: cancelled by either side. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
+  },
+  "docListKindNotarizations": "Notarizations",
+  "@docListKindNotarizations": {
+    "description": "DOC-2 / `WN-284` — one of the two product chips in the filter row, beside the statuses. Plural, because the chip names a pile rather than a booking."
+  },
+  "docListKindConsultations": "Consultations",
+  "@docListKindConsultations": {
+    "description": "DOC-2 / `WN-284` — narrows the list to consultations: the other product, which until now could only be found through the two statuses that happen to name it."
   },
   "docListShowingCount": "Showing {shown} of {total} documents.",
   "@docListShowingCount": {

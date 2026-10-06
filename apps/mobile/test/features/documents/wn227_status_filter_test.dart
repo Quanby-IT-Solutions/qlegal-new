@@ -132,10 +132,18 @@ void main() {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
 
+      // **Short on the eye, full in the ear** (`WN-284`). Thirteen statuses carrying
+      // their full sentence wrapped this row to four lines on a 390pt phone, so the chip
+      // takes the two-word form and the screen reader is given the whole status.
       expect(find.text('All  6'), findsOneWidget);
-      expect(find.text('Waiting for notary  2'), findsOneWidget);
-      expect(find.text('Your quote is ready  1'), findsOneWidget);
+      expect(find.text('Waiting  2'), findsOneWidget);
+      expect(find.text('Quote  1'), findsOneWidget);
       expect(find.text('Cancelled  1'), findsOneWidget);
+
+      expect(
+        tester.getSemantics(find.text('Quote  1')).label,
+        'Your quote is ready, 1 document',
+      );
     });
 
     testWidgets('choosing one shows only that pile', (
@@ -149,7 +157,7 @@ void main() {
       expect(find.text('Deed of Sale'), findsOneWidget);
       expect(find.text('Document 1'), findsOneWidget);
 
-      await tester.tap(find.text('Your quote is ready  1'));
+      await tester.tap(find.text('Quote  1'));
       await tester.pumpAndSettle();
 
       expect(find.text('Deed of Sale'), findsOneWidget);
@@ -190,7 +198,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('All  2'), findsNothing);
-      expect(find.text('Waiting for notary  2'), findsNothing);
+      expect(find.text('Waiting  2'), findsNothing);
       expect(find.text('Document 1'), findsOneWidget);
     });
   });
@@ -202,7 +210,7 @@ void main() {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
 
-      await tester.tap(find.text('Your quote is ready  1'));
+      await tester.tap(find.text('Quote  1'));
       await tester.pumpAndSettle();
       expect(find.text('Deed of Sale'), findsOneWidget);
 
@@ -223,7 +231,7 @@ void main() {
             'leaving an empty screen under a chip insisting something is selected',
       );
       expect(
-        find.text('Your quote is ready  1'),
+        find.text('Quote  1'),
         findsNothing,
         reason: 'the chip goes with the pile it counted',
       );
@@ -235,7 +243,7 @@ void main() {
       await tester.pumpWidget(wrap(mixed));
       await tester.pump();
 
-      await tester.tap(find.text('Waiting for notary  2'));
+      await tester.tap(find.text('Waiting  2'));
       await tester.pumpAndSettle();
 
       expect(
