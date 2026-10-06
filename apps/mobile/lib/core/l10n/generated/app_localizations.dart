@@ -4152,6 +4152,12 @@ abstract class AppL10n {
   /// **'Notarial fee'**
   String get reqReviewFeeNotarial;
 
+  /// CON-5 — fee line for qreditsFeePhp, named as web's MeetingFeeBreakdownView names it. Drawn only when the server bills a Qredits amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform fee'**
+  String get reqReviewFeePlatform;
+
   /// REQ-1 — fee line for convenienceFeePhp, named the way a receipt would.
   ///
   /// In en, this message translates to:
