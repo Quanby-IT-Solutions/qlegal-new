@@ -76,7 +76,6 @@ export function RegistryFiltersToolbar({
 
 	const actTypeLabel =
 		actTypeFilter === "all" ? "All act types" : REGISTRY_ACT_TYPE_LABELS[actTypeFilter]
-
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
 			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">

@@ -32,8 +32,10 @@ import {
 	isLegalSupportTag,
 	isSalesSupportTag,
 	isTechSupportTag,
+	isWarehouseSupportTag,
 	QUANBY_TECH_SUPPORT_TAG,
 	SALES_SUPPORT_TAG,
+	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
 function PeerRow({
@@ -78,6 +80,10 @@ function PeerRow({
 				) : isAccountingSupportTag(peer.supportTag) ? (
 					<p className="text-muted-foreground text-xs">
 						Billing, payments, refunds, and token purchases
+					</p>
+				) : isWarehouseSupportTag(peer.supportTag) ? (
+					<p className="text-muted-foreground text-xs">
+						Token supply, stock, and token request questions
 					</p>
 				) : (
 					<p className="text-muted-foreground truncate text-xs">{peer.email}</p>
@@ -138,6 +144,7 @@ export function MessagesNewChatDialog() {
 	const legalPeers = supportList.filter(peer => peer.supportTag === ENA_SUPPORT_TAG)
 	const salesPeers = supportList.filter(peer => peer.supportTag === SALES_SUPPORT_TAG)
 	const accountingPeers = supportList.filter(peer => peer.supportTag === ACCOUNTING_SUPPORT_TAG)
+	const warehousePeers = supportList.filter(peer => peer.supportTag === WAREHOUSE_SUPPORT_TAG)
 
 	React.useEffect(() => {
 		if (!open) setQuery("")
@@ -225,6 +232,13 @@ export function MessagesNewChatDialog() {
 									title="Billing & payments"
 									description="QLegal Accounting — payments, refunds, and token purchases"
 									peers={accountingPeers}
+									disabled={isOpeningConversation}
+									onPick={peer => void handlePick(peer)}
+								/>
+								<SupportPeerSection
+									title="Token supply"
+									description="QLegal Token Warehouse — token stock and supply requests"
+									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>

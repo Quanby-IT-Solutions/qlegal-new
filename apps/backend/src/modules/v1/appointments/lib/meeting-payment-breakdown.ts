@@ -30,6 +30,11 @@ export function qreditsFeePhpFromConsumed(qreditsConsumed: number): number {
 	return normalizeQreditsConsumed(qreditsConsumed) * TOKEN_PHP_PER_TOKEN
 }
 
+/** A ₱0 notarial quote is free for the client; the ENP is still debited Qredits at session end. */
+function clientQreditsFeePhp(notarialFeePhp: number, qreditsConsumed: number): number {
+	return notarialFeePhp > 0 ? qreditsFeePhpFromConsumed(qreditsConsumed) : 0
+}
+
 /** Flat session Qredit count from appointment fields (same formula as ENP wallet debit). */
 export function estimateAppointmentQreditsConsumed(input: {
 	expectedSessionSignerCount?: number | null
@@ -73,11 +78,12 @@ export function computeMeetingPaymentBreakdown(
 ): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const qreditsConsumed = normalizeQreditsConsumed(input.qreditsConsumed)
-	const qreditsFeePhp = qreditsFeePhpFromConsumed(qreditsConsumed)
+	const qreditsFeePhp = clientQreditsFeePhp(notarial, qreditsConsumed)
 	const feeBase = notarial + qreditsFeePhp
 	/** Legacy field retained in the contract; convenience fee is no longer charged. */
 	const convenienceFeePhp = 0
-	const processingFeePhp = computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel)
+	const processingFeePhp =
+		feeBase > 0 ? computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel) : 0
 	const vatBase = feeBase + processingFeePhp
 	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp
@@ -101,7 +107,7 @@ export function computeTokensMeetingPaymentBreakdown(
 ): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const consumed = normalizeQreditsConsumed(qreditsConsumed)
-	const qreditsFeePhp = qreditsFeePhpFromConsumed(consumed)
+	const qreditsFeePhp = clientQreditsFeePhp(notarial, consumed)
 	const convenienceFeePhp = 0
 	const processingFeePhp = 0
 	const vatBase = notarial + qreditsFeePhp
@@ -127,7 +133,7 @@ export function computeCashMeetingPaymentBreakdown(
 ): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const consumed = normalizeQreditsConsumed(qreditsConsumed)
-	const qreditsFeePhp = qreditsFeePhpFromConsumed(consumed)
+	const qreditsFeePhp = clientQreditsFeePhp(notarial, consumed)
 	return {
 		notarialFeePhp: notarial,
 		qreditsConsumed: consumed,

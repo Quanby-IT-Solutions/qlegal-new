@@ -92,10 +92,11 @@ describe("RenSignerScheduleEditor", () => {
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Update schedules" })).toBeDisabled()
 
-		const inputs = screen.getAllByLabelText("Schedule")
-		expect(inputs).toHaveLength(2)
-		fireEvent.change(inputs[1]!, {
-			target: { value: toDatetimeLocalValue(later) },
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		const timeInputs = screen.getAllByLabelText("Schedule time")
+		expect(timeInputs).toHaveLength(2)
+		fireEvent.change(timeInputs[1]!, {
+			target: { value: toDatetimeLocalValue(later).split("T")[1] },
 		})
 
 		const save = screen.getByRole("button", { name: "Update schedules" })

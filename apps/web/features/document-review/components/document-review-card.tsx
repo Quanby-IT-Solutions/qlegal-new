@@ -44,6 +44,7 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 
@@ -748,7 +749,11 @@ export function DocumentReviewCard({
 
 					{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
 
-					{r.proposedSlots.length > 0 && r.status === "pending" && (
+					{isConsultation ? (
+						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+
+					{!isConsultation && r.proposedSlots.length > 0 && r.status === "pending" && (
 						<div className="flex flex-wrap items-center gap-1.5">
 							<span className="text-muted-foreground text-xs">Preferred times:</span>
 							{r.proposedSlots.map(s => (

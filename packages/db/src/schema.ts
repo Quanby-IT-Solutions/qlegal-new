@@ -1107,6 +1107,45 @@ export const secretarySubOrgMemberships = createTable(
 	]
 )
 
+/**
+ * Sub-org admin reserves a secretary email; the account is created when that email signs up
+ * (email/password or Google) and is then claimed into `secretary_sub_org_memberships`.
+ */
+export const secretaryInvites = createTable(
+	"secretary_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Set when the invite is claimed; null while the email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		name: t.text("name").notNull(),
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		acceptedAt: t.timestamp("accepted_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_invites_sub_org_id_idx").on(t.subOrgId),
+		index("secretary_invites_email_idx").on(t.email),
+		uniqueIndex("secretary_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+	]
+)
+
 export const firmClientInvites = createTable(
 	"firm_client_invites",
 	t => ({
@@ -4000,6 +4039,8 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** Which SC API the act was synced to (from `SUPREME_COURT_API_URL` at sync time). */
+		scEnvironment: t.text("sc_environment").$type<"production" | "staging" | "legacy" | "stub">(),
 		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
 		scUploadStatus: t
 			.text("sc_upload_status")
@@ -5467,6 +5508,7 @@ export const relations = defineRelations(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -6848,6 +6890,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
