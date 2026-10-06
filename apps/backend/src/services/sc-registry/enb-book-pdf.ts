@@ -24,19 +24,22 @@ const CELL_PADDING = 2.5
 const FACILITY_NAME = "Quanby Legal - Electronic Notary Services"
 
 const COLUMNS: { title: string; weight: number }[] = [
-	{ title: "ENTRY NO. (Doc-Page-Month-Year)", weight: 1.1 },
-	{ title: "ELECTRONIC NOTARIAL ACT EXECUTED", weight: 0.9 },
-	{ title: "DATE AND TIME OF ELECTRONIC NOTARIAL ACT", weight: 0.9 },
-	{ title: "TITLE OR DESCRIPTION OF NOTARIZED ELECTRONIC DOCUMENT", weight: 1.2 },
-	{ title: "NAME OF EACH PRINCIPAL", weight: 1.1 },
-	{ title: "NAME OF EACH WITNESS (IF ANY)", weight: 1 },
-	{ title: "COMPETENT EVIDENCE OF IDENTITY", weight: 1.1 },
-	{ title: "FEE CHARGED", weight: 0.6 },
-	{ title: "PARTIES WITHIN THE PHILIPPINES / LIMITED EXTRATERRITORIAL VENUE", weight: 0.8 },
-	{ title: "MODE OF NOTARIZATION (IEN/REN)", weight: 0.9 },
-	{ title: "REASONS FOR NOT COMPLETING THE ACT", weight: 1 },
-	{ title: "INSPECT / COPY / CTC REQUESTS", weight: 1.1 },
-	{ title: "SC NOTARIAL REGISTRY ID (NRID)", weight: 1.1 },
+	{ title: "ENTRY NO.", weight: 1 },
+	{ title: "NOTARIAL ACT [or NOTARIAL REQUEST]", weight: 0.9 },
+	{ title: "DATE & TIME OF NOTARIZATION", weight: 0.8 },
+	{ title: "DOCUMENT TITLE OR DESCRIPTION", weight: 1.1 },
+	{ title: "NAME & ADDRESS OF THE PRINCIPAL(S) AND COMPETENT EVIDENCE OF IDENTITY", weight: 1.2 },
+	{ title: "SIGNATURE OF PRINCIPAL(S)", weight: 0.9 },
+	{ title: "NAME & ADDRESS OF WITNESS(ES) AND COMPETENT EVIDENCE OF IDENTITY", weight: 1.1 },
+	{ title: "SIGNATURE OF WITNESS(ES)", weight: 0.9 },
+	{ title: "FEES CHARGED", weight: 0.55 },
+	{ title: "LOCATION OF THE PARTIES AT THE TIME OF NOTARIZATION", weight: 1 },
+	{ title: "MODE OF NOTARIZATION [IEN or REN]", weight: 0.6 },
+	{ title: "ENP'S REMARKS [incl. reasons for not completing]", weight: 0.95 },
+	{ title: "DOCUMENT REFERENCE NO. (ENP No.-Entry No. / NRID)", weight: 1.1 },
+	{ title: "PURPOSE OF REQUEST", weight: 0.8 },
+	{ title: "DOCUMENT INFORMATION SPECIFIED BY THE REQUESTING PARTY", weight: 1 },
+	{ title: "STATUS OF NOTARIAL ACT OR NOTARIAL REQUEST", weight: 0.9 },
 ]
 
 /** Standard PDF fonts only encode WinAnsi; replace anything else so drawText never throws. */
@@ -93,23 +96,54 @@ function titleCase(value: string): string {
 	return value.replace(/\b\w/g, c => c.toUpperCase())
 }
 
-function partyNames(act: RegistryAct, witness: boolean): string {
-	const names = act.parties
+function partyNamesFor(act: RegistryAct, witness: boolean): string[] {
+	return act.parties
 		.filter(p => /witness/i.test(p.role) === witness)
 		.map(p => p.name.trim())
 		.filter(Boolean)
-	return names.length > 0 ? names.join("; ") : "-"
 }
 
-function identityEvidence(act: RegistryAct): string {
-	const evidence = act.partyIdentityEvidence ?? []
-	if (evidence.length === 0) return "-"
-	return evidence.map(row => `${row.name}: ${row.governmentIdType}`).join("; ")
+function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
+	const names = partyNamesFor(act, witness)
+	if (names.length === 0) return "-"
+	const role = witness ? "witness" : "principal"
+	return names
+		.map(name => {
+			const evidence = (act.partyIdentityEvidence ?? []).find(
+				r => r.role === role && r.name.trim().toLowerCase() === name.toLowerCase()
+			)
+			return `${name} (${evidence?.governmentIdType?.trim() || "evidence of identity on file"})`
+		})
+		.join("; ")
 }
 
-function withinPhilippines(act: RegistryAct): string {
+function signatures(act: RegistryAct, witness: boolean): string {
+	const role = witness ? "witness" : "principal"
+	const signed = (act.principalEnbSignatures ?? []).filter(s => (s.signerRole ?? "principal") === role)
+	if (signed.length > 0) {
+		return signed.map(s => `Signed electronically by ${s.signerName}, ${formatDateTime(s.signedAt)}`).join("; ")
+	}
+	if (partyNamesFor(act, witness).length === 0) return "-"
+	return act.completionStatus === "completed"
+		? "[digital signature on the notarized electronic document]"
+		: "[pending signature]"
+}
+
+function documentDescription(act: RegistryAct): string {
+	const title = act.title.trim() || "-"
+	if (act.signingMode === "pre_signed") return `${title} (pre-signed before the notarization session)`
+	if (act.signingMode === "live") return `${title} (signed during the notarization session)`
+	return title
+}
+
+function partiesLocation(act: RegistryAct): string {
 	const location = act.notarizationLocation?.trim() ?? ""
-	return /embassy|consular|honorary consul|extraterritorial/i.test(location) ? "No" : "Yes"
+	if (/embassy|consular|honorary consul|extraterritorial/i.test(location)) {
+		return `Party is abroad (${location})`
+	}
+	return location
+		? `All parties are within the Philippines; ${location}`
+		: "All parties are within the Philippines"
 }
 
 function notCompletedReason(act: RegistryAct): string {
@@ -125,25 +159,60 @@ function notCompletedReason(act: RegistryAct): string {
 	return "-"
 }
 
-function accessRequests(act: RegistryAct): string {
+function notarialActOrRequest(act: RegistryAct): string {
+	const label = `Notarial Act: ${titleCase(mapRegistryActTypeToSc(act.actType))}`
+	const requests = act.enbAccessRequests ?? []
+	if (requests.length === 0) return label
+	const kinds = Array.from(
+		new Set(
+			requests.map(req =>
+				req.certifiedTrueCopy
+					? "Reproduction (CTC)"
+					: req.requestType === "copy"
+						? "Reproduction"
+						: "Inspection"
+			)
+		)
+	)
+	return `${label}; Notarial Request: ${kinds.join(", ")}`
+}
+
+function requestPurposes(act: RegistryAct): string {
+	const requests = act.enbAccessRequests ?? []
+	if (requests.length === 0) return "-"
+	return requests
+		.map(req => req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)
+		.join(" | ")
+}
+
+function requestedDocumentInfo(act: RegistryAct): string {
 	const requests = act.enbAccessRequests ?? []
 	if (requests.length === 0) return "-"
 	return requests
 		.map(req => {
-			const kind = req.certifiedTrueCopy
-				? "CTC"
-				: req.requestType === "copy"
-					? "Copy"
-					: "Inspect"
-			const outcome =
-				req.outcome === "granted"
-					? "Granted"
-					: req.outcome === "refused"
-						? `Refused - ${req.refusalReason?.trim() || "reason on file"}`
-						: "Pending"
-			return `${kind}: ${req.requesterName}; purpose: ${req.lawfulPurpose}; ${outcome}`
+			const form = req.enbComplianceForm ?? req.ctcComplianceForm
+			if (!form) return req.registryActTitle?.trim() || "-"
+			const witnesses = form.witnessNames?.trim() ? `; Witness: ${form.witnessNames.trim()}` : ""
+			return `${form.notarialActDate} ${form.documentType}; Principal: ${form.principalNames}${witnesses}`
 		})
 		.join(" | ")
+}
+
+function actAndRequestStatus(act: RegistryAct): string {
+	const status =
+		act.completionStatus === "void"
+			? "Void"
+			: act.completionStatus === "incomplete"
+				? "Not completed"
+				: "Notarized"
+	const requests = (act.enbAccessRequests ?? []).map(req =>
+		req.outcome === "granted"
+			? "Request granted"
+			: req.outcome === "refused"
+				? `Request denied (${req.refusalReason?.trim() || "reason on file"})`
+				: "Request pending"
+	)
+	return [status, ...requests].join("; ")
 }
 
 /** `scExternalRef` is stored as `NRID-…|NRN-…`; stub IDs are not real SC records. */
@@ -155,21 +224,25 @@ function nrid(act: RegistryAct): string {
 	return id
 }
 
-function rowCells(act: RegistryAct): string[] {
+function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
+	const entryNo = act.entryNumber?.trim() || act.actNumber
 	return [
-		act.entryNumber?.trim() || act.actNumber,
-		titleCase(mapRegistryActTypeToSc(act.actType)),
+		entryNo,
+		notarialActOrRequest(act),
 		formatDateTime(act.executedAt),
-		act.title.trim() || "-",
-		partyNames(act, false),
-		partyNames(act, true),
-		identityEvidence(act),
+		documentDescription(act),
+		partiesWithEvidence(act, false),
+		signatures(act, false),
+		partiesWithEvidence(act, true),
+		signatures(act, true),
 		`PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
-		withinPhilippines(act),
+		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),
-		accessRequests(act),
-		nrid(act),
+		`${header.notaryPublicNumber}-${entryNo}; NRID: ${nrid(act)}`,
+		requestPurposes(act),
+		requestedDocumentInfo(act),
+		actAndRequestStatus(act),
 	]
 }
 
@@ -278,7 +351,7 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	}
 
 	for (const act of acts) {
-		const cells = rowCells(act).map((text, i) =>
+		const cells = rowCells(act, header).map((text, i) =>
 			wrapText(text, font, FONT_SIZE, (widths[i] ?? 0) - CELL_PADDING * 2)
 		)
 		const rowHeight = Math.max(...cells.map(l => l.length)) * lineHeight + CELL_PADDING * 2
