@@ -624,6 +624,8 @@ export const env = createEnv({
 		LMS_INTEGRATION_SSO_REDIRECT_URI: z.string().url().optional(),
 		/** QLegal `returnTo` after QLearn SSO; default `{PUBLIC_APP_URL}/sso/callback`. */
 		LMS_INTEGRATION_QLEGAL_RETURN_URI: z.string().url().optional(),
+		/** Notario `returnTo` after QLearn SSO; default `{PUBLIC_APP_URL}/sso/callback` for Notario users only. */
+		LMS_INTEGRATION_NOTARIO_RETURN_URI: z.string().url().optional(),
 		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("create_code"),
 		LMS_INTEGRATION_SSO_REDEEM_URL: z.string().url().optional(),
 		LMS_INTEGRATION_SSO_HMAC_FALLBACK: z.enum(["true", "false"]).optional(),

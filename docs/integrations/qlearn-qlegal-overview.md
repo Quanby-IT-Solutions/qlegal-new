@@ -51,7 +51,8 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 | `LMS_INTEGRATION_BASE_URL` | `https://core.qlearns.com/api/v1` |
 | `LMS_INTEGRATION_COURSE_URL` / `LMS_INTEGRATION_SSO_REDIRECT_URI` | create-code `redirectUri` |
 | `LMS_INTEGRATION_DEFAULT_CLASS_CODE` | `classCode` (e.g. `qlegal-12345`) |
-| `LMS_INTEGRATION_QLEGAL_RETURN_URI` | optional `returnTo` on QLegal-built redeem URLs |
+| `LMS_INTEGRATION_QLEGAL_RETURN_URI` | optional `returnTo` for QLegal users |
+| `LMS_INTEGRATION_NOTARIO_RETURN_URI` | optional `returnTo` for Notario users |
 
 ---
 
