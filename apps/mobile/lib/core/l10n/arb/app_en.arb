@@ -4268,6 +4268,14 @@
   "@vidEndedTitle": {
     "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires."
   },
+  "vidEndedConsultationTitle": "This consultation session is complete.",
+  "@vidEndedConsultationTitle": {
+    "description": "CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent."
+  },
+  "vidEndedConsultationBody": "Your receipt and the session details stay available. You'll find this consultation in My documents.",
+  "@vidEndedConsultationBody": {
+    "description": "CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is."
+  },
   "vidEndedBody": "The notary is completing your document now. We'll notify you the moment it's ready, and you'll find it in your documents.",
   "@vidEndedBody": {
     "description": "VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck."

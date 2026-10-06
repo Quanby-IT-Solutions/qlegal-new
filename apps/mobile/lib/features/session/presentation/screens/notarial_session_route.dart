@@ -41,6 +41,7 @@ import 'package:mobile/features/session/presentation/widgets/session_chat_panel.
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -1522,9 +1523,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         : ParticipantVideo(participant: sharer, showScreenShare: true);
   }
 
+  /// Whether this session is a consultation (CON-8). False until the shared read answers,
+  /// and false if it fails — the notarisation presentation is the stricter one.
+  bool get _isConsultation => switch (widget.appointmentId) {
+    final String id =>
+      ref.watch(sessionAppointmentProvider(id)).value?.isConsultation ?? false,
+    null => false,
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
+      isConsultation: _isConsultation,
       state: _state,
       notaryName: _isEnp && _room.remotes.isEmpty
           ? context.l10n.vidEnpWaitingParticipants

@@ -5748,6 +5748,18 @@ abstract class AppL10n {
   /// **'Your session is finished'**
   String get vidEndedTitle;
 
+  /// CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This consultation session is complete.'**
+  String get vidEndedConsultationTitle;
+
+  /// CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is.
+  ///
+  /// In en, this message translates to:
+  /// **'Your receipt and the session details stay available. You\'ll find this consultation in My documents.'**
+  String get vidEndedConsultationBody;
+
   /// VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

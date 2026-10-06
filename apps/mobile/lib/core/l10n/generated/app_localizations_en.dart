@@ -3345,6 +3345,14 @@ class AppL10nEn extends AppL10n {
   String get vidEndedTitle => 'Your session is finished';
 
   @override
+  String get vidEndedConsultationTitle =>
+      'This consultation session is complete.';
+
+  @override
+  String get vidEndedConsultationBody =>
+      'Your receipt and the session details stay available. You\'ll find this consultation in My documents.';
+
+  @override
   String get vidEndedBody =>
       'The notary is completing your document now. We\'ll notify you the moment it\'s ready, and you\'ll find it in your documents.';
 
@@ -8596,6 +8604,14 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidEndedConsultationTitle =>
+      '«Ţĥîš çôñšûļţáţîôñ šéššîôñ îš çômpļéţé. ng ang mga sa ay»';
+
+  @override
+  String get vidEndedConsultationBody =>
+      '«Ÿôûř řéçéîpţ áñð ţĥé šéššîôñ ðéţáîļš šţáÿ áváîļábļé. Ÿôû\'ļļ fîñð ţĥîš çôñšûļţáţîôñ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidEndedBody =>
