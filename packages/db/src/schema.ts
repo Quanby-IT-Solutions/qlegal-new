@@ -4039,6 +4039,8 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** Which SC API the act was synced to (from `SUPREME_COURT_API_URL` at sync time). */
+		scEnvironment: t.text("sc_environment").$type<"production" | "staging" | "legacy" | "stub">(),
 		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
 		scUploadStatus: t
 			.text("sc_upload_status")
