@@ -4952,7 +4952,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqReviewIntroConsultation =>
-      'Confirm the details below before sending your consultation request.';
+      'Confirm the details below. We\'ll send your request to available lawyers, and one of them will send you a quote.';
 
   @override
   String get reqPurposeTitle => 'What do you need?';
@@ -10224,7 +10224,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewIntroConsultation =>
-      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ béfôřé šéñðîñğ ÿôûř çôñšûļţáţîôñ řéqûéšţ. ng ang mga sa ay at ito para»';
+      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ. Ŵé\'ļļ šéñð ÿôûř řéqûéšţ ţô áváîļábļé ļáŵÿéřš, áñð ôñé ôf ţĥém ŵîļļ šéñð ÿôû á qûôţé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get reqPurposeTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';

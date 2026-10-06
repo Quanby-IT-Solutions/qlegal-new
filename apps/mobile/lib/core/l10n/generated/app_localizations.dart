@@ -8490,10 +8490,10 @@ abstract class AppL10n {
   /// **'Consultations happen on video. Choose how long you need with the lawyer.'**
   String get reqModeIntroConsultation;
 
-  /// REQ-1 / NPR-2 — the review line for a consultation. `reqReviewIntro` calls it a notarization request, which this is not.
+  /// REQ-1 / NPR-2 / CON-1 — the review line for a consultation. Says what happens next: the request goes to the open pool and a lawyer takes it, so nothing on this screen may imply the client chose a lawyer (docs/integrations/con-1-consultation-booking-shape.md).
   ///
   /// In en, this message translates to:
-  /// **'Confirm the details below before sending your consultation request.'**
+  /// **'Confirm the details below. We\'ll send your request to available lawyers, and one of them will send you a quote.'**
   String get reqReviewIntroConsultation;
 
   /// REQ-1 / NPR-2 — heads the notarisation-or-consultation choice, the first thing the request asks now that both exist.

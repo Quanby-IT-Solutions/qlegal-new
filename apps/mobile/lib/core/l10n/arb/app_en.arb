@@ -6314,9 +6314,9 @@
   "@reqModeIntroConsultation": {
     "description": "REQ-1 / NPR-2 — the mode step's line for a consultation. `reqModeIntro` talks about the notarization and the document type, neither of which is what this booking is."
   },
-  "reqReviewIntroConsultation": "Confirm the details below before sending your consultation request.",
+  "reqReviewIntroConsultation": "Confirm the details below. We'll send your request to available lawyers, and one of them will send you a quote.",
   "@reqReviewIntroConsultation": {
-    "description": "REQ-1 / NPR-2 — the review line for a consultation. `reqReviewIntro` calls it a notarization request, which this is not."
+    "description": "REQ-1 / NPR-2 / CON-1 — the review line for a consultation. Says what happens next: the request goes to the open pool and a lawyer takes it, so nothing on this screen may imply the client chose a lawyer (docs/integrations/con-1-consultation-booking-shape.md)."
   },
   "reqPurposeTitle": "What do you need?",
   "@reqPurposeTitle": {
