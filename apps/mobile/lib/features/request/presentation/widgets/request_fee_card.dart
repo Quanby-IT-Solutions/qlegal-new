@@ -2,18 +2,28 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestFeeCard extends StatelessWidget {
-  const RequestFeeCard({super.key, required this.fee});
+  const RequestFeeCard({
+    super.key,
+    required this.fee,
+    this.purpose = AppointmentPurpose.notarization,
+  });
 
   final FeeBreakdown fee;
+
+  /// What the fee is for (CON-6). A consultation's first line is the lawyer's fee, not a
+  /// notarial fee, and its heading cannot say "Notarial fees".
+  final AppointmentPurpose purpose;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool isConsultation = purpose == AppointmentPurpose.consultation;
 
     return QCard(
       tone: QCardTone.tinted,
@@ -23,20 +33,38 @@ class RequestFeeCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              l10n.reqQuoteFeesTitle,
+              isConsultation
+                  ? l10n.reqQuoteFeesTitleConsultation
+                  : l10n.reqQuoteFeesTitle,
               style: theme.textTheme.titleLarge,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
+          // **Every part [FeeBreakdown.isConsistent] counts is drawn** (CON-5). The check
+          // sums five parts; the card used to draw four, so a quote carrying Qredits passed
+          // the check and then showed rows that stopped short of the total. A part that is
+          // zero is not drawn: `convenienceFeePhp` is structurally zero on the server
+          // ("no longer charged"), and a ₱0 row is noise between rows that carry money.
           if (fee.isConsistent) ...<Widget>[
             _FeeLine(
-              label: l10n.reqReviewFeeNotarial,
+              label: isConsultation
+                  ? l10n.reqConsultationLawyerFee
+                  : l10n.reqReviewFeeNotarial,
               amountPhp: fee.notarialFeePhp,
             ),
-            _FeeLine(
-              label: l10n.reqReviewFeeConvenience,
-              amountPhp: fee.convenienceFeePhp,
-            ),
+            // Web's `MeetingFeeBreakdownView` calls this line "Platform fee". The client is
+            // not meant to pay Qredits (CON-2); while the server still bills them, the row
+            // makes that charge visible where the client pays.
+            if (fee.qreditsFeePhp > 0)
+              _FeeLine(
+                label: l10n.reqReviewFeePlatform,
+                amountPhp: fee.qreditsFeePhp,
+              ),
+            if (fee.convenienceFeePhp > 0)
+              _FeeLine(
+                label: l10n.reqReviewFeeConvenience,
+                amountPhp: fee.convenienceFeePhp,
+              ),
             _FeeLine(
               label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
               amountPhp: fee.processingFeePhp,
@@ -93,19 +121,23 @@ class _FeeLine extends StatelessWidget {
   final String label;
   final int amountPhp;
 
+  // One announcement per line — "Platform fee, ₱50" — rather than a label and an
+  // amount a screen reader reaches separately and the user has to pair up.
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-    child: Row(
-      children: <Widget>[
-        Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-        Text(
-          PhFormats.currency(amountPhp),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-      ],
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Text(
+            PhFormats.currency(amountPhp),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ],
+      ),
     ),
   );
 }

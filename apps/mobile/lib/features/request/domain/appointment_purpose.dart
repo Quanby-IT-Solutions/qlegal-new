@@ -41,6 +41,17 @@ enum AppointmentPurpose {
       ? const <SessionMode>[SessionMode.remote]
       : SessionMode.principalSelectable;
 
+  /// Whether the client is asked to opt in to recording for [mode] (CON-3).
+  ///
+  /// A video meeting is the only thing that can be recorded — web shows its checkbox
+  /// under the same condition. **A consultation is never asked**: the server refuses to
+  /// record one (`sessions.service.ts`, "Server recording is not used for consultation
+  /// sessions") while `estimateConsultationSessionTokenCharge` still adds a Qredit for the
+  /// opt-in, so the question could only ever buy nothing.
+  bool asksRecordingFor(SessionMode? mode) =>
+      this != AppointmentPurpose.consultation &&
+      (mode?.usesVideoMeeting ?? false);
+
   String labelOf(AppL10n l10n) => switch (this) {
     AppointmentPurpose.notarization => l10n.reqPurposeNotarization,
     AppointmentPurpose.consultation => l10n.reqPurposeConsultation,

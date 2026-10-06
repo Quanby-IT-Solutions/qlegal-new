@@ -179,6 +179,138 @@ final class SessionJoinClientProvider
 
 String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
+
+@ProviderFor(sessionAppointment)
+const sessionAppointmentProvider = SessionAppointmentFamily._();
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
+
+final class SessionAppointmentProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<SessionAppointment>,
+          SessionAppointment,
+          FutureOr<SessionAppointment>
+        >
+    with
+        $FutureModifier<SessionAppointment>,
+        $FutureProvider<SessionAppointment> {
+  /// The appointment's purpose, time and length, for the lobby, the live session and the
+  /// ended panel alike (CON-8).
+  ///
+  /// **One owner for all three screens**, so they cannot disagree about whether this is a
+  /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+  /// the stricter presentation — and never blocks entry.
+  ///
+  /// **Kept alive** so the answer the lobby read is still there when the live session opens
+  /// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+  /// and offers "Sign now".
+  const SessionAppointmentProvider._({
+    required SessionAppointmentFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'sessionAppointmentProvider',
+         isAutoDispose: false,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionAppointmentHash();
+
+  @override
+  String toString() {
+    return r'sessionAppointmentProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<SessionAppointment> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<SessionAppointment> create(Ref ref) {
+    final argument = this.argument as String;
+    return sessionAppointment(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is SessionAppointmentProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$sessionAppointmentHash() =>
+    r'c56585154a2c34e06541628bd7d3723bd8e97f26';
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
+
+final class SessionAppointmentFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<SessionAppointment>, String> {
+  const SessionAppointmentFamily._()
+    : super(
+        retry: null,
+        name: r'sessionAppointmentProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: false,
+      );
+
+  /// The appointment's purpose, time and length, for the lobby, the live session and the
+  /// ended panel alike (CON-8).
+  ///
+  /// **One owner for all three screens**, so they cannot disagree about whether this is a
+  /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+  /// the stricter presentation — and never blocks entry.
+  ///
+  /// **Kept alive** so the answer the lobby read is still there when the live session opens
+  /// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+  /// and offers "Sign now".
+
+  SessionAppointmentProvider call(String appointmentId) =>
+      SessionAppointmentProvider._(argument: appointmentId, from: this);
+
+  @override
+  String toString() => r'sessionAppointmentProvider';
+}
+
 /// Opens the provider's hosted check in the browser.
 ///
 /// **Its own provider so a test can prove the round trip without a plugin** — the same

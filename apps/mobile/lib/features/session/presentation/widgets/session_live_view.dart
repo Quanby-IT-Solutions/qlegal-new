@@ -34,6 +34,8 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.consultationDocuments = const <ConsultationDocumentEntry>[],
+    this.isConsultation = false,
     this.onManageDocuments,
     this.onRetryMedia,
     this.onMediaSettings,
@@ -63,6 +65,12 @@ class SessionLiveView extends StatelessWidget {
   final String? signActionLabel;
   final String? signingStatus;
   final VoidCallback? onViewDocument;
+
+  /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
+  final List<ConsultationDocumentEntry> consultationDocuments;
+
+  /// Words the shared live view for a consultation (CON-9).
+  final bool isConsultation;
   final VoidCallback? onManageDocuments;
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
@@ -78,6 +86,7 @@ class SessionLiveView extends StatelessWidget {
       child: Column(
         children: <Widget>[
           SessionLiveHeader(
+            isConsultation: isConsultation,
             state: state,
             onOpenChat: onOpenChat,
             unreadMessages: unreadMessages,
@@ -129,6 +138,27 @@ class SessionLiveView extends StatelessWidget {
               child: QButton.primary(
                 label: l10n.vidEnpDocuments,
                 onPressed: onManageDocuments,
+              ),
+            ),
+          // CON-9 / CON-10 — one control, not a list: every line added here is taken
+          // from the video above it, and on a 375x667 phone an inline list squeezed the
+          // video region to 53 pixels. The sheet holds the documents (view-only) and the
+          // note on where they come from (the server refuses a client upload today).
+          if (isConsultation)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: QButton.secondary(
+                key: const Key('session-consultation-documents'),
+                label: l10n.vidConsultationDocumentsTitle,
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (BuildContext context) => ConsultationDocumentsSheet(
+                    documents: consultationDocuments,
+                  ),
+                ),
+                analyticsAction: 'session_consultation_documents',
               ),
             ),
           if (onSign != null)
@@ -192,6 +222,7 @@ class SessionLiveView extends StatelessWidget {
               ],
             ),
           SessionLiveControls(
+            isConsultation: isConsultation,
             state: state,
             onToggle: onToggle,
             onHelp: onHelp,
@@ -249,7 +280,11 @@ class SessionLiveView extends StatelessWidget {
           top: AppSpacing.md,
           left: AppSpacing.md,
           right: AppSpacing.md,
-          child: SessionScreenShareNotice(label: l10n.vidScreenShareNotice),
+          child: SessionScreenShareNotice(
+            label: isConsultation
+                ? l10n.vidLawyerScreenShareNotice
+                : l10n.vidScreenShareNotice,
+          ),
         ),
       if (state.isSharingScreen)
         Positioned(
@@ -262,9 +297,76 @@ class SessionLiveView extends StatelessWidget {
         ),
       if (state.showsStatusOverlay)
         Positioned.fill(
-          child: SessionConnectionOverlay(state: state, onRejoin: onRejoin),
+          child: SessionConnectionOverlay(
+            state: state,
+            onRejoin: onRejoin,
+            isConsultation: isConsultation,
+          ),
         ),
       if (chat != null) Positioned.fill(child: chat!),
     ],
   );
+}
+
+/// One document in a consultation's view-only list (CON-9). [onOpen] is null when the file
+/// cannot be read in the app.
+class ConsultationDocumentEntry {
+  const ConsultationDocumentEntry({required this.name, this.onOpen});
+
+  final String name;
+  final VoidCallback? onOpen;
+}
+
+/// A consultation's documents, view-only, with where they come from (CON-9, CON-10).
+class ConsultationDocumentsSheet extends StatelessWidget {
+  const ConsultationDocumentsSheet({super.key, required this.documents});
+
+  final List<ConsultationDocumentEntry> documents;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.vidConsultationDocumentsTitle,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.vidConsultationDocumentsHint,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (final ConsultationDocumentEntry doc in documents)
+            Padding(
+              padding: const EdgeInsets.only(
+                bottom: AppSizing.minNeighbourSpacing,
+              ),
+              child: doc.onOpen == null
+                  ? Text(
+                      l10n.vidConsultationDocumentNotViewable(doc.name),
+                      style: theme.textTheme.bodyMedium,
+                    )
+                  : QButton.secondary(
+                      label: l10n.vidConsultationDocumentOpen(doc.name),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        doc.onOpen!();
+                      },
+                      analyticsAction: 'session_consultation_open_document',
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
 }

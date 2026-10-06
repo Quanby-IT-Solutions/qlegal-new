@@ -5,6 +5,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/domain/session_appointment.dart';
 
 /// Why the server will or will not let this user into the lobby.
 ///
@@ -221,32 +222,40 @@ abstract interface class SessionLobbyClient {
 }
 
 /// Appointment ownership and start window read from the existing web endpoints.
-/// What `GET /appointments/{id}` says about this viewer's entry — and about the booking
-/// itself (`WN-244`).
+/// Whether this viewer may start the session, from `GET /appointments/{id}`.
+///
+/// **The schedule is not here** (`WN-244`). It was, briefly: this class carried
+/// `scheduledAt` and `durationMinutes` so the lobby could stop printing `DateTime.now()`
+/// as the booking. CON-8's [SessionAppointment] reads the same endpoint for every viewer
+/// and carries the purpose, the time, the length and the status together — so that is the
+/// one source, and this stays what it was named for: the host's start capability.
 class EnpSessionEntry {
   const EnpSessionEntry({
     required this.isAssignedEnp,
     required this.status,
     required this.canStart,
-    this.scheduledAt,
-    this.durationMinutes,
   });
   final bool isAssignedEnp;
   final String status;
   final bool canStart;
-
-  /// When the ENP scheduled this session — **the server's value, or nothing** (`WN-244`).
-  ///
-  /// `AppointmentSchema.scheduledAt` is required on the wire, so null here means the read
-  /// failed or the payload was not an appointment. The lobby omits the line in that case;
-  /// it used to substitute `DateTime.now()`, which printed today's date and the current
-  /// clock time under "Your notary session is ready!" for every user who opened it.
-  final DateTime? scheduledAt;
-
-  /// How long the ENP booked it for (`AppointmentSchema.durationMinutes`).
-  final int? durationMinutes;
-
   bool get needsStart => isAssignedEnp && status == 'confirmed';
+}
+
+/// One file attached to a session (`AppointmentAttachmentSchema`), for CON-9's view-only
+/// list. The name falls back from the instrument title to the stored file name.
+class SessionDocument {
+  const SessionDocument({
+    required this.fileObjectId,
+    required this.name,
+    required this.mimeType,
+  });
+
+  final String fileObjectId;
+  final String name;
+  final String mimeType;
+
+  /// The in-app reader opens PDFs only.
+  bool get isPdf => mimeType.toLowerCase() == 'application/pdf';
 }
 
 class SessionStartException implements Exception {
@@ -298,6 +307,44 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
     return decision;
   }
 
+  /// The appointment facts the session reads besides the lobby check (CON-8): purpose,
+  /// scheduled time, length and status. See [SessionAppointment] for why this read, and
+  /// not a field on the lobby check. Throws on a failed read; the provider turns that into
+  /// [SessionAppointment.unknown].
+  Future<SessionAppointment> sessionAppointment(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}',
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return SessionAppointment.fromJson(body);
+  }
+
+  /// The files attached to this appointment (CON-9): `GET /appointments/{id}/attachments`,
+  /// which any participant may read. A consultation shows them view-only.
+  Future<List<SessionDocument>> sessionDocuments(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/attachments',
+    );
+    final Object? body = response.data;
+    if (body is! List<Object?>) throw FailureMapper.of(FailureKind.server);
+    return <SessionDocument>[
+      for (final Object? row in body)
+        if (row is Map<String, Object?>)
+          if (row['fileObjectId'] case final String id when id.isNotEmpty)
+            SessionDocument(
+              fileObjectId: id,
+              name:
+                  ((row['documentType'] as String?)?.trim().isNotEmpty ?? false)
+                  ? (row['documentType']! as String).trim()
+                  : ((row['documentName'] as String?) ?? '').trim(),
+              mimeType: (row['mimeType'] as String?) ?? '',
+            ),
+    ];
+  }
+
   Future<EnpSessionEntry> enpSessionEntry(String appointmentId) async {
     final responses = await Future.wait([
       _dio.get<Object?>(
@@ -311,8 +358,6 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       throw FailureMapper.of(FailureKind.server);
     }
     final viewerId = profile['id'];
-    final Object? scheduledAt = appointment['scheduledAt'];
-    final Object? durationMinutes = appointment['durationMinutes'];
     return EnpSessionEntry(
       isAssignedEnp:
           viewerId is String &&
@@ -320,14 +365,6 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
           appointment['enpId'] == viewerId,
       status: appointment['status'] as String? ?? '',
       canStart: appointment['canStart'] != false,
-      // **`tryParse`, not `parse`** — one unreadable timestamp must not take the whole
-      // lobby with it, and the screen already handles not knowing (`WN-244`).
-      scheduledAt: scheduledAt is String
-          ? DateTime.tryParse(scheduledAt)?.toUtc()
-          : null,
-      durationMinutes: durationMinutes is num && durationMinutes > 0
-          ? durationMinutes.toInt()
-          : null,
     );
   }
 

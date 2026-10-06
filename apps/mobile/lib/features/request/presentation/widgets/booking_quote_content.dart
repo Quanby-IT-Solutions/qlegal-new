@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -49,8 +50,19 @@ class BookingQuoteContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        // CON-6 — a consultation quote states what was bought before what it costs: how
+        // long, and when. It has no document lines, so without this the fee card was the
+        // whole screen.
+        if (value.isConsultation) ...<Widget>[
+          _ConsultationSummary(quote: value),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (value.breakdown case final breakdown?)
-          RequestFeeCard(key: const Key('booking-quote-fee'), fee: breakdown),
+          RequestFeeCard(
+            key: const Key('booking-quote-fee'),
+            fee: breakdown,
+            purpose: value.purpose,
+          ),
         if (value.documentLines.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -89,7 +101,12 @@ class BookingQuoteContent extends StatelessWidget {
         if (value.notes case final String note
             when note.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
-          Text(l10n.reqQuoteNotesTitle, style: theme.textTheme.titleMedium),
+          Text(
+            value.isConsultation
+                ? l10n.reqQuoteNotesTitleConsultation
+                : l10n.reqQuoteNotesTitle,
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: AppSpacing.xxs),
           QCard(child: Text(note.trim(), style: theme.textTheme.bodyLarge)),
         ],
@@ -97,7 +114,12 @@ class BookingQuoteContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Text(l10n.reqQuoteSlotsTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xxs),
-          Text(l10n.reqQuoteSlotsIntro, style: theme.textTheme.bodyMedium),
+          Text(
+            value.isConsultation
+                ? l10n.reqQuoteSlotsIntroConsultation
+                : l10n.reqQuoteSlotsIntro,
+            style: theme.textTheme.bodyMedium,
+          ),
           const SizedBox(height: AppSpacing.sm),
           for (final DateTime slot in value.offeredSlots)
             Padding(
@@ -166,4 +188,71 @@ class BookingQuoteContent extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How long and when, for a consultation quote (CON-6).
+///
+/// The time line follows `resolveAcceptedQuoteSlot`: a fixed `quoteScheduledAt` is the
+/// booked time; offered slots must be picked from (the picker is further down); neither
+/// is an instant booking, scheduled when the client accepts.
+class _ConsultationSummary extends StatelessWidget {
+  const _ConsultationSummary({required this.quote});
+
+  final BookingQuote quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final int? minutes = quote.durationMinutes;
+    final String when = switch (quote) {
+      BookingQuote(scheduledAt: final DateTime at) =>
+        l10n.reqQuoteConsultationBookedFor(PhFormats.dateTime(at)),
+      BookingQuote(requiresSlot: true) => l10n.reqQuoteConsultationPickTime,
+      _ => l10n.reqQuoteConsultationInstant,
+    };
+    return QCard(
+      key: const Key('booking-quote-consultation'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.reqQuoteConsultationTitle,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          if (minutes != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            _SummaryLine(
+              icon: QIcons.clock,
+              text: l10n.reqQuoteConsultationLength(
+                ConsultationDuration.labelOf(l10n, minutes),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xs),
+          _SummaryLine(icon: QIcons.calendar, text: when),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryLine extends StatelessWidget {
+  const _SummaryLine({required this.icon, required this.text});
+
+  final String icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      QIcon(icon),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyLarge)),
+    ],
+  );
 }

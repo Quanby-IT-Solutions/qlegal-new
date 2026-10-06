@@ -24,6 +24,7 @@ import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+import 'package:mobile/features/session/domain/session_appointment.dart';
 
 part 'session_lobby_route.g.dart';
 
@@ -47,6 +48,30 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 @Riverpod(keepAlive: true)
 HttpSessionJoinClient sessionJoinClient(Ref ref) =>
     HttpSessionJoinClient(ref.watch(dioProvider));
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
+@Riverpod(keepAlive: true)
+Future<SessionAppointment> sessionAppointment(
+  Ref ref,
+  String appointmentId,
+) async {
+  try {
+    return await ref
+        .read(sessionJoinClientProvider)
+        .sessionAppointment(appointmentId);
+  } on Object {
+    return SessionAppointment.unknown;
+  }
+}
 
 /// Opens the provider's hosted check in the browser.
 ///
@@ -90,18 +115,36 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// The server's answer, null until the check has run.
   LobbyDecision? _decision;
 
+  /// Purpose, time and length (CON-8). Null until the gate has been asked.
+  SessionAppointment? _appointment;
+
+  bool get _isHost =>
+      _hostEntry?.isAssignedEnp == true || _decision?.participantRole == 'enp';
+
+  /// The consultation facts the lobby draws, or null for a notarisation (CON-11).
+  LobbyConsultation? get _consultation {
+    final SessionAppointment? appointment = _appointment;
+    final DateTime? closesAt = appointment?.windowClosesAt;
+    if (appointment == null ||
+        !appointment.isConsultation ||
+        closesAt == null) {
+      return null;
+    }
+    return LobbyConsultation(
+      closesAt: closesAt,
+      minutes: appointment.durationMinutes,
+      // The client's dead end only: the lawyer keeps the lobby, where the start action
+      // states the refusal (vidLobbyConsultationClosedEnp).
+      isClosed:
+          !_isHost && appointment.consultationWindowClosed(DateTime.now()),
+    );
+  }
+
   /// True while the provider is being opened.
   bool _verifying = false;
   bool _entering = false;
   EnpSessionEntry? _hostEntry;
 
-  /// When the ENP scheduled this session, once the appointment has been read (`WN-244`).
-  ///
-  /// Null until then, and null if the read failed — never "now".
-  DateTime? _scheduledAt;
-
-  /// How long the ENP booked it for, when the appointment states a length (`WN-244`).
-  int? _durationMinutes;
   String? _entryError;
 
   /// Whether this signer's document is sealed, once [_decision] says the appointment has
@@ -347,6 +390,12 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   }
 
   Future<void> _checkGate(String appointmentId) async {
+    // CON-8 — asked alongside the gate, not after it, so the purpose is known by the time
+    // the gate's answer is drawn. The provider never throws: a failed read is a
+    // notarisation.
+    final Future<SessionAppointment> facts = ref.read(
+      sessionAppointmentProvider(appointmentId).future,
+    );
     try {
       final LobbyDecision decision = await ref
           .read(sessionJoinClientProvider)
@@ -354,35 +403,20 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
       /// Whether this viewer is the ENP, for whom the appointment read decides whether
       /// Start is offered at all — so a failure there is a real failure.
-      final bool isHost =
-          decision.participantRole == 'enp' ||
+      EnpSessionEntry? hostEntry;
+      if (decision.participantRole == 'enp' ||
           (decision.gate == LobbyGate.wrongStatus &&
-              decision.status == 'confirmed');
-
-      /// **Read for everyone now, because everyone is shown the schedule** (`WN-244`).
-      ///
-      /// This read only ever ran for the ENP, so a client's lobby knew nothing about the
-      /// booking it was the lobby for — and the summary card filled the gap with
-      /// `DateTime.now()`, announcing "Your notary session is ready!" above today's date
-      /// and the current time whatever the ENP had scheduled.
-      ///
-      /// **Tolerant off the host path.** The schedule is a sentence on a card; a lobby
-      /// that refused to open because a date could not be read would trade a missing line
-      /// for a missing session.
-      final EnpSessionEntry? entry = isHost
-          ? await ref
-                .read(sessionJoinClientProvider)
-                .enpSessionEntry(appointmentId)
-          : await _readAppointment(appointmentId);
-
+              decision.status == 'confirmed')) {
+        hostEntry = await ref
+            .read(sessionJoinClientProvider)
+            .enpSessionEntry(appointmentId);
+      }
+      final SessionAppointment appointment = await facts;
       if (mounted) {
         setState(() {
           _decision = decision;
-          _hostEntry = isHost ? entry : null;
-          // Kept even when the read failed: null is "we do not know", which the summary
-          // card states by omission rather than by inventing a time.
-          _scheduledAt = entry?.scheduledAt ?? _scheduledAt;
-          _durationMinutes = entry?.durationMinutes ?? _durationMinutes;
+          _appointment = appointment;
+          _hostEntry = hostEntry;
           _entryError = null;
         });
       }
@@ -409,19 +443,6 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
           ).body;
         });
       }
-    }
-  }
-
-  /// The appointment, for its schedule alone — or null when it cannot be read (`WN-244`).
-  Future<EnpSessionEntry?> _readAppointment(String appointmentId) async {
-    try {
-      return await ref
-          .read(sessionJoinClientProvider)
-          .enpSessionEntry(appointmentId);
-    } on Object {
-      // Swallowed on purpose, and only here: the caller's own read is the one whose
-      // failure matters. Nothing is shown in place of the schedule.
-      return null;
     }
   }
 
@@ -670,14 +691,16 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     return Scaffold(
       body: SessionLobbyScreen(
         readiness: _readiness,
-        // **The server's schedule, or nothing** (`WN-244`). This was
+        // **The appointment's schedule, or nothing** (`WN-244`). This was
         // `widget.scheduledAt ?? DateTime.now()`, and no caller ever passed a
         // `scheduledAt` — `AppRoutes.sessionLobbyFor` carries only the appointment id — so
         // every user saw the current date and time presented as their booking. The
-        // parameter is gone with the fallback: the appointment is the authority on when it
-        // was scheduled, and a second source would be one more thing to disagree.
-        scheduledAt: _scheduledAt,
-        durationMinutes: _durationMinutes,
+        // parameter is gone with the fallback, and the value comes from the one read that
+        // already knows it: CON-8's [SessionAppointment], which is null until the gate has
+        // been asked and `unknown` when the read failed. A second source would be one more
+        // thing to disagree.
+        scheduledAt: _appointment?.scheduledAt,
+        durationMinutes: _appointment?.durationMinutes,
         isAvailable: _available,
         // **Only when the gate is what closed it.** `_available` also goes false when the
         // join call itself fails with INT-04 unwired, and that is a different sentence.
@@ -702,8 +725,14 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         entryMessage:
             _entryError ??
             (_hostEntry?.needsStart == true && _hostEntry?.canStart == false
-                ? context.l10n.vidLobbyStartWindow
+                // CON-11 — a consultation is refused only once its window has ended,
+                // so its sentence says that rather than "outside its start window".
+                ? (_consultation == null
+                      ? context.l10n.vidLobbyStartWindow
+                      : context.l10n.vidLobbyConsultationClosedEnp)
                 : _joinFailure),
+        consultation: _consultation,
+        onMessage: () => context.push(AppRoutes.messages),
         onReschedule: () => context.go(AppRoutes.requestWizard),
         onRecheck: _runChecks,
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,

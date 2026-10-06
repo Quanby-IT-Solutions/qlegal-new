@@ -41,6 +41,11 @@ import 'package:mobile/features/session/presentation/widgets/session_chat_panel.
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/documents/data/document_file_reader.dart';
+import 'package:mobile/features/session/domain/session_appointment.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -141,6 +146,10 @@ SessionRuntime sessionRuntime(Ref ref) =>
     HttpSessionRuntime(ref.watch(dioProvider));
 
 /// VID-2's route — the live session (FR-VID-04..10).
+///
+/// **Hosts consultations too** (CON-9), view-only: [SigningStage.viewOnly] withholds every
+/// signing control. The "notarial" in the name is a naming debt, not a defect; a rename
+/// would collide with every other session ticket in flight, so it is noted here instead.
 class NotarialSessionRoute extends ConsumerStatefulWidget {
   const NotarialSessionRoute({
     super.key,
@@ -280,6 +289,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _videoRoom;
     _statusPollInterval;
     _start();
+    unawaited(_loadConsultationDocuments());
   }
 
   /// Stops listening to the room when the screen goes.
@@ -1033,7 +1043,61 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     enb: _enb,
     email: _email ?? '',
     attestation: _attestation,
+    isConsultation: _isConsultation,
   );
+
+  /// A consultation's attached documents (CON-9), read once the purpose is known.
+  List<SessionDocument> _consultationDocuments = const <SessionDocument>[];
+
+  /// Reads the consultation's documents for the view-only list. Nothing for a
+  /// notarisation; a failed read leaves the list empty and says so in the log.
+  Future<void> _loadConsultationDocuments() async {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    final SessionAppointment facts = await ref.read(
+      sessionAppointmentProvider(id).future,
+    );
+    if (!facts.isConsultation) return;
+    try {
+      final List<SessionDocument> docs = await ref
+          .read(sessionJoinClientProvider)
+          .sessionDocuments(id);
+      if (mounted) setState(() => _consultationDocuments = docs);
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[consultation] documents not read: $error');
+    }
+  }
+
+  /// Opens one attached document in the in-app reader, without leaving the call (CON-9).
+  Future<void> _openConsultationDocument(SessionDocument doc) async {
+    final AppL10n l10n = context.l10n;
+    try {
+      final List<int> bytes = await DocumentFileReader(
+        ref.read(dioProvider),
+      ).bytes(doc.fileObjectId);
+      final Directory root = await getTemporaryDirectory();
+      final File file = File(
+        '${root.path}/consultation-${doc.fileObjectId}.pdf',
+      );
+      await file.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (BuildContext context) => NotarizedPdfViewerScreen(
+            path: file.path,
+            title: doc.name,
+            onBack: () => Navigator.of(context).pop(),
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _signingNotice = FailureCopy.of(l10n, FailureMapper.map(error)).body;
+        _signingNoticeIsError = true;
+      });
+    }
+  }
 
   /// Asks the server to open this signer's link.
   ///
@@ -1471,6 +1535,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isError: false,
       ),
       SigningStage.complete => (text: l10n.vidSignAllDone, isError: false),
+      SigningStage.viewOnly => (
+        text: l10n.vidSignConsultationViewOnly,
+        isError: false,
+      ),
       // Nothing to say: either the control speaks for itself, or there is no document and
       // signing is not part of this session at all.
       // **Says why a second signature is being asked for** (`WN-228`). This stage arrives
@@ -1522,9 +1590,27 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         : ParticipantVideo(participant: sharer, showScreenShare: true);
   }
 
+  /// Whether this session is a consultation (CON-8). False until the shared read answers,
+  /// and false if it fails — the notarisation presentation is the stricter one.
+  bool get _isConsultation => switch (widget.appointmentId) {
+    final String id =>
+      ref.watch(sessionAppointmentProvider(id)).value?.isConsultation ?? false,
+    null => false,
+  };
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: NotarialSessionScreen(
+      isConsultation: _isConsultation,
+      consultationDocuments: <ConsultationDocumentEntry>[
+        for (final SessionDocument doc in _consultationDocuments)
+          ConsultationDocumentEntry(
+            name: doc.name,
+            onOpen: doc.isPdf
+                ? () => unawaited(_openConsultationDocument(doc))
+                : null,
+          ),
+      ],
       state: _state,
       notaryName: _isEnp && _room.remotes.isEmpty
           ? context.l10n.vidEnpWaitingParticipants
