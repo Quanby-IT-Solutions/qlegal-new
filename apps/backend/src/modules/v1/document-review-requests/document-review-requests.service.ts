@@ -108,8 +108,10 @@ import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
+	parseConsultationScheduledAtForSend,
 	parseQuoteProposedSlotsForSend,
 	resolveAcceptedQuoteSlot,
+	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
 import {
@@ -1464,18 +1466,13 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
-		const clientProposedSlot = Array.isArray(row.proposedSlots)
-			? row.proposedSlots.find(
-					(iso): iso is string => typeof iso === "string" && !Number.isNaN(Date.parse(iso))
-				)
-			: undefined
-		const quoteFallbackSchedule = (
-			quoteProposedSlots[0]
-				? new Date(quoteProposedSlots[0])
-				: clientProposedSlot
-					? new Date(clientProposedSlot)
-					: new Date()
-		).toISOString()
+		const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
+			consultationScheduledAt: isConsultation
+				? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
+				: null,
+			quoteProposedSlots,
+			clientProposedSlots: row.proposedSlots,
+		})
 		const quoteSignerSlots: SessionSignerSlot[] = isConsultation
 			? resolveLineSessionSignerSlots({
 					sessionSignerRoles: quoteSignerRoles,
