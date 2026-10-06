@@ -295,7 +295,8 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 				order by
 					global_profile_id,
 					case when identity_status = 'verified' then 0 else 1 end,
-					priority,
+					case when coalesce(kyc_bypass, false) then 1 else 0 end,
+					identity_verified_at desc nulls last,
 					updated_at desc nulls last
 			)
 			insert into global_profile_identity_statuses (
@@ -324,7 +325,7 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 				government_id_type,
 				coalesce(government_id_expiry_kind, 'unknown'),
 				coalesce(kyc_bypass, false),
-				false,
+				coalesce(kyc_bypass, false),
 				latest_hyperverge_txn_id,
 				hyperverge_dedupe_uid,
 				platform_id,
@@ -340,6 +341,7 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 				government_id_type = coalesce(excluded.government_id_type, global_profile_identity_statuses.government_id_type),
 				government_id_expiry_kind = excluded.government_id_expiry_kind,
 				kyc_bypass = global_profile_identity_statuses.kyc_bypass or excluded.kyc_bypass,
+				liveness_bypass = global_profile_identity_statuses.liveness_bypass or excluded.liveness_bypass,
 				latest_hyperverge_txn_id = coalesce(excluded.latest_hyperverge_txn_id, global_profile_identity_statuses.latest_hyperverge_txn_id),
 				hyperverge_dedupe_uid = coalesce(excluded.hyperverge_dedupe_uid, global_profile_identity_statuses.hyperverge_dedupe_uid),
 				source_platform_id = coalesce(excluded.source_platform_id, global_profile_identity_statuses.source_platform_id),
