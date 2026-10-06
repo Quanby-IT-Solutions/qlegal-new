@@ -4572,6 +4572,30 @@ abstract class AppL10n {
   /// **'Where you are'**
   String get vidCheckLocation;
 
+  /// WIR-16 / SEC-10 — the location permission was refused. Says what it is for before what to do: the app is asking for the one thing in this flow that says where a person physically is.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.'**
+  String get vidFixLocationDenied;
+
+  /// WIR-16 — location services are off device-wide. Not the app's permission page, which does not carry that switch, so no Settings shortcut is offered here.
+  ///
+  /// In en, this message translates to:
+  /// **'Location is switched off on this phone. Turn it on in your phone\'s settings, then check again.'**
+  String get vidFixLocationOff;
+
+  /// WIR-16 — allowed, and no position arrived. The fix is physical, so the line names what to do rather than what failed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t work out where you are. Move near a window or step outside, then check again.'**
+  String get vidFixLocationUnavailable;
+
+  /// WIR-16 — why the join did not go through. Said by the lobby before the token is asked for, because the server refuses one without a recent location verification and its own refusal reads as an account problem.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm you are in the Philippines, which a notary has to know before the session starts. Check again, then join.'**
+  String get vidLocationNotVerified;
+
   /// WIR-16 — states the rule and names a way forward rather than just refusing (SF-26).
   ///
   /// In en, this message translates to:
@@ -5184,17 +5208,77 @@ abstract class AppL10n {
   /// **'Yes, I can see myself'**
   String get vidSelfViewConfirm;
 
-  /// VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen.
+  /// NTF-9 / `WN-283` — how much of the inbox is drawn, under the last row. NTF-17 never prunes unread entries, so an inbox nobody opens has no ceiling.
   ///
   /// In en, this message translates to:
-  /// **'Say something — can you hear it back?'**
+  /// **'Showing {shown} of {total} notifications.'**
+  String notShowingCount(int shown, int total);
+
+  /// NTF-9 / `WN-283` — draws the next page of rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more notifications'**
+  String get notShowMore;
+
+  /// DOC-2 / `WN-283` — how much of the list is drawn, under the last row. A list that simply stops reads as a list that ended; the number says it has not. A live region, so the count is announced when it changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {shown} of {total} documents.'**
+  String docListShowingCount(int shown, int total);
+
+  /// DOC-2 / `WN-283` — draws the next page of rows. Named for what it adds rather than "Load more", which describes the app's work rather than the user's.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more documents'**
+  String get docListShowMore;
+
+  /// VID-1 / FR-VID-02 — what the self-view preview is, for a screen reader. The picture itself cannot be described, so the node says what it shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera — this is how your notary will see you.'**
+  String get vidSelfViewLabel;
+
+  /// VID-1 / FR-VID-02 — while the camera is being opened, so the empty frame is explained rather than left blank (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your camera…'**
+  String get vidSelfViewStarting;
+
+  /// VID-1 / FR-VID-02 — the preview could not open. It never blocks joining: a test that could not run says nothing about the equipment.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera preview could not start. You can still join — your notary will tell you if they cannot see you.'**
+  String get vidSelfViewUnavailable;
+
+  /// VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen. The app now measures the input, so the question asks what it can actually answer rather than promising playback.
+  ///
+  /// In en, this message translates to:
+  /// **'Say something — can we hear you?'**
   String get vidAudioTestTitle;
 
   /// VID-1 / FR-VID-02 — the audio confirmation.
   ///
   /// In en, this message translates to:
-  /// **'Yes, I could hear it'**
+  /// **'Yes, I can be heard'**
   String get vidAudioTestConfirm;
+
+  /// VID-1 / FR-VID-02 — what the meter is, before anything has been heard.
+  ///
+  /// In en, this message translates to:
+  /// **'The bars move while you speak.'**
+  String get vidAudioTestSpeak;
+
+  /// VID-1 / FR-VID-02 — the microphone has registered a voice. A live region, so it is announced rather than only drawn.
+  ///
+  /// In en, this message translates to:
+  /// **'We can hear you.'**
+  String get vidAudioTestHeard;
+
+  /// VID-1 / FR-VID-02 — the microphone could not be opened for the test. As with the camera, it never blocks joining.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.'**
+  String get vidAudioTestUnavailable;
 
   /// VID-1 / FR-VID-02 / SF-08 — why the Join action is unavailable. The criterion says the confirmation happens BEFORE joining.
   ///

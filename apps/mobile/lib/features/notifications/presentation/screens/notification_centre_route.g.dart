@@ -473,7 +473,7 @@ final class MessageAlertsProvider
   }
 }
 
-String _$messageAlertsHash() => r'e3a73b950a6bb07cdf5770565ed6d387623e1d58';
+String _$messageAlertsHash() => r'6b8e2c823c1c1f8c1dd9ec7c1befe06570436e72';
 
 @ProviderFor(pushDelivery)
 const pushDeliveryProvider = PushDeliveryProvider._();
@@ -772,7 +772,7 @@ final class PushRegistrationProvider
   PushRegistration create() => PushRegistration();
 }
 
-String _$pushRegistrationHash() => r'9f42f10a21bc003bfa22b201e0badd1976de33bc';
+String _$pushRegistrationHash() => r'8c0aab66a476024c1b0894d8f167b2a6c9e4ef77';
 
 /// Registers the device and retires the registration on sign-out (FR-NOT-01).
 ///
@@ -830,7 +830,7 @@ final class NotificationCentreProvider
 }
 
 String _$notificationCentreHash() =>
-    r'd1e5a8b402d0faf15688c7ac8e57a14e3d8b4b11';
+    r'4766891192b8c810c079c0c9620befc87e2e87a0';
 
 /// The notification centre's contents (FR-NOT-04).
 
@@ -951,7 +951,7 @@ final class NotificationPrePromptStateProvider
 }
 
 String _$notificationPrePromptStateHash() =>
-    r'99dde292feb59fbea32e99a16d406f001212cc73';
+    r'6568ecb5309f73c9bc578cd6871fe58644e04fc0';
 
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
 

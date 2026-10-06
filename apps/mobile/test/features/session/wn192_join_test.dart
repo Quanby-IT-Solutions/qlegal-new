@@ -21,6 +21,7 @@ import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
@@ -144,6 +145,9 @@ void main() {
                 connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
                 mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
                 batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+                deviceLocationProbeProvider.overrideWithValue(
+                  const _InManila(),
+                ),
                 sharedPreferencesProvider.overrideWithValue(prefs),
               ],
               child: MaterialApp.router(
@@ -161,7 +165,7 @@ void main() {
           // check passing. A preview nobody looked at is not a confirmation.
           for (final String label in <String>[
             'Yes, I can see myself',
-            'Yes, I could hear it',
+            'Yes, I can be heard',
           ]) {
             final Finder button = find.text(label);
             expect(button, findsOneWidget, reason: label);
@@ -261,6 +265,7 @@ void main() {
             connectivityProbeProvider.overrideWithValue(_OnlineProbe()),
             mediaDeviceProbeProvider.overrideWithValue(const _AllPass()),
             batteryProbeProvider.overrideWithValue(const _BatteryOk()),
+            deviceLocationProbeProvider.overrideWithValue(const _InManila()),
             sharedPreferencesProvider.overrideWithValue(prefs),
           ],
           child: MaterialApp(
@@ -276,7 +281,7 @@ void main() {
 
       for (final String label in <String>[
         'Yes, I can see myself',
-        'Yes, I could hear it',
+        'Yes, I can be heard',
       ]) {
         await tester.ensureVisible(find.text(label));
         await tester.pumpAndSettle();
@@ -590,6 +595,19 @@ void main() {
 
 String _read(String path) => io.File(path).readAsStringSync();
 
+/// A phone that knows where it is: Manila, to ten metres.
+class _InManila implements DeviceLocationProbe {
+  const _InManila();
+
+  @override
+  Future<DeviceFixOutcome> fix() async => const DeviceFixOutcome.found(
+    DeviceFix(latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10),
+  );
+
+  @override
+  Future<bool> openLocationSettings() async => true;
+}
+
 class _JoinRoutes implements HttpClientAdapter {
   _JoinRoutes({this.failJoinToken = false, this.isEnp = false});
   final bool isEnp;
@@ -618,6 +636,13 @@ class _JoinRoutes implements HttpClientAdapter {
     }
     final String body = switch (options.path) {
       final String p when p.endsWith('/profile/me') => '{"id":"enp-1"}',
+      // WIR-16 / `WN-282` — the lobby takes a position and the server rules on it. Without
+      // these the join stops at the jurisdiction check, which is exactly what it does on a
+      // real server when the app never sends one.
+      final String p when p.endsWith('/sessions/location/vpn-check') =>
+        '{"checked":true,"isVpn":false}',
+      final String p when p.endsWith('/sessions/location/verify') =>
+        '{"allowed":true,"reason":"in_philippines"}',
       final String p when p.endsWith('/appointments/appt-1') =>
         '{"id":"appt-1","enpId":"enp-1","canStart":true,"status":"${started ? 'in_session' : 'confirmed'}"}',
       final String p

@@ -109,6 +109,11 @@ void main() {
       'WAKE_LOCK',
       'FOREGROUND_SERVICE',
       'FOREGROUND_SERVICE_MEDIA_PROJECTION',
+      // WIR-16 / `WN-282` — the lobby's jurisdiction check. Both, because the decision is
+      // which country, and a user who grants only approximate location can still answer
+      // it. Asked for in the lobby and nowhere else.
+      'ACCESS_FINE_LOCATION',
+      'ACCESS_COARSE_LOCATION',
       'USE_BIOMETRIC',
       'VIBRATE',
     });

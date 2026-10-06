@@ -212,6 +212,26 @@ class LocationOutcome {
   };
 }
 
+/// What the quick VPN pre-check answered (`WN-282`).
+///
+/// **Asked before the GPS prompt, exactly as web asks it.** A user behind a VPN is going
+/// to be refused whatever their phone reports, and prompting for a position first spends
+/// the one permission request on a question whose answer cannot help them.
+class VpnCheck {
+  const VpnCheck({required this.checked, required this.isVpn});
+
+  /// False when the server could not determine an IP at all — which is not a pass and
+  /// not a refusal, and is why this is not a single boolean.
+  final bool checked;
+
+  final bool isVpn;
+
+  bool get isBlocking => checked && isVpn;
+
+  static VpnCheck fromJson(Map<String, Object?> json) =>
+      VpnCheck(checked: json['checked'] == true, isVpn: json['isVpn'] == true);
+}
+
 /// The server-side half of the lobby (WIR-16, FR-VID-01..03).
 abstract interface class SessionLobbyClient {
   /// Asks whether this user may join this appointment.
@@ -219,6 +239,27 @@ abstract interface class SessionLobbyClient {
 
   /// The location verification already on file, without re-prompting for GPS.
   Future<LocationOutcome> locationStatus(String appointmentId);
+
+  /// The VPN pre-check, before any position is asked for (`WN-282`).
+  Future<VpnCheck> vpnCheck();
+
+  /// Submits this device's position for the jurisdiction decision (`WN-282`).
+  ///
+  /// **This is the call that was missing, and it is not cosmetic.** The server refuses to
+  /// mint a LiveKit token without a recent allowed verification for this user and
+  /// appointment (`assertRecentAllowedLocation`), so a build that only ever *read*
+  /// `locationStatus` could draw a lobby it could never get past — every mobile join
+  /// outside a relaxed development server came back `FORBIDDEN`.
+  ///
+  /// `browserPublicIp` is deliberately not sent: it exists because web's API traffic may
+  /// be proxied through localhost, and this client talks to the API directly, so the
+  /// request's own address is the honest one.
+  Future<LocationOutcome> verifyLocation({
+    required String appointmentId,
+    required double latitude,
+    required double longitude,
+    double? accuracyMeters,
+  });
 }
 
 /// Appointment ownership and start window read from the existing web endpoints.
@@ -283,6 +324,10 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       '${ApiConstants.versionedUrl}/sessions/location/lobby-status';
   static String get joinTokenEndpoint =>
       '${ApiConstants.versionedUrl}/sessions/join-token';
+  static String get locationVerifyEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/location/verify';
+  static String get vpnCheckEndpoint =>
+      '${ApiConstants.versionedUrl}/sessions/location/vpn-check';
 
   bool hasAdmitted(String appointmentId) => _admitted.contains(appointmentId);
 
@@ -417,6 +462,43 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
   }
 
   @override
+  Future<VpnCheck> vpnCheck() async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      vpnCheckEndpoint,
+      data: const <String, Object?>{},
+    );
+    final Object? body = response.data;
+    // A pre-check that answered oddly has not said the user is behind a VPN.
+    if (body is! Map<String, Object?>) {
+      return const VpnCheck(checked: false, isVpn: false);
+    }
+    return VpnCheck.fromJson(body);
+  }
+
+  @override
+  Future<LocationOutcome> verifyLocation({
+    required String appointmentId,
+    required double latitude,
+    required double longitude,
+    double? accuracyMeters,
+  }) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      locationVerifyEndpoint,
+      data: <String, Object?>{
+        'appointmentId': appointmentId,
+        'latitude': latitude,
+        'longitude': longitude,
+        'accuracyMeters': ?accuracyMeters,
+      },
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      return const LocationOutcome(verdict: LocationVerdict.unknown);
+    }
+    return LocationOutcome.fromJson(body);
+  }
+
+  @override
   Future<JoinTicket> issueJoinToken(String appointmentId) async {
     if (!_admitted.contains(appointmentId)) {
       // Not a network failure — a sequencing one. Asking for a capability before the
@@ -448,4 +530,16 @@ class UnavailableSessionLobbyClient implements SessionLobbyClient {
   @override
   Future<LocationOutcome> locationStatus(String appointmentId) async =>
       throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<VpnCheck> vpnCheck() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<LocationOutcome> verifyLocation({
+    required String appointmentId,
+    required double latitude,
+    required double longitude,
+    double? accuracyMeters,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 }

@@ -126,6 +126,22 @@ export const CATEGORIES = [
 			"network path out of the analytics layer.",
 	},
 	{
+		id: "precise_location",
+		label: "Coarse or precise location, at the moment a session is joined",
+		drawer: null,
+		collected: true,
+		linked: true,
+		purpose:
+			"App functionality and legal compliance — a Philippine notary may only act while " +
+			"the parties are in the Philippines (WIR-16), and the server refuses a session " +
+			"token without a recent verified position.",
+		deletion:
+			"**Never stored on the device.** The coordinates are sent once, from the session " +
+			"lobby, and the app keeps only the verdict for the life of that screen. No " +
+			"background or continuous collection: the permission is `when in use` and is " +
+			"asked for in the lobby alone.",
+	},
+	{
 		id: "preferences",
 		label: "Settings — text size, language, sound and vibration, notification choices",
 		drawer: "ops_/prefs",
@@ -209,8 +225,10 @@ export function renderDeclaration(categories = CATEGORIES) {
 		"",
 		"## Not collected",
 		"",
-		"No location, no contacts, no advertising identifier, no browsing history, no health or",
-		"financial data beyond the payment the provider handles directly. The app contains no",
+		"No contacts, no advertising identifier, no browsing history, no health or",
+		"financial data beyond the payment the provider handles directly. No location in the",
+		"background or between sessions — it is read once in the session lobby and nowhere else",
+		"in the app. The app contains no",
 		"advertising SDK and no third-party analytics SDK — OBS-1's sink refuses rather than",
 		"sending, so nothing leaves the device until a vendor is selected and consented to.",
 		"",

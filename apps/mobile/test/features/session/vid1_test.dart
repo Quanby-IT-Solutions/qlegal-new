@@ -381,10 +381,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Can you see yourself?'), findsOneWidget);
-      expect(
-        find.text('Say something — can you hear it back?'),
-        findsOneWidget,
-      );
+      expect(find.text('Say something — can we hear you?'), findsOneWidget);
       expect(
         find.text('Confirm you can be seen and heard before joining.'),
         findsWidgets,

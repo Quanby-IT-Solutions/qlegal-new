@@ -2663,6 +2663,22 @@ class AppL10nEn extends AppL10n {
   String get vidCheckLocation => 'Where you are';
 
   @override
+  String get vidFixLocationDenied =>
+      'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.';
+
+  @override
+  String get vidFixLocationOff =>
+      'Location is switched off on this phone. Turn it on in your phone\'s settings, then check again.';
+
+  @override
+  String get vidFixLocationUnavailable =>
+      'We couldn\'t work out where you are. Move near a window or step outside, then check again.';
+
+  @override
+  String get vidLocationNotVerified =>
+      'We couldn\'t confirm you are in the Philippines, which a notary has to know before the session starts. Check again, then join.';
+
+  @override
   String get vidFixOutsideJurisdiction =>
       'A notary here can only act while you are in the Philippines. Ask us and we will tell you what your options are.';
 
@@ -3021,10 +3037,47 @@ class AppL10nEn extends AppL10n {
   String get vidSelfViewConfirm => 'Yes, I can see myself';
 
   @override
-  String get vidAudioTestTitle => 'Say something — can you hear it back?';
+  String notShowingCount(int shown, int total) {
+    return 'Showing $shown of $total notifications.';
+  }
 
   @override
-  String get vidAudioTestConfirm => 'Yes, I could hear it';
+  String get notShowMore => 'Show more notifications';
+
+  @override
+  String docListShowingCount(int shown, int total) {
+    return 'Showing $shown of $total documents.';
+  }
+
+  @override
+  String get docListShowMore => 'Show more documents';
+
+  @override
+  String get vidSelfViewLabel =>
+      'Your camera — this is how your notary will see you.';
+
+  @override
+  String get vidSelfViewStarting => 'Opening your camera…';
+
+  @override
+  String get vidSelfViewUnavailable =>
+      'Your camera preview could not start. You can still join — your notary will tell you if they cannot see you.';
+
+  @override
+  String get vidAudioTestTitle => 'Say something — can we hear you?';
+
+  @override
+  String get vidAudioTestConfirm => 'Yes, I can be heard';
+
+  @override
+  String get vidAudioTestSpeak => 'The bars move while you speak.';
+
+  @override
+  String get vidAudioTestHeard => 'We can hear you.';
+
+  @override
+  String get vidAudioTestUnavailable =>
+      'The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.';
 
   @override
   String get vidReadinessPending =>
@@ -8047,6 +8100,22 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidCheckLocation => '«Ŵĥéřé ÿôû ářé ng ang»';
 
   @override
+  String get vidFixLocationDenied =>
+      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš, šô ţĥé šéššîôñ çáññôţ šţářţ ŵîţĥôûţ îţ — ţûřñ Ļôçáţîôñ ôñ fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidFixLocationOff =>
+      '«Ļôçáţîôñ îš šŵîţçĥéð ôff ôñ ţĥîš pĥôñé. Ţûřñ îţ ôñ îñ ÿôûř pĥôñé\'š šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidFixLocationUnavailable =>
+      '«Ŵé çôûļðñ\'ţ ŵôřķ ôûţ ŵĥéřé ÿôû ářé. Môvé ñéář á ŵîñðôŵ ôř šţép ôûţšîðé, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidLocationNotVerified =>
+      '«Ŵé çôûļðñ\'ţ çôñfîřm ÿôû ářé îñ ţĥé Pĥîļîppîñéš, ŵĥîçĥ á ñôţářÿ ĥáš ţô ķñôŵ béfôřé ţĥé šéššîôñ šţářţš. Çĥéçķ áğáîñ, ţĥéñ ĵôîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
   String get vidFixOutsideJurisdiction =>
       '«Á ñôţářÿ ĥéřé çáñ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš. Ášķ ûš áñð ŵé ŵîļļ ţéļļ ÿôû ŵĥáţ ÿôûř ôpţîôñš ářé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
@@ -8420,11 +8489,49 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidSelfViewConfirm => '«Ÿéš, Î çáñ šéé mÿšéļf ng ang mga»';
 
   @override
-  String get vidAudioTestTitle =>
-      '«Šáÿ šôméţĥîñğ — çáñ ÿôû ĥéář îţ báçķ? ng ang mga sa ay»';
+  String notShowingCount(int shown, int total) {
+    return '«Šĥôŵîñğ $shown ôf $total ñôţîfîçáţîôñš. ng ang mga»';
+  }
 
   @override
-  String get vidAudioTestConfirm => '«Ÿéš, Î çôûļð ĥéář îţ ng ang mga»';
+  String get notShowMore => '«Šĥôŵ môřé ñôţîfîçáţîôñš ng ang mga»';
+
+  @override
+  String docListShowingCount(int shown, int total) {
+    return '«Šĥôŵîñğ $shown ôf $total ðôçûméñţš. ng ang mga»';
+  }
+
+  @override
+  String get docListShowMore => '«Šĥôŵ môřé ðôçûméñţš ng ang mga»';
+
+  @override
+  String get vidSelfViewLabel =>
+      '«Ÿôûř çáméřá — ţĥîš îš ĥôŵ ÿôûř ñôţářÿ ŵîļļ šéé ÿôû. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidSelfViewStarting => '«Ôpéñîñğ ÿôûř çáméřá… ng ang mga»';
+
+  @override
+  String get vidSelfViewUnavailable =>
+      '«Ÿôûř çáméřá přévîéŵ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — ÿôûř ñôţářÿ ŵîļļ ţéļļ ÿôû îf ţĥéÿ çáññôţ šéé ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidAudioTestTitle =>
+      '«Šáÿ šôméţĥîñğ — çáñ ŵé ĥéář ÿôû? ng ang mga sa»';
+
+  @override
+  String get vidAudioTestConfirm => '«Ÿéš, Î çáñ bé ĥéářð ng ang mga»';
+
+  @override
+  String get vidAudioTestSpeak =>
+      '«Ţĥé bářš môvé ŵĥîļé ÿôû špéáķ. ng ang mga sa»';
+
+  @override
+  String get vidAudioTestHeard => '«Ŵé çáñ ĥéář ÿôû. ng ang»';
+
+  @override
+  String get vidAudioTestUnavailable =>
+      '«Ţĥé mîçřôpĥôñé ţéšţ çôûļð ñôţ šţářţ. Ÿôû çáñ šţîļļ ĵôîñ — çĥéçķ ţĥé mîçřôpĥôñé řôŵ ábôvé îf ÿôûř ñôţářÿ çáññôţ ĥéář ÿôû. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get vidReadinessPending =>

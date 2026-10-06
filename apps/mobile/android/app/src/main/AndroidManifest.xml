@@ -30,6 +30,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
+    <!-- WIR-16 / `WN-282`: where the signer is standing. A remote notarial act is only
+         valid while the parties are in the Philippines, and the server refuses to mint a
+         LiveKit token without a recent allowed location verification for this user and
+         appointment (`assertRecentAllowedLocation`) — so without these the app can show a
+         lobby it can never get past.
+
+         Coarse as well as fine because Android pairs them: from API 31 the system offers
+         "approximate" whenever fine is requested, and declaring only fine makes that
+         choice fail silently. An approximate grant is usually looser than the server's
+         accuracy threshold, so the lobby names that outcome ("Move near a window…")
+         rather than pretending it passed. Asked for in the lobby and nowhere else. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- FR-AU-06: optional biometric unlock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 

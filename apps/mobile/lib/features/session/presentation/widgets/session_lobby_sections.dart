@@ -156,7 +156,66 @@ class SessionLobbyCheckRow extends StatelessWidget {
   }
 }
 
+/// What the lobby's own device test can show, in terms this screen can draw (`WN-280`).
+///
+/// **Presentation-shaped on purpose.** The test itself lives behind `LobbyPreview` and
+/// holds a vendor's video track; this carries the already-built picture and three facts,
+/// so neither this file nor the screen imports an SDK to ask whether a bar should light.
+class LobbyDeviceCheck {
+  const LobbyDeviceCheck({
+    this.selfView,
+    this.isStarting = false,
+    this.hasRun = false,
+    this.isMicrophoneLive = false,
+    this.level = 0,
+    this.hasHeardVoice = false,
+  });
+
+  /// Nothing tested, nothing claimed — the state every fixture and every platform
+  /// without a camera gets.
+  static const LobbyDeviceCheck none = LobbyDeviceCheck();
+
+  /// The live camera, already built. Null when there is none to draw.
+  final Widget? selfView;
+
+  /// The devices are being opened.
+  final bool isStarting;
+
+  /// The test has been attempted and has finished — what tells "not yet" apart from
+  /// "could not", which are different sentences to put under a question.
+  final bool hasRun;
+
+  final bool isMicrophoneLive;
+
+  /// The loudest band of the current input, 0..1.
+  final double level;
+
+  final bool hasHeardVoice;
+
+  /// The line under the self-view, or null when the picture speaks for itself.
+  String? cameraNoteOf(AppL10n l10n) {
+    if (isStarting && selfView == null) return l10n.vidSelfViewStarting;
+    if (selfView == null && hasRun) return l10n.vidSelfViewUnavailable;
+    return null;
+  }
+
+  /// The line under the meter.
+  String? audioNoteOf(AppL10n l10n) {
+    if (isMicrophoneLive) {
+      return hasHeardVoice ? l10n.vidAudioTestHeard : l10n.vidAudioTestSpeak;
+    }
+    if (isStarting) return null;
+    return hasRun ? l10n.vidAudioTestUnavailable : null;
+  }
+}
+
 /// A readiness confirmation explicitly supplied by the user.
+///
+/// **It now has something to confirm** (`WN-280`). The question and the button were the
+/// whole check: "Can you see yourself?" over a card with no picture in it, and "can we
+/// hear you?" over a card that heard nothing. [evidence] is the live camera or the live
+/// meter, drawn between the question and the answer, so the user is vouching for
+/// something the app has actually shown them — which is what FR-VID-02 asks for.
 class SessionLobbyConfirmation extends StatelessWidget {
   const SessionLobbyConfirmation({
     super.key,
@@ -165,6 +224,8 @@ class SessionLobbyConfirmation extends StatelessWidget {
     required this.isConfirmed,
     required this.onConfirm,
     required this.analyticsAction,
+    this.evidence,
+    this.note,
   });
 
   final String title;
@@ -172,6 +233,14 @@ class SessionLobbyConfirmation extends StatelessWidget {
   final bool isConfirmed;
   final VoidCallback onConfirm;
   final String analyticsAction;
+
+  /// What the user is being asked to judge: the camera, or the microphone's meter.
+  /// Null draws the card as it was — which is what happens where no test could run.
+  final Widget? evidence;
+
+  /// One line under the evidence, saying what the app itself can tell: that it is still
+  /// opening the camera, that it can hear you, or that the test could not start.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -181,6 +250,25 @@ class SessionLobbyConfirmation extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(title, style: theme.textTheme.titleMedium),
+          if (evidence != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            evidence!,
+          ],
+          if (note != null) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            // A live region: "we can hear you" arrives while the user is speaking, and a
+            // screen reader must say so rather than leave the meter as the only report
+            // (SF-30 — the bars are not readable).
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                note!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           if (isConfirmed)
             Align(
@@ -200,4 +288,110 @@ class SessionLobbyConfirmation extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The self-view: this device's camera, as the notary will see it (FR-VID-02).
+///
+/// **A fixed frame, not a fixed-height text box.** DES-20 forbids the second; this is a
+/// picture, and a picture that reflows with the font scale is a picture that disappears on
+/// the phone of the user who most needs to see it. The frame keeps its shape and the card
+/// around it grows.
+class SessionLobbySelfView extends StatelessWidget {
+  const SessionLobbySelfView({
+    super.key,
+    required this.view,
+    required this.semanticsLabel,
+  });
+
+  /// The live camera, built by the route so this file imports no SDK.
+  final Widget view;
+
+  final String semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Semantics(
+      label: semanticsLabel,
+      image: true,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: AppRadius.cardAll,
+        child: ColoredBox(
+          color: theme.colorScheme.surfaceContainerHighest,
+          child: AspectRatio(aspectRatio: 4 / 3, child: view),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the microphone is hearing, right now (FR-VID-02).
+///
+/// Five bars rather than a number: the question is "is anything getting in?", and a bar
+/// that moves while you speak answers it without asking the user to interpret a figure.
+/// The words under it carry the same answer for anyone who cannot see them.
+class SessionLobbyLevelMeter extends StatelessWidget {
+  const SessionLobbyLevelMeter({
+    super.key,
+    required this.level,
+    required this.isHearing,
+  });
+
+  /// The loudest band of the current input, 0..1.
+  final double level;
+
+  /// Whether a voice has been heard since the test opened — the bars go to the success
+  /// tone once it has, so the answer survives the pause after the user stops speaking.
+  final bool isHearing;
+
+  static const int _bars = 5;
+  static const double _barHeight = 28;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color lit = isHearing
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    final Color unlit = theme.colorScheme.outlineVariant;
+    final double clamped = level.clamp(0, 1).toDouble();
+
+    return ExcludeSemantics(
+      child: Row(
+        children: <Widget>[
+          for (int bar = 0; bar < _bars; bar++) ...<Widget>[
+            if (bar > 0) const SizedBox(width: AppSpacing.xxs),
+            Expanded(
+              child: SizedBox(
+                height: _barHeight,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FractionallySizedBox(
+                    heightFactor: _fillFor(bar, clamped),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: clamped >= _thresholdFor(bar) ? lit : unlit,
+                        borderRadius: AppRadius.controlAll,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Where a bar lights up. Spread across the range rather than evenly from zero, so a
+  /// quiet room leaves the meter dark and an ordinary speaking voice reaches the top.
+  static double _thresholdFor(int bar) => 0.04 + bar * 0.12;
+
+  /// How tall a bar stands. A lit bar is full; an unlit one keeps a stub, because a meter
+  /// that vanishes between syllables reads as broken rather than quiet.
+  static double _fillFor(int bar, double level) =>
+      level >= _thresholdFor(bar) ? 1 : 0.25;
 }

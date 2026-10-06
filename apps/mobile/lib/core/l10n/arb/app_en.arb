@@ -3405,6 +3405,22 @@
   "@vidCheckLocation": {
     "description": "WIR-16 / FR-VID-01 — the jurisdiction check in the lobby list. Not \"GPS\": the user cares where they are, not how we found out."
   },
+  "vidFixLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.",
+  "@vidFixLocationDenied": {
+    "description": "WIR-16 / SEC-10 — the location permission was refused. Says what it is for before what to do: the app is asking for the one thing in this flow that says where a person physically is."
+  },
+  "vidFixLocationOff": "Location is switched off on this phone. Turn it on in your phone's settings, then check again.",
+  "@vidFixLocationOff": {
+    "description": "WIR-16 — location services are off device-wide. Not the app's permission page, which does not carry that switch, so no Settings shortcut is offered here."
+  },
+  "vidFixLocationUnavailable": "We couldn't work out where you are. Move near a window or step outside, then check again.",
+  "@vidFixLocationUnavailable": {
+    "description": "WIR-16 — allowed, and no position arrived. The fix is physical, so the line names what to do rather than what failed."
+  },
+  "vidLocationNotVerified": "We couldn't confirm you are in the Philippines, which a notary has to know before the session starts. Check again, then join.",
+  "@vidLocationNotVerified": {
+    "description": "WIR-16 — why the join did not go through. Said by the lobby before the token is asked for, because the server refuses one without a recent location verification and its own refusal reads as an account problem."
+  },
   "vidFixOutsideJurisdiction": "A notary here can only act while you are in the Philippines. Ask us and we will tell you what your options are.",
   "@vidFixOutsideJurisdiction": {
     "description": "WIR-16 — states the rule and names a way forward rather than just refusing (SF-26)."
@@ -3877,13 +3893,69 @@
   "@vidSelfViewConfirm": {
     "description": "VID-1 / FR-VID-02 — the confirmation. Explicit, because a preview the user did not look at is not a check."
   },
-  "vidAudioTestTitle": "Say something — can you hear it back?",
-  "@vidAudioTestTitle": {
-    "description": "VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen."
+  "notShowingCount": "Showing {shown} of {total} notifications.",
+  "@notShowingCount": {
+    "description": "NTF-9 / `WN-283` — how much of the inbox is drawn, under the last row. NTF-17 never prunes unread entries, so an inbox nobody opens has no ceiling.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   },
-  "vidAudioTestConfirm": "Yes, I could hear it",
+  "notShowMore": "Show more notifications",
+  "@notShowMore": {
+    "description": "NTF-9 / `WN-283` — draws the next page of rows."
+  },
+  "docListShowingCount": "Showing {shown} of {total} documents.",
+  "@docListShowingCount": {
+    "description": "DOC-2 / `WN-283` — how much of the list is drawn, under the last row. A list that simply stops reads as a list that ended; the number says it has not. A live region, so the count is announced when it changes.",
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "docListShowMore": "Show more documents",
+  "@docListShowMore": {
+    "description": "DOC-2 / `WN-283` — draws the next page of rows. Named for what it adds rather than \"Load more\", which describes the app's work rather than the user's."
+  },
+  "vidSelfViewLabel": "Your camera — this is how your notary will see you.",
+  "@vidSelfViewLabel": {
+    "description": "VID-1 / FR-VID-02 — what the self-view preview is, for a screen reader. The picture itself cannot be described, so the node says what it shows."
+  },
+  "vidSelfViewStarting": "Opening your camera…",
+  "@vidSelfViewStarting": {
+    "description": "VID-1 / FR-VID-02 — while the camera is being opened, so the empty frame is explained rather than left blank (FR-GEN-09)."
+  },
+  "vidSelfViewUnavailable": "Your camera preview could not start. You can still join — your notary will tell you if they cannot see you.",
+  "@vidSelfViewUnavailable": {
+    "description": "VID-1 / FR-VID-02 — the preview could not open. It never blocks joining: a test that could not run says nothing about the equipment."
+  },
+  "vidAudioTestTitle": "Say something — can we hear you?",
+  "@vidAudioTestTitle": {
+    "description": "VID-1 / FR-VID-02 — the audio test. Names what to do, because 'test your microphone' leaves the user waiting for something to happen. The app now measures the input, so the question asks what it can actually answer rather than promising playback."
+  },
+  "vidAudioTestConfirm": "Yes, I can be heard",
   "@vidAudioTestConfirm": {
     "description": "VID-1 / FR-VID-02 — the audio confirmation."
+  },
+  "vidAudioTestSpeak": "The bars move while you speak.",
+  "@vidAudioTestSpeak": {
+    "description": "VID-1 / FR-VID-02 — what the meter is, before anything has been heard."
+  },
+  "vidAudioTestHeard": "We can hear you.",
+  "@vidAudioTestHeard": {
+    "description": "VID-1 / FR-VID-02 — the microphone has registered a voice. A live region, so it is announced rather than only drawn."
+  },
+  "vidAudioTestUnavailable": "The microphone test could not start. You can still join — check the microphone row above if your notary cannot hear you.",
+  "@vidAudioTestUnavailable": {
+    "description": "VID-1 / FR-VID-02 — the microphone could not be opened for the test. As with the camera, it never blocks joining."
   },
   "vidReadinessPending": "Confirm you can be seen and heard before joining.",
   "@vidReadinessPending": {

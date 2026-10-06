@@ -46,7 +46,15 @@ class SessionLobbyScreen extends StatelessWidget {
     this.entryMessage,
     this.consultation,
     this.onMessage,
+    this.deviceCheck = LobbyDeviceCheck.none,
   });
+
+  /// What the lobby's own camera and microphone test can show (`WN-280`).
+  ///
+  /// Defaulted to [LobbyDeviceCheck.none] so a screen built without one — a fixture, a
+  /// platform with no camera — draws the questions exactly as it did before rather than
+  /// claiming a test that did not run.
+  final LobbyDeviceCheck deviceCheck;
 
   /// What the lobby knows about a consultation, null for a notarisation (CON-11).
   final LobbyConsultation? consultation;
@@ -523,6 +531,16 @@ class SessionLobbyScreen extends StatelessWidget {
           isConfirmed: readiness.hasConfirmedSelfView,
           onConfirm: onConfirmSelfView,
           analyticsAction: 'confirm_self_view',
+          // The picture the question is about (`WN-280`). Absent where the camera could
+          // not be opened — and the note then says so, rather than leaving a question
+          // about a preview that is not there.
+          evidence: deviceCheck.selfView == null
+              ? null
+              : SessionLobbySelfView(
+                  view: deviceCheck.selfView!,
+                  semanticsLabel: l10n.vidSelfViewLabel,
+                ),
+          note: deviceCheck.cameraNoteOf(l10n),
         ),
         const SizedBox(height: AppSpacing.sm),
         SessionLobbyConfirmation(
@@ -531,6 +549,13 @@ class SessionLobbyScreen extends StatelessWidget {
           isConfirmed: readiness.hasConfirmedAudio,
           onConfirm: onConfirmAudio,
           analyticsAction: 'confirm_audio_test',
+          evidence: deviceCheck.isMicrophoneLive
+              ? SessionLobbyLevelMeter(
+                  level: deviceCheck.level,
+                  isHearing: deviceCheck.hasHeardVoice,
+                )
+              : null,
+          note: deviceCheck.audioNoteOf(l10n),
         ),
       ],
     );

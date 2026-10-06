@@ -20,10 +20,13 @@ import 'package:mobile/features/liveness/presentation/daily_liveness_controller.
 import 'package:mobile/features/session/data/http_session_liveness.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
+import 'package:mobile/features/session/data/device_location.dart';
+import 'package:mobile/features/session/data/lobby_preview.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
 
 part 'session_lobby_route.g.dart';
@@ -35,6 +38,33 @@ MediaDeviceProbe mediaDeviceProbe(Ref ref) => const DeviceMediaDeviceProbe();
 
 @Riverpod(keepAlive: true)
 BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
+
+/// Where the device says it is, for WIR-16's jurisdiction check (`WN-282`).
+///
+/// **The app never sent one.** It read `/sessions/location/lobby-status` — a record of a
+/// verification taken *somewhere else* — and nothing on this platform ever wrote one, so
+/// the row said "We couldn't check this" forever and `POST /sessions/join-token` refused
+/// every mobile join with `Location not verified` on any server without
+/// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
+@Riverpod(keepAlive: true)
+DeviceLocationProbe deviceLocationProbe(Ref ref) =>
+    const GeolocatorLocationProbe();
+
+/// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
+///
+/// **The two confirmations had nothing behind them.** The screen asked "Can you see
+/// yourself?" with no preview and "can we hear you?" with nothing listening, so both
+/// questions were answered on trust — the one thing FR-VID-02 says a readiness check must
+/// not be. This opens the devices so there is something to answer.
+///
+/// `keepAlive`, and stopped on dispose: the devices must be released when the lobby is
+/// left, and must not be reopened by a rebuild of the screen.
+@Riverpod(keepAlive: true)
+LobbyPreview lobbyPreview(Ref ref) {
+  final LobbyPreview preview = LiveKitLobbyPreview();
+  ref.onDispose(preview.stop);
+  return preview;
+}
 
 /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
 ///
@@ -109,6 +139,30 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     with WidgetsBindingObserver {
   bool _checking = false;
   bool _returningFromSettings = false;
+
+  /// What the device test can show, and whether it has been run (`WN-280`).
+  LobbyPreviewState _preview = const LobbyPreviewState();
+  StreamSubscription<LobbyPreviewState>? _previewChanges;
+  bool _previewRan = false;
+
+  /// When the server last accepted a position for this appointment (`WN-282`).
+  ///
+  /// The verification has a life of its own on the server — `SESSION_LOCATION_TOKEN_TTL_MIN`,
+  /// five minutes by default — so this is not "have we checked" but "is what we checked
+  /// still worth anything". A lobby somebody sat in while they found their ID is a lobby
+  /// whose location check has expired.
+  DateTime? _locatedAt;
+
+  /// True while the pipeline is running, so a rebuild cannot start a second prompt.
+  bool _locating = false;
+
+  /// The test itself, held rather than read when needed.
+  ///
+  /// `ref` is a `BuildContext` in disguise and `dispose` runs after the element is gone —
+  /// reading the provider there throws "using ref when a widget is about to or has been
+  /// unmounted". The devices still have to be handed back from exactly there, so the
+  /// object is taken once, on the way in.
+  LobbyPreview? _previewDevice;
   SessionReadiness _readiness = const SessionReadiness();
   bool _available = true;
 
@@ -174,12 +228,63 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _runChecks();
+    _previewDevice = ref.read(lobbyPreviewProvider);
+    unawaited(_runChecks().then((_) => _afterChecks()));
+  }
+
+  /// What runs once the readiness list has answered.
+  ///
+  /// The devices first: the two confirmations are the slowest thing the user has to do,
+  /// and the jurisdiction check can take its position while they are looking at
+  /// themselves. Both are started rather than awaited in turn for the same reason.
+  Future<void> _afterChecks() async {
+    unawaited(_confirmLocation());
+    await _startPreview();
+  }
+
+  /// Opens the camera and microphone for the two confirmations (`WN-280`).
+  ///
+  /// **After the checks, never before them.** `_runChecks` is what asks for the
+  /// permissions, one at a time because iOS allows only one dialog at a time; opening a
+  /// camera underneath that sequence races it and is refused on a device that would have
+  /// said yes.
+  Future<void> _startPreview() async {
+    final LobbyPreview? preview = _previewDevice;
+    if (!mounted || preview == null) return;
+    // **Nothing is opened for a lobby that is not offering a session.** An ended
+    // appointment draws the completion panel and a refused gate draws its reason; neither
+    // asks the user to confirm anything, and a camera held open behind either is a
+    // recording light with no screen to justify it.
+    if (_decision?.isEnded == true || !_available) return;
+    _previewChanges ??= preview.changes.listen((LobbyPreviewState state) {
+      if (mounted) setState(() => _preview = state);
+    });
+    await preview.start();
+    if (!mounted) return;
+    setState(() {
+      _preview = preview.state;
+      _previewRan = true;
+    });
+  }
+
+  /// Releases both devices.
+  ///
+  /// **Also called on the way into the session**, not only on the way out: the call
+  /// publishes its own camera track, and a device this still holds is one the publish
+  /// cannot have.
+  Future<void> _stopPreview() async {
+    await _previewDevice?.stop();
+    if (mounted) setState(() => _preview = const LobbyPreviewState());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_previewChanges?.cancel());
+    _previewChanges = null;
+    // Not awaited, and not guarded on `mounted`: the devices must go back whether or not
+    // anything is still listening.
+    unawaited(_previewDevice?.stop());
     super.dispose();
   }
 
@@ -188,7 +293,22 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     // Only recheck after Settings, not during the permission dialogs or liveness flow.
     if (state == AppLifecycleState.resumed && _returningFromSettings) {
       _returningFromSettings = false;
-      _runChecks();
+      unawaited(_runChecks().then((_) => _afterChecks()));
+      return;
+    }
+    // **The camera goes out with the app** (`WN-280`). A lobby left open in the
+    // background holding the camera is a recording light on a phone in somebody's pocket,
+    // and the OS may take the device from us anyway — which would leave a frozen frame
+    // being offered as a live preview.
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        unawaited(_stopPreview());
+      case AppLifecycleState.resumed:
+        unawaited(_startPreview());
+      case AppLifecycleState.inactive:
+        break;
     }
   }
 
@@ -248,11 +368,138 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
+  /// How long a verification is treated as still good.
+  ///
+  /// Under the server's own five-minute window, so the lobby never offers a Join whose
+  /// token the server is about to refuse for a check that expired in between.
+  static const Duration _locationLife = Duration(minutes: 3);
+
+  bool get _hasFreshLocation {
+    final DateTime? at = _locatedAt;
+    return at != null && DateTime.now().difference(at) < _locationLife;
+  }
+
+  /// WIR-16's check, as web runs it (`WN-282`, `lobby-location-blocker.tsx`).
+  ///
+  /// Three gates, in this order and for these reasons:
+  ///
+  /// 1. **The VPN pre-check, before any prompt.** Somebody behind a VPN will be refused
+  ///    whatever their phone reports, and asking them for their location first spends the
+  ///    one permission request they have on a question that cannot help them. A
+  ///    pre-check that cannot run is not a refusal, so it is caught and the pipeline goes
+  ///    on — the server runs its own VPN detection during the verification anyway.
+  /// 2. **A position from the device**, progressively: see [GeolocatorLocationProbe].
+  /// 3. **The server's verdict**, which is the only one that counts: it reverse-geocodes
+  ///    the coordinates, applies the accuracy threshold and the jurisdiction rules, and —
+  ///    the part the app cannot do for itself — writes the audit row that
+  ///    `POST /sessions/join-token` later insists on.
+  ///
+  /// **Only after identity.** The liveness check hands off to a browser, and a location
+  /// prompt fired underneath it lands on a screen the user has left. Web orders them the
+  /// same way and says so.
+  Future<void> _confirmLocation({bool force = false}) async {
+    final String? id = widget.appointmentId;
+    if (id == null || _locating) return;
+    if (!force && _hasFreshLocation) return;
+    // **Identity first, unless the user is pressing Join.** The wait exists because the
+    // liveness check hands off to a browser and a prompt fired under it lands on a screen
+    // nobody is looking at — which is not the situation when the user has just asked to
+    // enter the session, and refusing to check then would leave them stopped by a
+    // sentence about a check this screen declined to run.
+    if (!force &&
+        _readiness.resultFor(ReadinessCheck.liveness)?.state !=
+            CheckState.passed) {
+      return;
+    }
+
+    _locating = true;
+    if (mounted) {
+      setState(
+        () => _readiness = _readiness.replacing(
+          const CheckResult.checking(ReadinessCheck.location),
+        ),
+      );
+    }
+    try {
+      final CheckResult result = await _runLocationPipeline(id);
+      if (!mounted) return;
+      setState(() => _readiness = _readiness.replacing(result));
+    } finally {
+      _locating = false;
+    }
+  }
+
+  Future<CheckResult> _runLocationPipeline(String appointmentId) async {
+    final SessionLobbyClient client = ref.read(sessionJoinClientProvider);
+
+    try {
+      final VpnCheck vpn = await client.vpnCheck();
+      if (vpn.isBlocking) {
+        return const CheckResult(
+          check: ReadinessCheck.location,
+          state: CheckState.failed,
+          failure: CheckFailure.behindVpn,
+        );
+      }
+    } on Object {
+      // A pre-check that could not run has not said the user is behind anything.
+    }
+
+    final DeviceFixOutcome outcome = await ref
+        .read(deviceLocationProbeProvider)
+        .fix();
+    final DeviceFix? fix = outcome.fix;
+    if (fix == null) {
+      return CheckResult(
+        check: ReadinessCheck.location,
+        state: CheckState.failed,
+        failure: switch (outcome.failure!) {
+          DeviceFixFailure.permissionDenied => CheckFailure.permissionDenied,
+          DeviceFixFailure.servicesOff => CheckFailure.locationOff,
+          DeviceFixFailure.unavailable ||
+          DeviceFixFailure.timeout => CheckFailure.locationUnavailable,
+        },
+      );
+    }
+
+    try {
+      final LocationOutcome verdict = await client.verifyLocation(
+        appointmentId: appointmentId,
+        latitude: fix.latitude,
+        longitude: fix.longitude,
+        accuracyMeters: fix.accuracyMeters,
+      );
+      if (verdict.verdict == LocationVerdict.allowed) {
+        _locatedAt = DateTime.now();
+        return verdict.asCheckResult();
+      }
+      // **A fix too loose to rule on is a failure with a fix, not a shrug.** The server
+      // answers `gps_accuracy_low` above `SESSION_GPS_MAX_ACCURACY_M` — 200 metres by
+      // default, which is roughly what a phone on wifi alone reports indoors, and exactly
+      // what Android's "approximate location" grant produces. Mapped to unknown it left
+      // the user with "We couldn't check this" and a Join that stops them; mapped here it
+      // says what to do about it.
+      if (verdict.reason == 'gps_accuracy_low') {
+        return const CheckResult(
+          check: ReadinessCheck.location,
+          state: CheckState.failed,
+          failure: CheckFailure.locationUnavailable,
+        );
+      }
+      return verdict.asCheckResult();
+    } on Object {
+      // The server could not answer. Unknown, never a pass — and the join guard stops the
+      // user at the lobby rather than at a token refusal that reads as an account problem.
+      return const CheckResult.unknown(ReadinessCheck.location);
+    }
+  }
+
   /// Reads the location verification already on file.
   ///
-  /// **Never prompts for GPS here.** `/sessions/location/lobby-status` exists precisely so
-  /// the lobby can be restored without re-asking, and a permission prompt fired while the
-  /// user is waiting for a notary is the wrong moment for it.
+  /// **Still read first, and still without a prompt.** It is what a verification taken on
+  /// another surface — or a development server with the location gate relaxed — looks
+  /// like, and starting from it means the common case needs no GPS at all. [_confirmLocation]
+  /// is what runs when this comes back with nothing.
   Future<CheckResult> _location(String? appointmentId) async {
     if (appointmentId == null) {
       return const CheckResult.unknown(ReadinessCheck.location);
@@ -365,20 +612,13 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     if (id == null) return;
     final CheckResult result = await _liveness();
     if (!mounted) return;
-    setState(
-      () => _readiness = SessionReadiness(
-        results: <CheckResult>[
-          for (final CheckResult r in _readiness.results)
-            if (r.check != ReadinessCheck.liveness) r,
-          result,
-        ],
-        hasConfirmedSelfView: _readiness.hasConfirmedSelfView,
-        hasConfirmedAudio: _readiness.hasConfirmedAudio,
-      ),
-    );
+    setState(() => _readiness = _readiness.replacing(result));
     if (result.state == CheckState.passed) {
       _say(context.l10n.vidLivenessPassed);
       await _checkGate(id);
+      // Identity has only just passed, which is the moment the jurisdiction check was
+      // waiting for (`WN-282`). Web starts its pipeline on the same edge.
+      unawaited(_confirmLocation());
     }
   }
 
@@ -649,9 +889,25 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         setState(() => _available = false);
         return;
       }
+      // **The jurisdiction check, refreshed before the token is asked for** (`WN-282`).
+      // The server refuses to mint one without an allowed verification newer than
+      // `SESSION_LOCATION_TOKEN_TTL_MIN`, and it refuses with `FORBIDDEN` — which this app
+      // renders as "Your account doesn't have access to this", a sentence about the wrong
+      // thing entirely. Asking here means the lobby says what is actually wrong, and says
+      // it before taking the user to a screen it cannot open.
+      if (!_hasFreshLocation) await _confirmLocation(force: true);
+      if (!mounted) return;
+      if (_readiness.resultFor(ReadinessCheck.location)?.state !=
+          CheckState.passed) {
+        setState(() => _joinFailure = l10n.vidLocationNotVerified);
+        return;
+      }
+
       final JoinTicket ticket = await ref
           .read(sessionJoinClientProvider)
           .issueJoinToken(id);
+      // The session takes the camera from here; this hands it back first (`WN-280`).
+      await _stopPreview();
       if (!mounted) return;
       context.push(
         AppRoutes.sessionLive,
@@ -737,6 +993,16 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         onRecheck: _runChecks,
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,
         isVerifying: _verifying,
+        deviceCheck: LobbyDeviceCheck(
+          selfView: _preview.hasCamera
+              ? LobbyPreviewVideo(camera: _preview.camera)
+              : null,
+          isStarting: _preview.isStarting,
+          hasRun: _previewRan,
+          isMicrophoneLive: _preview.hasMicrophone,
+          level: _preview.level,
+          hasHeardVoice: _preview.hasHeardVoice,
+        ),
         onConfirmSelfView: () => setState(
           () => _readiness = SessionReadiness(
             results: _readiness.results,

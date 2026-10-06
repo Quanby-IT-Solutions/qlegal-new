@@ -95,6 +95,14 @@ enum CheckFailure {
   /// WIR-16 — a VPN or proxy is in the way, so the location we can see is not the user's.
   behindVpn,
 
+  /// `WN-282` — location services are switched off for the whole device. Not a permission
+  /// the app can ask for, which is why it is not [permissionDenied]: the app's own
+  /// settings page does not carry the switch that fixes it.
+  locationOff,
+
+  /// `WN-282` — allowed, and the device could not produce a position in time.
+  locationUnavailable,
+
   /// The identity check has not been done for this appointment yet (`WN-191`).
   ///
   /// Recovers through the provider rather than through OS settings, which is why
@@ -150,10 +158,14 @@ class CheckResult {
   String? fixOf(AppL10n l10n) => switch (state) {
     CheckState.unknown => l10n.vidFixUnknown,
     CheckState.failed => switch (failure!) {
-      CheckFailure.permissionDenied =>
-        check == ReadinessCheck.camera
-            ? l10n.vidFixCameraDenied
-            : l10n.vidFixMicrophoneDenied,
+      CheckFailure.permissionDenied => switch (check) {
+        ReadinessCheck.camera => l10n.vidFixCameraDenied,
+        // **The location row reached this and printed the microphone's line** — the
+        // branch was a two-way `?:` written when only two checks could carry a denied
+        // permission (`WN-282`).
+        ReadinessCheck.location => l10n.vidFixLocationDenied,
+        _ => l10n.vidFixMicrophoneDenied,
+      },
       CheckFailure.deviceUnavailable =>
         check == ReadinessCheck.camera
             ? l10n.vidFixCameraUnavailable
@@ -163,6 +175,8 @@ class CheckResult {
       CheckFailure.batteryLow => l10n.vidFixBatteryLow,
       CheckFailure.outsideJurisdiction => l10n.vidFixOutsideJurisdiction,
       CheckFailure.behindVpn => l10n.vidFixBehindVpn,
+      CheckFailure.locationOff => l10n.vidFixLocationOff,
+      CheckFailure.locationUnavailable => l10n.vidFixLocationUnavailable,
       CheckFailure.livenessRequired => l10n.vidFixLivenessRequired,
       CheckFailure.livenessRefused => l10n.vidFixLivenessRefused,
     },
@@ -197,6 +211,22 @@ class SessionReadiness {
 
   final bool hasConfirmedAudio;
 
+  /// The same readiness with one check's result swapped out.
+  ///
+  /// **One check can now answer later than the rest** (`WN-282`): the jurisdiction check
+  /// asks the device for a position and the server for a verdict, which takes seconds and
+  /// a permission prompt, and holding the whole list for it would leave every row saying
+  /// "Checking…" while the camera and the microphone already know their answer.
+  SessionReadiness replacing(CheckResult result) => SessionReadiness(
+    results: <CheckResult>[
+      for (final CheckResult existing in results)
+        if (existing.check != result.check) existing,
+      result,
+    ],
+    hasConfirmedSelfView: hasConfirmedSelfView,
+    hasConfirmedAudio: hasConfirmedAudio,
+  );
+
   CheckResult? resultFor(ReadinessCheck check) {
     for (final CheckResult result in results) {
       if (result.check == check) return result;
@@ -216,6 +246,12 @@ class SessionReadiness {
       r.state == CheckState.failed &&
       (r.check == ReadinessCheck.camera ||
           r.check == ReadinessCheck.microphone ||
+          // **Blocking for the same reason liveness is** (`WN-282`). The server will not
+          // mint a token without a recent allowed location verification for this user and
+          // appointment — a remote notarial act is only valid while the parties are in
+          // the Philippines — so a lobby that let the user press Join here would be
+          // drawing a control that cannot succeed.
+          r.check == ReadinessCheck.location ||
           // **Blocking, because the server will refuse the join anyway** (`WN-191`).
           // Letting the user press Join and be turned away by `lobbyCheck` is drawing a
           // control that cannot succeed (WN-089); the block here is the honest one, and
@@ -236,6 +272,7 @@ class SessionReadiness {
       ReadinessCheck.camera,
       ReadinessCheck.microphone,
       ReadinessCheck.connection,
+      ReadinessCheck.location,
       ReadinessCheck.liveness,
     ]) {
       final CheckResult? r = resultFor(check);
@@ -279,6 +316,9 @@ class SessionReadiness {
     for (final ReadinessCheck check in const <ReadinessCheck>[
       ReadinessCheck.microphone,
       ReadinessCheck.connection,
+      // Audio-only mints the same token through the same gate, so the jurisdiction check
+      // is not something joining without video gets around (`WN-282`).
+      ReadinessCheck.location,
       ReadinessCheck.liveness,
     ]) {
       final CheckResult? r = resultFor(check);

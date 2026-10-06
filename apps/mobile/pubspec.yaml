@@ -132,6 +132,7 @@ dependencies:
   # it, so every notarized document reported itself unreadable. `pdfrx` bundles its own
   # PDFium and passes the password to `FPDF_LoadDocument` on every platform.
   pdfrx: ^2.4.8
+  geolocator: ^14.1.1
 
 dev_dependencies:
   flutter_test:

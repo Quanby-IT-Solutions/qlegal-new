@@ -103,6 +103,147 @@ final class BatteryProbeProvider
 
 String _$batteryProbeHash() => r'd2c8f4177388c6a3c65b8e86b8b6d74c5cc66b86';
 
+/// Where the device says it is, for WIR-16's jurisdiction check (`WN-282`).
+///
+/// **The app never sent one.** It read `/sessions/location/lobby-status` — a record of a
+/// verification taken *somewhere else* — and nothing on this platform ever wrote one, so
+/// the row said "We couldn't check this" forever and `POST /sessions/join-token` refused
+/// every mobile join with `Location not verified` on any server without
+/// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
+
+@ProviderFor(deviceLocationProbe)
+const deviceLocationProbeProvider = DeviceLocationProbeProvider._();
+
+/// Where the device says it is, for WIR-16's jurisdiction check (`WN-282`).
+///
+/// **The app never sent one.** It read `/sessions/location/lobby-status` — a record of a
+/// verification taken *somewhere else* — and nothing on this platform ever wrote one, so
+/// the row said "We couldn't check this" forever and `POST /sessions/join-token` refused
+/// every mobile join with `Location not verified` on any server without
+/// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
+
+final class DeviceLocationProbeProvider
+    extends
+        $FunctionalProvider<
+          DeviceLocationProbe,
+          DeviceLocationProbe,
+          DeviceLocationProbe
+        >
+    with $Provider<DeviceLocationProbe> {
+  /// Where the device says it is, for WIR-16's jurisdiction check (`WN-282`).
+  ///
+  /// **The app never sent one.** It read `/sessions/location/lobby-status` — a record of a
+  /// verification taken *somewhere else* — and nothing on this platform ever wrote one, so
+  /// the row said "We couldn't check this" forever and `POST /sessions/join-token` refused
+  /// every mobile join with `Location not verified` on any server without
+  /// `SESSION_DEV_RELAX_LOCATION`. This is the half that was missing.
+  const DeviceLocationProbeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'deviceLocationProbeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$deviceLocationProbeHash();
+
+  @$internal
+  @override
+  $ProviderElement<DeviceLocationProbe> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  DeviceLocationProbe create(Ref ref) {
+    return deviceLocationProbe(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(DeviceLocationProbe value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<DeviceLocationProbe>(value),
+    );
+  }
+}
+
+String _$deviceLocationProbeHash() =>
+    r'01243f4a1d5fb08e53fd5d643bdcbb1c85723466';
+
+/// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
+///
+/// **The two confirmations had nothing behind them.** The screen asked "Can you see
+/// yourself?" with no preview and "can we hear you?" with nothing listening, so both
+/// questions were answered on trust — the one thing FR-VID-02 says a readiness check must
+/// not be. This opens the devices so there is something to answer.
+///
+/// `keepAlive`, and stopped on dispose: the devices must be released when the lobby is
+/// left, and must not be reopened by a rebuild of the screen.
+
+@ProviderFor(lobbyPreview)
+const lobbyPreviewProvider = LobbyPreviewProvider._();
+
+/// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
+///
+/// **The two confirmations had nothing behind them.** The screen asked "Can you see
+/// yourself?" with no preview and "can we hear you?" with nothing listening, so both
+/// questions were answered on trust — the one thing FR-VID-02 says a readiness check must
+/// not be. This opens the devices so there is something to answer.
+///
+/// `keepAlive`, and stopped on dispose: the devices must be released when the lobby is
+/// left, and must not be reopened by a rebuild of the screen.
+
+final class LobbyPreviewProvider
+    extends $FunctionalProvider<LobbyPreview, LobbyPreview, LobbyPreview>
+    with $Provider<LobbyPreview> {
+  /// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
+  ///
+  /// **The two confirmations had nothing behind them.** The screen asked "Can you see
+  /// yourself?" with no preview and "can we hear you?" with nothing listening, so both
+  /// questions were answered on trust — the one thing FR-VID-02 says a readiness check must
+  /// not be. This opens the devices so there is something to answer.
+  ///
+  /// `keepAlive`, and stopped on dispose: the devices must be released when the lobby is
+  /// left, and must not be reopened by a rebuild of the screen.
+  const LobbyPreviewProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'lobbyPreviewProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$lobbyPreviewHash();
+
+  @$internal
+  @override
+  $ProviderElement<LobbyPreview> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  LobbyPreview create(Ref ref) {
+    return lobbyPreview(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(LobbyPreview value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<LobbyPreview>(value),
+    );
+  }
+}
+
+String _$lobbyPreviewHash() => r'5937a170928adaf2077d65c0973b0ca775fcf865';
+
 /// The lobby and the LiveKit handshake (WIR-16). Reachable because of BEN-1.
 ///
 /// **One object for both**, because the ordering is a property of the pair: it will not
