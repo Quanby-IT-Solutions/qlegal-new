@@ -3728,12 +3728,6 @@ class AppL10nEn extends AppL10n {
   String get notAlertQuoteReadyBody => 'Review it and choose what to do next.';
 
   @override
-  String get notAlertApprovedTitle => 'Your document was approved';
-
-  @override
-  String get notAlertApprovedBody => 'Open Documents to see what\'s next.';
-
-  @override
   String get notAlertNewRequestTitle => 'A new request is waiting';
 
   @override
@@ -9305,13 +9299,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notAlertQuoteReadyBody =>
       '«Řévîéŵ îţ áñð çĥôôšé ŵĥáţ ţô ðô ñéxţ. ng ang mga sa ay»';
-
-  @override
-  String get notAlertApprovedTitle => '«Ÿôûř ðôçûméñţ ŵáš áppřôvéð ng ang mga»';
-
-  @override
-  String get notAlertApprovedBody =>
-      '«Ôpéñ Ðôçûméñţš ţô šéé ŵĥáţ\'š ñéxţ. ng ang mga sa»';
 
   @override
   String get notAlertNewRequestTitle => '«Á ñéŵ řéqûéšţ îš ŵáîţîñğ ng ang mga»';

@@ -20,7 +20,7 @@ enum AlertAudience { client, lawyer }
 /// - `appointments:updated`: `appointments.service.ts`, `wallet.service.ts`, the payment
 ///   webhook; carries `{appointmentId, status}`.
 /// - `document-review:updated`: `document-review-requests.service.ts` (`claim` → pending,
-///   `sendQuote` → quote_sent, approval → approved); carries `{reviewRequestId, status}`.
+///   `sendQuote` → quote_sent); carries `{reviewRequestId, status}`.
 /// - `document-review:open` / `:pending`: the same service, to lawyers only — the open pool
 ///   and a request sent to one lawyer directly.
 /// - `session:signer-notarization-ready`: `session-signer-queue.service.ts`, to the one
@@ -125,8 +125,12 @@ PushPayload? recordAlertFor(
         _ => null,
       };
     case RecordAlertEvents.reviewUpdated:
-      // Every status here is the lawyer's own act (claim, quote, approve) or the client's
-      // (accept, withdraw), and only the lawyer's are news — to the client.
+      // Only the lawyer's acts are news, and only to the client: the claim and the quote.
+      // **`approved` is the client's own act**, set inside `acceptQuote` when they accept
+      // and pay, so it raises nothing; the booking alert already says what happened
+      // (found on the device, 2026-10-06). `open` is left out too: it means "back in the
+      // pool" after a rejection and also after an expiry, and the payload does not say
+      // which.
       if (reviewId == null || lawyer) return null;
       return switch (status) {
         'pending' => alert(
@@ -142,13 +146,6 @@ PushPayload? recordAlertFor(
           l10n.notAlertQuoteReadyTitle,
           l10n.notAlertQuoteReadyBody,
           AppRoutes.requestQuoteFor(reviewId),
-        ),
-        'approved' => alert(
-          reviewId,
-          NotificationCategory.document,
-          l10n.notAlertApprovedTitle,
-          l10n.notAlertApprovedBody,
-          AppRoutes.documents,
         ),
         _ => null,
       };

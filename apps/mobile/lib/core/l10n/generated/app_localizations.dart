@@ -6384,18 +6384,6 @@ abstract class AppL10n {
   /// **'Review it and choose what to do next.'**
   String get notAlertQuoteReadyBody;
 
-  /// Client alert: the document review was approved.
-  ///
-  /// In en, this message translates to:
-  /// **'Your document was approved'**
-  String get notAlertApprovedTitle;
-
-  /// Body for notAlertApprovedTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Documents to see what\'s next.'**
-  String get notAlertApprovedBody;
-
   /// Lawyer alert: a new request entered the open pool.
   ///
   /// In en, this message translates to:

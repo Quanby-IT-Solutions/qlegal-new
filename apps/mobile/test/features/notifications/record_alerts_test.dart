@@ -84,8 +84,8 @@ void main() {
   };
 
   group('which events reach which switch', () {
-    test('client: booked, room open and done are Session; claim, quote and '
-        'approval are Document', () {
+    test('client: booked, room open and done are Session; claim and quote are '
+        'Document', () {
       final Map<(String, Object?), (NotificationCategory, String)> want =
           <(String, Object?), (NotificationCategory, String)>{
             (RecordAlertEvents.appointmentUpdated, apptAt('confirmed')): (
@@ -111,10 +111,6 @@ void main() {
             (RecordAlertEvents.reviewUpdated, review('quote_sent')): (
               NotificationCategory.document,
               AppRoutes.requestQuoteFor('r-1'),
-            ),
-            (RecordAlertEvents.reviewUpdated, review('approved')): (
-              NotificationCategory.document,
-              AppRoutes.documents,
             ),
             (
               RecordAlertEvents.identityUpdated,
@@ -201,6 +197,19 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('"approved" raises nothing: the server sets it when the client '
+        'accepts the quote, so it is their own act', () {
+      // Found on the device, 2026-10-06: paying for a consultation raised "Your document
+      // was approved" beside "Your session is booked". Every `approved` emit is inside
+      // `acceptQuote` (`document-review-requests.service.ts`), the client's own call.
+      for (final AlertAudience who in AlertAudience.values) {
+        expect(
+          alert(RecordAlertEvents.reviewUpdated, review('approved'), who),
+          isNull,
+        );
+      }
     });
 
     test('a cancellation raises nothing: either side can cancel and the '

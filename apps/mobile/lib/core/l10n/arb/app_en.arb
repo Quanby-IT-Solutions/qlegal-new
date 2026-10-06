@@ -4764,14 +4764,6 @@
   "@notAlertQuoteReadyBody": {
     "description": "Body for notAlertQuoteReadyTitle."
   },
-  "notAlertApprovedTitle": "Your document was approved",
-  "@notAlertApprovedTitle": {
-    "description": "Client alert: the document review was approved."
-  },
-  "notAlertApprovedBody": "Open Documents to see what's next.",
-  "@notAlertApprovedBody": {
-    "description": "Body for notAlertApprovedTitle."
-  },
   "notAlertNewRequestTitle": "A new request is waiting",
   "@notAlertNewRequestTitle": {
     "description": "Lawyer alert: a new request entered the open pool."
