@@ -10,6 +10,11 @@ import 'package:mobile/core/l10n/l10n.dart';
 /// The server defaults an omitted code to `other`, so the list may grow on the server
 /// without this one breaking — a client that has not heard of a new preset simply does not
 /// offer it.
+///
+/// **A consultation is offered the same codes** (CON-16). The server keeps one client list
+/// and picks it by who cancels, never by purpose (`appointment-cancel-reasons.ts`,
+/// `cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS`).
+/// Only the words for [foundAnotherNotary] change, because the other party is a lawyer.
 enum ClientCancelReason {
   scheduleConflict('schedule_conflict'),
   changeOfPlans('change_of_plans'),
@@ -23,10 +28,13 @@ enum ClientCancelReason {
   /// The `reasonCode` the contract records for analytics.
   final String code;
 
-  String labelOf(AppL10n l10n) => switch (this) {
+  String labelOf(AppL10n l10n, {bool isConsultation = false}) => switch (this) {
     ClientCancelReason.scheduleConflict => l10n.apptCancelReasonSchedule,
     ClientCancelReason.changeOfPlans => l10n.apptCancelReasonChangedMind,
-    ClientCancelReason.foundAnotherNotary => l10n.apptCancelReasonOtherNotary,
+    ClientCancelReason.foundAnotherNotary =>
+      isConsultation
+          ? l10n.apptCancelReasonOtherLawyer
+          : l10n.apptCancelReasonOtherNotary,
     ClientCancelReason.documentsNotReady => l10n.apptCancelReasonDocuments,
     ClientCancelReason.personalEmergency => l10n.apptCancelReasonEmergency,
     ClientCancelReason.other => l10n.apptCancelReasonOther,
@@ -38,9 +46,13 @@ enum ClientCancelReason {
   /// so a client that sent only the code would be refused. Sending the chosen label keeps
   /// the human-readable field truthful without making the user type a sentence they have
   /// already chosen from a list.
-  String reasonTextOf(AppL10n l10n, {String? typed}) {
+  String reasonTextOf(
+    AppL10n l10n, {
+    String? typed,
+    bool isConsultation = false,
+  }) {
     final String written = (typed ?? '').trim();
     if (written.isNotEmpty) return written;
-    return labelOf(l10n);
+    return labelOf(l10n, isConsultation: isConsultation);
   }
 }

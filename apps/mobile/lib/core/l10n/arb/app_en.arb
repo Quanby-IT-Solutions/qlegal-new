@@ -5649,6 +5649,10 @@
   "@apptCancelReasonOtherNotary": {
     "description": "NPR-2 — code found_another_notary."
   },
+  "apptCancelReasonOtherLawyer": "I found another lawyer",
+  "@apptCancelReasonOtherLawyer": {
+    "description": "CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer."
+  },
   "apptCancelReasonSchedule": "Schedule conflict",
   "@apptCancelReasonSchedule": {
     "description": "NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict."

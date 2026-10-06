@@ -4419,6 +4419,9 @@ class AppL10nEn extends AppL10n {
   String get apptCancelReasonOtherNotary => 'I found another notary';
 
   @override
+  String get apptCancelReasonOtherLawyer => 'I found another lawyer';
+
+  @override
   String get apptCancelReasonSchedule => 'Schedule conflict';
 
   @override
@@ -9817,6 +9820,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get apptCancelReasonOtherNotary =>
       '«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonOtherLawyer =>
+      '«Î fôûñð áñôţĥéř ļáŵÿéř ng ang mga»';
 
   @override
   String get apptCancelReasonSchedule => '«Šçĥéðûļé çôñfļîçţ ng ang»';

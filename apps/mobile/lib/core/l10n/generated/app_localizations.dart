@@ -7632,6 +7632,12 @@ abstract class AppL10n {
   /// **'I found another notary'**
   String get apptCancelReasonOtherNotary;
 
+  /// CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'I found another lawyer'**
+  String get apptCancelReasonOtherLawyer;
+
   /// NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict.
   ///
   /// In en, this message translates to:

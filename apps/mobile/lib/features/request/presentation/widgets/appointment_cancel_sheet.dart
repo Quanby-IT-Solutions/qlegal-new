@@ -30,14 +30,27 @@ class AppointmentCancellation {
 ///
 /// The preview and the mutation both existed on `RequestClient` and neither was reachable
 /// from any client surface — the gap NPR-2 records.
+///
+/// **A consultation is cancelled under the same rules, read from the server, not assumed**
+/// (CON-16). The reasons are one client list chosen by who cancels
+/// (`packages/contracts/src/modules/v1/appointments/appointment-cancel-reasons.ts`). The fee
+/// is `WalletService.getClientCancelPreview` (`apps/backend/src/modules/v1/wallet/
+/// wallet.service.ts`): first cancellation free, then `CLIENT_CANCELLATION_FEE_PHP` deferred
+/// to the next quote, decided by the client's cancellation count alone. No line on the
+/// client preview or cancel path reads `appointmentPurpose`. So the sheet differs only in
+/// words ([isConsultation]), and the consequence it states is still the server's preview.
 class AppointmentCancelSheet extends StatefulWidget {
   const AppointmentCancelSheet({
     super.key,
     required this.appointmentId,
     required this.loadPreview,
+    this.isConsultation = false,
   });
 
   final String appointmentId;
+
+  /// Words the reasons for a consultation (the other party is a lawyer, not a notary).
+  final bool isConsultation;
 
   /// Reads `GET /appointments/{id}/cancel-preview`.
   final Future<CancelPreview> Function(String appointmentId) loadPreview;
@@ -47,6 +60,7 @@ class AppointmentCancelSheet extends StatefulWidget {
     BuildContext context, {
     required String appointmentId,
     required Future<CancelPreview> Function(String appointmentId) loadPreview,
+    bool isConsultation = false,
   }) => showModalBottomSheet<AppointmentCancellation>(
     context: context,
     isScrollControlled: true,
@@ -54,6 +68,7 @@ class AppointmentCancelSheet extends StatefulWidget {
     builder: (BuildContext sheetContext) => AppointmentCancelSheet(
       appointmentId: appointmentId,
       loadPreview: loadPreview,
+      isConsultation: isConsultation,
     ),
   );
 
@@ -178,8 +193,14 @@ class _AppointmentCancelSheetState extends State<AppointmentCancelSheet> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                         child: QOptionTile(
-                          title: reason.labelOf(l10n),
-                          semanticLabel: reason.labelOf(l10n),
+                          title: reason.labelOf(
+                            l10n,
+                            isConsultation: widget.isConsultation,
+                          ),
+                          semanticLabel: reason.labelOf(
+                            l10n,
+                            isConsultation: widget.isConsultation,
+                          ),
                           trailing: _reason == reason
                               ? const Icon(Icons.check)
                               : null,
@@ -202,7 +223,10 @@ class _AppointmentCancelSheetState extends State<AppointmentCancelSheet> {
                           ? null
                           : () => Navigator.of(context).pop(
                               AppointmentCancellation(
-                                reason: _reason!.reasonTextOf(l10n),
+                                reason: _reason!.reasonTextOf(
+                                  l10n,
+                                  isConsultation: widget.isConsultation,
+                                ),
                                 code: _reason!.code,
                               ),
                             ),

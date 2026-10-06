@@ -1257,6 +1257,7 @@
   "apptCancelReasonEmergency": "«Péřšôñáļ éméřğéñçÿ ng ang mga»",
   "apptCancelReasonOther": "«Šôméţĥîñğ éļšé ng ang»",
   "apptCancelReasonOtherNotary": "«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»",
+  "apptCancelReasonOtherLawyer": "«Î fôûñð áñôţĥéř ļáŵÿéř ng ang mga»",
   "apptCancelReasonSchedule": "«Šçĥéðûļé çôñfļîçţ ng ang»",
   "ctcStageAvailable": "«Ÿôû çáñ ášķ ÿôûř ñôţářÿ fôř á çéřţîfîéð ţřûé çôpÿ. ng ang mga sa ay at»",
   "ctcStageAwaitingQuote": "«Ÿôûř ñôţářÿ îš ŵôřķîñğ ôûţ ţĥé féé fôř ÿôûř çéřţîfîéð çôpÿ. ng ang mga sa ay at ito»",
