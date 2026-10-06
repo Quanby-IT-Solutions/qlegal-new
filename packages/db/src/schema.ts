@@ -1641,6 +1641,9 @@ export const enpProfiles = createTable(
 		rollDate: t.timestamp("roll_date"),
 		npnCommissionNo: t.text("npn_commission_no"),
 		commissionValidUntil: t.timestamp("commission_valid_until"),
+		/** PNG data URL drawn once by the ENP; printed in the notarial register "ENP Digital Signature" box. */
+		ledgerSignatureImageData: t.text("ledger_signature_image_data"),
+		ledgerSignatureUpdatedAt: t.timestamp("ledger_signature_updated_at"),
 		/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
 		commissionExpiryNoticeDismissals: t
 			.text("commission_expiry_notice_dismissals")

@@ -19,6 +19,8 @@ export type NotarialRegisterExportContext = {
 	assetOrigin: string
 	/** Optional ENF accreditation number when configured for the deployment. */
 	enfAccreditationNo?: string
+	/** Saved ENP ledger signature (PNG data URL) for the certification box. */
+	enpSignatureImageData?: string | null
 }
 
 const REGISTER_ASSET_PATHS = {
@@ -318,6 +320,10 @@ export function buildNotarialRegisterHtml(
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
+	const signatureSrc = signatureImageSrc(ctx.enpSignatureImageData)
+	const enpSignatureBox = signatureSrc
+		? `<div class="sig-box signed"><img class="enp-sig-img" src="${escapeHtml(signatureSrc)}" alt="ENP signature" /><div>ENP Digital Signature — ${escapeHtml(enpName)}</div></div>`
+		: `<div class="sig-box"><strong>ENP Digital Signature</strong></div>`
 
 	return `<!DOCTYPE html>
 <html lang="en">
@@ -394,6 +400,14 @@ export function buildNotarialRegisterHtml(
     font-size: 6.5pt;
     margin-left: 12px;
   }
+  .sig-box.signed {
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 52px;
+    padding: 2px 6px;
+    font-size: 6pt;
+  }
+  .sig-box .enp-sig-img { max-height: 38px; max-width: 160px; object-fit: contain; }
   table.register {
     width: 100%;
     border-collapse: collapse;
@@ -516,7 +530,7 @@ export function buildNotarialRegisterHtml(
         <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span>.</p>
         <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad</span></div>
       </div>
-      <div class="sig-box"><strong>ENP Digital Signature</strong></div>
+      ${enpSignatureBox}
     </div>
   </div>
 
