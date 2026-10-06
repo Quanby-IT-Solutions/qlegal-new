@@ -54,7 +54,10 @@ import {
 	isDoconchainVaultItemUuidShape,
 	shouldSkipDoconchainProjectHttp,
 } from "./lib/doconchain-project-uuid-shape.js"
-import { isDoconchainExistingOrganizationEmailError } from "./lib/is-doconchain-existing-org-email-error.js"
+import {
+	DoconchainEmailInForeignOrganizationError,
+	isDoconchainExistingOrganizationEmailError,
+} from "./lib/is-doconchain-existing-org-email-error.js"
 import {
 	collectMemberListCandidates,
 	collectMemberRows,
@@ -239,6 +242,7 @@ const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
 /** Parent-org roster from GET /organization/members — coalesce pagination bursts. */
 const ORGANIZATION_MEMBER_ROWS_CACHE_MS = 5 * 60_000
+const ORGANIZATION_MEMBER_ROSTER_MAX_PAGES = 200
 /** Resolved parent-org membership for auto-join skip (GET /profile/me). */
 const PARENT_ORG_MEMBERSHIP_CACHE_MS = 24 * 60 * 60_000
 /** Brief backoff when roster lookup fails so retries are not immediate stampedes. */
@@ -1374,11 +1378,29 @@ export class DoconchainAdapterService {
 		token: string
 	): Promise<Array<Record<string, unknown>>> {
 		const first = await this.fetchOrganizationMembersPageWithToken(token, 1)
-		const lastPage = Math.min(paginatorLastPage(first.json), 20)
 		const rows = [...first.rows]
-		for (let page = 2; page <= lastPage; page++) {
+		const reportedLastPage = paginatorLastPage(first.json)
+		if (reportedLastPage > 1) {
+			const lastPage = Math.min(reportedLastPage, ORGANIZATION_MEMBER_ROSTER_MAX_PAGES)
+			for (let page = 2; page <= lastPage; page++) {
+				const next = await this.fetchOrganizationMembersPageWithToken(token, page)
+				rows.push(...next.rows)
+			}
+			return rows
+		}
+
+		// DocOnChain's members endpoint returns a bare `data` array with no paginator
+		// metadata, so walk pages until one comes back empty or short.
+		const pageSize = first.rows.length
+		if (pageSize === 0) return rows
+		const firstId = this.mapOrganizationMemberRow(first.rows[0]!).id
+		for (let page = 2; page <= ORGANIZATION_MEMBER_ROSTER_MAX_PAGES; page++) {
 			const next = await this.fetchOrganizationMembersPageWithToken(token, page)
+			if (next.rows.length === 0) break
+			// Guard against an API that ignores `page` and keeps returning page 1.
+			if (this.mapOrganizationMemberRow(next.rows[0]!).id === firstId) break
 			rows.push(...next.rows)
+			if (next.rows.length < pageSize) break
 		}
 		return rows
 	}
@@ -1948,6 +1970,12 @@ export class DoconchainAdapterService {
 			}
 			if (await inTargetOrg()) return
 			if (await waitUntilInTargetOrg()) return
+			if (isDoconchainExistingOrganizationEmailError(directAddErr)) {
+				this.log.warn(
+					`DC ${email} belongs to an organization outside the parent org tree; cannot add or move`
+				)
+				throw new DoconchainEmailInForeignOrganizationError(email)
+			}
 			if (directAddErr instanceof Error) throw directAddErr
 			throw new Error(`Failed to add ${email} to the sub-organization`)
 		})
@@ -6412,6 +6440,11 @@ export class DoconchainAdapterService {
 			clientKey: extracted.clientKey ?? mapped.clientKey ?? mapped.clientId,
 			clientSecret: extracted.clientSecret ?? mapped.clientSecret,
 		}
+		if (!credentials.clientKey || !credentials.clientSecret) {
+			const recovered = await this.recoverCreatedSubOrganizationCredentials(mapped, apiV2)
+			credentials.clientKey = credentials.clientKey ?? recovered.clientKey
+			credentials.clientSecret = credentials.clientSecret ?? recovered.clientSecret
+		}
 		this.log.log(
 			`DC create sub-org ok uuid=${mapped.uuid.slice(0, 8)}… credentials=${credentials.clientKey ? "present" : "missing"}`
 		)
@@ -6452,6 +6485,71 @@ export class DoconchainAdapterService {
 			clientKey: credentials.clientKey ?? mapped.clientKey,
 			clientSecret: credentials.clientSecret ?? mapped.clientSecret,
 		}
+	}
+
+	/**
+	 * DocOnChain sometimes omits client credentials from the create response; the sub-org
+	 * detail or list endpoints may still expose them, so check those before rolling back.
+	 */
+	private async recoverCreatedSubOrganizationCredentials(
+		created: DoconchainSubOrganization,
+		apiV2: string
+	): Promise<{ clientKey: string | null; clientSecret: string | null }> {
+		let clientKey: string | null = null
+		let clientSecret: string | null = null
+		const remoteUuid = created.uuid?.trim() || created.id?.trim()
+
+		if (remoteUuid) {
+			try {
+				const url = `${apiV2}/organizations/sub/${encodeURIComponent(remoteUuid)}?user_type=ENTERPRISE_API`
+				const raw = await this.withParentOrgAuthRetry(async token => {
+					const res = await fetch(url, {
+						headers: {
+							"Authorization": `Bearer ${token}`,
+							"user-token": token,
+							"Accept": "application/json",
+						},
+					})
+					const text = await res.text()
+					if (!res.ok) {
+						throw new Error(`DC sub-organization detail HTTP ${res.status}: ${text.slice(0, 200)}`)
+					}
+					return text
+				})
+				const found = this.findDoconchainClientCredentials(raw ? JSON.parse(raw) : null)
+				clientKey = found.clientKey
+				clientSecret = found.clientSecret
+			} catch (err) {
+				this.log.warn(
+					`DC sub-org detail credential lookup failed for ${remoteUuid.slice(0, 8)}…: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
+
+		if (!clientKey || !clientSecret) {
+			try {
+				this.invalidateAdminOrganizationCaches()
+				const live = await this.fetchSubOrganizations()
+				const match = live.find(
+					org =>
+						(remoteUuid && (org.uuid === remoteUuid || org.id === remoteUuid)) ||
+						(created.id && org.id === created.id)
+				)
+				clientKey = clientKey ?? match?.clientKey ?? match?.clientId ?? null
+				clientSecret = clientSecret ?? match?.clientSecret ?? null
+			} catch (err) {
+				this.log.warn(
+					`DC sub-org list credential lookup failed: ${err instanceof Error ? err.message : String(err)}`
+				)
+			}
+		}
+
+		this.log.log(
+			`DC create sub-org credential recovery key=${Boolean(clientKey)} secret=${Boolean(clientSecret)}`
+		)
+		return { clientKey, clientSecret }
 	}
 
 	/** Pull client key/secret from create-sub-org response (field names and nesting vary by DC version). */

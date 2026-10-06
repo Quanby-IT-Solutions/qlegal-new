@@ -1,4 +1,7 @@
-import { isDoconchainExistingOrganizationEmailError } from "./is-doconchain-existing-org-email-error"
+import {
+	DoconchainEmailInForeignOrganizationError,
+	isDoconchainExistingOrganizationEmailError,
+} from "./is-doconchain-existing-org-email-error"
 
 describe("isDoconchainExistingOrganizationEmailError", () => {
 	it("matches the classic another-organization message", () => {
@@ -23,5 +26,12 @@ describe("isDoconchainExistingOrganizationEmailError", () => {
 				'DC auto-join 409: {"message":"User is already a member of this organization."}'
 			)
 		).toBe(false)
+	})
+
+	it("matches the user-facing foreign-organization error", () => {
+		const err = new DoconchainEmailInForeignOrganizationError("testenp111@yopmail.com")
+		expect(isDoconchainExistingOrganizationEmailError(err)).toBe(true)
+		expect(err.message).toContain("testenp111@yopmail.com")
+		expect(err.message).toContain("outside Quanby Legal")
 	})
 })

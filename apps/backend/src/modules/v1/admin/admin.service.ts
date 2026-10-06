@@ -7,14 +7,14 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common"
-import { randomBytes, randomUUID } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { hashPassword } from "better-auth/crypto"
 import {
   and,
   count,
   desc,
   eq,
+  gt,
   gte,
   ilike,
   inArray,
@@ -106,6 +106,7 @@ import {
   registryActs,
   salesLeads,
   salesPreparedEnterpriseForms,
+  secretaryInvites,
   secretarySubOrgMemberships,
   sessions,
   subOrgAdminInvites,
@@ -331,10 +332,6 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
   return { firstName, lastName }
 }
 
-function newSecretaryTemporaryPassword(): string {
-  return `sec_${randomBytes(18).toString("base64url")}`
-}
-
 @Injectable()
 export class AdminService {
   private readonly log = new Logger(AdminService.name)
@@ -374,17 +371,66 @@ export class AdminService {
     subOrgId: string
     subOrgName: string
     coveredEnpCount: number
+    kind: "enp" | "enterprise"
   }): AdminSecretary {
     return {
       id: input.user.id,
       email: input.user.email,
       name: input.user.name,
       role: "secretary",
+      kind: input.kind,
       isActive: input.user.deletedAt === null,
+      invitePending: false,
       subOrgId: input.subOrgId,
       subOrgName: input.subOrgName,
       coveredEnpCount: input.coveredEnpCount,
       createdAt: input.user.createdAt.toISOString(),
+    }
+  }
+
+  private toPendingAdminSecretary(input: {
+    invite: Pick<
+      typeof secretaryInvites.$inferSelect,
+      "id" | "name" | "email" | "kind" | "createdAt"
+    >
+    subOrgId: string
+    subOrgName: string
+    coveredEnpCount: number
+  }): AdminSecretary {
+    return {
+      id: input.invite.id,
+      email: input.invite.email,
+      name: input.invite.name,
+      role: "secretary",
+      kind: input.invite.kind,
+      isActive: true,
+      invitePending: true,
+      subOrgId: input.subOrgId,
+      subOrgName: input.subOrgName,
+      coveredEnpCount: input.coveredEnpCount,
+      createdAt: input.invite.createdAt.toISOString(),
+    }
+  }
+
+  private async sendSecretaryInviteEmail(input: {
+    email: string
+    name: string
+    orgName: string
+    kind: "enp" | "enterprise"
+  }): Promise<void> {
+    const registerUrl = `${publicAppUrl()}/register?email=${encodeURIComponent(input.email)}`
+    try {
+      await this.email.sendTransactional(input.email, "secretary_invite", {
+        name: input.name,
+        orgName: input.orgName,
+        roleLabel: input.kind === "enterprise" ? "Enterprise Secretary" : "ENP Secretary",
+        registerUrl,
+        email: input.email,
+      })
+    } catch (err) {
+      this.log.warn(
+        `Failed to send secretary invite to ${input.email}: ${err instanceof Error ? err.message : String(err)}`
+      )
     }
   }
 
@@ -1485,6 +1531,7 @@ export class AdminService {
         user: users,
         subOrgId: secretarySubOrgMemberships.subOrgId,
         subOrgName: subOrgs.name,
+        kind: secretarySubOrgMemberships.kind,
       })
       .from(secretarySubOrgMemberships)
       .innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
@@ -1493,8 +1540,28 @@ export class AdminService {
         and(eq(secretarySubOrgMemberships.subOrgId, subOrgId), eq(users.platformRole, "secretary"))
       )
       .orderBy(desc(users.createdAt))
-    const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
-    return rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount }))
+    const [pendingInvites, [subOrg], coveredEnpCount] = await Promise.all([
+      db
+        .select()
+        .from(secretaryInvites)
+        .where(
+          and(
+            eq(secretaryInvites.subOrgId, subOrgId),
+            isNull(secretaryInvites.acceptedAt),
+            isNull(secretaryInvites.revokedAt),
+            gt(secretaryInvites.expiresAt, new Date())
+          )
+        ),
+      db.select({ name: subOrgs.name }).from(subOrgs).where(eq(subOrgs.id, subOrgId)).limit(1),
+      this.secretaryCoverageForSubOrg(subOrgId),
+    ])
+    const subOrgName = subOrg?.name ?? rows[0]?.subOrgName ?? "Sub-organization"
+    return [
+      ...pendingInvites.map(invite =>
+        this.toPendingAdminSecretary({ invite, subOrgId, subOrgName, coveredEnpCount })
+      ),
+      ...rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount })),
+    ].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
   private toAdminUser(row: {
@@ -1602,6 +1669,7 @@ export class AdminService {
     const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
     const name = input.name.trim()
     const email = input.email.trim().toLowerCase()
+    const kind = input.kind ?? "enp"
     if (!name) throw new BadRequestException("Secretary name is required")
     const [subOrg] = await db
       .select({ id: subOrgs.id, name: subOrgs.name })
@@ -1617,74 +1685,103 @@ export class AdminService {
       .where(sql`lower(${users.email}) = ${email}`)
       .limit(1)
     if (existingUser && !existingUser.deletedAt) {
-      throw new BadRequestException("A non-deleted user with this email already exists")
+      throw new BadRequestException(
+        "An account with this email already exists. Use an email that has not signed up yet."
+      )
     }
     if (existingUser?.deletedAt) {
       throw new BadRequestException(
-        "A deleted user with this email already exists. Restore or permanently resolve it before creating a secretary."
+        "A deleted user with this email already exists. Restore or permanently resolve it before inviting a secretary."
       )
     }
 
-    const temporaryPassword = newSecretaryTemporaryPassword()
-    const passwordHash = await hashPassword(temporaryPassword)
+    const [pendingAdminInvite] = await db
+      .select({ id: subOrgAdminInvites.id })
+      .from(subOrgAdminInvites)
+      .where(
+        and(sql`lower(${subOrgAdminInvites.email}) = ${email}`, isNull(subOrgAdminInvites.acceptedAt))
+      )
+      .limit(1)
+    if (pendingAdminInvite) {
+      throw new BadRequestException(
+        "This email is already reserved for a sub-organization admin. Use a different email."
+      )
+    }
+
     const now = new Date()
-    const secretaryUserId = randomUUID()
+    const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
+    const [pendingInvite] = await db
+      .select()
+      .from(secretaryInvites)
+      .where(
+        and(
+          sql`lower(${secretaryInvites.email}) = ${email}`,
+          isNull(secretaryInvites.acceptedAt),
+          isNull(secretaryInvites.revokedAt)
+        )
+      )
+      .limit(1)
+    if (
+      pendingInvite &&
+      pendingInvite.subOrgId !== subOrgId &&
+      pendingInvite.expiresAt.getTime() > now.getTime()
+    ) {
+      throw new BadRequestException(
+        "This email already has a pending secretary invite from another sub-organization."
+      )
+    }
 
-    const secretary = await db.transaction(async tx => {
-      const [created] = await tx
-        .insert(users)
-        .values({
-          id: secretaryUserId,
-          name,
-          email,
-          emailVerified: true,
-          platformRole: "secretary",
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-      if (!created) throw new Error("Failed to create secretary user")
-      const createdSecretaryUserId = created.id
-
-      await tx.insert(accounts).values({
-        id: randomUUID(),
-        accountId: createdSecretaryUserId,
-        providerId: "credential",
-        userId: createdSecretaryUserId,
-        password: passwordHash,
-        createdAt: now,
-        updatedAt: now,
-      })
-
-      await tx.insert(secretarySubOrgMemberships).values({
-        secretaryUserId: createdSecretaryUserId,
-        subOrgId,
-        createdByUserId: actorUserId,
-        createdAt: now,
-        updatedAt: now,
-      })
+    const invite = await db.transaction(async tx => {
+      // Re-inviting (or taking over an expired invite) refreshes the same placeholder row.
+      const [saved] = pendingInvite
+        ? await tx
+          .update(secretaryInvites)
+          .set({
+            subOrgId,
+            email,
+            name,
+            kind,
+            createdByUserId: actorUserId,
+            expiresAt,
+            updatedAt: now,
+          })
+          .where(eq(secretaryInvites.id, pendingInvite.id))
+          .returning()
+        : await tx
+          .insert(secretaryInvites)
+          .values({
+            subOrgId,
+            email,
+            name,
+            kind,
+            createdByUserId: actorUserId,
+            expiresAt,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning()
+      if (!saved) throw new Error("Failed to save secretary invite")
 
       await tx.insert(auditEvents).values({
         actorUserId,
         subOrgId,
-        eventType: "sub_org_secretary_created",
-        targetTable: "users",
-        targetId: createdSecretaryUserId,
-        payload: { email },
+        eventType: "sub_org_secretary_invited",
+        targetTable: "secretary_invites",
+        targetId: saved.id,
+        payload: { email, kind },
       })
 
-      return created
+      return saved
     })
 
-    return {
-      ...this.toAdminSecretary({
-        user: secretary,
-        subOrgId,
-        subOrgName: subOrg.name,
-        coveredEnpCount,
-      }),
-      temporaryPassword,
-    }
+    await this.sendSecretaryInviteEmail({ email, name, orgName: subOrg.name, kind })
+
+    return this.toPendingAdminSecretary({
+      invite,
+      subOrgId,
+      subOrgName: subOrg.name,
+      coveredEnpCount,
+    })
   }
 
   async deactivateSecretary(
@@ -1693,6 +1790,38 @@ export class AdminService {
     ctx?: QlegalSessionContext | null
   ): Promise<{ ok: true }> {
     const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+
+    const [pendingInvite] = await db
+      .select({ id: secretaryInvites.id, email: secretaryInvites.email })
+      .from(secretaryInvites)
+      .where(
+        and(
+          eq(secretaryInvites.id, secretaryUserId),
+          eq(secretaryInvites.subOrgId, subOrgId),
+          isNull(secretaryInvites.acceptedAt),
+          isNull(secretaryInvites.revokedAt)
+        )
+      )
+      .limit(1)
+    if (pendingInvite) {
+      const now = new Date()
+      await db.transaction(async tx => {
+        await tx
+          .update(secretaryInvites)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(eq(secretaryInvites.id, pendingInvite.id))
+        await tx.insert(auditEvents).values({
+          actorUserId,
+          subOrgId,
+          eventType: "sub_org_secretary_invite_revoked",
+          targetTable: "secretary_invites",
+          targetId: pendingInvite.id,
+          payload: { email: pendingInvite.email },
+        })
+      })
+      return { ok: true as const }
+    }
+
     const [membership] = await db
       .select({ id: secretarySubOrgMemberships.id })
       .from(secretarySubOrgMemberships)

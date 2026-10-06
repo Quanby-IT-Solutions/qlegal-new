@@ -125,12 +125,18 @@ export const AdminListUsersResultSchema = z.object({
 	summary: AdminUserSummarySchema,
 })
 
+/** `enp` = ENP Secretary (signing prep); `enterprise` = Enterprise Secretary (view-only). */
+export const SecretaryKindEnum = z.enum(["enp", "enterprise"])
+
 export const AdminSecretarySchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
 	role: z.literal("secretary"),
+	kind: SecretaryKindEnum,
 	isActive: z.boolean(),
+	/** True while the email is only reserved — the secretary has not signed up yet (`id` is the invite id). */
+	invitePending: z.boolean().default(false),
 	subOrgId: z.string(),
 	subOrgName: z.string(),
 	coveredEnpCount: z.number().int().nonnegative(),
@@ -140,11 +146,11 @@ export const AdminSecretarySchema = z.object({
 export const AdminCreateSecretaryInputSchema = z.object({
 	name: z.string().trim().min(1).max(255),
 	email: z.string().trim().email().max(255),
+	kind: SecretaryKindEnum.default("enp"),
 })
 
-export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
-	temporaryPassword: z.string().min(16),
-})
+/** The secretary account is created when the invited email signs up (email/password or Google). */
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
@@ -1202,8 +1208,9 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminListUsersInput = z.infer<typeof AdminListUsersInputSchema>
 export type AdminListUsersResult = z.infer<typeof AdminListUsersResultSchema>
 export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>
+export type SecretaryKind = z.infer<typeof SecretaryKindEnum>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
-export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>

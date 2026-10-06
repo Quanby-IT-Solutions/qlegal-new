@@ -10,6 +10,7 @@ import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
+	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
 	RequiredSessionSignerSlotsSchema,
@@ -571,7 +572,10 @@ export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",
@@ -892,6 +896,15 @@ export const EnpAvailabilityDaysSchema = z
 		message: "Update at most 60 days at a time",
 	})
 
+/** Weekday key: `"0"` Sunday … `"6"` Saturday. */
+export const EnpAvailabilityWeekdaySchema = z.enum(["0", "1", "2", "3", "4", "5", "6"])
+
+/** Recurring weekly schedule — open times per weekday (empty array = closed that day every week). */
+export const EnpWeeklyAvailabilitySchema = z.record(
+	EnpAvailabilityWeekdaySchema,
+	z.array(EnpAvailabilityTimeSchema).max(48)
+)
+
 export const GetMyEnpAvailabilityInputSchema = z.object({
 	/** Inclusive local date range start (`YYYY-MM-DD`). */
 	fromDate: EnpAvailabilityDateKeySchema,
@@ -910,12 +923,25 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	 * Unsaved dates use Mon–Fri 09:00–17:00.
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
+	 * default template (Mon–Fri 09:00–17:00, weekends closed).
+	 */
+	weekly: EnpWeeklyAvailabilitySchema,
+	/** True once the ENP saved a weekly schedule (it then drives every date). */
+	weeklyConfigured: z.boolean(),
 })
 
-export const UpdateMyEnpAvailabilitySchema = z.object({
-	/** Merge these date → available-times maps into the saved schedule. */
-	days: EnpAvailabilityDaysSchema,
-})
+export const UpdateMyEnpAvailabilitySchema = z
+	.object({
+		/** Merge these date → available-times maps into the saved schedule. */
+		days: EnpAvailabilityDaysSchema.optional(),
+		/** Replace the recurring weekly schedule (applies to every week). */
+		weekly: EnpWeeklyAvailabilitySchema.optional(),
+	})
+	.refine(input => input.days !== undefined || input.weekly !== undefined, {
+		message: "Provide days or weekly",
+	})
 
 export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
 
@@ -990,6 +1016,7 @@ export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
+export type EnpWeeklyAvailability = z.infer<typeof EnpWeeklyAvailabilitySchema>
 export type UpdateMyEnpAvailability = z.infer<typeof UpdateMyEnpAvailabilitySchema>
 export type UpdateMyEnpAvailabilityResult = z.infer<typeof UpdateMyEnpAvailabilityResultSchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>

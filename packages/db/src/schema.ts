@@ -1085,6 +1085,11 @@ export const secretarySubOrgMemberships = createTable(
 			.text("sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * `enp` = ENP Secretary (signing prep for the sub-org's ENPs).
+		 * `enterprise` = Enterprise Secretary (view-only appointments and reviews).
+		 */
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.notNull()
@@ -1099,6 +1104,45 @@ export const secretarySubOrgMemberships = createTable(
 		),
 		index("secretary_sub_org_memberships_secretary_idx").on(t.secretaryUserId),
 		index("secretary_sub_org_memberships_sub_org_idx").on(t.subOrgId),
+	]
+)
+
+/**
+ * Sub-org admin reserves a secretary email; the account is created when that email signs up
+ * (email/password or Google) and is then claimed into `secretary_sub_org_memberships`.
+ */
+export const secretaryInvites = createTable(
+	"secretary_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Set when the invite is claimed; null while the email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		name: t.text("name").notNull(),
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		acceptedAt: t.timestamp("accepted_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_invites_sub_org_id_idx").on(t.subOrgId),
+		index("secretary_invites_email_idx").on(t.email),
+		uniqueIndex("secretary_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
 	]
 )
 
@@ -1742,6 +1786,14 @@ export const enpProfiles = createTable(
 		 */
 		openAvailabilityJson: t
 			.jsonb("open_availability_json")
+			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly schedule (`"0"` Sunday … `"6"` Saturday → `HH:mm` strings).
+		 * When set, it applies to every date and takes precedence over `openAvailabilityJson`.
+		 * Empty array for a weekday = closed every week on that day.
+		 */
+		weeklyAvailabilityJson: t
+			.jsonb("weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -5454,6 +5506,7 @@ export const relations = defineRelations(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -6835,6 +6888,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
