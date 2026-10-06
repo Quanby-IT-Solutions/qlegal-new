@@ -1881,7 +1881,7 @@ export class AdminService {
 					identityStatus: enabled ? "verified" : "unverified",
 					identityVerifiedAt: enabled ? now : null,
 					kycBypass: enabled,
-					livenessBypass: false,
+					livenessBypass: enabled,
 					sourcePlatformId: updated.platformId ?? null,
 					sourceUserId: updated.id,
 					createdAt: now,
@@ -1897,7 +1897,7 @@ export class AdminService {
 								}
 							: {}),
 						kycBypass: enabled,
-						...(enabled ? {} : { livenessBypass: false }),
+						livenessBypass: enabled,
 						sourcePlatformId: updated.platformId ?? null,
 						sourceUserId: updated.id,
 						updatedAt: now,

@@ -103,7 +103,7 @@ export const users = createTable(
 		 * Toggleable from Settings → Security. Defaults to on for new users.
 		 */
 		emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
-		/** Super-admin eKYC bypass. This does not bypass daily/session liveness for real accounts. */
+		/** Super-admin verification bypass; real KYC verification is stored on profile/global identity rows. */
 		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 		/**
 		 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).

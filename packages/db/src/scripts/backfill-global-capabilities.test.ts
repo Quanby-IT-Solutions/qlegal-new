@@ -63,8 +63,9 @@ test("formatGlobalCapabilitiesBackfillCounts reports review counts", () => {
 	assert.match(report, /conflicting_same_platform_users=6/)
 })
 
-test("identity backfill does not derive liveness bypass from KYC bypass", () => {
+test("identity backfill prefers real KYC records before bypass-only projections", () => {
 	const source = readFileSync(join(import.meta.dirname, "backfill-global-capabilities.ts"), "utf8")
-	assert.match(source, /coalesce\(kyc_bypass, false\),\s*false,\s*latest_hyperverge_txn_id/)
-	assert.doesNotMatch(source, /liveness_bypass = .*excluded\.liveness_bypass/)
+	assert.match(source, /case when coalesce\(kyc_bypass, false\) then 1 else 0 end/)
+	assert.match(source, /identity_verified_at desc nulls last/)
+	assert.match(source, /liveness_bypass = .*excluded\.liveness_bypass/)
 })
