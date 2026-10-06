@@ -24,6 +24,7 @@ import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+import 'package:mobile/features/session/domain/session_appointment.dart';
 
 part 'session_lobby_route.g.dart';
 
@@ -47,6 +48,26 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 @Riverpod(keepAlive: true)
 HttpSessionJoinClient sessionJoinClient(Ref ref) =>
     HttpSessionJoinClient(ref.watch(dioProvider));
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+@riverpod
+Future<SessionAppointment> sessionAppointment(
+  Ref ref,
+  String appointmentId,
+) async {
+  try {
+    return await ref
+        .read(sessionJoinClientProvider)
+        .sessionAppointment(appointmentId);
+  } on Object {
+    return SessionAppointment.unknown;
+  }
+}
 
 /// Opens the provider's hosted check in the browser.
 ///

@@ -179,6 +179,118 @@ final class SessionJoinClientProvider
 
 String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+
+@ProviderFor(sessionAppointment)
+const sessionAppointmentProvider = SessionAppointmentFamily._();
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+
+final class SessionAppointmentProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<SessionAppointment>,
+          SessionAppointment,
+          FutureOr<SessionAppointment>
+        >
+    with
+        $FutureModifier<SessionAppointment>,
+        $FutureProvider<SessionAppointment> {
+  /// The appointment's purpose, time and length, for the lobby, the live session and the
+  /// ended panel alike (CON-8).
+  ///
+  /// **One owner for all three screens**, so they cannot disagree about whether this is a
+  /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+  /// the stricter presentation — and never blocks entry.
+  const SessionAppointmentProvider._({
+    required SessionAppointmentFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'sessionAppointmentProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$sessionAppointmentHash();
+
+  @override
+  String toString() {
+    return r'sessionAppointmentProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<SessionAppointment> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<SessionAppointment> create(Ref ref) {
+    final argument = this.argument as String;
+    return sessionAppointment(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is SessionAppointmentProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$sessionAppointmentHash() =>
+    r'b8db02debb0244ea9a0277ef53b7698b1bf9f58e';
+
+/// The appointment's purpose, time and length, for the lobby, the live session and the
+/// ended panel alike (CON-8).
+///
+/// **One owner for all three screens**, so they cannot disagree about whether this is a
+/// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+/// the stricter presentation — and never blocks entry.
+
+final class SessionAppointmentFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<SessionAppointment>, String> {
+  const SessionAppointmentFamily._()
+    : super(
+        retry: null,
+        name: r'sessionAppointmentProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The appointment's purpose, time and length, for the lobby, the live session and the
+  /// ended panel alike (CON-8).
+  ///
+  /// **One owner for all three screens**, so they cannot disagree about whether this is a
+  /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
+  /// the stricter presentation — and never blocks entry.
+
+  SessionAppointmentProvider call(String appointmentId) =>
+      SessionAppointmentProvider._(argument: appointmentId, from: this);
+
+  @override
+  String toString() => r'sessionAppointmentProvider';
+}
+
 /// Opens the provider's hosted check in the browser.
 ///
 /// **Its own provider so a test can prove the round trip without a plugin** — the same

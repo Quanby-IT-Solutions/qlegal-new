@@ -5,6 +5,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/domain/session_appointment.dart';
 
 /// Why the server will or will not let this user into the lobby.
 ///
@@ -280,6 +281,21 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       _admitted.remove(appointmentId);
     }
     return decision;
+  }
+
+  /// The appointment facts the session reads besides the lobby check (CON-8): purpose,
+  /// scheduled time, length and status. See [SessionAppointment] for why this read, and
+  /// not a field on the lobby check. Throws on a failed read; the provider turns that into
+  /// [SessionAppointment.unknown].
+  Future<SessionAppointment> sessionAppointment(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}',
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return SessionAppointment.fromJson(body);
   }
 
   Future<EnpSessionEntry> enpSessionEntry(String appointmentId) async {
