@@ -264,7 +264,8 @@ class RequestDraft {
     RequestStep.mode =>
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&
-          (!mode!.usesVideoMeeting || clientRecordingRequested != null) &&
+          (!effectivePurpose.asksRecordingFor(mode) ||
+              clientRecordingRequested != null) &&
           (effectivePurpose != AppointmentPurpose.consultation ||
               ConsultationDuration.isAllowed(consultationDurationMinutes ?? 0)),
     RequestStep.review => false,
@@ -274,9 +275,12 @@ class RequestDraft {
   ///
   /// `resolveClientRecordingRequested` on the shared contract: an in-person session cannot
   /// be recorded, so it sends `false` rather than whatever the client answered before
-  /// changing their mind about the mode.
+  /// changing their mind about the mode. A consultation sends `false` for the same kind of
+  /// reason (CON-3): it is never recorded, so a `true` restored from an older draft must not
+  /// reach the server, which bills the opt-in.
   bool get recordingPreferenceToSend =>
-      (mode?.usesVideoMeeting ?? false) && clientRecordingRequested == true;
+      effectivePurpose.asksRecordingFor(mode) &&
+      clientRecordingRequested == true;
 
   /// The first step still missing something — where a resumed wizard opens.
   RequestStep get firstIncomplete {
@@ -350,6 +354,9 @@ class RequestDraft {
   /// must go, and a notarisation has no client-chosen length, so the duration must. Left
   /// in place, each would be a value the review step refuses for a reason nothing on
   /// screen explains.
+  ///
+  /// **A consultation also drops a recording opt-in** (CON-3). It is never asked there,
+  /// and the server charges a Qredit for it while refusing to record a consultation.
   RequestDraft withPurpose(AppointmentPurpose next) => RequestDraft(
     purpose: next,
     consultationDurationMinutes: next == AppointmentPurpose.consultation
@@ -365,7 +372,9 @@ class RequestDraft {
     scheduledAt: scheduledAt,
     isOnDemand: isOnDemand,
     documentType: documentType,
-    clientRecordingRequested: clientRecordingRequested,
+    clientRecordingRequested: next == AppointmentPurpose.consultation
+        ? null
+        : clientRecordingRequested,
     uploadLimitMb: uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,

@@ -169,7 +169,7 @@ class RequestWizardScreen extends StatelessWidget {
       // checkbox starts at and sends. Writing it on selection instead would make "not
       // asked" and "no" the same thing, which is the distinction the field exists for.
       onContinue: () {
-        if ((draft.mode?.usesVideoMeeting ?? false) &&
+        if (draft.effectivePurpose.asksRecordingFor(draft.mode) &&
             draft.clientRecordingRequested == null) {
           onDraftChanged(draft.copyWith(clientRecordingRequested: false));
         }
