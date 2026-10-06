@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
@@ -88,6 +89,8 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
           home: EnpAppointmentDetailScreen(
             id: '${data['id']}',
             review: isReview,

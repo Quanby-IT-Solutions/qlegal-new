@@ -6,9 +6,11 @@ import 'package:mobile/features/session/presentation/open_appointment_signing.da
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
@@ -127,6 +129,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
 
   String money(num n) => '₱${NumberFormat('#,##0.##').format(n)}';
 
+  /// A consultation's length in the client app's words (CON-14): the same catalogue helper,
+  /// so both apps say "1 hour 30 minutes". An absent length is "Not set", never "0 minutes".
+  String duration(int minutes) => minutes > 0
+      ? ConsultationDuration.labelOf(AppL10n.of(context), minutes)
+      : 'Not set';
+
   /// Whether this profile may act on [r] (CON-13): identity always, the commission only for
   /// a notarisation ([enpCommissionBlocks], the rule the list screen applies too). Per
   /// record on purpose: one screen can hold an upload and its meeting.
@@ -227,6 +235,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       'Quote ready',
       r.number('quoteTotalPhp') > 0
           ? '${money(r.data['quoteTotalPhp'] as num)} is ready for review.'
+          : r.isConsultation
+          ? 'Review the quote.'
           : 'Review the notary quote.',
     ),
     'confirmed' => (
@@ -249,7 +259,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     ),
     'declined' => (
       'Request declined',
-      r.text('declineReason', 'The notary declined this appointment request.'),
+      r.text(
+        'declineReason',
+        r.isConsultation
+            ? 'The lawyer declined this consultation request.'
+            : 'The notary declined this appointment request.',
+      ),
+    ),
+    _ when r.isConsultation => (
+      'Waiting for lawyer review',
+      'Your lawyer will review the consultation and send the next step.',
     ),
     _ => (
       'Waiting for notary review',
@@ -297,7 +316,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       (
         title: 'Session started',
         description: started
-            ? 'Remote online notarization room opened.'
+            ? r.isConsultation
+                  ? 'Consultation room opened.'
+                  : 'Remote online notarization room opened.'
             : 'Waiting for the ENP to open the room.',
         time: started
             ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
@@ -320,9 +341,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     }
     if (r.status == 'quote_sent') return 'Wait for the principal to pay.';
     if (_meeting != null) {
+      final consultation = _meeting!.isConsultation;
       return switch (_meeting!.status) {
-        'in_session' => 'Join the live notarial session.',
-        'confirmed' => 'Start the live notarial session.',
+        'in_session' =>
+          consultation
+              ? 'Join the consultation.'
+              : 'Join the live notarial session.',
+        'confirmed' =>
+          consultation
+              ? 'Start the consultation.'
+              : 'Start the live notarial session.',
         'cancelled' || 'declined' => 'No further action is available.',
         _ => 'No further action is needed.',
       };
@@ -635,11 +663,6 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final status = _meeting == null
         ? ('Status', reviewDescription(r))
         : summary(_meeting!);
-    final recording = r.flag('clientRecordingRequested')
-        ? (r.flag('enpRecordingRequested')
-              ? 'Yes — client and ENP'
-              : 'Yes — client only')
-        : (r.flag('enpRecordingRequested') ? 'Yes — ENP only' : 'No');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -653,8 +676,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               'Documents',
               '${files.length} document${files.length == 1 ? '' : 's'}',
             ),
-            if (r.isConsultation && r.number('quoteDurationMinutes') > 0)
-              item('Duration', '${r.number('quoteDurationMinutes')} minutes'),
+            if (r.isConsultation)
+              item('Duration', duration(r.number('quoteDurationMinutes'))),
             if (_meeting != null) schedules(_meeting!),
             if (_meeting != null &&
                 _meeting!.text('sessionMode') == 'hybrid' &&
@@ -671,7 +694,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
             if (!r.isConsultation &&
                 ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
-              item('Recording', recording),
+              item(
+                'Recording',
+                r.flag('clientRecordingRequested')
+                    ? (r.flag('enpRecordingRequested')
+                          ? 'Yes — client and ENP'
+                          : 'Yes — client only')
+                    : (r.flag('enpRecordingRequested')
+                          ? 'Yes — ENP only'
+                          : 'No'),
+              ),
               const Text(
                 'Only parties who opted in can access the session recording after the meeting.',
                 style: TextStyle(fontSize: 12, height: 1.5),
@@ -736,7 +768,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ),
               ),
           ],
-          description: 'Every step of this notarization, in order.',
+          description: r.isConsultation
+              ? 'Every step of this consultation, in order.'
+              : 'Every step of this notarization, in order.',
         ),
         card(status.$1, [
           Text('Progress · $completed of ${timeline.length} steps'),
@@ -763,24 +797,24 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         card(status.$1, [
           if (r.status == 'quote_sent' && r.text('quoteNotes').isNotEmpty)
             item('Quote notes', r.text('quoteNotes')),
-          item('Notary', r.text('enpName')),
+          item(r.isConsultation ? 'Lawyer' : 'Notary', r.text('enpName')),
           item('Client', r.clientName),
           item('Session', r.modeLabel),
-          if (r.isConsultation)
-            item('Duration', '${r.number('durationMinutes')} minutes'),
-          item(
-            'Notarization',
-            r.isConsultation
-                ? 'Consultation'
-                : ({
-                        'acknowledgment': 'Acknowledgment',
-                        'jurat': 'Jurat',
-                        'oath_affirmation': 'Oath / Affirmation',
-                        'copy_certification': 'Copy Certification',
-                        'signature_witnessing': 'Signature Witnessing',
-                      }[r.text('notarizationType')] ??
-                      r.text('notarizationType')),
-          ),
+          if (r.isConsultation) ...[
+            item('Duration', duration(r.number('durationMinutes'))),
+            item('Service', 'Consultation'),
+          ] else
+            item(
+              'Notarization',
+              {
+                    'acknowledgment': 'Acknowledgment',
+                    'jurat': 'Jurat',
+                    'oath_affirmation': 'Oath / Affirmation',
+                    'copy_certification': 'Copy Certification',
+                    'signature_witnessing': 'Signature Witnessing',
+                  }[r.text('notarizationType')] ??
+                  r.text('notarizationType'),
+            ),
           item('Documents', docLabel),
           schedules(r, edit: true),
           if (allowedFor(r) &&
@@ -835,7 +869,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 'No payment changes are recorded for this appointment yet.',
               ),
           ],
-          description: 'Current payment, receipt, and notary change status.',
+          description: r.isConsultation
+              ? 'Current payment, receipt, and lawyer change status.'
+              : 'Current payment, receipt, and notary change status.',
         ),
         card('Documents', [
           Text('$docLabel currently attached for this appointment.'),
@@ -905,7 +941,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               Text(r.title),
               const SizedBox(height: 16),
               for (final entry in {
-                'notarialFeePhp': 'Notarial fee',
+                'notarialFeePhp': r.isConsultation
+                    ? "Lawyer's fee"
+                    : 'Notarial fee',
                 'qreditsFeePhp': 'Session Qredits',
                 'convenienceFeePhp': 'Convenience fee',
                 'processingFeePhp': 'Processing fee',
@@ -1256,9 +1294,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 widget.review
                     ? r.text(
                         'enpName',
-                        r.status == 'open'
-                            ? 'Shared pool — waiting for a notary to approve'
-                            : 'Waiting for ENP assignment',
+                        r.status != 'open'
+                            ? 'Waiting for ENP assignment'
+                            : r.isConsultation
+                            ? 'Shared pool — waiting for a lawyer to approve'
+                            : 'Shared pool — waiting for a notary to approve',
                       )
                     : date(r.data['scheduledAt']),
                 style: TextStyle(
