@@ -19,6 +19,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
+import 'package:mobile/features/session/data/http_session_end.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
@@ -1640,6 +1641,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // finishing are all meant to end this screen. Help never was.
       onHelp: () => SupportScope.openFrom(context, surface: 'session_control'),
       onLeave: () => context.go(AppRoutes.home),
+      onEndSession: _isEnp && widget.appointmentId != null
+          ? () => HttpSessionEndClient(
+              ref.read(dioProvider),
+            ).end(widget.appointmentId!)
+          : null,
       // **The appointment travels back with them** (`WN-191`). `go(sessionLobby)` with no
       // appointment returned a lobby that could not work: the liveness row reports unknown
       // because there is nothing to ask the server about, the "Verify my identity" action

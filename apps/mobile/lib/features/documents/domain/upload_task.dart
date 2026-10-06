@@ -1,4 +1,5 @@
 import 'package:mobile/features/documents/domain/document_type.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
 
 /// Where an upload has got to (FR-DOC-04, NFR-OFF-02).
 enum UploadState {
@@ -32,6 +33,7 @@ class UploadTask {
     this.remoteId,
     this.storedMimeType,
     this.sentMimeType,
+    this.refusal,
   });
 
   final String id;
@@ -102,7 +104,16 @@ class UploadTask {
   /// **Not while waiting for a connection.** A retry button during an outage is a button
   /// that fails when tapped, and the manager resumes on its own the moment the connection
   /// returns — so offering one there would teach the user that the app needs poking.
-  bool get offersRetry => state == UploadState.failed;
+  ///
+  /// **Not for a refused document either** (CON-21). When the server has refused the file
+  /// itself, sending it again gets the same answer, so the card says why instead.
+  bool get offersRetry => state == UploadState.failed && refusal == null;
+
+  /// Why the server refused this document, when it did (CON-21).
+  ///
+  /// Set for a `413` from assembly: a booking attachment over the server's per-file limit
+  /// (`SIGNABLE_DOCUMENT_MAX_BYTES`), measured after the server's own compression.
+  final UploadRejection? refusal;
 
   UploadTask copyWith({
     int? sentBytes,
@@ -111,6 +122,7 @@ class UploadTask {
     String? remoteId,
     String? storedMimeType,
     String? sentMimeType,
+    UploadRejection? refusal,
   }) => UploadTask(
     id: id,
     displayName: displayName,
@@ -122,6 +134,7 @@ class UploadTask {
     remoteId: remoteId ?? this.remoteId,
     storedMimeType: storedMimeType ?? this.storedMimeType,
     sentMimeType: sentMimeType ?? this.sentMimeType,
+    refusal: refusal ?? this.refusal,
   );
 
   @override
@@ -133,7 +146,8 @@ class UploadTask {
       other.attempts == attempts &&
       other.remoteId == remoteId &&
       other.storedMimeType == storedMimeType &&
-      other.sentMimeType == sentMimeType;
+      other.sentMimeType == sentMimeType &&
+      other.refusal == refusal;
 
   @override
   int get hashCode => Object.hash(
@@ -144,5 +158,6 @@ class UploadTask {
     remoteId,
     storedMimeType,
     sentMimeType,
+    refusal,
   );
 }

@@ -17,11 +17,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final points = <Offset>[];
-      var fits = 0;
       await pumpComponentRaw(
         tester,
         SessionPlotterWorkspace(
-          onFit: () => fits++,
           child: Listener(
             key: const Key('editor'),
             behavior: HitTestBehavior.opaque,
@@ -33,23 +31,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       final editor = find.byKey(const Key('editor'));
-      expect(tester.getSize(editor).width, size.width);
+      expect(tester.getSize(editor), size);
       final origin = tester.getTopLeft(editor);
       // A native editor must see the same drag coordinates as the visible view.
       final gesture = await tester.startGesture(origin + const Offset(80, 80));
       await gesture.moveTo(origin + const Offset(180, 130));
       await gesture.up();
       expect(points, [const Offset(80, 80), const Offset(180, 130)]);
-      final state = tester.element(editor);
-      await tester.tap(find.text('Fit'));
-      await tester.pumpAndSettle();
-      expect(fits, 1);
-      expect(tester.element(editor), same(state));
-      expect(
-        points,
-        hasLength(2),
-        reason: 'Fit must not place or remove fields',
-      );
+      expect(find.text('Fit'), findsNothing);
+      expect(find.textContaining('Use Standard Fields'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

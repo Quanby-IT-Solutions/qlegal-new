@@ -3144,6 +3144,18 @@ abstract class AppL10n {
   /// **'Paused — we\'ll carry on when you\'re back online'**
   String get docUploadWaitingLabel;
 
+  /// CON-21 step 1 — the upload card when the server refused the assembled document as too large (HTTP 413). Replaces 'That didn't send', which came with a Try again that could never work.
+  ///
+  /// In en, this message translates to:
+  /// **'Too large to send'**
+  String get docUploadRefusedTooLarge;
+
+  /// CON-21 step 1 — the refusal when the server rejects one document as over its per-file limit (SIGNABLE_DOCUMENT_MAX_BYTES, after its own compression). No number: the limit is the server's, applied after compressing, so the phone cannot state it truthfully. The remedy matches the server's own message.
+  ///
+  /// In en, this message translates to:
+  /// **'This document is too large to send. Compress the PDF, or split it into separate documents, then add it again.'**
+  String get docRejectTooLargeServer;
+
   /// DOC-1 / FR-DOC-04 — a genuine failure, paired with the one-tap retry the criterion requires.
   ///
   /// In en, this message translates to:
@@ -9107,6 +9119,48 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
   String get reqQuoteEinvoicePending;
+
+  /// No description provided for @vidEnpExitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave or end this session?'**
+  String get vidEnpExitTitle;
+
+  /// No description provided for @vidEnpExitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave to exit this call, or end the session for everyone once notarization is finished.'**
+  String get vidEnpExitBody;
+
+  /// No description provided for @vidEndSession.
+  ///
+  /// In en, this message translates to:
+  /// **'End session'**
+  String get vidEndSession;
+
+  /// No description provided for @vidEndSessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'End this session for everyone?'**
+  String get vidEndSessionTitle;
+
+  /// No description provided for @vidEndSessionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.'**
+  String get vidEndSessionWarning;
+
+  /// No description provided for @vidEndSessionBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Ending session…'**
+  String get vidEndSessionBusy;
+
+  /// No description provided for @vidEndSessionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not end the session. Check that payment and all required signing are complete, then try again.'**
+  String get vidEndSessionFailed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'session_exit_dialog.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -13,6 +14,7 @@ class SessionLiveControls extends StatelessWidget {
     required this.onToggle,
     required this.onHelp,
     required this.onLeave,
+    this.onEndSession,
     required this.hasCamera,
     required this.hasMicrophone,
     required this.canShareScreen,
@@ -23,6 +25,7 @@ class SessionLiveControls extends StatelessWidget {
   final void Function(SessionControl) onToggle;
   final VoidCallback onHelp;
   final VoidCallback onLeave;
+  final Future<void> Function()? onEndSession;
   final bool hasCamera;
   final bool hasMicrophone;
   final bool canShareScreen;
@@ -32,6 +35,15 @@ class SessionLiveControls extends StatelessWidget {
 
   Future<void> _leave(BuildContext context) async {
     final AppL10n l10n = context.l10n;
+    if (onEndSession != null) {
+      final leave = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => SessionExitDialog(onEndSession: onEndSession!),
+      );
+      if (leave == true && context.mounted) onLeave();
+      return;
+    }
     final bool confirmed = await QConfirmationDialog.show(
       context,
       title: l10n.vidLeaveTitle,

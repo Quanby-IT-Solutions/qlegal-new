@@ -1775,6 +1775,13 @@ class AppL10nEn extends AppL10n {
       'Paused — we\'ll carry on when you\'re back online';
 
   @override
+  String get docUploadRefusedTooLarge => 'Too large to send';
+
+  @override
+  String get docRejectTooLargeServer =>
+      'This document is too large to send. Compress the PDF, or split it into separate documents, then add it again.';
+
+  @override
   String get docUploadFailedLabel => 'That didn\'t send';
 
   @override
@@ -5349,6 +5356,30 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqQuoteEinvoicePending =>
       'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.';
+
+  @override
+  String get vidEnpExitTitle => 'Leave or end this session?';
+
+  @override
+  String get vidEnpExitBody =>
+      'Leave to exit this call, or end the session for everyone once notarization is finished.';
+
+  @override
+  String get vidEndSession => 'End session';
+
+  @override
+  String get vidEndSessionTitle => 'End this session for everyone?';
+
+  @override
+  String get vidEndSessionWarning =>
+      'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.';
+
+  @override
+  String get vidEndSessionBusy => 'Ending session…';
+
+  @override
+  String get vidEndSessionFailed =>
+      'Could not end the session. Check that payment and all required signing are complete, then try again.';
 }
 
 /// The translations for English (`en_XA`).
@@ -7192,6 +7223,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docUploadWaitingLabel =>
       '«Páûšéð — ŵé\'ļļ çářřÿ ôñ ŵĥéñ ÿôû\'řé báçķ ôñļîñé ng ang mga sa ay at»';
+
+  @override
+  String get docUploadRefusedTooLarge => '«Ţôô ļářğé ţô šéñð ng ang»';
+
+  @override
+  String get docRejectTooLargeServer =>
+      '«Ţĥîš ðôçûméñţ îš ţôô ļářğé ţô šéñð. Çômpřéšš ţĥé PÐF, ôř špļîţ îţ îñţô šépářáţé ðôçûméñţš, ţĥéñ áðð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get docUploadFailedLabel => '«Ţĥáţ ðîðñ\'ţ šéñð ng ang»';
@@ -10872,4 +10910,29 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteEinvoicePending =>
       '«Ŵé\'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû\'vé páîð îţ, çômé báçķ áñð ŵé\'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidEnpExitTitle => '«Ļéávé ôř éñð ţĥîš šéššîôñ? ng ang mga»';
+
+  @override
+  String get vidEnpExitBody =>
+      '«Ļéávé ţô éxîţ ţĥîš çáļļ, ôř éñð ţĥé šéššîôñ fôř évéřÿôñé ôñçé ñôţářîžáţîôñ îš fîñîšĥéð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidEndSession => '«Éñð šéššîôñ ng ang»';
+
+  @override
+  String get vidEndSessionTitle =>
+      '«Éñð ţĥîš šéššîôñ fôř évéřÿôñé? ng ang mga sa»';
+
+  @override
+  String get vidEndSessionWarning =>
+      '«Ţĥîš çļôšéš ţĥé šéššîôñ fôř évéřÿôñé. Ÿôû áñð ţĥé pářţîçîpáñţš ŵîļļ ñô ļôñğéř bé ábļé ţô áðð ôř řéðô šîğñáţûřéš îñ ţĥîš šéššîôñ. Fîñîšĥ áļļ ðôçûméñţ áñð ñôţářîáļ bôôķ šîğñîñğ béfôřé éñðîñğ. Éñðîñğ ţĥé šéššîôñ ðôéš ñôţ áppļÿ á çļîéñţ ñô-šĥôŵ féé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidEndSessionBusy => '«Éñðîñğ šéššîôñ… ng ang»';
+
+  @override
+  String get vidEndSessionFailed =>
+      '«Çôûļð ñôţ éñð ţĥé šéššîôñ. Çĥéçķ ţĥáţ páÿméñţ áñð áļļ řéqûîřéð šîğñîñğ ářé çômpļéţé, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
 }
