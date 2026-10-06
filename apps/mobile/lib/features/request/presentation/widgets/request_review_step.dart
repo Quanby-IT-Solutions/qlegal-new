@@ -167,10 +167,15 @@ class RequestReviewStep extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         // **A consultation already has a price; a notarisation does not** (NPR-2).
         //
-        // The length the client chose *is* the fee — ₱50 per 30 minutes, the same
+        // The length the client chose *is* the lawyer's fee — ₱50 per 30 minutes, the same
         // arithmetic the server runs into `quoteFeePhp` — so the figure can be shown
         // before any notary answers. A notarisation's fee is the ENP's to quote, which is
         // why that branch still says the estimate is unavailable rather than inventing one.
+        //
+        // **Labelled as the lawyer's fee, never as a total** (CON-2). The client pays that
+        // fee plus payment processing and VAT; Qredits are the ENP's, not the client's
+        // (product rule, 2026-10-06, `docs/integrations/con-2-consultation-price-display.md`).
+        // The note under the figure names what is added, in the same card.
         if (draft.effectivePurpose == AppointmentPurpose.consultation &&
             draft.consultationDurationMinutes != null)
           QCard(
@@ -183,7 +188,7 @@ class RequestReviewStep extends StatelessWidget {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        l10n.reqConsultationTotal,
+                        l10n.reqConsultationLawyerFee,
                         style: theme.textTheme.titleMedium,
                       ),
                     ),

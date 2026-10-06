@@ -4980,18 +4980,18 @@ class AppL10nEn extends AppL10n {
   String get reqConsultationLengthTitle => 'How long do you need?';
 
   @override
-  String get reqConsultationTotal => 'Consultation fee';
+  String get reqConsultationLawyerFee => 'Lawyer\'s fee';
 
   @override
   String get reqConsultationFeeNote =>
-      'This is what the lawyer\'s time costs. You pay after they accept.';
+      'Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.';
 
   @override
   String get reqConsultationLengthHour => '1 hour';
 
   @override
   String reqConsultationLengthRate(String amount) {
-    return '$amount per 30 minutes. You can book up to 3 hours.';
+    return 'The lawyer\'s fee is $amount per 30 minutes. You can book up to 3 hours.';
   }
 
   @override
@@ -10249,18 +10249,18 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqConsultationLengthTitle => '«Ĥôŵ ļôñğ ðô ÿôû ñééð? ng ang mga»';
 
   @override
-  String get reqConsultationTotal => '«Çôñšûļţáţîôñ féé ng ang»';
+  String get reqConsultationLawyerFee => '«Ļáŵÿéř\'š féé ng ang»';
 
   @override
   String get reqConsultationFeeNote =>
-      '«Ţĥîš îš ŵĥáţ ţĥé ļáŵÿéř\'š ţîmé çôšţš. Ÿôû páÿ áfţéř ţĥéÿ áççépţ. ng ang mga sa ay at ito para»';
+      '«Páÿméñţ přôçéššîñğ áñð VÁŢ ářé áððéð áţ çĥéçķôûţ. Ÿôû páÿ ôñļÿ áfţéř ţĥé ļáŵÿéř áççépţš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get reqConsultationLengthHour => '«1 ĥôûř ng»';
 
   @override
   String reqConsultationLengthRate(String amount) {
-    return '«$amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at»';
+    return '«Ţĥé ļáŵÿéř\'š féé îš $amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at ito para»';
   }
 
   @override

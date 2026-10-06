@@ -861,6 +861,7 @@ Any requirement not listed here has exactly one claimant, and that ticket is its
 **Dependencies:** AUTH-1, NAV-1; INT-08.
 **Push determination (NTF-1, 2026-10-01):** [`docs/integrations/ntf-1-push-determination.md`](integrations/ntf-1-push-determination.md). Push stays in scope and switches on when DEV-02 credentials arrive; until then the shipped channel is in-app only.
 **Inbox retention (NTF-17, 2026-10-02):** [`docs/integrations/ntf-17-inbox-retention.md`](integrations/ntf-17-inbox-retention.md). At most 100 stored entries; read entries kept 90 days; unread entries never pruned; no user deletion this release; nothing on the device is kept for audit.
+**Consultation price display (CON-2, 2026-10-06):** [`docs/integrations/con-2-consultation-price-display.md`](integrations/con-2-consultation-price-display.md). The client pays the lawyer's fee plus processing and VAT; Qredits are the ENP's. The review step shows "Lawyer's fee", never a total. The server still bills Qredits to the client (backend ticket drafted for Sean). The Consultation Process audit doc named by the CON tickets is not in this repo, so the link lives here.
 **Screen reference:** `inapp_11-notifications.png` — Annex A-2 — approved in-app design, rebranded to Quanby Legal (binding reference)
 
 ### Epic: `DEL` — Notarized Document Delivery

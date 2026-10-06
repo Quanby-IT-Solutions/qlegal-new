@@ -8538,16 +8538,16 @@ abstract class AppL10n {
   /// **'How long do you need?'**
   String get reqConsultationLengthTitle;
 
-  /// REQ-1 / NPR-2 — labels the price on the review step. A consultation is priced by the client's own choice of length, so the figure is known before the lawyer answers.
+  /// CON-2 — labels the figure on the review step. It is the lawyer's fee for the chosen length, which is all the client pays apart from payment processing and VAT, so it must not be called a total.
   ///
   /// In en, this message translates to:
-  /// **'Consultation fee'**
-  String get reqConsultationTotal;
+  /// **'Lawyer\'s fee'**
+  String get reqConsultationLawyerFee;
 
-  /// REQ-1 / NPR-2 — the quote still comes from the lawyer, so this says the number is not a charge yet (FR-REQ-05).
+  /// CON-2 — says what is added on top of the lawyer's fee and when the client pays, so the figure above it cannot read as the amount charged (FR-REQ-05).
   ///
   /// In en, this message translates to:
-  /// **'This is what the lawyer\'s time costs. You pay after they accept.'**
+  /// **'Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.'**
   String get reqConsultationFeeNote;
 
   /// REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural.
@@ -8559,7 +8559,7 @@ abstract class AppL10n {
   /// REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.
   ///
   /// In en, this message translates to:
-  /// **'{amount} per 30 minutes. You can book up to 3 hours.'**
+  /// **'The lawyer\'s fee is {amount} per 30 minutes. You can book up to 3 hours.'**
   String reqConsultationLengthRate(String amount);
 
   /// REQ-1 / NPR-2 — a length under an hour. Its own entry rather than a fragment joined to a number, so the order is the translator's to choose.

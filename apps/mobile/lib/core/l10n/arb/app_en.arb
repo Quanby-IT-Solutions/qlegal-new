@@ -6346,19 +6346,19 @@
   "@reqConsultationLengthTitle": {
     "description": "REQ-1 / NPR-2 — heads the length picker, same question the web client asks."
   },
-  "reqConsultationTotal": "Consultation fee",
-  "@reqConsultationTotal": {
-    "description": "REQ-1 / NPR-2 — labels the price on the review step. A consultation is priced by the client's own choice of length, so the figure is known before the lawyer answers."
+  "reqConsultationLawyerFee": "Lawyer's fee",
+  "@reqConsultationLawyerFee": {
+    "description": "CON-2 — labels the figure on the review step. It is the lawyer's fee for the chosen length, which is all the client pays apart from payment processing and VAT, so it must not be called a total."
   },
-  "reqConsultationFeeNote": "This is what the lawyer's time costs. You pay after they accept.",
+  "reqConsultationFeeNote": "Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.",
   "@reqConsultationFeeNote": {
-    "description": "REQ-1 / NPR-2 — the quote still comes from the lawyer, so this says the number is not a charge yet (FR-REQ-05)."
+    "description": "CON-2 — says what is added on top of the lawyer's fee and when the client pays, so the figure above it cannot read as the amount charged (FR-REQ-05)."
   },
   "reqConsultationLengthHour": "1 hour",
   "@reqConsultationLengthHour": {
     "description": "REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural."
   },
-  "reqConsultationLengthRate": "{amount} per 30 minutes. You can book up to 3 hours.",
+  "reqConsultationLengthRate": "The lawyer's fee is {amount} per 30 minutes. You can book up to 3 hours.",
   "@reqConsultationLengthRate": {
     "description": "REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.",
     "placeholders": {
