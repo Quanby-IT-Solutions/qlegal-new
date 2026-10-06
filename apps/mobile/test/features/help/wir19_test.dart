@@ -516,6 +516,127 @@ void main() {
       );
     });
   });
+
+  group('WIR19-T07 — the thread is a screen, not the top half of one', () {
+    List<DirectMessage> threadOf(int count) => <DirectMessage>[
+      for (int index = 0; index < count; index++)
+        DirectMessage(
+          id: 'm$index',
+          senderId: index.isEven ? 'me' : 'ena-1',
+          senderName: index.isEven ? 'Me' : 'Support Team',
+          content: 'Message $index, long enough to take a line of its own.',
+          sentAt: DateTime.utc(2026, 8, 28, 10).add(Duration(minutes: index)),
+        ),
+    ];
+
+    Widget chat(List<DirectMessage> thread) => SupportChatScreen(
+      messages: thread,
+      selfId: 'me',
+      onSend: (String _) {},
+      onBack: () {},
+    );
+
+    Finder threadScroll() => find.descendant(
+      of: find.byKey(const Key('q-form-content-scroll')),
+      matching: find.byType(Scrollable),
+    );
+
+    const Size phone = Size(390, 844);
+
+    testWidgets('the composer sits at the bottom with two messages in it', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        chat(threadOf(2)),
+        chrome: PumpChrome.bare,
+        surfaceSize: phone,
+      );
+      await tester.pump();
+
+      // The defect this pins: the composer rode under the last bubble, which put it and
+      // the whole conversation in the top half of the phone.
+      expect(
+        tester.getRect(find.text('Send')).center.dy,
+        greaterThan(phone.height * 0.75),
+      );
+      // And the thread fills everything under the pinned row rather than ending with
+      // the bubbles halfway down.
+      expect(tester.getRect(threadScroll()).bottom, phone.height);
+    });
+
+    testWidgets('a long thread opens on its newest message', (
+      WidgetTester tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        chat(threadOf(30)),
+        chrome: PumpChrome.bare,
+        surfaceSize: phone,
+      );
+      // Two frames: the pinned composer is measured after the first, and only then is
+      // there a reserved bottom padding to scroll past.
+      await tester.pump();
+      await tester.pump();
+
+      final ScrollPosition position = tester
+          .state<ScrollableState>(threadScroll())
+          .position;
+      expect(position.maxScrollExtent, greaterThan(0));
+      expect(position.pixels, closeTo(position.maxScrollExtent, 0.5));
+      expect(
+        find.text('Message 29, long enough to take a line of its own.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('and stays where a reader scrolled it when one arrives', (
+      WidgetTester tester,
+    ) async {
+      final List<DirectMessage> thread = threadOf(30);
+      await pumpComponent(
+        tester,
+        chat(thread),
+        chrome: PumpChrome.bare,
+        surfaceSize: phone,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // The reader goes back up the conversation.
+      await tester.drag(threadScroll(), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      final double readingAt = tester
+          .state<ScrollableState>(threadScroll())
+          .position
+          .pixels;
+
+      // The same screen, one message longer: pumping the same tree again keeps the
+      // `State`, which is what the real screen does when a reply arrives over the socket.
+      await pumpComponent(
+        tester,
+        chat(<DirectMessage>[
+          ...thread,
+          DirectMessage(
+            id: 'm30',
+            senderId: 'ena-1',
+            senderName: 'Support Team',
+            content: 'One more, arriving while you were reading.',
+            sentAt: DateTime.utc(2026, 8, 28, 11),
+          ),
+        ]),
+        chrome: PumpChrome.bare,
+        surfaceSize: phone,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        tester.state<ScrollableState>(threadScroll()).position.pixels,
+        closeTo(readingAt, 0.5),
+      );
+    });
+  });
 }
 
 void _noBrowse() {}

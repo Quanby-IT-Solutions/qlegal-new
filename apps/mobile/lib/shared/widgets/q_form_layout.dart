@@ -33,6 +33,7 @@ class QFormLayout extends StatefulWidget {
     required this.primaryAction,
     this.secondaryAction,
     this.padding = AppLayout.pagePadding,
+    this.contentController,
   });
 
   /// The form's content, laid out in a single column (DES-22).
@@ -46,6 +47,13 @@ class QFormLayout extends StatefulWidget {
   final Widget? secondaryAction;
 
   final EdgeInsets padding;
+
+  /// Drives the content area, for the few screens that need to choose a scroll position
+  /// rather than start at the top — a conversation, which opens on its newest message.
+  ///
+  /// Optional and null by default: a form starts at the top, and a screen that does not
+  /// care should not have to own a controller to say so.
+  final ScrollController? contentController;
 
   /// The most of the viewport the pinned action region may take before it scrolls.
   ///
@@ -101,6 +109,7 @@ class _QFormLayoutState extends State<QFormLayout> {
               Positioned.fill(
                 child: SingleChildScrollView(
                   key: const Key('q-form-content-scroll'),
+                  controller: widget.contentController,
                   // Always scrollable: a screen that fits at 100% and not at 200% should
                   // not change its interaction model between the two.
                   physics: const AlwaysScrollableScrollPhysics(),
