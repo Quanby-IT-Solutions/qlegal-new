@@ -272,6 +272,11 @@ export class AuthProfileService {
 	private readonly doconchainAutoJoinSuccessUntil = new Map<string, number>()
 	/** Back off failed auto-join attempts (seat limits, DC outages) without blocking forever. */
 	private readonly doconchainAutoJoinFailureUntil = new Map<string, number>()
+	/** `/me` and bootstrap fire together on page load; concurrent joins create duplicate DC members. */
+	private readonly doconchainAutoJoinInflight = new Map<
+		string,
+		Promise<DoconchainParentOrgSyncResult>
+	>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
@@ -308,6 +313,21 @@ export class AuthProfileService {
 
 	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
 	async syncDoconchainParentOrgMembershipForUser(
+		user: Pick<typeof users.$inferSelect, "email" | "name">,
+		options?: { bypassCooldown?: boolean }
+	): Promise<DoconchainParentOrgSyncResult> {
+		const emailKey = user.email?.trim().toLowerCase() ?? ""
+		if (!emailKey) return this.syncDoconchainParentOrgMembershipUncoalesced(user, options)
+		const inflight = this.doconchainAutoJoinInflight.get(emailKey)
+		if (inflight) return inflight
+		const work = this.syncDoconchainParentOrgMembershipUncoalesced(user, options).finally(() => {
+			this.doconchainAutoJoinInflight.delete(emailKey)
+		})
+		this.doconchainAutoJoinInflight.set(emailKey, work)
+		return work
+	}
+
+	private async syncDoconchainParentOrgMembershipUncoalesced(
 		user: Pick<typeof users.$inferSelect, "email" | "name">,
 		options?: { bypassCooldown?: boolean }
 	): Promise<DoconchainParentOrgSyncResult> {
@@ -422,6 +442,8 @@ export class AuthProfileService {
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		// Invited secretaries sign up through the public register form but are staff, not clients.
+		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
 
 		const [existing] = await db
 			.select()

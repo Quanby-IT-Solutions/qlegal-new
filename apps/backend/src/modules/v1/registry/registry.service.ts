@@ -95,6 +95,7 @@ import {
 import {
 	isCompleteScAddress,
 	scAddressFromProfile,
+	supremeCourtEnvironment,
 	type ScAddress,
 } from "@/services/sc-registry/supreme-court-client.js"
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
@@ -440,6 +441,7 @@ function rowToAct(
 		scSyncedAt: toIso(row.scSyncedAt),
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
+		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
 		sessionMode,
@@ -1389,6 +1391,7 @@ export class RegistryService {
 						scSyncedAt: null,
 						scRejectionReason: null,
 						scExternalRef: null,
+						scEnvironment: null,
 						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
 						...enbFields,
 						createdAt: now,
@@ -2655,6 +2658,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
@@ -2724,6 +2728,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(now),
 				...enbFields,
 				createdAt: now,
@@ -2944,6 +2949,7 @@ export class RegistryService {
 				scSubmittedAt: now,
 				scSyncedAt: submit.stub ? null : now,
 				scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+				scEnvironment: submit.stub ? "stub" : supremeCourtEnvironment(),
 				scRejectionReason: submit.stub
 					? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
 					: null,
@@ -3058,27 +3064,31 @@ export class RegistryService {
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
-		let url = row.documentUrl?.trim()
-		// Resolve notarized PDF when we only have a file object id (common on Sync button).
-		if (!url?.startsWith("http") && documentFileObjectId) {
-			url =
-				(await this.resolveNotarizedPdfUrlForRegistryAct(
-					enpUserId,
-					documentFileObjectId,
-					row.appointmentId
-				)) ?? undefined
+		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
+			if (!url?.startsWith("http")) return null
+			try {
+				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
+				if (!res.ok) return null
+				const buf = Buffer.from(await res.arrayBuffer())
+				return buf.length > 0 ? buf : null
+			} catch {
+				return null
+			}
 		}
-		if (!url?.startsWith("http")) return null
 
-		try {
-			const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
-			if (!res.ok) return null
-			const buf = Buffer.from(await res.arrayBuffer())
-			if (buf.length === 0) return null
-			return { bytes: buf, fileName }
-		} catch {
-			return null
-		}
+		const stored = await fetchPdf(row.documentUrl?.trim())
+		if (stored) return { bytes: stored, fileName }
+
+		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
+		if (!documentFileObjectId) return null
+		const fresh = await fetchPdf(
+			await this.resolveNotarizedPdfUrlForRegistryAct(
+				enpUserId,
+				documentFileObjectId,
+				row.appointmentId
+			)
+		)
+		return fresh ? { bytes: fresh, fileName } : null
 	}
 
 	private formatMonthlyBookLabel(bookYearKey: string): string {
@@ -3344,10 +3354,7 @@ export class RegistryService {
 							inArray(registryActs.scStatus, ["draft", "pending_upload", "uploaded"]),
 							lt(registryActs.updatedAt, settledBefore)
 						),
-						and(
-							eq(registryActs.scStatus, "sync_failed"),
-							lt(registryActs.updatedAt, retryBefore)
-						),
+						and(eq(registryActs.scStatus, "sync_failed"), lt(registryActs.updatedAt, retryBefore)),
 						and(
 							inArray(registryActs.scStatus, ["synced", "approved"]),
 							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
@@ -3359,9 +3366,7 @@ export class RegistryService {
 			.orderBy(asc(registryActs.executedAt))
 			.limit(SC_AUTO_SYNC_BATCH)
 
-		const pending = candidates
-			.map(c => c.row)
-			.filter(row => !isUnresolvedDoconchainStampAct(row))
+		const pending = candidates.map(c => c.row).filter(row => !isUnresolvedDoconchainStampAct(row))
 		if (pending.length === 0) return 0
 
 		const byEnp = new Map<string, (typeof registryActs.$inferSelect)[]>()
@@ -3377,10 +3382,7 @@ export class RegistryService {
 			if (!enpCreds?.rollNumber || !enpCreds.npn) continue
 
 			// Duplicate rows for one document must not each get their own SC record.
-			const siblings = await db
-				.select()
-				.from(registryActs)
-				.where(eq(registryActs.enpUserId, enp))
+			const siblings = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enp))
 			const canonicalIds = new Set(this.dedupeRegistryActRows(siblings).map(r => r.id))
 
 			for (const row of rows) {
@@ -3440,6 +3442,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
@@ -3725,6 +3728,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,

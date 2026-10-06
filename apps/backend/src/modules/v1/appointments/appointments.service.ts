@@ -36,6 +36,7 @@ import {
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
+	inferSessionSigningModeFromRoles,
 	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -1767,10 +1768,6 @@ export class AppointmentsService {
 		const nextSlots = syncEnpScheduledAtFromNonEnpSigners(
 			input.sessionSignerSlots as SessionSignerSlot[]
 		)
-		const slotError = validateSessionSignerSlotsForReschedule(nextSlots, "live")
-		if (slotError) {
-			throw new ORPCError("BAD_REQUEST", { message: slotError })
-		}
 
 		const [row] = await db
 			.select()
@@ -1808,6 +1805,15 @@ export class AppointmentsService {
 			currentSlots.length > 0
 				? rolesFromSessionSignerSlots(currentSlots)
 				: ((row.sessionSignerRoles ?? []) as SessionSignerSlot["role"][])
+		const slotError = validateSessionSignerSlotsForReschedule(
+			nextSlots,
+			inferSessionSigningModeFromRoles(
+				currentRoles.length > 0 ? currentRoles : rolesFromSessionSignerSlots(nextSlots)
+			)
+		)
+		if (slotError) {
+			throw new ORPCError("BAD_REQUEST", { message: slotError })
+		}
 		if (currentRoles.length > 0) {
 			const nextRoles = rolesFromSessionSignerSlots(nextSlots)
 			if (

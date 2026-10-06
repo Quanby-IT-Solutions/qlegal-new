@@ -10,6 +10,7 @@ import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
+import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
@@ -785,13 +786,20 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							})
 							.where(eq(users.id, user.id))
 
-						// Placeholder firm-admin emails become real `sub_org_admin` accounts on sign-up.
+						// Placeholder firm-admin / secretary emails become real accounts on sign-up.
 						try {
-							await claimPendingSubOrgAdminInvite(db, {
+							const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 								userId: user.id,
 								email: user.email,
 								name: user.name,
 							})
+							if (!claimedAdmin) {
+								await claimPendingSecretaryInvite(db, {
+									userId: user.id,
+									email: user.email,
+									name: user.name,
+								})
+							}
 						} catch {
 							// Never break account creation if claim fails.
 						}
@@ -826,11 +834,18 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.where(eq(users.id, session.userId))
 								.limit(1)
 							if (row?.email) {
-								await claimPendingSubOrgAdminInvite(db, {
+								const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 									userId: session.userId,
 									email: row.email,
 									name: row.name,
 								})
+								if (!claimedAdmin) {
+									await claimPendingSecretaryInvite(db, {
+										userId: session.userId,
+										email: row.email,
+										name: row.name,
+									})
+								}
 							}
 						} catch {
 							// Never break sign-in if claim fails.

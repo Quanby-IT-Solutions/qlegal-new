@@ -60,4 +60,24 @@ describe("RescheduleRenSignerSlotsSchema", () => {
 		})
 		expect(parsed.sessionSignerSlots).toHaveLength(3)
 	})
+
+	it("accepts pre-signed ENP-only schedules", () => {
+		const parsed = RescheduleRenSignerSlotsSchema.parse({
+			id: "apt-pre-signed",
+			sessionSignerSlots: [{ role: "enp", scheduledAt: future }],
+		})
+		expect(parsed.sessionSignerSlots).toHaveLength(1)
+	})
+
+	it("still rejects live schedules without an ENP", () => {
+		expect(() =>
+			RescheduleRenSignerSlotsSchema.parse({
+				id: "apt-live",
+				sessionSignerSlots: [
+					{ role: "principal", scheduledAt: future },
+					{ role: "witness", scheduledAt: future },
+				],
+			})
+		).toThrow()
+	})
 })

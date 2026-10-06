@@ -389,6 +389,7 @@ export {
 	resizeSessionSignerRoles,
 	resizeSessionSignerSlots,
 	rolesFromSessionSignerSlots,
+	inferSessionSigningModeFromRoles,
 	areSignerSchedulesShared,
 	earliestSessionSignerScheduledAt,
 	latestSessionSignerScheduledAt,
