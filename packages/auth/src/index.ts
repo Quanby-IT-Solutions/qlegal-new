@@ -1,8 +1,12 @@
 export {
 	createAuth,
 	getAuth,
+	getAuthForOrigin,
 	authEnv,
 	AUTH_BASE_PATH,
+	normalizeTrustedOrigins,
+	resolveBetterAuthBaseURL,
+	resolveRequestAuthOrigin,
 	setAuthLifecycleHandlers,
 	clearAuthLifecycleHandlers,
 	notifyAuthenticatedAccess,
@@ -11,6 +15,7 @@ export {
 	type AuthUserCreatedPayload,
 	type AuthPasswordResetEmailPayload,
 	type AuthEmailSignUpPayload,
+	type HeadersLike,
 	SIGNUP_SOURCE_HEADER,
 	type Session as AuthSession,
 } from "./config.js"

@@ -6,8 +6,11 @@ import {
 	clearAuthLifecycleHandlers,
 	collectPresentAuthCookieNames,
 	ensurePlatformUserForAuthSession,
+	normalizeTrustedOrigins,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
+	resolveBetterAuthBaseURL,
+	resolveRequestAuthOrigin,
 	resolveSignOutCookieDomains,
 	resolveSignOutCookiePaths,
 	resolveUseSecureCookies,
@@ -176,6 +179,66 @@ describe("shouldClearAuthCookiesBeforePath", () => {
 		expect(shouldClearAuthCookiesBeforePath("/request-password-reset")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath("/reset-password")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath(undefined)).toBe(false)
+	})
+})
+
+describe("resolveRequestAuthOrigin", () => {
+	it("uses an allowlisted request Origin before the configured fallback URL", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: { origin: "https://merged-notarioph.quanbyit.com" },
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-notarioph.quanbyit.com")
+	})
+
+	it("rejects an untrusted Origin and falls back to configured base URL", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: { origin: "https://evil.example" },
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: ["https://merged-qlegal.quanbyit.com"],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-qlegal.quanbyit.com")
+	})
+
+	it("uses allowlisted forwarded host and proto for same-origin nginx proxy requests", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: {
+					"x-forwarded-host": "merged-notarioph.quanbyit.com",
+					"x-forwarded-proto": "https",
+				},
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-notarioph.quanbyit.com")
+	})
+
+	it("normalizes trusted origins by trimming trailing slashes and dropping invalid entries", () => {
+		expect(
+			normalizeTrustedOrigins(
+				" https://merged-qlegal.quanbyit.com/,not-a-url,https://merged-notarioph.quanbyit.com "
+			)
+		).toEqual(["https://merged-qlegal.quanbyit.com", "https://merged-notarioph.quanbyit.com"])
+	})
+})
+
+describe("resolveBetterAuthBaseURL", () => {
+	it("uses a request-specific base URL before the configured fallback", () => {
+		expect(resolveBetterAuthBaseURL("https://merged-notarioph.quanbyit.com/oauth/callback")).toBe(
+			"https://merged-notarioph.quanbyit.com"
+		)
 	})
 })
 
