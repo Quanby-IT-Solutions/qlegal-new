@@ -69,6 +69,16 @@ enum SigningStage {
 
   /// Everything this signer owes is done.
   complete,
+
+  /// A consultation (CON-9): there is nothing to sign, ever.
+  ///
+  /// **Terminal and decided before anything is read.** The server refuses DocOnChain
+  /// signing, the notarial-book entry and the attestation for a consultation ("Documents
+  /// are view-only"), so this stage offers no control at all — including before the roster
+  /// is read, which is exactly where [unknown] deliberately still offers one (`WN-210`).
+  /// That choice is right for a notarisation and wrong here, which is why a consultation
+  /// never passes through [unknown].
+  viewOnly,
 }
 
 /// The signer's position, derived from what the server said.
@@ -159,7 +169,12 @@ class SigningJourney {
     required EnbSigningStatus enb,
     required String email,
     SignerAttestation attestation = const SignerAttestation.notRequired(),
+    bool isConsultation = false,
   }) {
+    // First, before any read is consulted: a consultation is never [SigningStage.unknown].
+    if (isConsultation) {
+      return const SigningJourney.unknown()._as(SigningStage.viewOnly);
+    }
     if (documentFileId == null || documentFileId.isEmpty) {
       return const SigningJourney.unknown()._as(SigningStage.noDocument);
     }

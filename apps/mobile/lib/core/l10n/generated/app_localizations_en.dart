@@ -1865,6 +1865,37 @@ class AppL10nEn extends AppL10n {
   String get reqQuotePerDocumentTitle => 'What you\'re paying for';
 
   @override
+  String get reqQuoteConsultationTitle => 'Your consultation';
+
+  @override
+  String reqQuoteConsultationLength(String length) {
+    return 'Length: $length';
+  }
+
+  @override
+  String reqQuoteConsultationBookedFor(String time) {
+    return 'Booked for $time';
+  }
+
+  @override
+  String get reqQuoteConsultationInstant =>
+      'No set time. Your lawyer can start the consultation as soon as you have paid.';
+
+  @override
+  String get reqQuoteConsultationPickTime =>
+      'Choose one of the times your lawyer offered, below.';
+
+  @override
+  String get reqQuoteSlotsIntroConsultation =>
+      'Your lawyer is free at these times. Pick the one that suits you.';
+
+  @override
+  String get reqQuoteNotesTitleConsultation => 'From your lawyer';
+
+  @override
+  String get reqQuoteFeesTitleConsultation => 'Fees';
+
+  @override
   String get reqQuoteSlotsTitle => 'Choose a time';
 
   @override
@@ -1884,6 +1915,12 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuotePayOpening => 'Opening a secure payment page…';
+
+  @override
+  String get reqQuotePayChecking => 'Checking your payment…';
+
+  @override
+  String get reqQuoteReadingAmount => 'Checking the final amount…';
 
   @override
   String get reqQuotePayReturned =>
@@ -1906,6 +1943,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteAcceptedAlready => 'You\'ve already accepted this price.';
+
+  @override
+  String get reqQuoteAcceptWorking => 'Confirming your booking…';
 
   @override
   String get reqQuoteAcceptedVideo =>
@@ -1964,6 +2004,51 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docStatusExpired => 'No longer available';
+
+  @override
+  String get docStatusConsultationBooked => 'Consultation booked';
+
+  @override
+  String get docStatusConsultationComplete => 'Consultation complete';
+
+  @override
+  String get docStatusWaitingForLawyer => 'Waiting for a lawyer';
+
+  @override
+  String get docStatusWaitingForLawyerDetail =>
+      'We\'ll notify you once a lawyer is ready.';
+
+  @override
+  String get docStatusQuoteReadyDetailConsultation =>
+      'Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.';
+
+  @override
+  String get docStatusSessionLiveDetailConsultation =>
+      'Your lawyer is waiting for you. Tap to join.';
+
+  @override
+  String get docStatusOffersReadyConsultation => 'Lawyers have quoted';
+
+  @override
+  String docStatusOffersReadyCountConsultation(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lawyers have quoted',
+      one: '1 lawyer has quoted',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String docConsultationFacts(String lawyer, String when, String length) {
+    return '$lawyer · $when · $length';
+  }
+
+  @override
+  String docConsultationFactsNoLawyer(String when, String length) {
+    return '$when · $length';
+  }
 
   @override
   String get docStatusCancelled => 'Cancelled';
@@ -2409,6 +2494,9 @@ class AppL10nEn extends AppL10n {
   String get reqReviewFeeNotarial => 'Notarial fee';
 
   @override
+  String get reqReviewFeePlatform => 'Platform fee';
+
+  @override
   String get reqReviewFeeConvenience => 'Service fee';
 
   @override
@@ -2532,6 +2620,18 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqQuoteCancel => 'Decline';
+
+  @override
+  String get reqQuoteDeclining => 'Declining this price…';
+
+  @override
+  String get reqQuoteAcceptCash => 'Pay in cash at the session';
+
+  @override
+  String get reqQuoteCancelBooking => 'Cancel this booking';
+
+  @override
+  String get reqQuoteCancelBookingWorking => 'Cancelling your booking…';
 
   @override
   String get reqCancelTitle => 'Cancel this request?';
@@ -2801,7 +2901,44 @@ class AppL10nEn extends AppL10n {
   String get vidLobbySubtitle => 'Your notary is now available.';
 
   @override
+  String get vidLobbyConsultationTitle => 'Your consultation';
+
+  @override
+  String vidLobbyConsultationOpen(String time) {
+    return 'Your lawyer can start it any time until $time.';
+  }
+
+  @override
+  String vidLobbyConsultationLength(String length) {
+    return 'Booked for $length.';
+  }
+
+  @override
+  String get vidLobbyConsultationClosedTitle =>
+      'The time for this consultation has passed';
+
+  @override
+  String vidLobbyConsultationClosedBody(String time) {
+    return 'It was booked until $time. A consultation can\'t be moved to a new time, but you can book a new one or message your lawyer.';
+  }
+
+  @override
+  String get vidLobbyConsultationBookNew => 'Book a new consultation';
+
+  @override
+  String get vidLobbyConsultationMessage => 'Message your lawyer';
+
+  @override
+  String get vidLobbyConsultationClosedEnp =>
+      'This consultation\'s time has passed, so it can\'t be started. The client can book a new one.';
+
+  @override
   String get vidLobbyDuration => 'The session usually takes 10-15 minutes.';
+
+  @override
+  String vidLobbyBookedFor(Object duration) {
+    return 'This session is booked for $duration.';
+  }
 
   @override
   String get vidLobbyJoin => 'Join session';
@@ -3309,6 +3446,52 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidEndedTitle => 'Your session is finished';
+
+  @override
+  String get vidSignConsultationViewOnly =>
+      'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.';
+
+  @override
+  String get vidConsultationDocumentsTitle => 'Documents (view only)';
+
+  @override
+  String vidConsultationDocumentOpen(String name) {
+    return 'Open $name';
+  }
+
+  @override
+  String vidConsultationDocumentNotViewable(String name) {
+    return '$name can\'t be opened here. You\'ll find it in My documents.';
+  }
+
+  @override
+  String get vidSessionTitleConsultation => 'Consultation';
+
+  @override
+  String get vidLawyerNotJoinedTitle => 'Waiting for your lawyer to join';
+
+  @override
+  String get vidLawyerDroppedTitle => 'Your lawyer\'s connection dropped';
+
+  @override
+  String get vidLawyerScreenShareNotice =>
+      'Your lawyer is sharing their screen';
+
+  @override
+  String get vidLeaveConsequenceConsultation =>
+      'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.';
+
+  @override
+  String get vidConsultationDocumentsHint =>
+      'Documents are shared by attaching them when the consultation is booked.';
+
+  @override
+  String get vidEndedConsultationTitle =>
+      'This consultation session is complete.';
+
+  @override
+  String get vidEndedConsultationBody =>
+      'Your receipt and the session details stay available. You\'ll find this consultation in My documents.';
 
   @override
   String get vidEndedBody =>
@@ -4281,6 +4464,9 @@ class AppL10nEn extends AppL10n {
   String get apptCancelReasonOtherNotary => 'I found another notary';
 
   @override
+  String get apptCancelReasonOtherLawyer => 'I found another lawyer';
+
+  @override
   String get apptCancelReasonSchedule => 'Schedule conflict';
 
   @override
@@ -4949,7 +5135,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqReviewIntroConsultation =>
-      'Confirm the details below before sending your consultation request.';
+      'Confirm the details below. We\'ll send your request to available lawyers, and one of them will send you a quote.';
 
   @override
   String get reqPurposeTitle => 'What do you need?';
@@ -4980,18 +5166,23 @@ class AppL10nEn extends AppL10n {
   String get reqConsultationLengthTitle => 'How long do you need?';
 
   @override
-  String get reqConsultationTotal => 'Consultation fee';
+  String get reqConsultationLawyerFee => 'Lawyer\'s fee';
 
   @override
   String get reqConsultationFeeNote =>
-      'This is what the lawyer\'s time costs. You pay after they accept.';
+      'Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.';
 
   @override
   String get reqConsultationLengthHour => '1 hour';
 
   @override
+  String reqConsultationLengthHourMinutes(Object minutes) {
+    return '1 hour $minutes minutes';
+  }
+
+  @override
   String reqConsultationLengthRate(String amount) {
-    return '$amount per 30 minutes. You can book up to 3 hours.';
+    return 'The lawyer\'s fee is $amount per 30 minutes. You can book up to 3 hours.';
   }
 
   @override
@@ -7064,6 +7255,37 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
 
   @override
+  String get reqQuoteConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String reqQuoteConsultationLength(String length) {
+    return '«Ļéñğţĥ: $length ng ang»';
+  }
+
+  @override
+  String reqQuoteConsultationBookedFor(String time) {
+    return '«Bôôķéð fôř $time ng ang»';
+  }
+
+  @override
+  String get reqQuoteConsultationInstant =>
+      '«Ñô šéţ ţîmé. Ÿôûř ļáŵÿéř çáñ šţářţ ţĥé çôñšûļţáţîôñ áš šôôñ áš ÿôû ĥávé páîð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqQuoteConsultationPickTime =>
+      '«Çĥôôšé ôñé ôf ţĥé ţîméš ÿôûř ļáŵÿéř ôfféřéð, béļôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteSlotsIntroConsultation =>
+      '«Ÿôûř ļáŵÿéř îš fřéé áţ ţĥéšé ţîméš. Pîçķ ţĥé ôñé ţĥáţ šûîţš ÿôû. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteNotesTitleConsultation => '«Fřôm ÿôûř ļáŵÿéř ng ang»';
+
+  @override
+  String get reqQuoteFeesTitleConsultation => '«Fééš ng»';
+
+  @override
   String get reqQuoteSlotsTitle => '«Çĥôôšé á ţîmé ng ang»';
 
   @override
@@ -7087,6 +7309,12 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ôpéñîñğ á šéçûřé páÿméñţ páğé… ng ang mga sa»';
 
   @override
+  String get reqQuotePayChecking => '«Çĥéçķîñğ ÿôûř páÿméñţ… ng ang mga»';
+
+  @override
+  String get reqQuoteReadingAmount => '«Çĥéçķîñğ ţĥé fîñáļ ámôûñţ… ng ang mga»';
+
+  @override
   String get reqQuotePayReturned =>
       '«Fîñîšĥéð páÿîñğ? Ţáp béļôŵ áñð ŵé\'ļļ çĥéçķ. ng ang mga sa ay at»';
 
@@ -7108,6 +7336,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteAcceptedAlready =>
       '«Ÿôû\'vé áļřéáðÿ áççépţéð ţĥîš přîçé. ng ang mga sa»';
+
+  @override
+  String get reqQuoteAcceptWorking => '«Çôñfîřmîñğ ÿôûř bôôķîñğ… ng ang mga»';
 
   @override
   String get reqQuoteAcceptedVideo =>
@@ -7167,6 +7398,53 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docStatusExpired => '«Ñô ļôñğéř áváîļábļé ng ang mga»';
+
+  @override
+  String get docStatusConsultationBooked => '«Çôñšûļţáţîôñ bôôķéð ng ang mga»';
+
+  @override
+  String get docStatusConsultationComplete =>
+      '«Çôñšûļţáţîôñ çômpļéţé ng ang mga»';
+
+  @override
+  String get docStatusWaitingForLawyer => '«Ŵáîţîñğ fôř á ļáŵÿéř ng ang mga»';
+
+  @override
+  String get docStatusWaitingForLawyerDetail =>
+      '«Ŵé\'ļļ ñôţîfÿ ÿôû ôñçé á ļáŵÿéř îš řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get docStatusQuoteReadyDetailConsultation =>
+      '«Ÿôûř ļáŵÿéř ĥáš šéñţ á přîçé. Ôpéñ îţ ţô áççépţ ôř ðéçļîñé — ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get docStatusSessionLiveDetailConsultation =>
+      '«Ÿôûř ļáŵÿéř îš ŵáîţîñğ fôř ÿôû. Ţáp ţô ĵôîñ. ng ang mga sa ay at»';
+
+  @override
+  String get docStatusOffersReadyConsultation =>
+      '«Ļáŵÿéřš ĥávé qûôţéð ng ang mga»';
+
+  @override
+  String docStatusOffersReadyCountConsultation(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ļáŵÿéřš ĥávé qûôţéð',
+      one: '1 ļáŵÿéř ĥáš qûôţéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String docConsultationFacts(String lawyer, String when, String length) {
+    return '«$lawyer · $when · $length ng»';
+  }
+
+  @override
+  String docConsultationFactsNoLawyer(String when, String length) {
+    return '«$when · $length ng»';
+  }
 
   @override
   String get docStatusCancelled => '«Çáñçéļļéð ng ang»';
@@ -7620,6 +7898,9 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqReviewFeeNotarial => '«Ñôţářîáļ féé ng ang»';
 
   @override
+  String get reqReviewFeePlatform => '«Pļáţfôřm féé ng ang»';
+
+  @override
   String get reqReviewFeeConvenience => '«Šéřvîçé féé ng ang»';
 
   @override
@@ -7745,6 +8026,19 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteCancel => '«Ðéçļîñé ng»';
+
+  @override
+  String get reqQuoteDeclining => '«Ðéçļîñîñğ ţĥîš přîçé… ng ang mga»';
+
+  @override
+  String get reqQuoteAcceptCash => '«Páÿ îñ çášĥ áţ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get reqQuoteCancelBooking => '«Çáñçéļ ţĥîš bôôķîñğ ng ang mga»';
+
+  @override
+  String get reqQuoteCancelBookingWorking =>
+      '«Çáñçéļļîñğ ÿôûř bôôķîñğ… ng ang mga»';
 
   @override
   String get reqCancelTitle => '«Çáñçéļ ţĥîš řéqûéšţ? ng ang mga»';
@@ -8027,8 +8321,46 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř ñôţářÿ îš ñôŵ áváîļábļé. ng ang mga sa»';
 
   @override
+  String get vidLobbyConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String vidLobbyConsultationOpen(String time) {
+    return '«Ÿôûř ļáŵÿéř çáñ šţářţ îţ áñÿ ţîmé ûñţîļ $time. ng ang mga sa ay»';
+  }
+
+  @override
+  String vidLobbyConsultationLength(String length) {
+    return '«Bôôķéð fôř $length. ng ang»';
+  }
+
+  @override
+  String get vidLobbyConsultationClosedTitle =>
+      '«Ţĥé ţîmé fôř ţĥîš çôñšûļţáţîôñ ĥáš páššéð ng ang mga sa ay»';
+
+  @override
+  String vidLobbyConsultationClosedBody(String time) {
+    return '«Îţ ŵáš bôôķéð ûñţîļ $time. Á çôñšûļţáţîôñ çáñ\'ţ bé môvéð ţô á ñéŵ ţîmé, bûţ ÿôû çáñ bôôķ á ñéŵ ôñé ôř méššáğé ÿôûř ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+  }
+
+  @override
+  String get vidLobbyConsultationBookNew =>
+      '«Bôôķ á ñéŵ çôñšûļţáţîôñ ng ang mga»';
+
+  @override
+  String get vidLobbyConsultationMessage => '«Méššáğé ÿôûř ļáŵÿéř ng ang mga»';
+
+  @override
+  String get vidLobbyConsultationClosedEnp =>
+      '«Ţĥîš çôñšûļţáţîôñ\'š ţîmé ĥáš páššéð, šô îţ çáñ\'ţ bé šţářţéð. Ţĥé çļîéñţ çáñ bôôķ á ñéŵ ôñé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
   String get vidLobbyDuration =>
       '«Ţĥé šéššîôñ ûšûáļļÿ ţáķéš 10-15 mîñûţéš. ng ang mga sa ay»';
+
+  @override
+  String vidLobbyBookedFor(Object duration) {
+    return '«Ţĥîš šéššîôñ îš bôôķéð fôř $duration. ng ang mga sa»';
+  }
 
   @override
   String get vidLobbyJoin => '«Ĵôîñ šéššîôñ ng ang»';
@@ -8552,6 +8884,55 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidSignConsultationViewOnly =>
+      '«Ţĥîš îš á çôñšûļţáţîôñ. Ÿôûř ļáŵÿéř ğôéš ţĥřôûğĥ ÿôûř ðôçûméñţš ŵîţĥ ÿôû, áñð ţĥéřé\'š ñôţĥîñğ ţô šîğñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidConsultationDocumentsTitle =>
+      '«Ðôçûméñţš (vîéŵ ôñļÿ) ng ang mga»';
+
+  @override
+  String vidConsultationDocumentOpen(String name) {
+    return '«Ôpéñ $name ng»';
+  }
+
+  @override
+  String vidConsultationDocumentNotViewable(String name) {
+    return '«$name çáñ\'ţ bé ôpéñéð ĥéřé. Ÿôû\'ļļ fîñð îţ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get vidSessionTitleConsultation => '«Çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get vidLawyerNotJoinedTitle =>
+      '«Ŵáîţîñğ fôř ÿôûř ļáŵÿéř ţô ĵôîñ ng ang mga sa»';
+
+  @override
+  String get vidLawyerDroppedTitle =>
+      '«Ÿôûř ļáŵÿéř\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
+
+  @override
+  String get vidLawyerScreenShareNotice =>
+      '«Ÿôûř ļáŵÿéř îš šĥářîñğ ţĥéîř šçřééñ ng ang mga sa»';
+
+  @override
+  String get vidLeaveConsequenceConsultation =>
+      '«Ţĥé çôñšûļţáţîôñ îšñ\'ţ fîñîšĥéð. Îf ÿôû ļéávé ñôŵ, ÿôû çáñ řéĵôîñ ŵĥîļé îţš ţîmé ļášţš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidConsultationDocumentsHint =>
+      '«Ðôçûméñţš ářé šĥářéð bÿ áţţáçĥîñğ ţĥém ŵĥéñ ţĥé çôñšûļţáţîôñ îš bôôķéð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidEndedConsultationTitle =>
+      '«Ţĥîš çôñšûļţáţîôñ šéššîôñ îš çômpļéţé. ng ang mga sa ay»';
+
+  @override
+  String get vidEndedConsultationBody =>
+      '«Ÿôûř řéçéîpţ áñð ţĥé šéššîôñ ðéţáîļš šţáÿ áváîļábļé. Ÿôû\'ļļ fîñð ţĥîš çôñšûļţáţîôñ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidEndedBody =>
@@ -9557,6 +9938,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»';
 
   @override
+  String get apptCancelReasonOtherLawyer =>
+      '«Î fôûñð áñôţĥéř ļáŵÿéř ng ang mga»';
+
+  @override
   String get apptCancelReasonSchedule => '«Šçĥéðûļé çôñfļîçţ ng ang»';
 
   @override
@@ -10242,7 +10627,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqReviewIntroConsultation =>
-      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ béfôřé šéñðîñğ ÿôûř çôñšûļţáţîôñ řéqûéšţ. ng ang mga sa ay at ito para»';
+      '«Çôñfîřm ţĥé ðéţáîļš béļôŵ. Ŵé\'ļļ šéñð ÿôûř řéqûéšţ ţô áváîļábļé ļáŵÿéřš, áñð ôñé ôf ţĥém ŵîļļ šéñð ÿôû á qûôţé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get reqPurposeTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';
@@ -10273,18 +10658,23 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqConsultationLengthTitle => '«Ĥôŵ ļôñğ ðô ÿôû ñééð? ng ang mga»';
 
   @override
-  String get reqConsultationTotal => '«Çôñšûļţáţîôñ féé ng ang»';
+  String get reqConsultationLawyerFee => '«Ļáŵÿéř\'š féé ng ang»';
 
   @override
   String get reqConsultationFeeNote =>
-      '«Ţĥîš îš ŵĥáţ ţĥé ļáŵÿéř\'š ţîmé çôšţš. Ÿôû páÿ áfţéř ţĥéÿ áççépţ. ng ang mga sa ay at ito para»';
+      '«Páÿméñţ přôçéššîñğ áñð VÁŢ ářé áððéð áţ çĥéçķôûţ. Ÿôû páÿ ôñļÿ áfţéř ţĥé ļáŵÿéř áççépţš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get reqConsultationLengthHour => '«1 ĥôûř ng»';
 
   @override
+  String reqConsultationLengthHourMinutes(Object minutes) {
+    return '«1 ĥôûř $minutes mîñûţéš ng ang»';
+  }
+
+  @override
   String reqConsultationLengthRate(String amount) {
-    return '«$amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at»';
+    return '«Ţĥé ļáŵÿéř\'š féé îš $amount péř 30 mîñûţéš. Ÿôû çáñ bôôķ ûp ţô 3 ĥôûřš. ng ang mga sa ay at ito para»';
   }
 
   @override
@@ -10303,56 +10693,57 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get vidLobbyStart => '«Start session»';
+  String get vidLobbyStart => '«Šţářţ šéššîôñ ng ang»';
 
   @override
-  String get vidLobbyEntering => '«Opening session…»';
+  String get vidLobbyEntering => '«Ôpéñîñğ šéššîôñ… ng ang»';
 
   @override
   String get vidLobbyStartWindow =>
-      '«This session is outside its scheduled start window. Check the appointment schedule.»';
+      '«Ţĥîš šéššîôñ îš ôûţšîðé îţš šçĥéðûļéð šţářţ ŵîñðôŵ. Çĥéçķ ţĥé áppôîñţméñţ šçĥéðûļé. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidLobbyStartAudioOnly => '«Start with audio only»';
+  String get vidLobbyStartAudioOnly => '«Šţářţ ŵîţĥ áûðîô ôñļÿ ng ang mga»';
 
   @override
-  String get vidEnpDocuments => 'Session documents & plotting';
+  String get vidEnpDocuments => '«Šéššîôñ ðôçûméñţš & pļôţţîñğ ng ang mga sa»';
 
   @override
   String get vidEnpAwaitingPlot =>
-      'Open Session documents & plotting to prepare the signature fields.';
+      '«Ôpéñ Šéššîôñ ðôçûméñţš & pļôţţîñğ ţô přépářé ţĥé šîğñáţûřé fîéļðš. ng ang mga sa ay at ito para»';
 
   @override
-  String get vidEnpWaitingParticipants => 'Waiting for participants';
+  String get vidEnpWaitingParticipants =>
+      '«Ŵáîţîñğ fôř pářţîçîpáñţš ng ang mga»';
 
   @override
   String get vidMediaUnavailable =>
-      'Camera and microphone did not start. You can still receive the call. Retry media access to try again.';
+      '«Çáméřá áñð mîçřôpĥôñé ðîð ñôţ šţářţ. Ÿôû çáñ šţîļļ řéçéîvé ţĥé çáļļ. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get vidMicrophoneUnavailable =>
-      'Microphone did not start. Other participants cannot hear you. Retry media access to try again.';
+      '«Mîçřôpĥôñé ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ ĥéář ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidCameraUnavailable =>
-      'Camera did not start. Other participants cannot see you. Retry media access to try again.';
+      '«Çáméřá ðîð ñôţ šţářţ. Ôţĥéř pářţîçîpáñţš çáññôţ šéé ÿôû. Řéţřÿ méðîá áççéšš ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidRetryMedia => 'Retry media access';
+  String get vidRetryMedia => '«Řéţřÿ méðîá áççéšš ng ang mga»';
 
   @override
-  String get vidMediaSettings => 'App settings';
+  String get vidMediaSettings => '«Ápp šéţţîñğš ng ang»';
 
   @override
   String get vidMediaRetryFailed =>
-      'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.';
+      '«Méðîá çôûļð ñôţ šţářţ. Çĥéçķ Çáméřá áñð Mîçřôpĥôñé îñ Ápp šéţţîñğš, ţĥéñ řéţûřñ áñð řéţřÿ. Á šîmûļáţôř máÿ ñôţ šûppôřţ ţĥéšé ðévîçéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
-  String get vidPlotFit => 'Fit';
+  String get vidPlotFit => '«Fîţ ng»';
 
   @override
   String get vidPlotPlaceHint =>
-      'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.';
+      '«Ûšé Šţáñðářð Fîéļðš îñ ţĥé éðîţôř ţô pļáçé fîéļðš fôř éáçĥ řéçîpîéñţ. Pîñçĥ ţô žôôm; řôţáţé fôř môřé špáçé. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
   String get docUploadLimitChoiceTitle => '«Ñééð môřé řôôm? ng ang»';

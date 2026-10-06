@@ -207,10 +207,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     }
   }
 
-  bool _blocked(EnpRecord r) =>
-      !r.isConsultation &&
-      (widget.profile.commissionBlocked ||
-          widget.profile.accountRoleBadge == 'lawyer');
+  bool _blocked(EnpRecord r) => enpCommissionBlocks(widget.profile, r);
   Future<void> _act(String key, Future<void> Function() action) async {
     if (_busy.contains(key)) return;
     setState(() => _busy.add(key));
@@ -1234,7 +1231,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               ),
             if (_tab == 2 && row.text('appointmentId').isNotEmpty)
               FilledButton(
-                onPressed: widget.profile.commissionBlocked
+                onPressed: _blocked(row)
                     ? null
                     : () => openAppointmentSigning(
                         context,
@@ -1333,7 +1330,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
                       child: Text(
                         widget.profile.commissionBlockReason ??
-                            'Your commission is not active. Notarial actions are unavailable.',
+                            'Your commission is not active. Notarial actions are unavailable. You can still take consultations.',
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),

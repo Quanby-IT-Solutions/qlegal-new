@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
@@ -20,6 +21,7 @@ class SessionLobbyScreen extends StatelessWidget {
     super.key,
     required this.readiness,
     required this.scheduledAt,
+    this.durationMinutes,
     required this.onJoin,
     required this.onReschedule,
     required this.onRecheck,
@@ -42,7 +44,15 @@ class SessionLobbyScreen extends StatelessWidget {
     this.isEntering = false,
     this.entryAllowed = true,
     this.entryMessage,
+    this.consultation,
+    this.onMessage,
   });
+
+  /// What the lobby knows about a consultation, null for a notarisation (CON-11).
+  final LobbyConsultation? consultation;
+
+  /// Opens Messages, offered when a consultation's window has closed (CON-11).
+  final VoidCallback? onMessage;
 
   final String? primaryActionLabel;
   final String? audioOnlyActionLabel;
@@ -50,7 +60,17 @@ class SessionLobbyScreen extends StatelessWidget {
   final bool entryAllowed;
   final String? entryMessage;
   final SessionReadiness readiness;
-  final DateTime scheduledAt;
+
+  /// When the ENP scheduled this session, or null when the app does not know (`WN-244`).
+  ///
+  /// **Nullable because "we have not read it yet" is a real state.** The route used to
+  /// pass `DateTime.now()` in that case, so the card announced the session was ready above
+  /// today's date and the current clock time — a schedule nobody had set. A line that
+  /// cannot be stated is omitted instead.
+  final DateTime? scheduledAt;
+
+  /// How long the ENP booked it for, when the appointment states a length (`WN-244`).
+  final int? durationMinutes;
 
   /// FR-VID-03 — the single large unmistakable action.
   final VoidCallback onJoin;
@@ -160,7 +180,9 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: isAvailable
+                child: consultation?.isClosed == true
+                    ? _consultationClosed(theme, l10n, consultation!)
+                    : isAvailable
                     ? _lobby(context, theme, l10n)
                     : isEndedSession
                     ? (completion ?? _ended(theme, l10n))
@@ -221,6 +243,43 @@ class SessionLobbyScreen extends StatelessWidget {
     ],
   );
 
+  /// A confirmed consultation whose window ended unstarted (CON-11). The server's advice is
+  /// "Reschedule to continue", but per-signer rescheduling is refused for a consultation,
+  /// so this says what the client can do in this app instead.
+  Widget _consultationClosed(
+    ThemeData theme,
+    AppL10n l10n,
+    LobbyConsultation consultation,
+  ) => QFormLayout(
+    primaryAction: QButton.primary(
+      key: const Key('lobby-consultation-book-new'),
+      label: l10n.vidLobbyConsultationBookNew,
+      onPressed: onReschedule,
+      analyticsAction: 'lobby_consultation_book_new',
+    ),
+    secondaryAction: onMessage == null
+        ? null
+        : QButton.secondary(
+            key: const Key('lobby-consultation-message'),
+            label: l10n.vidLobbyConsultationMessage,
+            onPressed: onMessage,
+            analyticsAction: 'lobby_consultation_message',
+          ),
+    children: <Widget>[
+      Text(
+        l10n.vidLobbyConsultationClosedTitle,
+        style: theme.textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.vidLobbyConsultationClosedBody(
+          PhFormats.dateTime(consultation.closesAt),
+        ),
+        style: theme.textTheme.bodyLarge,
+      ),
+    ],
+  );
+
   Widget _unavailable(ThemeData theme, AppL10n l10n) {
     final ({String title, String body}) copy = _refusal(l10n);
     return QFormLayout(
@@ -264,11 +323,27 @@ class SessionLobbyScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               QButton.primary(
-                label: isEntering
-                    ? l10n.vidLobbyEntering
-                    : primaryActionLabel ?? l10n.vidLobbyJoin,
+                // **Entering is a working control, not a disabled one** (`WN-245`).
+                //
+                // This asserted on tap. `canJoin` is `… && !isEntering`, so `onPressed`
+                // went null the moment Join was pressed — while `disabledReason` was
+                // suppressed by its own `|| isEntering`. A null handler with no reason is
+                // precisely what SF-08's assertion refuses, so the user's tap put a red
+                // screen in front of them and the session opened behind it.
+                //
+                // `WN-184` is the same fault on the quote screen: a handler and a reason
+                // computed by two expressions that have to agree. They cannot disagree
+                // here either now — the entering state is the one case where the control
+                // is neither usable nor refused, and `isLoading` is what that state is
+                // called. `vidLobbyEntering` was already the loading sentence; it is read
+                // as one rather than pasted over the label of a dead button.
+                label: primaryActionLabel ?? l10n.vidLobbyJoin,
                 icon: Icons.videocam_outlined,
-                onPressed: canJoin ? onJoin : null,
+                // Non-null while entering: `isLoading` makes the control inert, which is
+                // what draws the spinner instead of a grey rectangle.
+                onPressed: canJoin || isEntering ? onJoin : null,
+                isLoading: isEntering,
+                loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
                 // SF-08 — a disabled control says why, and here the reason is the criterion:
                 // the confirmations happen **before** joining.
                 disabledReason: canJoin || isEntering
@@ -283,7 +358,10 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
               const SizedBox(height: AppSizing.minNeighbourSpacing),
               QButton.secondary(
-                label: l10n.vidLobbyReschedule,
+                // A consultation cannot be moved; this opens a new request (CON-11).
+                label: consultation == null
+                    ? l10n.vidLobbyReschedule
+                    : l10n.vidLobbyConsultationBookNew,
                 onPressed: onReschedule,
                 analyticsAction: 'reschedule_session',
               ),
@@ -304,10 +382,20 @@ class SessionLobbyScreen extends StatelessWidget {
               children: <Widget>[
                 const QIcon(QIcons.videoSession, size: AppSizing.iconLg),
                 const SizedBox(height: AppSpacing.sm),
-                Text(l10n.vidLobbyTitle, style: theme.textTheme.headlineMedium),
+                Text(
+                  consultation == null
+                      ? l10n.vidLobbyTitle
+                      : l10n.vidLobbyConsultationTitle,
+                  style: theme.textTheme.headlineMedium,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  l10n.vidLobbySubtitle,
+                  switch (consultation) {
+                    null => l10n.vidLobbySubtitle,
+                    final LobbyConsultation c => l10n.vidLobbyConsultationOpen(
+                      PhFormats.dateTime(c.closesAt),
+                    ),
+                  },
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -315,23 +403,48 @@ class SessionLobbyScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 Divider(color: theme.colorScheme.outlineVariant),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.xs,
-                  children: <Widget>[
-                    SessionLobbyIconLine(
-                      icon: QIcons.calendar,
-                      text: PhFormats.date(scheduledAt),
-                    ),
-                    SessionLobbyIconLine(
-                      icon: QIcons.clock,
-                      text: PhFormats.time(scheduledAt),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                // **The ENP's own schedule, or no line at all** (`WN-244`). Annex A-2
+                // screen 6 shows the time because the time is the point: a user is being
+                // asked to join something they booked. Printing the current clock instead
+                // answered the question wrongly rather than leaving it open.
+                if (scheduledAt case final DateTime at) ...<Widget>[
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.xs,
+                    children: <Widget>[
+                      SessionLobbyIconLine(
+                        icon: QIcons.calendar,
+                        text: PhFormats.date(at),
+                      ),
+                      SessionLobbyIconLine(
+                        icon: QIcons.clock,
+                        text: PhFormats.time(at),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 Text(
-                  l10n.vidLobbyDuration,
+                  // **The length that was actually booked, where there is one.** The
+                  // generic sentence is an estimate of a notarisation, and it was shown
+                  // over every booking regardless — a 90-minute consultation included,
+                  // which is the same defect as the date above (`WN-244`, CON-11).
+                  //
+                  // A consultation keeps its own sentence (CON-11): it is the product
+                  // whose length the client chose and paid for, so it is named as the
+                  // booking rather than as this session's duration. A notarisation that
+                  // states a length gets the neutral one, and only a booking that states
+                  // no length at all falls back to the estimate.
+                  switch ((consultation, durationMinutes)) {
+                    (LobbyConsultation(minutes: final int minutes), _) =>
+                      l10n.vidLobbyConsultationLength(
+                        ConsultationDuration.labelOf(l10n, minutes),
+                      ),
+                    (_, final int minutes) => l10n.vidLobbyBookedFor(
+                      ConsultationDuration.labelOf(l10n, minutes),
+                    ),
+                    _ => l10n.vidLobbyDuration,
+                  },
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -382,10 +495,18 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 QButton.secondary(
+                  // The same pair, and the same fault (`WN-245`): this one had no reason
+                  // at all, so every state that disabled it asserted. Reached less often
+                  // — the card is drawn only on a poor connection — and no less fatal.
                   label: audioOnlyActionLabel ?? l10n.vidAudioOnlyJoin,
-                  onPressed: entryAllowed && !isEntering
+                  onPressed: entryAllowed || isEntering
                       ? onJoinAudioOnly
                       : null,
+                  isLoading: isEntering,
+                  loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
+                  disabledReason: entryAllowed || isEntering
+                      ? null
+                      : entryMessage ?? l10n.vidReadinessPending,
                   analyticsAction: 'join_audio_only',
                 ),
               ],
@@ -414,4 +535,18 @@ class SessionLobbyScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The consultation facts the lobby draws (CON-11): when the window ends, the booked
+/// length, and whether the window has already closed unstarted.
+class LobbyConsultation {
+  const LobbyConsultation({
+    required this.closesAt,
+    this.minutes,
+    this.isClosed = false,
+  });
+
+  final DateTime closesAt;
+  final int? minutes;
+  final bool isClosed;
 }

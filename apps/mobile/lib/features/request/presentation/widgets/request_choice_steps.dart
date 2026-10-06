@@ -255,9 +255,9 @@ class RequestModeStep extends StatelessWidget {
                 ),
               ],
             ],
-            // Only where there is a video meeting to record — web shows its checkbox
-            // under the same condition.
-            if (selected?.usesVideoMeeting ?? false) ...<Widget>[
+            // Only where there is a video meeting to record, and never for a
+            // consultation, which is not recorded (CON-3).
+            if (purpose.asksRecordingFor(selected)) ...<Widget>[
               const SizedBox(height: AppSpacing.xs),
               _RecordingChoice(
                 value: recordingRequested ?? false,

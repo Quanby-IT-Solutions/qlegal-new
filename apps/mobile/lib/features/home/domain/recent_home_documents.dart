@@ -42,14 +42,15 @@ List<HomeDocument> recentHomeDocuments(
       HomeDocument(
         id: d.id,
         title: d.title,
-        status: d.status == PlainStatus.notarized
+        status: _isCompleted(d)
             ? HomeDocumentStatus.completed
             : HomeDocumentStatus.inProgress,
-        // Only meaningful once it is notarised; Annex A-2 prints it under "Completed".
-        completedOn: d.status == PlainStatus.notarized ? d.updatedAt : null,
+        // Only meaningful once it is finished; Annex A-2 prints it under "Completed".
+        completedOn: _isCompleted(d) ? d.updatedAt : null,
         // Carried so Home's detail line agrees with the Documents list about the same
         // document. See [HomeDocument.detailOf].
         plainStatus: d.status,
+        isConsultation: d.isConsultation,
       ),
   ];
 }
@@ -66,4 +67,10 @@ List<HomeDocument> recentHomeDocuments(
 /// So Home shows the acts it can name and leaves the rest to "See all", which lists
 /// everything with its own words.
 bool _homeCanLabel(DocumentSummary d) =>
-    d.status == PlainStatus.notarized || !d.status.isFinished;
+    _isCompleted(d) || !d.status.isFinished;
+
+/// A finished act Home can call "Completed": a notarisation, or a consultation (CON-15),
+/// which completes without being notarised.
+bool _isCompleted(DocumentSummary d) =>
+    d.status == PlainStatus.notarized ||
+    d.status == PlainStatus.consultationComplete;

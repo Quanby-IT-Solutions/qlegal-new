@@ -596,7 +596,16 @@ class BookingQuoteRoute extends ConsumerStatefulWidget {
 
 class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     with WidgetsBindingObserver {
-  bool _isBusy = false;
+  /// The act in flight, or null (`WN-243`).
+  ///
+  /// **Named rather than counted.** This was a bare `bool`, which is all the screen needed
+  /// to grey everything out and all it could ever say was "we're getting this ready for
+  /// you" — under whichever control the user had just tapped. Five acts run from this
+  /// screen and each one has its own sentence; the type now carries which.
+  QuoteAction? _busy;
+
+  bool get _isBusy => _busy != null;
+
   bool _isAccepted = false;
 
   /// The staging appointment a checkout was opened against (`WN-186`).
@@ -691,7 +700,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                     FailureMapper.map(charge.error!),
                   ).body
                 : null,
-            isBusy: _isBusy,
+            busyAction: _busy,
             isAccepted: _isAccepted,
             isAwaitingPayment: _isAwaitingPayment,
             // **Only when payments are on** (NFR-REL-05). With the module paused the screen
@@ -731,7 +740,9 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     bool payInCash = false,
   }) async {
     final AppL10n l10n = context.l10n;
-    setState(() => _isBusy = true);
+    setState(
+      () => _busy = payInCash ? QuoteAction.acceptCash : QuoteAction.accept,
+    );
     try {
       await ref
           .read(requestClientProvider)
@@ -763,7 +774,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
         ),
       );
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -775,7 +786,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   /// and being asked to.
   Future<void> _pay(DateTime? selectedSlot) async {
     final AppL10n l10n = context.l10n;
-    setState(() => _isBusy = true);
+    setState(() => _busy = QuoteAction.pay);
     try {
       final QuotePayment payment = await ref
           .read(requestClientProvider)
@@ -851,7 +862,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       if (!mounted) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -864,7 +875,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     final String? appointmentId = _paymentAppointmentId;
     if (appointmentId == null) return;
     final AppL10n l10n = context.l10n;
-    setState(() => _isBusy = true);
+    setState(() => _busy = QuoteAction.checkPayment);
     try {
       final QuotePayment payment = await ref
           .read(requestClientProvider)
@@ -879,7 +890,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       if (!mounted || quiet) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -903,10 +914,16 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       appointmentId: widget.appointmentId,
       loadPreview: (String id) =>
           ref.read(requestClientProvider).cancelPreview(id),
+      isConsultation:
+          ref
+              .read(reviewQuoteProvider(widget.appointmentId))
+              .value
+              ?.isConsultation ??
+          false,
     );
     if (chosen == null || !mounted) return;
 
-    setState(() => _isBusy = true);
+    setState(() => _busy = QuoteAction.cancelBooking);
     try {
       await ref
           .read(requestClientProvider)
@@ -926,7 +943,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       if (!mounted) return;
       _say(FailureCopy.of(l10n, FailureMapper.map(error)).body);
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
@@ -951,7 +968,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     final String? typed = await _askForReason(l10n);
     if (!mounted) return;
 
-    setState(() => _isBusy = true);
+    setState(() => _busy = QuoteAction.decline);
     try {
       await ref
           .read(requestClientProvider)
@@ -969,7 +986,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       )?.showSnackBar(SnackBar(content: Text(l10n.reqQuoteDeclineDone)));
       widget.onBack();
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 

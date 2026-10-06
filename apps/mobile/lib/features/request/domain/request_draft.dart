@@ -216,6 +216,18 @@ class RequestDraft {
   /// already attached more than it allows.
   final int uploadLimitMb;
 
+  /// The aggregate cap to enforce on this request's attachments, in bytes (CON-18).
+  ///
+  /// **Null for a consultation**, because that request has no aggregate cap at all:
+  /// `assertClientUploadFiles` is called with `skipTotalSizeLimit` for a consultation, and
+  /// web threads the same exemption as `skipTotalUploadLimit`. The one place this is decided,
+  /// so the intake that enforces the cap and the screen that states it cannot disagree again
+  /// (they did: the screen told a consultation about a 25 MB limit nothing enforced).
+  int? get aggregateUploadMaxBytes =>
+      effectivePurpose == AppointmentPurpose.consultation
+      ? null
+      : uploadLimitMaxBytes(uploadLimitMb);
+
   /// Anything the reviewing notary should know. Optional, and the contract's `note`.
   final String? note;
 
@@ -264,7 +276,8 @@ class RequestDraft {
     RequestStep.mode =>
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&
-          (!mode!.usesVideoMeeting || clientRecordingRequested != null) &&
+          (!effectivePurpose.asksRecordingFor(mode) ||
+              clientRecordingRequested != null) &&
           (effectivePurpose != AppointmentPurpose.consultation ||
               ConsultationDuration.isAllowed(consultationDurationMinutes ?? 0)),
     RequestStep.review => false,
@@ -274,9 +287,12 @@ class RequestDraft {
   ///
   /// `resolveClientRecordingRequested` on the shared contract: an in-person session cannot
   /// be recorded, so it sends `false` rather than whatever the client answered before
-  /// changing their mind about the mode.
+  /// changing their mind about the mode. A consultation sends `false` for the same kind of
+  /// reason (CON-3): it is never recorded, so a `true` restored from an older draft must not
+  /// reach the server, which bills the opt-in.
   bool get recordingPreferenceToSend =>
-      (mode?.usesVideoMeeting ?? false) && clientRecordingRequested == true;
+      effectivePurpose.asksRecordingFor(mode) &&
+      clientRecordingRequested == true;
 
   /// The first step still missing something — where a resumed wizard opens.
   RequestStep get firstIncomplete {
@@ -350,6 +366,11 @@ class RequestDraft {
   /// must go, and a notarisation has no client-chosen length, so the duration must. Left
   /// in place, each would be a value the review step refuses for a reason nothing on
   /// screen explains.
+  ///
+  /// **A consultation also drops a recording opt-in** (CON-3). It is never asked there,
+  /// and the server charges a Qredit for it while refusing to record a consultation.
+  /// **And a raised upload cap** (CON-4): a consultation has no aggregate cap
+  /// (`skipTotalSizeLimit`), yet a carried-over 50 MB adds a Qredit to its quote.
   RequestDraft withPurpose(AppointmentPurpose next) => RequestDraft(
     purpose: next,
     consultationDurationMinutes: next == AppointmentPurpose.consultation
@@ -365,8 +386,12 @@ class RequestDraft {
     scheduledAt: scheduledAt,
     isOnDemand: isOnDemand,
     documentType: documentType,
-    clientRecordingRequested: clientRecordingRequested,
-    uploadLimitMb: uploadLimitMb,
+    clientRecordingRequested: next == AppointmentPurpose.consultation
+        ? null
+        : clientRecordingRequested,
+    uploadLimitMb: next == AppointmentPurpose.consultation
+        ? uploadLimitBaseMb
+        : uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,

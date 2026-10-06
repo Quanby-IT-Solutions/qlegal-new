@@ -463,12 +463,36 @@ class RouteRegistry {
   /// would have cost the nav bar its Help highlight and told the deep-link claim that a
   /// registered destination was unregistered. The fragment goes the same way, for the same
   /// reason.
+  ///
+  /// **A `:param` segment matches one concrete segment** (CON-17). `/request/quote/abc` is
+  /// the quote route for `abc`, and an exact-only match refused it, so no deep link or
+  /// notification could name *which* quote. An exact route is tried first, so a static path
+  /// is never claimed by a template that happens to fit it.
   static AppRoute? byPath(String path) {
     final String bare = _withoutQuery(path);
     for (final AppRoute route in routes) {
       if (route.path == bare) return route;
     }
+    for (final AppRoute route in routes) {
+      if (route.path.contains('/:') && _fitsTemplate(route.path, bare)) {
+        return route;
+      }
+    }
     return null;
+  }
+
+  static bool _fitsTemplate(String template, String path) {
+    final List<String> want = template.split('/');
+    final List<String> got = path.split('/');
+    if (want.length != got.length) return false;
+    for (int i = 0; i < want.length; i++) {
+      if (want[i].startsWith(':')) {
+        if (got[i].isEmpty) return false;
+      } else if (want[i] != got[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static String _withoutQuery(String path) {

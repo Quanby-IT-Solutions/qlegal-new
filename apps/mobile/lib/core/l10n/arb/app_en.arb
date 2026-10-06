@@ -2390,6 +2390,48 @@
   "@reqQuotePerDocumentTitle": {
     "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced."
   },
+  "reqQuoteConsultationTitle": "Your consultation",
+  "@reqQuoteConsultationTitle": {
+    "description": "CON-6 — heads the block on a consultation quote that states what was bought: how long and when."
+  },
+  "reqQuoteConsultationLength": "Length: {length}",
+  "@reqQuoteConsultationLength": {
+    "description": "CON-6 — the quoted consultation length (quoteDurationMinutes). {length} is a whole phrase from ConsultationDuration.labelOf, e.g. \"1 hour\".",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteConsultationBookedFor": "Booked for {time}",
+  "@reqQuoteConsultationBookedFor": {
+    "description": "CON-6 — the quote fixes a time (quoteScheduledAt). {time} is a full date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteConsultationInstant": "No set time. Your lawyer can start the consultation as soon as you have paid.",
+  "@reqQuoteConsultationInstant": {
+    "description": "CON-6 — no fixed time and no offered times: the server books it at the moment of acceptance (resolveInstantQuoteScheduledAt)."
+  },
+  "reqQuoteConsultationPickTime": "Choose one of the times your lawyer offered, below.",
+  "@reqQuoteConsultationPickTime": {
+    "description": "CON-6 — the lawyer offered times; the client must pick one before accepting (resolveAcceptedQuoteSlot)."
+  },
+  "reqQuoteSlotsIntroConsultation": "Your lawyer is free at these times. Pick the one that suits you.",
+  "@reqQuoteSlotsIntroConsultation": {
+    "description": "CON-6 — reqQuoteSlotsIntro for a consultation, where the person quoting is a lawyer, not a notary."
+  },
+  "reqQuoteNotesTitleConsultation": "From your lawyer",
+  "@reqQuoteNotesTitleConsultation": {
+    "description": "CON-6 — reqQuoteNotesTitle for a consultation."
+  },
+  "reqQuoteFeesTitleConsultation": "Fees",
+  "@reqQuoteFeesTitleConsultation": {
+    "description": "CON-6 — the fee card's heading on a consultation, where \"Notarial fees\" would be wrong."
+  },
   "reqQuoteSlotsTitle": "Choose a time",
   "@reqQuoteSlotsTitle": {
     "description": "REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value."
@@ -2417,6 +2459,14 @@
   "@reqQuotePayOpening": {
     "description": "REQ-2 — the checkout runs on the provider's own page, in the browser, so the user is told where they are going before they get there."
   },
+  "reqQuotePayChecking": "Checking your payment…",
+  "@reqQuotePayChecking": {
+    "description": "REQ-2 / SF-30 — the check-payment control while the server is being asked. A busy control announces what it is doing rather than going quiet (WN-243)."
+  },
+  "reqQuoteReadingAmount": "Checking the final amount…",
+  "@reqQuoteReadingAmount": {
+    "description": "REQ-2 / QA-PAY-1 / SF-30 — the pay control while the real charge is still being read. The figure on screen is the notary's until this finishes, so the control works rather than disables (WN-243)."
+  },
   "reqQuotePayReturned": "Finished paying? Tap below and we'll check.",
   "@reqQuotePayReturned": {
     "description": "REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying."
@@ -2440,6 +2490,10 @@
   "reqQuoteAcceptedAlready": "You've already accepted this price.",
   "@reqQuoteAcceptedAlready": {
     "description": "REQ-2 / SF-08 — why Accept is unavailable once the price has been accepted. A disabled control must say why, and 'because you already did' is the answer (WN-184)."
+  },
+  "reqQuoteAcceptWorking": "Confirming your booking…",
+  "@reqQuoteAcceptWorking": {
+    "description": "REQ-2 / SF-30 — the accept control while the server is confirming. Names the act, not the mechanism (WN-243)."
   },
   "reqQuoteAcceptedVideo": "Accepted. Your online meeting will be ready at the time you chose — we'll tell you when to join.",
   "@reqQuoteAcceptedVideo": {
@@ -2508,6 +2562,58 @@
   "docStatusExpired": "No longer available",
   "@docStatusExpired": {
     "description": "DOC-2 — an expired document. Says what it means for the user rather than naming the state; 'Expired' reads as a reprimand for having been slow."
+  },
+  "docStatusConsultationBooked": "Consultation booked",
+  "@docStatusConsultationBooked": {
+    "description": "CON-15 — a consultation appointment that is pending or confirmed. Replaces 'Waiting for notary': a consultation is with a lawyer, and it is booked."
+  },
+  "docStatusConsultationComplete": "Consultation complete",
+  "@docStatusConsultationComplete": {
+    "description": "CON-15 — an ended consultation. Never 'Notarized': no notarial act happened, and the row must not say one did."
+  },
+  "docStatusWaitingForLawyer": "Waiting for a lawyer",
+  "@docStatusWaitingForLawyer": {
+    "description": "CON-15 — a consultation still in the open pool, nobody has taken it yet. The consultation form of docStatusWaitingForNotary."
+  },
+  "docStatusWaitingForLawyerDetail": "We'll notify you once a lawyer is ready.",
+  "@docStatusWaitingForLawyerDetail": {
+    "description": "CON-15 — second line under docStatusWaitingForLawyer; the consultation form of docStatusWaitingForNotaryDetail."
+  },
+  "docStatusQuoteReadyDetailConsultation": "Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.",
+  "@docStatusQuoteReadyDetailConsultation": {
+    "description": "CON-15 — the consultation form of docStatusQuoteReadyDetail."
+  },
+  "docStatusSessionLiveDetailConsultation": "Your lawyer is waiting for you. Tap to join.",
+  "@docStatusSessionLiveDetailConsultation": {
+    "description": "CON-15 — the consultation form of docStatusSessionLiveDetail."
+  },
+  "docStatusOffersReadyConsultation": "Lawyers have quoted",
+  "@docStatusOffersReadyConsultation": {
+    "description": "CON-15 — the consultation form of docStatusOffersReady."
+  },
+  "docStatusOffersReadyCountConsultation": "{count, plural, =1{1 lawyer has quoted} other{{count} lawyers have quoted}}",
+  "@docStatusOffersReadyCountConsultation": {
+    "description": "CON-15 — the consultation form of docStatusOffersReadyCount.",
+    "placeholders": {
+      "count": {"type": "num"}
+    }
+  },
+  "docConsultationFacts": "{lawyer} · {when} · {length}",
+  "@docConsultationFacts": {
+    "description": "CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').",
+    "placeholders": {
+      "lawyer": {"type": "String"},
+      "when": {"type": "String"},
+      "length": {"type": "String"}
+    }
+  },
+  "docConsultationFactsNoLawyer": "{when} · {length}",
+  "@docConsultationFactsNoLawyer": {
+    "description": "CON-15 — docConsultationFacts when no lawyer is named yet.",
+    "placeholders": {
+      "when": {"type": "String"},
+      "length": {"type": "String"}
+    }
   },
   "docStatusCancelled": "Cancelled",
   "@docStatusCancelled": {
@@ -3083,6 +3189,10 @@
   "@reqReviewFeeNotarial": {
     "description": "REQ-1 — fee line, from MeetingFeeBreakdownSchema."
   },
+  "reqReviewFeePlatform": "Platform fee",
+  "@reqReviewFeePlatform": {
+    "description": "CON-5 — fee line for qreditsFeePhp, named as web's MeetingFeeBreakdownView names it. Drawn only when the server bills a Qredits amount."
+  },
   "reqReviewFeeConvenience": "Service fee",
   "@reqReviewFeeConvenience": {
     "description": "REQ-1 — fee line for convenienceFeePhp, named the way a receipt would."
@@ -3236,6 +3346,22 @@
   "reqQuoteCancel": "Decline",
   "@reqQuoteCancel": {
     "description": "REQ-2 — declines the ENP quote. The label used to read Cancel this request, which described the appointment flow it once called; declining a price does not cancel the request, and the document can be quoted again (WN-182)."
+  },
+  "reqQuoteDeclining": "Declining this price…",
+  "@reqQuoteDeclining": {
+    "description": "REQ-2 / SF-30 — the decline control while the server is being told. The tapped control shows its own progress instead of greying out beside the one that was not tapped (WN-243)."
+  },
+  "reqQuoteAcceptCash": "Pay in cash at the session",
+  "@reqQuoteAcceptCash": {
+    "description": "NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only."
+  },
+  "reqQuoteCancelBooking": "Cancel this booking",
+  "@reqQuoteCancelBooking": {
+    "description": "NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap."
+  },
+  "reqQuoteCancelBookingWorking": "Cancelling your booking…",
+  "@reqQuoteCancelBookingWorking": {
+    "description": "NPR-2 / SF-30 — the cancel-booking control while the server is being asked."
   },
   "reqCancelTitle": "Cancel this request?",
   "@reqCancelTitle": {
@@ -3597,9 +3723,63 @@
   "@vidLobbySubtitle": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6."
   },
+  "vidLobbyConsultationTitle": "Your consultation",
+  "@vidLobbyConsultationTitle": {
+    "description": "CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session."
+  },
+  "vidLobbyConsultationOpen": "Your lawyer can start it any time until {time}.",
+  "@vidLobbyConsultationOpen": {
+    "description": "CON-11 — a confirmed consultation may be started any time before its window ends (computeCanStart). {time} is the end of the window, date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationLength": "Booked for {length}.",
+  "@vidLobbyConsultationLength": {
+    "description": "CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationClosedTitle": "The time for this consultation has passed",
+  "@vidLobbyConsultationClosedTitle": {
+    "description": "CON-11 — a confirmed consultation whose window ended before it was started."
+  },
+  "vidLobbyConsultationClosedBody": "It was booked until {time}. A consultation can't be moved to a new time, but you can book a new one or message your lawyer.",
+  "@vidLobbyConsultationClosedBody": {
+    "description": "CON-11 — says what the client can actually do. The server's own advice, Reschedule to continue, names a route a consultation cannot use (per-signer rescheduling is refused). {time} is the end of the window.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vidLobbyConsultationBookNew": "Book a new consultation",
+  "@vidLobbyConsultationBookNew": {
+    "description": "CON-11 — the lobby's Reschedule action for a consultation, which opens a new request rather than moving this one."
+  },
+  "vidLobbyConsultationMessage": "Message your lawyer",
+  "@vidLobbyConsultationMessage": {
+    "description": "CON-11 — opens Messages from a closed consultation."
+  },
+  "vidLobbyConsultationClosedEnp": "This consultation's time has passed, so it can't be started. The client can book a new one.",
+  "@vidLobbyConsultationClosedEnp": {
+    "description": "CON-11 — the lawyer's start refusal for a consultation whose window ended, in place of vidLobbyStartWindow."
+  },
   "vidLobbyDuration": "The session usually takes 10-15 minutes.",
   "@vidLobbyDuration": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call."
+  },
+  "vidLobbyBookedFor": "This session is booked for {duration}.",
+  "@vidLobbyBookedFor": {
+    "description": "VID-1 / WN-244 — the length the ENP actually booked, which replaces the generic estimate whenever the appointment states one. The estimate was written for a notarisation and was shown over a 90-minute consultation too.",
+    "placeholders": {
+      "duration": {}
+    }
   },
   "vidLobbyJoin": "Join session",
   "@vidLobbyJoin": {
@@ -4221,6 +4401,64 @@
   "vidEndedTitle": "Your session is finished",
   "@vidEndedTitle": {
     "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires."
+  },
+  "vidSignConsultationViewOnly": "This is a consultation. Your lawyer goes through your documents with you, and there's nothing to sign.",
+  "@vidSignConsultationViewOnly": {
+    "description": "CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation."
+  },
+  "vidConsultationDocumentsTitle": "Documents (view only)",
+  "@vidConsultationDocumentsTitle": {
+    "description": "CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing."
+  },
+  "vidConsultationDocumentOpen": "Open {name}",
+  "@vidConsultationDocumentOpen": {
+    "description": "CON-9 — opens one attached document in the in-app reader. {name} is the document's own name, so each button says which file it opens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vidConsultationDocumentNotViewable": "{name} can't be opened here. You'll find it in My documents.",
+  "@vidConsultationDocumentNotViewable": {
+    "description": "CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vidSessionTitleConsultation": "Consultation",
+  "@vidSessionTitleConsultation": {
+    "description": "CON-9 — the live session's header for a consultation; vidSessionTitle says Notary Session."
+  },
+  "vidLawyerNotJoinedTitle": "Waiting for your lawyer to join",
+  "@vidLawyerNotJoinedTitle": {
+    "description": "CON-9 — vidNotaryNotJoinedTitle for a consultation, where the other party is a lawyer."
+  },
+  "vidLawyerDroppedTitle": "Your lawyer's connection dropped",
+  "@vidLawyerDroppedTitle": {
+    "description": "CON-9 — vidNotaryDroppedTitle for a consultation."
+  },
+  "vidLawyerScreenShareNotice": "Your lawyer is sharing their screen",
+  "@vidLawyerScreenShareNotice": {
+    "description": "CON-9 — vidScreenShareNotice for a consultation."
+  },
+  "vidLeaveConsequenceConsultation": "The consultation isn't finished. If you leave now, you can rejoin while its time lasts.",
+  "@vidLeaveConsequenceConsultation": {
+    "description": "CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart)."
+  },
+  "vidConsultationDocumentsHint": "Documents are shared by attaching them when the consultation is booked.",
+  "@vidConsultationDocumentsHint": {
+    "description": "CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md)."
+  },
+  "vidEndedConsultationTitle": "This consultation session is complete.",
+  "@vidEndedConsultationTitle": {
+    "description": "CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent."
+  },
+  "vidEndedConsultationBody": "Your receipt and the session details stay available. You'll find this consultation in My documents.",
+  "@vidEndedConsultationBody": {
+    "description": "CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is."
   },
   "vidEndedBody": "The notary is completing your document now. We'll notify you the moment it's ready, and you'll find it in your documents.",
   "@vidEndedBody": {
@@ -5463,6 +5701,10 @@
   "@apptCancelReasonOtherNotary": {
     "description": "NPR-2 — code found_another_notary."
   },
+  "apptCancelReasonOtherLawyer": "I found another lawyer",
+  "@apptCancelReasonOtherLawyer": {
+    "description": "CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer."
+  },
   "apptCancelReasonSchedule": "Schedule conflict",
   "@apptCancelReasonSchedule": {
     "description": "NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict."
@@ -6310,9 +6552,9 @@
   "@reqModeIntroConsultation": {
     "description": "REQ-1 / NPR-2 — the mode step's line for a consultation. `reqModeIntro` talks about the notarization and the document type, neither of which is what this booking is."
   },
-  "reqReviewIntroConsultation": "Confirm the details below before sending your consultation request.",
+  "reqReviewIntroConsultation": "Confirm the details below. We'll send your request to available lawyers, and one of them will send you a quote.",
   "@reqReviewIntroConsultation": {
-    "description": "REQ-1 / NPR-2 — the review line for a consultation. `reqReviewIntro` calls it a notarization request, which this is not."
+    "description": "REQ-1 / NPR-2 / CON-1 — the review line for a consultation. Says what happens next: the request goes to the open pool and a lawyer takes it, so nothing on this screen may imply the client chose a lawyer (docs/integrations/con-1-consultation-booking-shape.md)."
   },
   "reqPurposeTitle": "What do you need?",
   "@reqPurposeTitle": {
@@ -6346,19 +6588,26 @@
   "@reqConsultationLengthTitle": {
     "description": "REQ-1 / NPR-2 — heads the length picker, same question the web client asks."
   },
-  "reqConsultationTotal": "Consultation fee",
-  "@reqConsultationTotal": {
-    "description": "REQ-1 / NPR-2 — labels the price on the review step. A consultation is priced by the client's own choice of length, so the figure is known before the lawyer answers."
+  "reqConsultationLawyerFee": "Lawyer's fee",
+  "@reqConsultationLawyerFee": {
+    "description": "CON-2 — labels the figure on the review step. It is the lawyer's fee for the chosen length, which is all the client pays apart from payment processing and VAT, so it must not be called a total."
   },
-  "reqConsultationFeeNote": "This is what the lawyer's time costs. You pay after they accept.",
+  "reqConsultationFeeNote": "Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.",
   "@reqConsultationFeeNote": {
-    "description": "REQ-1 / NPR-2 — the quote still comes from the lawyer, so this says the number is not a charge yet (FR-REQ-05)."
+    "description": "CON-2 — says what is added on top of the lawyer's fee and when the client pays, so the figure above it cannot read as the amount charged (FR-REQ-05)."
   },
   "reqConsultationLengthHour": "1 hour",
   "@reqConsultationLengthHour": {
     "description": "REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural."
   },
-  "reqConsultationLengthRate": "{amount} per 30 minutes. You can book up to 3 hours.",
+  "reqConsultationLengthHourMinutes": "1 hour {minutes} minutes",
+  "@reqConsultationLengthHourMinutes": {
+    "description": "REQ-1 / NPR-2 / WN-244 — exactly one hour and a remainder. Its own entry because the plural form read \"1 hours 30 minutes\": the hours word cannot be shared between one and many, which is the reason reqConsultationLengthHour exists one line above.",
+    "placeholders": {
+      "minutes": {}
+    }
+  },
+  "reqConsultationLengthRate": "The lawyer's fee is {amount} per 30 minutes. You can book up to 3 hours.",
   "@reqConsultationLengthRate": {
     "description": "REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.",
     "placeholders": {

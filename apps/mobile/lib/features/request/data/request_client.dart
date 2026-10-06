@@ -238,10 +238,32 @@ class BookingQuote {
     this.breakdown,
     this.status,
     this.quoteAppointmentId,
+    this.purpose = AppointmentPurpose.notarization,
+    this.durationMinutes,
+    this.scheduledAt,
   });
 
   final String appointmentId;
   final bool isPaymentRequired;
+
+  /// What is being quoted (CON-6): the review request's `appointmentPurpose`.
+  ///
+  /// **Defaults to a notarisation**, as the contract does
+  /// (`AppointmentPurposeEnum.default("notarization")`), so a payload from before the field
+  /// existed reads the way the server would read it. A consultation quote has no document
+  /// lines and prices the lawyer's time, so the screen words it differently.
+  final AppointmentPurpose purpose;
+
+  /// The consultation's length as quoted (`quoteDurationMinutes`), null for a notarisation.
+  final int? durationMinutes;
+
+  /// The time the quote fixes (`quoteScheduledAt`), when it fixes one.
+  ///
+  /// Null with no [offeredSlots] means an instant booking: `resolveAcceptedQuoteSlot`
+  /// schedules the meeting at the moment of acceptance (`resolveInstantQuoteScheduledAt`).
+  final DateTime? scheduledAt;
+
+  bool get isConsultation => purpose == AppointmentPurpose.consultation;
   final int totalFeePhp;
   final bool isPaid;
 
@@ -291,7 +313,13 @@ class BookingQuote {
   /// refused outright by `acceptQuote`, so offering the control would be offering an
   /// action that cannot finish. An unstated mode offers nothing: the safe direction is the
   /// path the server always accepts.
-  bool get allowsCashPayment => sessionMode == SessionMode.inPerson;
+  ///
+  /// **Never for a consultation** (CON-7, caught by `CON7-T02`). A consultation is
+  /// remote-only, yet the server still guards against "unexpected in_person rows" on one
+  /// (`estimateConsultationSessionTokenCharge`); such a row would otherwise be offered cash
+  /// for a video session.
+  bool get allowsCashPayment =>
+      !isConsultation && sessionMode == SessionMode.inPerson;
 
   /// `bookingQuoteRequiresWalletPayment` — a video session must be paid before it confirms.
   bool get requiresOnlinePayment =>
@@ -383,6 +411,9 @@ class BookingQuote {
     breakdown: charge.breakdown,
     status: status,
     quoteAppointmentId: quoteAppointmentId,
+    purpose: purpose,
+    durationMinutes: durationMinutes,
+    scheduledAt: scheduledAt,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -622,8 +653,17 @@ class HttpRequestClient implements RequestClient {
     final Object? total = body['quoteTotalPhp'];
     final Object? slots = body['quoteProposedSlots'];
     final Object? mode = body['sessionMode'];
+    final Object? duration = body['quoteDurationMinutes'];
+    final Object? scheduled = body['quoteScheduledAt'];
     return BookingQuote(
       appointmentId: requestId,
+      // CON-6 — what was bought, read from the review request, which is the only payload
+      // that states it (`booking-quote/payment` carries the charge and nothing else).
+      purpose: AppointmentPurpose.fromWire(
+        body['appointmentPurpose'] as String?,
+      ),
+      durationMinutes: duration is num ? duration.toInt() : null,
+      scheduledAt: scheduled is String ? DateTime.tryParse(scheduled) : null,
       // **True, not convenient** (`WN-185`). This was hardcoded false because payment was
       // out of scope, which is a statement about our build rather than about the quote —
       // and the server does not care what we scoped: `acceptQuote` refuses any priced quote
@@ -984,7 +1024,7 @@ class HttpRequestClient implements RequestClient {
               // the question at all, and the answer was overwritten at quote time anyway.
             },
         ],
-        // **Sent on every create, not only when it was raised** (NPR-1). This used to be a
+        // **Sent on every notarisation create, not only when it was raised** (NPR-1). This used to be a
         // succeeded `uploadLimitPaymentIntentId`, back when the cap was bought from the
         // wallet. The contract now defaults the field to 25 MB, and the 50 MB choice is
         // what adds a Qredit to the ENP's quote — so the chosen cap is stated explicitly
@@ -996,7 +1036,12 @@ class HttpRequestClient implements RequestClient {
         // integer is a 400 on create — and the draft's field is a plain `int` that a future
         // caller could set to anything. Normalising here makes the wire value correct by
         // construction rather than by every writer remembering to be.
-        'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
+        //
+        // **Absent, not null, for a consultation** (CON-4), matching web. A consultation is
+        // created with `skipTotalSizeLimit`, so a cap on it limits nothing, while
+        // `estimateConsultationSessionTokenCharge` still adds a Qredit for 50 MB.
+        if (!isConsultation)
+          'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
         // The client suggests no times. Scheduling is the ENP's, at quote time.
         'proposedSlots': const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and

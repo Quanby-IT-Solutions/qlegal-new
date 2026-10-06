@@ -35,6 +35,8 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.consultationDocuments = const <ConsultationDocumentEntry>[],
+    this.isConsultation = false,
     this.onManageDocuments,
     this.onRetryMedia,
     this.onMediaSettings,
@@ -65,6 +67,12 @@ class SessionLiveView extends StatelessWidget {
   final String? signActionLabel;
   final String? signingStatus;
   final VoidCallback? onViewDocument;
+
+  /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
+  final List<ConsultationDocumentEntry> consultationDocuments;
+
+  /// Words the shared live view for a consultation (CON-9).
+  final bool isConsultation;
   final VoidCallback? onManageDocuments;
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
@@ -80,120 +88,15 @@ class SessionLiveView extends StatelessWidget {
       child: Column(
         children: <Widget>[
           SessionLiveHeader(
+            isConsultation: isConsultation,
             state: state,
             onOpenChat: onOpenChat,
             unreadMessages: unreadMessages,
           ),
           Expanded(child: _stage(l10n)),
-          if (state.isBatteryLow)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: QCard(
-                tone: QCardTone.tinted,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      l10n.vidBatteryLowTitle,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.vidBatteryLowBody,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (signingStatus != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xxs,
-              ),
-              child: Semantics(
-                liveRegion: true,
-                child: Align(
-                  alignment: Alignment.center,
-                  child: QStatusBadge(
-                    label: signingStatus!,
-                    tone: signingStatusIsError
-                        ? QStatusTone.error
-                        : QStatusTone.inProgress,
-                  ),
-                ),
-              ),
-            ),
-          if (onManageDocuments != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: QButton.primary(
-                label: l10n.vidEnpDocuments,
-                onPressed: onManageDocuments,
-              ),
-            ),
-          if (onSign != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: QButton.primary(
-                label: signActionLabel ?? l10n.vidSignNow,
-                onPressed: onSign,
-              ),
-            ),
-          // **It now views the document, which is what it always said** (`WN-265`).
-          // The label is unchanged; the behaviour is not. This handed the file to another
-          // app, which on this surface meant backgrounding a call the signer was still in
-          // to read their own document in somebody else's reader.
-          if (onViewDocument != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: QButton.primary(
-                key: const Key('session-live-read-document'),
-                label: l10n.delViewDocument,
-                onPressed: onViewDocument,
-              ),
-            ),
-          if (!hasCamera || !hasMicrophone)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Text(
-                mediaStatus ??
-                    (!hasMicrophone && !hasCamera
-                        ? l10n.vidMediaUnavailable
-                        : !hasMicrophone
-                        ? l10n.vidMicrophoneUnavailable
-                        : l10n.vidCameraUnavailable),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onInverseSurface,
-                ),
-              ),
-            ),
-          if (!hasCamera || !hasMicrophone)
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppSpacing.sm,
-              children: [
-                if (onRetryMedia != null)
-                  TextButton(
-                    onPressed: onRetryMedia,
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onInverseSurface,
-                    ),
-                    child: Text(l10n.vidRetryMedia),
-                  ),
-                if (onMediaSettings != null)
-                  TextButton(
-                    onPressed: onMediaSettings,
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onInverseSurface,
-                    ),
-                    child: Text(l10n.vidMediaSettings),
-                  ),
-              ],
-            ),
+          _dock(context, theme, l10n),
           SessionLiveControls(
+            isConsultation: isConsultation,
             state: state,
             onToggle: onToggle,
             onHelp: onHelp,
@@ -204,6 +107,193 @@ class SessionLiveView extends StatelessWidget {
             canShareScreen: canShareScreen,
           ),
         ],
+      ),
+    );
+  }
+
+  /// Everything the session asks of the user, on one plate (`WN-246`).
+  ///
+  /// **This was a pile, not a design.** Four full-width buttons could stack here — plot
+  /// the documents, sign, read the document, open the consultation's files — each in its
+  /// own `Padding` with *no* space between any of them, three of them `QButton.primary`
+  /// at once, all of it floating straight on the video frame with no surface behind it.
+  /// DES-28 allows one primary per screen for the reason this screen demonstrates: three
+  /// identical royal-blue bars say nothing about which one matters, and a button whose
+  /// neighbour touches it is a button that gets mis-tapped (SF-11).
+  ///
+  /// So: one plate, one primary, and the rest demoted in weight.
+  ///
+  /// **Opaque, and on `surface`.** The shared controls' contrast tokens are defined
+  /// against the light surface — the same reason the lobby seats its pinned action on a
+  /// `ColoredBox` — and a translucent panel over moving video cannot promise AA on
+  /// anything. The plate is also what separates "the call" from "what you must do about
+  /// it", which is the distinction the screen was missing.
+  ///
+  /// **Height is capped.** Every line here is taken from the video above it; a notice
+  /// stack plus three controls once squeezed the video region to 53 pixels on a 375x667
+  /// phone (CON-9). The plate scrolls internally past 40% of the viewport instead.
+  Widget _dock(BuildContext context, ThemeData theme, AppL10n l10n) {
+    final bool mediaMissing = !hasCamera || !hasMicrophone;
+
+    /// The one thing being asked of this user, and what the other actions become.
+    ///
+    /// Ordered by what the session is waiting on: a signature it has asked for, then the
+    /// document that signature produced, then the notary's own preparation. A consultation
+    /// never claims the primary — its files are a reference, not a task (CON-9).
+    final bool signIsPrimary = onSign != null;
+    final bool readIsPrimary = !signIsPrimary && onViewDocument != null;
+    final bool manageIsPrimary =
+        !signIsPrimary && !readIsPrimary && onManageDocuments != null;
+
+    final List<Widget> notices = <Widget>[
+      if (state.isBatteryLow)
+        QCard(
+          tone: QCardTone.tinted,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(l10n.vidBatteryLowTitle, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(l10n.vidBatteryLowBody, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ),
+      if (signingStatus != null)
+        Semantics(
+          liveRegion: true,
+          child: Align(
+            child: QStatusBadge(
+              label: signingStatus!,
+              tone: signingStatusIsError
+                  ? QStatusTone.error
+                  : QStatusTone.inProgress,
+            ),
+          ),
+        ),
+      if (mediaMissing)
+        Text(
+          mediaStatus ??
+              (!hasMicrophone && !hasCamera
+                  ? l10n.vidMediaUnavailable
+                  : !hasMicrophone
+                  ? l10n.vidMicrophoneUnavailable
+                  : l10n.vidCameraUnavailable),
+          // Left, not centred: it is a sentence to read and act on, and centred body copy
+          // is the harder of the two to scan back through.
+          style: theme.textTheme.bodyMedium,
+        ),
+    ];
+
+    final List<Widget> actions = <Widget>[
+      if (signIsPrimary)
+        QButton.primary(
+          key: const Key('session-sign-action'),
+          label: signActionLabel ?? l10n.vidSignNow,
+          onPressed: onSign,
+          analyticsAction: 'session_sign',
+        ),
+      if (readIsPrimary)
+        QButton.primary(
+          key: const Key('session-live-read-document'),
+          label: l10n.delViewDocument,
+          onPressed: onViewDocument,
+          analyticsAction: 'session_read_document',
+        ),
+      if (manageIsPrimary)
+        QButton.primary(
+          key: const Key('session-enp-documents'),
+          label: l10n.vidEnpDocuments,
+          onPressed: onManageDocuments,
+          analyticsAction: 'session_enp_documents',
+        ),
+      // **It views the document in the app, which is what it always said** (`WN-265`).
+      if (!readIsPrimary && onViewDocument != null)
+        QButton.secondary(
+          key: const Key('session-live-read-document'),
+          label: l10n.delViewDocument,
+          onPressed: onViewDocument,
+          analyticsAction: 'session_read_document',
+        ),
+      if (!manageIsPrimary && onManageDocuments != null)
+        QButton.secondary(
+          key: const Key('session-enp-documents'),
+          label: l10n.vidEnpDocuments,
+          onPressed: onManageDocuments,
+          analyticsAction: 'session_enp_documents',
+        ),
+      // CON-9 / CON-10 — one control, not a list: the sheet holds the documents
+      // (view-only) and the note on where they come from.
+      if (isConsultation)
+        QButton.secondary(
+          key: const Key('session-consultation-documents'),
+          label: l10n.vidConsultationDocumentsTitle,
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (BuildContext context) =>
+                ConsultationDocumentsSheet(documents: consultationDocuments),
+          ),
+          analyticsAction: 'session_consultation_documents',
+        ),
+      // The recovery pair, through the library rather than around it: these were raw
+      // `TextButton`s with an inline foreground colour, so they carried no touch-target
+      // guarantee and no disabled contract (SF-10, SF-08).
+      if (mediaMissing && onRetryMedia != null)
+        QButton.secondary(
+          key: const Key('session-retry-media'),
+          label: l10n.vidRetryMedia,
+          onPressed: onRetryMedia,
+          analyticsAction: 'session_retry_media',
+        ),
+      if (mediaMissing && onMediaSettings != null)
+        QButton.tertiary(
+          key: const Key('session-media-settings'),
+          label: l10n.vidMediaSettings,
+          onPressed: onMediaSettings,
+          fullWidth: true,
+          analyticsAction: 'session_media_settings',
+        ),
+    ];
+
+    if (notices.isEmpty && actions.isEmpty) return const SizedBox.shrink();
+
+    final List<Widget> rows = <Widget>[
+      for (final (int index, Widget notice) in notices.indexed) ...<Widget>[
+        if (index > 0) const SizedBox(height: AppSpacing.xs),
+        notice,
+      ],
+      for (final (int index, Widget action) in actions.indexed) ...<Widget>[
+        // SF-11 — 8 dp of nothing between adjacent controls. There was none.
+        SizedBox(
+          height: index == 0 && notices.isEmpty
+              ? 0
+              : AppSizing.minNeighbourSpacing,
+        ),
+        action,
+      ],
+    ];
+
+    return DecoratedBox(
+      key: const Key('session-action-dock'),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: rows,
+          ),
+        ),
       ),
     );
   }
@@ -252,7 +342,11 @@ class SessionLiveView extends StatelessWidget {
           top: AppSpacing.md,
           left: AppSpacing.md,
           right: AppSpacing.md,
-          child: SessionScreenShareNotice(label: l10n.vidScreenShareNotice),
+          child: SessionScreenShareNotice(
+            label: isConsultation
+                ? l10n.vidLawyerScreenShareNotice
+                : l10n.vidScreenShareNotice,
+          ),
         ),
       if (state.isSharingScreen)
         Positioned(
@@ -265,9 +359,76 @@ class SessionLiveView extends StatelessWidget {
         ),
       if (state.showsStatusOverlay)
         Positioned.fill(
-          child: SessionConnectionOverlay(state: state, onRejoin: onRejoin),
+          child: SessionConnectionOverlay(
+            state: state,
+            onRejoin: onRejoin,
+            isConsultation: isConsultation,
+          ),
         ),
       if (chat != null) Positioned.fill(child: chat!),
     ],
   );
+}
+
+/// One document in a consultation's view-only list (CON-9). [onOpen] is null when the file
+/// cannot be read in the app.
+class ConsultationDocumentEntry {
+  const ConsultationDocumentEntry({required this.name, this.onOpen});
+
+  final String name;
+  final VoidCallback? onOpen;
+}
+
+/// A consultation's documents, view-only, with where they come from (CON-9, CON-10).
+class ConsultationDocumentsSheet extends StatelessWidget {
+  const ConsultationDocumentsSheet({super.key, required this.documents});
+
+  final List<ConsultationDocumentEntry> documents;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.vidConsultationDocumentsTitle,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.vidConsultationDocumentsHint,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (final ConsultationDocumentEntry doc in documents)
+            Padding(
+              padding: const EdgeInsets.only(
+                bottom: AppSizing.minNeighbourSpacing,
+              ),
+              child: doc.onOpen == null
+                  ? Text(
+                      l10n.vidConsultationDocumentNotViewable(doc.name),
+                      style: theme.textTheme.bodyMedium,
+                    )
+                  : QButton.secondary(
+                      label: l10n.vidConsultationDocumentOpen(doc.name),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        doc.onOpen!();
+                      },
+                      analyticsAction: 'session_consultation_open_document',
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/liveness/data/hosted_check_opener.dart';
@@ -46,10 +47,17 @@ class _Routes implements HttpClientAdapter {
   _Routes({
     this.livenessVerified = false,
     this.lobbyKind = 'identity_required',
+    this.scheduledAt = '2026-11-04T06:30:00.000Z',
+    this.durationMinutes = 90,
   });
 
   final bool livenessVerified;
   final String lobbyKind;
+
+  /// What the ENP scheduled, as `AppointmentSchema.scheduledAt` sends it (`WN-244`).
+  /// 06:30Z is 2:30 PM in Manila, which is what the lobby must print.
+  final String? scheduledAt;
+  final int? durationMinutes;
 
   final List<String> called = <String>[];
 
@@ -82,6 +90,13 @@ class _Routes implements HttpClientAdapter {
             '"liveFaceValue":"yes","summaryAction":"pass"}}',
       final String p when p.endsWith('/sessions/lobby-check') =>
         '{"kind":"$lobbyKind","detail":"Complete today\'s liveness check on your Profile before joining."}',
+      // The appointment the lobby is the lobby for (`WN-244`). `enpId` deliberately does
+      // not match `/profile/me`, so this viewer is the client rather than the host.
+      final String p when p.endsWith('/appointments/appt-1') =>
+        '{"id":"appt-1","enpId":"enp-9","status":"confirmed","canStart":true'
+            '${scheduledAt == null ? '' : ',"scheduledAt":"$scheduledAt"'}'
+            '${durationMinutes == null ? '' : ',"durationMinutes":$durationMinutes'}}',
+      final String p when p.endsWith('/profile/me') => '{"id":"client-1"}',
       _ => '{}',
     };
     return ResponseBody.fromString(
@@ -221,6 +236,125 @@ void main() {
       expect(media.microphones, 2);
     },
   );
+
+  /// `WN-244` — the ready screen states the schedule the ENP set.
+  ///
+  /// **The defect was a fallback.** `AppRoutes.sessionLobbyFor` carries only an
+  /// appointment id, nothing ever passed `scheduledAt`, and the route filled the gap with
+  /// `DateTime.now()` — so "Your notary session is ready!" sat above today's date and the
+  /// current clock time for every user who opened the lobby, whatever the ENP had booked.
+  /// The appointment read that knows the answer was already being made, for the ENP only,
+  /// and its schedule was parsed away.
+  group('WN244-T01 — the lobby shows the ENP\'s schedule', () {
+    testWidgets('it reads the appointment and prints its date and time', (
+      WidgetTester tester,
+    ) async {
+      final _Routes routes = _Routes(lobbyKind: 'ok', livenessVerified: true);
+      await tester.pumpWidget(lobby(routes));
+      await tester.pumpAndSettle();
+
+      expect(
+        routes.called.any((String p) => p.endsWith('/appointments/appt-1')),
+        isTrue,
+        reason:
+            'this read only ever ran for the ENP, so a client\'s lobby knew nothing about '
+            'the booking it was the lobby for',
+      );
+
+      // 2026-11-04T06:30Z in Manila wall-clock. Through `PhFormats` rather than as
+      // literals: its time carries CLDR's narrow no-break space before AM/PM, and a test
+      // that hard-coded a plain one would pass only by accident.
+      final DateTime booked = DateTime.utc(2026, 11, 4, 6, 30);
+      expect(find.text(PhFormats.date(booked)), findsOneWidget);
+      expect(find.text(PhFormats.time(booked)), findsOneWidget);
+      expect(
+        PhFormats.time(booked).startsWith('2:30'),
+        isTrue,
+        reason: 'Manila is UTC+8, so 06:30Z is half past two in the afternoon',
+      );
+    });
+
+    testWidgets('the current time is never shown as the booking', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        lobby(_Routes(lobbyKind: 'ok', livenessVerified: true)),
+      );
+      await tester.pumpAndSettle();
+
+      final DateTime now = DateTime.now();
+      expect(
+        find.text(PhFormats.time(now)),
+        findsNothing,
+        reason: 'the clock is not a schedule',
+      );
+      final SessionLobbyScreen screen = tester.widget<SessionLobbyScreen>(
+        find.byType(SessionLobbyScreen),
+      );
+      expect(screen.scheduledAt, DateTime.utc(2026, 11, 4, 6, 30));
+      expect(screen.durationMinutes, 90);
+    });
+
+    testWidgets('the length the ENP booked replaces the generic estimate', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        lobby(_Routes(lobbyKind: 'ok', livenessVerified: true)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          l10n.vidLobbyBookedFor(ConsultationDuration.labelOf(l10n, 90)),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        ConsultationDuration.labelOf(l10n, 90),
+        '1 hour 30 minutes',
+        reason: 'not "1 hours 30 minutes" (`WN-244`)',
+      );
+      expect(
+        find.text(l10n.vidLobbyDuration),
+        findsNothing,
+        reason:
+            'the 10-15 minute estimate describes a notarisation, and was shown over a '
+            '90-minute consultation too',
+      );
+    });
+
+    testWidgets('an unreadable schedule omits the line, and still opens', (
+      WidgetTester tester,
+    ) async {
+      // A lobby that refused to open because a date could not be read would trade a
+      // missing line for a missing session.
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        lobby(
+          _Routes(
+            lobbyKind: 'ok',
+            livenessVerified: true,
+            scheduledAt: null,
+            durationMinutes: null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final SessionLobbyScreen screen = tester.widget<SessionLobbyScreen>(
+        find.byType(SessionLobbyScreen),
+      );
+      expect(screen.scheduledAt, isNull);
+      expect(find.byType(SessionLobbyScreen), findsOneWidget);
+      expect(find.text(l10n.vidLobbyTitle), findsOneWidget);
+      expect(
+        find.text(l10n.vidLobbyDuration),
+        findsOneWidget,
+        reason: 'with no stated length the generic estimate is the honest line',
+      );
+    });
+  });
 
   group('WN191-T01 — the lobby asks about identity', () {
     testWidgets('the liveness endpoint is actually called', (

@@ -3276,6 +3276,54 @@ abstract class AppL10n {
   /// **'What you\'re paying for'**
   String get reqQuotePerDocumentTitle;
 
+  /// CON-6 — heads the block on a consultation quote that states what was bought: how long and when.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation'**
+  String get reqQuoteConsultationTitle;
+
+  /// CON-6 — the quoted consultation length (quoteDurationMinutes). {length} is a whole phrase from ConsultationDuration.labelOf, e.g. "1 hour".
+  ///
+  /// In en, this message translates to:
+  /// **'Length: {length}'**
+  String reqQuoteConsultationLength(String length);
+
+  /// CON-6 — the quote fixes a time (quoteScheduledAt). {time} is a full date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked for {time}'**
+  String reqQuoteConsultationBookedFor(String time);
+
+  /// CON-6 — no fixed time and no offered times: the server books it at the moment of acceptance (resolveInstantQuoteScheduledAt).
+  ///
+  /// In en, this message translates to:
+  /// **'No set time. Your lawyer can start the consultation as soon as you have paid.'**
+  String get reqQuoteConsultationInstant;
+
+  /// CON-6 — the lawyer offered times; the client must pick one before accepting (resolveAcceptedQuoteSlot).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of the times your lawyer offered, below.'**
+  String get reqQuoteConsultationPickTime;
+
+  /// CON-6 — reqQuoteSlotsIntro for a consultation, where the person quoting is a lawyer, not a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is free at these times. Pick the one that suits you.'**
+  String get reqQuoteSlotsIntroConsultation;
+
+  /// CON-6 — reqQuoteNotesTitle for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'From your lawyer'**
+  String get reqQuoteNotesTitleConsultation;
+
+  /// CON-6 — the fee card's heading on a consultation, where "Notarial fees" would be wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Fees'**
+  String get reqQuoteFeesTitleConsultation;
+
   /// REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value.
   ///
   /// In en, this message translates to:
@@ -3312,6 +3360,18 @@ abstract class AppL10n {
   /// **'Opening a secure payment page…'**
   String get reqQuotePayOpening;
 
+  /// REQ-2 / SF-30 — the check-payment control while the server is being asked. A busy control announces what it is doing rather than going quiet (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your payment…'**
+  String get reqQuotePayChecking;
+
+  /// REQ-2 / QA-PAY-1 / SF-30 — the pay control while the real charge is still being read. The figure on screen is the notary's until this finishes, so the control works rather than disables (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the final amount…'**
+  String get reqQuoteReadingAmount;
+
   /// REQ-2 — payment happens on the provider's page, so nothing tells the app when it completes. Returning from the browser is evidence of leaving it, not of paying.
   ///
   /// In en, this message translates to:
@@ -3347,6 +3407,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You\'ve already accepted this price.'**
   String get reqQuoteAcceptedAlready;
+
+  /// REQ-2 / SF-30 — the accept control while the server is confirming. Names the act, not the mechanism (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your booking…'**
+  String get reqQuoteAcceptWorking;
 
   /// REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording.
   ///
@@ -3449,6 +3515,66 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'No longer available'**
   String get docStatusExpired;
+
+  /// CON-15 — a consultation appointment that is pending or confirmed. Replaces 'Waiting for notary': a consultation is with a lawyer, and it is booked.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation booked'**
+  String get docStatusConsultationBooked;
+
+  /// CON-15 — an ended consultation. Never 'Notarized': no notarial act happened, and the row must not say one did.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation complete'**
+  String get docStatusConsultationComplete;
+
+  /// CON-15 — a consultation still in the open pool, nobody has taken it yet. The consultation form of docStatusWaitingForNotary.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a lawyer'**
+  String get docStatusWaitingForLawyer;
+
+  /// CON-15 — second line under docStatusWaitingForLawyer; the consultation form of docStatusWaitingForNotaryDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll notify you once a lawyer is ready.'**
+  String get docStatusWaitingForLawyerDetail;
+
+  /// CON-15 — the consultation form of docStatusQuoteReadyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.'**
+  String get docStatusQuoteReadyDetailConsultation;
+
+  /// CON-15 — the consultation form of docStatusSessionLiveDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is waiting for you. Tap to join.'**
+  String get docStatusSessionLiveDetailConsultation;
+
+  /// CON-15 — the consultation form of docStatusOffersReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyers have quoted'**
+  String get docStatusOffersReadyConsultation;
+
+  /// CON-15 — the consultation form of docStatusOffersReadyCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 lawyer has quoted} other{{count} lawyers have quoted}}'**
+  String docStatusOffersReadyCountConsultation(num count);
+
+  /// CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').
+  ///
+  /// In en, this message translates to:
+  /// **'{lawyer} · {when} · {length}'**
+  String docConsultationFacts(String lawyer, String when, String length);
+
+  /// CON-15 — docConsultationFacts when no lawyer is named yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{when} · {length}'**
+  String docConsultationFactsNoLawyer(String when, String length);
 
   /// DOC-2 — a withdrawn document.
   ///
@@ -4152,6 +4278,12 @@ abstract class AppL10n {
   /// **'Notarial fee'**
   String get reqReviewFeeNotarial;
 
+  /// CON-5 — fee line for qreditsFeePhp, named as web's MeetingFeeBreakdownView names it. Drawn only when the server bills a Qredits amount.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform fee'**
+  String get reqReviewFeePlatform;
+
   /// REQ-1 — fee line for convenienceFeePhp, named the way a receipt would.
   ///
   /// In en, this message translates to:
@@ -4367,6 +4499,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Decline'**
   String get reqQuoteCancel;
+
+  /// REQ-2 / SF-30 — the decline control while the server is being told. The tapped control shows its own progress instead of greying out beside the one that was not tapped (WN-243).
+  ///
+  /// In en, this message translates to:
+  /// **'Declining this price…'**
+  String get reqQuoteDeclining;
+
+  /// NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay in cash at the session'**
+  String get reqQuoteAcceptCash;
+
+  /// NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this booking'**
+  String get reqQuoteCancelBooking;
+
+  /// NPR-2 / SF-30 — the cancel-booking control while the server is being asked.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling your booking…'**
+  String get reqQuoteCancelBookingWorking;
 
   /// WIR-14 / SF-24 — the consequence is stated before the action.
   ///
@@ -4824,11 +4980,65 @@ abstract class AppL10n {
   /// **'Your notary is now available.'**
   String get vidLobbySubtitle;
 
+  /// CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation'**
+  String get vidLobbyConsultationTitle;
+
+  /// CON-11 — a confirmed consultation may be started any time before its window ends (computeCanStart). {time} is the end of the window, date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer can start it any time until {time}.'**
+  String vidLobbyConsultationOpen(String time);
+
+  /// CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked for {length}.'**
+  String vidLobbyConsultationLength(String length);
+
+  /// CON-11 — a confirmed consultation whose window ended before it was started.
+  ///
+  /// In en, this message translates to:
+  /// **'The time for this consultation has passed'**
+  String get vidLobbyConsultationClosedTitle;
+
+  /// CON-11 — says what the client can actually do. The server's own advice, Reschedule to continue, names a route a consultation cannot use (per-signer rescheduling is refused). {time} is the end of the window.
+  ///
+  /// In en, this message translates to:
+  /// **'It was booked until {time}. A consultation can\'t be moved to a new time, but you can book a new one or message your lawyer.'**
+  String vidLobbyConsultationClosedBody(String time);
+
+  /// CON-11 — the lobby's Reschedule action for a consultation, which opens a new request rather than moving this one.
+  ///
+  /// In en, this message translates to:
+  /// **'Book a new consultation'**
+  String get vidLobbyConsultationBookNew;
+
+  /// CON-11 — opens Messages from a closed consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Message your lawyer'**
+  String get vidLobbyConsultationMessage;
+
+  /// CON-11 — the lawyer's start refusal for a consultation whose window ended, in place of vidLobbyStartWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'This consultation\'s time has passed, so it can\'t be started. The client can book a new one.'**
+  String get vidLobbyConsultationClosedEnp;
+
   /// VID-1 — verbatim from Annex A-2 screen 6. Sets the expectation before the user commits to a video call.
   ///
   /// In en, this message translates to:
   /// **'The session usually takes 10-15 minutes.'**
   String get vidLobbyDuration;
+
+  /// VID-1 / WN-244 — the length the ENP actually booked, which replaces the generic estimate whenever the appointment states one. The estimate was written for a notarisation and was shown over a 90-minute consultation too.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is booked for {duration}.'**
+  String vidLobbyBookedFor(Object duration);
 
   /// VID-1 / FR-VID-03 — the single large unmistakable action, verbatim from Annex A-2 screen 6.
   ///
@@ -5693,6 +5903,78 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your session is finished'**
   String get vidEndedTitle;
+
+  /// CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.'**
+  String get vidSignConsultationViewOnly;
+
+  /// CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents (view only)'**
+  String get vidConsultationDocumentsTitle;
+
+  /// CON-9 — opens one attached document in the in-app reader. {name} is the document's own name, so each button says which file it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name}'**
+  String vidConsultationDocumentOpen(String name);
+
+  /// CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} can\'t be opened here. You\'ll find it in My documents.'**
+  String vidConsultationDocumentNotViewable(String name);
+
+  /// CON-9 — the live session's header for a consultation; vidSessionTitle says Notary Session.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get vidSessionTitleConsultation;
+
+  /// CON-9 — vidNotaryNotJoinedTitle for a consultation, where the other party is a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your lawyer to join'**
+  String get vidLawyerNotJoinedTitle;
+
+  /// CON-9 — vidNotaryDroppedTitle for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer\'s connection dropped'**
+  String get vidLawyerDroppedTitle;
+
+  /// CON-9 — vidScreenShareNotice for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is sharing their screen'**
+  String get vidLawyerScreenShareNotice;
+
+  /// CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart).
+  ///
+  /// In en, this message translates to:
+  /// **'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.'**
+  String get vidLeaveConsequenceConsultation;
+
+  /// CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md).
+  ///
+  /// In en, this message translates to:
+  /// **'Documents are shared by attaching them when the consultation is booked.'**
+  String get vidConsultationDocumentsHint;
+
+  /// CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This consultation session is complete.'**
+  String get vidEndedConsultationTitle;
+
+  /// CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is.
+  ///
+  /// In en, this message translates to:
+  /// **'Your receipt and the session details stay available. You\'ll find this consultation in My documents.'**
+  String get vidEndedConsultationBody;
 
   /// VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck.
   ///
@@ -7410,6 +7692,12 @@ abstract class AppL10n {
   /// **'I found another notary'**
   String get apptCancelReasonOtherNotary;
 
+  /// CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'I found another lawyer'**
+  String get apptCancelReasonOtherLawyer;
+
   /// NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict.
   ///
   /// In en, this message translates to:
@@ -8484,10 +8772,10 @@ abstract class AppL10n {
   /// **'Consultations happen on video. Choose how long you need with the lawyer.'**
   String get reqModeIntroConsultation;
 
-  /// REQ-1 / NPR-2 — the review line for a consultation. `reqReviewIntro` calls it a notarization request, which this is not.
+  /// REQ-1 / NPR-2 / CON-1 — the review line for a consultation. Says what happens next: the request goes to the open pool and a lawyer takes it, so nothing on this screen may imply the client chose a lawyer (docs/integrations/con-1-consultation-booking-shape.md).
   ///
   /// In en, this message translates to:
-  /// **'Confirm the details below before sending your consultation request.'**
+  /// **'Confirm the details below. We\'ll send your request to available lawyers, and one of them will send you a quote.'**
   String get reqReviewIntroConsultation;
 
   /// REQ-1 / NPR-2 — heads the notarisation-or-consultation choice, the first thing the request asks now that both exist.
@@ -8538,16 +8826,16 @@ abstract class AppL10n {
   /// **'How long do you need?'**
   String get reqConsultationLengthTitle;
 
-  /// REQ-1 / NPR-2 — labels the price on the review step. A consultation is priced by the client's own choice of length, so the figure is known before the lawyer answers.
+  /// CON-2 — labels the figure on the review step. It is the lawyer's fee for the chosen length, which is all the client pays apart from payment processing and VAT, so it must not be called a total.
   ///
   /// In en, this message translates to:
-  /// **'Consultation fee'**
-  String get reqConsultationTotal;
+  /// **'Lawyer\'s fee'**
+  String get reqConsultationLawyerFee;
 
-  /// REQ-1 / NPR-2 — the quote still comes from the lawyer, so this says the number is not a charge yet (FR-REQ-05).
+  /// CON-2 — says what is added on top of the lawyer's fee and when the client pays, so the figure above it cannot read as the amount charged (FR-REQ-05).
   ///
   /// In en, this message translates to:
-  /// **'This is what the lawyer\'s time costs. You pay after they accept.'**
+  /// **'Payment processing and VAT are added at checkout. You pay only after the lawyer accepts.'**
   String get reqConsultationFeeNote;
 
   /// REQ-1 / NPR-2 — exactly one hour, which many languages decline differently from the plural.
@@ -8556,10 +8844,16 @@ abstract class AppL10n {
   /// **'1 hour'**
   String get reqConsultationLengthHour;
 
+  /// REQ-1 / NPR-2 / WN-244 — exactly one hour and a remainder. Its own entry because the plural form read "1 hours 30 minutes": the hours word cannot be shared between one and many, which is the reason reqConsultationLengthHour exists one line above.
+  ///
+  /// In en, this message translates to:
+  /// **'1 hour {minutes} minutes'**
+  String reqConsultationLengthHourMinutes(Object minutes);
+
   /// REQ-1 / NPR-2 — the product rate behind the price, so the total is explicable rather than asserted.
   ///
   /// In en, this message translates to:
-  /// **'{amount} per 30 minutes. You can book up to 3 hours.'**
+  /// **'The lawyer\'s fee is {amount} per 30 minutes. You can book up to 3 hours.'**
   String reqConsultationLengthRate(String amount);
 
   /// REQ-1 / NPR-2 — a length under an hour. Its own entry rather than a fragment joined to a number, so the order is the translator's to choose.

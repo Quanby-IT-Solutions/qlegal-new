@@ -59,6 +59,8 @@ class NotarialSessionScreen extends StatelessWidget {
     this.isDocumentReady = true,
     this.documentUnavailableReason,
     this.onRetryDocument,
+    this.isConsultation = false,
+    this.consultationDocuments = const <ConsultationDocumentEntry>[],
   });
 
   final NotarialSessionState state;
@@ -125,6 +127,13 @@ class NotarialSessionScreen extends StatelessWidget {
   /// Whether the notarized PDF exists on the server yet.
   final bool notarizedPdfReady;
 
+  /// A consultation ends with no document (CON-12): no signing project exists, so the
+  /// notarised-PDF block would wait forever. Its ended panel says what is true instead.
+  final bool isConsultation;
+
+  /// A consultation's attached documents, view-only (CON-9).
+  final List<ConsultationDocumentEntry> consultationDocuments;
+
   /// Whether the document can be fetched at all. False puts
   /// [documentUnavailableReason] in place of the controls rather than offering one that
   /// would fail.
@@ -161,7 +170,9 @@ class NotarialSessionScreen extends StatelessWidget {
             child: !isAvailable
                 ? _unavailable(context, l10n)
                 : state.phase == ConnectionPhase.ended
-                ? _ended(context, l10n)
+                ? (isConsultation
+                      ? _endedConsultation(context, l10n)
+                      : _ended(context, l10n))
                 : _live(),
           ),
         ),
@@ -183,6 +194,28 @@ class NotarialSessionScreen extends StatelessWidget {
       const SizedBox(height: AppSpacing.sm),
       Text(
         l10n.vidSessionUnavailableBody,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+    ],
+  );
+
+  /// The ended panel for a consultation (CON-12, FR-VID-10): no processing panel, no
+  /// document, no password, no "ready by" window — none of them will ever arrive.
+  Widget _endedConsultation(BuildContext context, AppL10n l10n) => QFormLayout(
+    primaryAction: QButton.primary(
+      key: const Key('session-consultation-ended-action'),
+      label: l10n.commonContinue,
+      onPressed: onDone,
+      analyticsAction: 'session_consultation_ended_continue',
+    ),
+    children: <Widget>[
+      Text(
+        l10n.vidEndedConsultationTitle,
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Text(
+        l10n.vidEndedConsultationBody,
         style: Theme.of(context).textTheme.bodyLarge,
       ),
     ],
@@ -307,6 +340,8 @@ class NotarialSessionScreen extends StatelessWidget {
       signActionLabel: signActionLabel,
       signingStatus: signingStatus,
       onViewDocument: onViewDocument,
+      consultationDocuments: consultationDocuments,
+      isConsultation: isConsultation,
       onManageDocuments: onManageDocuments,
       onRetryMedia: onRetryMedia,
       onMediaSettings: onMediaSettings,
