@@ -39,6 +39,17 @@ export const StartHypervergeAttemptResponseSchema = z.object({
 	sdkVersion: z.string(),
 })
 
+export const HypervergeSdkConfigInputSchema = z.object({
+	workflow: HypervergeWorkflowKindSchema.default("onboarding"),
+})
+
+/** Public Web SDK identifiers for `HyperKYCModule.prefetch` before an attempt is started. */
+export const HypervergeSdkConfigResponseSchema = z.object({
+	appId: z.string().nullable(),
+	workflowId: z.string(),
+	sdkVersion: z.string(),
+})
+
 export const EnpOnboardingGateResponseSchema = z.object({
 	success: z.literal(true),
 	onboardingStep: OnboardingStepEnum,
@@ -67,6 +78,8 @@ export type OnboardingStepResult = z.infer<typeof OnboardingStepResultSchema>
 export type HypervergeWorkflowKind = z.infer<typeof HypervergeWorkflowKindSchema>
 export type StartHypervergeAttemptInput = z.infer<typeof StartHypervergeAttemptInputSchema>
 export type StartHypervergeAttemptResponse = z.infer<typeof StartHypervergeAttemptResponseSchema>
+export type HypervergeSdkConfigInput = z.infer<typeof HypervergeSdkConfigInputSchema>
+export type HypervergeSdkConfigResponse = z.infer<typeof HypervergeSdkConfigResponseSchema>
 export type EnpOnboardingGateResponse = z.infer<typeof EnpOnboardingGateResponseSchema>
 export type HypervergeSdkCallbackInput = z.infer<typeof HypervergeSdkCallbackInputSchema>
 export type HypervergeSdkCallbackResponse = z.infer<typeof HypervergeSdkCallbackResponseSchema>
