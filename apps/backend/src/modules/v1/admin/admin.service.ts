@@ -1071,19 +1071,6 @@ export class AdminService {
     return row ?? null
   }
 
-  private async rollbackDoconchainSubOrg(org: DoconchainSubOrgFromAdapter): Promise<void> {
-    const remoteId = org.uuid?.trim() || org.id?.trim()
-    if (!remoteId) return
-    try {
-      await this.dc.deleteSubOrganization(remoteId)
-    } catch (err) {
-      this.log.warn(
-        `Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${err instanceof Error ? err.message : String(err)
-        }`
-      )
-    }
-  }
-
   private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
     const target = id.trim()
     if (!target) throw new BadRequestException("DocOnChain sub-organization id is required")
@@ -3733,9 +3720,8 @@ export class AdminService {
 
     const credential = await this.upsertDoconchainCredential(created)
     if (!credential) {
-      await this.rollbackDoconchainSubOrg(created)
-      throw new BadRequestException(
-        "DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+      this.log.warn(
+        `DocOnChain sub-org ${created.name} created without stored client credentials; firm signing uses parent credentials until they are saved`
       )
     }
 
