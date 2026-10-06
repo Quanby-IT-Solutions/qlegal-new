@@ -133,6 +133,15 @@ class AppSizing {
   /// below reads as an icon dropped into a box instead of the box itself.
   static const double stepTile = 44;
 
+  /// The rule under an open tab, and the one under a closed one (`WN-286`).
+  ///
+  /// **Two weights, because selection may not be carried by colour alone** (SF-07). The
+  /// open tab sits over a bar thick enough to read as an underline at arm's length; the
+  /// closed one keeps a hairline so the pair still reads as a single control rather than
+  /// as one button that has grown a line.
+  static const double tabIndicator = 3;
+  static const double tabRule = 1;
+
   /// The ring around the shutter — what a camera shutter looks like on a phone.
   static const double captureRingWidth = 6;
 

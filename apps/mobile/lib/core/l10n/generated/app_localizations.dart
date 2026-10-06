@@ -5334,6 +5334,18 @@ abstract class AppL10n {
   /// **'Cancelled'**
   String get docChipCancelled;
 
+  /// DOC-2 / `WN-286` — the Notarizations tab with nothing in it. A tab is a destination and is always drawn, so each one has to explain its own emptiness rather than leaving a blank screen (FR-GEN-09).
+  ///
+  /// In en, this message translates to:
+  /// **'No notarizations yet. Send a document and a notary will quote for it.'**
+  String get docListEmptyNotarizations;
+
+  /// DOC-2 / `WN-286` — the Consultations tab with nothing in it. Says what a consultation is, because the user reading this line is the one who has never booked one.
+  ///
+  /// In en, this message translates to:
+  /// **'No consultations yet. Book one to talk a document through with a lawyer before it is signed.'**
+  String get docListEmptyConsultations;
+
   /// DOC-2 / `WN-284` — one of the two product chips in the filter row, beside the statuses. Plural, because the chip names a pile rather than a booking.
   ///
   /// In en, this message translates to:

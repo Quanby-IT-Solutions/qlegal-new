@@ -3108,6 +3108,14 @@ class AppL10nEn extends AppL10n {
   String get docChipCancelled => 'Cancelled';
 
   @override
+  String get docListEmptyNotarizations =>
+      'No notarizations yet. Send a document and a notary will quote for it.';
+
+  @override
+  String get docListEmptyConsultations =>
+      'No consultations yet. Book one to talk a document through with a lawyer before it is signed.';
+
+  @override
   String get docListKindNotarizations => 'Notarizations';
 
   @override
@@ -8715,6 +8723,14 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docChipCancelled => '«Çáñçéļļéð ng ang»';
+
+  @override
+  String get docListEmptyNotarizations =>
+      '«Ñô ñôţářîžáţîôñš ÿéţ. Šéñð á ðôçûméñţ áñð á ñôţářÿ ŵîļļ qûôţé fôř îţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docListEmptyConsultations =>
+      '«Ñô çôñšûļţáţîôñš ÿéţ. Bôôķ ôñé ţô ţáļķ á ðôçûméñţ ţĥřôûğĥ ŵîţĥ á ļáŵÿéř béfôřé îţ îš šîğñéð. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get docListKindNotarizations => '«Ñôţářîžáţîôñš ng ang»';

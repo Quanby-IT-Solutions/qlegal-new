@@ -80,33 +80,38 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   /// documents while they were reading.
   PlainStatus? _filter;
 
-  /// Which product the list is narrowed to, or null for both (`WN-284`).
+  /// Which product's list is open (`WN-286`).
   ///
-  /// **The screen holds two products and could only filter one of them.** A consultation
-  /// is in this list because for the client it is the only handle on the booking there is,
-  /// and only two of its states — booked, and complete — say so in the status. The other
-  /// five (waiting for a quote, paid, in session, cancelled, expired) are the same words a
-  /// notarisation uses, so "show me my consultations" had no answer at all.
+  /// **Two products, two tabs.** They were one list: a consultation says so in two of its
+  /// seven states — booked, and complete — and in the other five it is word for word a
+  /// notarisation, so one screen asked the user to hold both vocabularies at once and
+  /// then find their own way between them. A chip answered "show me consultations" in a
+  /// tap and still left them mixed by default, which is the part that reads as confusing.
+  /// A tab is a destination: you are in one product or the other, and the list, its
+  /// statuses and its counts all mean one thing at a time.
   ///
-  /// **One selection, not two.** The first build of this gave the kind a row of its own
-  /// above the statuses, which composed — cancelled consultations only — and cost a
-  /// second block of wrapped chips: with both rows drawn, the first document sat below
-  /// the fold on a 390pt phone, which is the problem the filter was added to solve, moved
-  /// up the screen. Kinds and statuses are both *piles*, the user does not hold a
-  /// taxonomy, and one row of piles answers "show me my consultations" in one tap. The
-  /// composition case is served by the two statuses that already name the product, and by
-  /// search.
-  AppointmentPurpose? _kind;
+  /// Null until the user picks, so the screen can open on the tab that has something in
+  /// it — see [_openTab].
+  AppointmentPurpose? _tab;
 
-  /// Narrows the list to one pile, clearing whichever one was held before.
-  void _selectPile({
-    PlainStatus? status,
-    AppointmentPurpose? purpose,
-  }) => setState(() {
-    _filter = status;
-    _kind = purpose;
-    // A narrower list is a new list: page one of it, not page three of the one
-    // before it (`WN-283`).
+  /// The tab to draw: the user's choice, or notarisations unless the account has only
+  /// consultations. Read from the whole list rather than the search, so typing cannot
+  /// move the user between products.
+  AppointmentPurpose get _openTab {
+    final AppointmentPurpose? chosen = _tab;
+    if (chosen != null) return chosen;
+    final Map<AppointmentPurpose, int> kinds = widget.list.countsByPurpose;
+    return kinds.containsKey(AppointmentPurpose.notarization) ||
+            !kinds.containsKey(AppointmentPurpose.consultation)
+        ? AppointmentPurpose.notarization
+        : AppointmentPurpose.consultation;
+  }
+
+  /// Opens a product's list. The status filter and the window belong to the list that was
+  /// on screen, not to this one.
+  void _openProduct(AppointmentPurpose purpose) => setState(() {
+    _tab = purpose;
+    _filter = null;
     _shown = _pageSize;
   });
 
@@ -178,25 +183,24 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String query = _search.text.trim();
-    final DocumentList searched = widget.list.search(query);
+    // **The tab first, because it is a destination rather than a filter** (`WN-286`).
+    // Everything below it — the search, the status chips and their counts, the sections,
+    // the window — describes one product's list and nothing else.
+    final AppointmentPurpose tab = _openTab;
+    final Map<AppointmentPurpose, int> kinds = widget.list.countsByPurpose;
+    final DocumentList ofTab = widget.list.wherePurpose(tab);
+    final DocumentList searched = ofTab.search(query);
 
-    // **Every pile counted on the same list, and counted before anything is narrowed.**
-    // Counting what the selection left would leave every chip but the selected one
-    // reading zero, which is the one number on the row that cannot be useful.
-    //
-    // The two products come first because they are the coarser question (`WN-284`), and
-    // only when the account has both: one kind means one chip that does what "All"
-    // already does.
-    final Map<AppointmentPurpose, int> kinds = searched.countsByPurpose;
+    // **Counted before the status filter, never after.** Counting the filtered list would
+    // leave every chip but the selected one reading zero, which is the one number on the
+    // row that cannot be useful.
     final Map<PlainStatus, int> counts = searched.countsByStatus;
 
     // A pile that has emptied — the last cancelled document was refiled, or the search
     // excluded it — falls back to all rather than showing a screen with nothing on it and
     // a chip insisting something is selected.
     final PlainStatus? filter = counts.containsKey(_filter) ? _filter : null;
-    final AppointmentPurpose? kind =
-        kinds.length > 1 && kinds.containsKey(_kind) ? _kind : null;
-    final DocumentList shown = searched.wherePurpose(kind).whereStatus(filter);
+    final DocumentList shown = searched.whereStatus(filter);
 
     // The window (`WN-283`). Counted across the whole result in the order it is drawn, so
     // "In progress" fills before "Completed" starts and a page never ends mid-section for
@@ -309,7 +313,19 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         const SizedBox(height: AppSpacing.md),
                       ],
 
-                      if (!widget.list.isEmpty) ...<Widget>[
+                      // **Two destinations, always both drawn** (`WN-286`). A filter
+                      // chip that disappears when its pile is empty is housekeeping; a
+                      // tab that comes and goes is a product appearing and vanishing. A
+                      // user who has never booked a consultation learns here that it
+                      // exists, and the empty tab says what one is.
+                      _ProductTabs(
+                        selected: tab,
+                        counts: kinds,
+                        onSelect: _openProduct,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+
+                      if (!ofTab.isEmpty) ...<Widget>[
                         QTextField(
                           label: l10n.docListSearchHint,
                           controller: _search,
@@ -335,37 +351,47 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       // **One row of piles: the two products, then the statuses**
                       // (`WN-284`). Drawn when there is more than one pile to choose
                       // between, which is the same rule it always kept.
-                      if (kinds.length + counts.length > 2) ...<Widget>[
-                        _PileFilterRow(
-                          kinds: kinds.length > 1
-                              ? kinds
-                              : const <AppointmentPurpose, int>{},
+                      if (counts.length > 1) ...<Widget>[
+                        _StatusFilterRow(
                           counts: counts,
-                          selectedKind: kind,
-                          selectedStatus: filter,
+                          selected: filter,
                           total: searched.documents.length,
-                          onSelectStatus: (PlainStatus? status) =>
-                              _selectPile(status: status),
-                          onSelectKind: (AppointmentPurpose purpose) =>
-                              _selectPile(purpose: purpose),
+                          onSelect: (PlainStatus? status) => setState(() {
+                            _filter = status;
+                            _shown = _pageSize;
+                          }),
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
 
-                      if (widget.list.isEmpty)
-                        QGuidanceSlot(
-                          title: l10n.docListEmptyTitle,
-                          message: l10n.docListEmptyBody,
-                          tone: QCardTone.tinted,
-                          // Decorative: the title and body already say there is nothing here
-                          // and what will fill it. The picture repeats that, it does not add
-                          // to it — so announcing it would be noise (DES-11, SF-30).
-                          mascot: const QIllustration(
-                            QIllustrations.addDocument,
-                            height: AppSizing.illustrationSm,
-                            semantics: QImageSemantics.decorative(),
-                          ),
-                        )
+                      if (ofTab.isEmpty && query.isEmpty)
+                        // The tab's own emptiness, in its own words. The illustrated slot
+                        // is kept for an account with nothing at all; a product that is
+                        // simply unused gets a sentence rather than a celebration of
+                        // having nothing.
+                        (widget.list.isEmpty
+                            ? QGuidanceSlot(
+                                title: l10n.docListEmptyTitle,
+                                message: l10n.docListEmptyBody,
+                                tone: QCardTone.tinted,
+                                // Decorative: the title and body already say there is nothing here
+                                // and what will fill it. The picture repeats that, it does not add
+                                // to it — so announcing it would be noise (DES-11, SF-30).
+                                mascot: const QIllustration(
+                                  QIllustrations.addDocument,
+                                  height: AppSizing.illustrationSm,
+                                  semantics: QImageSemantics.decorative(),
+                                ),
+                              )
+                            : QCard(
+                                tone: QCardTone.tinted,
+                                child: Text(
+                                  tab == AppointmentPurpose.consultation
+                                      ? l10n.docListEmptyConsultations
+                                      : l10n.docListEmptyNotarizations,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ))
                       else if (shown.isEmpty)
                         // Not the same state as having no documents, and saying so matters: one
                         // is "you have nothing", the other is "your search found nothing".
@@ -474,19 +500,138 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 /// **The labels are the row labels.** Every chip reuses `PlainStatus.labelOf`, the same
 /// approved string the document rows carry, so the filter and the thing it filters cannot
 /// drift into two vocabularies for one state.
-/// The piles the list can be narrowed to (`WN-227`, `WN-284`).
+/// The two products, as destinations (`WN-286`).
 ///
-/// **One row, two kinds of pile.** The statuses answer "where has it got to"; the two
-/// products answer "what kind of thing is it", and until `WN-284` only the first question
-/// could be asked — a consultation says so in two of its seven states and is word for word
-/// a notarisation in the other five.
+/// **A tab, not a chip.** The chips below narrow one product's list; this chooses which
+/// product you are looking at, and that is a different kind of act — everything under it,
+/// the search, the statuses, their counts and the sections, means one thing at a time
+/// because of it.
 ///
-/// They sit in one single-select row rather than in two composable ones. Two rows was the
-/// first build: it allowed cancelled-consultations-only, and it cost a second block of
-/// wrapped chips that pushed the first document off a 390pt screen — the one-long-scroll
-/// problem this row exists to fix, moved to the top of the page. A pile is a pile; the
-/// user does not hold a taxonomy, and the composition that is actually asked for is
-/// already named by `Consultation booked` and `Consultation complete`.
+/// **Not a `TabBar`.** Its labels do not wrap and its height is fixed, so at the 310%
+/// guard rail "Consultations" either overflows its tab or is scrolled off the right edge,
+/// and content hidden beside the fold is what SF-14 refuses. Two tabs laid out by hand
+/// cost nothing and can stack: side by side at ordinary sizes, one above the other once
+/// the text is large enough that they cannot share a line.
+///
+/// **Selection is carried by weight and a rule, never by colour alone** (SF-07): the open
+/// tab is bold over a three-pixel underline, the other is regular over a hairline.
+class _ProductTabs extends StatelessWidget {
+  const _ProductTabs({
+    required this.selected,
+    required this.counts,
+    required this.onSelect,
+  });
+
+  final AppointmentPurpose selected;
+
+  /// How many rows each product has. A missing entry is zero — the tab is still drawn.
+  final Map<AppointmentPurpose, int> counts;
+
+  final void Function(AppointmentPurpose) onSelect;
+
+  /// Above this text scale the two tabs stack. The same threshold the notification
+  /// centre uses to decide its heading can no longer share a line.
+  static const double _stackAbove = 1.75;
+
+  static String labelOf(AppL10n l10n, AppointmentPurpose purpose) =>
+      switch (purpose) {
+        AppointmentPurpose.notarization => l10n.docListKindNotarizations,
+        AppointmentPurpose.consultation => l10n.docListKindConsultations,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final bool stacked =
+        MediaQuery.textScalerOf(context).scale(1) >= _stackAbove;
+    final List<Widget> tabs = <Widget>[
+      for (final AppointmentPurpose purpose in AppointmentPurpose.values)
+        _ProductTab(
+          label: labelOf(context.l10n, purpose),
+          count: counts[purpose] ?? 0,
+          isSelected: purpose == selected,
+          onSelected: () => onSelect(purpose),
+        ),
+    ];
+
+    return Semantics(
+      // One announcement for the pair, so a listener hears what changed rather than
+      // inferring it from two separate selection states.
+      liveRegion: true,
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: tabs,
+            )
+          : Row(
+              children: <Widget>[
+                for (final Widget tab in tabs) Expanded(child: tab),
+              ],
+            ),
+    );
+  }
+}
+
+class _ProductTab extends StatelessWidget {
+  const _ProductTab({
+    required this.label,
+    required this.count,
+    required this.isSelected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final int count;
+  final bool isSelected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final Color ink = isSelected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      // "Consultations, 2 documents" — the count read as a sentence rather than as a
+      // digit with no noun.
+      label: '$label, ${l10n.docListFilterCount(count)}',
+      excludeSemantics: true,
+      child: QTapTarget(
+        child: InkWell(
+          onTap: onSelected,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.sm,
+                ),
+                child: Text(
+                  '$label  $count',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: ink,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              Container(
+                height: isSelected ? AppSizing.tabIndicator : AppSizing.tabRule,
+                color: isSelected ? ink : theme.colorScheme.outlineVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The statuses one product's list can be narrowed to (`WN-227`).
 ///
 /// **Wrapped, not a horizontal strip.** A scrolling row puts the later piles off the right
 /// edge, which is the same "it is all hidden beside the fold" the row exists to fix, and
@@ -497,54 +642,31 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 /// unbounded width, so a chip wider than the screen does not wrap — it overflows its line
 /// and the label is cut off mid-word. At 200% "Waiting for notary 1" lost its last word
 /// and its count, which on a filter row means losing the number that is half the point.
-class _PileFilterRow extends StatelessWidget {
-  const _PileFilterRow({
-    required this.kinds,
+class _StatusFilterRow extends StatelessWidget {
+  const _StatusFilterRow({
     required this.counts,
-    required this.selectedKind,
-    required this.selectedStatus,
+    required this.selected,
     required this.total,
-    required this.onSelectStatus,
-    required this.onSelectKind,
+    required this.onSelect,
   });
 
-  /// The two products, or empty where the account has only one of them.
-  final Map<AppointmentPurpose, int> kinds;
-
   final Map<PlainStatus, int> counts;
-  final AppointmentPurpose? selectedKind;
-  final PlainStatus? selectedStatus;
+  final PlainStatus? selected;
   final int total;
-  final void Function(PlainStatus?) onSelectStatus;
-  final void Function(AppointmentPurpose) onSelectKind;
-
-  static String _kindLabelOf(AppL10n l10n, AppointmentPurpose purpose) =>
-      switch (purpose) {
-        AppointmentPurpose.notarization => l10n.docListKindNotarizations,
-        AppointmentPurpose.consultation => l10n.docListKindConsultations,
-      };
+  final void Function(PlainStatus?) onSelect;
 
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
-    final String? selectedLabel = switch ((selectedKind, selectedStatus)) {
-      (final AppointmentPurpose purpose?, _) => _kindLabelOf(l10n, purpose),
-      (_, final PlainStatus status?) => status.labelOf(l10n),
-      _ => null,
-    };
-    final int selectedCount =
-        (selectedKind == null ? null : kinds[selectedKind]) ??
-        (selectedStatus == null ? null : counts[selectedStatus]) ??
-        0;
 
     return Semantics(
       // Says what changed, for a user who cannot see the list shorten under them.
       liveRegion: true,
-      label: selectedLabel == null
+      label: selected == null
           ? null
           : l10n.docListFilterSelected(
-              selectedLabel,
-              l10n.docListFilterCount(selectedCount),
+              selected!.labelOf(l10n),
+              l10n.docListFilterCount(counts[selected] ?? 0),
             ),
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) => Wrap(
@@ -554,28 +676,18 @@ class _PileFilterRow extends StatelessWidget {
             _FilterChip(
               label: l10n.docListFilterAll,
               count: total,
-              isSelected: selectedKind == null && selectedStatus == null,
+              isSelected: selected == null,
               maxWidth: constraints.maxWidth,
-              onSelected: () => onSelectStatus(null),
+              onSelected: () => onSelect(null),
             ),
-            // The products first: the coarser question, and the one the status chips
-            // cannot answer for five of a consultation's seven states.
-            for (final MapEntry<AppointmentPurpose, int> entry in kinds.entries)
-              _FilterChip(
-                label: _kindLabelOf(l10n, entry.key),
-                count: entry.value,
-                isSelected: selectedKind == entry.key,
-                maxWidth: constraints.maxWidth,
-                onSelected: () => onSelectKind(entry.key),
-              ),
             for (final MapEntry<PlainStatus, int> entry in counts.entries)
               _FilterChip(
                 label: entry.key.chipLabelOf(l10n),
                 spokenLabel: entry.key.labelOf(l10n),
                 count: entry.value,
-                isSelected: selectedStatus == entry.key,
+                isSelected: selected == entry.key,
                 maxWidth: constraints.maxWidth,
-                onSelected: () => onSelectStatus(entry.key),
+                onSelected: () => onSelect(entry.key),
               ),
           ],
         ),
@@ -965,21 +1077,13 @@ class _DocumentRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    // **The row says which product it is** (`WN-284`). CON-15 gave a
-                    // consultation its own words for two of its states and a facts line
-                    // for the booked one; in the other five — waiting for a quote, paid,
-                    // in session, cancelled, expired — the row is word for word a
-                    // notarisation's. One line above the title, and only on the kind that
-                    // is not the default, so the list is legible without the filter.
-                    if (document.isConsultation) ...<Widget>[
-                      Text(
-                        l10n.reqPurposeConsultation,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                    ],
+                    // **The product is named in the ear, not on the row** (`WN-284`,
+                    // `WN-286`). The row carried a "Consultation" line above its title
+                    // while the list mixed both products; a tab says which product you
+                    // are in, so on screen the line became the same word three times
+                    // under a heading that already said it. A listener moving row by row
+                    // has no tab in earshot, so the announcement keeps it — the same
+                    // short-on-the-eye, full-in-the-ear rule the filter chips follow.
                     Text(document.title, style: theme.textTheme.titleMedium),
                     if (document.reference != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),

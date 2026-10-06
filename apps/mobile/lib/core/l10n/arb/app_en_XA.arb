@@ -874,6 +874,8 @@
   "docChipCompleted": "«Çômpļéţéð ng ang»",
   "docChipExpired": "«Éxpîřéð ng»",
   "docChipCancelled": "«Çáñçéļļéð ng ang»",
+  "docListEmptyNotarizations": "«Ñô ñôţářîžáţîôñš ÿéţ. Šéñð á ðôçûméñţ áñð á ñôţářÿ ŵîļļ qûôţé fôř îţ. ng ang mga sa ay at ito para»",
+  "docListEmptyConsultations": "«Ñô çôñšûļţáţîôñš ÿéţ. Bôôķ ôñé ţô ţáļķ á ðôçûméñţ ţĥřôûğĥ ŵîţĥ á ļáŵÿéř béfôřé îţ îš šîğñéð. ng ang mga sa ay at ito para ng ang mga»",
   "docListKindNotarizations": "«Ñôţářîžáţîôñš ng ang»",
   "docListKindConsultations": "«Çôñšûļţáţîôñš ng ang»",
   "docListShowingCount": "«Šĥôŵîñğ {shown} ôf {total} ðôçûméñţš. ng ang mga»",

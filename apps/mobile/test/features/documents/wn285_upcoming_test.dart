@@ -171,13 +171,13 @@ void main() {
             title: 'Board resolution',
             updatedAt: now.subtract(const Duration(minutes: 30)),
           ),
+          // Both notarisations, so the two rows share a tab (`WN-286`) and the
+          // assertion is about the ordering rather than about which product is open.
           doc(
             '2',
-            PlainStatus.consultationBooked,
+            PlainStatus.waitingForNotary,
             title: 'Lease review',
-            purpose: AppointmentPurpose.consultation,
             enpName: 'Atty. Reyes',
-            durationMinutes: 30,
             scheduledAt: now.add(const Duration(days: 2)),
             updatedAt: now.subtract(const Duration(days: 3)),
           ),

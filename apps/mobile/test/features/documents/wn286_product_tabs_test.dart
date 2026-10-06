@@ -9,14 +9,17 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 
-/// `WN-284` — the list holds two products and could only filter one of them.
+/// `WN-284`/`WN-286` — two products, two tabs.
 ///
 /// **A consultation is in this list on purpose**: for the client it is the only handle on
 /// the booking there is, and CON-15 gave it its own words. But only two of its states —
 /// booked, and complete — say which product they belong to. Waiting for a quote, paid, in
-/// session, cancelled and expired are word for word a notarisation's, so "show me my
-/// consultations" had no answer on this screen, and a cancelled consultation was
-/// indistinguishable from a cancelled notarisation.
+/// session, cancelled and expired are word for word a notarisation's, so one screen asked
+/// the user to hold both vocabularies at once and find their own way between them.
+///
+/// A chip answered "show me consultations" in a tap and still left them mixed by default,
+/// which is the part that reads as confusing. A tab is a destination: the list, its
+/// statuses, its counts and its sections all mean one thing at a time.
 void main() {
   late AnalyticsService analytics;
 
@@ -112,21 +115,20 @@ void main() {
     });
   });
 
-  group('WN284-T02 — the row is drawn only where there is a choice', () {
-    testWidgets('an account with both products gets the row', (
+  group('WN286-T02 — both tabs, always', () {
+    testWidgets('each one carrying how much is behind it', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(wrap(both));
       await tester.pump();
 
-      // One row: All, then the two products, then the statuses. The chip draws its
-      // label beside its count — the eye gets the short form, the ear gets the sentence.
-      expect(find.text('All  5'), findsOneWidget);
       expect(find.text('Notarizations  3'), findsOneWidget);
       expect(find.text('Consultations  2'), findsOneWidget);
     });
 
-    testWidgets('an account with one does not', (WidgetTester tester) async {
+    testWidgets('including the one the account has never used', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         wrap(<DocumentSummary>[
           doc('1', PlainStatus.waitingForNotary),
@@ -135,17 +137,60 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.textContaining('Consultations'), findsNothing);
       expect(
-        find.textContaining('Everything'),
-        findsNothing,
+        find.text('Consultations  0'),
+        findsOneWidget,
         reason:
-            'one kind means one chip beside it, which is two ways to do nothing',
+            'a filter chip that disappears when its pile is empty is housekeeping; a '
+            'tab that comes and goes is a product appearing and vanishing',
+      );
+    });
+
+    testWidgets('and an unused tab says what the product is', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(<DocumentSummary>[doc('1', PlainStatus.notarized)]),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Consultations  0'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('No consultations yet'),
+        findsOneWidget,
+        reason:
+            'the user reading this line is the one who has never booked one',
+      );
+    });
+
+    testWidgets('the screen opens on the product the account actually has', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        wrap(<DocumentSummary>[
+          doc(
+            '1',
+            PlainStatus.consultationBooked,
+            purpose: AppointmentPurpose.consultation,
+            title: 'Lease review',
+          ),
+        ]),
+      );
+      await tester.pump();
+
+      expect(
+        find.text('Lease review'),
+        findsOneWidget,
+        reason:
+            'opening on an empty Notarizations tab would hide the only thing the '
+            'account has',
       );
     });
   });
 
-  group('WN284-T03 — choosing a product narrows the list', () {
+  group('WN286-T03 — a tab is one product and nothing else', () {
     testWidgets('consultations only, including the ones no status names', (
       WidgetTester tester,
     ) async {
@@ -167,7 +212,7 @@ void main() {
       expect(find.text('Special Power of Attorney'), findsNothing);
     });
 
-    testWidgets('and every chip still counts its own pile', (
+    testWidgets('and the status chips count inside it', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(wrap(both));
@@ -176,14 +221,13 @@ void main() {
       await tester.tap(find.text('Consultations  2'));
       await tester.pumpAndSettle();
 
-      // Every chip keeps saying how many rows it would show — a count that followed the
-      // selection would read zero on every chip but the one already chosen.
-      expect(find.text('Cancelled  2'), findsOneWidget);
-      expect(find.text('All  5'), findsOneWidget);
-      expect(find.text('Consultations  2'), findsOneWidget);
+      // Two cancellations in the account, one of them a consultation. Under this tab the
+      // chip describes the list on screen, not the one behind it.
+      expect(find.text('Cancelled  1'), findsOneWidget);
+      expect(find.text('All  2'), findsOneWidget);
     });
 
-    testWidgets('and going back to All restores the rest', (
+    testWidgets('and going back shows the other product', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(wrap(both));
@@ -191,15 +235,15 @@ void main() {
 
       await tester.tap(find.text('Consultations  2'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('All  5'));
+      await tester.tap(find.text('Notarizations  3'));
       await tester.pumpAndSettle();
 
       expect(find.text('Deed of Sale'), findsOneWidget);
-      expect(find.text('Lease review'), findsOneWidget);
+      expect(find.text('Lease review'), findsNothing);
     });
   });
 
-  group('WN284-T04 — the screen says what it holds', () {
+  group('WN286-T04 — the screen says what it holds', () {
     testWidgets('the heading line names both products, where both exist', (
       WidgetTester tester,
     ) async {
@@ -230,15 +274,23 @@ void main() {
     });
   });
 
-  group('WN284-T05 — a row says which product it is', () {
-    testWidgets('a consultation names itself above its title', (
+  group('WN284-T05 — a row says which product it is, to a listener', () {
+    testWidgets('the word is in the announcement, not on the row', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(wrap(both));
       await tester.pump();
+      await tester.tap(find.text('Consultations  2'));
+      await tester.pumpAndSettle();
 
-      // Two consultations, each labelled; nothing added to the three notarisations.
-      expect(find.text('Consultation'), findsNWidgets(2));
+      // On screen the tab already says it, and the line became the same word three
+      // times under a heading that said it once. A listener moving row by row has no
+      // tab in earshot, so the row still introduces itself.
+      expect(find.text('Consultation'), findsNothing);
+      expect(
+        tester.getSemantics(find.text('Lease review')).label,
+        startsWith('Consultation. Lease review'),
+      );
     });
   });
 }

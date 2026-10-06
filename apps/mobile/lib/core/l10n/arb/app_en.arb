@@ -3992,6 +3992,14 @@
   "@docChipCancelled": {
     "description": "DOC-2 / `WN-284` — the filter chip for this pile: cancelled by either side. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full."
   },
+  "docListEmptyNotarizations": "No notarizations yet. Send a document and a notary will quote for it.",
+  "@docListEmptyNotarizations": {
+    "description": "DOC-2 / `WN-286` — the Notarizations tab with nothing in it. A tab is a destination and is always drawn, so each one has to explain its own emptiness rather than leaving a blank screen (FR-GEN-09)."
+  },
+  "docListEmptyConsultations": "No consultations yet. Book one to talk a document through with a lawyer before it is signed.",
+  "@docListEmptyConsultations": {
+    "description": "DOC-2 / `WN-286` — the Consultations tab with nothing in it. Says what a consultation is, because the user reading this line is the one who has never booked one."
+  },
   "docListKindNotarizations": "Notarizations",
   "@docListKindNotarizations": {
     "description": "DOC-2 / `WN-284` — one of the two product chips in the filter row, beside the statuses. Plural, because the chip names a pile rather than a booking."
