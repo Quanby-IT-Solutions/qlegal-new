@@ -472,4 +472,35 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('CON13-T05: a commission-blocked lawyer is told consultations '
+      'are still open to them, and can approve one from the list', (
+    tester,
+  ) async {
+    final calls = <RequestOptions>[];
+    await mount(
+      tester,
+      backend(calls),
+      profile: const UserProfile(
+        id: 'enp-1',
+        name: 'Atty. Lawyer',
+        email: 'lawyer@example.com',
+        role: 'enp',
+        appointmentsModuleEnabled: true,
+        commissionBlocked: true,
+        accountRoleBadge: 'lawyer',
+        identityStatus: IdentityStatus.verified,
+      ),
+    );
+    expect(
+      find.text(
+        'Your commission is not active. Notarial actions are unavailable. '
+        'You can still take consultations.',
+      ),
+      findsOneWidget,
+    );
+    final approve = find.widgetWithText(FilledButton, 'Approve');
+    await tester.ensureVisible(approve);
+    expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
+  });
 }
