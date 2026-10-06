@@ -1,0 +1,575 @@
+import { pathToFileURL } from "node:url"
+
+import pg from "pg"
+
+type BackfillMode = "dry-run" | "apply"
+
+export type GlobalCapabilitiesBackfillOptions = {
+	mode: BackfillMode
+	connectionString?: string
+	mergedConnectionString?: string
+	sourceQlegalConnectionString?: string
+	sourceNotarioConnectionString?: string
+}
+
+export type GlobalCapabilitiesBackfillCounts = {
+	identityProfilesToProject: number
+	enpProfilesToProject: number
+	walletRowsToMerge: number
+	walletGlobalProfilesToMerge: number
+	conflictingProviderIdentities: number
+	conflictingSamePlatformUsers: number
+}
+
+type CountRow = { count: number | string }
+
+function parseCount(row: CountRow | undefined): number {
+	const raw = row?.count ?? 0
+	const count = typeof raw === "number" ? raw : Number.parseInt(raw, 10)
+	return Number.isFinite(count) ? count : 0
+}
+
+function redactUrl(connectionString: string | undefined): string {
+	if (!connectionString) return "(missing)"
+	try {
+		const url = new URL(connectionString)
+		if (url.password) url.password = "REDACTED"
+		return url.toString()
+	} catch {
+		return "(unparseable)"
+	}
+}
+
+export function parseBackfillArgs(argv = process.argv.slice(2)): Pick<
+	GlobalCapabilitiesBackfillOptions,
+	"mode"
+> {
+	return { mode: argv.includes("--apply") ? "apply" : "dry-run" }
+}
+
+export function assertSafeGlobalCapabilitiesBackfillTarget(
+	options: GlobalCapabilitiesBackfillOptions
+): string {
+	const connectionString = options.connectionString
+	if (!connectionString) {
+		throw new Error("DATABASE_URL is required")
+	}
+
+	const sourceUrls = [
+		options.sourceQlegalConnectionString,
+		options.sourceNotarioConnectionString,
+	].filter(Boolean)
+	if (sourceUrls.includes(connectionString)) {
+		throw new Error("Refusing to run global capability backfill against a source/original DB")
+	}
+
+	if (options.mode === "apply") {
+		if (!options.mergedConnectionString) {
+			throw new Error("QLEGAL_MERGED_DATABASE_URL is required for --apply")
+		}
+		if (connectionString !== options.mergedConnectionString) {
+			throw new Error(
+				`Refusing --apply: DATABASE_URL must equal QLEGAL_MERGED_DATABASE_URL (DATABASE_URL=${redactUrl(
+					connectionString
+				)})`
+			)
+		}
+	}
+
+	return connectionString
+}
+
+async function countOne(client: pg.Client, sql: string): Promise<number> {
+	const result = await client.query<CountRow>(sql)
+	return parseCount(result.rows.at(0))
+}
+
+export async function collectGlobalCapabilitiesBackfillCounts(
+	client: pg.Client
+): Promise<GlobalCapabilitiesBackfillCounts> {
+	const [
+		identityProfilesToProject,
+		enpProfilesToProject,
+		walletRowsToMerge,
+		walletGlobalProfilesToMerge,
+		conflictingProviderIdentities,
+		conflictingSamePlatformUsers,
+	] = await Promise.all([
+		countOne(
+			client,
+			`
+				with identity_candidates as (
+					select distinct u.global_profile_id
+					from users u
+					join client_profiles cp on cp.user_id = u.id
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and cp.identity_status = 'verified'
+					union
+					select distinct u.global_profile_id
+					from users u
+					join enp_profiles ep on ep.user_id = u.id
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and ep.identity_status = 'verified'
+					union
+					select distinct u.global_profile_id
+					from users u
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and u.kyc_bypass = true
+				)
+				select count(*)::int as count
+				from identity_candidates c
+				left join global_profile_identity_statuses gis
+					on gis.global_profile_id = c.global_profile_id
+					and (gis.identity_status = 'verified' or gis.kyc_bypass = true)
+				where gis.global_profile_id is null
+			`
+		),
+		countOne(
+			client,
+			`
+				with enp_candidates as (
+					select distinct u.global_profile_id
+					from users u
+					join enp_profiles ep on ep.user_id = u.id
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and ep.certificate_status = 'certified'
+						and coalesce(ep.sc_commission_status, 'active') not in (
+							'inactive',
+							'cancelled',
+							'revoked',
+							'disqualified'
+						)
+				)
+				select count(*)::int as count
+				from enp_candidates c
+				left join global_profile_enp_statuses ges
+					on ges.global_profile_id = c.global_profile_id
+					and ges.status = 'active'
+				where ges.global_profile_id is null
+			`
+		),
+		countOne(
+			client,
+			`
+				select count(*)::int as count
+				from client_token_wallets w
+				join users u on u.id = w.user_id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and not exists (
+						select 1
+						from global_profile_qredit_ledger gl
+						where gl.global_profile_id = u.global_profile_id
+							and gl.entry_type = 'wallet_migration'
+							and gl.metadata->>'sourceTable' = 'client_token_wallets'
+							and gl.metadata->>'sourceUserId' = w.user_id
+							and gl.metadata->>'sourceWorkspaceSubOrgId' = w.workspace_sub_org_id
+					)
+			`
+		),
+		countOne(
+			client,
+			`
+				select count(distinct u.global_profile_id)::int as count
+				from client_token_wallets w
+				join users u on u.id = w.user_id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and not exists (
+						select 1
+						from global_profile_qredit_ledger gl
+						where gl.global_profile_id = u.global_profile_id
+							and gl.entry_type = 'wallet_migration'
+							and gl.metadata->>'sourceTable' = 'client_token_wallets'
+							and gl.metadata->>'sourceUserId' = w.user_id
+							and gl.metadata->>'sourceWorkspaceSubOrgId' = w.workspace_sub_org_id
+					)
+			`
+		),
+		countOne(
+			client,
+			`
+				select count(*)::int as count
+				from (
+					select provider_id, account_id
+					from global_profile_accounts
+					group by provider_id, account_id
+					having count(distinct global_profile_id) > 1
+				) conflicts
+			`
+		),
+		countOne(
+			client,
+			`
+				select count(*)::int as count
+				from (
+					select platform_id, lower(email) as email
+					from users
+					where deleted_at is null
+					group by platform_id, lower(email)
+					having count(*) > 1
+				) conflicts
+			`
+		),
+	])
+
+	return {
+		identityProfilesToProject,
+		enpProfilesToProject,
+		walletRowsToMerge,
+		walletGlobalProfilesToMerge,
+		conflictingProviderIdentities,
+		conflictingSamePlatformUsers,
+	}
+}
+
+export function formatGlobalCapabilitiesBackfillCounts(
+	counts: GlobalCapabilitiesBackfillCounts,
+	mode: BackfillMode
+): string {
+	return [
+		`Global capabilities backfill ${mode === "apply" ? "apply" : "dry-run"}`,
+		`identity_profiles_to_project=${counts.identityProfilesToProject}`,
+		`enp_profiles_to_project=${counts.enpProfilesToProject}`,
+		`wallet_rows_to_merge=${counts.walletRowsToMerge}`,
+		`wallet_global_profiles_to_merge=${counts.walletGlobalProfilesToMerge}`,
+		`conflicting_provider_identities=${counts.conflictingProviderIdentities}`,
+		`conflicting_same_platform_users=${counts.conflictingSamePlatformUsers}`,
+	].join("\n")
+}
+
+async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void> {
+	await client.query("begin")
+	try {
+		await client.query(`
+			with identity_sources as (
+				select
+					u.global_profile_id,
+					u.platform_id,
+					u.id as user_id,
+					cp.identity_status,
+					cp.identity_verified_at,
+					cp.identity_last_expired_at,
+					cp.government_id_valid_until,
+					cp.government_id_type,
+					cp.government_id_expiry_kind,
+					u.kyc_bypass,
+					cp.latest_hyperverge_txn_id,
+					cp.hyperverge_dedupe_uid,
+					cp.updated_at,
+					1 as priority
+				from users u
+				join client_profiles cp on cp.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and (cp.identity_status = 'verified' or u.kyc_bypass = true)
+				union all
+				select
+					u.global_profile_id,
+					u.platform_id,
+					u.id as user_id,
+					ep.identity_status,
+					ep.identity_verified_at,
+					ep.identity_last_expired_at,
+					ep.government_id_valid_until,
+					ep.government_id_type,
+					ep.government_id_expiry_kind,
+					u.kyc_bypass,
+					ep.latest_hyperverge_txn_id,
+					ep.hyperverge_dedupe_uid,
+					ep.updated_at,
+					2 as priority
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and (ep.identity_status = 'verified' or u.kyc_bypass = true)
+			),
+			ranked as (
+				select distinct on (global_profile_id) *
+				from identity_sources
+				order by
+					global_profile_id,
+					case when identity_status = 'verified' then 0 else 1 end,
+					priority,
+					updated_at desc nulls last
+			)
+			insert into global_profile_identity_statuses (
+				global_profile_id,
+				identity_status,
+				identity_verified_at,
+				identity_last_expired_at,
+				government_id_valid_until,
+				government_id_type,
+				government_id_expiry_kind,
+				kyc_bypass,
+				liveness_bypass,
+				latest_hyperverge_txn_id,
+				hyperverge_dedupe_uid,
+				source_platform_id,
+				source_user_id,
+				created_at,
+				updated_at
+			)
+			select
+				global_profile_id,
+				case when identity_status = 'verified' then 'verified' else 'unverified' end,
+				identity_verified_at,
+				identity_last_expired_at,
+				government_id_valid_until,
+				government_id_type,
+				coalesce(government_id_expiry_kind, 'unknown'),
+				coalesce(kyc_bypass, false),
+				coalesce(kyc_bypass, false),
+				latest_hyperverge_txn_id,
+				hyperverge_dedupe_uid,
+				platform_id,
+				user_id,
+				now(),
+				now()
+			from ranked
+			on conflict (global_profile_id) do update set
+				identity_status = excluded.identity_status,
+				identity_verified_at = coalesce(excluded.identity_verified_at, global_profile_identity_statuses.identity_verified_at),
+				identity_last_expired_at = coalesce(excluded.identity_last_expired_at, global_profile_identity_statuses.identity_last_expired_at),
+				government_id_valid_until = coalesce(excluded.government_id_valid_until, global_profile_identity_statuses.government_id_valid_until),
+				government_id_type = coalesce(excluded.government_id_type, global_profile_identity_statuses.government_id_type),
+				government_id_expiry_kind = excluded.government_id_expiry_kind,
+				kyc_bypass = global_profile_identity_statuses.kyc_bypass or excluded.kyc_bypass,
+				liveness_bypass = global_profile_identity_statuses.liveness_bypass or excluded.liveness_bypass,
+				latest_hyperverge_txn_id = coalesce(excluded.latest_hyperverge_txn_id, global_profile_identity_statuses.latest_hyperverge_txn_id),
+				hyperverge_dedupe_uid = coalesce(excluded.hyperverge_dedupe_uid, global_profile_identity_statuses.hyperverge_dedupe_uid),
+				source_platform_id = coalesce(excluded.source_platform_id, global_profile_identity_statuses.source_platform_id),
+				source_user_id = coalesce(excluded.source_user_id, global_profile_identity_statuses.source_user_id),
+				updated_at = now()
+		`)
+
+		await client.query(`
+			with enp_sources as (
+				select
+					u.global_profile_id,
+					u.platform_id,
+					u.id as user_id,
+					ep.identity_verified_at,
+					ep.certificate_status,
+					ep.certificate_id,
+					ep.commission_valid_until,
+					ep.sc_commission_status,
+					ep.updated_at
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and ep.certificate_status = 'certified'
+					and coalesce(ep.sc_commission_status, 'active') not in (
+						'inactive',
+						'cancelled',
+						'revoked',
+						'disqualified'
+					)
+			),
+			ranked as (
+				select distinct on (global_profile_id) *
+				from enp_sources
+				order by global_profile_id, updated_at desc nulls last
+			)
+			insert into global_profile_enp_statuses (
+				global_profile_id,
+				status,
+				certified_at,
+				certificate_status,
+				certificate_id,
+				commission_valid_until,
+				sc_commission_status,
+				source_platform_id,
+				source_user_id,
+				created_at,
+				updated_at
+			)
+			select
+				global_profile_id,
+				'active',
+				identity_verified_at,
+				certificate_status,
+				certificate_id,
+				commission_valid_until,
+				sc_commission_status,
+				platform_id,
+				user_id,
+				now(),
+				now()
+			from ranked
+			on conflict (global_profile_id) do update set
+				status = 'active',
+				certified_at = coalesce(excluded.certified_at, global_profile_enp_statuses.certified_at),
+				certificate_status = excluded.certificate_status,
+				certificate_id = coalesce(excluded.certificate_id, global_profile_enp_statuses.certificate_id),
+				commission_valid_until = coalesce(excluded.commission_valid_until, global_profile_enp_statuses.commission_valid_until),
+				sc_commission_status = coalesce(excluded.sc_commission_status, global_profile_enp_statuses.sc_commission_status),
+				source_platform_id = coalesce(excluded.source_platform_id, global_profile_enp_statuses.source_platform_id),
+				source_user_id = coalesce(excluded.source_user_id, global_profile_enp_statuses.source_user_id),
+				updated_at = now()
+		`)
+
+		await client.query(`
+			with wallet_candidates as (
+				select
+					u.global_profile_id,
+					u.platform_id,
+					w.user_id,
+					w.workspace_sub_org_id,
+					w.available_tokens,
+					w.token_debt,
+					w.updated_at
+				from client_token_wallets w
+				join users u on u.id = w.user_id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and not exists (
+						select 1
+						from global_profile_qredit_ledger gl
+						where gl.global_profile_id = u.global_profile_id
+							and gl.entry_type = 'wallet_migration'
+							and gl.metadata->>'sourceTable' = 'client_token_wallets'
+							and gl.metadata->>'sourceUserId' = w.user_id
+							and gl.metadata->>'sourceWorkspaceSubOrgId' = w.workspace_sub_org_id
+					)
+			),
+			wallet_sums as (
+				select
+					global_profile_id,
+					sum(available_tokens)::int as available_tokens,
+					sum(token_debt)::int as token_debt
+				from wallet_candidates
+				group by global_profile_id
+			)
+			insert into global_profile_qredit_wallets (
+				global_profile_id,
+				available_tokens,
+				token_debt,
+				created_at,
+				updated_at
+			)
+			select global_profile_id, available_tokens, token_debt, now(), now()
+			from wallet_sums
+			on conflict (global_profile_id) do update set
+				available_tokens = global_profile_qredit_wallets.available_tokens + excluded.available_tokens,
+				token_debt = global_profile_qredit_wallets.token_debt + excluded.token_debt,
+				updated_at = now()
+		`)
+
+		await client.query(`
+			with wallet_candidates as (
+				select
+					u.global_profile_id,
+					u.platform_id,
+					w.user_id,
+					w.workspace_sub_org_id,
+					w.available_tokens,
+					w.token_debt,
+					w.updated_at
+				from client_token_wallets w
+				join users u on u.id = w.user_id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and not exists (
+						select 1
+						from global_profile_qredit_ledger gl
+						where gl.global_profile_id = u.global_profile_id
+							and gl.entry_type = 'wallet_migration'
+							and gl.metadata->>'sourceTable' = 'client_token_wallets'
+							and gl.metadata->>'sourceUserId' = w.user_id
+							and gl.metadata->>'sourceWorkspaceSubOrgId' = w.workspace_sub_org_id
+					)
+			)
+			insert into global_profile_qredit_ledger (
+				global_profile_id,
+				source_platform_id,
+				actor_user_id,
+				amount,
+				entry_type,
+				metadata,
+				created_at
+			)
+			select
+				global_profile_id,
+				platform_id,
+				user_id,
+				available_tokens,
+				'wallet_migration',
+				jsonb_build_object(
+					'sourceTable', 'client_token_wallets',
+					'sourceUserId', user_id,
+					'sourceWorkspaceSubOrgId', workspace_sub_org_id,
+					'availableTokens', available_tokens,
+					'tokenDebt', token_debt
+				),
+				coalesce(updated_at, now())
+			from wallet_candidates
+		`)
+
+		await client.query("commit")
+	} catch (error) {
+		await client.query("rollback").catch(() => undefined)
+		throw error
+	}
+}
+
+export async function runGlobalCapabilitiesBackfill(
+	options: GlobalCapabilitiesBackfillOptions = {
+		mode: parseBackfillArgs().mode,
+		connectionString: process.env.DATABASE_URL,
+		mergedConnectionString: process.env.QLEGAL_MERGED_DATABASE_URL,
+		sourceQlegalConnectionString: process.env.SOURCE_QLEGAL_DB_URL,
+		sourceNotarioConnectionString: process.env.SOURCE_NOTARIO_DB_URL,
+	}
+): Promise<GlobalCapabilitiesBackfillCounts> {
+	const connectionString = assertSafeGlobalCapabilitiesBackfillTarget(options)
+	const client = new pg.Client({ connectionString })
+	await client.connect()
+
+	try {
+		const before = await collectGlobalCapabilitiesBackfillCounts(client)
+		if (options.mode === "apply") {
+			if (
+				before.conflictingProviderIdentities > 0 ||
+				before.conflictingSamePlatformUsers > 0
+			) {
+				throw new Error("Refusing --apply while duplicate identity conflicts remain")
+			}
+			await applyGlobalCapabilitiesBackfill(client)
+			return collectGlobalCapabilitiesBackfillCounts(client)
+		}
+		return before
+	} finally {
+		await client.end()
+	}
+}
+
+async function main() {
+	const parsed = parseBackfillArgs()
+	const options: GlobalCapabilitiesBackfillOptions = {
+		mode: parsed.mode,
+		connectionString: process.env.DATABASE_URL,
+		mergedConnectionString: process.env.QLEGAL_MERGED_DATABASE_URL,
+		sourceQlegalConnectionString: process.env.SOURCE_QLEGAL_DB_URL,
+		sourceNotarioConnectionString: process.env.SOURCE_NOTARIO_DB_URL,
+	}
+	const counts = await runGlobalCapabilitiesBackfill(options)
+	console.log(formatGlobalCapabilitiesBackfillCounts(counts, options.mode))
+	if (options.mode === "dry-run") {
+		console.log("")
+		console.log("No writes performed. Re-run with --apply only after reviewing these counts.")
+	}
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main().catch(error => {
+		console.error(error instanceof Error ? error.message : error)
+		process.exitCode = 1
+	})
+}
