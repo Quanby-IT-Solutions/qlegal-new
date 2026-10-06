@@ -3144,6 +3144,18 @@ abstract class AppL10n {
   /// **'Paused — we\'ll carry on when you\'re back online'**
   String get docUploadWaitingLabel;
 
+  /// CON-21 step 1 — the upload card when the server refused the assembled document as too large (HTTP 413). Replaces 'That didn't send', which came with a Try again that could never work.
+  ///
+  /// In en, this message translates to:
+  /// **'Too large to send'**
+  String get docUploadRefusedTooLarge;
+
+  /// CON-21 step 1 — the refusal when the server rejects one document as over its per-file limit (SIGNABLE_DOCUMENT_MAX_BYTES, after its own compression). No number: the limit is the server's, applied after compressing, so the phone cannot state it truthfully. The remedy matches the server's own message.
+  ///
+  /// In en, this message translates to:
+  /// **'This document is too large to send. Compress the PDF, or split it into separate documents, then add it again.'**
+  String get docRejectTooLargeServer;
+
   /// DOC-1 / FR-DOC-04 — a genuine failure, paired with the one-tap retry the criterion requires.
   ///
   /// In en, this message translates to:

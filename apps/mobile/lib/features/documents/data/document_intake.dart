@@ -109,6 +109,10 @@ class DocumentIntake {
     final Set<String?> storedTypes = <String?>{};
     for (final ChosenDocument file in chosen) {
       final UploadTask? sent = await _upload(file, pages: chosen.length);
+      // CON-21 — the server refused this document itself: said as a refusal, with its
+      // remedy, rather than as a send that might work next time.
+      final UploadRejection? refused = sent?.refusal;
+      if (refused != null) return IntakeRejected(refused);
       final String? id = sent?.remoteId;
       if (id == null) return const IntakeFailed();
       ids.add(id);
@@ -164,6 +168,10 @@ class DocumentIntake {
       final UploadTask? task = _uploads.taskOf(id);
       if (task == null || done.isCompleted) return;
       if (task.isTerminal) done.complete(task);
+      // A refusal is final at once: no retry is coming, so nothing is worth waiting for.
+      if (task.state == UploadState.failed && task.refusal != null) {
+        done.complete(task);
+      }
       // `failed` is terminal *for this call* but not for the queue: the task stays, and the
       // Documents queue can still offer the user a retry. What must not happen is this
       // future hanging for ever on a document the wizard is waiting for.

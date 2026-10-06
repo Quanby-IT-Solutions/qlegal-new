@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_type.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -43,7 +44,10 @@ class UploadProgressCard extends StatelessWidget {
       (task.progress * 100).round(),
     ),
     UploadState.waitingForConnection => l10n.docUploadWaitingLabel,
-    UploadState.failed => l10n.docUploadFailedLabel,
+    UploadState.failed =>
+      task.refusal == UploadRejection.tooLarge
+          ? l10n.docUploadRefusedTooLarge
+          : l10n.docUploadFailedLabel,
     UploadState.completed => l10n.docUploadCompletedLabel,
   };
 

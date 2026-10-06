@@ -1775,6 +1775,13 @@ class AppL10nEn extends AppL10n {
       'Paused — we\'ll carry on when you\'re back online';
 
   @override
+  String get docUploadRefusedTooLarge => 'Too large to send';
+
+  @override
+  String get docRejectTooLargeServer =>
+      'This document is too large to send. Compress the PDF, or split it into separate documents, then add it again.';
+
+  @override
   String get docUploadFailedLabel => 'That didn\'t send';
 
   @override
@@ -7163,6 +7170,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docUploadWaitingLabel =>
       '«Páûšéð — ŵé\'ļļ çářřÿ ôñ ŵĥéñ ÿôû\'řé báçķ ôñļîñé ng ang mga sa ay at»';
+
+  @override
+  String get docUploadRefusedTooLarge => '«Ţôô ļářğé ţô šéñð ng ang»';
+
+  @override
+  String get docRejectTooLargeServer =>
+      '«Ţĥîš ðôçûméñţ îš ţôô ļářğé ţô šéñð. Çômpřéšš ţĥé PÐF, ôř špļîţ îţ îñţô šépářáţé ðôçûméñţš, ţĥéñ áðð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get docUploadFailedLabel => '«Ţĥáţ ðîðñ\'ţ šéñð ng ang»';

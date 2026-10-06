@@ -2278,6 +2278,14 @@
   "@docUploadWaitingLabel": {
     "description": "DOC-1 / FR-DOC-04 / NFR-OFF-02 — an offline pause is NOT an error. It says the app will handle it, so the user does not go looking for a button."
   },
+  "docUploadRefusedTooLarge": "Too large to send",
+  "@docUploadRefusedTooLarge": {
+    "description": "CON-21 step 1 — the upload card when the server refused the assembled document as too large (HTTP 413). Replaces 'That didn't send', which came with a Try again that could never work."
+  },
+  "docRejectTooLargeServer": "This document is too large to send. Compress the PDF, or split it into separate documents, then add it again.",
+  "@docRejectTooLargeServer": {
+    "description": "CON-21 step 1 — the refusal when the server rejects one document as over its per-file limit (SIGNABLE_DOCUMENT_MAX_BYTES, after its own compression). No number: the limit is the server's, applied after compressing, so the phone cannot state it truthfully. The remedy matches the server's own message."
+  },
   "docUploadFailedLabel": "That didn't send",
   "@docUploadFailedLabel": {
     "description": "DOC-1 / FR-DOC-04 — a genuine failure, paired with the one-tap retry the criterion requires."

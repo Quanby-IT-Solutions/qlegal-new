@@ -115,9 +115,10 @@ class AddDocumentScreen extends StatelessWidget {
     UploadRejection.empty => l10n.docRejectEmpty,
     UploadRejection.tooLarge =>
       constraints.maxBytes == null
-          // Unreachable while no limit is set — the check cannot fire — but mapped so a
-          // future caller with its own limit still gets a sentence rather than silence.
-          ? l10n.docRejectUnsupported
+          // No limit stated on the phone, so this is the server's refusal (CON-21): the
+          // per-file limit applied after its own compression. "Unsupported" was the wrong
+          // advice for a file whose only problem is its size.
+          ? l10n.docRejectTooLargeServer
           : l10n.docRejectTooLarge(PhFormats.fileSize(constraints.maxBytes!)),
     // NPR-1 — names both numbers, because which remedy helps depends on the gap.
     UploadRejection.aggregateTooLarge =>

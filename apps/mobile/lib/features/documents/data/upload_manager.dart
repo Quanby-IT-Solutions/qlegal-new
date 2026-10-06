@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/domain/upload_constraints.dart';
 import 'package:mobile/features/documents/domain/upload_task.dart';
 
 /// Runs the upload queue (FR-DOC-04, NFR-OFF-02).
@@ -223,19 +226,35 @@ class UploadManager {
       // untyped throw is still retried — not recognising an error is no evidence that
       // trying again is pointless.
       final bool worthRetrying = failure?.isAutomaticallyRetryable ?? true;
+      // **A document the server refused as too large is a refusal, not a failed send**
+      // (CON-21). Assembly is where the per-file limit is applied (`413`), after every byte
+      // has arrived; it is not the user's connection and not worth another 30 MB.
+      final UploadRejection? refusal = _refusalOf(error);
       _tasks[task.id] = current.copyWith(
+        refusal: refusal,
         // Offline is a pause. Anything else, once the attempts are used up — or once the
         // server has refused the file itself — is a failure the user is asked about, and
         // until then the queue tries again itself.
         state: offline
             ? UploadState.waitingForConnection
-            : !worthRetrying || current.attempts >= maxAttempts
+            : refusal != null ||
+                  !worthRetrying ||
+                  current.attempts >= maxAttempts
             ? UploadState.failed
             : UploadState.queued,
       );
     }
     _emit();
   }
+
+  /// The server's refusal of the document itself, read from the response status.
+  ///
+  /// Read off the `DioException` rather than the mapped failure, because `FailureMapper`
+  /// folds `413` into `unknown` along with every other status it does not name.
+  static UploadRejection? _refusalOf(Object error) =>
+      error is DioException && error.response?.statusCode == 413
+      ? UploadRejection.tooLarge
+      : null;
 
   void _emit() {
     if (!_changes.isClosed) _changes.add(tasks);

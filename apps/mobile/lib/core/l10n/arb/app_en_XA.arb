@@ -509,6 +509,8 @@
   "docUploadQueuedLabel": "«Ŵáîţîñğ ţô šéñð ng ang»",
   "docUploadSendingLabel": "«Šéñðîñğ — {percent}% ng ang»",
   "docUploadWaitingLabel": "«Páûšéð — ŵé'ļļ çářřÿ ôñ ŵĥéñ ÿôû'řé báçķ ôñļîñé ng ang mga sa ay at»",
+  "docUploadRefusedTooLarge": "«Ţôô ļářğé ţô šéñð ng ang»",
+  "docRejectTooLargeServer": "«Ţĥîš ðôçûméñţ îš ţôô ļářğé ţô šéñð. Çômpřéšš ţĥé PÐF, ôř špļîţ îţ îñţô šépářáţé ðôçûméñţš, ţĥéñ áðð îţ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay»",
   "docUploadFailedLabel": "«Ţĥáţ ðîðñ'ţ šéñð ng ang»",
   "docUploadRetry": "«Ţřÿ áğáîñ ng ang»",
   "docUploadCompletedLabel": "«Šéñţ ng»",

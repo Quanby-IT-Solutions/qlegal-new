@@ -44,6 +44,14 @@ enum UploadRejection {
 /// route. Four gigabytes is not a product limit for a client photographing a document on
 /// Philippine mobile data; it is the absence of one. See `WN-042`.
 ///
+/// **Since then the server does enforce one, at the other end** (found on the CON-21 device
+/// pass, 2026-10-06): a booking attachment is a signable document, refused over 25 MB
+/// (`SIGNABLE_DOCUMENT_MAX_BYTES`, `assertFileSizeForPurpose`) when the upload is
+/// assembled, after the server has tried compressing it. The phone still states no number
+/// and checks nothing before sending, on purpose: a large photographed scan can compress
+/// under the limit and be accepted. It reads the server's `413` as [UploadRejection.tooLarge]
+/// instead (`UploadTask.refusal`).
+///
 /// So [maxBytes] is nullable and the screen states a limit **only when one is
 /// configured** — never a Developer guess, because a stated limit is a promise about what
 /// will work.
