@@ -11,6 +11,7 @@ import {
 	accounts,
 	clientProfiles,
 	enpProfiles,
+	esnappedAccounts,
 	hypervergeTransactions,
 	subOrgs,
 	users,
@@ -767,11 +768,10 @@ export class AuthProfileService {
 			.from(enpProfiles)
 			.where(and(eq(enpProfiles.userId, userRow.id), eq(enpProfiles.platformId, profilePlatformId)))
 			.limit(1)
-		if (existing) return
-
 		const [source] = await db
 			.select({
 				sourceUser: {
+					id: users.id,
 					globalProfileId: users.globalProfileId,
 				},
 				sourceEnp: {
@@ -802,6 +802,8 @@ export class AuthProfileService {
 					cityProvince: enpProfiles.cityProvince,
 					certificateStatus: enpProfiles.certificateStatus,
 					certificateId: enpProfiles.certificateId,
+					certificateFileObjectId: enpProfiles.certificateFileObjectId,
+					retakeCount: enpProfiles.retakeCount,
 					directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp,
 					directorySpecializations: enpProfiles.directorySpecializations,
 					legalSpecializations: enpProfiles.legalSpecializations,
@@ -810,6 +812,8 @@ export class AuthProfileService {
 					courseCompletedAt: enpProfiles.courseCompletedAt,
 					tokenPurchaseSupplementAcknowledgedAt:
 						enpProfiles.tokenPurchaseSupplementAcknowledgedAt,
+					openAvailabilityJson: enpProfiles.openAvailabilityJson,
+					weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 				},
 			})
 			.from(enpProfiles)
@@ -826,6 +830,62 @@ export class AuthProfileService {
 		const now = new Date()
 
 		await db.transaction(async tx => {
+			if (existing) {
+				if (sourceEnp) {
+					await tx
+						.update(enpProfiles)
+						.set({
+							rollNo: sourceEnp.rollNo ?? null,
+							rollDate: sourceEnp.rollDate ?? null,
+							npnCommissionNo: sourceEnp.npnCommissionNo ?? null,
+							commissionValidUntil: sourceEnp.commissionValidUntil ?? null,
+							scCommissionStatus: sourceEnp.scCommissionStatus ?? null,
+							scCommissionStatusSyncedAt: sourceEnp.scCommissionStatusSyncedAt ?? null,
+							scCommissionStatusAdminOverride:
+								sourceEnp.scCommissionStatusAdminOverride ?? false,
+							ptrNo: sourceEnp.ptrNo ?? null,
+							ptrLocation: sourceEnp.ptrLocation ?? null,
+							ptrDate: sourceEnp.ptrDate ?? null,
+							ibpNo: sourceEnp.ibpNo ?? null,
+							ibpDate: sourceEnp.ibpDate ?? null,
+							mcleNo: sourceEnp.mcleNo ?? null,
+							mclePeriod: sourceEnp.mclePeriod ?? null,
+							mcleDate: sourceEnp.mcleDate ?? null,
+							notaryAddress: sourceEnp.notaryAddress ?? null,
+							homeStreet: sourceEnp.homeStreet ?? null,
+							barangay: sourceEnp.barangay ?? null,
+							cityProvince: sourceEnp.cityProvince ?? null,
+							certificateStatus: sourceEnp.certificateStatus ?? "certified",
+							certificateId: sourceEnp.certificateId ?? null,
+							certificateFileObjectId: sourceEnp.certificateFileObjectId ?? null,
+							retakeCount: sourceEnp.retakeCount ?? 0,
+							directoryBaseFeePhp: sourceEnp.directoryBaseFeePhp ?? 500,
+							directorySpecializations: sourceEnp.directorySpecializations ?? [],
+							legalSpecializations: sourceEnp.legalSpecializations ?? [],
+							notarialActRates: sourceEnp.notarialActRates ?? {},
+							directoryOfferedModes: sourceEnp.directoryOfferedModes ?? [
+								"remote",
+								"in_person",
+								"hybrid",
+							],
+							courseCompletedAt: sourceEnp.courseCompletedAt ?? now,
+							tokenPurchaseSupplementAcknowledgedAt:
+								sourceEnp.tokenPurchaseSupplementAcknowledgedAt ?? now,
+							openAvailabilityJson: sourceEnp.openAvailabilityJson ?? null,
+							weeklyAvailabilityJson: sourceEnp.weeklyAvailabilityJson ?? null,
+							updatedAt: now,
+						})
+						.where(
+							and(
+								eq(enpProfiles.userId, userRow.id),
+								eq(enpProfiles.platformId, profilePlatformId)
+							)
+						)
+				}
+				await this.projectEsnappedAccount(tx, userRow.globalProfileId, userRow.id, now)
+				return
+			}
+
 			const [personal] = await tx
 				.insert(subOrgs)
 				.values({
@@ -876,6 +936,8 @@ export class AuthProfileService {
 					globalCapabilities.identityStatus === "verified" ? now : null,
 				certificateStatus: sourceEnp?.certificateStatus ?? "certified",
 				certificateId: sourceEnp?.certificateId ?? null,
+				certificateFileObjectId: sourceEnp?.certificateFileObjectId ?? null,
+				retakeCount: sourceEnp?.retakeCount ?? 0,
 				directoryBaseFeePhp: sourceEnp?.directoryBaseFeePhp ?? 500,
 				directorySpecializations: sourceEnp?.directorySpecializations ?? [],
 				legalSpecializations: sourceEnp?.legalSpecializations ?? [],
@@ -888,9 +950,65 @@ export class AuthProfileService {
 				courseCompletedAt: sourceEnp?.courseCompletedAt ?? now,
 				tokenPurchaseSupplementAcknowledgedAt:
 					sourceEnp?.tokenPurchaseSupplementAcknowledgedAt ?? now,
+				openAvailabilityJson: sourceEnp?.openAvailabilityJson ?? null,
+				weeklyAvailabilityJson: sourceEnp?.weeklyAvailabilityJson ?? null,
 				createdAt: now,
 				updatedAt: now,
 			})
+
+			await this.projectEsnappedAccount(tx, userRow.globalProfileId, userRow.id, now)
+		})
+	}
+
+	private async projectEsnappedAccount(
+		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+		globalProfileId: string | null,
+		targetUserId: string,
+		now: Date
+	): Promise<void> {
+		if (!globalProfileId) return
+
+		const [targetAccount] = await tx
+			.select({ id: esnappedAccounts.id })
+			.from(esnappedAccounts)
+			.where(
+				and(eq(esnappedAccounts.enpUserId, targetUserId), isNull(esnappedAccounts.deletedAt))
+			)
+			.limit(1)
+		if (targetAccount) return
+
+		const [sourceAccount] = await tx
+			.select({
+				username: esnappedAccounts.username,
+				passwordEncrypted: esnappedAccounts.passwordEncrypted,
+				hmacSecretEncrypted: esnappedAccounts.hmacSecretEncrypted,
+				status: esnappedAccounts.status,
+				verifiedAt: esnappedAccounts.verifiedAt,
+				lastError: esnappedAccounts.lastError,
+			})
+			.from(esnappedAccounts)
+			.innerJoin(users, eq(users.id, esnappedAccounts.enpUserId))
+			.where(
+				and(
+					eq(users.globalProfileId, globalProfileId),
+					isNull(users.deletedAt),
+					isNull(esnappedAccounts.deletedAt)
+				)
+			)
+			.orderBy(desc(esnappedAccounts.updatedAt))
+			.limit(1)
+		if (!sourceAccount) return
+
+		await tx.insert(esnappedAccounts).values({
+			enpUserId: targetUserId,
+			username: sourceAccount.username,
+			passwordEncrypted: sourceAccount.passwordEncrypted,
+			hmacSecretEncrypted: sourceAccount.hmacSecretEncrypted,
+			status: sourceAccount.status,
+			verifiedAt: sourceAccount.verifiedAt,
+			lastError: sourceAccount.lastError,
+			createdAt: now,
+			updatedAt: now,
 		})
 	}
 

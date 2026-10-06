@@ -82,6 +82,11 @@ describe("AuthProfileService global ENP projection", () => {
 		expect(method).toMatch(/insert\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).not.toMatch(/subOrgId: sourceEnp\.subOrgId/)
 		expect(method).not.toMatch(/firmSubOrgId: sourceEnp\.firmSubOrgId/)
+		expect(method).toContain("certificateFileObjectId")
+		expect(method).toContain("openAvailabilityJson")
+		expect(method).toContain("weeklyAvailabilityJson")
+		expect(method).toContain("await this.projectEsnappedAccount")
+		expect(method).toContain("esnappedAccounts")
 	})
 })
 

@@ -16,6 +16,8 @@ export type GlobalCapabilitiesBackfillCounts = {
 	siblingUsersToAttach: number
 	identityProfilesToProject: number
 	enpProfilesToProject: number
+	enpCredentialProfilesToSync: number
+	esnappedAccountsToProject: number
 	walletRowsToMerge: number
 	walletGlobalProfilesToMerge: number
 	conflictingProviderIdentities: number
@@ -92,6 +94,8 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 		siblingUsersToAttach,
 		identityProfilesToProject,
 		enpProfilesToProject,
+		enpCredentialProfilesToSync,
+		esnappedAccountsToProject,
 		walletRowsToMerge,
 		walletGlobalProfilesToMerge,
 		conflictingProviderIdentities,
@@ -257,6 +261,142 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 		countOne(
 			client,
 			`
+				with source_enps as (
+					select distinct on (u.global_profile_id)
+						u.global_profile_id,
+						u.id as source_user_id,
+						ep.roll_no,
+						ep.roll_date,
+						ep.npn_commission_no,
+						ep.commission_valid_until,
+						ep.sc_commission_status,
+						ep.sc_commission_status_synced_at,
+						ep.sc_commission_status_admin_override,
+						ep.ptr_no,
+						ep.ptr_location,
+						ep.ptr_date,
+						ep.ibp_no,
+						ep.ibp_date,
+						ep.mcle_no,
+						ep.mcle_period,
+						ep.mcle_date,
+						ep.notary_address,
+						ep.home_street,
+						ep.barangay,
+						ep.city_province,
+						ep.certificate_status,
+						ep.certificate_id,
+						ep.certificate_file_object_id,
+						ep.retake_count,
+						ep.directory_base_fee_php,
+						ep.directory_specializations,
+						ep.legal_specializations,
+						ep.notarial_act_rates,
+						ep.directory_offered_modes,
+						ep.course_completed_at,
+						ep.token_purchase_supplement_acknowledged_at,
+						ep.open_availability_json,
+						ep.weekly_availability_json,
+						case
+							when ep.certificate_id is not null
+								and ep.certificate_id not ilike 'ADMIN-ENP-%'
+							then 1
+							else 0
+						end as real_certificate_rank,
+						ep.updated_at
+					from users u
+					join enp_profiles ep on ep.user_id = u.id
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and ep.certificate_status = 'certified'
+						and coalesce(ep.sc_commission_status, 'active') not in (
+							'inactive',
+							'cancelled',
+							'revoked',
+							'disqualified'
+						)
+					order by
+						u.global_profile_id,
+						real_certificate_rank desc,
+						ep.updated_at desc nulls last
+				)
+				select count(*)::int as count
+				from source_enps src
+				join users u on u.global_profile_id = src.global_profile_id
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.id <> src.source_user_id
+					and (
+						ep.roll_no is distinct from src.roll_no
+						or ep.roll_date is distinct from src.roll_date
+						or ep.npn_commission_no is distinct from src.npn_commission_no
+						or ep.commission_valid_until is distinct from src.commission_valid_until
+						or ep.sc_commission_status is distinct from src.sc_commission_status
+						or ep.sc_commission_status_synced_at is distinct from src.sc_commission_status_synced_at
+						or ep.sc_commission_status_admin_override is distinct from src.sc_commission_status_admin_override
+						or ep.ptr_no is distinct from src.ptr_no
+						or ep.ptr_location is distinct from src.ptr_location
+						or ep.ptr_date is distinct from src.ptr_date
+						or ep.ibp_no is distinct from src.ibp_no
+						or ep.ibp_date is distinct from src.ibp_date
+						or ep.mcle_no is distinct from src.mcle_no
+						or ep.mcle_period is distinct from src.mcle_period
+						or ep.mcle_date is distinct from src.mcle_date
+						or ep.notary_address is distinct from src.notary_address
+						or ep.home_street is distinct from src.home_street
+						or ep.barangay is distinct from src.barangay
+						or ep.city_province is distinct from src.city_province
+						or ep.certificate_status is distinct from src.certificate_status
+						or ep.certificate_id is distinct from src.certificate_id
+						or ep.certificate_file_object_id is distinct from src.certificate_file_object_id
+						or ep.retake_count is distinct from src.retake_count
+						or ep.directory_base_fee_php is distinct from src.directory_base_fee_php
+						or ep.directory_specializations is distinct from src.directory_specializations
+						or ep.legal_specializations is distinct from src.legal_specializations
+						or ep.notarial_act_rates is distinct from src.notarial_act_rates
+						or ep.directory_offered_modes is distinct from src.directory_offered_modes
+						or ep.course_completed_at is distinct from src.course_completed_at
+						or ep.token_purchase_supplement_acknowledged_at is distinct from src.token_purchase_supplement_acknowledged_at
+						or ep.open_availability_json is distinct from src.open_availability_json
+						or ep.weekly_availability_json is distinct from src.weekly_availability_json
+					)
+			`
+		),
+		countOne(
+			client,
+			`
+				with source_accounts as (
+					select distinct on (u.global_profile_id)
+						u.global_profile_id,
+						u.id as source_user_id
+					from users u
+					join enp_profiles ep on ep.user_id = u.id
+					join esnapped_accounts ea on ea.enp_user_id = u.id and ea.deleted_at is null
+					where u.deleted_at is null
+						and u.global_profile_id is not null
+						and ep.certificate_status = 'certified'
+					order by
+						u.global_profile_id,
+						case when ea.status = 'connected' then 0 else 1 end,
+						ea.updated_at desc nulls last
+				)
+				select count(*)::int as count
+				from source_accounts src
+				join users u on u.global_profile_id = src.global_profile_id
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.id <> src.source_user_id
+					and not exists (
+						select 1
+						from esnapped_accounts existing
+						where existing.enp_user_id = u.id
+							and existing.deleted_at is null
+					)
+			`
+		),
+		countOne(
+			client,
+			`
 				select count(*)::int as count
 				from client_token_wallets w
 				join users u on u.id = w.user_id
@@ -323,6 +463,8 @@ export async function collectGlobalCapabilitiesBackfillCounts(
 		siblingUsersToAttach,
 		identityProfilesToProject,
 		enpProfilesToProject,
+		enpCredentialProfilesToSync,
+		esnappedAccountsToProject,
 		walletRowsToMerge,
 		walletGlobalProfilesToMerge,
 		conflictingProviderIdentities,
@@ -339,6 +481,8 @@ export function formatGlobalCapabilitiesBackfillCounts(
 		`sibling_users_to_attach=${counts.siblingUsersToAttach}`,
 		`identity_profiles_to_project=${counts.identityProfilesToProject}`,
 		`enp_profiles_to_project=${counts.enpProfilesToProject}`,
+		`enp_credential_profiles_to_sync=${counts.enpCredentialProfilesToSync}`,
+		`esnapped_accounts_to_project=${counts.esnappedAccountsToProject}`,
 		`wallet_rows_to_merge=${counts.walletRowsToMerge}`,
 		`wallet_global_profiles_to_merge=${counts.walletGlobalProfilesToMerge}`,
 		`conflicting_provider_identities=${counts.conflictingProviderIdentities}`,
@@ -674,6 +818,218 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 				source_platform_id = coalesce(excluded.source_platform_id, global_profile_enp_statuses.source_platform_id),
 				source_user_id = coalesce(excluded.source_user_id, global_profile_enp_statuses.source_user_id),
 				updated_at = now()
+		`)
+
+		await client.query(`
+			with source_enps as (
+				select distinct on (u.global_profile_id)
+					u.global_profile_id,
+					u.id as source_user_id,
+					ep.roll_no,
+					ep.roll_date,
+					ep.npn_commission_no,
+					ep.commission_valid_until,
+					ep.sc_commission_status,
+					ep.sc_commission_status_synced_at,
+					ep.sc_commission_status_admin_override,
+					ep.ptr_no,
+					ep.ptr_location,
+					ep.ptr_date,
+					ep.ibp_no,
+					ep.ibp_date,
+					ep.mcle_no,
+					ep.mcle_period,
+					ep.mcle_date,
+					ep.notary_address,
+					ep.home_street,
+					ep.barangay,
+					ep.city_province,
+					ep.certificate_status,
+					ep.certificate_id,
+					ep.certificate_file_object_id,
+					ep.retake_count,
+					ep.directory_base_fee_php,
+					ep.directory_specializations,
+					ep.legal_specializations,
+					ep.notarial_act_rates,
+					ep.directory_offered_modes,
+					ep.course_completed_at,
+					ep.token_purchase_supplement_acknowledged_at,
+					ep.open_availability_json,
+					ep.weekly_availability_json,
+					case
+						when ep.certificate_id is not null
+							and ep.certificate_id not ilike 'ADMIN-ENP-%'
+						then 1
+						else 0
+					end as real_certificate_rank,
+					ep.updated_at
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and ep.certificate_status = 'certified'
+					and coalesce(ep.sc_commission_status, 'active') not in (
+						'inactive',
+						'cancelled',
+						'revoked',
+						'disqualified'
+					)
+				order by
+					u.global_profile_id,
+					real_certificate_rank desc,
+					ep.updated_at desc nulls last
+			),
+			targets as (
+				select ep.user_id, src.*
+				from source_enps src
+				join users u on u.global_profile_id = src.global_profile_id
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.id <> src.source_user_id
+					and (
+						ep.roll_no is distinct from src.roll_no
+						or ep.roll_date is distinct from src.roll_date
+						or ep.npn_commission_no is distinct from src.npn_commission_no
+						or ep.commission_valid_until is distinct from src.commission_valid_until
+						or ep.sc_commission_status is distinct from src.sc_commission_status
+						or ep.sc_commission_status_synced_at is distinct from src.sc_commission_status_synced_at
+						or ep.sc_commission_status_admin_override is distinct from src.sc_commission_status_admin_override
+						or ep.ptr_no is distinct from src.ptr_no
+						or ep.ptr_location is distinct from src.ptr_location
+						or ep.ptr_date is distinct from src.ptr_date
+						or ep.ibp_no is distinct from src.ibp_no
+						or ep.ibp_date is distinct from src.ibp_date
+						or ep.mcle_no is distinct from src.mcle_no
+						or ep.mcle_period is distinct from src.mcle_period
+						or ep.mcle_date is distinct from src.mcle_date
+						or ep.notary_address is distinct from src.notary_address
+						or ep.home_street is distinct from src.home_street
+						or ep.barangay is distinct from src.barangay
+						or ep.city_province is distinct from src.city_province
+						or ep.certificate_status is distinct from src.certificate_status
+						or ep.certificate_id is distinct from src.certificate_id
+						or ep.certificate_file_object_id is distinct from src.certificate_file_object_id
+						or ep.retake_count is distinct from src.retake_count
+						or ep.directory_base_fee_php is distinct from src.directory_base_fee_php
+						or ep.directory_specializations is distinct from src.directory_specializations
+						or ep.legal_specializations is distinct from src.legal_specializations
+						or ep.notarial_act_rates is distinct from src.notarial_act_rates
+						or ep.directory_offered_modes is distinct from src.directory_offered_modes
+						or ep.course_completed_at is distinct from src.course_completed_at
+						or ep.token_purchase_supplement_acknowledged_at is distinct from src.token_purchase_supplement_acknowledged_at
+						or ep.open_availability_json is distinct from src.open_availability_json
+						or ep.weekly_availability_json is distinct from src.weekly_availability_json
+					)
+			)
+			update enp_profiles ep
+			set
+				roll_no = targets.roll_no,
+				roll_date = targets.roll_date,
+				npn_commission_no = targets.npn_commission_no,
+				commission_valid_until = targets.commission_valid_until,
+				sc_commission_status = targets.sc_commission_status,
+				sc_commission_status_synced_at = targets.sc_commission_status_synced_at,
+				sc_commission_status_admin_override = coalesce(
+					targets.sc_commission_status_admin_override,
+					false
+				),
+				ptr_no = targets.ptr_no,
+				ptr_location = targets.ptr_location,
+				ptr_date = targets.ptr_date,
+				ibp_no = targets.ibp_no,
+				ibp_date = targets.ibp_date,
+				mcle_no = targets.mcle_no,
+				mcle_period = targets.mcle_period,
+				mcle_date = targets.mcle_date,
+				notary_address = targets.notary_address,
+				home_street = targets.home_street,
+				barangay = targets.barangay,
+				city_province = targets.city_province,
+				certificate_status = targets.certificate_status,
+				certificate_id = targets.certificate_id,
+				certificate_file_object_id = targets.certificate_file_object_id,
+				retake_count = coalesce(targets.retake_count, 0),
+				directory_base_fee_php = coalesce(targets.directory_base_fee_php, 500),
+				directory_specializations = targets.directory_specializations,
+				legal_specializations = targets.legal_specializations,
+				notarial_act_rates = targets.notarial_act_rates,
+				directory_offered_modes = targets.directory_offered_modes,
+				course_completed_at = targets.course_completed_at,
+				token_purchase_supplement_acknowledged_at =
+					targets.token_purchase_supplement_acknowledged_at,
+				open_availability_json = targets.open_availability_json,
+				weekly_availability_json = targets.weekly_availability_json,
+				updated_at = now()
+			from targets
+			where ep.user_id = targets.user_id
+		`)
+
+		await client.query(`
+			with source_accounts as (
+				select distinct on (u.global_profile_id)
+					u.global_profile_id,
+					u.id as source_user_id,
+					ea.username,
+					ea.password_encrypted,
+					ea.hmac_secret_encrypted,
+					ea.status,
+					ea.verified_at,
+					ea.last_error
+				from users u
+				join enp_profiles ep on ep.user_id = u.id
+				join esnapped_accounts ea on ea.enp_user_id = u.id and ea.deleted_at is null
+				where u.deleted_at is null
+					and u.global_profile_id is not null
+					and ep.certificate_status = 'certified'
+				order by
+					u.global_profile_id,
+					case when ea.status = 'connected' then 0 else 1 end,
+					ea.updated_at desc nulls last
+			),
+			targets as (
+				select
+					u.id as target_user_id,
+					src.username,
+					src.password_encrypted,
+					src.hmac_secret_encrypted,
+					src.status,
+					src.verified_at,
+					src.last_error
+				from source_accounts src
+				join users u on u.global_profile_id = src.global_profile_id
+				join enp_profiles ep on ep.user_id = u.id
+				where u.deleted_at is null
+					and u.id <> src.source_user_id
+					and not exists (
+						select 1
+						from esnapped_accounts existing
+						where existing.enp_user_id = u.id
+							and existing.deleted_at is null
+					)
+			)
+			insert into esnapped_accounts (
+				enp_user_id,
+				username,
+				password_encrypted,
+				hmac_secret_encrypted,
+				status,
+				verified_at,
+				last_error,
+				created_at,
+				updated_at
+			)
+			select
+				target_user_id,
+				username,
+				password_encrypted,
+				hmac_secret_encrypted,
+				status,
+				verified_at,
+				last_error,
+				now(),
+				now()
+			from targets
 		`)
 
 		await client.query(`
