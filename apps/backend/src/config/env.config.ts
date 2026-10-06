@@ -16,6 +16,11 @@ export const env = createEnv({
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Runs Nest cron jobs in this process. Keep enabled for exactly one API process per
+		 * shared database; secondary white-label APIs should set this to false.
+		 */
+		SCHEDULER_ENABLED: z.enum(["true", "false"]).default("true"),
 
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
