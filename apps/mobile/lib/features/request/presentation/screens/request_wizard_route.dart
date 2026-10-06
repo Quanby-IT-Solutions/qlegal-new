@@ -590,6 +590,17 @@ class BookingQuoteRoute extends ConsumerStatefulWidget {
   final String appointmentId;
   final VoidCallback onBack;
 
+  /// The appointment a cancel and its preview act on (device pass, 2026-10-06).
+  ///
+  /// **Not [appointmentId] when the quote has a booking.** This route is opened by the
+  /// review request's id (the Documents row and the "Your quote is ready" alert both do),
+  /// and cancel is an appointment endpoint, so sending that id asked for an appointment
+  /// that does not exist and the preview failed every time. The booked appointment is the
+  /// quote's own [BookingQuote.quoteAppointmentId]; without one, the id the route was
+  /// opened with is the only candidate, as before.
+  static String cancelTargetOf(BookingQuote? quote, String routeId) =>
+      quote?.quoteAppointmentId ?? routeId;
+
   @override
   ConsumerState<BookingQuoteRoute> createState() => _BookingQuoteRouteState();
 }
@@ -909,17 +920,19 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   /// refuses to proceed when the preview cannot be read.
   Future<void> _cancelBooking() async {
     final AppL10n l10n = context.l10n;
+    final BookingQuote? quote = ref
+        .read(reviewQuoteProvider(widget.appointmentId))
+        .value;
+    final String target = BookingQuoteRoute.cancelTargetOf(
+      quote,
+      widget.appointmentId,
+    );
     final AppointmentCancellation? chosen = await AppointmentCancelSheet.show(
       context,
-      appointmentId: widget.appointmentId,
+      appointmentId: target,
       loadPreview: (String id) =>
           ref.read(requestClientProvider).cancelPreview(id),
-      isConsultation:
-          ref
-              .read(reviewQuoteProvider(widget.appointmentId))
-              .value
-              ?.isConsultation ??
-          false,
+      isConsultation: quote?.isConsultation ?? false,
     );
     if (chosen == null || !mounted) return;
 
@@ -927,11 +940,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
     try {
       await ref
           .read(requestClientProvider)
-          .cancel(
-            widget.appointmentId,
-            reason: chosen.reason,
-            reasonCode: chosen.code,
-          );
+          .cancel(target, reason: chosen.reason, reasonCode: chosen.code);
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(
         context,

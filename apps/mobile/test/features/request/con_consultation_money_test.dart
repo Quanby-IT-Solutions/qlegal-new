@@ -15,6 +15,7 @@ import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/appointment_cancel_sheet.dart';
 
@@ -702,6 +703,38 @@ void main() {
   // same codes and shown the server's own preview; only the words name a lawyer.
   group('CON-16 (PAL-67) — cancelling a consultation.', () {
     TestWidgetsFlutterBinding.ensureInitialized();
+
+    test('CON16-T05: cancelling targets the booked appointment, not the request '
+        '(device pass, 2026-10-06)', () {
+      // The quote screen is opened by the **review request** id (the Documents row and the
+      // "Your quote is ready" alert both do). Cancel and its preview are appointment
+      // endpoints, so sending that id asked for appointment `c8df3633…`, which does not
+      // exist: "We couldn't check what cancelling would cost", every time. The booked
+      // appointment is the quote's own `quoteAppointmentId` (`fca9b692…` on staging).
+      const BookingQuote booked = BookingQuote(
+        appointmentId: 'review-1',
+        isPaymentRequired: true,
+        totalFeePhp: 174,
+        isPaid: true,
+        quoteAppointmentId: 'appt-1',
+        purpose: AppointmentPurpose.consultation,
+      );
+      expect(BookingQuoteRoute.cancelTargetOf(booked, 'review-1'), 'appt-1');
+      // A quote with no staging appointment (a free one) keeps the id it was opened with.
+      expect(
+        BookingQuoteRoute.cancelTargetOf(
+          const BookingQuote(
+            appointmentId: 'appt-2',
+            isPaymentRequired: false,
+            totalFeePhp: 0,
+            isPaid: false,
+          ),
+          'appt-2',
+        ),
+        'appt-2',
+      );
+      expect(BookingQuoteRoute.cancelTargetOf(null, 'appt-3'), 'appt-3');
+    });
 
     /// A recorded `GET /appointments/{id}/cancel-preview` body, shaped by
     /// `ClientCancelPreviewSchema` (`wallet.schema.ts`): a second cancellation, so the
