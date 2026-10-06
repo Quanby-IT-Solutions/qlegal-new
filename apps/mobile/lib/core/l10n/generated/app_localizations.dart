@@ -5850,6 +5850,12 @@ abstract class AppL10n {
   /// **'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.'**
   String get vidLeaveConsequenceConsultation;
 
+  /// CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md).
+  ///
+  /// In en, this message translates to:
+  /// **'Documents are shared by attaching them when the consultation is booked.'**
+  String get vidConsultationDocumentsHint;
+
   /// CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent.
   ///
   /// In en, this message translates to:

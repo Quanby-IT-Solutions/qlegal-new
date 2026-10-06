@@ -4361,6 +4361,10 @@
   "@vidLeaveConsequenceConsultation": {
     "description": "CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart)."
   },
+  "vidConsultationDocumentsHint": "Documents are shared by attaching them when the consultation is booked.",
+  "@vidConsultationDocumentsHint": {
+    "description": "CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md)."
+  },
   "vidEndedConsultationTitle": "This consultation session is complete.",
   "@vidEndedConsultationTitle": {
     "description": "CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent."

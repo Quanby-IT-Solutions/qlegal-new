@@ -115,18 +115,28 @@ void main() {
         const ConsultationDocumentEntry(name: 'Photo of title'),
       ],
     );
-    expect(find.text('Documents (view only)'), findsOneWidget);
+    // One control in the live view; the list is in its sheet.
+    expect(find.text('Open Lease contract'), findsNothing);
+    final Finder button = find.byKey(
+      const Key('session-consultation-documents'),
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Documents (view only)'), findsWidgets);
     final Finder open = find.text('Open Lease contract');
     await tester.ensureVisible(open);
     await tester.pumpAndSettle();
-    await tester.tap(open);
-    expect(opened, <String>['Lease contract']);
     expect(
       find.text(
         "Photo of title can't be opened here. You'll find it in My documents.",
       ),
       findsOneWidget,
     );
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(opened, <String>['Lease contract']);
   });
 
   test('a session document is a PDF only by its MIME type', () {
@@ -146,5 +156,21 @@ void main() {
       ).isPdf,
       isFalse,
     );
+  });
+
+  testWidgets('CON10-T03: a consultation offers the client no upload control, '
+      'and says where documents come from', (WidgetTester tester) async {
+    await pumpLive(tester, isConsultation: true);
+    await tester.tap(find.byKey(const Key('session-consultation-documents')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Documents are shared by attaching them when the consultation is '
+        'booked.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Upload'), findsNothing);
+    expect(find.textContaining('upload'), findsNothing);
   });
 }

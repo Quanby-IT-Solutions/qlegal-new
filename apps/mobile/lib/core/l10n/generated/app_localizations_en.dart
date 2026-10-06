@@ -3411,6 +3411,10 @@ class AppL10nEn extends AppL10n {
       'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.';
 
   @override
+  String get vidConsultationDocumentsHint =>
+      'Documents are shared by attaching them when the consultation is booked.';
+
+  @override
   String get vidEndedConsultationTitle =>
       'This consultation session is complete.';
 
@@ -8740,6 +8744,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLeaveConsequenceConsultation =>
       '«Ţĥé çôñšûļţáţîôñ îšñ\'ţ fîñîšĥéð. Îf ÿôû ļéávé ñôŵ, ÿôû çáñ řéĵôîñ ŵĥîļé îţš ţîmé ļášţš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get vidConsultationDocumentsHint =>
+      '«Ðôçûméñţš ářé šĥářéð bÿ áţţáçĥîñğ ţĥém ŵĥéñ ţĥé çôñšûļţáţîôñ îš bôôķéð. ng ang mga sa ay at ito para»';
 
   @override
   String get vidEndedConsultationTitle =>

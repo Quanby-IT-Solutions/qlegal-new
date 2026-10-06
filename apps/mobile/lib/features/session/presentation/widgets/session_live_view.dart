@@ -140,40 +140,25 @@ class SessionLiveView extends StatelessWidget {
                 onPressed: onManageDocuments,
               ),
             ),
-          if (consultationDocuments.isNotEmpty)
+          // CON-9 / CON-10 — one control, not a list: every line added here is taken
+          // from the video above it, and on a 375x667 phone an inline list squeezed the
+          // video region to 53 pixels. The sheet holds the documents (view-only) and the
+          // note on where they come from (the server refuses a client upload today).
+          if (isConsultation)
             Padding(
-              key: const Key('session-consultation-documents'),
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.vidConsultationDocumentsTitle,
-                      style: theme.textTheme.titleSmall,
-                    ),
+              child: QButton.secondary(
+                key: const Key('session-consultation-documents'),
+                label: l10n.vidConsultationDocumentsTitle,
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  builder: (BuildContext context) => ConsultationDocumentsSheet(
+                    documents: consultationDocuments,
                   ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  for (final ConsultationDocumentEntry doc
-                      in consultationDocuments)
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: AppSizing.minNeighbourSpacing,
-                      ),
-                      child: doc.onOpen == null
-                          ? Text(
-                              l10n.vidConsultationDocumentNotViewable(doc.name),
-                              style: theme.textTheme.bodyMedium,
-                            )
-                          : QButton.secondary(
-                              label: l10n.vidConsultationDocumentOpen(doc.name),
-                              onPressed: doc.onOpen,
-                              analyticsAction:
-                                  'session_consultation_open_document',
-                            ),
-                    ),
-                ],
+                ),
+                analyticsAction: 'session_consultation_documents',
               ),
             ),
           if (onSign != null)
@@ -330,4 +315,58 @@ class ConsultationDocumentEntry {
 
   final String name;
   final VoidCallback? onOpen;
+}
+
+/// A consultation's documents, view-only, with where they come from (CON-9, CON-10).
+class ConsultationDocumentsSheet extends StatelessWidget {
+  const ConsultationDocumentsSheet({super.key, required this.documents});
+
+  final List<ConsultationDocumentEntry> documents;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.vidConsultationDocumentsTitle,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.vidConsultationDocumentsHint,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (final ConsultationDocumentEntry doc in documents)
+            Padding(
+              padding: const EdgeInsets.only(
+                bottom: AppSizing.minNeighbourSpacing,
+              ),
+              child: doc.onOpen == null
+                  ? Text(
+                      l10n.vidConsultationDocumentNotViewable(doc.name),
+                      style: theme.textTheme.bodyMedium,
+                    )
+                  : QButton.secondary(
+                      label: l10n.vidConsultationDocumentOpen(doc.name),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        doc.onOpen!();
+                      },
+                      analyticsAction: 'session_consultation_open_document',
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
 }
