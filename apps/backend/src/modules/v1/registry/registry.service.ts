@@ -91,10 +91,15 @@ import {
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
+	getSupremeCourtAccessToken,
 	isCompleteScAddress,
 	scAddressFromProfile,
+	scNormalizeId,
 	supremeCourtEnvironment,
+	supremeCourtIsConfigured,
+	uploadEnbToSupremeCourt,
 	type ScAddress,
 } from "@/services/sc-registry/supreme-court-client.js"
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
@@ -3099,9 +3104,18 @@ export class RegistryService {
 		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
 	}
 
+	/** SC `notarialBookNumber`: the book number already stamped on the month's acts, else the month. */
+	private resolveMonthlyBookNumber(acts: RegistryAct[], month: number): number {
+		for (const act of acts) {
+			const n = Number.parseInt(act.bookNo?.replace(/\D/g, "") ?? "", 10)
+			if (Number.isInteger(n) && n > 0) return n
+		}
+		return month
+	}
+
 	/**
-	 * Placeholder for monthly notarial book submission to SCP or ENA.
-	 * Validates the book has entries and returns a structured response until integration ships.
+	 * Monthly ENB submission. SCP uploads the generated book PDF via SC `POST /enb/upload`;
+	 * ENA is still a placeholder.
 	 */
 	async submitMonthlyNotarialBook(
 		enpUserId: string,
@@ -3119,12 +3133,19 @@ export class RegistryService {
 		}
 
 		const pendingSyncCount = monthActs.filter(
-			a => a.scStatus !== "synced" && a.scStatus !== "approved"
+			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
 		).length
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
 			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
+
+		if (input.destination === "scp") {
+			return this.submitMonthlyBookToSupremeCourt(enpUserId, input.bookYearKey, monthActs, {
+				bookLabel,
+				pendingSyncCount,
+			})
+		}
 
 		this.log.log(
 			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
@@ -3137,6 +3158,116 @@ export class RegistryService {
 			entryCount: monthActs.length,
 			pendingSyncCount,
 			destination: input.destination,
+			submittedAt: new Date().toISOString(),
+		}
+	}
+
+	private async submitMonthlyBookToSupremeCourt(
+		enpUserId: string,
+		bookYearKey: string,
+		monthActs: RegistryAct[],
+		meta: { bookLabel: string; pendingSyncCount: number }
+	): Promise<SubmitMonthlyNotarialBookResult> {
+		const { bookLabel, pendingSyncCount } = meta
+		const entryCount = monthActs.length
+		const base = { bookLabel, entryCount, pendingSyncCount, destination: "scp" as const }
+
+		if (pendingSyncCount > 0) {
+			throw new BadRequestException(
+				`${pendingSyncCount} ${pendingSyncCount === 1 ? "entry in" : "entries in"} ${bookLabel} ${pendingSyncCount === 1 ? "is" : "are"} not synced to the Supreme Court yet. Sync every entry first — SC accepts each monthly book only once.`
+			)
+		}
+		if (!supremeCourtIsConfigured()) {
+			throw new BadRequestException(
+				"Supreme Court API is not configured on this server (SUPREME_COURT_* env vars)."
+			)
+		}
+
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		const npn = scNormalizeId(prof?.npnCommissionNo, "NPN-")
+		if (!prof || !npn) {
+			throw new BadRequestException(
+				"Add your Notary Public Number (NPN) to your profile before submitting the monthly book."
+			)
+		}
+		const nfn = scNormalizeId(env.SUPREME_COURT_NFN, "NFN-")
+
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		const bookNumber = this.resolveMonthlyBookNumber(monthActs, month)
+
+		const orderedActs = [...monthActs].sort((a, b) => {
+			const pa = this.parsePageNumber(a.pageNo)
+			const pb = this.parsePageNumber(b.pageNo)
+			if (pa !== pb) return pa - pb
+			return new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
+		})
+
+		const pdfBytes = await buildEnbBookPdf(orderedActs, {
+			enpName: formatEnpPartyName(prof),
+			rollNumber: scNormalizeId(prof.rollNo, "RN-") || "-",
+			notaryPublicNumber: npn,
+			commissionValidUntil: prof.commissionValidUntil ?? null,
+			notaryFacilityNumber: nfn,
+			bookNumber,
+			year,
+			month,
+		})
+
+		const token = await getSupremeCourtAccessToken()
+		let result: Awaited<ReturnType<typeof uploadEnbToSupremeCourt>>
+		try {
+			result = await uploadEnbToSupremeCourt({
+				token,
+				notaryFacilityNumber: nfn,
+				notaryPublicNumber: npn,
+				notarialBookNumber: bookNumber,
+				year,
+				month,
+				pdfBytes,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
+			return {
+				...base,
+				status: "failed",
+				message: `Supreme Court ENB upload failed: ${msg.slice(0, 300)}`,
+				submittedAt: new Date().toISOString(),
+			}
+		}
+
+		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		if (result.status === "already_exists") {
+			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
+			return {
+				...base,
+				status: "submitted",
+				message: `${bookLabel} is already on file with the ${envLabel}. SC accepts each monthly book only once.`,
+				submittedAt: new Date().toISOString(),
+			}
+		}
+
+		this.log.log(
+			`SC ENB uploaded enp=${enpUserId} book=${bookYearKey} bookNo=${bookNumber} documentId=${result.documentId} s3Key=${result.s3Key}`
+		)
+		return {
+			...base,
+			status: "submitted",
+			message: `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was uploaded to the ${envLabel}. Reference: ${result.documentId || result.s3Key}.`,
 			submittedAt: new Date().toISOString(),
 		}
 	}

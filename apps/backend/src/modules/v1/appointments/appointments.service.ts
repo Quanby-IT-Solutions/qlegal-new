@@ -504,50 +504,50 @@ export class AppointmentsService {
 		appointmentId: string,
 		enpUserId: string
 	): Promise<boolean> {
+		const { ended } = await this.publishIenQuicksignAppointmentToNotarialBook(
+			appointmentId,
+			enpUserId
+		)
+		return ended
+	}
+
+	/**
+	 * Ends a finished IEN QuickSign appointment so its acts appear in the notarial book.
+	 * Live IEN: after every document is ENP-sealed. Pre-signed: after every principal/witness
+	 * signed the ENB. Returns why it could not end yet.
+	 */
+	async publishIenQuicksignAppointmentToNotarialBook(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<{ ended: boolean; reason: string | null }> {
 		const [row] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row || row.enpUserId !== enpUserId) return false
-		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") return false
+		if (!row || row.enpUserId !== enpUserId) {
+			return { ended: false, reason: "Appointment not found." }
+		}
+		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") {
+			return { ended: false, reason: "Not an in-person (IEN) signing appointment." }
+		}
 
 		const now = new Date()
 
 		if (row.status === "ended") {
 			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
 			await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
-			return true
+			return { ended: true, reason: null }
 		}
 
-		if (row.status !== "in_session") return false
-
-		// Live IEN: ENP DocOnChain seal is the final gate for book populate.
-		const notaryRows = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.signerRole, "notary")
-				)
-			)
-		if (notaryRows.length > 0 && notaryRows.some(r => r.status !== "signed")) {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until ENP seals the document`
-			)
-			return false
+		if (row.status !== "in_session") {
+			return { ended: false, reason: `Appointment is ${row.status}, not in session.` }
 		}
 
-		const allDocRows = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
-		if (allDocRows.length > 0 && allDocRows.some(r => r.status !== "signed")) {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until all document signatures are complete`
-			)
-			return false
+		const readiness = await this.meetingEnbSigning.resolveIenNotarialBookReadiness(appointmentId)
+		if (!readiness.ready) {
+			this.log.debug(`IEN QuickSign appointment ${appointmentId}: defer end — ${readiness.reason}`)
+			return { ended: false, reason: readiness.reason }
 		}
 
 		if (row.enbSigningStatus !== "completed") {
@@ -565,10 +565,9 @@ export class AppointmentsService {
 		try {
 			preparedCharge = await this.tokens.prepareSessionCharge(appointmentId)
 		} catch (e) {
-			this.log.warn(
-				`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${e instanceof Error ? e.message : String(e)}`
-			)
-			return false
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${msg}`)
+			return { ended: false, reason: `Session Qredit charge failed: ${msg.slice(0, 200)}` }
 		}
 
 		const [updated] = await db
@@ -582,7 +581,7 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.returning()
 
-		if (!updated) return false
+		if (!updated) return { ended: false, reason: "Could not update the appointment." }
 
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
@@ -599,7 +598,7 @@ export class AppointmentsService {
 		this.log.log(
 			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
 		)
-		return true
+		return { ended: true, reason: null }
 	}
 
 	/** Backfill IEN review QuickSign rows that finished sealing but stayed in_session, or lack registry acts. */
@@ -4908,6 +4907,25 @@ export class AppointmentsService {
 	 * ENP confirms client no-show after the grace window (no silent auto-cancel).
 	 * Deducts the fixed no-show fee from any held meeting payment and credits the remainder.
 	 */
+	async publishIenToNotarialBookForEnp(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<{ ended: boolean; reason: string | null }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		}
+		if (ctx.userId !== row.enpUserId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can publish this session." })
+		}
+		return this.publishIenQuicksignAppointmentToNotarialBook(appointmentId, row.enpUserId)
+	}
+
 	async applyClientNoShow(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string

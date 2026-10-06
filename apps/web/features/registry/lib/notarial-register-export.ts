@@ -10,8 +10,8 @@ const ENF_NAME = "Quanby Legal"
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
 const FACILITY_NAME = "Quanby Legal — Electronic Notary Services"
 
-/** SC Electronic Notarial Book columns: entry no. (0) + cols 1–11 per Rule on Electronic Notarization. */
-export const NOTARIAL_REGISTER_COLUMN_COUNT = 12
+/** Entry no. (0) + cols 1–11 per Rule on Electronic Notarization, plus the SC-issued NRID. */
+export const NOTARIAL_REGISTER_COLUMN_COUNT = 13
 
 export type NotarialRegisterExportContext = {
 	profile: UserProfile
@@ -162,6 +162,13 @@ function resolveInspectCopyColumn(act: RegistryAct): string {
 		.join(" | ")
 }
 
+/** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
+function resolveNridColumn(act: RegistryAct): string {
+	const nrid = act.nrid?.trim() ?? ""
+	if (!nrid || nrid === "—" || nrid.startsWith("NRID-STUB-")) return "Not yet synced"
+	return nrid
+}
+
 function formatEnbSignatureWhen(signedAt: string): string {
 	return new Date(signedAt).toLocaleString("en-PH", {
 		day: "2-digit",
@@ -194,6 +201,7 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
 		auto(resolveNotarizationModeColumn(act)),
 		auto(resolveIncompleteColumn(act)),
 		auto(resolveInspectCopyColumn(act)),
+		auto(resolveNridColumn(act)),
 	]
 }
 
@@ -465,6 +473,7 @@ export function buildNotarialRegisterHtml(
         <th>MODE OF NOTARIZATION (IEN/REN) AND OTHER SIGNIFICANT CIRCUMSTANCES</th>
         <th>REASONS AND CIRCUMSTANCES FOR NOT COMPLETING THE ACT</th>
         <th>INSPECT / COPY / CTC REQUESTS (REQUESTER, IDENTITY, PURPOSE, OUTCOME)</th>
+        <th>SC NOTARIAL REGISTRY ID (NRID)</th>
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>

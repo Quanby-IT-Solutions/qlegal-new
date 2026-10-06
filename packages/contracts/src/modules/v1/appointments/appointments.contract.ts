@@ -515,6 +515,17 @@ export const appointmentsContract = {
 		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
 
+	publishIenToNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/publish-ien-notarial-book",
+			summary:
+				"ENP ends a finished IEN signing appointment so its acts appear in the notarial book (live: after ENP seal; pre-signed: after principal/witness ENB signatures)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.object({ ended: z.boolean(), reason: z.string().nullable() })),
+
 	applyClientNoShow: oc
 		.route({
 			method: "POST",
