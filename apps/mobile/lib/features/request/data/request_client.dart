@@ -313,7 +313,13 @@ class BookingQuote {
   /// refused outright by `acceptQuote`, so offering the control would be offering an
   /// action that cannot finish. An unstated mode offers nothing: the safe direction is the
   /// path the server always accepts.
-  bool get allowsCashPayment => sessionMode == SessionMode.inPerson;
+  ///
+  /// **Never for a consultation** (CON-7, caught by `CON7-T02`). A consultation is
+  /// remote-only, yet the server still guards against "unexpected in_person rows" on one
+  /// (`estimateConsultationSessionTokenCharge`); such a row would otherwise be offered cash
+  /// for a video session.
+  bool get allowsCashPayment =>
+      !isConsultation && sessionMode == SessionMode.inPerson;
 
   /// `bookingQuoteRequiresWalletPayment` — a video session must be paid before it confirms.
   bool get requiresOnlinePayment =>
