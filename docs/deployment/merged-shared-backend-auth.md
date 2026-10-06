@@ -13,6 +13,8 @@ NODE_ENV=production
 BETTER_AUTH_URL=https://merged-qlegal.quanbyit.com
 BETTER_AUTH_TRUSTED_ORIGINS=https://merged-qlegal.quanbyit.com,https://merged-notarioph.quanbyit.com
 CORS_ORIGINS=https://merged-qlegal.quanbyit.com,https://merged-notarioph.quanbyit.com
+LMS_INTEGRATION_QLEGAL_RETURN_URI=https://merged-qlegal.quanbyit.com/sso/callback
+LMS_INTEGRATION_NOTARIO_RETURN_URI=https://merged-notarioph.quanbyit.com/sso/callback
 ```
 
 Notes:
@@ -26,6 +28,9 @@ Notes:
 - Keep both callback URLs in Google OAuth authorized redirect URIs:
   - `https://merged-qlegal.quanbyit.com/api/v1/auth/callback/google`
   - `https://merged-notarioph.quanbyit.com/api/v1/auth/callback/google`
+- `LMS_INTEGRATION_COURSE_URL` can stay shared because it points to QLearn, but
+  each platform needs its own LMS return URI so QLearn sends users back to the
+  white-label host they started from.
 
 ## QLegal Web
 
