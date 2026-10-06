@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
-import { Input } from "@/core/components/ui/input"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -13,6 +13,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { dateToDateKey } from "@/core/lib/date-time-parts"
 
 import {
 	MAX_PROPOSED_SLOTS,
@@ -48,6 +49,8 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 		if (value.slots.length >= MAX_PROPOSED_SLOTS) return
 		patch({ slots: [...value.slots, { date: "", time: "" }] })
 	}
+
+	const today = dateToDateKey(new Date())
 
 	function removeSlot(index: number) {
 		patch({ slots: value.slots.filter((_, i) => i !== index) })
@@ -137,28 +140,15 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 					<div className="space-y-2">
 						{value.slots.map((slot, i) => (
 							<div key={i} className="flex items-end gap-2">
-								<div className="flex-1 space-y-1">
-									<Label className="text-xs" htmlFor={`slot-date-${i}`}>
-										Date
-									</Label>
-									<Input
-										id={`slot-date-${i}`}
-										type="date"
-										value={slot.date}
-										onChange={e => patchSlot(i, { date: e.target.value })}
-									/>
-								</div>
-								<div className="flex-1 space-y-1">
-									<Label className="text-xs" htmlFor={`slot-time-${i}`}>
-										Time
-									</Label>
-									<Input
-										id={`slot-time-${i}`}
-										type="time"
-										value={slot.time}
-										onChange={e => patchSlot(i, { time: e.target.value })}
-									/>
-								</div>
+								<DateTimePicker
+									id={`slot-${i}`}
+									date={slot.date}
+									time={slot.time}
+									onChange={next => patchSlot(i, next)}
+									minDate={today}
+									size="sm"
+									className="flex-1"
+								/>
 								<Button type="button" variant="ghost" size="sm" onClick={() => removeSlot(i)}>
 									Remove
 								</Button>

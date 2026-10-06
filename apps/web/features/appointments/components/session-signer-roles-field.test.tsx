@@ -10,6 +10,15 @@ import {
 
 const FIXED_SCHEDULE = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
 
+/** `HH:mm` of an ISO, nudged so it differs from FIXED_SCHEDULE's time on the same day. */
+function shiftedTime(iso: string): string {
+	const time = toDatetimeLocalValue(iso).split("T")[1] ?? "09:00"
+	const fixed = toDatetimeLocalValue(FIXED_SCHEDULE).split("T")[1]
+	if (time !== fixed) return time
+	const [h = "09", m = "00"] = time.split(":")
+	return `${String((Number(h) + 1) % 24).padStart(2, "0")}:${m}`
+}
+
 describe("SessionSignerRolesField", () => {
 	it("renders signer count, role pickers, and schedules", () => {
 		render(
@@ -22,10 +31,11 @@ describe("SessionSignerRolesField", () => {
 		expect(screen.getByText("Signer roles & schedules")).toBeInTheDocument()
 		expect(screen.getByText("Signer 1")).toBeInTheDocument()
 		expect(screen.getByText("Signer 2")).toBeInTheDocument()
-		const scheduleInputs = screen.getAllByLabelText("Schedule")
-		expect(scheduleInputs).toHaveLength(2)
-		for (const input of scheduleInputs) {
-			expect(input).toHaveAttribute("min")
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		const timeInputs = screen.getAllByLabelText("Schedule time")
+		expect(timeInputs).toHaveLength(2)
+		for (const input of timeInputs) {
+			expect(input).toHaveValue(toDatetimeLocalValue(FIXED_SCHEDULE).split("T")[1])
 		}
 		expect(
 			screen.getByText(/Same time = one session\. Different times = separate/i)
@@ -50,8 +60,8 @@ describe("SessionSignerRolesField", () => {
 		expect(screen.getAllByLabelText("Schedule")).toHaveLength(1)
 		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
 
-		fireEvent.change(screen.getByLabelText("Schedule"), {
-			target: { value: toDatetimeLocalValue(laterIso) },
+		fireEvent.change(screen.getByLabelText("Schedule time"), {
+			target: { value: shiftedTime(laterIso) },
 		})
 
 		expect(onChange).toHaveBeenCalled()
@@ -83,8 +93,8 @@ describe("SessionSignerRolesField", () => {
 			screen.getByText(/You always sign last — set schedules for clients and witnesses only/i)
 		).toBeInTheDocument()
 
-		fireEvent.change(screen.getByLabelText("Schedule"), {
-			target: { value: toDatetimeLocalValue(laterIso) },
+		fireEvent.change(screen.getByLabelText("Schedule time"), {
+			target: { value: shiftedTime(laterIso) },
 		})
 
 		expect(onChange).toHaveBeenCalled()
