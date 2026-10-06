@@ -1,15 +1,64 @@
 import { and, eq, sql } from "drizzle-orm"
 
-import { clientTokenWallets, clientWallets, enpWallets } from "@repo/db/schema"
+import {
+	clientTokenWallets,
+	clientWallets,
+	enpWallets,
+	globalProfileQreditLedger,
+	globalProfileQreditWallets,
+	users,
+} from "@repo/db/schema"
 
 import { applyTokenCreditAgainstDebt } from "@/modules/v1/tokens/lib/token-purchase"
 
 type TokenWalletState = { availableTokens: number; tokenDebt: number }
+type TokenWalletScope = "global_profile" | "workspace"
+type TokenWalletInput = {
+	userId: string
+	workspaceSubOrgId: string
+	now?: Date
+	walletScope?: TokenWalletScope
+	sourcePlatformId?: string | null
+	entryType?: string
+	metadata?: Record<string, unknown>
+}
 
 function requireWorkspace(workspaceSubOrgId: string): string {
 	const id = workspaceSubOrgId?.trim()
 	if (!id) throw new Error("workspaceSubOrgId is required for token wallet operations")
 	return id
+}
+
+async function resolveGlobalProfileIdForWallet(tx: any, userId: string): Promise<string | null> {
+	const [user] = await tx
+		.select({ globalProfileId: users.globalProfileId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	return user?.globalProfileId ?? null
+}
+
+async function appendGlobalQreditLedger(
+	tx: any,
+	input: {
+		globalProfileId: string
+		amount: number
+		entryType: string
+		actorUserId: string
+		sourcePlatformId?: string | null
+		metadata?: Record<string, unknown>
+		now: Date
+	}
+) {
+	await tx.insert(globalProfileQreditLedger).values({
+		globalProfileId: input.globalProfileId,
+		sourcePlatformId: input.sourcePlatformId ?? null,
+		actorUserId: input.actorUserId,
+		amount: input.amount,
+		entryType: input.entryType,
+		metadata: input.metadata ?? {},
+		createdAt: input.now,
+	})
 }
 
 /**
@@ -19,11 +68,46 @@ function requireWorkspace(workspaceSubOrgId: string): string {
 export async function atomicDebitTokenWallet(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; workspaceSubOrgId: string; tokens: number; now?: Date }
+	input: TokenWalletInput & { tokens: number }
 ): Promise<TokenWalletState | null> {
 	const tokens = Math.floor(input.tokens)
 	if (tokens <= 0) {
 		throw new Error("atomicDebitTokenWallet requires a positive token debit")
+	}
+	if (input.walletScope !== "workspace") {
+		const globalProfileId = await resolveGlobalProfileIdForWallet(tx, input.userId)
+		if (globalProfileId) {
+			const now = input.now ?? new Date()
+			const rows = await tx
+				.update(globalProfileQreditWallets)
+				.set({
+					availableTokens: sql`${globalProfileQreditWallets.availableTokens} - ${tokens}`,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(globalProfileQreditWallets.globalProfileId, globalProfileId),
+						sql`${globalProfileQreditWallets.availableTokens} >= ${tokens}`
+					)
+				)
+				.returning({
+					availableTokens: globalProfileQreditWallets.availableTokens,
+					tokenDebt: globalProfileQreditWallets.tokenDebt,
+				})
+			const row = rows[0] ?? null
+			if (row) {
+				await appendGlobalQreditLedger(tx, {
+					globalProfileId,
+					amount: -tokens,
+					entryType: input.entryType ?? "debit",
+					actorUserId: input.userId,
+					sourcePlatformId: input.sourcePlatformId,
+					metadata: input.metadata,
+					now,
+				})
+			}
+			return row
+		}
 	}
 	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
@@ -54,11 +138,60 @@ export async function atomicDebitTokenWallet(
 export async function atomicCreditTokenWalletAgainstDebt(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; workspaceSubOrgId: string; creditTokens: number; now?: Date }
+	input: TokenWalletInput & { creditTokens: number }
 ): Promise<TokenWalletState & { debtRepaid: number; creditedToBalance: number }> {
 	const creditTokens = Math.floor(input.creditTokens)
 	if (creditTokens <= 0) {
 		throw new Error("atomicCreditTokenWalletAgainstDebt requires a positive credit")
+	}
+	if (input.walletScope !== "workspace") {
+		const globalProfileId = await resolveGlobalProfileIdForWallet(tx, input.userId)
+		if (globalProfileId) {
+			const now = input.now ?? new Date()
+			const [before] = await tx
+				.select({
+					availableTokens: globalProfileQreditWallets.availableTokens,
+					tokenDebt: globalProfileQreditWallets.tokenDebt,
+				})
+				.from(globalProfileQreditWallets)
+				.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+				.for("update")
+				.limit(1)
+			const base = before ?? { availableTokens: 0, tokenDebt: 0 }
+			const applied = applyTokenCreditAgainstDebt({
+				availableTokens: base.availableTokens,
+				tokenDebt: base.tokenDebt,
+				creditTokens,
+			})
+			if (before) {
+				await tx
+					.update(globalProfileQreditWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						updatedAt: now,
+					})
+					.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+			} else {
+				await tx.insert(globalProfileQreditWallets).values({
+					globalProfileId,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
+			await appendGlobalQreditLedger(tx, {
+				globalProfileId,
+				amount: creditTokens,
+				entryType: input.entryType ?? "credit",
+				actorUserId: input.userId,
+				sourcePlatformId: input.sourcePlatformId,
+				metadata: input.metadata,
+				now,
+			})
+			return applied
+		}
 	}
 	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
@@ -211,12 +344,61 @@ export async function atomicApplySessionTokenDebit(
 		workspaceSubOrgId: string
 		chargeTokens: number
 		now?: Date
+		walletScope?: TokenWalletScope
+		sourcePlatformId?: string | null
+		entryType?: string
+		metadata?: Record<string, unknown>
 		apply: (before: TokenWalletState) => TokenWalletState & {
 			debitedFromBalance: number
 			addedToDebt: number
 		}
 	}
 ): Promise<TokenWalletState & { debitedFromBalance: number; addedToDebt: number }> {
+	if (input.walletScope !== "workspace") {
+		const globalProfileId = await resolveGlobalProfileIdForWallet(tx, input.userId)
+		if (globalProfileId) {
+			const now = input.now ?? new Date()
+			const [before] = await tx
+				.select({
+					availableTokens: globalProfileQreditWallets.availableTokens,
+					tokenDebt: globalProfileQreditWallets.tokenDebt,
+				})
+				.from(globalProfileQreditWallets)
+				.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+				.for("update")
+				.limit(1)
+			const base = before ?? { availableTokens: 0, tokenDebt: 0 }
+			const applied = input.apply(base)
+			if (before) {
+				await tx
+					.update(globalProfileQreditWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						updatedAt: now,
+					})
+					.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+			} else {
+				await tx.insert(globalProfileQreditWallets).values({
+					globalProfileId,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
+			await appendGlobalQreditLedger(tx, {
+				globalProfileId,
+				amount: -Math.floor(input.chargeTokens),
+				entryType: input.entryType ?? "session_fee",
+				actorUserId: input.userId,
+				sourcePlatformId: input.sourcePlatformId,
+				metadata: input.metadata,
+				now,
+			})
+			return applied
+		}
+	}
 	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
 	const [before] = await tx

@@ -597,6 +597,7 @@ describe("SubOrgTokensService", () => {
 					userId: "enp-1",
 					workspaceSubOrgId: "org-a",
 					creditTokens: 10,
+					walletScope: "workspace",
 				})
 			)
 			expect(result).toEqual({
