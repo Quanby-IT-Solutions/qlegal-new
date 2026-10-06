@@ -52,17 +52,21 @@ test("formatGlobalCapabilitiesBackfillCounts reports review counts", () => {
 			siblingUsersToAttach: 7,
 			identityProfilesToProject: 1,
 			enpProfilesToProject: 2,
-			walletRowsToMerge: 3,
-			walletGlobalProfilesToMerge: 4,
-			conflictingProviderIdentities: 5,
-			conflictingSamePlatformUsers: 6,
+			enpCredentialProfilesToSync: 3,
+			esnappedAccountsToProject: 4,
+			walletRowsToMerge: 5,
+			walletGlobalProfilesToMerge: 6,
+			conflictingProviderIdentities: 7,
+			conflictingSamePlatformUsers: 8,
 		},
 		"dry-run"
 	)
 	assert.match(report, /sibling_users_to_attach=7/)
 	assert.match(report, /identity_profiles_to_project=1/)
-	assert.match(report, /wallet_global_profiles_to_merge=4/)
-	assert.match(report, /conflicting_same_platform_users=6/)
+	assert.match(report, /enp_credential_profiles_to_sync=3/)
+	assert.match(report, /esnapped_accounts_to_project=4/)
+	assert.match(report, /wallet_global_profiles_to_merge=6/)
+	assert.match(report, /conflicting_same_platform_users=8/)
 })
 
 test("identity backfill prefers real KYC records before bypass-only projections", () => {
@@ -80,4 +84,17 @@ test("old-account repair links siblings to certified global profiles without pre
 	assert.match(source, /partition by provider_id, account_id/)
 	assert.match(source, /update global_profile_accounts gpa/)
 	assert.match(source, /having count\(\*\) = 1/)
+})
+
+test("old-account repair projects shared notarial and e-Snapped credentials to sibling ENPs", () => {
+	const source = readFileSync(join(import.meta.dirname, "backfill-global-capabilities.ts"), "utf8")
+	assert.match(source, /enp_credential_profiles_to_sync/)
+	assert.match(source, /certificate_file_object_id/)
+	assert.match(source, /open_availability_json/)
+	assert.match(source, /weekly_availability_json/)
+	assert.match(source, /insert into esnapped_accounts/)
+	assert.match(source, /password_encrypted/)
+	assert.match(source, /hmac_secret_encrypted/)
+	assert.doesNotMatch(source, /client_join_token = targets/)
+	assert.doesNotMatch(source, /billeroo_company_code = targets/)
 })
