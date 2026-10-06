@@ -10,4 +10,13 @@ describe("promoteUserToEnp", () => {
 		expect(source).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
 		expect(source).toMatch(/insert\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
 	})
+
+	it("records promoted ENP and verified identity state on the global profile", () => {
+		expect(source).toContain("globalProfileEnpStatuses")
+		expect(source).toContain("globalProfileIdentityStatuses")
+		expect(source).toMatch(/globalProfileId: user\.globalProfileId/)
+		expect(source).toMatch(/status: "active"/)
+		expect(source).toMatch(/identityStatus: "verified"/)
+		expect(source).toMatch(/onConflictDoUpdate/)
+	})
 })

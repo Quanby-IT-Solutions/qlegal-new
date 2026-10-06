@@ -56,6 +56,10 @@ import {
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import {
+	resolveGlobalCapabilities,
+	type GlobalCapabilities,
+} from "@/modules/v1/auth-profile/lib/global-capabilities"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
@@ -139,6 +143,17 @@ function mapEffectiveIdentityStatus(
 ): IdentityStatusApi {
 	if (kycBypass) return "verified"
 	return dbStatus ? mapIdentityFromEnp(dbStatus) : "unverified"
+}
+
+function mapGlobalEffectiveIdentityStatus(
+	dbStatus: "unverified" | "pending" | "verified" | "failed" | undefined,
+	kycBypass: boolean,
+	globalCapabilities: GlobalCapabilities
+): IdentityStatusApi {
+	if (globalCapabilities.kycBypass || globalCapabilities.identityStatus === "verified") {
+		return "verified"
+	}
+	return mapEffectiveIdentityStatus(dbStatus, kycBypass)
 }
 
 function mapCertificateFromEnp(db: "none" | "certified" | "revoked"): CertificateStatusApi {
@@ -736,6 +751,149 @@ export class AuthProfileService {
 		)
 	}
 
+	private async projectGlobalEnpCapability(
+		userRow: Pick<
+			typeof users.$inferSelect,
+			"id" | "name" | "email" | "globalProfileId" | "phoneE164"
+		>,
+		profilePlatformId: string
+	): Promise<void> {
+		const globalCapabilities = await resolveGlobalCapabilities(userRow.id)
+		if (globalCapabilities.enpStatus !== "active") return
+		if (!userRow.globalProfileId) return
+
+		const [existing] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, userRow.id), eq(enpProfiles.platformId, profilePlatformId)))
+			.limit(1)
+		if (existing) return
+
+		const [source] = await db
+			.select({
+				sourceUser: {
+					globalProfileId: users.globalProfileId,
+				},
+				sourceEnp: {
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					middleName: enpProfiles.middleName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+					phoneE164: enpProfiles.phoneE164,
+					rollNo: enpProfiles.rollNo,
+					rollDate: enpProfiles.rollDate,
+					npnCommissionNo: enpProfiles.npnCommissionNo,
+					commissionValidUntil: enpProfiles.commissionValidUntil,
+					scCommissionStatus: enpProfiles.scCommissionStatus,
+					scCommissionStatusSyncedAt: enpProfiles.scCommissionStatusSyncedAt,
+					scCommissionStatusAdminOverride: enpProfiles.scCommissionStatusAdminOverride,
+					ptrNo: enpProfiles.ptrNo,
+					ptrLocation: enpProfiles.ptrLocation,
+					ptrDate: enpProfiles.ptrDate,
+					ibpNo: enpProfiles.ibpNo,
+					ibpDate: enpProfiles.ibpDate,
+					mcleNo: enpProfiles.mcleNo,
+					mclePeriod: enpProfiles.mclePeriod,
+					mcleDate: enpProfiles.mcleDate,
+					notaryAddress: enpProfiles.notaryAddress,
+					homeStreet: enpProfiles.homeStreet,
+					barangay: enpProfiles.barangay,
+					cityProvince: enpProfiles.cityProvince,
+					certificateStatus: enpProfiles.certificateStatus,
+					certificateId: enpProfiles.certificateId,
+					directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp,
+					directorySpecializations: enpProfiles.directorySpecializations,
+					legalSpecializations: enpProfiles.legalSpecializations,
+					notarialActRates: enpProfiles.notarialActRates,
+					directoryOfferedModes: enpProfiles.directoryOfferedModes,
+					courseCompletedAt: enpProfiles.courseCompletedAt,
+					tokenPurchaseSupplementAcknowledgedAt:
+						enpProfiles.tokenPurchaseSupplementAcknowledgedAt,
+				},
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(users.globalProfileId, userRow.globalProfileId))
+			.orderBy(desc(enpProfiles.updatedAt))
+			.limit(1)
+
+		const sourceEnp = source?.sourceEnp
+		const fallbackParts = splitDisplayName(userRow.name)
+		const firstName = sourceEnp?.firstName ?? fallbackParts.firstName
+		const middleName = sourceEnp?.middleName ?? fallbackParts.middleName
+		const lastName = sourceEnp?.lastName ?? fallbackParts.lastName
+		const now = new Date()
+
+		await db.transaction(async tx => {
+			const [personal] = await tx
+				.insert(subOrgs)
+				.values({
+					platformId: profilePlatformId,
+					ownerId: userRow.id,
+					name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+					kind: "personal",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning({ id: subOrgs.id })
+			if (!personal) throw new NotFoundException("Failed to create personal ENP workspace")
+
+			await tx.insert(enpProfiles).values({
+				platformId: profilePlatformId,
+				userId: userRow.id,
+				subOrgId: personal.id,
+				firmSubOrgId: null,
+				prefix: sourceEnp?.prefix ?? null,
+				firstName,
+				middleName,
+				lastName,
+				suffix: sourceEnp?.suffix ?? null,
+				phoneE164: sourceEnp?.phoneE164 ?? userRow.phoneE164 ?? null,
+				rollNo: sourceEnp?.rollNo ?? null,
+				rollDate: sourceEnp?.rollDate ?? null,
+				npnCommissionNo: sourceEnp?.npnCommissionNo ?? null,
+				commissionValidUntil: sourceEnp?.commissionValidUntil ?? null,
+				scCommissionStatus: sourceEnp?.scCommissionStatus ?? null,
+				scCommissionStatusSyncedAt: sourceEnp?.scCommissionStatusSyncedAt ?? null,
+				scCommissionStatusAdminOverride:
+					sourceEnp?.scCommissionStatusAdminOverride ?? false,
+				ptrNo: sourceEnp?.ptrNo ?? null,
+				ptrLocation: sourceEnp?.ptrLocation ?? null,
+				ptrDate: sourceEnp?.ptrDate ?? null,
+				ibpNo: sourceEnp?.ibpNo ?? null,
+				ibpDate: sourceEnp?.ibpDate ?? null,
+				mcleNo: sourceEnp?.mcleNo ?? null,
+				mclePeriod: sourceEnp?.mclePeriod ?? null,
+				mcleDate: sourceEnp?.mcleDate ?? null,
+				notaryAddress: sourceEnp?.notaryAddress ?? null,
+				homeStreet: sourceEnp?.homeStreet ?? null,
+				barangay: sourceEnp?.barangay ?? null,
+				cityProvince: sourceEnp?.cityProvince ?? null,
+				identityStatus:
+					globalCapabilities.identityStatus === "verified" ? "verified" : "pending",
+				identityVerifiedAt:
+					globalCapabilities.identityStatus === "verified" ? now : null,
+				certificateStatus: sourceEnp?.certificateStatus ?? "certified",
+				certificateId: sourceEnp?.certificateId ?? null,
+				directoryBaseFeePhp: sourceEnp?.directoryBaseFeePhp ?? 500,
+				directorySpecializations: sourceEnp?.directorySpecializations ?? [],
+				legalSpecializations: sourceEnp?.legalSpecializations ?? [],
+				notarialActRates: sourceEnp?.notarialActRates ?? {},
+				directoryOfferedModes: sourceEnp?.directoryOfferedModes ?? [
+					"remote",
+					"in_person",
+					"hybrid",
+				],
+				courseCompletedAt: sourceEnp?.courseCompletedAt ?? now,
+				tokenPurchaseSupplementAcknowledgedAt:
+					sourceEnp?.tokenPurchaseSupplementAcknowledgedAt ?? now,
+				createdAt: now,
+				updatedAt: now,
+			})
+		})
+	}
+
 	async getProfile(
 		userId: string,
 		_qlegalRole: QlegalRole,
@@ -744,6 +902,8 @@ export class AuthProfileService {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
+		await this.projectGlobalEnpCapability(userRow, profilePlatformId)
+		const globalCapabilities = await resolveGlobalCapabilities(userId)
 
 		// Fire-and-forget: returning users (e.g. after staging→prelive) join the configured
 		// DocOnChain parent org on sign-in profile load. Membership is checked first; failures
@@ -784,7 +944,7 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const kycBypass = userRow.kycBypass === true
+		const kycBypass = userRow.kycBypass === true || globalCapabilities.kycBypass
 		const [enpBlockedReference, clientBlockedReference] = await Promise.all([
 			loadIdentityBlockedReference(enpRow),
 			loadIdentityBlockedReference(clientRow),
@@ -830,7 +990,11 @@ export class AuthProfileService {
 		}
 
 		if (role === "enp" && enpRow) {
-			const identityStatus = mapEffectiveIdentityStatus(enpRow.identityStatus, kycBypass)
+			const identityStatus = mapGlobalEffectiveIdentityStatus(
+				enpRow.identityStatus,
+				kycBypass,
+				globalCapabilities
+			)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -915,7 +1079,11 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 						}
-			const identityStatus = mapEffectiveIdentityStatus(clientRow.identityStatus, kycBypass)
+			const identityStatus = mapGlobalEffectiveIdentityStatus(
+				clientRow.identityStatus,
+				kycBypass,
+				globalCapabilities
+			)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
 				userId,
 				role,
@@ -991,7 +1159,7 @@ export class AuthProfileService {
 		}
 
 		const fallbackNameParts = splitDisplayName(userRow.name)
-		const identityStatus = mapEffectiveIdentityStatus(undefined, kycBypass)
+		const identityStatus = mapGlobalEffectiveIdentityStatus(undefined, kycBypass, globalCapabilities)
 		const dailyLiveness = await resolveDailyLivenessProfileFields({
 			userId,
 			role,
@@ -1075,9 +1243,11 @@ export class AuthProfileService {
 				name: users.name,
 				image: users.image,
 				platformId: users.platformId,
+				globalProfileId: users.globalProfileId,
 				platformRole: users.platformRole,
 				complianceAuditAccess: users.complianceAuditAccess,
 				kycBypass: users.kycBypass,
+				phoneE164: users.phoneE164,
 				termsAcceptedAt: users.termsAcceptedAt,
 				deletedAt: users.deletedAt,
 			})
@@ -1086,6 +1256,8 @@ export class AuthProfileService {
 			.limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 		const profilePlatformId = userRow.platformId ?? DEFAULT_PLATFORM_ID
+		await this.projectGlobalEnpCapability(userRow, profilePlatformId)
+		const globalCapabilities = await resolveGlobalCapabilities(userId)
 
 		// Fire-and-forget: site layout loads bootstrap on every authenticated page — covers
 		// clients who never hit GET /profile/me (appointments shell, nav-only pages, etc.).
@@ -1135,7 +1307,7 @@ export class AuthProfileService {
 		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const kycBypass = userRow.kycBypass === true
+		const kycBypass = userRow.kycBypass === true || globalCapabilities.kycBypass
 		const hasEnpProfile = Boolean(enpRow)
 		const accountRoleBadge = resolveAccountRoleBadge({
 			hasEnpProfile,
@@ -1150,10 +1322,14 @@ export class AuthProfileService {
 			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
 		const identityStatus =
 			role === "enp" && enpRow
-				? mapEffectiveIdentityStatus(enpRow.identityStatus, kycBypass)
+				? mapGlobalEffectiveIdentityStatus(enpRow.identityStatus, kycBypass, globalCapabilities)
 				: clientRow
-					? mapEffectiveIdentityStatus(clientRow.identityStatus, kycBypass)
-					: mapEffectiveIdentityStatus(undefined, kycBypass)
+					? mapGlobalEffectiveIdentityStatus(
+							clientRow.identityStatus,
+							kycBypass,
+							globalCapabilities
+						)
+					: mapGlobalEffectiveIdentityStatus(undefined, kycBypass, globalCapabilities)
 		const [dailyLiveness, secretaryKind] = await Promise.all([
 			resolveDailyLivenessProfileFields({
 				userId,

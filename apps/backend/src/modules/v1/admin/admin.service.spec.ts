@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Logger } from "@nestjs/common"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { PgDialect } from "drizzle-orm/pg-core"
 
 import type { AdminUser } from "@repo/contracts"
@@ -70,6 +72,24 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 const DATA_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+describe("AdminService global capability writes", () => {
+	const source = readFileSync(join(__dirname, "admin.service.ts"), "utf8")
+
+	it("projects KYC bypass changes to the global identity status table", () => {
+		const start = source.indexOf("async setUserKycBypass(")
+		const end = source.indexOf("async promoteUserToEnp(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("globalProfileIdentityStatuses")
+		expect(method).toContain("updated.globalProfileId")
+		expect(method).toMatch(/kycBypass: enabled/)
+		expect(method).toMatch(/livenessBypass: enabled/)
+		expect(method).toMatch(/onConflictDoUpdate/)
+	})
+})
 
 const dbMock = db as unknown as {
 	execute: jest.Mock

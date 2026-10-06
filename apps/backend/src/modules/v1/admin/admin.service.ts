@@ -100,6 +100,7 @@ import {
 	enpProfiles,
 	enterpriseApplications,
 	fileObjects,
+	globalProfileIdentityStatuses,
 	hypervergeTransactions,
 	integrationApiKeys,
 	integrationUserLinks,
@@ -1871,6 +1872,38 @@ export class AdminService {
 			.where(eq(users.id, userId))
 			.returning()
 		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		if (updated.globalProfileId) {
+			await db
+				.insert(globalProfileIdentityStatuses)
+				.values({
+					globalProfileId: updated.globalProfileId,
+					identityStatus: enabled ? "verified" : "unverified",
+					identityVerifiedAt: enabled ? now : null,
+					kycBypass: enabled,
+					livenessBypass: enabled,
+					sourcePlatformId: updated.platformId ?? null,
+					sourceUserId: updated.id,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: globalProfileIdentityStatuses.globalProfileId,
+					set: {
+						...(enabled
+							? {
+									identityStatus: "verified" as const,
+									identityVerifiedAt: now,
+								}
+							: {}),
+						kycBypass: enabled,
+						livenessBypass: enabled,
+						sourcePlatformId: updated.platformId ?? null,
+						sourceUserId: updated.id,
+						updatedAt: now,
+					},
+				})
+		}
 
 		if (enabled) {
 			const verified = {
