@@ -6408,6 +6408,126 @@ abstract class AppL10n {
   /// **'You have a new message. Open NotarioPH to read it.'**
   String get notLockScreenBody;
 
+  /// Redacted lock-screen body for a session, document or account alert. Names nothing: a lock screen is visible to whoever picks the phone up.
+  ///
+  /// In en, this message translates to:
+  /// **'You have an update. Open NotarioPH to see it.'**
+  String get notLockScreenUpdateBody;
+
+  /// Client alert: payment confirmed and the session is booked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session is booked'**
+  String get notAlertBookedTitle;
+
+  /// Body for notAlertBookedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open it to see when it is and how to join.'**
+  String get notAlertBookedBody;
+
+  /// Lawyer alert: a client paid and their session is booked.
+  ///
+  /// In en, this message translates to:
+  /// **'A session is booked'**
+  String get notAlertClientPaidTitle;
+
+  /// Body for notAlertClientPaidTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your client has paid. See it in your appointments.'**
+  String get notAlertClientPaidBody;
+
+  /// Client alert: the lawyer or notary opened the session room. Time-critical.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session is ready'**
+  String get notAlertRoomOpenTitle;
+
+  /// Body for notAlertRoomOpenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The room is open. Join when you\'re ready.'**
+  String get notAlertRoomOpenBody;
+
+  /// Client alert: the session ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session is complete'**
+  String get notAlertSessionDoneTitle;
+
+  /// Body for notAlertSessionDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'See what happens next in Documents.'**
+  String get notAlertSessionDoneBody;
+
+  /// Signer alert: the multi-signer session is ready for this signer.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s your turn to sign'**
+  String get notAlertYourTurnTitle;
+
+  /// Body for notAlertYourTurnTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Join the session now.'**
+  String get notAlertYourTurnBody;
+
+  /// Client alert: a lawyer or notary took the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request was accepted'**
+  String get notAlertAcceptedTitle;
+
+  /// Body for notAlertAcceptedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s being reviewed. We\'ll tell you when your quote is ready.'**
+  String get notAlertAcceptedBody;
+
+  /// Client alert: the quote was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your quote is ready'**
+  String get notAlertQuoteReadyTitle;
+
+  /// Body for notAlertQuoteReadyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review it and choose what to do next.'**
+  String get notAlertQuoteReadyBody;
+
+  /// Lawyer alert: a new request entered the open pool.
+  ///
+  /// In en, this message translates to:
+  /// **'A new request is waiting'**
+  String get notAlertNewRequestTitle;
+
+  /// Lawyer alert: a client sent a request to this lawyer directly.
+  ///
+  /// In en, this message translates to:
+  /// **'A request was sent to you'**
+  String get notAlertDirectRequestTitle;
+
+  /// Body for both lawyer request alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Open your appointments to review it.'**
+  String get notAlertNewRequestBody;
+
+  /// Account alert: the identity verification result returned.
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity check is back'**
+  String get notAlertIdentityTitle;
+
+  /// Body for notAlertIdentityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the app to see the result.'**
+  String get notAlertIdentityBody;
+
   /// NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong.
   ///
   /// In en, this message translates to:

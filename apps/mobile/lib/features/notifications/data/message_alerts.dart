@@ -6,8 +6,14 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
+import 'package:mobile/features/notifications/domain/record_alerts.dart';
 
 /// Tells the user a message arrived, wherever they are in the app (NOT-1, `WN-150`).
+///
+/// **And, since 2026-10-06, that a session, document or identity check moved.** Sean asked
+/// for every switch on the notification settings screen to have something behind it; the
+/// server already emits those moments to the same user room, so the same connection hears
+/// them. Which events, and when each is news, is `recordAlertFor`'s.
 ///
 /// **Why this exists separately from `SocketSessionEvents`.** That class joins a notarial
 /// session's room and reports what happens inside it, so it only hears anything while the
@@ -32,6 +38,10 @@ class MessageAlerts {
     buildPayload,
     required Future<bool> Function(String conversationId) isUnread,
     void Function(String conversationId)? onConversationUpdated,
+    Future<PushPayload?> Function(String event, Object? data, DateTime at)?
+    buildRecordPayload,
+    LockScreenPreview Function()? recordPreview,
+    void Function()? onRecordUpdated,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
@@ -40,6 +50,9 @@ class MessageAlerts {
        _readToken = readToken,
        _redacted = redactedPreview,
        _buildPayload = buildPayload,
+       _buildRecordPayload = buildRecordPayload,
+       _recordPreview = recordPreview,
+       _onRecordUpdated = onRecordUpdated,
        _connect = connect ?? io.io,
        _now = now ?? DateTime.now;
 
@@ -70,6 +83,25 @@ class MessageAlerts {
   /// cards are derived from the server's unread list, so they are stale the moment a
   /// conversation changes, whether or not a banner is raised for it.
   final void Function(String conversationId)? _onUpdated;
+
+  /// The card for a record event (`RecordAlertEvents`), or `null` when it is not news.
+  ///
+  /// **The same connection, not a second one.** Sessions, documents and identity results
+  /// are emitted to the user's room exactly as messages are, so one socket hears them all;
+  /// a channel per category would be five connections to the same room. Absent, the
+  /// channel carries messages only, which is what every existing caller expects.
+  final Future<PushPayload?> Function(String event, Object? data, DateTime at)?
+  _buildRecordPayload;
+
+  /// What a locked screen shows for a record event: "you have an update", never "a new
+  /// message", which would be untrue (FR-NOT-06 redaction, different words).
+  final LockScreenPreview Function()? _recordPreview;
+
+  /// Told after **every** record event, news or not, so the screens that show a record's
+  /// status re-read it: the centre's inbox, and the documents list a "Your session is
+  /// complete" tap lands on. An event that raises nothing (`approved`) still changed the
+  /// row (found on the device, 2026-10-06).
+  final void Function()? _onRecordUpdated;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -112,8 +144,13 @@ class MessageAlerts {
     });
     _socket = socket;
 
+    socket.on(conversationUpdated, _onConversationUpdated);
+    if (_buildRecordPayload != null) {
+      for (final String event in RecordAlertEvents.all) {
+        socket.on(event, (Object? data) => _onRecordEvent(event, data));
+      }
+    }
     socket
-      ..on(conversationUpdated, _onConversationUpdated)
       // **Legible on a device, because nothing else here is** (`WN-129`'s lesson). A
       // channel that silently fails to connect looks identical to one with nothing to say,
       // and `WN-151` was exactly that for two epics. Debug-only, through the SEC-03 seam.
@@ -162,6 +199,42 @@ class MessageAlerts {
     );
     _onUpdated?.call(conversationId);
     unawaited(_raise(conversationId));
+  }
+
+  void _onRecordEvent(String event, Object? data) {
+    QDiagnostics.debugPrint('[alerts] $event');
+    unawaited(_raiseRecord(event, data));
+  }
+
+  Future<void> _raiseRecord(String event, Object? data) async {
+    final builder = _buildRecordPayload;
+    if (builder == null) return;
+    try {
+      final DateTime at = _now();
+      final PushPayload? payload = await builder(event, data, at);
+      if (payload == null) {
+        QDiagnostics.debugPrint(
+          '[alerts] $event is not news here; none raised',
+        );
+        return;
+      }
+      // The gateway writes the card, then rules on the banner: switch, quiet hours, and
+      // the session category's consented override. Nothing is decided here.
+      await _delivery.deliver(
+        payload,
+        at: at,
+        locked: true,
+        redacted: (_recordPreview ?? _redacted)(),
+      );
+      QDiagnostics.debugPrint(
+        '[alerts] passed to the presenter: ${payload.id}',
+      );
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[alerts] could not raise $event: $error');
+    } finally {
+      // After delivery, so a centre that re-reads finds the card just written.
+      _onRecordUpdated?.call();
+    }
   }
 
   Future<void> _raise(String conversationId) async {

@@ -3741,6 +3741,70 @@ class AppL10nEn extends AppL10n {
       'You have a new message. Open NotarioPH to read it.';
 
   @override
+  String get notLockScreenUpdateBody =>
+      'You have an update. Open NotarioPH to see it.';
+
+  @override
+  String get notAlertBookedTitle => 'Your session is booked';
+
+  @override
+  String get notAlertBookedBody => 'Open it to see when it is and how to join.';
+
+  @override
+  String get notAlertClientPaidTitle => 'A session is booked';
+
+  @override
+  String get notAlertClientPaidBody =>
+      'Your client has paid. See it in your appointments.';
+
+  @override
+  String get notAlertRoomOpenTitle => 'Your session is ready';
+
+  @override
+  String get notAlertRoomOpenBody =>
+      'The room is open. Join when you\'re ready.';
+
+  @override
+  String get notAlertSessionDoneTitle => 'Your session is complete';
+
+  @override
+  String get notAlertSessionDoneBody => 'See what happens next in Documents.';
+
+  @override
+  String get notAlertYourTurnTitle => 'It\'s your turn to sign';
+
+  @override
+  String get notAlertYourTurnBody => 'Join the session now.';
+
+  @override
+  String get notAlertAcceptedTitle => 'Your request was accepted';
+
+  @override
+  String get notAlertAcceptedBody =>
+      'It\'s being reviewed. We\'ll tell you when your quote is ready.';
+
+  @override
+  String get notAlertQuoteReadyTitle => 'Your quote is ready';
+
+  @override
+  String get notAlertQuoteReadyBody => 'Review it and choose what to do next.';
+
+  @override
+  String get notAlertNewRequestTitle => 'A new request is waiting';
+
+  @override
+  String get notAlertDirectRequestTitle => 'A request was sent to you';
+
+  @override
+  String get notAlertNewRequestBody => 'Open your appointments to review it.';
+
+  @override
+  String get notAlertIdentityTitle => 'Your identity check is back';
+
+  @override
+  String get notAlertIdentityBody => 'Open the app to see the result.';
+
+  @override
   String get notUnavailableTitle => 'We can\'t send you messages yet';
 
   @override
@@ -9306,6 +9370,78 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notLockScreenBody =>
       '«Ÿôû ĥávé á ñéŵ méššáğé. Ôpéñ ÑôţářîôPĤ ţô řéáð îţ. ng ang mga sa ay at»';
+
+  @override
+  String get notLockScreenUpdateBody =>
+      '«Ÿôû ĥávé áñ ûpðáţé. Ôpéñ ÑôţářîôPĤ ţô šéé îţ. ng ang mga sa ay at»';
+
+  @override
+  String get notAlertBookedTitle => '«Ÿôûř šéššîôñ îš bôôķéð ng ang mga»';
+
+  @override
+  String get notAlertBookedBody =>
+      '«Ôpéñ îţ ţô šéé ŵĥéñ îţ îš áñð ĥôŵ ţô ĵôîñ. ng ang mga sa ay»';
+
+  @override
+  String get notAlertClientPaidTitle => '«Á šéššîôñ îš bôôķéð ng ang mga»';
+
+  @override
+  String get notAlertClientPaidBody =>
+      '«Ÿôûř çļîéñţ ĥáš páîð. Šéé îţ îñ ÿôûř áppôîñţméñţš. ng ang mga sa ay at»';
+
+  @override
+  String get notAlertRoomOpenTitle => '«Ÿôûř šéššîôñ îš řéáðÿ ng ang mga»';
+
+  @override
+  String get notAlertRoomOpenBody =>
+      '«Ţĥé řôôm îš ôpéñ. Ĵôîñ ŵĥéñ ÿôû\'řé řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get notAlertSessionDoneTitle =>
+      '«Ÿôûř šéššîôñ îš çômpļéţé ng ang mga»';
+
+  @override
+  String get notAlertSessionDoneBody =>
+      '«Šéé ŵĥáţ ĥáppéñš ñéxţ îñ Ðôçûméñţš. ng ang mga sa»';
+
+  @override
+  String get notAlertYourTurnTitle => '«Îţ\'š ÿôûř ţûřñ ţô šîğñ ng ang mga»';
+
+  @override
+  String get notAlertYourTurnBody => '«Ĵôîñ ţĥé šéššîôñ ñôŵ. ng ang mga»';
+
+  @override
+  String get notAlertAcceptedTitle => '«Ÿôûř řéqûéšţ ŵáš áççépţéð ng ang mga»';
+
+  @override
+  String get notAlertAcceptedBody =>
+      '«Îţ\'š béîñğ řévîéŵéð. Ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ÿôûř qûôţé îš řéáðÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notAlertQuoteReadyTitle => '«Ÿôûř qûôţé îš řéáðÿ ng ang mga»';
+
+  @override
+  String get notAlertQuoteReadyBody =>
+      '«Řévîéŵ îţ áñð çĥôôšé ŵĥáţ ţô ðô ñéxţ. ng ang mga sa ay»';
+
+  @override
+  String get notAlertNewRequestTitle => '«Á ñéŵ řéqûéšţ îš ŵáîţîñğ ng ang mga»';
+
+  @override
+  String get notAlertDirectRequestTitle =>
+      '«Á řéqûéšţ ŵáš šéñţ ţô ÿôû ng ang mga»';
+
+  @override
+  String get notAlertNewRequestBody =>
+      '«Ôpéñ ÿôûř áppôîñţméñţš ţô řévîéŵ îţ. ng ang mga sa ay»';
+
+  @override
+  String get notAlertIdentityTitle =>
+      '«Ÿôûř îðéñţîţÿ çĥéçķ îš báçķ ng ang mga»';
+
+  @override
+  String get notAlertIdentityBody =>
+      '«Ôpéñ ţĥé ápp ţô šéé ţĥé řéšûļţ. ng ang mga sa»';
 
   @override
   String get notUnavailableTitle =>
