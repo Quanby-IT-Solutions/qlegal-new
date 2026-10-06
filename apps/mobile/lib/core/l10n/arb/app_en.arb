@@ -4704,6 +4704,94 @@
   "@notLockScreenBody": {
     "description": "NOT-1 / FR-NOT-06 — the redacted lock-screen body. No document name, no party, no status: a lock screen is visible to whoever picks the phone up."
   },
+  "notLockScreenUpdateBody": "You have an update. Open NotarioPH to see it.",
+  "@notLockScreenUpdateBody": {
+    "description": "Redacted lock-screen body for a session, document or account alert. Names nothing: a lock screen is visible to whoever picks the phone up."
+  },
+  "notAlertBookedTitle": "Your session is booked",
+  "@notAlertBookedTitle": {
+    "description": "Client alert: payment confirmed and the session is booked."
+  },
+  "notAlertBookedBody": "Open it to see when it is and how to join.",
+  "@notAlertBookedBody": {
+    "description": "Body for notAlertBookedTitle."
+  },
+  "notAlertClientPaidTitle": "A session is booked",
+  "@notAlertClientPaidTitle": {
+    "description": "Lawyer alert: a client paid and their session is booked."
+  },
+  "notAlertClientPaidBody": "Your client has paid. See it in your appointments.",
+  "@notAlertClientPaidBody": {
+    "description": "Body for notAlertClientPaidTitle."
+  },
+  "notAlertRoomOpenTitle": "Your session is ready",
+  "@notAlertRoomOpenTitle": {
+    "description": "Client alert: the lawyer or notary opened the session room. Time-critical."
+  },
+  "notAlertRoomOpenBody": "The room is open. Join when you're ready.",
+  "@notAlertRoomOpenBody": {
+    "description": "Body for notAlertRoomOpenTitle."
+  },
+  "notAlertSessionDoneTitle": "Your session is complete",
+  "@notAlertSessionDoneTitle": {
+    "description": "Client alert: the session ended."
+  },
+  "notAlertSessionDoneBody": "See what happens next in Documents.",
+  "@notAlertSessionDoneBody": {
+    "description": "Body for notAlertSessionDoneTitle."
+  },
+  "notAlertYourTurnTitle": "It's your turn to sign",
+  "@notAlertYourTurnTitle": {
+    "description": "Signer alert: the multi-signer session is ready for this signer."
+  },
+  "notAlertYourTurnBody": "Join the session now.",
+  "@notAlertYourTurnBody": {
+    "description": "Body for notAlertYourTurnTitle."
+  },
+  "notAlertAcceptedTitle": "Your request was accepted",
+  "@notAlertAcceptedTitle": {
+    "description": "Client alert: a lawyer or notary took the request."
+  },
+  "notAlertAcceptedBody": "It's being reviewed. We'll tell you when your quote is ready.",
+  "@notAlertAcceptedBody": {
+    "description": "Body for notAlertAcceptedTitle."
+  },
+  "notAlertQuoteReadyTitle": "Your quote is ready",
+  "@notAlertQuoteReadyTitle": {
+    "description": "Client alert: the quote was sent."
+  },
+  "notAlertQuoteReadyBody": "Review it and choose what to do next.",
+  "@notAlertQuoteReadyBody": {
+    "description": "Body for notAlertQuoteReadyTitle."
+  },
+  "notAlertApprovedTitle": "Your document was approved",
+  "@notAlertApprovedTitle": {
+    "description": "Client alert: the document review was approved."
+  },
+  "notAlertApprovedBody": "Open Documents to see what's next.",
+  "@notAlertApprovedBody": {
+    "description": "Body for notAlertApprovedTitle."
+  },
+  "notAlertNewRequestTitle": "A new request is waiting",
+  "@notAlertNewRequestTitle": {
+    "description": "Lawyer alert: a new request entered the open pool."
+  },
+  "notAlertDirectRequestTitle": "A request was sent to you",
+  "@notAlertDirectRequestTitle": {
+    "description": "Lawyer alert: a client sent a request to this lawyer directly."
+  },
+  "notAlertNewRequestBody": "Open your appointments to review it.",
+  "@notAlertNewRequestBody": {
+    "description": "Body for both lawyer request alerts."
+  },
+  "notAlertIdentityTitle": "Your identity check is back",
+  "@notAlertIdentityTitle": {
+    "description": "Account alert: the identity verification result returned."
+  },
+  "notAlertIdentityBody": "Open the app to see the result.",
+  "@notAlertIdentityBody": {
+    "description": "Body for notAlertIdentityTitle."
+  },
   "notUnavailableTitle": "We can't send you messages yet",
   "@notUnavailableTitle": {
     "description": "NOT-1 / INT-08 — push is a named backend gap and the FCM/APNS configuration is Client-supplied. Says the app cannot, never that the user's settings are wrong."

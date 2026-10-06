@@ -12,6 +12,7 @@ import 'package:mobile/features/notifications/data/device_notification_presenter
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
+import 'package:mobile/features/notifications/domain/record_alerts.dart';
 import 'package:mobile/features/notifications/data/message_alerts.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
@@ -22,6 +23,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -178,6 +180,31 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
     at,
     lookupAppL10n(ref.read(localeControllerProvider)),
   ),
+  // Sessions, documents and identity (Sean, 2026-10-06: every switch needs a producer).
+  // **Which side the user is on comes from the profile**, because the events carry no
+  // actor; a profile that cannot be read is no alert rather than a guess, since the
+  // wrong guess tells a lawyer about their own quote.
+  buildRecordPayload: (String event, Object? data, DateTime at) async {
+    final UserProfile? profile = await ref
+        .read(currentProfileProvider.future)
+        .catchError((Object _) => null);
+    if (profile == null) return null;
+    return recordAlertFor(
+      event,
+      data,
+      audience: profile.isEnp ? AlertAudience.lawyer : AlertAudience.client,
+      l10n: lookupAppL10n(ref.read(localeControllerProvider)),
+      at: at,
+    );
+  },
+  recordPreview: () {
+    final AppL10n l10n = lookupAppL10n(ref.read(localeControllerProvider));
+    return LockScreenPreview(
+      title: l10n.notLockScreenTitle,
+      body: l10n.notLockScreenUpdateBody,
+    );
+  },
+  onRecordDelivered: () => ref.invalidate(notificationCentreProvider),
 );
 
 @Riverpod(keepAlive: true)
