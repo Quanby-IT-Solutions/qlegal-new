@@ -126,9 +126,13 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   String money(num n) => '₱${NumberFormat('#,##0.##').format(n)}';
-  bool get allowed =>
+
+  /// Whether this profile may act on [r] (CON-13): identity always, the commission only for
+  /// a notarisation ([enpCommissionBlocks], the rule the list screen applies too). Per
+  /// record on purpose: one screen can hold an upload and its meeting.
+  bool allowedFor(EnpRecord r) =>
       widget.profile.identityStatus.isVerified &&
-      !widget.profile.commissionBlocked;
+      !enpCommissionBlocks(widget.profile, r);
   Widget badge(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
@@ -364,7 +368,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       children: [
         if (widget.review && r.status == 'open')
           FilledButton(
-            onPressed: !_busy && allowed && r.canClaim
+            onPressed: !_busy && allowedFor(r) && r.canClaim
                 ? () => _act(() => widget.onClaim(r))
                 : null,
             child: const Text('Approve'),
@@ -373,7 +377,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             r.status == 'pending' &&
             r.ownedBy(widget.profile.id))
           FilledButton(
-            onPressed: !_busy && allowed
+            onPressed: !_busy && allowedFor(r)
                 ? () => _act(() => widget.onQuote(r))
                 : null,
             child: const Text('Send quote'),
@@ -387,7 +391,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               'in_session',
             ].contains(m.status))
           OutlinedButton(
-            onPressed: !_busy && allowed
+            onPressed: !_busy && allowedFor(m)
                 ? () => _act(() => widget.onCancel(m))
                 : null,
             child: const Text('Cancel appointment'),
@@ -395,7 +399,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         if (m != null &&
             remote &&
             owns &&
-            allowed &&
+            allowedFor(m) &&
             !split &&
             m.status == 'confirmed') ...[
           FilledButton(
@@ -413,7 +417,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         if (m != null &&
             remote &&
             owns &&
-            allowed &&
+            allowedFor(m) &&
             !split &&
             m.status == 'in_session' &&
             m.flag('canRejoin'))
@@ -421,7 +425,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
             child: const Text('Join meeting'),
           ),
-        if (m != null && owns && allowed && split)
+        if (m != null && owns && allowedFor(m) && split)
           for (var i = 0; i < children.length; i++) ...[
             OutlinedButton(
               onPressed:
@@ -451,7 +455,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             r.ownedBy(widget.profile.id) &&
             r.text('activeQuicksignProjectId').isNotEmpty)
           FilledButton(
-            onPressed: _busy || !allowed
+            onPressed: _busy || !allowedFor(r)
                 ? null
                 : () => _act(() async {
                     final project = await api.quicksign(
@@ -476,8 +480,13 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: _busy ? null : () => _quoteReview(r),
             child: const Text('Review quote'),
           ),
-        if (m != null && remote && !allowed)
-          const Text('Verify identity on Profile to join'),
+        if (m != null && remote && !allowedFor(m))
+          Text(
+            widget.profile.identityStatus.isVerified
+                ? widget.profile.commissionBlockReason ??
+                      'Your commission is not active. Notarial actions are unavailable.'
+                : 'Verify identity on Profile to join',
+          ),
       ],
     );
   }
@@ -512,7 +521,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             style: TextStyle(fontSize: 12),
           ),
           if (edit &&
-              allowed &&
+              allowedFor(r) &&
               r.ownedBy(widget.profile.id) &&
               !r.isConsultation &&
               ['confirmed', 'in_session'].contains(r.status))
@@ -650,7 +659,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             if (_meeting != null &&
                 _meeting!.text('sessionMode') == 'hybrid' &&
                 _meeting!.ownedBy(widget.profile.id) &&
-                allowed &&
+                allowedFor(_meeting!) &&
                 !_meeting!.isConsultation &&
                 (_meeting!.data['childAppointmentIds'] as List? ?? [])
                     .isEmpty &&
@@ -774,7 +783,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           ),
           item('Documents', docLabel),
           schedules(r, edit: true),
-          if (allowed &&
+          if (allowedFor(r) &&
               r.ownedBy(widget.profile.id) &&
               !r.isConsultation &&
               ['confirmed', 'in_session'].contains(r.status) &&

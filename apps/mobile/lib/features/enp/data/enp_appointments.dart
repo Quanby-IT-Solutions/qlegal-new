@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 final enpAppointmentsClientProvider = Provider<EnpAppointmentsClient>(
@@ -67,6 +68,17 @@ class EnpRecord {
             sessionStatuses[status] ??
             status.replaceAll('_', ' ');
 }
+
+/// Whether [profile]'s commission stops it acting on [record] (CON-13).
+///
+/// **Only a notarisation needs a commission.** The server asks for none on any consultation
+/// action (claim, quote, confirm, decline, start, cancel, no-show), and a "lawyer" badge is
+/// by definition a profile without an active commission (`buildDirectoryLawyerOnlyFilter`),
+/// so the one professional the consultation product exists for must not be gated by it.
+/// Identity verification is a separate gate that applies to everything.
+bool enpCommissionBlocks(UserProfile profile, EnpRecord record) =>
+    !record.isConsultation &&
+    (profile.commissionBlocked || profile.accountRoleBadge == 'lawyer');
 
 List<Map<String, dynamic>> mapList(Object? value) {
   if (value is! List) throw const FormatException('Expected a list');
