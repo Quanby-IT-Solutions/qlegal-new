@@ -34,4 +34,4 @@ a carried-over opt-in, and the create body always sends `clientRecordingRequeste
 `recordingOptInQreditTotal` and `uploadLimitQreditTotal` (and their breakdown rows) from the
 consultation branch. The phone's fix stops new mobile bookings reaching either charge; web
 already omits `uploadLimitMb` but still shows a recording checkbox, and any stored row with
-`clientRecordingRequested: true` still bills. Backend ticket drafted for Sean.
+`clientRecordingRequested: true` still bills. Backend ticket: CON-BE-2 (Linear PAL-74).

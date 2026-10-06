@@ -45,5 +45,5 @@ So until the backend changes, the checkout total for a 30-minute consultation is
 step leads the client to expect. The review step follows the product rule rather than the
 current server, because the server is the side that is wrong. The fee card at checkout
 (CON-5) draws the Qredit row whenever the server sends one, so the extra charge is at least
-itemised where the client pays. A backend ticket is drafted for Sean (see
+itemised where the client pays. The backend fix is CON-BE-1 (Linear PAL-73; see
 `con-3-consultation-recording.md` for the related recording charge).

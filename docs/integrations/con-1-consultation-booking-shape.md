@@ -36,8 +36,7 @@ the lawyer quotes.
 
 ## Follow-up
 
-A follow-up ticket for directed booking is drafted beside the Quanby CON tickets for Miguel
-to file in Linear. It carries: the directory call with `listing: "lawyers"` and the card
+The follow-up for directed booking is CON-22 (Linear PAL-75). It carries: the directory call with `listing: "lawyers"` and the card
 fields from `NotaryDirectoryEntrySchema`; a slot picker over `enp-open-slots`; the create body
 `enpId` + `proposedSlots: [slot]`; and, first, the server's answer on slot length versus
 consultation length.
