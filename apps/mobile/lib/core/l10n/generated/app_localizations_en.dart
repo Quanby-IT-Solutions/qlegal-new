@@ -10791,26 +10791,27 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé\'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû\'vé páîð îţ, çômé báçķ áñð ŵé\'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
-  String get vidEnpExitTitle => 'Leave or end this session?';
+  String get vidEnpExitTitle => '«Ļéávé ôř éñð ţĥîš šéššîôñ? ng ang mga»';
 
   @override
   String get vidEnpExitBody =>
-      'Leave to exit this call, or end the session for everyone once notarization is finished.';
+      '«Ļéávé ţô éxîţ ţĥîš çáļļ, ôř éñð ţĥé šéššîôñ fôř évéřÿôñé ôñçé ñôţářîžáţîôñ îš fîñîšĥéð. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get vidEndSession => 'End session';
+  String get vidEndSession => '«Éñð šéššîôñ ng ang»';
 
   @override
-  String get vidEndSessionTitle => 'End this session for everyone?';
+  String get vidEndSessionTitle =>
+      '«Éñð ţĥîš šéššîôñ fôř évéřÿôñé? ng ang mga sa»';
 
   @override
   String get vidEndSessionWarning =>
-      'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.';
+      '«Ţĥîš çļôšéš ţĥé šéššîôñ fôř évéřÿôñé. Ÿôû áñð ţĥé pářţîçîpáñţš ŵîļļ ñô ļôñğéř bé ábļé ţô áðð ôř řéðô šîğñáţûřéš îñ ţĥîš šéššîôñ. Fîñîšĥ áļļ ðôçûméñţ áñð ñôţářîáļ bôôķ šîğñîñğ béfôřé éñðîñğ. Éñðîñğ ţĥé šéššîôñ ðôéš ñôţ áppļÿ á çļîéñţ ñô-šĥôŵ féé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
 
   @override
-  String get vidEndSessionBusy => 'Ending session…';
+  String get vidEndSessionBusy => '«Éñðîñğ šéššîôñ… ng ang»';
 
   @override
   String get vidEndSessionFailed =>
-      'Could not end the session. Check that payment and all required signing are complete, then try again.';
+      '«Çôûļð ñôţ éñð ţĥé šéššîôñ. Çĥéçķ ţĥáţ páÿméñţ áñð áļļ řéqûîřéð šîğñîñğ ářé çômpļéţé, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
 }
