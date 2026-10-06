@@ -984,7 +984,7 @@ class HttpRequestClient implements RequestClient {
               // the question at all, and the answer was overwritten at quote time anyway.
             },
         ],
-        // **Sent on every create, not only when it was raised** (NPR-1). This used to be a
+        // **Sent on every notarisation create, not only when it was raised** (NPR-1). This used to be a
         // succeeded `uploadLimitPaymentIntentId`, back when the cap was bought from the
         // wallet. The contract now defaults the field to 25 MB, and the 50 MB choice is
         // what adds a Qredit to the ENP's quote — so the chosen cap is stated explicitly
@@ -996,7 +996,12 @@ class HttpRequestClient implements RequestClient {
         // integer is a 400 on create — and the draft's field is a plain `int` that a future
         // caller could set to anything. Normalising here makes the wire value correct by
         // construction rather than by every writer remembering to be.
-        'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
+        //
+        // **Absent, not null, for a consultation** (CON-4), matching web. A consultation is
+        // created with `skipTotalSizeLimit`, so a cap on it limits nothing, while
+        // `estimateConsultationSessionTokenCharge` still adds a Qredit for 50 MB.
+        if (!isConsultation)
+          'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
         // The client suggests no times. Scheduling is the ENP's, at quote time.
         'proposedSlots': const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and

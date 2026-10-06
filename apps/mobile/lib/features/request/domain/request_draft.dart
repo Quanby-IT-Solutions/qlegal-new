@@ -357,6 +357,8 @@ class RequestDraft {
   ///
   /// **A consultation also drops a recording opt-in** (CON-3). It is never asked there,
   /// and the server charges a Qredit for it while refusing to record a consultation.
+  /// **And a raised upload cap** (CON-4): a consultation has no aggregate cap
+  /// (`skipTotalSizeLimit`), yet a carried-over 50 MB adds a Qredit to its quote.
   RequestDraft withPurpose(AppointmentPurpose next) => RequestDraft(
     purpose: next,
     consultationDurationMinutes: next == AppointmentPurpose.consultation
@@ -375,7 +377,9 @@ class RequestDraft {
     clientRecordingRequested: next == AppointmentPurpose.consultation
         ? null
         : clientRecordingRequested,
-    uploadLimitMb: uploadLimitMb,
+    uploadLimitMb: next == AppointmentPurpose.consultation
+        ? uploadLimitBaseMb
+        : uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,
     bookingDocumentIds: bookingDocumentIds,
