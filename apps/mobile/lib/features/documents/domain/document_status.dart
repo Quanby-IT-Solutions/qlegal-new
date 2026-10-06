@@ -114,6 +114,13 @@ enum PlainStatus {
   /// waiting for *them* is a row they will never tap.
   quoteReady,
 
+  /// A consultation is booked: pending or confirmed, with a lawyer (CON-15).
+  ///
+  /// **Its own status rather than [waitingForNotary]**, because that says a notary is
+  /// coming, and a consultation's counterparty is a lawyer who by the directory's own rule
+  /// cannot notarise. A booked consultation is also not "waiting": it has a time.
+  consultationBooked,
+
   /// The notarial session is running right now, and the user is not in it (`WN-190`).
   ///
   /// **Its own status, for the reason [quoteReady] is.** `in_session` used to render as
@@ -129,6 +136,12 @@ enum PlainStatus {
 
   /// Finished.
   notarized,
+
+  /// An ended consultation (CON-15).
+  ///
+  /// **Never [notarized].** That word asserts a notarial act happened, which is exactly
+  /// what a consultation is not, and a user could rely on it.
+  consultationComplete,
 
   /// The document's window closed.
   expired,
@@ -151,15 +164,30 @@ enum PlainStatus {
   /// read "3 notaries have quoted" would be naming one document's offers over a pile of
   /// them. Defaulting to zero gives every existing call site the plain label, which is what
   /// they all want. The same shape as `SessionCheck.labelOf(l10n, isActive:)`.
-  String labelOf(AppL10n l10n, {int offerCount = 0}) => switch (this) {
+  ///
+  /// **[isConsultation] changes the words, never the state** (CON-15): a consultation in
+  /// the pool, with offers, or quoted is in the same state as a notarisation there, but
+  /// its counterparty is a lawyer, so no label names a notary.
+  String labelOf(
+    AppL10n l10n, {
+    int offerCount = 0,
+    bool isConsultation = false,
+  }) => switch (this) {
     PlainStatus.beingChecked ||
     PlainStatus.unknown => l10n.docStatusBeingChecked,
     PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopy,
-    PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotary,
-    PlainStatus.offersReady =>
-      offerCount > 0
-          ? l10n.docStatusOffersReadyCount(offerCount)
-          : l10n.docStatusOffersReady,
+    PlainStatus.waitingForNotary =>
+      isConsultation
+          ? l10n.docStatusWaitingForLawyer
+          : l10n.docStatusWaitingForNotary,
+    PlainStatus.offersReady => switch ((offerCount > 0, isConsultation)) {
+      (true, true) => l10n.docStatusOffersReadyCountConsultation(offerCount),
+      (true, false) => l10n.docStatusOffersReadyCount(offerCount),
+      (false, true) => l10n.docStatusOffersReadyConsultation,
+      (false, false) => l10n.docStatusOffersReady,
+    },
+    PlainStatus.consultationBooked => l10n.docStatusConsultationBooked,
+    PlainStatus.consultationComplete => l10n.docStatusConsultationComplete,
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.sessionLive => l10n.docStatusSessionLive,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
@@ -170,16 +198,26 @@ enum PlainStatus {
   };
 
   /// The reassuring second line, where one helps.
-  String? detailOf(AppL10n l10n) => switch (this) {
-    PlainStatus.beingChecked ||
-    PlainStatus.unknown => l10n.docStatusBeingCheckedDetail,
-    PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
-    PlainStatus.waitingForNotary => l10n.docStatusWaitingForNotaryDetail,
-    PlainStatus.offersReady => l10n.docStatusOffersReadyDetail,
-    PlainStatus.quoteReady => l10n.docStatusQuoteReadyDetail,
-    PlainStatus.sessionLive => l10n.docStatusSessionLiveDetail,
-    _ => null,
-  };
+  String? detailOf(AppL10n l10n, {bool isConsultation = false}) =>
+      switch (this) {
+        PlainStatus.beingChecked ||
+        PlainStatus.unknown => l10n.docStatusBeingCheckedDetail,
+        PlainStatus.needsAnotherCopy => l10n.docStatusNeedsAnotherCopyDetail,
+        PlainStatus.waitingForNotary =>
+          isConsultation
+              ? l10n.docStatusWaitingForLawyerDetail
+              : l10n.docStatusWaitingForNotaryDetail,
+        PlainStatus.offersReady => l10n.docStatusOffersReadyDetail,
+        PlainStatus.quoteReady =>
+          isConsultation
+              ? l10n.docStatusQuoteReadyDetailConsultation
+              : l10n.docStatusQuoteReadyDetail,
+        PlainStatus.sessionLive =>
+          isConsultation
+              ? l10n.docStatusSessionLiveDetailConsultation
+              : l10n.docStatusSessionLiveDetail,
+        _ => null,
+      };
 
   /// The tone of the badge — paired with words and an icon, never carrying meaning alone
   /// (SF-07).
@@ -187,9 +225,11 @@ enum PlainStatus {
     PlainStatus.beingChecked || PlainStatus.unknown => QStatusTone.inProgress,
     PlainStatus.needsAnotherCopy => QStatusTone.warning,
     PlainStatus.waitingForNotary ||
+    PlainStatus.consultationBooked ||
     PlainStatus.readyToSign ||
     PlainStatus.invitedToSign => QStatusTone.inProgress,
-    PlainStatus.notarized => QStatusTone.success,
+    PlainStatus.notarized ||
+    PlainStatus.consultationComplete => QStatusTone.success,
     // `warning` rather than `inProgress`: the badge's job here is to say the document is
     // stopped and needs the user, which is the same job it does for a refused file. Nothing
     // has gone wrong — the words and the icon carry that, never the colour alone (SF-07).
@@ -228,6 +268,7 @@ enum PlainStatus {
   /// Whether this counts as finished, for the list's two sections.
   bool get isFinished =>
       this == PlainStatus.notarized ||
+      this == PlainStatus.consultationComplete ||
       this == PlainStatus.expired ||
       this == PlainStatus.cancelled;
 }
@@ -245,6 +286,7 @@ class DocumentStatusMapper {
     required String? lifecycle,
     String? notarisationStage,
     bool isInvitation = false,
+    bool isConsultation = false,
   }) {
     final ScanStatus? scan = ScanStatus.fromWire(scanStatus);
 
@@ -270,14 +312,31 @@ class DocumentStatusMapper {
       DocumentLifecycle.cancelled => PlainStatus.cancelled,
       DocumentLifecycle.pendingSignatures ||
       DocumentLifecycle.partiallySigned => PlainStatus.readyToSign,
-      DocumentLifecycle.draft => _fromStage(notarisationStage),
+      DocumentLifecycle.draft => _fromStage(
+        notarisationStage,
+        isConsultation: isConsultation,
+      ),
       null => PlainStatus.unknown,
     };
   }
 
   /// A draft document's status comes from where its notarisation has got to.
-  static PlainStatus _fromStage(String? stage) {
+  ///
+  /// **A consultation books and completes in its own words** (CON-15): pending and
+  /// confirmed are [PlainStatus.consultationBooked], ended is
+  /// [PlainStatus.consultationComplete]. The other stages mean the same for both purposes.
+  static PlainStatus _fromStage(String? stage, {bool isConsultation = false}) {
     final NotarisationStage? parsed = NotarisationStage.fromWire(stage);
+    if (isConsultation) {
+      switch (parsed) {
+        case NotarisationStage.pending || NotarisationStage.confirmed:
+          return PlainStatus.consultationBooked;
+        case NotarisationStage.ended:
+          return PlainStatus.consultationComplete;
+        default:
+          break;
+      }
+    }
     return switch (parsed) {
       // The server needs three words for "we are working on it"; the user needs one.
       NotarisationStage.pending ||

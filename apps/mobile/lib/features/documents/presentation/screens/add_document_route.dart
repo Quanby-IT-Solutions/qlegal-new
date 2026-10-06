@@ -56,15 +56,11 @@ DocumentIntake documentIntake(Ref ref) => DocumentIntake(
     // so a consultation was refused locally at 25 MB for an upload the server would have
     // accepted — and then offered the 50 MB cap as the remedy, which would have put a
     // Qredit on the ENP's quote to raise a limit that was never going to apply.
-    aggregateMaxBytes: switch (ref
+    // The decision itself is [RequestDraft.aggregateUploadMaxBytes], shared with the screen.
+    aggregateMaxBytes: ref
         .watch(requestDraftControllerProvider)
-        .value) {
-      final RequestDraft draft
-          when draft.effectivePurpose == AppointmentPurpose.consultation =>
-        null,
-      final RequestDraft draft => uploadLimitMaxBytes(draft.uploadLimitMb),
-      null => null,
-    },
+        .value
+        ?.aggregateUploadMaxBytes,
   ),
 );
 
@@ -371,10 +367,9 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       onBack: widget.onBack,
       rejection: _rejection,
       rejectedTotalBytes: _rejectedTotalBytes,
+      // The same decision the intake enforces (CON-18): no stated cap on a consultation.
       constraints: UploadConstraints(
-        aggregateMaxBytes: chosenLimitMb == null
-            ? null
-            : uploadLimitMaxBytes(chosenLimitMb),
+        aggregateMaxBytes: draft?.aggregateUploadMaxBytes,
       ),
       // **Offered where it is the remedy** (NPR-1): a set refused for aggregate size, and a
       // draft that is not already on the largest cap. Showing the choice at any other

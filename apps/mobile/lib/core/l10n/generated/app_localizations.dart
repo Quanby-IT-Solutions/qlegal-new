@@ -3516,6 +3516,66 @@ abstract class AppL10n {
   /// **'No longer available'**
   String get docStatusExpired;
 
+  /// CON-15 — a consultation appointment that is pending or confirmed. Replaces 'Waiting for notary': a consultation is with a lawyer, and it is booked.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation booked'**
+  String get docStatusConsultationBooked;
+
+  /// CON-15 — an ended consultation. Never 'Notarized': no notarial act happened, and the row must not say one did.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation complete'**
+  String get docStatusConsultationComplete;
+
+  /// CON-15 — a consultation still in the open pool, nobody has taken it yet. The consultation form of docStatusWaitingForNotary.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a lawyer'**
+  String get docStatusWaitingForLawyer;
+
+  /// CON-15 — second line under docStatusWaitingForLawyer; the consultation form of docStatusWaitingForNotaryDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll notify you once a lawyer is ready.'**
+  String get docStatusWaitingForLawyerDetail;
+
+  /// CON-15 — the consultation form of docStatusQuoteReadyDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.'**
+  String get docStatusQuoteReadyDetailConsultation;
+
+  /// CON-15 — the consultation form of docStatusSessionLiveDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is waiting for you. Tap to join.'**
+  String get docStatusSessionLiveDetailConsultation;
+
+  /// CON-15 — the consultation form of docStatusOffersReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyers have quoted'**
+  String get docStatusOffersReadyConsultation;
+
+  /// CON-15 — the consultation form of docStatusOffersReadyCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 lawyer has quoted} other{{count} lawyers have quoted}}'**
+  String docStatusOffersReadyCountConsultation(num count);
+
+  /// CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').
+  ///
+  /// In en, this message translates to:
+  /// **'{lawyer} · {when} · {length}'**
+  String docConsultationFacts(String lawyer, String when, String length);
+
+  /// CON-15 — docConsultationFacts when no lawyer is named yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{when} · {length}'**
+  String docConsultationFactsNoLawyer(String when, String length);
+
   /// DOC-2 — a withdrawn document.
   ///
   /// In en, this message translates to:
@@ -7631,6 +7691,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'I found another notary'**
   String get apptCancelReasonOtherNotary;
+
+  /// CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'I found another lawyer'**
+  String get apptCancelReasonOtherLawyer;
 
   /// NPR-2 — CLIENT_CANCEL_REASON_OPTIONS code schedule_conflict.
   ///

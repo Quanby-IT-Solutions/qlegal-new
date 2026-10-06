@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
@@ -666,8 +667,17 @@ class _DocumentRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final PlainStatus status = document.status;
-    final String label = status.labelOf(l10n);
-    final String? detail = status.detailOf(l10n);
+    final String label = status.labelOf(
+      l10n,
+      isConsultation: document.isConsultation,
+    );
+    final String? detail = status.detailOf(
+      l10n,
+      isConsultation: document.isConsultation,
+    );
+    // CON-15 — the consultation's own facts. For the client this row is the only place
+    // the booking appears, so it says who, when and for how long.
+    final String? facts = _consultationFacts(l10n, document);
     final String? date = document.updatedAt == null
         ? null
         : PhFormats.date(document.updatedAt!);
@@ -678,6 +688,7 @@ class _DocumentRow extends StatelessWidget {
       document.title,
       if (document.reference != null)
         l10n.docListReference(document.reference!),
+      ?facts,
       label,
       ?detail,
       ?date,
@@ -724,6 +735,15 @@ class _DocumentRow extends StatelessWidget {
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         l10n.docListReference(document.reference!),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (facts != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        facts,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -798,7 +818,30 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.readyToSign => QIcons.signature,
     PlainStatus.invitedToSign => QIcons.inviteSigner,
     PlainStatus.notarized => QIcons.notarizedDocument,
+    PlainStatus.consultationBooked => QIcons.appointment,
+    PlainStatus.consultationComplete => QIcons.success,
     PlainStatus.expired => QIcons.warning,
     PlainStatus.cancelled => QIcons.close,
   };
+}
+
+/// A consultation row's lawyer, time and length, or null (CON-15).
+///
+/// Only for a consultation with a time and a length: a pool request has neither yet, and a
+/// line of blanks says less than no line. The lawyer is optional, since the pool has none.
+String? _consultationFacts(AppL10n l10n, DocumentSummary document) {
+  final DateTime? at = document.scheduledAt;
+  final int? minutes = document.durationMinutes;
+  if (!document.isConsultation ||
+      at == null ||
+      minutes == null ||
+      minutes <= 0) {
+    return null;
+  }
+  final String when = PhFormats.dateTime(at);
+  final String length = ConsultationDuration.labelOf(l10n, minutes);
+  final String? lawyer = document.enpName?.trim();
+  return lawyer == null || lawyer.isEmpty
+      ? l10n.docConsultationFactsNoLawyer(when, length)
+      : l10n.docConsultationFacts(lawyer, when, length);
 }

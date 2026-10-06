@@ -216,6 +216,18 @@ class RequestDraft {
   /// already attached more than it allows.
   final int uploadLimitMb;
 
+  /// The aggregate cap to enforce on this request's attachments, in bytes (CON-18).
+  ///
+  /// **Null for a consultation**, because that request has no aggregate cap at all:
+  /// `assertClientUploadFiles` is called with `skipTotalSizeLimit` for a consultation, and
+  /// web threads the same exemption as `skipTotalUploadLimit`. The one place this is decided,
+  /// so the intake that enforces the cap and the screen that states it cannot disagree again
+  /// (they did: the screen told a consultation about a 25 MB limit nothing enforced).
+  int? get aggregateUploadMaxBytes =>
+      effectivePurpose == AppointmentPurpose.consultation
+      ? null
+      : uploadLimitMaxBytes(uploadLimitMb);
+
   /// Anything the reviewing notary should know. Optional, and the contract's `note`.
   final String? note;
 

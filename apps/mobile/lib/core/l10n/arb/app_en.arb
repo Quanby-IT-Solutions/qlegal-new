@@ -2563,6 +2563,58 @@
   "@docStatusExpired": {
     "description": "DOC-2 — an expired document. Says what it means for the user rather than naming the state; 'Expired' reads as a reprimand for having been slow."
   },
+  "docStatusConsultationBooked": "Consultation booked",
+  "@docStatusConsultationBooked": {
+    "description": "CON-15 — a consultation appointment that is pending or confirmed. Replaces 'Waiting for notary': a consultation is with a lawyer, and it is booked."
+  },
+  "docStatusConsultationComplete": "Consultation complete",
+  "@docStatusConsultationComplete": {
+    "description": "CON-15 — an ended consultation. Never 'Notarized': no notarial act happened, and the row must not say one did."
+  },
+  "docStatusWaitingForLawyer": "Waiting for a lawyer",
+  "@docStatusWaitingForLawyer": {
+    "description": "CON-15 — a consultation still in the open pool, nobody has taken it yet. The consultation form of docStatusWaitingForNotary."
+  },
+  "docStatusWaitingForLawyerDetail": "We'll notify you once a lawyer is ready.",
+  "@docStatusWaitingForLawyerDetail": {
+    "description": "CON-15 — second line under docStatusWaitingForLawyer; the consultation form of docStatusWaitingForNotaryDetail."
+  },
+  "docStatusQuoteReadyDetailConsultation": "Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.",
+  "@docStatusQuoteReadyDetailConsultation": {
+    "description": "CON-15 — the consultation form of docStatusQuoteReadyDetail."
+  },
+  "docStatusSessionLiveDetailConsultation": "Your lawyer is waiting for you. Tap to join.",
+  "@docStatusSessionLiveDetailConsultation": {
+    "description": "CON-15 — the consultation form of docStatusSessionLiveDetail."
+  },
+  "docStatusOffersReadyConsultation": "Lawyers have quoted",
+  "@docStatusOffersReadyConsultation": {
+    "description": "CON-15 — the consultation form of docStatusOffersReady."
+  },
+  "docStatusOffersReadyCountConsultation": "{count, plural, =1{1 lawyer has quoted} other{{count} lawyers have quoted}}",
+  "@docStatusOffersReadyCountConsultation": {
+    "description": "CON-15 — the consultation form of docStatusOffersReadyCount.",
+    "placeholders": {
+      "count": {"type": "num"}
+    }
+  },
+  "docConsultationFacts": "{lawyer} · {when} · {length}",
+  "@docConsultationFacts": {
+    "description": "CON-15 — a consultation row's facts line: the lawyer's name, the scheduled date and time (PhFormats.dateTime), and the length (ConsultationDuration.labelOf, e.g. '1 hour 30 minutes').",
+    "placeholders": {
+      "lawyer": {"type": "String"},
+      "when": {"type": "String"},
+      "length": {"type": "String"}
+    }
+  },
+  "docConsultationFactsNoLawyer": "{when} · {length}",
+  "@docConsultationFactsNoLawyer": {
+    "description": "CON-15 — docConsultationFacts when no lawyer is named yet.",
+    "placeholders": {
+      "when": {"type": "String"},
+      "length": {"type": "String"}
+    }
+  },
   "docStatusCancelled": "Cancelled",
   "@docStatusCancelled": {
     "description": "DOC-2 — a withdrawn document."
@@ -5648,6 +5700,10 @@
   "apptCancelReasonOtherNotary": "I found another notary",
   "@apptCancelReasonOtherNotary": {
     "description": "NPR-2 — code found_another_notary."
+  },
+  "apptCancelReasonOtherLawyer": "I found another lawyer",
+  "@apptCancelReasonOtherLawyer": {
+    "description": "CON-16 — code found_another_notary, worded for a consultation. The code sent to the server is unchanged; only the client's words differ, since a consultation is with a lawyer."
   },
   "apptCancelReasonSchedule": "Schedule conflict",
   "@apptCancelReasonSchedule": {

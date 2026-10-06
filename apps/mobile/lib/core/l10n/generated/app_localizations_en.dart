@@ -2006,6 +2006,51 @@ class AppL10nEn extends AppL10n {
   String get docStatusExpired => 'No longer available';
 
   @override
+  String get docStatusConsultationBooked => 'Consultation booked';
+
+  @override
+  String get docStatusConsultationComplete => 'Consultation complete';
+
+  @override
+  String get docStatusWaitingForLawyer => 'Waiting for a lawyer';
+
+  @override
+  String get docStatusWaitingForLawyerDetail =>
+      'We\'ll notify you once a lawyer is ready.';
+
+  @override
+  String get docStatusQuoteReadyDetailConsultation =>
+      'Your lawyer has sent a price. Open it to accept or decline — nothing is charged until you agree.';
+
+  @override
+  String get docStatusSessionLiveDetailConsultation =>
+      'Your lawyer is waiting for you. Tap to join.';
+
+  @override
+  String get docStatusOffersReadyConsultation => 'Lawyers have quoted';
+
+  @override
+  String docStatusOffersReadyCountConsultation(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lawyers have quoted',
+      one: '1 lawyer has quoted',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String docConsultationFacts(String lawyer, String when, String length) {
+    return '$lawyer · $when · $length';
+  }
+
+  @override
+  String docConsultationFactsNoLawyer(String when, String length) {
+    return '$when · $length';
+  }
+
+  @override
   String get docStatusCancelled => 'Cancelled';
 
   @override
@@ -4417,6 +4462,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get apptCancelReasonOtherNotary => 'I found another notary';
+
+  @override
+  String get apptCancelReasonOtherLawyer => 'I found another lawyer';
 
   @override
   String get apptCancelReasonSchedule => 'Schedule conflict';
@@ -7328,6 +7376,53 @@ class AppL10nEnXa extends AppL10nEn {
   String get docStatusExpired => '«Ñô ļôñğéř áváîļábļé ng ang mga»';
 
   @override
+  String get docStatusConsultationBooked => '«Çôñšûļţáţîôñ bôôķéð ng ang mga»';
+
+  @override
+  String get docStatusConsultationComplete =>
+      '«Çôñšûļţáţîôñ çômpļéţé ng ang mga»';
+
+  @override
+  String get docStatusWaitingForLawyer => '«Ŵáîţîñğ fôř á ļáŵÿéř ng ang mga»';
+
+  @override
+  String get docStatusWaitingForLawyerDetail =>
+      '«Ŵé\'ļļ ñôţîfÿ ÿôû ôñçé á ļáŵÿéř îš řéáðÿ. ng ang mga sa ay»';
+
+  @override
+  String get docStatusQuoteReadyDetailConsultation =>
+      '«Ÿôûř ļáŵÿéř ĥáš šéñţ á přîçé. Ôpéñ îţ ţô áççépţ ôř ðéçļîñé — ñôţĥîñğ îš çĥářğéð ûñţîļ ÿôû áğřéé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get docStatusSessionLiveDetailConsultation =>
+      '«Ÿôûř ļáŵÿéř îš ŵáîţîñğ fôř ÿôû. Ţáp ţô ĵôîñ. ng ang mga sa ay at»';
+
+  @override
+  String get docStatusOffersReadyConsultation =>
+      '«Ļáŵÿéřš ĥávé qûôţéð ng ang mga»';
+
+  @override
+  String docStatusOffersReadyCountConsultation(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ļáŵÿéřš ĥávé qûôţéð',
+      one: '1 ļáŵÿéř ĥáš qûôţéð',
+    );
+    return '«$_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String docConsultationFacts(String lawyer, String when, String length) {
+    return '«$lawyer · $when · $length ng»';
+  }
+
+  @override
+  String docConsultationFactsNoLawyer(String when, String length) {
+    return '«$when · $length ng»';
+  }
+
+  @override
   String get docStatusCancelled => '«Çáñçéļļéð ng ang»';
 
   @override
@@ -9817,6 +9912,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get apptCancelReasonOtherNotary =>
       '«Î fôûñð áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String get apptCancelReasonOtherLawyer =>
+      '«Î fôûñð áñôţĥéř ļáŵÿéř ng ang mga»';
 
   @override
   String get apptCancelReasonSchedule => '«Šçĥéðûļé çôñfļîçţ ng ang»';

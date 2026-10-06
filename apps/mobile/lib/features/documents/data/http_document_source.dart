@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
@@ -192,6 +193,10 @@ class HttpDocumentSource implements DocumentSource {
     final Object? id = json['id'];
     final Object? title = json['title'];
     if (id is! String || id.isEmpty) return null;
+    final AppointmentPurpose purpose = AppointmentPurpose.fromWire(
+      json['appointmentPurpose'] as String?,
+    );
+    final Object? minutes = json['durationMinutes'];
     return DocumentSummary(
       kind: DocumentRowKind.appointment,
       id: id,
@@ -210,7 +215,15 @@ class HttpDocumentSource implements DocumentSource {
         // sends every appointment to `unknown` without the stage ever being read.
         lifecycle: 'draft',
         notarisationStage: json['status'] as String?,
+        // CON-15 — a consultation books and completes in its own words, never
+        // "Notarized".
+        isConsultation: purpose == AppointmentPurpose.consultation,
       ),
+      // CON-15 — what makes a consultation legible on the row: who, when, how long.
+      purpose: purpose,
+      enpName: json['enpName'] as String?,
+      scheduledAt: _time(json['scheduledAt']),
+      durationMinutes: minutes is num ? minutes.toInt() : null,
       reference: json['referenceNumber'] as String?,
       updatedAt: _time(json['updatedAt']) ?? _time(json['scheduledAt']),
       // **The fields the row was dropping** (NPR-3).
@@ -282,6 +295,10 @@ class HttpDocumentSource implements DocumentSource {
       status: plain,
       updatedAt: _time(json['updatedAt']) ?? _time(json['createdAt']),
       offerCount: offers,
+      // CON-15 — a consultation in the pool waits for a lawyer, not a notary.
+      purpose: AppointmentPurpose.fromWire(
+        json['appointmentPurpose'] as String?,
+      ),
     );
   }
 

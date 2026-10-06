@@ -914,6 +914,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
       appointmentId: widget.appointmentId,
       loadPreview: (String id) =>
           ref.read(requestClientProvider).cancelPreview(id),
+      isConsultation:
+          ref
+              .read(reviewQuoteProvider(widget.appointmentId))
+              .value
+              ?.isConsultation ??
+          false,
     );
     if (chosen == null || !mounted) return;
 

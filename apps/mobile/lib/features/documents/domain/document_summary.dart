@@ -1,5 +1,6 @@
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
 
@@ -41,6 +42,10 @@ class DocumentSummary {
     this.selfAppointmentId,
     this.cancelReasonCode,
     this.cancelledBy,
+    this.purpose = AppointmentPurpose.notarization,
+    this.enpName,
+    this.scheduledAt,
+    this.durationMinutes,
   });
 
   final String id;
@@ -106,6 +111,24 @@ class DocumentSummary {
   /// `client` or `enp` — who cancelled it.
   final String? cancelledBy;
 
+  /// Notarisation or consultation (CON-15). Unknown reads as a notarisation, as everywhere.
+  ///
+  /// **Changes the row's words and two of its statuses, never its structure**: a
+  /// consultation is still a row in this list, and for the client it is the only handle on
+  /// the booking there is (no client appointment screen exists).
+  final AppointmentPurpose purpose;
+
+  bool get isConsultation => purpose == AppointmentPurpose.consultation;
+
+  /// The lawyer or notary on the booking, as the server names them. Null in the pool.
+  final String? enpName;
+
+  /// When the session is booked for.
+  final DateTime? scheduledAt;
+
+  /// The booked length. A consultation's is the client's choice; null where none was sent.
+  final int? durationMinutes;
+
   /// Whether this was cancelled because the client never joined (NPR-3).
   ///
   /// **Its own state, because it has its own recovery.** Every other cancellation tells the
@@ -165,6 +188,12 @@ class DocumentSummary {
     'reference': reference,
     'updatedAt': updatedAt?.toUtc().toIso8601String(),
     'offerCount': offerCount,
+    // CON-15 — cached so a cold start still words a consultation as one and keeps its
+    // lawyer, time and length.
+    'purpose': purpose.wireName,
+    'enpName': enpName,
+    'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
+    'durationMinutes': durationMinutes,
   };
 
   /// Rebuilds a cached row.
@@ -189,6 +218,14 @@ class DocumentSummary {
       // Absent in anything written before offers existed, which reads as zero and renders
       // the countless label rather than "0 notaries have quoted".
       offerCount: json['offerCount'] is int ? json['offerCount']! as int : 0,
+      // Absent in anything cached before CON-15, which reads as a notarisation: the words
+      // it was cached with.
+      purpose: AppointmentPurpose.fromWire(json['purpose'] as String?),
+      enpName: json['enpName'] as String?,
+      scheduledAt: DateTime.tryParse(json['scheduledAt'] as String? ?? ''),
+      durationMinutes: json['durationMinutes'] is int
+          ? json['durationMinutes']! as int
+          : null,
     );
   }
 
@@ -199,10 +236,24 @@ class DocumentSummary {
       other.title == title &&
       other.status == status &&
       other.reference == reference &&
-      other.offerCount == offerCount;
+      other.offerCount == offerCount &&
+      other.purpose == purpose &&
+      other.enpName == enpName &&
+      other.scheduledAt == scheduledAt &&
+      other.durationMinutes == durationMinutes;
 
   @override
-  int get hashCode => Object.hash(id, title, status, reference, offerCount);
+  int get hashCode => Object.hash(
+    id,
+    title,
+    status,
+    reference,
+    offerCount,
+    purpose,
+    enpName,
+    scheduledAt,
+    durationMinutes,
+  );
 }
 
 /// The list, and how much to trust it (FR-DOC-09, NFR-OFF-04).

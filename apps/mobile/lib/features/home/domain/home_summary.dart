@@ -16,6 +16,7 @@ class HomeDocument {
     required this.status,
     this.completedOn,
     this.plainStatus,
+    this.isConsultation = false,
   });
 
   final String id;
@@ -35,6 +36,9 @@ class HomeDocument {
   /// and Home still draws two badges; what moved is the *sentence*, which was a constant.
   /// Null for a row built before DOC-2 had an opinion, which falls back to that constant.
   final PlainStatus? plainStatus;
+
+  /// Words the shared states for a consultation, as the Documents list does (CON-15).
+  final bool isConsultation;
 
   /// The badge, in DOC-2's words whenever Home knows them.
   ///
@@ -59,7 +63,8 @@ class HomeDocument {
   /// show the plain label rather than "3 notaries have quoted", which is a sentence about
   /// one document's offers.
   String labelOf(AppL10n l10n) =>
-      plainStatus?.labelOf(l10n) ?? status.labelOf(l10n);
+      plainStatus?.labelOf(l10n, isConsultation: isConsultation) ??
+      status.labelOf(l10n);
 
   /// The badge's tone, from the same source as its words (SF-07).
   ///
@@ -80,7 +85,8 @@ class HomeDocument {
   /// is right.
   String? detailOf(AppL10n l10n) => switch (status) {
     HomeDocumentStatus.inProgress =>
-      plainStatus?.detailOf(l10n) ?? l10n.statusWaitingForNotary,
+      plainStatus?.detailOf(l10n, isConsultation: isConsultation) ??
+          l10n.statusWaitingForNotary,
     HomeDocumentStatus.completed =>
       completedOn == null ? null : PhFormats.date(completedOn!),
   };
