@@ -4315,6 +4315,52 @@
   "@vidEndedTitle": {
     "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires."
   },
+  "vidSignConsultationViewOnly": "This is a consultation. Your lawyer goes through your documents with you, and there's nothing to sign.",
+  "@vidSignConsultationViewOnly": {
+    "description": "CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation."
+  },
+  "vidConsultationDocumentsTitle": "Documents (view only)",
+  "@vidConsultationDocumentsTitle": {
+    "description": "CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing."
+  },
+  "vidConsultationDocumentOpen": "Open {name}",
+  "@vidConsultationDocumentOpen": {
+    "description": "CON-9 — opens one attached document in the in-app reader. {name} is the document's own name, so each button says which file it opens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vidConsultationDocumentNotViewable": "{name} can't be opened here. You'll find it in My documents.",
+  "@vidConsultationDocumentNotViewable": {
+    "description": "CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vidSessionTitleConsultation": "Consultation",
+  "@vidSessionTitleConsultation": {
+    "description": "CON-9 — the live session's header for a consultation; vidSessionTitle says Notary Session."
+  },
+  "vidLawyerNotJoinedTitle": "Waiting for your lawyer to join",
+  "@vidLawyerNotJoinedTitle": {
+    "description": "CON-9 — vidNotaryNotJoinedTitle for a consultation, where the other party is a lawyer."
+  },
+  "vidLawyerDroppedTitle": "Your lawyer's connection dropped",
+  "@vidLawyerDroppedTitle": {
+    "description": "CON-9 — vidNotaryDroppedTitle for a consultation."
+  },
+  "vidLawyerScreenShareNotice": "Your lawyer is sharing their screen",
+  "@vidLawyerScreenShareNotice": {
+    "description": "CON-9 — vidScreenShareNotice for a consultation."
+  },
+  "vidLeaveConsequenceConsultation": "The consultation isn't finished. If you leave now, you can rejoin while its time lasts.",
+  "@vidLeaveConsequenceConsultation": {
+    "description": "CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart)."
+  },
   "vidEndedConsultationTitle": "This consultation session is complete.",
   "@vidEndedConsultationTitle": {
     "description": "CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent."

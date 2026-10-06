@@ -185,6 +185,10 @@ String _$sessionJoinClientHash() => r'b5903fa943b404310f784bd7682198e8e25e7db5';
 /// **One owner for all three screens**, so they cannot disagree about whether this is a
 /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
 /// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
 
 @ProviderFor(sessionAppointment)
 const sessionAppointmentProvider = SessionAppointmentFamily._();
@@ -195,6 +199,10 @@ const sessionAppointmentProvider = SessionAppointmentFamily._();
 /// **One owner for all three screens**, so they cannot disagree about whether this is a
 /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
 /// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
 
 final class SessionAppointmentProvider
     extends
@@ -212,13 +220,17 @@ final class SessionAppointmentProvider
   /// **One owner for all three screens**, so they cannot disagree about whether this is a
   /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
   /// the stricter presentation — and never blocks entry.
+  ///
+  /// **Kept alive** so the answer the lobby read is still there when the live session opens
+  /// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+  /// and offers "Sign now".
   const SessionAppointmentProvider._({
     required SessionAppointmentFamily super.from,
     required String super.argument,
   }) : super(
          retry: null,
          name: r'sessionAppointmentProvider',
-         isAutoDispose: true,
+         isAutoDispose: false,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
@@ -257,7 +269,7 @@ final class SessionAppointmentProvider
 }
 
 String _$sessionAppointmentHash() =>
-    r'b8db02debb0244ea9a0277ef53b7698b1bf9f58e';
+    r'c56585154a2c34e06541628bd7d3723bd8e97f26';
 
 /// The appointment's purpose, time and length, for the lobby, the live session and the
 /// ended panel alike (CON-8).
@@ -265,6 +277,10 @@ String _$sessionAppointmentHash() =>
 /// **One owner for all three screens**, so they cannot disagree about whether this is a
 /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
 /// the stricter presentation — and never blocks entry.
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
 
 final class SessionAppointmentFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SessionAppointment>, String> {
@@ -274,7 +290,7 @@ final class SessionAppointmentFamily extends $Family
         name: r'sessionAppointmentProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
-        isAutoDispose: true,
+        isAutoDispose: false,
       );
 
   /// The appointment's purpose, time and length, for the lobby, the live session and the
@@ -283,6 +299,10 @@ final class SessionAppointmentFamily extends $Family
   /// **One owner for all three screens**, so they cannot disagree about whether this is a
   /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
   /// the stricter presentation — and never blocks entry.
+  ///
+  /// **Kept alive** so the answer the lobby read is still there when the live session opens
+  /// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+  /// and offers "Sign now".
 
   SessionAppointmentProvider call(String appointmentId) =>
       SessionAppointmentProvider._(argument: appointmentId, from: this);

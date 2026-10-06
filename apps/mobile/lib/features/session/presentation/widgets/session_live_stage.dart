@@ -11,11 +11,15 @@ class SessionLiveHeader extends StatelessWidget {
     required this.state,
     required this.onOpenChat,
     required this.unreadMessages,
+    this.isConsultation = false,
   });
 
   final NotarialSessionState state;
   final VoidCallback? onOpenChat;
   final int unreadMessages;
+
+  /// Names a consultation as one (CON-9).
+  final bool isConsultation;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,9 @@ class SessionLiveHeader extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  l10n.vidSessionTitle,
+                  isConsultation
+                      ? l10n.vidSessionTitleConsultation
+                      : l10n.vidSessionTitle,
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: theme.colorScheme.onInverseSurface,
                   ),
@@ -147,10 +153,14 @@ class SessionConnectionOverlay extends StatelessWidget {
     super.key,
     required this.state,
     required this.onRejoin,
+    this.isConsultation = false,
   });
 
   final NotarialSessionState state;
   final VoidCallback onRejoin;
+
+  /// Names the other party as a lawyer in a consultation (CON-9).
+  final bool isConsultation;
 
   @override
   Widget build(BuildContext context) {
@@ -162,11 +172,15 @@ class SessionConnectionOverlay extends StatelessWidget {
         l10n.vidReconnectingBody,
       ),
       ConnectionPhase.notaryNotJoinedYet => (
-        l10n.vidNotaryNotJoinedTitle,
+        isConsultation
+            ? l10n.vidLawyerNotJoinedTitle
+            : l10n.vidNotaryNotJoinedTitle,
         l10n.vidNotaryNotJoinedBody,
       ),
       ConnectionPhase.waitingForNotary => (
-        l10n.vidNotaryDroppedTitle,
+        isConsultation
+            ? l10n.vidLawyerDroppedTitle
+            : l10n.vidNotaryDroppedTitle,
         l10n.vidNotaryDroppedBody,
       ),
       _ => (l10n.vidReconnectFailedTitle, l10n.vidReconnectFailedBody),

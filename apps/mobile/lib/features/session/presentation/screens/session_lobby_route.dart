@@ -55,7 +55,11 @@ HttpSessionJoinClient sessionJoinClient(Ref ref) =>
 /// **One owner for all three screens**, so they cannot disagree about whether this is a
 /// consultation. A failed read resolves to [SessionAppointment.unknown] — a notarisation,
 /// the stricter presentation — and never blocks entry.
-@riverpod
+///
+/// **Kept alive** so the answer the lobby read is still there when the live session opens
+/// (CON-9): a re-read would leave a moment where the session is presumed a notarisation
+/// and offers "Sign now".
+@Riverpod(keepAlive: true)
 Future<SessionAppointment> sessionAppointment(
   Ref ref,
   String appointmentId,

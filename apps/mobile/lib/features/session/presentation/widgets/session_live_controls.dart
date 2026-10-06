@@ -16,6 +16,7 @@ class SessionLiveControls extends StatelessWidget {
     required this.hasCamera,
     required this.hasMicrophone,
     required this.canShareScreen,
+    this.isConsultation = false,
   });
 
   final NotarialSessionState state;
@@ -26,12 +27,17 @@ class SessionLiveControls extends StatelessWidget {
   final bool hasMicrophone;
   final bool canShareScreen;
 
+  /// A consultation has no notarization to leave unfinished (CON-9).
+  final bool isConsultation;
+
   Future<void> _leave(BuildContext context) async {
     final AppL10n l10n = context.l10n;
     final bool confirmed = await QConfirmationDialog.show(
       context,
       title: l10n.vidLeaveTitle,
-      consequence: l10n.vidLeaveConsequence,
+      consequence: isConsultation
+          ? l10n.vidLeaveConsequenceConsultation
+          : l10n.vidLeaveConsequence,
       confirmLabel: l10n.vidLeaveConfirm,
       cancelLabel: l10n.vidLeaveStay,
     );

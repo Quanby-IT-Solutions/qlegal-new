@@ -34,6 +34,8 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.consultationDocuments = const <ConsultationDocumentEntry>[],
+    this.isConsultation = false,
     this.onManageDocuments,
     this.onRetryMedia,
     this.onMediaSettings,
@@ -63,6 +65,12 @@ class SessionLiveView extends StatelessWidget {
   final String? signActionLabel;
   final String? signingStatus;
   final VoidCallback? onViewDocument;
+
+  /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
+  final List<ConsultationDocumentEntry> consultationDocuments;
+
+  /// Words the shared live view for a consultation (CON-9).
+  final bool isConsultation;
   final VoidCallback? onManageDocuments;
   final VoidCallback? onRetryMedia;
   final VoidCallback? onMediaSettings;
@@ -78,6 +86,7 @@ class SessionLiveView extends StatelessWidget {
       child: Column(
         children: <Widget>[
           SessionLiveHeader(
+            isConsultation: isConsultation,
             state: state,
             onOpenChat: onOpenChat,
             unreadMessages: unreadMessages,
@@ -129,6 +138,42 @@ class SessionLiveView extends StatelessWidget {
               child: QButton.primary(
                 label: l10n.vidEnpDocuments,
                 onPressed: onManageDocuments,
+              ),
+            ),
+          if (consultationDocuments.isNotEmpty)
+            Padding(
+              key: const Key('session-consultation-documents'),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      l10n.vidConsultationDocumentsTitle,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  for (final ConsultationDocumentEntry doc
+                      in consultationDocuments)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: AppSizing.minNeighbourSpacing,
+                      ),
+                      child: doc.onOpen == null
+                          ? Text(
+                              l10n.vidConsultationDocumentNotViewable(doc.name),
+                              style: theme.textTheme.bodyMedium,
+                            )
+                          : QButton.secondary(
+                              label: l10n.vidConsultationDocumentOpen(doc.name),
+                              onPressed: doc.onOpen,
+                              analyticsAction:
+                                  'session_consultation_open_document',
+                            ),
+                    ),
+                ],
               ),
             ),
           if (onSign != null)
@@ -192,6 +237,7 @@ class SessionLiveView extends StatelessWidget {
               ],
             ),
           SessionLiveControls(
+            isConsultation: isConsultation,
             state: state,
             onToggle: onToggle,
             onHelp: onHelp,
@@ -249,7 +295,11 @@ class SessionLiveView extends StatelessWidget {
           top: AppSpacing.md,
           left: AppSpacing.md,
           right: AppSpacing.md,
-          child: SessionScreenShareNotice(label: l10n.vidScreenShareNotice),
+          child: SessionScreenShareNotice(
+            label: isConsultation
+                ? l10n.vidLawyerScreenShareNotice
+                : l10n.vidScreenShareNotice,
+          ),
         ),
       if (state.isSharingScreen)
         Positioned(
@@ -262,9 +312,22 @@ class SessionLiveView extends StatelessWidget {
         ),
       if (state.showsStatusOverlay)
         Positioned.fill(
-          child: SessionConnectionOverlay(state: state, onRejoin: onRejoin),
+          child: SessionConnectionOverlay(
+            state: state,
+            onRejoin: onRejoin,
+            isConsultation: isConsultation,
+          ),
         ),
       if (chat != null) Positioned.fill(child: chat!),
     ],
   );
+}
+
+/// One document in a consultation's view-only list (CON-9). [onOpen] is null when the file
+/// cannot be read in the app.
+class ConsultationDocumentEntry {
+  const ConsultationDocumentEntry({required this.name, this.onOpen});
+
+  final String name;
+  final VoidCallback? onOpen;
 }

@@ -59,6 +59,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.documentUnavailableReason,
     this.onRetryDocument,
     this.isConsultation = false,
+    this.consultationDocuments = const <ConsultationDocumentEntry>[],
   });
 
   final NotarialSessionState state;
@@ -127,6 +128,9 @@ class NotarialSessionScreen extends StatelessWidget {
   /// A consultation ends with no document (CON-12): no signing project exists, so the
   /// notarised-PDF block would wait forever. Its ended panel says what is true instead.
   final bool isConsultation;
+
+  /// A consultation's attached documents, view-only (CON-9).
+  final List<ConsultationDocumentEntry> consultationDocuments;
 
   /// Whether the document can be fetched at all. False puts
   /// [documentUnavailableReason] in place of the controls rather than offering one that
@@ -333,6 +337,8 @@ class NotarialSessionScreen extends StatelessWidget {
       signActionLabel: signActionLabel,
       signingStatus: signingStatus,
       onViewDocument: onViewDocument,
+      consultationDocuments: consultationDocuments,
+      isConsultation: isConsultation,
       onManageDocuments: onManageDocuments,
       onRetryMedia: onRetryMedia,
       onMediaSettings: onMediaSettings,

@@ -3377,6 +3377,40 @@ class AppL10nEn extends AppL10n {
   String get vidEndedTitle => 'Your session is finished';
 
   @override
+  String get vidSignConsultationViewOnly =>
+      'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.';
+
+  @override
+  String get vidConsultationDocumentsTitle => 'Documents (view only)';
+
+  @override
+  String vidConsultationDocumentOpen(String name) {
+    return 'Open $name';
+  }
+
+  @override
+  String vidConsultationDocumentNotViewable(String name) {
+    return '$name can\'t be opened here. You\'ll find it in My documents.';
+  }
+
+  @override
+  String get vidSessionTitleConsultation => 'Consultation';
+
+  @override
+  String get vidLawyerNotJoinedTitle => 'Waiting for your lawyer to join';
+
+  @override
+  String get vidLawyerDroppedTitle => 'Your lawyer\'s connection dropped';
+
+  @override
+  String get vidLawyerScreenShareNotice =>
+      'Your lawyer is sharing their screen';
+
+  @override
+  String get vidLeaveConsequenceConsultation =>
+      'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.';
+
+  @override
   String get vidEndedConsultationTitle =>
       'This consultation session is complete.';
 
@@ -8669,6 +8703,43 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidSignConsultationViewOnly =>
+      '«Ţĥîš îš á çôñšûļţáţîôñ. Ÿôûř ļáŵÿéř ğôéš ţĥřôûğĥ ÿôûř ðôçûméñţš ŵîţĥ ÿôû, áñð ţĥéřé\'š ñôţĥîñğ ţô šîğñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get vidConsultationDocumentsTitle =>
+      '«Ðôçûméñţš (vîéŵ ôñļÿ) ng ang mga»';
+
+  @override
+  String vidConsultationDocumentOpen(String name) {
+    return '«Ôpéñ $name ng»';
+  }
+
+  @override
+  String vidConsultationDocumentNotViewable(String name) {
+    return '«$name çáñ\'ţ bé ôpéñéð ĥéřé. Ÿôû\'ļļ fîñð îţ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get vidSessionTitleConsultation => '«Çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get vidLawyerNotJoinedTitle =>
+      '«Ŵáîţîñğ fôř ÿôûř ļáŵÿéř ţô ĵôîñ ng ang mga sa»';
+
+  @override
+  String get vidLawyerDroppedTitle =>
+      '«Ÿôûř ļáŵÿéř\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
+
+  @override
+  String get vidLawyerScreenShareNotice =>
+      '«Ÿôûř ļáŵÿéř îš šĥářîñğ ţĥéîř šçřééñ ng ang mga sa»';
+
+  @override
+  String get vidLeaveConsequenceConsultation =>
+      '«Ţĥé çôñšûļţáţîôñ îšñ\'ţ fîñîšĥéð. Îf ÿôû ļéávé ñôŵ, ÿôû çáñ řéĵôîñ ŵĥîļé îţš ţîmé ļášţš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get vidEndedConsultationTitle =>

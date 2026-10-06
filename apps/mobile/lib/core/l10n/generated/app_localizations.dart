@@ -5796,6 +5796,60 @@ abstract class AppL10n {
   /// **'Your session is finished'**
   String get vidEndedTitle;
 
+  /// CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.'**
+  String get vidSignConsultationViewOnly;
+
+  /// CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents (view only)'**
+  String get vidConsultationDocumentsTitle;
+
+  /// CON-9 — opens one attached document in the in-app reader. {name} is the document's own name, so each button says which file it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name}'**
+  String vidConsultationDocumentOpen(String name);
+
+  /// CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} can\'t be opened here. You\'ll find it in My documents.'**
+  String vidConsultationDocumentNotViewable(String name);
+
+  /// CON-9 — the live session's header for a consultation; vidSessionTitle says Notary Session.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get vidSessionTitleConsultation;
+
+  /// CON-9 — vidNotaryNotJoinedTitle for a consultation, where the other party is a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your lawyer to join'**
+  String get vidLawyerNotJoinedTitle;
+
+  /// CON-9 — vidNotaryDroppedTitle for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer\'s connection dropped'**
+  String get vidLawyerDroppedTitle;
+
+  /// CON-9 — vidScreenShareNotice for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is sharing their screen'**
+  String get vidLawyerScreenShareNotice;
+
+  /// CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart).
+  ///
+  /// In en, this message translates to:
+  /// **'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.'**
+  String get vidLeaveConsequenceConsultation;
+
   /// CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent.
   ///
   /// In en, this message translates to:

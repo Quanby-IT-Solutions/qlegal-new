@@ -234,6 +234,23 @@ class EnpSessionEntry {
   bool get needsStart => isAssignedEnp && status == 'confirmed';
 }
 
+/// One file attached to a session (`AppointmentAttachmentSchema`), for CON-9's view-only
+/// list. The name falls back from the instrument title to the stored file name.
+class SessionDocument {
+  const SessionDocument({
+    required this.fileObjectId,
+    required this.name,
+    required this.mimeType,
+  });
+
+  final String fileObjectId;
+  final String name;
+  final String mimeType;
+
+  /// The in-app reader opens PDFs only.
+  bool get isPdf => mimeType.toLowerCase() == 'application/pdf';
+}
+
 class SessionStartException implements Exception {
   const SessionStartException(this.message);
   final String message;
@@ -296,6 +313,29 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       throw FailureMapper.of(FailureKind.server);
     }
     return SessionAppointment.fromJson(body);
+  }
+
+  /// The files attached to this appointment (CON-9): `GET /appointments/{id}/attachments`,
+  /// which any participant may read. A consultation shows them view-only.
+  Future<List<SessionDocument>> sessionDocuments(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/attachments',
+    );
+    final Object? body = response.data;
+    if (body is! List<Object?>) throw FailureMapper.of(FailureKind.server);
+    return <SessionDocument>[
+      for (final Object? row in body)
+        if (row is Map<String, Object?>)
+          if (row['fileObjectId'] case final String id when id.isNotEmpty)
+            SessionDocument(
+              fileObjectId: id,
+              name:
+                  ((row['documentType'] as String?)?.trim().isNotEmpty ?? false)
+                  ? (row['documentType']! as String).trim()
+                  : ((row['documentName'] as String?) ?? '').trim(),
+              mimeType: (row['mimeType'] as String?) ?? '',
+            ),
+    ];
   }
 
   Future<EnpSessionEntry> enpSessionEntry(String appointmentId) async {
