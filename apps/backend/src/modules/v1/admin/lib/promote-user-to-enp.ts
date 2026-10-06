@@ -1,7 +1,8 @@
 import { ORPCError } from "@orpc/server"
-import { eq } from "drizzle-orm"
+import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import {
+	accounts,
 	clientProfiles,
 	enpProfiles,
 	globalProfileEnpStatuses,
@@ -19,6 +20,56 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	if (parts.length === 0) return { firstName: "ENP", lastName: "." }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+async function attachSiblingPlatformUsersToGlobalProfile(
+	user: typeof users.$inferSelect,
+	now: Date
+): Promise<void> {
+	if (!user.globalProfileId) return
+
+	const siblingUserIds = new Set<string>()
+	const sourceAccounts = await db
+		.select({
+			providerId: accounts.providerId,
+			accountId: accounts.accountId,
+		})
+		.from(accounts)
+		.where(eq(accounts.userId, user.id))
+
+	for (const account of sourceAccounts) {
+		const providerId = account.providerId?.trim()
+		const accountId = account.accountId?.trim()
+		if (!providerId || !accountId) continue
+
+		const matchingAccounts = await db
+			.select({ userId: accounts.userId })
+			.from(accounts)
+			.where(and(eq(accounts.providerId, providerId), eq(accounts.accountId, accountId)))
+		for (const matchingAccount of matchingAccounts) siblingUserIds.add(matchingAccount.userId)
+	}
+
+	const matchingEmailUsers = await db
+		.select({ id: users.id })
+		.from(users)
+		.where(and(isNull(users.deletedAt), sql`lower(${users.email}) = lower(${user.email})`))
+	for (const matchingUser of matchingEmailUsers) siblingUserIds.add(matchingUser.id)
+
+	if (siblingUserIds.size === 0) return
+
+	await db
+		.update(users)
+		.set({
+			globalProfileId: user.globalProfileId,
+			updatedAt: now,
+		})
+		.where(
+			and(
+				inArray(users.id, [...siblingUserIds]),
+				isNull(users.deletedAt),
+				sql`${users.globalProfileId} is distinct from ${user.globalProfileId}`
+			)
+		)
 }
 
 async function recordGlobalEnpPromotion(
@@ -167,6 +218,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 			})
 			.where(eq(enpProfiles.userId, userId))
 		await recordGlobalEnpPromotion(user, profilePlatformId, now, completionFields)
+		await attachSiblingPlatformUsersToGlobalProfile(user, now)
 		return { created: false }
 	}
 
@@ -195,5 +247,6 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		})
 	})
 	await recordGlobalEnpPromotion(user, profilePlatformId, now, completionFields)
+	await attachSiblingPlatformUsersToGlobalProfile(user, now)
 	return { created: true }
 }

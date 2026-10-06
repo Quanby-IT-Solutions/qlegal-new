@@ -20,4 +20,13 @@ describe("promoteUserToEnp", () => {
 		expect(source).toMatch(/livenessBypass: true/)
 		expect(source).toMatch(/onConflictDoUpdate/)
 	})
+
+	it("links existing sibling platform users to the promoted global profile", () => {
+		expect(source).toContain("async function attachSiblingPlatformUsersToGlobalProfile(")
+		expect(source).toContain("providerId: accounts.providerId")
+		expect(source).toContain("accountId: accounts.accountId")
+		expect(source).toContain("lower(${users.email}) = lower(${user.email})")
+		expect(source).toContain("globalProfileId: user.globalProfileId")
+		expect(source).toContain("await attachSiblingPlatformUsersToGlobalProfile(user, now)")
+	})
 })
