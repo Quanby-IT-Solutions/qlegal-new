@@ -10,13 +10,18 @@ import {
 
 const FIXED_SCHEDULE = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
 
-/** `HH:mm` of an ISO, nudged so it differs from FIXED_SCHEDULE's time on the same day. */
-function shiftedTime(iso: string): string {
-	const time = toDatetimeLocalValue(iso).split("T")[1] ?? "09:00"
-	const fixed = toDatetimeLocalValue(FIXED_SCHEDULE).split("T")[1]
-	if (time !== fixed) return time
-	const [h = "09", m = "00"] = time.split(":")
-	return `${String((Number(h) + 1) % 24).padStart(2, "0")}:${m}`
+/** 12-hour `hh:mm` text and AM/PM the time field shows for an ISO. */
+function displayedTime(iso: string): { text: string; meridiem: "AM" | "PM" } {
+	const [h = 0, m = 0] = (toDatetimeLocalValue(iso).split("T")[1] ?? "").split(":").map(Number)
+	return {
+		text: `${String(h % 12 === 0 ? 12 : h % 12).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
+		meridiem: h >= 12 ? "PM" : "AM",
+	}
+}
+
+/** Typed time text that differs from what FIXED_SCHEDULE displays. */
+function differentTimeText(): string {
+	return displayedTime(FIXED_SCHEDULE).text === "11:00" ? "10:00" : "11:00"
 }
 
 describe("SessionSignerRolesField", () => {
@@ -34,8 +39,12 @@ describe("SessionSignerRolesField", () => {
 		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
 		const timeInputs = screen.getAllByLabelText("Schedule time")
 		expect(timeInputs).toHaveLength(2)
+		const expected = displayedTime(FIXED_SCHEDULE)
 		for (const input of timeInputs) {
-			expect(input).toHaveValue(toDatetimeLocalValue(FIXED_SCHEDULE).split("T")[1])
+			expect(input).toHaveValue(expected.text)
+		}
+		for (const select of screen.getAllByLabelText("Schedule AM or PM")) {
+			expect(select).toHaveValue(expected.meridiem)
 		}
 		expect(
 			screen.getByText(/Same time = one session\. Different times = separate/i)
@@ -47,7 +56,6 @@ describe("SessionSignerRolesField", () => {
 
 	it("hides ENP schedule for REN meetings and syncs ENP to signer time", () => {
 		const onChange = vi.fn()
-		const laterIso = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
 
 		render(
 			<SessionSignerRolesField
@@ -61,7 +69,7 @@ describe("SessionSignerRolesField", () => {
 		expect(screen.getByText(/Signs last — schedule follows the other signers/i)).toBeInTheDocument()
 
 		fireEvent.change(screen.getByLabelText("Schedule time"), {
-			target: { value: shiftedTime(laterIso) },
+			target: { value: differentTimeText() },
 		})
 
 		expect(onChange).toHaveBeenCalled()
@@ -77,7 +85,6 @@ describe("SessionSignerRolesField", () => {
 
 	it("hides ENP schedule for IEN meetings and syncs ENP to signer time", () => {
 		const onChange = vi.fn()
-		const laterIso = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
 
 		render(
 			<SessionSignerRolesField
@@ -94,7 +101,7 @@ describe("SessionSignerRolesField", () => {
 		).toBeInTheDocument()
 
 		fireEvent.change(screen.getByLabelText("Schedule time"), {
-			target: { value: shiftedTime(laterIso) },
+			target: { value: differentTimeText() },
 		})
 
 		expect(onChange).toHaveBeenCalled()
