@@ -10,12 +10,7 @@ import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
-import {
-	REGISTRY_ACT_TYPE_LABELS,
-	REGISTRY_SC_ENVIRONMENT_LABELS,
-	type RegistryActType,
-	type RegistryScEnvironment,
-} from "../lib/fixtures"
+import { REGISTRY_ACT_TYPE_LABELS, type RegistryActType } from "../lib/fixtures"
 import {
 	labelForBookYearKey,
 	sortLabel,
@@ -23,8 +18,6 @@ import {
 	type BookYearKey,
 	type RegistryBookSort,
 } from "../lib/notarial-book-filters"
-
-export type ScEnvironmentFilter = RegistryScEnvironment | "all" | "not_synced"
 
 function FilterField({
 	label,
@@ -54,8 +47,6 @@ export function RegistryFiltersToolbar({
 	onSortChange,
 	actTypeFilter,
 	onActTypeFilterChange,
-	scEnvironmentFilter,
-	onScEnvironmentFilterChange,
 	pendingSyncCount,
 	onRecordIncomplete,
 	onBulkSync,
@@ -73,8 +64,6 @@ export function RegistryFiltersToolbar({
 	onSortChange: (value: RegistryBookSort) => void
 	actTypeFilter: RegistryActType | "all"
 	onActTypeFilterChange: (value: RegistryActType | "all") => void
-	scEnvironmentFilter: ScEnvironmentFilter
-	onScEnvironmentFilterChange: (value: ScEnvironmentFilter) => void
 	pendingSyncCount: number
 	onRecordIncomplete: () => void
 	onBulkSync: () => void
@@ -87,17 +76,9 @@ export function RegistryFiltersToolbar({
 
 	const actTypeLabel =
 		actTypeFilter === "all" ? "All act types" : REGISTRY_ACT_TYPE_LABELS[actTypeFilter]
-
-	const scEnvironmentLabel =
-		scEnvironmentFilter === "all"
-			? "All environments"
-			: scEnvironmentFilter === "not_synced"
-				? "Not synced / unknown"
-				: REGISTRY_SC_ENVIRONMENT_LABELS[scEnvironmentFilter]
-
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
-			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)_minmax(10rem,0.9fr)] lg:items-end">
+			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">
 				<FilterField label="Search" anchorId={tourAnchors.notarialBookSearch}>
 					<Input
 						placeholder="Doc no., entry no., document, NRID…"
@@ -154,27 +135,6 @@ export function RegistryFiltersToolbar({
 									{REGISTRY_ACT_TYPE_LABELS[k]}
 								</SelectItem>
 							))}
-						</SelectContent>
-					</Select>
-				</FilterField>
-
-				{/* Temporary: SC sign-off testing (production vs staging sync). */}
-				<FilterField label="SC environment">
-					<Select
-						value={scEnvironmentFilter}
-						onValueChange={v => onScEnvironmentFilterChange(v as ScEnvironmentFilter)}
-					>
-						<SelectTrigger className="h-9 w-full">
-							<span className="truncate text-left text-sm">{scEnvironmentLabel}</span>
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="all">All environments</SelectItem>
-							{(Object.keys(REGISTRY_SC_ENVIRONMENT_LABELS) as RegistryScEnvironment[]).map(k => (
-								<SelectItem key={k} value={k}>
-									{REGISTRY_SC_ENVIRONMENT_LABELS[k]}
-								</SelectItem>
-							))}
-							<SelectItem value="not_synced">Not synced / unknown</SelectItem>
 						</SelectContent>
 					</Select>
 				</FilterField>
