@@ -323,11 +323,27 @@ class SessionLobbyScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               QButton.primary(
-                label: isEntering
-                    ? l10n.vidLobbyEntering
-                    : primaryActionLabel ?? l10n.vidLobbyJoin,
+                // **Entering is a working control, not a disabled one** (`WN-245`).
+                //
+                // This asserted on tap. `canJoin` is `… && !isEntering`, so `onPressed`
+                // went null the moment Join was pressed — while `disabledReason` was
+                // suppressed by its own `|| isEntering`. A null handler with no reason is
+                // precisely what SF-08's assertion refuses, so the user's tap put a red
+                // screen in front of them and the session opened behind it.
+                //
+                // `WN-184` is the same fault on the quote screen: a handler and a reason
+                // computed by two expressions that have to agree. They cannot disagree
+                // here either now — the entering state is the one case where the control
+                // is neither usable nor refused, and `isLoading` is what that state is
+                // called. `vidLobbyEntering` was already the loading sentence; it is read
+                // as one rather than pasted over the label of a dead button.
+                label: primaryActionLabel ?? l10n.vidLobbyJoin,
                 icon: Icons.videocam_outlined,
-                onPressed: canJoin ? onJoin : null,
+                // Non-null while entering: `isLoading` makes the control inert, which is
+                // what draws the spinner instead of a grey rectangle.
+                onPressed: canJoin || isEntering ? onJoin : null,
+                isLoading: isEntering,
+                loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
                 // SF-08 — a disabled control says why, and here the reason is the criterion:
                 // the confirmations happen **before** joining.
                 disabledReason: canJoin || isEntering
@@ -479,10 +495,18 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 QButton.secondary(
+                  // The same pair, and the same fault (`WN-245`): this one had no reason
+                  // at all, so every state that disabled it asserted. Reached less often
+                  // — the card is drawn only on a poor connection — and no less fatal.
                   label: audioOnlyActionLabel ?? l10n.vidAudioOnlyJoin,
-                  onPressed: entryAllowed && !isEntering
+                  onPressed: entryAllowed || isEntering
                       ? onJoinAudioOnly
                       : null,
+                  isLoading: isEntering,
+                  loadingLabel: isEntering ? l10n.vidLobbyEntering : null,
+                  disabledReason: entryAllowed || isEntering
+                      ? null
+                      : entryMessage ?? l10n.vidReadinessPending,
                   analyticsAction: 'join_audio_only',
                 ),
               ],

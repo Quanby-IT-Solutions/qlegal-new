@@ -10,6 +10,7 @@ import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 import '../../support/harness.dart';
 import '../../support/evidence.dart';
@@ -64,6 +65,10 @@ void main() {
     bool isVerifying = false,
     LobbyGate? gate,
     String? gateDetail,
+    bool isEntering = false,
+    bool entryAllowed = true,
+    String? entryMessage,
+    String? primaryActionLabel,
     double textScale = 1,
   }) => MaterialApp(
     theme: AppTheme.light(),
@@ -95,11 +100,107 @@ void main() {
             isVerifying: isVerifying,
             gate: gate,
             gateDetail: gateDetail,
+            isEntering: isEntering,
+            entryAllowed: entryAllowed,
+            entryMessage: entryMessage,
+            primaryActionLabel: primaryActionLabel,
           ),
         ),
       ),
     ),
   );
+
+  /// `WN-245` — the join control renders in every state it can be in.
+  ///
+  /// **Reported from a device: tapping Join put a red screen in front of the user.**
+  /// `canJoin` is `… && !isEntering`, so pressing Join nulled the handler, while the
+  /// reason was suppressed by its own `|| isEntering` — and SF-08's assertion fires on
+  /// exactly that pair. The session opened behind the error.
+  ///
+  /// **The same shape of test as `WN184-T01` on the quote screen, and for the same
+  /// reason.** That one exists because a handler and a reason computed by two expressions
+  /// disagreed twice; this screen had no such matrix, so a state nobody pumped was a state
+  /// nobody could see was broken. These pump each state rather than reading the source,
+  /// because the failure is an assertion at build time.
+  group('WN245-T01 — the join control renders in every state', () {
+    final Map<String, Widget Function()> states = <String, Widget Function()>{
+      'ready to join': () => lobby(),
+      'checks outstanding': () =>
+          lobby(readiness: readyToJoin(selfView: false)),
+      'entering the session': () => lobby(isEntering: true),
+      'entering with a poor connection': () => lobby(
+        readiness: readyToJoin(
+          results: const <CheckResult>[
+            CheckResult.passed(ReadinessCheck.camera),
+            CheckResult.passed(ReadinessCheck.microphone),
+            CheckResult(
+              check: ReadinessCheck.connection,
+              state: CheckState.failed,
+              failure: CheckFailure.connectionWeak,
+            ),
+            CheckResult.passed(ReadinessCheck.battery),
+          ],
+        ),
+        isEntering: true,
+        onAudioOnly: () {},
+      ),
+      'entry refused with a message': () => lobby(
+        entryAllowed: false,
+        entryMessage: 'Outside the booked window.',
+      ),
+      'entry refused with no message': () => lobby(entryAllowed: false),
+      'the host must start it': () =>
+          lobby(primaryActionLabel: 'Start session'),
+      'a closed gate': () => lobby(gate: LobbyGate.notYours),
+    };
+
+    states.forEach((String name, Widget Function() build) {
+      testWidgets(name, (WidgetTester tester) async {
+        await tester.pumpWidget(build());
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason:
+              '$name — a disabled control with no reason trips SF-08 and puts a red screen '
+              'in front of the user',
+        );
+      });
+    });
+
+    testWidgets('entering shows progress rather than a dead button', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(lobby(isEntering: true));
+      await tester.pump();
+
+      final QButton join = tester.widget<QButton>(
+        find.widgetWithText(QButton, l10n.vidLobbyEntering),
+      );
+      expect(join.isLoading, isTrue);
+      expect(join.loadingLabel, l10n.vidLobbyEntering);
+      expect(
+        join.disabledReason,
+        isNull,
+        reason: 'a control that is working is not a control that is refused',
+      );
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+    });
+
+    testWidgets('a refused entry still says why', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        lobby(entryAllowed: false, entryMessage: 'Outside the booked window.'),
+      );
+      await tester.pump();
+
+      final QButton join = tester.widget<QButton>(
+        find.widgetWithText(QButton, 'Join session'),
+      );
+      expect(join.onPressed, isNull);
+      expect(join.disabledReason, 'Outside the booked window.');
+    });
+  });
 
   group('VID1-T01 — four checks, each with a one-line fix (AC 1, FR-VID-01)', () {
     testWidgets('all four are named and report in words', (
