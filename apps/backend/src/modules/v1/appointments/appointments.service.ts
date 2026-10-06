@@ -671,6 +671,15 @@ export class AppointmentsService {
 					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
 					if (row.status === "in_session") {
 						await this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(row.appointmentId)
+						const { ended, reason } = await this.publishIenQuicksignAppointmentToNotarialBook(
+							row.appointmentId,
+							enpUserId
+						)
+						if (!ended) {
+							this.log.warn(
+								`IEN QuickSign appointment ${row.appointmentId} still in session: ${reason ?? "unknown"}`
+							)
+						}
 					} else if (missingActs) {
 						this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 					}
