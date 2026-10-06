@@ -85,6 +85,14 @@ export function supremeCourtIsConfigured(): boolean {
 	)
 }
 
+/** Classifies the configured `SUPREME_COURT_API_URL` (production vs staging/UAT vs legacy test API). */
+export function supremeCourtEnvironment(): "production" | "staging" | "legacy" {
+	const base = env.SUPREME_COURT_API_URL?.trim().toLowerCase() ?? ""
+	if (base.includes("/staging")) return "staging"
+	if (base.includes("judiciary.gov.ph")) return "production"
+	return "legacy"
+}
+
 export function scNormalizeId(value: string | null | undefined, prefix: string): string {
 	const v = value?.trim() ?? ""
 	if (!v) return v

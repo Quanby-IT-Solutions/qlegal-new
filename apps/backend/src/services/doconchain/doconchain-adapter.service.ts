@@ -189,6 +189,8 @@ function parseJwtExpMs(token: string): number | null {
 const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 180 * 24 * 60 * 60 * 1000
 /** After Cloudflare/DocOnChain 5xx on /generate/token, fail-fast for this long (no remint stampede). */
 const DOCONCHAIN_TOKEN_OUTAGE_COOLDOWN_MS = 30_000
+/** DocOnChain can issue sub-org client credentials a few seconds after create returns. */
+const SUB_ORG_CREDENTIAL_RECOVERY_DELAYS_MS = [0, 1500, 3000, 5000]
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -6363,7 +6365,6 @@ export class DoconchainAdapterService {
 		subOrganizationTypeName: string
 		photo?: { filename: string; contentType: string; base64: string }
 	}): Promise<DoconchainSubOrganization> {
-		const token = await this.getParentOrgAccessToken()
 		const organizationUuid = this.parentOrganizationUuidForCreate()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
@@ -6379,17 +6380,23 @@ export class DoconchainAdapterService {
 		this.log.log(
 			`DC create sub-org name=${fields.name} type=${fields.sub_organization_type_name} parent=${organizationUuid.slice(0, 8)}… photo=${Boolean(files)}`
 		)
-		const res = await fetch(url, {
-			method: "POST",
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"user-token": token,
-				"Accept": "application/json",
-				"Content-Type": `multipart/form-data; boundary=${boundary}`,
-			},
-			body,
+		const { res, raw } = await this.withParentOrgAuthRetry(async token => {
+			const response = await fetch(url, {
+				method: "POST",
+				headers: {
+					"Authorization": `Bearer ${token}`,
+					"user-token": token,
+					"Accept": "application/json",
+					"Content-Type": `multipart/form-data; boundary=${boundary}`,
+				},
+				body,
+			})
+			const text = await response.text()
+			if (response.status === 401) {
+				throw new Error(`DC create sub-organization failed (401): ${text.slice(0, 200)}`)
+			}
+			return { res: response, raw: text }
 		})
-		const raw = await res.text()
 		if (!res.ok) {
 			let detail = raw.slice(0, 400)
 			try {
@@ -6440,7 +6447,9 @@ export class DoconchainAdapterService {
 			clientKey: extracted.clientKey ?? mapped.clientKey ?? mapped.clientId,
 			clientSecret: extracted.clientSecret ?? mapped.clientSecret,
 		}
-		if (!credentials.clientKey || !credentials.clientSecret) {
+		for (const delayMs of SUB_ORG_CREDENTIAL_RECOVERY_DELAYS_MS) {
+			if (credentials.clientKey && credentials.clientSecret) break
+			if (delayMs > 0) await sleep(delayMs)
 			const recovered = await this.recoverCreatedSubOrganizationCredentials(mapped, apiV2)
 			credentials.clientKey = credentials.clientKey ?? recovered.clientKey
 			credentials.clientSecret = credentials.clientSecret ?? recovered.clientSecret
@@ -6455,21 +6464,6 @@ export class DoconchainAdapterService {
 				)}) status=${res.status} rootKeys=[${Object.keys(root ?? {}).join(",")}] subKeys=[${Object.keys(
 					subData
 				).join(",")}]`
-			)
-			const remoteId = mapped.uuid?.trim() || mapped.id?.trim()
-			if (remoteId) {
-				try {
-					await this.deleteSubOrganization(remoteId)
-				} catch (err) {
-					this.log.warn(
-						`Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${
-							err instanceof Error ? err.message : String(err)
-						}`
-					)
-				}
-			}
-			throw new Error(
-				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
 			)
 		}
 		this.invalidateAdminOrganizationCaches()

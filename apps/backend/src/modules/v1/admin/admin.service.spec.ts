@@ -546,29 +546,30 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		})
 	})
 
-	it("cancels create when DocOnChain does not return a client secret", async () => {
+	it("keeps the sub-org when DocOnChain does not return a client secret", async () => {
 		const deleteSubOrganization = jest.fn().mockResolvedValue({ message: "ok" })
 		const service = createService({
 			createSubOrganization: jest.fn().mockResolvedValue(doconchainOrg({ clientSecret: null })),
 			deleteSubOrganization,
 		})
 		mockSelectWhereLimitRows([])
+		mockProvisionTransaction()
+		mockAuditInsert()
 
-		await expect(
-			service.createDoconchainSubOrg(
-				{
-					name: "DocOnChain Sub Org",
-					address: "Makati",
-					subOrganizationTypeName: "Firm",
-					adminName: "Maria Santos",
-					adminEmail: "maria@firm.ph",
-				},
-				"admin-user-1"
-			)
-		).rejects.toBeInstanceOf(BadRequestException)
-		expect(deleteSubOrganization).toHaveBeenCalledWith("dc-sub-uuid-1")
-		expect(dbMock.transaction).not.toHaveBeenCalled()
-		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+		const result = await service.createDoconchainSubOrg(
+			{
+				name: "DocOnChain Sub Org",
+				address: "Makati",
+				subOrganizationTypeName: "Firm",
+				adminName: "Maria Santos",
+				adminEmail: "maria@firm.ph",
+			},
+			"admin-user-1"
+		)
+
+		expect(deleteSubOrganization).not.toHaveBeenCalled()
+		expect(dbMock.transaction).toHaveBeenCalled()
+		expect(result).toMatchObject({ hasCredentials: false })
 	})
 
 	it("surfaces a DocOnChain credentials error as a bad request", async () => {
