@@ -3,6 +3,8 @@ import { oc } from "@orpc/contract"
 import {
 	EnpOnboardingGateResponseSchema,
 	HypervergeSdkCallbackInputSchema,
+	HypervergeSdkConfigInputSchema,
+	HypervergeSdkConfigResponseSchema,
 	HypervergeSdkCallbackResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
@@ -42,6 +44,16 @@ export const onboardingContract = {
 		})
 		.input(StartHypervergeAttemptInputSchema)
 		.output(StartHypervergeAttemptResponseSchema),
+
+	hypervergeSdkConfig: oc
+		.route({
+			method: "GET",
+			path: "/onboarding/hyperverge/sdk-config",
+			summary: "Web SDK appId/workflowId/version for prefetch (no transaction or token)",
+			tags: ["Onboarding"],
+		})
+		.input(HypervergeSdkConfigInputSchema)
+		.output(HypervergeSdkConfigResponseSchema),
 
 	syncHypervergeSdkCallback: oc
 		.route({

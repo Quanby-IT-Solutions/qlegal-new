@@ -63,6 +63,7 @@ import {
 	resolveReviewSessionSignerSlots,
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
@@ -868,6 +869,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								<Progress value={progressValue} />
 								<p className="text-muted-foreground text-sm">Next: {nextAction}</p>
 							</div>
+							{!approvedMeeting ? (
+								<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+							) : null}
 							{showClientClaimShare ? (
 								<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
 							) : null}

@@ -50,6 +50,41 @@ export function parseQuoteProposedSlotsForSend(raw?: string[]): string[] {
 	return slots
 }
 
+/** Consultation quote meeting time chosen by the ENP; null when omitted. Must be in the future. */
+export function parseConsultationScheduledAtForSend(raw?: string | null): Date | null {
+	const value = raw?.trim()
+	if (!value) return null
+	const time = Date.parse(value)
+	if (Number.isNaN(time)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Consultation meeting time must be a valid timestamp",
+		})
+	}
+	if (time <= Date.now()) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Consultation meeting time must be in the future",
+		})
+	}
+	return new Date(time)
+}
+
+/**
+ * Consultation signer schedule fallback: ENP-chosen time, then legacy offered slot,
+ * then the client's requested time, otherwise "now".
+ */
+export function resolveConsultationQuoteSchedule(args: {
+	consultationScheduledAt: Date | null
+	quoteProposedSlots: string[]
+	clientProposedSlots?: unknown
+}): string {
+	if (args.consultationScheduledAt) return args.consultationScheduledAt.toISOString()
+	if (args.quoteProposedSlots[0]) return new Date(args.quoteProposedSlots[0]).toISOString()
+	const client = normalizeQuoteProposedSlots(args.clientProposedSlots).find(
+		iso => !Number.isNaN(Date.parse(iso))
+	)
+	return (client ? new Date(client) : new Date()).toISOString()
+}
+
 /**
  * Legacy compatibility for callers that still use the old five-slot helper.
  * New quotes use the per-signer schedules instead of requiring availability slots.
