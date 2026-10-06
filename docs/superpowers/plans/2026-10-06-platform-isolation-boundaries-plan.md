@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make QLegal and Notario data isolated by `platform_id` by default, especially sub-orgs, documents, appointments, files, messages, wallets, and ENP approval flows, so future sharing can be added only through explicit cross-platform bridge tables or policies.
+**Goal:** Make QLegal and Notario platform-owned data isolated by `platform_id` by default, especially sub-orgs, documents, appointments, files, messages, and document approval flows, so sharing is limited to explicit global-profile capability tables.
+
+**Amendment:** Qredits, KYC/identity verification, and ENP capability are no longer platform-isolated. They are person-level state shared by `global_profile_id`; see `docs/superpowers/plans/2026-10-06-shared-global-capabilities-plan.md`.
 
 **Architecture:** Keep one merged database and shared codebase, but treat `platform_id` as a mandatory tenant boundary for every business row and query. Session context already exposes `ctx.platformId`; this plan makes all platform-owned data creation stamp that value and all reads/writes prove membership through `platform_id`, usually by joining the parent table rather than trusting ids alone.
 
@@ -17,7 +19,7 @@
 - Every platform-owned creation path must stamp `platform_id = ctx.platformId`.
 - Every platform-owned read/update/delete/action path must include `platform_id = ctx.platformId` or join through a parent row that does.
 - Sub-orgs are platform-owned; a QLegal sub-org must never be resolved, listed, mutated, or used by Notario sessions, and vice versa.
-- Cross-platform sharing is out of scope unless represented by a future explicit allow-list table and tests.
+- Cross-platform sharing is out of scope except for Qredits, KYC/identity verification, and ENP capability, which are handled by the shared global capabilities plan.
 - Backfills must run through staging/audit checks before applying production-like data repairs.
 
 ## Review Focus
