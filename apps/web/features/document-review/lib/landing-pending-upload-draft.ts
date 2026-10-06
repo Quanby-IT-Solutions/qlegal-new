@@ -20,6 +20,8 @@ export interface LandingPendingUploadDraftMeta {
 	clientRecordingRequested?: boolean
 	/** Consultation length in minutes (30-minute steps). */
 	durationMinutes?: number
+	/** Consultation only — client-requested meeting time (ISO). */
+	scheduledAtIso?: string
 	note?: string
 	files: Array<{
 		id: string
@@ -105,6 +107,7 @@ export async function saveLandingPendingUploadDraft(args: {
 	clientAppearanceMode?: WizardClientAppearanceMode
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
+	scheduledAtIso?: string
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -130,6 +133,10 @@ export async function saveLandingPendingUploadDraft(args: {
 		durationMinutes:
 			args.appointmentPurpose === "consultation" && typeof args.durationMinutes === "number"
 				? args.durationMinutes
+				: undefined,
+		scheduledAtIso:
+			args.appointmentPurpose === "consultation" && args.scheduledAtIso?.trim()
+				? args.scheduledAtIso.trim()
 				: undefined,
 		note: args.note?.trim() || undefined,
 		files: args.files.map(file => ({
