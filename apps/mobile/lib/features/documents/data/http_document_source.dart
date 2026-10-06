@@ -41,14 +41,23 @@ class HttpDocumentSource implements DocumentSource {
 
   @override
   Future<DocumentList> fetch() async {
+    // **The three run together** (`WN-283`). They were awaited one after another, so the
+    // tab waited for the sum of three round trips — and the first of them is itself
+    // paged, which on a busy account meant the user watched a spinner for the length of
+    // every request this class makes end to end. Nothing here depends on anything else
+    // here: they are three independent lists that get merged.
+    final List<(List<DocumentSummary>, bool)> results =
+        await Future.wait<(List<DocumentSummary>, bool)>(
+          <Future<(List<DocumentSummary>, bool)>>[
+            _safely(_appointments),
+            _safely(_quicksign),
+            _safely(_reviewRequests),
+          ],
+        );
     final (List<DocumentSummary> appointments, bool appointmentsFailed) =
-        await _safely(_appointments);
-    final (List<DocumentSummary> projects, bool projectsFailed) = await _safely(
-      _quicksign,
-    );
-    final (List<DocumentSummary> waiting, bool waitingFailed) = await _safely(
-      _reviewRequests,
-    );
+        results[0];
+    final (List<DocumentSummary> projects, bool projectsFailed) = results[1];
+    final (List<DocumentSummary> waiting, bool waitingFailed) = results[2];
 
     // **Every source failing is not "you have no documents"** (`WN-176`).
     //
@@ -122,31 +131,66 @@ class HttpDocumentSource implements DocumentSource {
   /// the ceiling is a backstop rather than a limit anyone should reach.
   static const int _maxPages = 20;
 
+  /// How many pages are asked for at once after the first (`WN-283`).
+  ///
+  /// **Four, not all of them.** Fetching every page named by `meta.totalPages` in one
+  /// fan-out is faster still, and it gives up the one guard the sequential loop had: a
+  /// server that overstates `totalPages` would be sent nineteen requests for pages that
+  /// do not exist. A batch keeps the early stop — an empty page ends the read — while
+  /// turning the realistic case, three or four pages, into a single extra round trip.
+  static const int _pageBatch = 4;
+
   /// Reads every page of a paginated route rather than only the first (`WN-189`).
   ///
-  /// Follows `meta.totalPages`, and stops early on a page that comes back empty so a
-  /// server disagreeing with its own `meta` ends the loop instead of spinning.
+  /// Follows `meta.totalPages`, in batches, and stops on the first page that comes back
+  /// empty so a server disagreeing with its own `meta` ends the read instead of being
+  /// asked for pages it has already said it has no rows for.
   Future<List<Map<String, Object?>>> _paged(String url) async {
-    final List<Map<String, Object?>> all = <Map<String, Object?>>[];
-    int page = 1;
-    while (page <= _maxPages) {
-      final Response<Object?> response = await _dio.get<Object?>(
-        url,
-        queryParameters: <String, Object?>{'page': page, 'limit': _pageSize},
-      );
-      final Object? body = response.data;
-      final List<Map<String, Object?>> rows = _rowsOf(body);
-      if (rows.isEmpty) break;
-      all.addAll(rows);
+    final Object? first = await _page(url, 1);
+    final List<Map<String, Object?>> all = _rowsOf(first);
+    if (all.isEmpty) return all;
 
-      final Object? meta = body is Map<String, Object?> ? body['meta'] : null;
-      final Object? totalPages = meta is Map<String, Object?>
-          ? meta['totalPages']
-          : null;
-      if (totalPages is! num || page >= totalPages) break;
-      page++;
+    final Object? meta = first is Map<String, Object?> ? first['meta'] : null;
+    final Object? totalPages = meta is Map<String, Object?>
+        ? meta['totalPages']
+        : null;
+    if (totalPages is! num || totalPages <= 1) return all;
+
+    // Capped as it always was: a malformed `meta` must not turn paging into an unbounded
+    // read, whether the reads are in series or in parallel.
+    final int last = totalPages.toInt() < _maxPages
+        ? totalPages.toInt()
+        : _maxPages;
+
+    int next = 2;
+    while (next <= last) {
+      final int end = next + _pageBatch - 1 < last
+          ? next + _pageBatch - 1
+          : last;
+      final List<Object?> batch = await Future.wait<Object?>(<Future<Object?>>[
+        for (int page = next; page <= end; page++) _page(url, page),
+      ]);
+      bool ended = false;
+      for (final Object? body in batch) {
+        final List<Map<String, Object?>> rows = _rowsOf(body);
+        if (rows.isEmpty) {
+          ended = true;
+          break;
+        }
+        all.addAll(rows);
+      }
+      if (ended) break;
+      next = end + 1;
     }
     return all;
+  }
+
+  Future<Object?> _page(String url, int page) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      url,
+      queryParameters: <String, Object?>{'page': page, 'limit': _pageSize},
+    );
+    return response.data;
   }
 
   Future<List<DocumentSummary>> _quicksign() async {

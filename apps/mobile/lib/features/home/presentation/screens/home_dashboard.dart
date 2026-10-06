@@ -77,106 +77,117 @@ class HomeDashboard extends StatelessWidget {
         bottom: false,
         child: QRefreshable(
           onRefresh: onRefresh ?? () async {},
-          child: SingleChildScrollView(
+          // **A `ListView`, never a `SingleChildScrollView`** (`WN-283`). The same iOS
+          // refresh-jitter fix the notification centre took, which named four screens and
+          // missed this one and Documents: on a bouncing overscroll a
+          // `SingleChildScrollView` clamps the offset back into range on every relayout,
+          // and the dashboard relayouts whenever the document list answers underneath it.
+          // The cache extent keeps everything below the fold in the semantics tree
+          // (SF-03) — see `QRefreshable`'s doc comment for both halves.
+          child: ListView(
             // Always scrollable, or a short dashboard cannot be pulled.
             physics: const AlwaysScrollableScrollPhysics(),
             // 24 at the top like the other tabs (`NPH-UI-6`), so the shared header does not
             // jump 8dp when switching to or from Home.
             padding: AppLayout.pagePadding,
-            child: QReadableWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  // **The same header as every other tab** (`NPH-UI-5`): the lockup and the
-                  // account's initials, which open Settings. Home drew a gear here while
-                  // Documents drew a bell and a person and Help drew nothing.
-                  QScreenHeader(
-                    key: const Key('home-header'),
-                    onOpenProfile: onOpenSettings,
-                    initials: initials,
-                  ),
-                  // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                  Text(
-                    l10n.authEyebrow,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.primary,
+            scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+            addSemanticIndexes: false,
+            children: <Widget>[
+              QReadableWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    // **The same header as every other tab** (`NPH-UI-5`): the lockup and the
+                    // account's initials, which open Settings. Home drew a gear here while
+                    // Documents drew a bell and a person and Help drew nothing.
+                    QScreenHeader(
+                      key: const Key('home-header'),
+                      onOpenProfile: onOpenSettings,
+                      initials: initials,
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  // NTF-22: at 310% "afternoon," was wider than the page and broke.
-                  QWordSafeText(
-                    key: const Key('home-greeting'),
-                    greeting(l10n, summary.firstName, now ?? DateTime.now()),
-                    style: theme.textTheme.headlineLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    l10n.homeGreetingSubtitle,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                    Text(
+                      l10n.authEyebrow,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.xxs),
+                    // NTF-22: at 310% "afternoon," was wider than the page and broke.
+                    QWordSafeText(
+                      key: const Key('home-greeting'),
+                      greeting(l10n, summary.firstName, now ?? DateTime.now()),
+                      style: theme.textTheme.headlineLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.homeGreetingSubtitle,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
 
-                  // **Only when the list is known to be empty** (`documentsUnknown`).
-                  // Home used to say "Nothing here yet" from a field nothing ever filled;
-                  // now it can still be asked before the list has been answered, and
-                  // claiming emptiness then would be the same false sentence from a
-                  // different cause.
-                  if (summary.documents.isEmpty &&
-                      !summary.documentsUnknown) ...<Widget>[
-                    // **A different hero for an account with nothing in it**, as the
-                    // reference draws it: the campaign card sells a service to someone
-                    // who already knows what it is, and says nothing to someone who has
-                    // never been through the flow. This one names all four steps.
-                    _FirstNotarizationCard(onPressed: onStartRequest),
-                    const SizedBox(height: AppSpacing.md),
-                    // FR-NAV-06 / FR-GEN-09 — never a blank area.
-                    _EmptyActivity(key: const Key('home-recent-list')),
-                    const SizedBox(height: AppSpacing.md),
-                    const _Assurances(),
-                  ] else ...<Widget>[
-                    _PrimaryCard(onPressed: onStartRequest),
-                    const SizedBox(height: AppSpacing.md),
-                    // **Grouped by state, as the reference draws it.** One undifferentiated
-                    // list made the user read every row to find the one still waiting on
-                    // them; the two headings answer "what needs me" and "what is done"
-                    // before a single title is read. A group with nothing in it is not
-                    // drawn — an empty "Completed" heading is a claim about the account,
-                    // not a layout.
-                    for (final (
-                          Key key,
-                          String heading,
-                          HomeDocumentStatus state,
-                        )
-                        in <(Key, String, HomeDocumentStatus)>[
-                          (
-                            const Key('home-recent-list'),
-                            l10n.homeSectionInProgress,
-                            HomeDocumentStatus.inProgress,
+                    // **Only when the list is known to be empty** (`documentsUnknown`).
+                    // Home used to say "Nothing here yet" from a field nothing ever filled;
+                    // now it can still be asked before the list has been answered, and
+                    // claiming emptiness then would be the same false sentence from a
+                    // different cause.
+                    if (summary.documents.isEmpty &&
+                        !summary.documentsUnknown) ...<Widget>[
+                      // **A different hero for an account with nothing in it**, as the
+                      // reference draws it: the campaign card sells a service to someone
+                      // who already knows what it is, and says nothing to someone who has
+                      // never been through the flow. This one names all four steps.
+                      _FirstNotarizationCard(onPressed: onStartRequest),
+                      const SizedBox(height: AppSpacing.md),
+                      // FR-NAV-06 / FR-GEN-09 — never a blank area.
+                      _EmptyActivity(key: const Key('home-recent-list')),
+                      const SizedBox(height: AppSpacing.md),
+                      const _Assurances(),
+                    ] else ...<Widget>[
+                      _PrimaryCard(onPressed: onStartRequest),
+                      const SizedBox(height: AppSpacing.md),
+                      // **Grouped by state, as the reference draws it.** One undifferentiated
+                      // list made the user read every row to find the one still waiting on
+                      // them; the two headings answer "what needs me" and "what is done"
+                      // before a single title is read. A group with nothing in it is not
+                      // drawn — an empty "Completed" heading is a claim about the account,
+                      // not a layout.
+                      for (final (
+                            Key key,
+                            String heading,
+                            HomeDocumentStatus state,
+                          )
+                          in <(Key, String, HomeDocumentStatus)>[
+                            (
+                              const Key('home-recent-list'),
+                              l10n.homeSectionInProgress,
+                              HomeDocumentStatus.inProgress,
+                            ),
+                            (
+                              const Key('home-completed-list'),
+                              l10n.homeSectionCompleted,
+                              HomeDocumentStatus.completed,
+                            ),
+                          ])
+                        if (summary.documents.any(
+                          (HomeDocument d) => d.status == state,
+                        ))
+                          _Section(
+                            key: key,
+                            heading: heading,
+                            documents: summary.documents
+                                .where((HomeDocument d) => d.status == state)
+                                .toList(),
+                            onSeeAll: onSeeAllDocuments,
+                            onOpenDocument: onOpenDocument,
                           ),
-                          (
-                            const Key('home-completed-list'),
-                            l10n.homeSectionCompleted,
-                            HomeDocumentStatus.completed,
-                          ),
-                        ])
-                      if (summary.documents.any(
-                        (HomeDocument d) => d.status == state,
-                      ))
-                        _Section(
-                          key: key,
-                          heading: heading,
-                          documents: summary.documents
-                              .where((HomeDocument d) => d.status == state)
-                              .toList(),
-                          onSeeAll: onSeeAllDocuments,
-                          onOpenDocument: onOpenDocument,
-                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),

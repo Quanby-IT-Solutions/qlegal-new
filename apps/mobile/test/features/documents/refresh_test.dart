@@ -45,7 +45,9 @@ void main() {
       await tester.pump();
 
       await tester.fling(
-        find.byType(SingleChildScrollView),
+        // A `ListView` since `WN-283`: the sliver scrollable `QRefreshable` requires, and
+        // the one this screen was still missing when the other four were fixed.
+        find.byType(ListView),
         const Offset(0, 320),
         1000,
       );
@@ -80,7 +82,9 @@ void main() {
       await tester.pump();
 
       await tester.fling(
-        find.byType(SingleChildScrollView),
+        // A `ListView` since `WN-283`: the sliver scrollable `QRefreshable` requires, and
+        // the one this screen was still missing when the other four were fixed.
+        find.byType(ListView),
         const Offset(0, 320),
         1000,
       );

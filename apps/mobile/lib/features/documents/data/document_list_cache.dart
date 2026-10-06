@@ -18,6 +18,22 @@ class DocumentListCache {
   static const String prefix = 'documents_';
   static const String listKey = '${prefix}list';
 
+  /// The most documents the cache keeps (`WN-283`).
+  ///
+  /// **The whole list was written on every fetch, and this is encrypted storage.** Each
+  /// save serialises every document and hands one string to the platform vault —
+  /// EncryptedSharedPreferences on Android, the Keychain on iOS — which encrypts it in
+  /// full. At a few dozen documents that is free; at two thousand it is a few hundred
+  /// kilobytes encrypted on every pull-to-refresh, on the main isolate, for rows nobody
+  /// reads offline.
+  ///
+  /// Two hundred, newest first, because the list arrives sorted that way and because the
+  /// cache exists for NFR-OFF-04 — *seeing your documents without a connection* — not as
+  /// a second copy of the account. What is dropped is the oldest, which is the part a
+  /// user offline is least likely to be looking for, and nothing is lost: the next
+  /// successful fetch holds everything again.
+  static const int maxCachedDocuments = 200;
+
   /// Replaces the cache with what the server just said.
   Future<void> save(DocumentList list) => _storage.write(
     listKey,
@@ -26,6 +42,7 @@ class DocumentListCache {
           .toUtc()
           .toIso8601String(),
       'documents': list.documents
+          .take(maxCachedDocuments)
           .map((DocumentSummary d) => d.toJson())
           .toList(),
     }),

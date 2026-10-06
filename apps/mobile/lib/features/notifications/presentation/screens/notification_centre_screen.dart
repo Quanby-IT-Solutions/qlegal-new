@@ -79,6 +79,54 @@ class NotificationCentreScreen extends StatefulWidget {
 class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
   bool _showUnreadOnly = false;
 
+  /// How many rows are on screen (`WN-283`).
+  ///
+  /// **NTF-17 bounds the inbox, but only on one side.** Read entries age out and the
+  /// oldest go first past [NotificationInbox.retainedLimit] — *unread* ones are never
+  /// ours to throw away, and the retention note says so in as many words. A phone that
+  /// has been collecting notifications nobody opened holds every one of them, and this
+  /// screen drew all of them into a single `Column` on every build.
+  ///
+  /// The same window as the document list, for the same reasons — including why it is a
+  /// window and not a lazy builder: this screen passes
+  /// [QRefreshable.unboundedCacheExtent] so nothing below the fold leaves the semantics
+  /// tree (SF-03).
+  int _shown = _pageSize;
+
+  static const int _pageSize = 20;
+
+  /// How close to the end a scroll gets before the next page is added.
+  static const double _extendWithin = 400;
+
+  final ScrollController _scroll = ScrollController();
+
+  /// Whether the last build had rows it did not draw.
+  bool _hasMore = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_extendNearTheEnd);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _extendNearTheEnd() {
+    if (!_scroll.hasClients || !_hasMore) return;
+    final ScrollPosition position = _scroll.position;
+    if (!position.hasContentDimensions) return;
+    if (position.extentAfter > _extendWithin) return;
+    // Never synchronously: a `setState` inside a scroll notification relayouts the
+    // viewport mid-frame.
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (mounted && _hasMore) setState(() => _shown += _pageSize);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -90,8 +138,18 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                 .toList(),
           )
         : widget.inbox;
-    final List<AppNotification> today = visibleInbox.today(widget.now);
-    final List<AppNotification> earlier = visibleInbox.earlier(widget.now);
+    final List<AppNotification> allToday = visibleInbox.today(widget.now);
+    final List<AppNotification> allEarlier = visibleInbox.earlier(widget.now);
+
+    // The window (`WN-283`), counted across both sections in the order they are drawn, so
+    // Today fills before Earlier starts.
+    final int total = allToday.length + allEarlier.length;
+    final int visible = _shown < total ? _shown : total;
+    _hasMore = visible < total;
+    final List<AppNotification> today = allToday.take(visible).toList();
+    final List<AppNotification> earlier = allEarlier
+        .take(visible - today.length)
+        .toList();
     final bool enlargedText = MediaQuery.textScalerOf(context).scale(1) >= 1.75;
 
     return QAnalyticsStep(
@@ -108,6 +166,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
             // A `ListView`, never a `SingleChildScrollView` (NTF-9) — see `QRefreshable`'s
             // doc comment for why (the iOS refresh-jitter fix).
             child: ListView(
+              controller: _scroll,
               // Always scrollable, or a short list cannot be pulled.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
@@ -217,7 +276,10 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                                 selected: !_showUnreadOnly,
                                 onSelected: (bool selected) {
                                   if (!selected) return;
-                                  setState(() => _showUnreadOnly = false);
+                                  setState(() {
+                                    _showUnreadOnly = false;
+                                    _shown = _pageSize;
+                                  });
                                 },
                               ),
                             ),
@@ -228,7 +290,10 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                                 selected: _showUnreadOnly,
                                 onSelected: (bool selected) {
                                   if (!selected) return;
-                                  setState(() => _showUnreadOnly = true);
+                                  setState(() {
+                                    _showUnreadOnly = true;
+                                    _shown = _pageSize;
+                                  });
                                 },
                               ),
                             ),
@@ -293,6 +358,29 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             isToday: false,
                             onOpen: widget.onOpen,
                           ),
+
+                        // How much of the inbox is drawn, and the way to draw the rest.
+                        // The scroll adds pages on its own as the end comes near; the
+                        // button is what makes that reachable without a gesture (SF-05).
+                        if (_hasMore) ...<Widget>[
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              l10n.notShowingCount(visible, total),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          QButton.secondary(
+                            label: l10n.notShowMore,
+                            onPressed: () =>
+                                setState(() => _shown += _pageSize),
+                            analyticsAction: 'notifications_show_more',
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                       ],
                     ],
                   ),

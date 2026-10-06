@@ -309,13 +309,20 @@ void main() {
     });
 
     test('a server disagreeing with its own meta does not spin', () async {
-      // `totalPages` says ten; page two comes back empty. The loop must end there.
+      // `totalPages` says ten; page two comes back empty. The read must end there rather
+      // than ask for all ten.
+      //
+      // **One batch, not one page** (`WN-283`). Pages after the first are fetched four at
+      // a time, so the stop happens at the end of the batch that contained the empty page
+      // instead of at the page itself — the guard this test exists for is intact (nine
+      // requests did not become ten, and nothing loops), and the cost of keeping it is
+      // three requests for a server that misreports its own paging.
       final _Paged adapter = _Paged(totalPages: 10, perPage: 2, emptyFrom: 2);
       final DocumentList list = await HttpDocumentSource(
         shellLike(adapter),
       ).fetch();
       expect(list.documents, hasLength(2));
-      expect(adapter.pages, <String>['1', '2']);
+      expect(adapter.pages, <String>['1', '2', '3', '4', '5']);
     });
   });
 

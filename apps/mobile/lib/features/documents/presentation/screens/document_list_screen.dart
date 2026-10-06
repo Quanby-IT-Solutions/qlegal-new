@@ -80,17 +80,68 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   /// documents while they were reading.
   PlainStatus? _filter;
 
+  /// How many rows are on screen (`WN-283`).
+  ///
+  /// **Every document the account has was built on every frame.** The list is one
+  /// `Column` of rows inside a scroll view, so a user with 300 documents had 300 cards —
+  /// each a card, four `Text`s, a badge and two actions — laid out before the first
+  /// paint, rebuilt on every keystroke in the search field, and held in memory for as
+  /// long as the tab was alive (`WN-161` keeps it alive). The screen does not get slow
+  /// gradually; it gets slow in proportion to how much the user has used the product.
+  ///
+  /// A window rather than a lazy builder, and the reason is the a11y contract: these
+  /// screens pass [QRefreshable.unboundedCacheExtent] precisely so nothing below the fold
+  /// leaves the semantics tree (SF-03), which a lazily-built list would undo. Everything
+  /// drawn is real and reachable; what is not drawn is honestly reported as not drawn,
+  /// with the control that draws it.
+  int _shown = _pageSize;
+
+  /// How many more each extension adds. Small enough that the first paint is cheap,
+  /// large enough that a scroll does not pause every half screen.
+  static const int _pageSize = 20;
+
+  /// How close to the end a scroll gets before the next page is added.
+  ///
+  /// Roughly three rows of slack, so the list reads as continuous rather than as a wall
+  /// the user has to tap through — the button below stays for anyone who never scrolls
+  /// (a screen reader moves by element, not by gesture) and for the moment the list is
+  /// shorter than the viewport.
+  static const double _extendWithin = 400;
+
+  final ScrollController _scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
-    _search.addListener(() => setState(() {}));
+    // A search narrows the list, so the window starts again: typing three letters must
+    // not leave the user looking at page five of the old result.
+    _search.addListener(() => setState(() => _shown = _pageSize));
+    _scroll.addListener(_extendNearTheEnd);
   }
 
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
+
+  /// Adds a page as the end comes into reach.
+  void _extendNearTheEnd() {
+    if (!_scroll.hasClients || !_hasMore) return;
+    final ScrollPosition position = _scroll.position;
+    if (!position.hasContentDimensions) return;
+    if (position.extentAfter > _extendWithin) return;
+    // During a scroll, so never synchronously: `setState` inside a scroll notification
+    // relayouts the viewport mid-frame.
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (mounted && _hasMore) setState(() => _shown += _pageSize);
+    });
+  }
+
+  /// Whether the last build had rows it did not draw. Read by the scroll listener, which
+  /// has no access to the lists `build` computed.
+  bool _hasMore = false;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +161,19 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     final PlainStatus? filter = counts.containsKey(_filter) ? _filter : null;
     final DocumentList shown = searched.whereStatus(filter);
 
+    // The window (`WN-283`). Counted across the whole result in the order it is drawn, so
+    // "In progress" fills before "Completed" starts and a page never ends mid-section for
+    // a reason the user cannot see.
+    final int total = shown.documents.length;
+    final int visible = _shown < total ? _shown : total;
+    _hasMore = visible < total;
+    final List<DocumentSummary> inProgress = shown.inProgress
+        .take(visible)
+        .toList();
+    final List<DocumentSummary> completed = shown.completed
+        .take(visible - inProgress.length)
+        .toList();
+
     return QAnalyticsStep(
       flow: 'documents',
       step: 'document_list',
@@ -123,167 +187,203 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
           bottom: false,
           child: QRefreshable(
             onRefresh: widget.onRefresh ?? () async {},
-            child: SingleChildScrollView(
+            // **A `ListView`, never a `SingleChildScrollView`** — the iOS refresh-jitter
+            // fix `QRefreshable`'s doc comment describes, which named four screens and
+            // missed this one (`WN-283`). The same three options as the notification
+            // centre, for the same reasons, including the cache extent that keeps every
+            // drawn row in the semantics tree (SF-03).
+            child: ListView(
+              controller: _scroll,
               // Always scrollable, or a list shorter than the viewport cannot be pulled and
               // the gesture silently does nothing.
               physics: const AlwaysScrollableScrollPhysics(),
               padding: AppLayout.pagePadding,
-              // DES-22 on a tablet (`WN-242`): a list of documents 1366 points wide puts
-              // the title at one edge and the status at the other.
-              child: QReadableWidth(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // **The mark comes from one place or the other, never both.**
-                    // `QScreenHeader` draws the lockup itself alongside the bell and the
-                    // avatar; adding it here as well put two NotarioPH marks one under
-                    // the other. The header wins where the route gave its controls
-                    // somewhere to go, and the bare lockup stands in where it did not.
-                    if (widget.onOpenNotifications != null ||
-                        widget.onOpenProfile != null) ...<Widget>[
-                      QScreenHeader(
-                        onOpenNotifications: widget.onOpenNotifications,
-                        unread: widget.unreadNotifications,
-                        onOpenProfile: widget.onOpenProfile,
-                        initials: widget.initials,
+              scrollCacheExtent: QRefreshable.unboundedCacheExtent,
+              addSemanticIndexes: false,
+              children: <Widget>[
+                // DES-22 on a tablet (`WN-242`): a list of documents 1366 points wide puts
+                // the title at one edge and the status at the other.
+                QReadableWidth(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // **The mark comes from one place or the other, never both.**
+                      // `QScreenHeader` draws the lockup itself alongside the bell and the
+                      // avatar; adding it here as well put two NotarioPH marks one under
+                      // the other. The header wins where the route gave its controls
+                      // somewhere to go, and the bare lockup stands in where it did not.
+                      if (widget.onOpenNotifications != null ||
+                          widget.onOpenProfile != null) ...<Widget>[
+                        QScreenHeader(
+                          onOpenNotifications: widget.onOpenNotifications,
+                          unread: widget.unreadNotifications,
+                          onOpenProfile: widget.onOpenProfile,
+                          initials: widget.initials,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ] else
+                        QBrandLockup(
+                          height: AppSizing.brandLockupHeight,
+                          semantics: QImageSemantics.informative(l10n.appTitle),
+                        ),
+                      // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
+                      Text(
+                        l10n.authEyebrow,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ] else
-                      QBrandLockup(
-                        height: AppSizing.brandLockupHeight,
-                        semantics: QImageSemantics.informative(l10n.appTitle),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Semantics(
+                        header: true,
+                        // NTF-22: "documents" broke mid-word at 310%.
+                        child: QWordSafeText(
+                          l10n.docListTitle,
+                          style: theme.textTheme.displaySmall,
+                        ),
                       ),
-                    // Sentence case: the letter-spaced eyebrow belongs to Welcome alone (`NPH-UI-5`).
-                    Text(
-                      l10n.authEyebrow,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Semantics(
-                      header: true,
-                      // NTF-22: "documents" broke mid-word at 310%.
-                      child: QWordSafeText(
-                        l10n.docListTitle,
-                        style: theme.textTheme.displaySmall,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.docListSubtitle,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
-                    // is read before the rows it qualifies rather than after them.
-                    if (widget.list.isStale) ...<Widget>[
-                      _OfflineBanner(onRetry: widget.onRefresh),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-
-                    if (!widget.list.isEmpty) ...<Widget>[
-                      QTextField(
-                        label: l10n.docListSearchHint,
-                        controller: _search,
-                        keyboardType: TextInputType.text,
-                        autocorrect: false,
-                        // The magnifier inside the box rather than on a tinted tile
-                        // beside it: the reference's search is a single line with a
-                        // placeholder, and the boxed field's label-above-input shape
-                        // turns that one line into a tall card with an empty second row.
-                        prefixIcon: const Icon(Icons.search),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-
-                    // **The status filter, above the rows it narrows** (`WN-227`). The list
-                    // was one scroll through everything, so "which of mine is waiting on a
-                    // quote?" was answered by reading every row. Only statuses the user
-                    // actually has get a chip, and each carries its count, so the row doubles
-                    // as the summary the screen never had.
-                    //
-                    // Drawn only when there is more than one pile: a single chip beside
-                    // "All" is two controls that do the same thing.
-                    if (counts.length > 1) ...<Widget>[
-                      _StatusFilterRow(
-                        counts: counts,
-                        selected: filter,
-                        total: searched.documents.length,
-                        onSelect: (PlainStatus? status) =>
-                            setState(() => _filter = status),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.docListSubtitle,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                    ],
 
-                    if (widget.list.isEmpty)
-                      QGuidanceSlot(
-                        title: l10n.docListEmptyTitle,
-                        message: l10n.docListEmptyBody,
-                        tone: QCardTone.tinted,
-                        // Decorative: the title and body already say there is nothing here
-                        // and what will fill it. The picture repeats that, it does not add
-                        // to it — so announcing it would be noise (DES-11, SF-30).
-                        mascot: const QIllustration(
-                          QIllustrations.addDocument,
-                          height: AppSizing.illustrationSm,
-                          semantics: QImageSemantics.decorative(),
+                      // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
+                      // is read before the rows it qualifies rather than after them.
+                      if (widget.list.isStale) ...<Widget>[
+                        _OfflineBanner(onRetry: widget.onRefresh),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (!widget.list.isEmpty) ...<Widget>[
+                        QTextField(
+                          label: l10n.docListSearchHint,
+                          controller: _search,
+                          keyboardType: TextInputType.text,
+                          autocorrect: false,
+                          // The magnifier inside the box rather than on a tinted tile
+                          // beside it: the reference's search is a single line with a
+                          // placeholder, and the boxed field's label-above-input shape
+                          // turns that one line into a tall card with an empty second row.
+                          prefixIcon: const Icon(Icons.search),
                         ),
-                      )
-                    else if (shown.isEmpty)
-                      // Not the same state as having no documents, and saying so matters: one
-                      // is "you have nothing", the other is "your search found nothing".
-                      QCard(
-                        tone: QCardTone.tinted,
-                        child: Text(
-                          l10n.docListNoMatches(query),
-                          style: theme.textTheme.bodyMedium,
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+
+                      // **The status filter, above the rows it narrows** (`WN-227`). The list
+                      // was one scroll through everything, so "which of mine is waiting on a
+                      // quote?" was answered by reading every row. Only statuses the user
+                      // actually has get a chip, and each carries its count, so the row doubles
+                      // as the summary the screen never had.
+                      //
+                      // Drawn only when there is more than one pile: a single chip beside
+                      // "All" is two controls that do the same thing.
+                      if (counts.length > 1) ...<Widget>[
+                        _StatusFilterRow(
+                          counts: counts,
+                          selected: filter,
+                          total: searched.documents.length,
+                          onSelect: (PlainStatus? status) =>
+                              setState(() => _filter = status),
                         ),
-                      )
-                    else if (filter != null)
-                      // **No section headings under a filter.** The chip already names the
-                      // one status on screen, and "In Progress" over a list of cancelled
-                      // documents — which is where `isFinished` would put them — would
-                      // contradict it.
-                      _Section(
-                        documents: shown.documents,
-                        onOpen: widget.onOpen,
-                        onGetHelp: widget.onGetHelp,
-                      )
-                    else ...<Widget>[
-                      if (shown.inProgress.isNotEmpty)
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (widget.list.isEmpty)
+                        QGuidanceSlot(
+                          title: l10n.docListEmptyTitle,
+                          message: l10n.docListEmptyBody,
+                          tone: QCardTone.tinted,
+                          // Decorative: the title and body already say there is nothing here
+                          // and what will fill it. The picture repeats that, it does not add
+                          // to it — so announcing it would be noise (DES-11, SF-30).
+                          mascot: const QIllustration(
+                            QIllustrations.addDocument,
+                            height: AppSizing.illustrationSm,
+                            semantics: QImageSemantics.decorative(),
+                          ),
+                        )
+                      else if (shown.isEmpty)
+                        // Not the same state as having no documents, and saying so matters: one
+                        // is "you have nothing", the other is "your search found nothing".
+                        QCard(
+                          tone: QCardTone.tinted,
+                          child: Text(
+                            l10n.docListNoMatches(query),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        )
+                      else if (filter != null)
+                        // **No section headings under a filter.** The chip already names the
+                        // one status on screen, and "In Progress" over a list of cancelled
+                        // documents — which is where `isFinished` would put them — would
+                        // contradict it.
                         _Section(
-                          title: l10n.docListSectionInProgress,
-                          documents: shown.inProgress,
+                          documents: shown.documents.take(visible).toList(),
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
-                        ),
-                      if (shown.completed.isNotEmpty)
-                        _Section(
-                          title: l10n.docListSectionCompleted,
-                          documents: shown.completed,
-                          onOpen: widget.onOpen,
-                          onGetHelp: widget.onGetHelp,
-                        ),
-                    ],
+                        )
+                      else ...<Widget>[
+                        if (inProgress.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionInProgress,
+                            documents: inProgress,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                          ),
+                        if (completed.isNotEmpty)
+                          _Section(
+                            title: l10n.docListSectionCompleted,
+                            documents: completed,
+                            onOpen: widget.onOpen,
+                            onGetHelp: widget.onGetHelp,
+                          ),
+                      ],
 
-                    // **After the rows, not before them.** The banner above says the list
-                    // is old; this says how old and what to do about it, and the reference
-                    // sets it where the user arrives having already read the documents it
-                    // qualifies.
-                    if (widget.list.isStale) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      _LastUpdatedCard(
-                        retrievedAt: widget.list.retrievedAt,
-                        now: widget.now ?? DateTime.now(),
-                      ),
+                      // **How much of the list is on screen, and the way to see the rest**
+                      // (`WN-283`). A list that simply stops reads as a list that ended;
+                      // this says it has not, in a number, with the control that continues
+                      // it. The scroll adds pages on its own as the end comes near — the
+                      // button is what makes that reachable without a gesture (SF-05), and
+                      // what answers it for a list shorter than the viewport.
+                      if (_hasMore) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xs),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            l10n.docListShowingCount(visible, total),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        QButton.secondary(
+                          label: l10n.docListShowMore,
+                          onPressed: () => setState(() => _shown += _pageSize),
+                          analyticsAction: 'documents_show_more',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      // **After the rows, not before them.** The banner above says the list
+                      // is old; this says how old and what to do about it, and the reference
+                      // sets it where the user arrives having already read the documents it
+                      // qualifies.
+                      if (widget.list.isStale) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        _LastUpdatedCard(
+                          retrievedAt: widget.list.retrievedAt,
+                          now: widget.now ?? DateTime.now(),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),
