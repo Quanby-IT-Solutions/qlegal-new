@@ -2,18 +2,28 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestFeeCard extends StatelessWidget {
-  const RequestFeeCard({super.key, required this.fee});
+  const RequestFeeCard({
+    super.key,
+    required this.fee,
+    this.purpose = AppointmentPurpose.notarization,
+  });
 
   final FeeBreakdown fee;
+
+  /// What the fee is for (CON-6). A consultation's first line is the lawyer's fee, not a
+  /// notarial fee, and its heading cannot say "Notarial fees".
+  final AppointmentPurpose purpose;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool isConsultation = purpose == AppointmentPurpose.consultation;
 
     return QCard(
       tone: QCardTone.tinted,
@@ -23,7 +33,9 @@ class RequestFeeCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              l10n.reqQuoteFeesTitle,
+              isConsultation
+                  ? l10n.reqQuoteFeesTitleConsultation
+                  : l10n.reqQuoteFeesTitle,
               style: theme.textTheme.titleLarge,
             ),
           ),
@@ -35,7 +47,9 @@ class RequestFeeCard extends StatelessWidget {
           // ("no longer charged"), and a ₱0 row is noise between rows that carry money.
           if (fee.isConsistent) ...<Widget>[
             _FeeLine(
-              label: l10n.reqReviewFeeNotarial,
+              label: isConsultation
+                  ? l10n.reqConsultationLawyerFee
+                  : l10n.reqReviewFeeNotarial,
               amountPhp: fee.notarialFeePhp,
             ),
             // Web's `MeetingFeeBreakdownView` calls this line "Platform fee". The client is

@@ -3276,6 +3276,54 @@ abstract class AppL10n {
   /// **'What you\'re paying for'**
   String get reqQuotePerDocumentTitle;
 
+  /// CON-6 — heads the block on a consultation quote that states what was bought: how long and when.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation'**
+  String get reqQuoteConsultationTitle;
+
+  /// CON-6 — the quoted consultation length (quoteDurationMinutes). {length} is a whole phrase from ConsultationDuration.labelOf, e.g. "1 hour".
+  ///
+  /// In en, this message translates to:
+  /// **'Length: {length}'**
+  String reqQuoteConsultationLength(String length);
+
+  /// CON-6 — the quote fixes a time (quoteScheduledAt). {time} is a full date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Booked for {time}'**
+  String reqQuoteConsultationBookedFor(String time);
+
+  /// CON-6 — no fixed time and no offered times: the server books it at the moment of acceptance (resolveInstantQuoteScheduledAt).
+  ///
+  /// In en, this message translates to:
+  /// **'No set time. Your lawyer can start the consultation as soon as you have paid.'**
+  String get reqQuoteConsultationInstant;
+
+  /// CON-6 — the lawyer offered times; the client must pick one before accepting (resolveAcceptedQuoteSlot).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of the times your lawyer offered, below.'**
+  String get reqQuoteConsultationPickTime;
+
+  /// CON-6 — reqQuoteSlotsIntro for a consultation, where the person quoting is a lawyer, not a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is free at these times. Pick the one that suits you.'**
+  String get reqQuoteSlotsIntroConsultation;
+
+  /// CON-6 — reqQuoteNotesTitle for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'From your lawyer'**
+  String get reqQuoteNotesTitleConsultation;
+
+  /// CON-6 — the fee card's heading on a consultation, where "Notarial fees" would be wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Fees'**
+  String get reqQuoteFeesTitleConsultation;
+
   /// REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value.
   ///
   /// In en, this message translates to:

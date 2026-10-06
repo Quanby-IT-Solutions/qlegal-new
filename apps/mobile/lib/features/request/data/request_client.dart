@@ -238,10 +238,32 @@ class BookingQuote {
     this.breakdown,
     this.status,
     this.quoteAppointmentId,
+    this.purpose = AppointmentPurpose.notarization,
+    this.durationMinutes,
+    this.scheduledAt,
   });
 
   final String appointmentId;
   final bool isPaymentRequired;
+
+  /// What is being quoted (CON-6): the review request's `appointmentPurpose`.
+  ///
+  /// **Defaults to a notarisation**, as the contract does
+  /// (`AppointmentPurposeEnum.default("notarization")`), so a payload from before the field
+  /// existed reads the way the server would read it. A consultation quote has no document
+  /// lines and prices the lawyer's time, so the screen words it differently.
+  final AppointmentPurpose purpose;
+
+  /// The consultation's length as quoted (`quoteDurationMinutes`), null for a notarisation.
+  final int? durationMinutes;
+
+  /// The time the quote fixes (`quoteScheduledAt`), when it fixes one.
+  ///
+  /// Null with no [offeredSlots] means an instant booking: `resolveAcceptedQuoteSlot`
+  /// schedules the meeting at the moment of acceptance (`resolveInstantQuoteScheduledAt`).
+  final DateTime? scheduledAt;
+
+  bool get isConsultation => purpose == AppointmentPurpose.consultation;
   final int totalFeePhp;
   final bool isPaid;
 
@@ -383,6 +405,9 @@ class BookingQuote {
     breakdown: charge.breakdown,
     status: status,
     quoteAppointmentId: quoteAppointmentId,
+    purpose: purpose,
+    durationMinutes: durationMinutes,
+    scheduledAt: scheduledAt,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -622,8 +647,17 @@ class HttpRequestClient implements RequestClient {
     final Object? total = body['quoteTotalPhp'];
     final Object? slots = body['quoteProposedSlots'];
     final Object? mode = body['sessionMode'];
+    final Object? duration = body['quoteDurationMinutes'];
+    final Object? scheduled = body['quoteScheduledAt'];
     return BookingQuote(
       appointmentId: requestId,
+      // CON-6 — what was bought, read from the review request, which is the only payload
+      // that states it (`booking-quote/payment` carries the charge and nothing else).
+      purpose: AppointmentPurpose.fromWire(
+        body['appointmentPurpose'] as String?,
+      ),
+      durationMinutes: duration is num ? duration.toInt() : null,
+      scheduledAt: scheduled is String ? DateTime.tryParse(scheduled) : null,
       // **True, not convenient** (`WN-185`). This was hardcoded false because payment was
       // out of scope, which is a statement about our build rather than about the quote —
       // and the server does not care what we scoped: `acceptQuote` refuses any priced quote

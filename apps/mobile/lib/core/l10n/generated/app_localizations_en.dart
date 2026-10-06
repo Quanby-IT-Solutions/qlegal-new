@@ -1865,6 +1865,37 @@ class AppL10nEn extends AppL10n {
   String get reqQuotePerDocumentTitle => 'What you\'re paying for';
 
   @override
+  String get reqQuoteConsultationTitle => 'Your consultation';
+
+  @override
+  String reqQuoteConsultationLength(String length) {
+    return 'Length: $length';
+  }
+
+  @override
+  String reqQuoteConsultationBookedFor(String time) {
+    return 'Booked for $time';
+  }
+
+  @override
+  String get reqQuoteConsultationInstant =>
+      'No set time. Your lawyer can start the consultation as soon as you have paid.';
+
+  @override
+  String get reqQuoteConsultationPickTime =>
+      'Choose one of the times your lawyer offered, below.';
+
+  @override
+  String get reqQuoteSlotsIntroConsultation =>
+      'Your lawyer is free at these times. Pick the one that suits you.';
+
+  @override
+  String get reqQuoteNotesTitleConsultation => 'From your lawyer';
+
+  @override
+  String get reqQuoteFeesTitleConsultation => 'Fees';
+
+  @override
   String get reqQuoteSlotsTitle => 'Choose a time';
 
   @override
@@ -7041,6 +7072,37 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
+
+  @override
+  String get reqQuoteConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String reqQuoteConsultationLength(String length) {
+    return '«Ļéñğţĥ: $length ng ang»';
+  }
+
+  @override
+  String reqQuoteConsultationBookedFor(String time) {
+    return '«Bôôķéð fôř $time ng ang»';
+  }
+
+  @override
+  String get reqQuoteConsultationInstant =>
+      '«Ñô šéţ ţîmé. Ÿôûř ļáŵÿéř çáñ šţářţ ţĥé çôñšûļţáţîôñ áš šôôñ áš ÿôû ĥávé páîð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqQuoteConsultationPickTime =>
+      '«Çĥôôšé ôñé ôf ţĥé ţîméš ÿôûř ļáŵÿéř ôfféřéð, béļôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteSlotsIntroConsultation =>
+      '«Ÿôûř ļáŵÿéř îš fřéé áţ ţĥéšé ţîméš. Pîçķ ţĥé ôñé ţĥáţ šûîţš ÿôû. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteNotesTitleConsultation => '«Fřôm ÿôûř ļáŵÿéř ng ang»';
+
+  @override
+  String get reqQuoteFeesTitleConsultation => '«Fééš ng»';
 
   @override
   String get reqQuoteSlotsTitle => '«Çĥôôšé á ţîmé ng ang»';

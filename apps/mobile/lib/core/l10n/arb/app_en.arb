@@ -2390,6 +2390,48 @@
   "@reqQuotePerDocumentTitle": {
     "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced."
   },
+  "reqQuoteConsultationTitle": "Your consultation",
+  "@reqQuoteConsultationTitle": {
+    "description": "CON-6 — heads the block on a consultation quote that states what was bought: how long and when."
+  },
+  "reqQuoteConsultationLength": "Length: {length}",
+  "@reqQuoteConsultationLength": {
+    "description": "CON-6 — the quoted consultation length (quoteDurationMinutes). {length} is a whole phrase from ConsultationDuration.labelOf, e.g. \"1 hour\".",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteConsultationBookedFor": "Booked for {time}",
+  "@reqQuoteConsultationBookedFor": {
+    "description": "CON-6 — the quote fixes a time (quoteScheduledAt). {time} is a full date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteConsultationInstant": "No set time. Your lawyer can start the consultation as soon as you have paid.",
+  "@reqQuoteConsultationInstant": {
+    "description": "CON-6 — no fixed time and no offered times: the server books it at the moment of acceptance (resolveInstantQuoteScheduledAt)."
+  },
+  "reqQuoteConsultationPickTime": "Choose one of the times your lawyer offered, below.",
+  "@reqQuoteConsultationPickTime": {
+    "description": "CON-6 — the lawyer offered times; the client must pick one before accepting (resolveAcceptedQuoteSlot)."
+  },
+  "reqQuoteSlotsIntroConsultation": "Your lawyer is free at these times. Pick the one that suits you.",
+  "@reqQuoteSlotsIntroConsultation": {
+    "description": "CON-6 — reqQuoteSlotsIntro for a consultation, where the person quoting is a lawyer, not a notary."
+  },
+  "reqQuoteNotesTitleConsultation": "From your lawyer",
+  "@reqQuoteNotesTitleConsultation": {
+    "description": "CON-6 — reqQuoteNotesTitle for a consultation."
+  },
+  "reqQuoteFeesTitleConsultation": "Fees",
+  "@reqQuoteFeesTitleConsultation": {
+    "description": "CON-6 — the fee card's heading on a consultation, where \"Notarial fees\" would be wrong."
+  },
   "reqQuoteSlotsTitle": "Choose a time",
   "@reqQuoteSlotsTitle": {
     "description": "REQ-2 — the notary offered specific times with the quote. Accepting requires one of them; the server refuses any other value."
