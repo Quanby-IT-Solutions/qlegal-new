@@ -17,6 +17,10 @@ abstract interface class NotificationPresenter {
   /// not still be waiting on the lock screen.
   Future<void> dismiss(String payloadId);
 
+  /// Removes every notification this app is showing. Called by the sign-out purge, so a
+  /// shared handset shows the next account nothing from the previous one (FR-AU-05).
+  Future<void> dismissAll();
+
   /// Payload strings of notifications the user tapped while the app was running
   /// (FR-NOT-03, `AC-F-05` foreground and background).
   ///
@@ -44,6 +48,9 @@ class UnavailableNotificationPresenter implements NotificationPresenter {
 
   @override
   Future<void> dismiss(String payloadId) async {}
+
+  @override
+  Future<void> dismissAll() async {}
 
   @override
   Stream<String> get taps => const Stream<String>.empty();

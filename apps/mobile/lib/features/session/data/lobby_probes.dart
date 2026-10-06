@@ -106,6 +106,7 @@ class JoinTicket {
     required this.sessionRoomId,
     required this.displayName,
     this.meetingEndsAt,
+    this.participantRole,
   });
 
   final String token;
@@ -125,6 +126,9 @@ class JoinTicket {
   final String sessionRoomId;
 
   final String displayName;
+
+  final String? participantRole;
+  bool get isEnp => participantRole == 'enp';
 
   /// When set, every participant shares the same session time limit.
   final DateTime? meetingEndsAt;
@@ -149,6 +153,7 @@ class JoinTicket {
       roomName: room,
       sessionRoomId: sessionRoomId,
       displayName: json['displayName'] as String? ?? '',
+      participantRole: json['participantRole'] as String?,
       meetingEndsAt: DateTime.tryParse(json['meetingEndsAt'] as String? ?? ''),
     );
   }

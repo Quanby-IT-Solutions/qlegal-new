@@ -8580,6 +8580,96 @@ abstract class AppL10n {
   /// **'{hours} hours {minutes} minutes'**
   String reqConsultationLengthHoursMinutes(int hours, int minutes);
 
+  /// No description provided for @vidLobbyStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start session'**
+  String get vidLobbyStart;
+
+  /// No description provided for @vidLobbyEntering.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening session…'**
+  String get vidLobbyEntering;
+
+  /// No description provided for @vidLobbyStartWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is outside its scheduled start window. Check the appointment schedule.'**
+  String get vidLobbyStartWindow;
+
+  /// No description provided for @vidLobbyStartAudioOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with audio only'**
+  String get vidLobbyStartAudioOnly;
+
+  /// No description provided for @vidEnpDocuments.
+  ///
+  /// In en, this message translates to:
+  /// **'Session documents & plotting'**
+  String get vidEnpDocuments;
+
+  /// No description provided for @vidEnpAwaitingPlot.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Session documents & plotting to prepare the signature fields.'**
+  String get vidEnpAwaitingPlot;
+
+  /// No description provided for @vidEnpWaitingParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for participants'**
+  String get vidEnpWaitingParticipants;
+
+  /// No description provided for @vidMediaUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera and microphone did not start. You can still receive the call. Retry media access to try again.'**
+  String get vidMediaUnavailable;
+
+  /// No description provided for @vidMicrophoneUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone did not start. Other participants cannot hear you. Retry media access to try again.'**
+  String get vidMicrophoneUnavailable;
+
+  /// No description provided for @vidCameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera did not start. Other participants cannot see you. Retry media access to try again.'**
+  String get vidCameraUnavailable;
+
+  /// No description provided for @vidRetryMedia.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry media access'**
+  String get vidRetryMedia;
+
+  /// No description provided for @vidMediaSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'App settings'**
+  String get vidMediaSettings;
+
+  /// No description provided for @vidMediaRetryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.'**
+  String get vidMediaRetryFailed;
+
+  /// No description provided for @vidPlotFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit'**
+  String get vidPlotFit;
+
+  /// No description provided for @vidPlotPlaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.'**
+  String get vidPlotPlaceHint;
+
   /// NPR-1 — heading for the aggregate upload-limit choice. Asks rather than announces: staying on the included cap is a normal answer.
   ///
   /// In en, this message translates to:

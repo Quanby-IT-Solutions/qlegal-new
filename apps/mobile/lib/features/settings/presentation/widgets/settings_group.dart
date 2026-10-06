@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 
 class SettingsSectionHeading extends StatelessWidget {
   const SettingsSectionHeading(this.title, {super.key});
@@ -80,7 +82,7 @@ class SettingsNavigationRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: subtitle == null ? title : '$title. $subtitle',
+      label: QSemantics.spoken(<String?>[title, subtitle]),
       excludeSemantics: true,
       child: QTapTarget(
         child: Material(
@@ -182,19 +184,33 @@ class SettingsSwitchRow extends StatelessWidget {
                 children: <Widget>[
                   SettingsRowIcon(icon),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  // NTF-19 finding 6: the visible words are read once, on the switch,
+                  // instead of as two loose text nodes ahead of a switch with no name.
+                  ExcludeSemantics(
+                    child: QWordSafeText(
+                      title,
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
-                  SwitchListTile.adaptive(
-                    value: value,
-                    onChanged: onChanged,
-                    contentPadding: EdgeInsets.zero,
-                    title: const SizedBox.shrink(),
+                  const SizedBox(height: AppSpacing.xxs),
+                  ExcludeSemantics(
+                    child: Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  MergeSemantics(
+                    child: Semantics(
+                      label: QSemantics.spoken(<String?>[title, subtitle]),
+                      child: SwitchListTile.adaptive(
+                        value: value,
+                        onChanged: onChanged,
+                        contentPadding: EdgeInsets.zero,
+                        title: const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'enp_quote_document_type.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -18,19 +20,45 @@ class EnpQuoteSheet extends StatelessWidget {
     required this.record,
     required this.onSend,
     this.bookingQuote = false,
+    this.loadDocumentTypes,
   });
   final EnpRecord record;
   final Future<void> Function(Map<String, dynamic>) onSend;
   final bool bookingQuote;
+  final Future<List<Map<String, dynamic>>> Function()? loadDocumentTypes;
   @override
-  Widget build(BuildContext context) => Theme(
-    data: EnpTheme.from(Theme.of(context)),
-    child: _QuoteForm(
-      record: record,
-      onSend: onSend,
-      bookingQuote: bookingQuote,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final theme = EnpTheme.from(Theme.of(context));
+    final touchStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+      tapTargetSize: MaterialTapTargetSize.padded,
+    );
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: touchStyle.merge(theme.filledButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: touchStyle.merge(theme.outlinedButtonTheme.style),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: touchStyle.merge(theme.textButtonTheme.style),
+        ),
+      ),
+      child: _QuoteForm(
+        record: record,
+        onSend: onSend,
+        bookingQuote: bookingQuote,
+        loadDocumentTypes: loadDocumentTypes,
+      ),
+    );
+  }
 }
 
 class _QuoteForm extends StatefulWidget {
@@ -38,9 +66,11 @@ class _QuoteForm extends StatefulWidget {
     required this.record,
     required this.onSend,
     this.bookingQuote = false,
+    this.loadDocumentTypes,
   });
   final EnpRecord record;
   final bool bookingQuote;
+  final Future<List<Map<String, dynamic>>> Function()? loadDocumentTypes;
   final Future<void> Function(Map<String, dynamic>) onSend;
   @override
   State<_QuoteForm> createState() => _EnpQuoteSheetState();
@@ -48,7 +78,7 @@ class _QuoteForm extends StatefulWidget {
 
 class _QuoteLine {
   _QuoteLine(this.file)
-    : fee = TextEditingController(text: '${file['feePhp'] ?? ''}'),
+    : fee = TextEditingController(text: '${file['feePhp'] ?? 0}'),
       instrument = TextEditingController(text: '${file['documentType'] ?? ''}'),
       stamps = TextEditingController(text: '${file['edstCount'] ?? 0}'),
       act = file['notarizationType'] as String? ?? 'acknowledgment',
@@ -59,6 +89,9 @@ class _QuoteLine {
   final Map<String, dynamic> file;
   final TextEditingController fee, instrument, stamps;
   String act, signing;
+  String? selectedType;
+  String? catalogId;
+  final List<DateTime> schedules = [];
   List<String> roles;
   void dispose() {
     fee.dispose();
@@ -73,17 +106,47 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   late final TextEditingController _fee;
   late final List<_QuoteLine> _lines;
   late int _duration;
-  final List<DateTime> _slots = [];
-  DateTime? _scheduled;
+  List<Map<String, dynamic>> _catalog = [];
+  bool _loadingTypes = false;
+  String? _typesError;
+  String _admissionMode = 'shared_room';
   bool _recording = false, _sending = false;
   String? _error;
   @override
   void initState() {
     super.initState();
     _lines = widget.record.objects('files').map(_QuoteLine.new).toList();
+    final now = DateTime.now();
+    final proposed = widget.record.data['proposedSlots'];
+    final proposedAt = proposed is List && proposed.isNotEmpty
+        ? DateTime.tryParse('${proposed.first}')?.toLocal()
+        : null;
+    final defaultAt =
+        proposedAt ?? DateTime(now.year, now.month, now.day, now.hour + 1);
     for (final line in _lines) {
+      final title = line.instrument.text.trim();
+      if (title.isNotEmpty) {
+        line.selectedType = quoteInstrumentTypes.contains(title)
+            ? title
+            : quoteOtherInstrument;
+      }
+      line.catalogId = line.file['enpDocumentTypeId'] as String?;
       if (line.signing == 'pre_signed') {
         line.roles.removeWhere((r) => r == 'principal');
+      }
+      if (line.roles.isEmpty) {
+        line.roles = line.signing == 'pre_signed'
+            ? ['enp']
+            : ['enp', 'principal'];
+      }
+      final saved = line.file['sessionSignerSlots'];
+      for (var i = 0; i < line.roles.length; i++) {
+        line.schedules.add(
+          saved is List && i < saved.length && saved[i] is Map
+              ? DateTime.tryParse('${saved[i]['scheduledAt']}')?.toLocal() ??
+                    defaultAt
+              : defaultAt,
+        );
       }
     }
     _fee = TextEditingController(
@@ -92,6 +155,70 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     _duration = widget.record.number('quoteDurationMinutes', 30);
     if (![30, 60, 90, 120, 150, 180].contains(_duration)) _duration = 30;
     _recording = widget.record.flag('enpRecordingRequested');
+    _admissionMode = widget.record.text('signerAdmissionMode', 'shared_room');
+    if (widget.loadDocumentTypes != null && _lines.isNotEmpty) _loadTypes();
+  }
+
+  Future<void> _loadTypes() async {
+    setState(() {
+      _loadingTypes = true;
+      _typesError = null;
+    });
+    try {
+      final types = await widget.loadDocumentTypes!();
+      if (!mounted) return;
+      setState(() {
+        _catalog = types;
+        for (final line in _lines) {
+          if (!types.any((t) => t['id'] == line.catalogId)) {
+            line.catalogId = null;
+          }
+          if (widget.bookingQuote &&
+              types.isNotEmpty &&
+              line.catalogId == null) {
+            _selectType(line, '${types.first['id']}');
+          }
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => _typesError = enpError(error));
+    } finally {
+      if (mounted) setState(() => _loadingTypes = false);
+    }
+  }
+
+  void _selectType(_QuoteLine line, String value) {
+    if (_catalog.isNotEmpty) {
+      line.catalogId = value;
+      final type = _catalog.firstWhere((t) => t['id'] == value);
+      line.fee.text =
+          '${(type['pricePhp'] as num).toInt() + (widget.record.isConsultation ? 0 : (int.tryParse(line.stamps.text) ?? 0) * 30)}';
+    } else {
+      line.selectedType = value;
+      line.instrument.text = value == quoteOtherInstrument ? '' : value;
+    }
+  }
+
+  int _lineFee(_QuoteLine line) {
+    final fee = int.tryParse(line.fee.text) ?? 0;
+    if (fee == 0 || widget.record.isConsultation) return fee;
+    return math.max(fee, (int.tryParse(line.stamps.text) ?? 0) * 30);
+  }
+
+  List<Map<String, String>> _signerSlots(_QuoteLine line) {
+    // Like the web, the ENP signs last; other signers can have distinct times.
+    final enpTime = line.schedules.length > 1
+        ? line.schedules.skip(1).reduce((a, b) => a.isAfter(b) ? a : b)
+        : line.schedules.first;
+    return [
+      for (var i = 0; i < line.roles.length; i++)
+        {
+          'role': line.roles[i],
+          'scheduledAt': (i == 0 ? enpTime : line.schedules[i])
+              .toUtc()
+              .toIso8601String(),
+        },
+    ];
   }
 
   @override
@@ -126,7 +253,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   }
 
   Future<void> _send() async {
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Check the highlighted document type, fee, and signer fields.',
+          ),
+        ),
+      );
+      return;
+    }
     if ((!widget.record.isConsultation && _lines.isEmpty) ||
         _lines.length > (widget.bookingQuote ? 20 : 10)) {
       setState(
@@ -135,57 +271,42 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       );
       return;
     }
-    for (final line in _lines) {
-      final fee = int.parse(line.fee.text.trim());
-      final stamps = int.parse(line.stamps.text.trim());
-      if (fee < stamps * 30) {
-        setState(
-          () =>
-              _error = 'The document fee must include ₱30 for each eDST stamp.',
-        );
-        return;
+    if (_loadingTypes || _typesError != null) return;
+    if (!widget.bookingQuote && !widget.record.isConsultation) {
+      for (final line in _lines) {
+        final slots = _signerSlots(line);
+        if (slots.any(
+          (s) => DateTime.parse(
+            s['scheduledAt']!,
+          ).isBefore(DateTime.now().subtract(const Duration(minutes: 1))),
+        )) {
+          setState(
+            () => _error =
+                'Signer schedules cannot be in the past. Update the schedule and try again.',
+          );
+          return;
+        }
       }
-    }
-    if (!widget.bookingQuote &&
-        !widget.record.isConsultation &&
-        (_scheduled == null || !_scheduled!.isAfter(DateTime.now()))) {
-      setState(() => _error = 'Choose a future signer schedule.');
-      return;
-    }
-    if (widget.record.flag('requiresQuoteAvailabilitySlots') &&
-        _slots.length != 5) {
-      setState(
-        () => _error = 'Your organization requires five availability times.',
-      );
-      return;
-    }
-    if (_slots.any((s) => !s.isAfter(DateTime.now()))) {
-      setState(() => _error = 'Availability times must be in the future.');
-      return;
     }
     final items = _lines
         .map(
           (l) => <String, dynamic>{
             'fileObjectId': l.file['fileObjectId'],
-            if (widget.bookingQuote && l.file['enpDocumentTypeId'] != null)
-              'enpDocumentTypeId': l.file['enpDocumentTypeId'],
+            if (l.catalogId != null) 'enpDocumentTypeId': l.catalogId,
             'notarizationType': l.act,
-            'feePhp': int.parse(l.fee.text.trim()),
-            'edstCount': int.parse(l.stamps.text.trim()),
-            if (l.instrument.text.trim().isNotEmpty)
+            'feePhp': _lineFee(l),
+            'edstCount': widget.record.isConsultation
+                ? 0
+                : int.parse(l.stamps.text.trim()),
+            if (!widget.bookingQuote &&
+                _catalog.isEmpty &&
+                l.instrument.text.trim().isNotEmpty)
               'documentType': l.instrument.text.trim(),
             if (!widget.bookingQuote && !widget.record.isConsultation) ...{
               'signingMode': l.signing,
               'expectedSessionSignerCount': l.roles.length,
               'sessionSignerRoles': l.roles,
-              'sessionSignerSlots': l.roles
-                  .map(
-                    (r) => {
-                      'role': r,
-                      'scheduledAt': _scheduled!.toUtc().toIso8601String(),
-                    },
-                  )
-                  .toList(),
+              'sessionSignerSlots': _signerSlots(l),
             },
           },
         )
@@ -198,17 +319,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       await widget.onSend({
         'lineItems': items,
         'notes': _notes.text.trim(),
-        if (!widget.bookingQuote)
-          'quoteProposedSlots': _slots
-              .map((s) => s.toUtc().toIso8601String())
-              .toList(),
+        if (!widget.bookingQuote) 'quoteProposedSlots': <String>[],
         'enpRecordingRequested':
             widget.record.text('sessionMode') != 'in_person' && _recording,
         if (!widget.bookingQuote)
-          'signerAdmissionMode': widget.record.text(
-            'signerAdmissionMode',
-            'shared_room',
-          ),
+          'signerAdmissionMode':
+              widget.record.text('sessionMode') == 'in_person'
+              ? 'shared_room'
+              : _admissionMode,
         if (widget.record.isConsultation && !widget.bookingQuote) ...{
           'durationMinutes': _duration,
           if (_lines.isEmpty) 'consultationFeePhp': int.parse(_fee.text.trim()),
@@ -216,10 +334,156 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => _error = enpError(e));
+      if (mounted) {
+        setState(() => _error = enpError(e));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_error!)));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Widget _signers(_QuoteLine line) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: AppSpacing.md,
+    children: [
+      Text(
+        line.signing == 'pre_signed'
+            ? 'How many people will sign during this session?'
+            : 'How many people will sign this document, including you and the principal?',
+      ),
+      DropdownButtonFormField<int>(
+        key: ValueKey(
+          '${line.file['fileObjectId']}-${line.signing}-${line.roles.length}',
+        ),
+        initialValue: line.roles.length,
+        isExpanded: true,
+        isDense: false,
+        itemHeight: null,
+        decoration: const InputDecoration(labelText: 'Number of signers'),
+        items: [
+          for (
+            var count = line.signing == 'pre_signed' ? 1 : 2;
+            count <= 10;
+            count++
+          )
+            DropdownMenuItem(
+              value: count,
+              child: Text('$count ${count == 1 ? 'signer' : 'signers'}'),
+            ),
+        ],
+        onChanged: _sending
+            ? null
+            : (value) => setState(() {
+                final count = value!;
+                while (line.roles.length < count) {
+                  line.roles.add('witness');
+                  line.schedules.add(line.schedules.last);
+                }
+                if (line.roles.length > count) {
+                  line.roles.removeRange(count, line.roles.length);
+                  line.schedules.removeRange(count, line.schedules.length);
+                }
+              }),
+      ),
+      const Text(
+        'Signer roles & schedules',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const Text(
+        'Same time = one session. Different times = separate signing sessions. You sign last — set schedules for other signers.',
+      ),
+      for (var i = 0; i < line.roles.length; i++) ...[
+        if (i == 0)
+          const Text('Signer 1 · ENP (you)')
+        else
+          DropdownButtonFormField<String>(
+            key: ValueKey(
+              '${line.file['fileObjectId']}-${line.signing}-role-$i',
+            ),
+            initialValue: line.roles[i],
+            isExpanded: true,
+            isDense: false,
+            itemHeight: null,
+            decoration: InputDecoration(labelText: 'Signer ${i + 1}'),
+            items: [
+              if (line.signing != 'pre_signed')
+                const DropdownMenuItem(
+                  value: 'principal',
+                  child: Text('Client (principal)'),
+                ),
+              const DropdownMenuItem(value: 'witness', child: Text('Witness')),
+            ],
+            validator: (_) =>
+                i == 1 &&
+                    line.signing == 'live' &&
+                    !line.roles.contains('principal')
+                ? 'At least one client (principal) is required.'
+                : null,
+            onChanged: _sending
+                ? null
+                : (role) => setState(() => line.roles[i] = role!),
+          ),
+        if (i > 0 || line.roles.length == 1)
+          OutlinedButton.icon(
+            key: ValueKey('${line.file['fileObjectId']}-schedule-$i'),
+            icon: const Icon(Icons.schedule),
+            label: Text(
+              'Schedule · ${DateFormat('MMM d, yyyy · h:mm a').format(line.schedules[i])}',
+            ),
+            onPressed: _sending
+                ? null
+                : () async {
+                    final date = await _pickDate();
+                    if (mounted && date != null) {
+                      setState(() => line.schedules[i] = date);
+                    }
+                  },
+          ),
+      ],
+    ],
+  );
+
+  Widget _stampPicker(_QuoteLine line) {
+    final count = int.tryParse(line.stamps.text) ?? 0;
+    void change(int next) => setState(() {
+      final fee = int.tryParse(line.fee.text) ?? 0;
+      line.fee.text =
+          '${fee == 0 ? 0 : math.max(next * 30, fee + (next - count) * 30)}';
+      line.stamps.text = '$next';
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('eDST stamps'),
+        Text(
+          _lineFee(line) == 0
+              ? 'Attached stamps stay on the document. The quoted fee is ₱0.'
+              : 'Includes $count × ₱30 DST in the notarial fee.',
+        ),
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Remove eDST stamp',
+              onPressed: _sending || count <= 0
+                  ? null
+                  : () => change(count - 1),
+              icon: const Icon(Icons.remove),
+            ),
+            Text('$count'),
+            IconButton(
+              tooltip: 'Add eDST stamp',
+              onPressed: _sending || count >= 10
+                  ? null
+                  : () => change(count + 1),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -231,300 +495,296 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         automaticallyImplyLeading: !_sending,
       ),
       body: SafeArea(
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            children: [
-              Text(
-                widget.record.title,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              Text(
-                'For ${widget.record.clientName} · ${widget.record.modeLabel}',
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              if (widget.record.isConsultation) ...[
-                DropdownButtonFormField<int>(
-                  initialValue: _duration,
-                  decoration: const InputDecoration(
-                    labelText: 'Consultation duration',
-                  ),
-                  items: [30, 60, 90, 120, 150, 180]
-                      .map(
-                        (n) => DropdownMenuItem(
-                          value: n,
-                          child: Text('$n minutes'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: _sending
-                      ? null
-                      : (n) => setState(() => _duration = n!),
-                ),
-                if (_lines.isEmpty)
-                  TextFormField(
-                    controller: _fee,
-                    onChanged: (_) => setState(() {}),
-                    enabled: !_sending,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Consultation fee (PHP)',
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Form(
+              key: _form,
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.record.title,
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    validator: (v) {
-                      final error = _money(v);
-                      if (error != null) return error;
-                      return int.parse(v!.trim()) > 0
-                          ? null
-                          : 'Enter a consultation fee greater than 0';
-                    },
-                  ),
-              ],
-              if (!widget.bookingQuote && !widget.record.isConsultation) ...[
-                const Text(
-                  'Session schedule',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const Text('All signers will attend at this time.'),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.schedule),
-                  label: Text(
-                    _scheduled == null
-                        ? 'Choose date and time'
-                        : DateFormat(
-                            'MMM d, yyyy · h:mm a',
-                          ).format(_scheduled!),
-                  ),
-                  onPressed: _sending
-                      ? null
-                      : () async {
-                          final d = await _pickDate();
-                          if (d != null && mounted) {
-                            setState(() => _scheduled = d);
-                          }
-                        },
-                ),
-              ],
-              for (final l in _lines)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          l.file['displayName'] as String? ?? 'Document',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                    Text(
+                      'For ${widget.record.clientName} · ${widget.record.modeLabel}',
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (widget.record.isConsultation) ...[
+                      DropdownButtonFormField<int>(
+                        initialValue: _duration,
+                        isExpanded: true,
+                        isDense: false,
+                        itemHeight: null,
+                        decoration: const InputDecoration(
+                          labelText: 'Consultation duration',
                         ),
+                        items: [30, 60, 90, 120, 150, 180]
+                            .map(
+                              (n) => DropdownMenuItem(
+                                value: n,
+                                child: Text('$n minutes'),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _sending
+                            ? null
+                            : (n) => setState(() => _duration = n!),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (_lines.isEmpty)
                         TextFormField(
-                          controller: l.instrument,
-                          enabled: !_sending,
-                          decoration: const InputDecoration(
-                            labelText: 'Document type',
-                          ),
-                          maxLength: 255,
-                          validator: (v) => v == null || v.trim().isEmpty
-                              ? 'Enter the document type'
-                              : null,
-                        ),
-                        DropdownButtonFormField<String>(
-                          initialValue: notarialActs.containsKey(l.act)
-                              ? l.act
-                              : 'acknowledgment',
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Notarial act',
-                          ),
-                          items: notarialActs.entries
-                              .map(
-                                (e) => DropdownMenuItem(
-                                  value: e.key,
-                                  child: Text(e.value),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _sending
-                              ? null
-                              : (v) => setState(() => l.act = v!),
-                        ),
-                        TextFormField(
-                          controller: l.fee,
+                          controller: _fee,
                           onChanged: (_) => setState(() {}),
                           enabled: !_sending,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
-                            labelText: 'Document fee (PHP)',
-                          ),
-                          validator: _money,
-                        ),
-                        TextFormField(
-                          controller: l.stamps,
-                          enabled: !_sending,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'eDST stamps',
+                            labelText: 'Consultation fee (PHP)',
                           ),
                           validator: (v) {
-                            final n = int.tryParse(v ?? '');
-                            return n == null || n < 0 || n > 10
-                                ? 'Enter 0–10 stamps'
-                                : null;
+                            final error = _money(v);
+                            if (error != null) return error;
+                            return int.parse(v!.trim()) > 0
+                                ? null
+                                : 'Enter a consultation fee greater than 0';
                           },
                         ),
-                        if (!widget.bookingQuote &&
-                            !widget.record.isConsultation) ...[
-                          DropdownButtonFormField<String>(
-                            initialValue: l.signing,
-                            decoration: const InputDecoration(
-                              labelText: 'Signing mode',
-                            ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'live',
-                                child: Text('Live signing'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'pre_signed',
-                                child: Text('Pre-signed'),
-                              ),
-                            ],
-                            onChanged: _sending
-                                ? null
-                                : (v) => setState(() {
-                                    l.signing = v!;
-                                    l.roles = v == 'pre_signed'
-                                        ? ['enp']
-                                        : ['enp', 'principal'];
-                                  }),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          const Text('Session participants'),
-                          for (var i = 0; i < l.roles.length; i++)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${i + 1}. ${l.roles[i] == 'enp'
-                                        ? 'ENP'
-                                        : l.roles[i] == 'principal'
-                                        ? 'Principal'
-                                        : 'Witness'}',
-                                  ),
-                                ),
-                                if (i > 0 && (l.roles[i] == 'witness' || i > 1))
-                                  IconButton(
-                                    tooltip: 'Remove participant',
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
-                                    onPressed: _sending
-                                        ? null
-                                        : () => setState(
-                                            () => l.roles.removeAt(i),
-                                          ),
-                                  ),
-                              ],
-                            ),
-                          Wrap(
-                            spacing: AppSpacing.xs,
+                    ],
+                    if (_loadingTypes) const LinearProgressIndicator(),
+                    if (_typesError != null) ...[
+                      Text('Could not load document types. ${_typesError!}'),
+                      OutlinedButton(
+                        onPressed: _loadTypes,
+                        child: const Text('Retry document types'),
+                      ),
+                    ],
+                    for (final l in _lines)
+                      Card(
+                        margin: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.md,
                             children: [
-                              TextButton(
-                                onPressed:
-                                    _sending ||
-                                        l.roles.length >= 10 ||
-                                        l.signing == 'pre_signed'
-                                    ? null
-                                    : () => setState(
-                                        () => l.roles.add('principal'),
-                                      ),
-                                child: const Text('Add principal'),
+                              Text(
+                                l.file['displayName'] as String? ?? 'Document',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                              TextButton(
-                                onPressed: _sending || l.roles.length >= 10
-                                    ? null
-                                    : () => setState(
-                                        () => l.roles.add('witness'),
-                                      ),
-                                child: const Text('Add witness'),
+                              if (!widget.bookingQuote || _catalog.isNotEmpty)
+                                EnpQuoteDocumentType(
+                                  value: _catalog.isNotEmpty
+                                      ? l.catalogId
+                                      : l.selectedType,
+                                  enabled:
+                                      !_sending &&
+                                      !_loadingTypes &&
+                                      _typesError == null,
+                                  options: _catalog.isNotEmpty
+                                      ? {
+                                          for (final type in _catalog)
+                                            '${type['id']}':
+                                                '${type['name']} · ₱${type['pricePhp']}',
+                                        }
+                                      : {
+                                          for (final title
+                                              in quoteInstrumentTypes)
+                                            title: title,
+                                          quoteOtherInstrument: 'Other',
+                                        },
+                                  onChanged: (value) =>
+                                      setState(() => _selectType(l, value)),
+                                ),
+                              if (!widget.bookingQuote &&
+                                  _catalog.isEmpty &&
+                                  l.selectedType == quoteOtherInstrument)
+                                TextFormField(
+                                  controller: l.instrument,
+                                  enabled: !_sending,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Describe your document',
+                                  ),
+                                  maxLength: 255,
+                                  validator: (v) =>
+                                      v == null || v.trim().isEmpty
+                                      ? 'Describe your document'
+                                      : null,
+                                ),
+                              if (!widget.record.isConsultation)
+                                DropdownButtonFormField<String>(
+                                  initialValue: notarialActs.containsKey(l.act)
+                                      ? l.act
+                                      : 'acknowledgment',
+                                  isExpanded: true,
+                                  isDense: false,
+                                  itemHeight: null,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Notarial act',
+                                  ),
+                                  items: notarialActs.entries
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e.key,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                            ),
+                                            child: Text(e.value),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: _sending
+                                      ? null
+                                      : (v) => setState(() => l.act = v!),
+                                ),
+                              TextFormField(
+                                controller: l.fee,
+                                onChanged: (_) => setState(() {}),
+                                enabled: !_sending,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Document fee (PHP)',
+                                ),
+                                validator: _money,
                               ),
+                              if (!widget.bookingQuote &&
+                                  !widget.record.isConsultation) ...[
+                                DropdownButtonFormField<String>(
+                                  initialValue: l.signing,
+                                  isExpanded: true,
+                                  isDense: false,
+                                  itemHeight: null,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Signing mode',
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'live',
+                                      child: Text('Live signing'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'pre_signed',
+                                      child: Text('Pre-signed'),
+                                    ),
+                                  ],
+                                  onChanged: _sending
+                                      ? null
+                                      : (v) => setState(() {
+                                          l.signing = v!;
+                                          l.roles = v == 'pre_signed'
+                                              ? ['enp']
+                                              : ['enp', 'principal'];
+                                          final at = l.schedules.first;
+                                          l.schedules
+                                            ..clear()
+                                            ..addAll(
+                                              List.filled(l.roles.length, at),
+                                            );
+                                        }),
+                                ),
+                                _signers(l),
+                              ],
+                              if (!widget.record.isConsultation)
+                                _stampPicker(l),
                             ],
+                          ),
+                        ),
+                      ),
+                    if (!widget.bookingQuote &&
+                        widget.record.text('sessionMode') != 'in_person') ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _admissionMode,
+                        isExpanded: true,
+                        isDense: false,
+                        itemHeight: null,
+                        decoration: const InputDecoration(
+                          labelText: 'Signer admission (REN)',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'shared_room',
+                            child: Text('Shared room (all signers together)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'queued_1to1',
+                            child: Text(
+                              'Queued one-at-a-time (one ENP, many signers)',
+                            ),
                           ),
                         ],
-                      ],
+                        onChanged: _sending
+                            ? null
+                            : (v) => setState(() => _admissionMode = v!),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (widget.record.text('sessionMode') != 'in_person')
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Record session'),
+                        subtitle: const Text(
+                          'Recording may add Qredits to the session cost.',
+                        ),
+                        value: _recording,
+                        onChanged: _sending
+                            ? null
+                            : (v) => setState(() => _recording = v),
+                      ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _notes,
+                      enabled: !_sending,
+                      maxLength: 2000,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes to client (optional)',
+                      ),
                     ),
-                  ),
-                ),
-              if (widget.record.flag('requiresQuoteAvailabilitySlots')) ...[
-                const SizedBox(height: AppSpacing.md),
-                const Text('Five ENP availability times are required.'),
-                for (final s in _slots)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(DateFormat('MMM d · h:mm a').format(s)),
-                    trailing: IconButton(
-                      tooltip: 'Remove time',
-                      icon: const Icon(Icons.close),
-                      onPressed: _sending
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
+                      ),
+                      child: Text(
+                        'Total quote: ₱${_lines.isEmpty ? (int.tryParse(_fee.text) ?? 0) : _lines.fold<int>(0, (sum, line) => sum + _lineFee(line))}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.md,
+                        ),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    FilledButton(
+                      onPressed:
+                          _sending || _loadingTypes || _typesError != null
                           ? null
-                          : () => setState(() => _slots.remove(s)),
+                          : _send,
+                      child: Text(
+                        _sending ? 'Sending…' : 'Send quote to client',
+                      ),
                     ),
-                  ),
-                OutlinedButton(
-                  onPressed: _sending || _slots.length >= 5
-                      ? null
-                      : () async {
-                          final d = await _pickDate();
-                          if (d != null && mounted && !_slots.contains(d)) {
-                            setState(() => _slots.add(d));
-                          }
-                        },
-                  child: const Text('Add availability time'),
-                ),
-              ],
-              if (widget.record.text('sessionMode') != 'in_person')
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Record session'),
-                  subtitle: const Text(
-                    'Recording may add Qredits to the session cost.',
-                  ),
-                  value: _recording,
-                  onChanged: _sending
-                      ? null
-                      : (v) => setState(() => _recording = v),
-                ),
-              TextFormField(
-                controller: _notes,
-                enabled: !_sending,
-                maxLength: 2000,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Notes to client (optional)',
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Text(
-                  'Total quote: ₱${_lines.isEmpty ? (int.tryParse(_fee.text) ?? 0) : _lines.fold<int>(0, (sum, line) => sum + (int.tryParse(line.fee.text) ?? 0))}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              FilledButton(
-                onPressed: _sending ? null : _send,
-                child: Text(_sending ? 'Sending…' : 'Send quote to client'),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
+            ),
           ),
         ),
       ),

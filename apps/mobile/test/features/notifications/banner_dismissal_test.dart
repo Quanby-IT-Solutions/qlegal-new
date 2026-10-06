@@ -23,6 +23,9 @@ import '../../core/shell/in_memory_secure_store.dart';
 
 /// Records what it was asked to clear; shows nothing.
 class _RecordingPresenter implements NotificationPresenter {
+  @override
+  Future<void> dismissAll() async {}
+
   final List<String> dismissed = <String>[];
 
   @override

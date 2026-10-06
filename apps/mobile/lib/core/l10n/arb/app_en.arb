@@ -6402,6 +6402,21 @@
       }
     }
   },
+  "vidLobbyStart": "Start session",
+  "vidLobbyEntering": "Opening session…",
+  "vidLobbyStartWindow": "This session is outside its scheduled start window. Check the appointment schedule.",
+  "vidLobbyStartAudioOnly": "Start with audio only",
+  "vidEnpDocuments": "Session documents & plotting",
+  "vidEnpAwaitingPlot": "Open Session documents & plotting to prepare the signature fields.",
+  "vidEnpWaitingParticipants": "Waiting for participants",
+  "vidMediaUnavailable": "Camera and microphone did not start. You can still receive the call. Retry media access to try again.",
+  "vidMicrophoneUnavailable": "Microphone did not start. Other participants cannot hear you. Retry media access to try again.",
+  "vidCameraUnavailable": "Camera did not start. Other participants cannot see you. Retry media access to try again.",
+  "vidRetryMedia": "Retry media access",
+  "vidMediaSettings": "App settings",
+  "vidMediaRetryFailed": "Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.",
+  "vidPlotFit": "Fit",
+  "vidPlotPlaceHint": "Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.",
   "docUploadLimitChoiceTitle": "Need more room?",
   "@docUploadLimitChoiceTitle": {
     "description": "NPR-1 — heading for the aggregate upload-limit choice. Asks rather than announces: staying on the included cap is a normal answer."

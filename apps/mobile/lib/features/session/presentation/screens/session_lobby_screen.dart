@@ -37,8 +37,18 @@ class SessionLobbyScreen extends StatelessWidget {
     this.isEndedSession = false,
     this.completion,
     this.onGoToDocuments,
+    this.primaryActionLabel,
+    this.audioOnlyActionLabel,
+    this.isEntering = false,
+    this.entryAllowed = true,
+    this.entryMessage,
   });
 
+  final String? primaryActionLabel;
+  final String? audioOnlyActionLabel;
+  final bool isEntering;
+  final bool entryAllowed;
+  final String? entryMessage;
   final SessionReadiness readiness;
   final DateTime scheduledAt;
 
@@ -233,7 +243,7 @@ class SessionLobbyScreen extends StatelessWidget {
   }
 
   Widget _lobby(BuildContext context, ThemeData theme, AppL10n l10n) {
-    final bool canJoin = readiness.canJoin;
+    final bool canJoin = readiness.canJoin && entryAllowed && !isEntering;
     final bool stacksCompactRows =
         MediaQuery.textScalerOf(
           context,
@@ -254,14 +264,23 @@ class SessionLobbyScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               QButton.primary(
-                label: l10n.vidLobbyJoin,
+                label: isEntering
+                    ? l10n.vidLobbyEntering
+                    : primaryActionLabel ?? l10n.vidLobbyJoin,
                 icon: Icons.videocam_outlined,
                 onPressed: canJoin ? onJoin : null,
                 // SF-08 — a disabled control says why, and here the reason is the criterion:
                 // the confirmations happen **before** joining.
-                disabledReason: canJoin ? null : l10n.vidReadinessPending,
+                disabledReason: canJoin || isEntering
+                    ? null
+                    : entryMessage ?? l10n.vidReadinessPending,
                 analyticsAction: 'join_session',
               ),
+              if (entryAllowed && entryMessage != null)
+                Text(
+                  entryMessage!,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
               const SizedBox(height: AppSizing.minNeighbourSpacing),
               QButton.secondary(
                 label: l10n.vidLobbyReschedule,
@@ -363,8 +382,10 @@ class SessionLobbyScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 QButton.secondary(
-                  label: l10n.vidAudioOnlyJoin,
-                  onPressed: onJoinAudioOnly,
+                  label: audioOnlyActionLabel ?? l10n.vidAudioOnlyJoin,
+                  onPressed: entryAllowed && !isEntering
+                      ? onJoinAudioOnly
+                      : null,
                   analyticsAction: 'join_audio_only',
                 ),
               ],

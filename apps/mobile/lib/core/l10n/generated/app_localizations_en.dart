@@ -5010,6 +5010,58 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidLobbyStart => 'Start session';
+
+  @override
+  String get vidLobbyEntering => 'Opening session…';
+
+  @override
+  String get vidLobbyStartWindow =>
+      'This session is outside its scheduled start window. Check the appointment schedule.';
+
+  @override
+  String get vidLobbyStartAudioOnly => 'Start with audio only';
+
+  @override
+  String get vidEnpDocuments => 'Session documents & plotting';
+
+  @override
+  String get vidEnpAwaitingPlot =>
+      'Open Session documents & plotting to prepare the signature fields.';
+
+  @override
+  String get vidEnpWaitingParticipants => 'Waiting for participants';
+
+  @override
+  String get vidMediaUnavailable =>
+      'Camera and microphone did not start. You can still receive the call. Retry media access to try again.';
+
+  @override
+  String get vidMicrophoneUnavailable =>
+      'Microphone did not start. Other participants cannot hear you. Retry media access to try again.';
+
+  @override
+  String get vidCameraUnavailable =>
+      'Camera did not start. Other participants cannot see you. Retry media access to try again.';
+
+  @override
+  String get vidRetryMedia => 'Retry media access';
+
+  @override
+  String get vidMediaSettings => 'App settings';
+
+  @override
+  String get vidMediaRetryFailed =>
+      'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.';
+
+  @override
+  String get vidPlotFit => 'Fit';
+
+  @override
+  String get vidPlotPlaceHint =>
+      'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.';
+
+  @override
   String get docUploadLimitChoiceTitle => 'Need more room?';
 
   @override
@@ -10225,6 +10277,58 @@ class AppL10nEnXa extends AppL10nEn {
   String reqConsultationLengthHoursMinutes(int hours, int minutes) {
     return '«$hours ĥôûřš $minutes mîñûţéš ng ang»';
   }
+
+  @override
+  String get vidLobbyStart => '«Start session»';
+
+  @override
+  String get vidLobbyEntering => '«Opening session…»';
+
+  @override
+  String get vidLobbyStartWindow =>
+      '«This session is outside its scheduled start window. Check the appointment schedule.»';
+
+  @override
+  String get vidLobbyStartAudioOnly => '«Start with audio only»';
+
+  @override
+  String get vidEnpDocuments => 'Session documents & plotting';
+
+  @override
+  String get vidEnpAwaitingPlot =>
+      'Open Session documents & plotting to prepare the signature fields.';
+
+  @override
+  String get vidEnpWaitingParticipants => 'Waiting for participants';
+
+  @override
+  String get vidMediaUnavailable =>
+      'Camera and microphone did not start. You can still receive the call. Retry media access to try again.';
+
+  @override
+  String get vidMicrophoneUnavailable =>
+      'Microphone did not start. Other participants cannot hear you. Retry media access to try again.';
+
+  @override
+  String get vidCameraUnavailable =>
+      'Camera did not start. Other participants cannot see you. Retry media access to try again.';
+
+  @override
+  String get vidRetryMedia => 'Retry media access';
+
+  @override
+  String get vidMediaSettings => 'App settings';
+
+  @override
+  String get vidMediaRetryFailed =>
+      'Media could not start. Check Camera and Microphone in App settings, then return and retry. A simulator may not support these devices.';
+
+  @override
+  String get vidPlotFit => 'Fit';
+
+  @override
+  String get vidPlotPlaceHint =>
+      'Use Standard Fields in the editor to place fields for each recipient. Pinch to zoom; rotate for more space.';
 
   @override
   String get docUploadLimitChoiceTitle => '«Ñééð môřé řôôm? ng ang»';

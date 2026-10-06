@@ -31,6 +31,9 @@ class AppNotification {
 
   AppNotification markRead() => isRead ? this : _copyWith(isRead: true);
 
+  /// A conversation's card (NTF-23): derived from the server, never stored or bulk-read.
+  bool get isMessageCard => category == NotificationCategory.message;
+
   AppNotification _copyWith({bool? isRead}) => AppNotification(
     id: id,
     category: category,
@@ -116,6 +119,18 @@ class NotificationInbox {
   int get unreadCount =>
       notifications.where((AppNotification n) => !n.isRead).length;
 
+  /// Unread notifications that "Mark all as read" can clear (NTF-23): everything except a
+  /// message card, which is unread for exactly as long as its conversation is.
+  int get markableUnreadCount => notifications
+      .where((AppNotification n) => !n.isRead && !n.isMessageCard)
+      .length;
+
+  /// The inbox without message cards: what may be stored (NTF-23). A message card is
+  /// derived from the server's unread list on every build (`WN-259`); a stored copy
+  /// outlives the conversation's state and, once read, held it "Read." for good.
+  NotificationInbox get withoutMessageCards =>
+      withoutWhere((AppNotification n) => n.isMessageCard);
+
   List<AppNotification> today(DateTime now) =>
       notifications.where((AppNotification n) => n.isToday(now)).toList();
 
@@ -129,8 +144,15 @@ class NotificationInbox {
   );
 
   /// FR-NOT-04's "Mark all as read". Idempotent: running it twice is running it once.
+  ///
+  /// **Message cards are skipped** (NTF-23). One clears when its conversation is opened,
+  /// which also tells the server; marking it read from here would either be undone by the
+  /// next build or, done on the server, show the sender a read receipt for messages nobody
+  /// opened.
   NotificationInbox markAllRead() => NotificationInbox(
-    notifications.map((AppNotification n) => n.markRead()).toList(),
+    notifications
+        .map((AppNotification n) => n.isMessageCard ? n : n.markRead())
+        .toList(),
   );
 
   /// Drops every entry [doomed] accepts (`WN-263`, widened by `WN-264`).

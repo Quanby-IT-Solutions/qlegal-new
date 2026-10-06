@@ -12,6 +12,9 @@ import 'package:mobile/features/notifications/domain/push_payload.dart';
 import '../../core/shell/in_memory_secure_store.dart';
 
 class _RecordingPresenter implements NotificationPresenter {
+  @override
+  Future<void> dismissAll() async {}
+
   final List<LockScreenPreview> shown = <LockScreenPreview>[];
 
   @override

@@ -175,6 +175,9 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     );
     try {
       await ref.read(supportMessagesProvider).markRead(conversation.id);
+      // NTF-23: the conversation's card in the centre is its unread state, and it just
+      // changed.
+      ref.invalidate(notificationCentreProvider);
     } on Object {
       // A read receipt that did not land is not worth interrupting a conversation for.
     }

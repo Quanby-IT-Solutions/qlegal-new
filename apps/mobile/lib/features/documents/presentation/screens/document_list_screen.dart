@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// Annex A-2 screen 10 — the document list (DOC-2, FR-DOC-05, FR-DOC-06, FR-DOC-09).
 class DocumentListScreen extends StatefulWidget {
@@ -161,7 +162,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                     const SizedBox(height: AppSpacing.xxs),
                     Semantics(
                       header: true,
-                      child: Text(
+                      // NTF-22: "documents" broke mid-word at 310%.
+                      child: QWordSafeText(
                         l10n.docListTitle,
                         style: theme.textTheme.displaySmall,
                       ),

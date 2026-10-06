@@ -93,6 +93,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
 
   /// True while the provider is being opened.
   bool _verifying = false;
+  bool _entering = false;
+  EnpSessionEntry? _hostEntry;
+  String? _entryError;
 
   /// Whether this signer's document is sealed, once [_decision] says the appointment has
   /// ended (`session end` fix). Null while still asking — treated the same as `false`
@@ -341,7 +344,21 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       final LobbyDecision decision = await ref
           .read(sessionJoinClientProvider)
           .lobbyCheck(appointmentId);
-      if (mounted) setState(() => _decision = decision);
+      EnpSessionEntry? hostEntry;
+      if (decision.participantRole == 'enp' ||
+          (decision.gate == LobbyGate.wrongStatus &&
+              decision.status == 'confirmed')) {
+        hostEntry = await ref
+            .read(sessionJoinClientProvider)
+            .enpSessionEntry(appointmentId);
+      }
+      if (mounted) {
+        setState(() {
+          _decision = decision;
+          _hostEntry = hostEntry;
+          _entryError = null;
+        });
+      }
       // **Shown the moment it is known, not only after a Join tap** (`session end` fix).
       // `_join` already refuses when `_decision` is closed, but nothing used to act on
       // that until the user tried — so an appointment the notary had already ended still
@@ -352,10 +369,19 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         if (mounted) setState(() => _available = false);
         unawaited(_checkEndedDocument(appointmentId));
       }
-    } on Object {
+    } on Object catch (error) {
       // The gate could not be asked. The lobby stays open and the join attempt will
       // report honestly — refusing here would strand a user whose session is fine.
-      if (mounted) setState(() => _decision = null);
+      if (mounted) {
+        setState(() {
+          _decision = null;
+          _hostEntry = null;
+          _entryError = FailureCopy.of(
+            context.l10n,
+            FailureMapper.map(error),
+          ).body;
+        });
+      }
     }
   }
 
@@ -531,49 +557,56 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// with one line changed, which is how two paths start disagreeing about admission.
   Future<void> _join({bool withCamera = true}) async {
     final String? id = widget.appointmentId;
-    if (id == null) return;
+    if (id == null || _entering || _entryError != null) return;
     final AppL10n l10n = context.l10n;
-    // Cleared before trying, so a second attempt does not show the first one's reason.
-    setState(() => _joinFailure = null);
-
-    // WIR-16 — the server has already answered, so a closed gate is not asked again. The
-    // screen's unavailable branch offers a human, which is the right destination for
-    // "the session has ended" and "this is not yours" alike: both are things only a
-    // person can sort out, and neither is a retry.
-    final LobbyDecision? decision = _decision;
-    if (decision != null && !decision.gate.isAdmitted) {
-      setState(() => _available = false);
-      return;
-    }
-
+    final isEnpHost =
+        _hostEntry?.isAssignedEnp == true ||
+        _decision?.participantRole == 'enp';
+    setState(() {
+      _joinFailure = null;
+      _entering = true;
+    });
     try {
+      LobbyDecision? decision = _decision;
+      if (isEnpHost) {
+        decision = await ref
+            .read(sessionJoinClientProvider)
+            .startEnpSession(id);
+        if (!mounted) return;
+        setState(() {
+          _decision = decision;
+          if (decision!.gate.isAdmitted) {
+            _hostEntry = const EnpSessionEntry(
+              isAssignedEnp: true,
+              status: 'in_session',
+              canStart: false,
+            );
+          }
+        });
+      }
+      if (decision != null && !decision.gate.isAdmitted) {
+        setState(() => _available = false);
+        return;
+      }
       final JoinTicket ticket = await ref
           .read(sessionJoinClientProvider)
           .issueJoinToken(id);
       if (!mounted) return;
-      // **The step that was missing** (`WN-192`). The token was minted and then dropped on
-      // the floor: `_join` awaited it, said "VID-2 owns the session itself", and no code
-      // anywhere opened VID-2. Tapping Join did nothing at all, which is the one outcome a
-      // control must never have (WN-089).
-      // **The appointment travels with the ticket** (`WN-209`). The join token says
-      // nothing about which appointment it belongs to, and signing needs it: the server
-      // holds the signing status and the document's file id on the appointment, not on
-      // the session room.
       context.push(
         AppRoutes.sessionLive,
         extra: (ticket: ticket, appointmentId: id, withCamera: withCamera),
       );
     } on Object catch (error) {
-      // **Say what went wrong** (`WN-193`). This used to discard the error and report
-      // "joining a session from the app isn't finished yet" — so an unreachable backend
-      // told the user the feature did not exist, which is both false and unactionable.
-      // `WN-110` was five catch blocks doing exactly this one route along.
       if (mounted) {
         setState(() {
-          _available = false;
-          _joinFailure = FailureCopy.of(l10n, FailureMapper.map(error)).body;
+          _available = isEnpHost;
+          _joinFailure = error is SessionStartException
+              ? error.message
+              : FailureCopy.of(l10n, FailureMapper.map(error)).body;
         });
       }
+    } finally {
+      if (mounted) setState(() => _entering = false);
     }
   }
 
@@ -606,6 +639,24 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
             ? _decision?.detail
             : _joinFailure,
         onJoin: _join,
+        primaryActionLabel: _hostEntry?.needsStart == true
+            ? context.l10n.vidLobbyStart
+            : (_hostEntry?.isAssignedEnp == true ||
+                  _decision?.participantRole == 'enp')
+            ? context.l10n.vidRejoin
+            : null,
+        audioOnlyActionLabel: _hostEntry?.needsStart == true
+            ? context.l10n.vidLobbyStartAudioOnly
+            : null,
+        isEntering: _entering,
+        entryAllowed:
+            _entryError == null &&
+            !(_hostEntry?.needsStart == true && _hostEntry?.canStart == false),
+        entryMessage:
+            _entryError ??
+            (_hostEntry?.needsStart == true && _hostEntry?.canStart == false
+                ? context.l10n.vidLobbyStartWindow
+                : _joinFailure),
         onReschedule: () => context.go(AppRoutes.requestWizard),
         onRecheck: _runChecks,
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,

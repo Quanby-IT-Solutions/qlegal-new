@@ -168,6 +168,11 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       return true;
     }
   },
+  // NTF-23: message cards are derived from the server's unread list, so a conversation
+  // that changed makes the centre stale. Rebuilt in place: the screen keeps the current
+  // list on screen while the new one loads.
+  onConversationUpdated: (String _) =>
+      ref.invalidate(notificationCentreProvider),
   buildPayload: (String conversationId, DateTime at) => supportMessagePayload(
     conversationId,
     at,
@@ -343,6 +348,10 @@ class PushRegistration extends _$PushRegistration {
       // The local drawer goes whether or not the server could be told. Leaving the token
       // behind because the network was down would be the wrong half to skip.
       await store.clear();
+      // So do the banners already on the device (NTF-19 row 26): a cleared inbox under a
+      // shade still saying "You have a new message" is the previous account showing
+      // through on a shared handset, and its tap opened that account's conversation.
+      await ref.read(notificationPresenterProvider).dismissAll();
       state = const AsyncValue<String?>.data(null);
     }
   }
@@ -394,7 +403,11 @@ class NotificationCentre extends _$NotificationCentre {
     // WIR-19 — an unread support reply belongs in the one place the user already looks
     // (FR-SUP-02). Merged rather than stored, so a reply the user reads in the thread
     // stops appearing here on the next read without a second write to keep in step.
-    return withCanonicalSupportCards(stored).merge(await _supportReplies(l10n));
+    // NTF-23: stored message cards are dropped, not merged. A read copy written by an
+    // older build would otherwise win over the server's unread state for good.
+    return withCanonicalSupportCards(
+      stored,
+    ).withoutMessageCards.merge(await _supportReplies(l10n));
   }
 
   /// Unread support conversations, as inbox entries.
@@ -480,7 +493,9 @@ class NotificationCentre extends _$NotificationCentre {
     if (supportConversationIdFromNotificationId(id) == null) {
       unawaited(ref.read(notificationPresenterProvider).dismiss(id));
     }
-    await ref.read(notificationStoreProvider).saveInbox(next);
+    await ref
+        .read(notificationStoreProvider)
+        .saveInbox(next.withoutMessageCards);
   }
 
   /// FR-NOT-04's "Mark all as read". Idempotent — running it on an already-read list
@@ -490,7 +505,9 @@ class NotificationCentre extends _$NotificationCentre {
     if (current == null) return;
     final NotificationInbox next = current.markAllRead();
     state = AsyncValue<NotificationInbox>.data(next);
-    await ref.read(notificationStoreProvider).saveInbox(next);
+    await ref
+        .read(notificationStoreProvider)
+        .saveInbox(next.withoutMessageCards);
   }
 }
 
@@ -565,13 +582,23 @@ void pushRegistrationFollowsSession(Ref ref) {
 /// Whether the pre-prompt may be shown, and what happens to the answer (FR-NOT-02).
 @Riverpod(keepAlive: true)
 class NotificationPrePromptState extends _$NotificationPrePromptState {
+  /// "Not now" in **this install** (NTF-20). The answer itself lives in the secure store,
+  /// which on iOS is the Keychain and outlives deleting the app, so a reinstall inherited
+  /// it and never offered notifications again. App preferences go with the app on both
+  /// platforms, so the answer counts only when this marker agrees.
+  static const String declinedThisInstallKey =
+      'notifications_pre_prompt_declined_this_install';
+
   @override
   Future<NotificationPermissionPolicy> build() async =>
       NotificationPermissionPolicy(
         authorization: await ref.read(notificationPermissionProvider).status(),
-        hasDeclinedPrePrompt: await ref
-            .read(notificationStoreProvider)
-            .hasDeclinedPrePrompt(),
+        hasDeclinedPrePrompt:
+            await ref.read(notificationStoreProvider).hasDeclinedPrePrompt() &&
+            (ref
+                    .read(sharedPreferencesProvider)
+                    .getBool(declinedThisInstallKey) ??
+                false),
       );
 
   /// The user said yes to **our** prompt; only now may the OS one appear.
@@ -598,6 +625,9 @@ class NotificationPrePromptState extends _$NotificationPrePromptState {
     final NotificationPermissionPolicy? policy = state.value;
     if (policy == null) return;
     await ref.read(notificationStoreProvider).declinePrePrompt();
+    await ref
+        .read(sharedPreferencesProvider)
+        .setBool(declinedThisInstallKey, true);
     state = AsyncValue<NotificationPermissionPolicy>.data(
       NotificationPermissionPolicy(
         authorization: policy.authorization,

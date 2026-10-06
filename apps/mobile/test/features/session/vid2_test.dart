@@ -45,6 +45,9 @@ void main() {
     String? window,
     bool hasCamera = true,
     bool hasMicrophone = true,
+    VoidCallback? onRetryMedia,
+    VoidCallback? onMediaSettings,
+    VoidCallback? onManageDocuments,
     Widget? secondaryView,
     VoidCallback? onSwapView,
     String? swapLabel,
@@ -76,6 +79,9 @@ void main() {
           isAvailable: isAvailable,
           hasCamera: hasCamera,
           hasMicrophone: hasMicrophone,
+          onRetryMedia: onRetryMedia,
+          onMediaSettings: onMediaSettings,
+          onManageDocuments: onManageDocuments,
           secondaryView: secondaryView,
           onSwapView: onSwapView,
           swapLabel: swapLabel,
@@ -1316,6 +1322,33 @@ void main() {
     });
   });
 
+  testWidgets('media recovery and ENP document controls fit on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var retries = 0;
+    var settings = 0;
+    await tester.pumpWidget(
+      session(
+        hasCamera: false,
+        hasMicrophone: false,
+        onRetryMedia: () => retries++,
+        onMediaSettings: () => settings++,
+        onManageDocuments: () {},
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Retry media access'));
+    await tester.tap(find.text('App settings'));
+    expect(retries, 1);
+    expect(settings, 1);
+    expect(find.text('Session documents & plotting'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('VID2-T10 — a device with no microphone is told so (`WN-200`)', () {
     testWidgets('the mute control names the device, not a choice', (
       WidgetTester tester,
@@ -1337,21 +1370,30 @@ void main() {
       expect(tapped, isFalse);
     });
 
-    testWidgets('losing both says so, and offers a person', (
-      WidgetTester tester,
-    ) async {
-      // Hearing the notary while unable to answer is not a session someone should be
-      // left alone in (SF-26).
-      await tester.pumpWidget(session(hasCamera: false, hasMicrophone: false));
-      await tester.pump();
-      expect(find.textContaining("can't send audio or video"), findsOneWidget);
-      expect(find.textContaining('get in touch'), findsOneWidget);
-      expect(
-        find.textContaining('Audio only'),
-        findsNothing,
-        reason: 'there is no audio either — that notice would be a lie',
-      );
-    });
+    testWidgets(
+      'losing both reports failed media without misidentifying the participant',
+      (WidgetTester tester) async {
+        // Hearing the notary while unable to answer is not a session someone should be
+        // left alone in (SF-26).
+        await tester.pumpWidget(
+          session(hasCamera: false, hasMicrophone: false),
+        );
+        await tester.pump();
+        expect(
+          find.textContaining('Camera and microphone did not start'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('You can still receive the call'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Audio only'),
+          findsNothing,
+          reason: 'there is no audio either — that notice would be a lie',
+        );
+      },
+    );
   });
 
   group('VID2-T09 — a device with no camera still holds a session (`WN-198`)', () {
@@ -1381,14 +1423,17 @@ void main() {
       );
     });
 
-    testWidgets('it says the session still counts (NFR-OFF-05)', (
+    testWidgets('a camera failure explains what others cannot receive', (
       WidgetTester tester,
     ) async {
       // A client mid-notarisation needs to know audio alone is still a valid session.
       await tester.pumpWidget(session(hasCamera: false));
       await tester.pump();
-      expect(find.textContaining('Audio only'), findsOneWidget);
-      expect(find.textContaining('still counts'), findsOneWidget);
+      expect(find.textContaining('Camera did not start'), findsOneWidget);
+      expect(
+        find.textContaining('Other participants cannot see you'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('with a camera, nothing changes', (WidgetTester tester) async {

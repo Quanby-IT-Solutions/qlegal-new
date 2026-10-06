@@ -220,6 +220,24 @@ abstract interface class SessionLobbyClient {
   Future<LocationOutcome> locationStatus(String appointmentId);
 }
 
+/// Appointment ownership and start window read from the existing web endpoints.
+class EnpSessionEntry {
+  const EnpSessionEntry({
+    required this.isAssignedEnp,
+    required this.status,
+    required this.canStart,
+  });
+  final bool isAssignedEnp;
+  final String status;
+  final bool canStart;
+  bool get needsStart => isAssignedEnp && status == 'confirmed';
+}
+
+class SessionStartException implements Exception {
+  const SessionStartException(this.message);
+  final String message;
+}
+
 /// The shipped implementation (WIR-16). Reachable because of BEN-1.
 ///
 /// **The ordering is enforced here, not remembered by a caller.** `POST /sessions/join-token`
@@ -262,6 +280,57 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
       _admitted.remove(appointmentId);
     }
     return decision;
+  }
+
+  Future<EnpSessionEntry> enpSessionEntry(String appointmentId) async {
+    final responses = await Future.wait([
+      _dio.get<Object?>(
+        '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}',
+      ),
+      _dio.get<Object?>('${ApiConstants.versionedUrl}/profile/me'),
+    ]);
+    final appointment = responses[0].data;
+    final profile = responses[1].data;
+    if (appointment is! Map || profile is! Map) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    final viewerId = profile['id'];
+    return EnpSessionEntry(
+      isAssignedEnp:
+          viewerId is String &&
+          viewerId.isNotEmpty &&
+          appointment['enpId'] == viewerId,
+      status: appointment['status'] as String? ?? '',
+      canStart: appointment['canStart'] != false,
+    );
+  }
+
+  /// Revalidate ownership/status on tap, start through the same endpoint as web,
+  /// then run the normal identity/admission gate before issuing any video token.
+  Future<LobbyDecision> startEnpSession(String appointmentId) async {
+    _admitted.remove(appointmentId);
+    final entry = await enpSessionEntry(appointmentId);
+    if (!entry.isAssignedEnp) {
+      throw const SessionStartException(
+        'Only the assigned ENP can use this start action.',
+      );
+    }
+    if (entry.status == 'confirmed') {
+      if (!entry.canStart) {
+        throw const SessionStartException(
+          'This session is outside its scheduled start window. Check the appointment schedule.',
+        );
+      }
+      await _dio.put<Object?>(
+        '${ApiConstants.versionedUrl}/appointments/${Uri.encodeComponent(appointmentId)}/status',
+        data: <String, Object?>{'status': 'in_session'},
+      );
+    } else if (entry.status != 'in_session') {
+      throw const SessionStartException(
+        'This appointment is no longer ready to start. Refresh its details.',
+      );
+    }
+    return lobbyCheck(appointmentId);
   }
 
   @override

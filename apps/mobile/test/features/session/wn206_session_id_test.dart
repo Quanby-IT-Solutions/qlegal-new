@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/features/session/data/socket_session_events.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,10 +55,13 @@ class _RecordingRuntime implements SessionRuntime {
 }
 
 class _IdleVideo implements SessionVideo {
+  _IdleVideo({this.connected = false});
+  final bool connected;
   @override
   Stream<VideoRoomState> get changes => const Stream<VideoRoomState>.empty();
   @override
-  VideoRoomState get state => const VideoRoomState();
+  VideoRoomState get state =>
+      VideoRoomState(phase: connected ? VideoPhase.connected : VideoPhase.idle);
   @override
   Future<void> connect(JoinTicket ticket, {bool publishCamera = true}) async {}
   @override
@@ -77,6 +83,87 @@ class _IdleVideo implements SessionVideo {
 }
 
 void main() {
+  for (final role in ['enp', 'client']) {
+    testWidgets('$role sees the correct document controls in the live route', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (o, h) {
+              h.resolve(
+                Response(
+                  requestOptions: o,
+                  data: o.path.endsWith('/attachments')
+                      ? [
+                          {'fileObjectId': 'doc', 'documentName': 'Affidavit'},
+                        ]
+                      : {'signers': [], 'email': 'person@example.test'},
+                ),
+              );
+            },
+          ),
+        );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dioProvider.overrideWithValue(dio),
+            sessionRuntimeProvider.overrideWithValue(_RecordingRuntime()),
+            sessionVideoProvider.overrideWithValue(_IdleVideo(connected: true)),
+            sessionEventsProvider.overrideWithValue(
+              SocketSessionEvents(readToken: () async => null),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: AppLocale.english,
+            localizationsDelegates: AppL10n.localizationsDelegates,
+            supportedLocales: AppLocale.supported,
+            home: NotarialSessionRoute(
+              appointmentId: 'apt',
+              ticket: JoinTicket(
+                token: 'jwt',
+                livekitUrl: 'wss://example.test',
+                roomName: 'room',
+                sessionRoomId: 'session',
+                displayName: 'Person',
+                participantRole: role,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Session documents & plotting'),
+        role == 'enp' ? findsOneWidget : findsNothing,
+      );
+      if (role == 'enp') {
+        expect(
+          find.textContaining('The notary is still setting'),
+          findsNothing,
+        );
+        expect(find.text('Waiting for participants'), findsOneWidget);
+        await tester.tap(find.text('Session documents & plotting'));
+        await tester.pumpAndSettle();
+        expect(find.text('Affidavit'), findsOneWidget);
+        expect(find.text('Create signing project'), findsOneWidget);
+      } else {
+        expect(
+          find.textContaining('The notary is still setting'),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+  }
+
   const String uuid = '11111111-2222-3333-4444-555555555555';
   const JoinTicket ticket = JoinTicket(
     token: 'jwt',

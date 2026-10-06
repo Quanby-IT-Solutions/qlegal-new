@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -68,8 +69,10 @@ void main() {
       final SemanticsHandle semantics = tester.ensureSemantics();
       for (final double scale in <double>[1, 3.1]) {
         await pumpScreen(tester, scale: scale);
-        final String spoken =
-            '${l10n.notQuietHoursOverrideLabel}. ${l10n.notQuietHoursOverride}';
+        final String spoken = QSemantics.spoken(<String>[
+          l10n.notQuietHoursOverrideLabel,
+          l10n.notQuietHoursOverride,
+        ]);
         final Finder node = find.bySemanticsLabel(spoken);
         expect(node, findsOneWidget, reason: 'at ${scale * 100}%');
         expect(

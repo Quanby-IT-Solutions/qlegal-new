@@ -9,6 +9,8 @@ import 'package:mobile/features/notifications/presentation/widgets/notification_
 import 'package:mobile/features/notifications/presentation/widgets/notifications_blocked_notice.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_settings_switch.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 
 /// Notification preferences (SET-1, FR-SET-03; NOT-1 owns the rules).
 ///
@@ -102,14 +104,21 @@ class NotificationPreferencesScreen extends StatelessWidget {
                 children: <Widget>[
                   QBackControl(label: l10n.commonBack, onPressed: onBack),
                   const SizedBox(height: AppSpacing.xs),
+                  // Shrinks only when the word is wider than the page: at 310% it
+                  // broke as "Notification" / "s" (NTF-19 row 22, as the centre did).
                   Semantics(
                     key: const Key('settings-detail-header'),
                     header: true,
-                    child: Text(
-                      l10n.setNotifications,
-                      style: stacked
-                          ? theme.textTheme.titleLarge
-                          : theme.textTheme.headlineMedium,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        l10n.setNotifications,
+                        maxLines: 1,
+                        style: stacked
+                            ? theme.textTheme.titleLarge
+                            : theme.textTheme.headlineMedium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -417,7 +426,7 @@ class _PreferenceSwitch extends StatelessWidget {
     // (see CompactSettingsSwitch).
     Widget accessible(Widget child) => MergeSemantics(
       child: Semantics(
-        label: subtitle == null ? title : '$title. $subtitle',
+        label: QSemantics.spoken(<String?>[title, subtitle]),
         child: child,
       ),
     );
@@ -428,7 +437,8 @@ class _PreferenceSwitch extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         ExcludeSemantics(
-          child: Text(title, style: theme.textTheme.titleMedium),
+          // NTF-22: "Your documents" broke as "document" / "s" at 310% on iOS.
+          child: QWordSafeText(title, style: theme.textTheme.titleMedium),
         ),
         if (subtitle != null)
           ExcludeSemantics(

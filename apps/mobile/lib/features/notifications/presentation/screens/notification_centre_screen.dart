@@ -186,7 +186,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           // draws it always, but a control that provably does nothing is worse
                           // than an absent one: a user taps it, nothing changes, and the app
                           // looks broken. Divergence recorded in WN-052.
-                          if (widget.inbox.unreadCount > 0)
+                          if (widget.inbox.markableUnreadCount > 0)
                             QTapTarget(
                               child: TextButton(
                                 onPressed: widget.onMarkAllRead,
@@ -386,12 +386,12 @@ class _NotificationRow extends StatelessWidget {
     // A support reply has no body by design (WN-259); an empty line would be read as
     // ". ." and drawn as a gap.
     final bool hasBody = notification.body.trim().isNotEmpty;
-    final String announcement = <String>[
+    final String announcement = QSemantics.spoken(<String?>[
       unread ? l10n.notUnread : l10n.notRead,
       notification.title,
-      if (hasBody) notification.body,
+      notification.body,
       notification.stampFor(now),
-    ].join('. ');
+    ]);
 
     final Widget icon = DecoratedBox(
       decoration: BoxDecoration(

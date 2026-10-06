@@ -1,4 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile/features/session/presentation/widgets/session_plotter_workspace.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
@@ -34,6 +40,9 @@ class SessionSigningSheet extends StatefulWidget {
     required this.onClose,
     required this.onOutcome,
     this.isBusy = false,
+    this.title,
+    this.onProviderReturn,
+    this.isPlotting = false,
   });
 
   /// The provider's page for **this** signer, once the server has opened it.
@@ -54,6 +63,12 @@ class SessionSigningSheet extends StatefulWidget {
   final ValueChanged<SigningOutcome> onOutcome;
 
   final bool isBusy;
+  final String? title;
+  final ValueChanged<String>? onProviderReturn;
+
+  /// The sender editor needs the desktop web experience inside the WebView.
+  /// Recipient signing keeps the platform's mobile browser identity.
+  final bool isPlotting;
 
   @override
   State<SessionSigningSheet> createState() => _SessionSigningSheetState();
@@ -95,14 +110,31 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     _loaded = url;
     _loadFailed = false;
     _reported = false;
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
+    _web = null;
+    unawaited(_open(url, isPlotting: widget.isPlotting));
+  }
+
+  Future<void> _open(String url, {required bool isPlotting}) async {
+    try {
+      final web = WebViewController();
+      await web.setJavaScriptMode(JavaScriptMode.unrestricted);
+      if (isPlotting) {
+        // Set the browser identity before the first request, including redirects.
+        // An iPhone user agent can lead the sender view to the mobile app upsell.
+        await web.setUserAgent(
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) '
+          'Version/18.0 Safari/605.1.15',
+        );
+        // Let the native browser own zoom and touch coordinates. On iOS disabling
+        // zoom also injects a conflicting device-width viewport into each page.
+        await web.enableZoom(true);
+      }
+      await web.setNavigationDelegate(
         NavigationDelegate(
-          // Both hooks, deliberately. `onNavigationRequest` catches the return before the
-          // page is fetched — the page belongs to the web app and has nothing to show a
-          // phone — while `onUrlChange` catches a redirect that never asked permission.
-          // `_reported` makes the overlap harmless.
+          onPageFinished: (_) {
+            if (isPlotting) unawaited(_setPlotterViewport(web, url));
+          },
           onNavigationRequest: (NavigationRequest request) =>
               _inspect(request.url)
               ? NavigationDecision.prevent
@@ -112,26 +144,73 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
             if (url != null) _inspect(url);
           },
           onWebResourceError: (WebResourceError error) {
-            // **Main frame only.** A signing page pulls in fonts and analytics that fail
-            // routinely; declaring the whole act broken because a tracker did not load
-            // would take a working signature away from a user.
             if (error.isForMainFrame != true) return;
-            QDiagnostics.debugPrint(
-              '[signing] the signing page did not load: '
-              '${error.errorCode} ${error.description}',
-            );
-            if (mounted) setState(() => _loadFailed = true);
+            if (mounted && _loaded == url) {
+              setState(() => _loadFailed = true);
+            }
           },
         ),
-      )
-      ..loadRequest(Uri.parse(url));
-    setState(() {});
+      );
+      // Do not spend a one-time link if the sheet closed during native setup.
+      if (!mounted || _loaded != url) return;
+      await web.loadRequest(Uri.parse(url));
+      if (mounted && _loaded == url) setState(() => _web = web);
+    } on Object {
+      if (mounted && _loaded == url) setState(() => _loadFailed = true);
+    }
+  }
+
+  Future<void> _setPlotterViewport(
+    WebViewController web,
+    String sourceUrl, {
+    bool reset = false,
+  }) async {
+    if (!mounted || _loaded != sourceUrl || _reported) return;
+    try {
+      final fit = (MediaQuery.sizeOf(context).width / 1024).clamp(0.25, 1.0);
+      // The wide layout is inside the browser, not a scaled Flutter platform
+      // view. Do this once per document; Fit adjusts only the viewport, never
+      // reloads the one-use URL or replaces the editor's recipient/field state.
+      await web.runJavaScript('''(() => {
+        if (window.__notarioPlotViewportApplied && !$reset) return;
+        const viewports = Array.from(document.querySelectorAll('meta[name="viewport"]'));
+        if (viewports.length === 0) {
+          const meta = document.createElement('meta');
+          meta.name = 'viewport';
+          document.head.appendChild(meta);
+          viewports.push(meta);
+        }
+        for (const meta of viewports) {
+          meta.content = 'width=1024, initial-scale=$fit, minimum-scale=0.25, maximum-scale=3.0, user-scalable=yes';
+        }
+        window.__notarioPlotViewportApplied = true;
+      })();''');
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        // The sender's Standard Fields palette starts a mouse-based placement.
+        // On iPhone a tap can show its hover preview without the mouseup that
+        // commits the field. Complete that gesture on the provider's PDF page;
+        // recipient selection and field persistence remain owned by DocuSign.
+        final script = await rootBundle.loadString(
+          'assets/webview/docusign_standard_fields_touch.js',
+        );
+        if (!mounted || _loaded != sourceUrl || _reported) return;
+        await web.runJavaScript(script);
+      }
+    } on Object {
+      QDiagnostics.debugPrint('[plotting] could not configure the editor');
+    }
   }
 
   /// Whether [url] ends the signing session, reporting the outcome if it does.
   bool _inspect(String url) {
-    if (_reported) return true;
+    if (!mounted || _reported) return true;
     final DocusignReturn? ending = DocusignReturn.parse(url);
+    if (widget.onProviderReturn != null) {
+      if (ending == null && !isVendorSigningEnd(url)) return false;
+      _reported = true;
+      widget.onProviderReturn!(url);
+      return true;
+    }
     if (ending == null) return false;
     _reported = true;
     QDiagnostics.debugPrint(
@@ -153,15 +232,15 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
         child: Column(
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
+                vertical: widget.isPlotting ? 0 : AppSpacing.sm,
               ),
               child: Row(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      l10n.vidSignSheetTitle,
+                      widget.title ?? l10n.vidSignSheetTitle,
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
@@ -202,6 +281,17 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     final WebViewController? web = _web;
     if (web == null || widget.isBusy) {
       return _message(theme, l10n.vidSignOpening);
+    }
+    if (widget.isPlotting) {
+      return SessionPlotterWorkspace(
+        onFit: () => unawaited(_setPlotterViewport(web, _loaded!, reset: true)),
+        child: WebViewWidget(
+          controller: web,
+          gestureRecognizers: {
+            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+          },
+        ),
+      );
     }
     return WebViewWidget(controller: web);
   }

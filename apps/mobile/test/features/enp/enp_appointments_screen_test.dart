@@ -278,6 +278,8 @@ void main() {
         ),
       ),
     );
+    await tester.ensureVisible(find.text('Send quote to client'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Send quote to client'));
     await tester.pumpAndSettle();
     expect(body, isNull);
@@ -286,6 +288,8 @@ void main() {
       find.widgetWithText(TextFormField, 'Consultation fee (PHP)'),
       '500',
     );
+    await tester.ensureVisible(find.text('Send quote to client'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Send quote to client'));
     await tester.pumpAndSettle();
     expect(body?['consultationFeePhp'], 500);
