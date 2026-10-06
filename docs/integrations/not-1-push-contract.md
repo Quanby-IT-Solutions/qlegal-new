@@ -50,7 +50,8 @@ between a stale token and a mis-delivery, so it must be reliable rather than len
     "title":    "Your notary session is ready",
     "body":     "Your session for 'Authorization Letter' is starting at 2:00 PM",
     "sentAt":   "2026-08-27T06:48:00Z", // ISO-8601, UTC
-    "route":    "documents"             // a NAV-1 registry route NAME, never a URL
+    "route":    "documents",            // a NAV-1 registry route NAME, never a URL
+    "path":     "/request/quote/rq_01J" // optional (CON-17): one record's screen, see below
   }
 }
 ```
@@ -65,12 +66,43 @@ Two constraints are load-bearing:
    chooses. The app looks the name up in NAV-1's published `RouteRegistry`; anything
    unpublished resolves to nothing and the tap opens the notification centre. Tested against
    an external URL, a bare `/documents` and an unknown name.
+3. **`path` names one record, and is held to the same registry** (added 2026-10-06, CON-17).
+   A route name cannot say *which* appointment: `session_lobby` opens a lobby for no
+   appointment and `request_quote` resolves to its own template, `/request/quote/:id`. So a
+   payload may also carry `path`, an app path for one record. It is accepted only if it
+   starts with `/` and matches a published route, `:param` segments included; anything else
+   is dropped and `route` decides. The router still applies every route's gate, and the
+   record id inside the path is the server's to authorise when the screen loads it (the
+   quote read checks `assertAccessOrOpenPool` and the appointment read `assertAppointmentParticipantAccess`, so a record that is not the caller's is refused). **This amends constraint
+   2:** the app still opens only published screens, but which record is now the sender's
+   choice, so every screen a `path` can reach must authorise its own read.
 
 `category` must be one of the four the app publishes. A payload that maps to no category is
 dropped rather than delivered uncategorised — an uncategorised notification is one the user
 has no way to switch off.
 
-### 2.3 Preferences
+### 2.3 Consultation events (CON-17, 2026-10-06)
+
+No new category: a consultation uses the two the app already publishes. Emitters are the
+backend as of `60be75ace`; every one is a Socket.IO `emitToUser` today, which reaches a
+running app only, because no push sender exists (section 1, PAL-28).
+
+| Moment | Category | `path` | Server emitter today |
+|---|---|---|---|
+| A lawyer claimed the request | `document` | `/documents` (no record screen for a claimed request) | `document-review:updated` `{status:"pending"}`, `document-review-requests.service.ts` `claim` |
+| A quote arrived | `document` | `/request/quote/<requestId>` | `document-review:updated` `{status:"quote_sent"}`, `sendQuote` |
+| Booked and paid, which for a consultation is also "joinable now" | `session` | `/session/lobby?appointmentId=<id>` | `appointments:updated` `{status:"confirmed"}`, `finalizeConsultationQuoteAcceptance` and the payment webhook |
+| The lawyer opened the room | `session` | `/session/lobby?appointmentId=<id>` | `appointments:updated` `{status:"in_session"}`, `updateStatus` |
+
+**"Joinable now" needs no event of its own for a consultation**: `computeCanStart` lets a
+consultation start any time after it is confirmed, so the confirmation is that moment and is
+already emitted. (For a notarisation it is not: the window opens a lead time before
+`scheduledAt`, and `appointments-can-start.cron.ts` updates `can_start` without emitting.)
+All four emitters are purpose-agnostic. The app adds no handling for any of them until a push
+arrives (R-24): the work on this side is the tap route, which now lands on the record named
+by `path`. The push fan-out is the backend ticket.
+
+### 2.4 Preferences
 
 Category preferences and quiet hours are honoured **on the device** (`NotificationPreferences`),
 which is where the user set them and where they work offline. The server does not need to

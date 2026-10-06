@@ -77,7 +77,23 @@ class PushPayload {
       body: body,
       sentAt: sentAt,
       routeName: data['route'] as String?,
+      deepLinkPath: _registeredPath(data['path']),
     );
+  }
+
+  /// A server-named destination for one record, or null (CON-17).
+  ///
+  /// **A route name cannot say which appointment.** `session_lobby` opened a lobby for no
+  /// appointment and `request_quote` resolved to the literal `/request/quote/:id`, so a
+  /// consultation notification could never land on the consultation. `path` names the
+  /// record, and is held to the same rule a route name is: it must be an app path the
+  /// registry knows (templates included), or it is dropped and the route name, if any,
+  /// decides. The route's gate is still the router's to apply, as for every deep link.
+  static String? _registeredPath(Object? value) {
+    if (value is! String) return null;
+    final String path = value.trim();
+    if (!path.startsWith('/')) return null;
+    return RouteRegistry.byPath(path) == null ? null : path;
   }
 
   AppNotification toNotification() => AppNotification(
@@ -99,8 +115,8 @@ class PushPayload {
     // **An explicit path wins** (`WN-255`). `routeName` resolves through the registry,
     // which knows paths and not the thing a notification is *about* — so a direct message
     // could only ever point at a screen, never at the conversation it arrived in. A
-    // locally-built payload may name the destination outright; a payload from the server
-    // still goes through the registry, where its route name is checked.
+    // locally-built payload may name the destination outright; a server's `path` was
+    // already checked against the registry in [parse] (CON-17).
     final String? explicit = deepLinkPath?.trim();
     if (explicit != null && explicit.isNotEmpty) return explicit;
     final String? name = routeName;
