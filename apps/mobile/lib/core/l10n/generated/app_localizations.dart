@@ -8729,6 +8729,48 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.'**
   String get reqQuoteEinvoicePending;
+
+  /// No description provided for @vidEnpExitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave or end this session?'**
+  String get vidEnpExitTitle;
+
+  /// No description provided for @vidEnpExitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave to exit this call, or end the session for everyone once notarization is finished.'**
+  String get vidEnpExitBody;
+
+  /// No description provided for @vidEndSession.
+  ///
+  /// In en, this message translates to:
+  /// **'End session'**
+  String get vidEndSession;
+
+  /// No description provided for @vidEndSessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'End this session for everyone?'**
+  String get vidEndSessionTitle;
+
+  /// No description provided for @vidEndSessionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.'**
+  String get vidEndSessionWarning;
+
+  /// No description provided for @vidEndSessionBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Ending session…'**
+  String get vidEndSessionBusy;
+
+  /// No description provided for @vidEndSessionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not end the session. Check that payment and all required signing are complete, then try again.'**
+  String get vidEndSessionFailed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

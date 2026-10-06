@@ -16,6 +16,7 @@ class SessionLiveView extends StatelessWidget {
     required this.onToggle,
     required this.onHelp,
     required this.onLeave,
+    this.onEndSession,
     required this.onRejoin,
     required this.hasCamera,
     required this.hasMicrophone,
@@ -45,6 +46,7 @@ class SessionLiveView extends StatelessWidget {
   final void Function(SessionControl) onToggle;
   final VoidCallback onHelp;
   final VoidCallback onLeave;
+  final Future<void> Function()? onEndSession;
   final VoidCallback onRejoin;
   final bool hasCamera;
   final bool hasMicrophone;
@@ -196,6 +198,7 @@ class SessionLiveView extends StatelessWidget {
             onToggle: onToggle,
             onHelp: onHelp,
             onLeave: onLeave,
+            onEndSession: onEndSession,
             hasCamera: hasCamera,
             hasMicrophone: hasMicrophone,
             canShareScreen: canShareScreen,

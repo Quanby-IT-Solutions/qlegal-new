@@ -66,8 +66,8 @@ class SessionSigningSheet extends StatefulWidget {
   final String? title;
   final ValueChanged<String>? onProviderReturn;
 
-  /// The sender editor needs the desktop web experience inside the WebView.
-  /// Recipient signing keeps the platform's mobile browser identity.
+  /// Plotting fills the available screen and enables native pinch zoom.
+  /// Only DocuSign needs the desktop browser identity for its sender editor.
   final bool isPlotting;
 
   @override
@@ -77,6 +77,15 @@ class SessionSigningSheet extends StatefulWidget {
 class _SessionSigningSheetState extends State<SessionSigningSheet> {
   WebViewController? _web;
   String? _loaded;
+  String? _editorUrl;
+
+  static bool _isDocusign(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'docusign.com' ||
+        host.endsWith('.docusign.com') ||
+        host == 'docusign.net' ||
+        host.endsWith('.docusign.net');
+  }
 
   /// The page could not be loaded at all — no network, a dead link, a provider outage.
   bool _loadFailed = false;
@@ -108,6 +117,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     final String? url = widget.signUrl;
     if (url == null || url.isEmpty || url == _loaded) return;
     _loaded = url;
+    _editorUrl = null;
     _loadFailed = false;
     _reported = false;
     _web = null;
@@ -118,7 +128,7 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     try {
       final web = WebViewController();
       await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-      if (isPlotting) {
+      if (isPlotting && _isDocusign(url)) {
         // Set the browser identity before the first request, including redirects.
         // An iPhone user agent can lead the sender view to the mobile app upsell.
         await web.setUserAgent(
@@ -126,13 +136,17 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
           'AppleWebKit/605.1.15 (KHTML, like Gecko) '
           'Version/18.0 Safari/605.1.15',
         );
+      }
+      if (isPlotting) {
         // Let the native browser own zoom and touch coordinates. On iOS disabling
         // zoom also injects a conflicting device-width viewport into each page.
         await web.enableZoom(true);
       }
       await web.setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) {
+          onPageFinished: (pageUrl) {
+            if (!mounted || _loaded != url) return;
+            _editorUrl = pageUrl;
             if (isPlotting) unawaited(_setPlotterViewport(web, url));
           },
           onNavigationRequest: (NavigationRequest request) =>
@@ -167,10 +181,14 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
   }) async {
     if (!mounted || _loaded != sourceUrl || _reported) return;
     try {
+      final isDocusign = _isDocusign(_editorUrl ?? sourceUrl);
       final fit = (MediaQuery.sizeOf(context).width / 1024).clamp(0.25, 1.0);
-      // The wide layout is inside the browser, not a scaled Flutter platform
-      // view. Do this once per document; Fit adjusts only the viewport, never
-      // reloads the one-use URL or replaces the editor's recipient/field state.
+      // DocOnChain uses its responsive layout at the device width. Preserve the
+      // wide sender workspace only for DocuSign. Fit changes the browser viewport
+      // without reloading the URL or replacing plotted fields.
+      final viewport = isDocusign
+          ? 'width=1024, initial-scale=$fit, minimum-scale=0.25, maximum-scale=3.0, user-scalable=yes'
+          : 'width=device-width, initial-scale=1.0, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes';
       await web.runJavaScript('''(() => {
         if (window.__notarioPlotViewportApplied && !$reset) return;
         const viewports = Array.from(document.querySelectorAll('meta[name="viewport"]'));
@@ -181,11 +199,13 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
           viewports.push(meta);
         }
         for (const meta of viewports) {
-          meta.content = 'width=1024, initial-scale=$fit, minimum-scale=0.25, maximum-scale=3.0, user-scalable=yes';
+          meta.content = '$viewport';
         }
         window.__notarioPlotViewportApplied = true;
       })();''');
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      if (isDocusign &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS) {
         // The sender's Standard Fields palette starts a mouse-based placement.
         // On iPhone a tap can show its hover preview without the mouseup that
         // commits the field. Complete that gesture on the provider's PDF page;
@@ -244,6 +264,16 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
+                  if (widget.isPlotting && _web != null)
+                    QTapTarget(
+                      child: IconButton(
+                        onPressed: () => unawaited(
+                          _setPlotterViewport(_web!, _loaded!, reset: true),
+                        ),
+                        icon: const Icon(Icons.fit_screen),
+                        tooltip: l10n.vidPlotFit,
+                      ),
+                    ),
                   QTapTarget(
                     child: IconButton(
                       onPressed: widget.onClose,
@@ -284,7 +314,6 @@ class _SessionSigningSheetState extends State<SessionSigningSheet> {
     }
     if (widget.isPlotting) {
       return SessionPlotterWorkspace(
-        onFit: () => unawaited(_setPlotterViewport(web, _loaded!, reset: true)),
         child: WebViewWidget(
           controller: web,
           gestureRecognizers: {

@@ -6504,5 +6504,12 @@
   "reqQuoteEinvoicePending": "We're emailing you an invoice for this price. Once you've paid it, come back and we'll confirm your booking.",
   "@reqQuoteEinvoicePending": {
     "description": "REQ-2 — same as reqQuoteEinvoiceIssued but the invoice has no number yet (still being created or sent)."
-  }
+  },
+  "vidEnpExitTitle": "Leave or end this session?",
+  "vidEnpExitBody": "Leave to exit this call, or end the session for everyone once notarization is finished.",
+  "vidEndSession": "End session",
+  "vidEndSessionTitle": "End this session for everyone?",
+  "vidEndSessionWarning": "This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.",
+  "vidEndSessionBusy": "Ending session…",
+  "vidEndSessionFailed": "Could not end the session. Check that payment and all required signing are complete, then try again."
 }

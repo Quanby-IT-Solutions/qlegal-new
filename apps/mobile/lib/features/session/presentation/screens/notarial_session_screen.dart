@@ -21,6 +21,7 @@ class NotarialSessionScreen extends StatelessWidget {
     required this.onToggle,
     required this.onHelp,
     required this.onLeave,
+    this.onEndSession,
     required this.onRejoin,
     required this.onDone,
     this.isAvailable = true,
@@ -65,6 +66,7 @@ class NotarialSessionScreen extends StatelessWidget {
   final void Function(SessionControl control) onToggle;
   final VoidCallback onHelp;
   final VoidCallback onLeave;
+  final Future<void> Function()? onEndSession;
   final VoidCallback onRejoin;
   final VoidCallback onDone;
   final bool isAvailable;
@@ -286,6 +288,7 @@ class NotarialSessionScreen extends StatelessWidget {
       onToggle: onToggle,
       onHelp: onHelp,
       onLeave: onLeave,
+      onEndSession: onEndSession,
       onRejoin: onRejoin,
       hasCamera: hasCamera,
       hasMicrophone: hasMicrophone,

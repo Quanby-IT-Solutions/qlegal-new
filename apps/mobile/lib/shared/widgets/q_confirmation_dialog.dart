@@ -119,6 +119,7 @@ class QConfirmationDialog extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
 
     return AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: Text(consequence, style: theme.textTheme.bodyMedium),
       // The buttons are laid out by this widget, not by `actions`, because `actions`

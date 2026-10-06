@@ -1439,5 +1439,12 @@
   "ctcEinvoiceIssued": "«Îñvôîçé {reference} ĥáš bééñ îššûéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng»",
   "ctcEinvoicePending": "«Áñ îñvôîçé îš béîñğ přépářéð fôř ţĥîš féé. Šéţţļîñğ îţ îš ĥáñðļéð ôûţšîðé ţĥé ápp. ng ang mga sa ay at ito para ng ang»",
   "reqQuoteEinvoiceIssued": "«Îñvôîçé {reference} ĥáš bééñ émáîļéð ţô ÿôû. Ôñçé ÿôû'vé páîð îţ, çômé báçķ áñð ŵé'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga»",
-  "reqQuoteEinvoicePending": "«Ŵé'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû'vé páîð îţ, çômé báçķ áñð ŵé'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»"
+  "reqQuoteEinvoicePending": "«Ŵé'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû'vé páîð îţ, çômé báçķ áñð ŵé'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "vidEnpExitTitle": "Leave or end this session?",
+  "vidEnpExitBody": "Leave to exit this call, or end the session for everyone once notarization is finished.",
+  "vidEndSession": "End session",
+  "vidEndSessionTitle": "End this session for everyone?",
+  "vidEndSessionWarning": "This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.",
+  "vidEndSessionBusy": "Ending session…",
+  "vidEndSessionFailed": "Could not end the session. Check that payment and all required signing are complete, then try again."
 }

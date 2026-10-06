@@ -5105,6 +5105,30 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqQuoteEinvoicePending =>
       'We\'re emailing you an invoice for this price. Once you\'ve paid it, come back and we\'ll confirm your booking.';
+
+  @override
+  String get vidEnpExitTitle => 'Leave or end this session?';
+
+  @override
+  String get vidEnpExitBody =>
+      'Leave to exit this call, or end the session for everyone once notarization is finished.';
+
+  @override
+  String get vidEndSession => 'End session';
+
+  @override
+  String get vidEndSessionTitle => 'End this session for everyone?';
+
+  @override
+  String get vidEndSessionWarning =>
+      'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.';
+
+  @override
+  String get vidEndSessionBusy => 'Ending session…';
+
+  @override
+  String get vidEndSessionFailed =>
+      'Could not end the session. Check that payment and all required signing are complete, then try again.';
 }
 
 /// The translations for English (`en_XA`).
@@ -10374,4 +10398,28 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteEinvoicePending =>
       '«Ŵé\'řé émáîļîñğ ÿôû áñ îñvôîçé fôř ţĥîš přîçé. Ôñçé ÿôû\'vé páîð îţ, çômé báçķ áñð ŵé\'ļļ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get vidEnpExitTitle => 'Leave or end this session?';
+
+  @override
+  String get vidEnpExitBody =>
+      'Leave to exit this call, or end the session for everyone once notarization is finished.';
+
+  @override
+  String get vidEndSession => 'End session';
+
+  @override
+  String get vidEndSessionTitle => 'End this session for everyone?';
+
+  @override
+  String get vidEndSessionWarning =>
+      'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.';
+
+  @override
+  String get vidEndSessionBusy => 'Ending session…';
+
+  @override
+  String get vidEndSessionFailed =>
+      'Could not end the session. Check that payment and all required signing are complete, then try again.';
 }

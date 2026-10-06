@@ -63,7 +63,7 @@ void main() {
       final webState = tester.element(
         find.byKey(const Key('embedded-webview')),
       );
-      await tester.tap(find.text('Fit'));
+      await tester.tap(find.byTooltip('Fit'));
       await tester.pumpAndSettle();
       expect(platform.controller.loads, hasLength(1));
       expect(platform.controller.scripts, hasLength(2));
@@ -84,6 +84,47 @@ void main() {
       await tester.pump();
       expect(platform.controller.loads, hasLength(1));
     },
+  );
+
+  testWidgets(
+    'DocOnChain uses mobile layout and keeps pinch zoom enabled',
+    (tester) async {
+      await pumpComponentRaw(
+        tester,
+        SessionSigningSheet(
+          signUrl: 'https://link.doconchain.com/test-link',
+          refusal: null,
+          isPlotting: true,
+          onClose: () {},
+          onOutcome: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(platform.controller.agent, isNull);
+      expect(platform.controller.zoom, isTrue);
+      platform.navigation.pageFinished!(
+        'https://stg-app.doconchain.com/editor',
+      );
+      await tester.pumpAndSettle();
+      expect(platform.controller.scripts, hasLength(1));
+      expect(
+        platform.controller.scripts.single,
+        contains('width=device-width'),
+      );
+      expect(platform.controller.scripts.single, contains('user-scalable=yes'));
+      expect(platform.controller.scripts.single, isNot(contains('width=1024')));
+      expect(find.textContaining('Use Standard Fields'), findsNothing);
+      final editor = find.byKey(const Key('embedded-webview'));
+      final height =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getBottomLeft(editor).dy, height);
+      final state = tester.element(editor);
+      await tester.tap(find.byTooltip('Fit'));
+      await tester.pumpAndSettle();
+      expect(platform.controller.loads, hasLength(1));
+      expect(tester.element(editor), same(state));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   testWidgets('client signing keeps the platform mobile browser identity', (
@@ -143,7 +184,7 @@ void main() {
       expect(platform.controller.loads, hasLength(1));
       expect(platform.controller.channel, isNull);
       expect(find.text('Place field'), findsNothing);
-      await tester.tap(find.text('Fit'));
+      await tester.tap(find.byTooltip('Fit'));
       await tester.pumpAndSettle();
       expect(platform.controller.loads, hasLength(1));
     },
