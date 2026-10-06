@@ -48,6 +48,7 @@ type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
 type SdkCallbackDto = V1Outputs["onboarding"]["syncHypervergeSdkCallback"]
+type HypervergeSdkConfigDto = V1Outputs["onboarding"]["hypervergeSdkConfig"]
 
 const FLOW_ENP = [
 	"professional_profile",
@@ -294,6 +295,10 @@ export class OnboardingService {
 			workflowId: attempt.workflowId,
 			sdkVersion: attempt.sdkVersion,
 		}
+	}
+
+	getHypervergeSdkConfig(workflow: HypervergeWorkflowKind = "onboarding"): HypervergeSdkConfigDto {
+		return this.hypervergeClient.workflowMetadata(workflow)
 	}
 
 	async syncHypervergeSdkCallback(
