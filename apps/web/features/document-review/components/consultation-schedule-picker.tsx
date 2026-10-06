@@ -5,15 +5,7 @@ import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
-import { Input } from "@/core/components/ui/input"
-import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
 
@@ -26,14 +18,6 @@ import {
 	splitManilaIso,
 	toManilaIso,
 } from "../lib/consultation-schedule"
-
-const TIME_OPTIONS = Array.from({ length: (24 * 60) / CONSULTATION_TIME_STEP_MINUTES }, (_, i) => {
-	const minutes = i * CONSULTATION_TIME_STEP_MINUTES
-	const value = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
-	const hour12 = Math.floor(minutes / 60) % 12 || 12
-	const label = `${hour12}:${String(minutes % 60).padStart(2, "0")} ${minutes < 720 ? "AM" : "PM"}`
-	return { value, label }
-})
 
 interface ConsultationSchedulePickerProps {
 	value: string | null
@@ -66,50 +50,20 @@ export function ConsultationDateTimeFields({
 		onChange(iso && isFutureSlot(iso) ? iso : null)
 	}
 
-	const timeOptions =
-		draft.date === today
-			? TIME_OPTIONS.filter(option => isFutureSlot(toManilaIso(draft.date, option.value)))
-			: TIME_OPTIONS
 	const pastSelection = Boolean(draft.date && draft.time) && !value
 
 	return (
 		<div className="space-y-2">
-			<div className="grid gap-2 sm:grid-cols-2">
-				<div className="space-y-1.5">
-					<Label htmlFor={`${id}-date`}>Date</Label>
-					<Input
-						id={`${id}-date`}
-						type="date"
-						min={today}
-						value={draft.date}
-						onChange={e => update({ ...draft, date: e.target.value })}
-					/>
-				</div>
-				<div className="space-y-1.5">
-					<Label htmlFor={`${id}-time`}>Time</Label>
-					<Select
-						value={draft.time || null}
-						onValueChange={next => update({ ...draft, time: typeof next === "string" ? next : "" })}
-					>
-						<SelectTrigger id={`${id}-time`} className="w-full">
-							<SelectValue>
-								{(selected: string | null) =>
-									selected
-										? (TIME_OPTIONS.find(option => option.value === selected)?.label ?? selected)
-										: "Select time"
-								}
-							</SelectValue>
-						</SelectTrigger>
-						<SelectContent>
-							{timeOptions.map(option => (
-								<SelectItem key={option.value} value={option.value}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
-			</div>
+			<DateTimePicker
+				id={id}
+				date={draft.date}
+				time={draft.time}
+				onChange={update}
+				minDate={today}
+				minTime={splitManilaIso(new Date().toISOString()).time}
+				timeStep={CONSULTATION_TIME_STEP_MINUTES * 60}
+				timeLabel="Time (PHT)"
+			/>
 			{pastSelection ? (
 				<p className="text-destructive text-xs">Choose a time in the future.</p>
 			) : null}
