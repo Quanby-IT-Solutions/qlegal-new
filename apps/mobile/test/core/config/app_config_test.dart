@@ -41,6 +41,7 @@ void main() {
       // translated value here would test the translation and stop testing the injection.
       expect(AppConfig.configuredApiBaseUrl, config['API_BASE_URL']);
       expect(AppConfig.apiVersion, config['API_VERSION']);
+      expect(AppConfig.platformId, config['PLATFORM_ID']);
 
       // The translation is development-only, so a deployed build is used verbatim —
       // this is the property that keeps it from ever rewriting a real host.
@@ -78,6 +79,7 @@ void main() {
         AppConfig.environment,
         AppConfig.apiBaseUrl,
         AppConfig.apiVersion,
+        AppConfig.platformId,
       ]) {
         expect(
           RegExp(
@@ -108,6 +110,7 @@ void main() {
       () {
         expect(ApiConstants.baseUrl, AppConfig.apiBaseUrl);
         expect(ApiConstants.apiVersion, AppConfig.apiVersion);
+        expect(ApiConstants.platformId, AppConfig.platformId);
       },
     );
 

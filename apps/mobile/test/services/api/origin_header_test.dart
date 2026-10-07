@@ -34,9 +34,15 @@ void main() {
       expect(source.contains('Uri.parse(ApiConstants.baseUrl).origin'), isTrue);
     });
 
-    test('the two headers the API needs are still sent', () {
+    test('the headers the API needs are still sent', () {
       expect(source.contains("'Content-Type': 'application/json'"), isTrue);
       expect(source.contains("'Accept': 'application/json'"), isTrue);
+      expect(
+        source.contains("'X-Qlegal-Platform-Id': ApiConstants.platformId"),
+        isTrue,
+        reason:
+            'the merged backend needs the platform header to route NotarioPH requests',
+      );
     });
   });
 }

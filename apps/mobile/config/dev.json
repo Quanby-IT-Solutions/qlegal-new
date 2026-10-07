@@ -2,6 +2,7 @@
 	"APP_ENV": "development",
 	"API_BASE_URL": "http://10.0.2.2:3200/api",
 	"API_VERSION": "v1",
+	"PLATFORM_ID": "notarioph",
 	"API_CERTIFICATE_PINS": "",
 	"SUPPORT_HOTLINE": "",
 	"SUPPORT_HOURS": "",
