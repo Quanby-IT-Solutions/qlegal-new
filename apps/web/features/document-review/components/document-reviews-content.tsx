@@ -434,10 +434,10 @@ export function DocumentReviewsContent({
 					/>
 				) : null}
 
-				<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-					<div className="min-w-0 flex-1">
+				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+					<div className="max-w-full min-w-0 grow">
 						{/* Override TabsList fixed h-8 so wrapped status chips don’t collide. */}
-						<TabsList className="hidden h-auto! w-full flex-wrap justify-start gap-1 group-data-horizontal/tabs:h-auto! sm:inline-flex">
+						<TabsList className="hidden h-auto! w-fit max-w-full flex-wrap justify-start gap-1 group-data-horizontal/tabs:h-auto! sm:inline-flex">
 							{visibleTabs.map(t => (
 								<TabsTrigger
 									key={t.key}
@@ -465,7 +465,7 @@ export function DocumentReviewsContent({
 							onChange={setActiveTab}
 						/>
 					</div>
-					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+					<div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
 						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
 						<div className="hidden sm:block">
 							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />

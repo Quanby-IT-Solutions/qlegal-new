@@ -543,6 +543,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.publishIenToNotarialBook)
+	async publishIenToNotarialBook(@Session() session: UserSession) {
+		return implement(v1.appointment.publishIenToNotarialBook).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.publishIenToNotarialBookForEnp(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.appointment.applyClientNoShow)
 	async applyClientNoShow(@Session() session: UserSession) {
 		return implement(v1.appointment.applyClientNoShow).handler(async ({ input, context }) => {

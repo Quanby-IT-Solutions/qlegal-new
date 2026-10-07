@@ -10,6 +10,7 @@ import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
+	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
 	RequiredSessionSignerSlotsSchema,
@@ -571,7 +572,10 @@ export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",

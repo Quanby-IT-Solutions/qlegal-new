@@ -7,14 +7,14 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { randomBytes, randomUUID } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { hashPassword } from "better-auth/crypto"
 import {
 	and,
 	count,
 	desc,
 	eq,
+	gt,
 	gte,
 	ilike,
 	inArray,
@@ -109,6 +109,7 @@ import {
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
+	secretaryInvites,
 	secretarySubOrgMemberships,
 	sessions,
 	subOrgAdminInvites,
@@ -331,10 +332,6 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
-function newSecretaryTemporaryPassword(): string {
-	return `sec_${randomBytes(18).toString("base64url")}`
-}
-
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -381,12 +378,59 @@ export class AdminService {
 			email: input.user.email,
 			name: input.user.name,
 			role: "secretary",
+			kind: input.kind,
 			isActive: input.user.deletedAt === null,
+			invitePending: false,
 			subOrgId: input.subOrgId,
 			subOrgName: input.subOrgName,
 			coveredEnpCount: input.coveredEnpCount,
-			kind: input.kind,
 			createdAt: input.user.createdAt.toISOString(),
+		}
+	}
+
+	private toPendingAdminSecretary(input: {
+		invite: Pick<
+			typeof secretaryInvites.$inferSelect,
+			"id" | "name" | "email" | "kind" | "createdAt"
+		>
+		subOrgId: string
+		subOrgName: string
+		coveredEnpCount: number
+	}): AdminSecretary {
+		return {
+			id: input.invite.id,
+			email: input.invite.email,
+			name: input.invite.name,
+			role: "secretary",
+			kind: input.invite.kind,
+			isActive: true,
+			invitePending: true,
+			subOrgId: input.subOrgId,
+			subOrgName: input.subOrgName,
+			coveredEnpCount: input.coveredEnpCount,
+			createdAt: input.invite.createdAt.toISOString(),
+		}
+	}
+
+	private async sendSecretaryInviteEmail(input: {
+		email: string
+		name: string
+		orgName: string
+		kind: "enp" | "enterprise"
+	}): Promise<void> {
+		const registerUrl = `${publicAppUrl()}/register?email=${encodeURIComponent(input.email)}`
+		try {
+			await this.email.sendTransactional(input.email, "secretary_invite", {
+				name: input.name,
+				orgName: input.orgName,
+				roleLabel: input.kind === "enterprise" ? "Enterprise Secretary" : "ENP Secretary",
+				registerUrl,
+				email: input.email,
+			})
+		} catch (err) {
+			this.log.warn(
+				`Failed to send secretary invite to ${input.email}: ${err instanceof Error ? err.message : String(err)}`
+			)
 		}
 	}
 
@@ -544,14 +588,8 @@ export class AdminService {
 			type: org.type,
 			status: org.status,
 			photoUrl: org.photoUrl,
-			totalCredits:
-				typeof org.totalCredits === "number" && Number.isFinite(org.totalCredits)
-					? org.totalCredits
-					: null,
-			remainingCredits:
-				typeof org.remainingCredits === "number" && Number.isFinite(org.remainingCredits)
-					? org.remainingCredits
-					: null,
+			totalCredits: org.totalCredits,
+			remainingCredits: org.remainingCredits,
 			createdAt: org.createdAt,
 			updatedAt: org.updatedAt,
 			clientId,
@@ -1036,20 +1074,6 @@ export class AdminService {
 		return row ?? null
 	}
 
-	private async rollbackDoconchainSubOrg(org: DoconchainSubOrgFromAdapter): Promise<void> {
-		const remoteId = org.uuid?.trim() || org.id?.trim()
-		if (!remoteId) return
-		try {
-			await this.dc.deleteSubOrganization(remoteId)
-		} catch (err) {
-			this.log.warn(
-				`Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-		}
-	}
-
 	private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
 		const target = id.trim()
 		if (!target) throw new BadRequestException("DocOnChain sub-organization id is required")
@@ -1510,8 +1534,28 @@ export class AdminService {
 				and(eq(secretarySubOrgMemberships.subOrgId, subOrgId), eq(users.platformRole, "secretary"))
 			)
 			.orderBy(desc(users.createdAt))
-		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
-		return rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount }))
+		const [pendingInvites, [subOrg], coveredEnpCount] = await Promise.all([
+			db
+				.select()
+				.from(secretaryInvites)
+				.where(
+					and(
+						eq(secretaryInvites.subOrgId, subOrgId),
+						isNull(secretaryInvites.acceptedAt),
+						isNull(secretaryInvites.revokedAt),
+						gt(secretaryInvites.expiresAt, new Date())
+					)
+				),
+			db.select({ name: subOrgs.name }).from(subOrgs).where(eq(subOrgs.id, subOrgId)).limit(1),
+			this.secretaryCoverageForSubOrg(subOrgId),
+		])
+		const subOrgName = subOrg?.name ?? rows[0]?.subOrgName ?? "Sub-organization"
+		return [
+			...pendingInvites.map(invite =>
+				this.toPendingAdminSecretary({ invite, subOrgId, subOrgName, coveredEnpCount })
+			),
+			...rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount })),
+		].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 	}
 
 	private toAdminUser(row: {
@@ -1635,76 +1679,106 @@ export class AdminService {
 			.where(sql`lower(${users.email}) = ${email}`)
 			.limit(1)
 		if (existingUser && !existingUser.deletedAt) {
-			throw new BadRequestException("A non-deleted user with this email already exists")
+			throw new BadRequestException(
+				"An account with this email already exists. Use an email that has not signed up yet."
+			)
 		}
 		if (existingUser?.deletedAt) {
 			throw new BadRequestException(
-				"A deleted user with this email already exists. Restore or permanently resolve it before creating a secretary."
+				"A deleted user with this email already exists. Restore or permanently resolve it before inviting a secretary."
 			)
 		}
 
-		const temporaryPassword = newSecretaryTemporaryPassword()
-		const passwordHash = await hashPassword(temporaryPassword)
+		const [pendingAdminInvite] = await db
+			.select({ id: subOrgAdminInvites.id })
+			.from(subOrgAdminInvites)
+			.where(
+				and(
+					sql`lower(${subOrgAdminInvites.email}) = ${email}`,
+					isNull(subOrgAdminInvites.acceptedAt)
+				)
+			)
+			.limit(1)
+		if (pendingAdminInvite) {
+			throw new BadRequestException(
+				"This email is already reserved for a sub-organization admin. Use a different email."
+			)
+		}
+
 		const now = new Date()
-		const secretaryUserId = randomUUID()
+		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
+		const [pendingInvite] = await db
+			.select()
+			.from(secretaryInvites)
+			.where(
+				and(
+					sql`lower(${secretaryInvites.email}) = ${email}`,
+					isNull(secretaryInvites.acceptedAt),
+					isNull(secretaryInvites.revokedAt)
+				)
+			)
+			.limit(1)
+		if (
+			pendingInvite &&
+			pendingInvite.subOrgId !== subOrgId &&
+			pendingInvite.expiresAt.getTime() > now.getTime()
+		) {
+			throw new BadRequestException(
+				"This email already has a pending secretary invite from another sub-organization."
+			)
+		}
 
-		const secretary = await db.transaction(async tx => {
-			const [created] = await tx
-				.insert(users)
-				.values({
-					id: secretaryUserId,
-					name,
-					email,
-					emailVerified: true,
-					platformRole: "secretary",
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			if (!created) throw new Error("Failed to create secretary user")
-			const createdSecretaryUserId = created.id
-
-			await tx.insert(accounts).values({
-				id: randomUUID(),
-				accountId: createdSecretaryUserId,
-				providerId: "credential",
-				userId: createdSecretaryUserId,
-				password: passwordHash,
-				createdAt: now,
-				updatedAt: now,
-			})
-
-			await tx.insert(secretarySubOrgMemberships).values({
-				secretaryUserId: createdSecretaryUserId,
-				subOrgId,
-				kind,
-				createdByUserId: actorUserId,
-				createdAt: now,
-				updatedAt: now,
-			})
+		const invite = await db.transaction(async tx => {
+			// Re-inviting (or taking over an expired invite) refreshes the same placeholder row.
+			const [saved] = pendingInvite
+				? await tx
+						.update(secretaryInvites)
+						.set({
+							subOrgId,
+							email,
+							name,
+							kind,
+							createdByUserId: actorUserId,
+							expiresAt,
+							updatedAt: now,
+						})
+						.where(eq(secretaryInvites.id, pendingInvite.id))
+						.returning()
+				: await tx
+						.insert(secretaryInvites)
+						.values({
+							subOrgId,
+							email,
+							name,
+							kind,
+							createdByUserId: actorUserId,
+							expiresAt,
+							createdAt: now,
+							updatedAt: now,
+						})
+						.returning()
+			if (!saved) throw new Error("Failed to save secretary invite")
 
 			await tx.insert(auditEvents).values({
 				actorUserId,
 				subOrgId,
-				eventType: "sub_org_secretary_created",
-				targetTable: "users",
-				targetId: createdSecretaryUserId,
+				eventType: "sub_org_secretary_invited",
+				targetTable: "secretary_invites",
+				targetId: saved.id,
 				payload: { email, kind },
 			})
 
-			return created
+			return saved
 		})
 
-		return {
-			...this.toAdminSecretary({
-				user: secretary,
-				subOrgId,
-				subOrgName: subOrg.name,
-				coveredEnpCount,
-				kind,
-			}),
-			temporaryPassword,
-		}
+		await this.sendSecretaryInviteEmail({ email, name, orgName: subOrg.name, kind })
+
+		return this.toPendingAdminSecretary({
+			invite,
+			subOrgId,
+			subOrgName: subOrg.name,
+			coveredEnpCount,
+		})
 	}
 
 	async deactivateSecretary(
@@ -1713,6 +1787,38 @@ export class AdminService {
 		ctx?: QlegalSessionContext | null
 	): Promise<{ ok: true }> {
 		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+
+		const [pendingInvite] = await db
+			.select({ id: secretaryInvites.id, email: secretaryInvites.email })
+			.from(secretaryInvites)
+			.where(
+				and(
+					eq(secretaryInvites.id, secretaryUserId),
+					eq(secretaryInvites.subOrgId, subOrgId),
+					isNull(secretaryInvites.acceptedAt),
+					isNull(secretaryInvites.revokedAt)
+				)
+			)
+			.limit(1)
+		if (pendingInvite) {
+			const now = new Date()
+			await db.transaction(async tx => {
+				await tx
+					.update(secretaryInvites)
+					.set({ revokedAt: now, updatedAt: now })
+					.where(eq(secretaryInvites.id, pendingInvite.id))
+				await tx.insert(auditEvents).values({
+					actorUserId,
+					subOrgId,
+					eventType: "sub_org_secretary_invite_revoked",
+					targetTable: "secretary_invites",
+					targetId: pendingInvite.id,
+					payload: { email: pendingInvite.email },
+				})
+			})
+			return { ok: true as const }
+		}
+
 		const [membership] = await db
 			.select({ id: secretarySubOrgMemberships.id })
 			.from(secretarySubOrgMemberships)
@@ -3532,7 +3638,7 @@ export class AdminService {
 					.where(enpInAnyFirm(subOrgIds))
 					.groupBy(firmKey)
 			: []
-		// DocOnChain invite claims (QR/join) — partner-application form is a separate funnel.
+		// DocOnChain invite claims (QR/join) and partner applications are separate funnels.
 		const claimCounts = subOrgIds.length
 			? await db
 					.select({
@@ -3697,9 +3803,8 @@ export class AdminService {
 
 		const credential = await this.upsertDoconchainCredential(created)
 		if (!credential) {
-			await this.rollbackDoconchainSubOrg(created)
-			throw new BadRequestException(
-				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+			this.log.warn(
+				`DocOnChain sub-org ${created.name} created without stored client credentials; firm signing uses parent credentials until they are saved`
 			)
 		}
 
@@ -4242,24 +4347,9 @@ export class AdminService {
 		ctx?: QlegalSessionContext | null
 	) {
 		await this.assertDoconchainUuidInTenant(subOrganizationUuid, ctx)
+		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
 		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
 		const qlegal = await this.qlegalFirmMembersForDoconchainUuid(subOrganizationUuid)
-
-		let members: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationMembers"]>> = []
-		try {
-			members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err)
-			this.log.error(`DocOnChain members list failed for ${subOrganizationUuid}: ${message}`)
-			// Still return QLegal firm leftovers so admin can detach stuck ENPs when DC is down.
-			if (qlegal.members.length === 0) {
-				throw new BadRequestException(`DocOnChain members unavailable: ${message.slice(0, 240)}`)
-			}
-			this.log.warn(
-				`Returning ${qlegal.members.length} QLegal-only member(s) after DocOnChain members failure`
-			)
-		}
-
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
 		const listed = members
 			.filter(m => {
@@ -4271,11 +4361,9 @@ export class AdminService {
 			})
 			.map(m => ({
 				...m,
-				name: m.name || m.email || "Unknown",
-				email: (m.email ?? "").trim(),
+				name: m.name?.trim() || m.email?.trim() || m.id || "Member",
 				qlegalMember: qlegal.emails.has((m.email ?? "").trim().toLowerCase()),
 			}))
-			.filter(m => Boolean(m.email))
 		const listedEmails = new Set(
 			listed.map(m => (m.email ?? "").trim().toLowerCase()).filter(Boolean)
 		)
@@ -4457,7 +4545,7 @@ export class AdminService {
 				const existing = await this.dc.fetchSubOrganizationMembers(target.uuid)
 				const already = existing.find(m => m.email.trim().toLowerCase() === email)
 				if (already?.id) {
-					// Still attach on QLegal — DocOnChain membership can exist without firmSubOrgId.
+					// Still attach on QLegal: DocOnChain membership can exist without firmSubOrgId.
 					const [invite] = await db
 						.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
 						.from(doconchainSubOrgInvites)

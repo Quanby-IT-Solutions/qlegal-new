@@ -8,6 +8,7 @@ import {
 	CreateRegistryActSchema,
 	DecideEnbAccessRequestSchema,
 	EnbAccessRequestSchema,
+	EnpLedgerSignatureSchema,
 	EnpRegistryStatsSchema,
 	FinalizeSessionDraftInputSchema,
 	ProtestProceedingsSchema,
@@ -15,6 +16,7 @@ import {
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	SaveEnpLedgerSignatureSchema,
 	SendCtcQuoteSchema,
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
@@ -50,6 +52,25 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.output(z.array(EnbAccessRequestSchema)),
+
+	getLedgerSignature: oc
+		.route({
+			method: "GET",
+			path: "/registry/ledger-signature",
+			summary: "ENP signature printed on the notarial register certification",
+			tags: ["Registry"],
+		})
+		.output(EnpLedgerSignatureSchema),
+
+	saveLedgerSignature: oc
+		.route({
+			method: "PUT",
+			path: "/registry/ledger-signature",
+			summary: "Save or clear the ENP notarial register signature",
+			tags: ["Registry"],
+		})
+		.input(SaveEnpLedgerSignatureSchema)
+		.output(EnpLedgerSignatureSchema),
 
 	create: oc
 		.route({

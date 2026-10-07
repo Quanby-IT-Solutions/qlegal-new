@@ -39,6 +39,7 @@ import {
 	billerooVoucherCount,
 	type BillerooRedeemResult,
 } from "@/services/billeroo/billeroo-vouchers"
+import { isTransientBillerooError } from "@/services/billeroo/billeroo.client"
 import { BillerooService } from "@/services/billeroo/billeroo.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
@@ -264,6 +265,8 @@ const TOKEN_PURCHASE_STALE_MS = 45 * 60_000
 const lastPendingPurchaseSyncAt = new Map<string, number>()
 const BILLEROO_VOUCHER_COUNT_TTL_MS = 60_000
 const billerooVoucherCountCache = new Map<string, { available: number; expiresAt: number }>()
+/** Waits between session-redeem attempts; length + 1 = max attempts. */
+const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 
 @Injectable()
 export class TokensService {
@@ -1467,29 +1470,41 @@ export class TokensService {
 		)
 		const transactionReference = billerooRedeemReference(input.appointmentId, "session_qredits")
 
-		let result: BillerooRedeemResult | null
-		try {
-			result = await billerooInquireRedeem(transactionReference).catch(e => {
-				this.log.warn(
-					`Billeroo inquire ${transactionReference} failed; redeeming: ${e instanceof Error ? e.message : String(e)}`
+		const maxAttempts = BILLEROO_REDEEM_RETRY_DELAYS_MS.length + 1
+		let result: BillerooRedeemResult | null = null
+		for (let attempt = 1; ; attempt++) {
+			try {
+				result = await billerooInquireRedeem(transactionReference).catch(e => {
+					this.log.warn(
+						`Billeroo inquire ${transactionReference} failed; redeeming: ${e instanceof Error ? e.message : String(e)}`
+					)
+					return null
+				})
+				if (!result?.ok) {
+					result = await billerooRedeemVouchers({
+						transactionReference,
+						companyCode: company.companyCode,
+						voucherCount: input.voucherCount,
+					})
+				}
+				break
+			} catch (e) {
+				const message = e instanceof Error ? e.message : String(e)
+				if (attempt < maxAttempts && isTransientBillerooError(e)) {
+					this.log.warn(
+						`Billeroo redeem ${transactionReference} attempt ${attempt}/${maxAttempts} failed; retrying: ${message}`
+					)
+					await this.waitBeforeBillerooRetry(BILLEROO_REDEEM_RETRY_DELAYS_MS[attempt - 1]!)
+					continue
+				}
+				this.log.error(
+					`Billeroo redeem ${transactionReference} for appointment ${input.appointmentId} failed after ${attempt} attempt(s): ${message}`
 				)
-				return null
-			})
-			if (!result?.ok) {
-				result = await billerooRedeemVouchers({
-					transactionReference,
-					companyCode: company.companyCode,
-					voucherCount: input.voucherCount,
+				throw new ORPCError("BAD_GATEWAY", {
+					message:
+						"Could not reach Billeroo to redeem this session's Qredits. End the session again.",
 				})
 			}
-		} catch (e) {
-			this.log.error(
-				`Billeroo redeem ${transactionReference} for appointment ${input.appointmentId} failed: ${e instanceof Error ? e.message : String(e)}`
-			)
-			throw new ORPCError("BAD_GATEWAY", {
-				message:
-					"Could not reach Billeroo to redeem this session's Qredits. End the session again.",
-			})
 		}
 
 		if (!result.ok) {
@@ -1513,6 +1528,10 @@ export class TokensService {
 			voucherReferences: result.voucherReferences,
 			voucherAmount: result.voucherAmount,
 		}
+	}
+
+	private waitBeforeBillerooRetry(ms: number): Promise<void> {
+		return new Promise(resolve => setTimeout(resolve, ms))
 	}
 
 	async chargeSessionTokensForCompletedSession(

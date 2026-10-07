@@ -21,7 +21,14 @@ export function ScSyncButton({ act, runSync }: ScSyncButtonProps) {
 	const hasLiveNrid = act.nrid !== "—" && !act.nrid.startsWith("NRID-STUB-")
 
 	if (act.scSync === "synced" || hasLiveNrid) {
-		return <span className="text-xs text-green-600 dark:text-green-400">Synced</span>
+		return (
+			<span className="text-xs text-green-600 dark:text-green-400">
+				Synced
+				{act.scEnvironment === "production" ? " · Prod" : null}
+				{act.scEnvironment === "staging" ? " · Staging" : null}
+				{act.scEnvironment === "legacy" ? " · Legacy" : null}
+			</span>
+		)
 	}
 
 	if (act.storageStatus === "expired") {
