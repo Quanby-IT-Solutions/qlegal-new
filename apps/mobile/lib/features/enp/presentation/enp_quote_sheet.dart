@@ -355,7 +355,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
               : <String>[],
         'enpRecordingRequested':
             widget.record.text('sessionMode') != 'in_person' && _recording,
-        if (!widget.bookingQuote)
+        // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission
+        // choice does not apply. Omitted keeps the review's existing mode
+        // (`SendDocumentReviewQuoteSchema`), as it already is for a booking quote.
+        if (!widget.bookingQuote && !widget.record.isConsultation)
           'signerAdmissionMode':
               widget.record.text('sessionMode') == 'in_person'
               ? 'shared_room'
@@ -604,6 +607,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                               : 'Enter a consultation fee greater than 0';
                         },
                       ),
+                      // PAL-80: the gap below the fee field, whatever follows it.
+                      const SizedBox(height: AppSpacing.md),
                     ],
                     if (_loadingTypes) const LinearProgressIndicator(),
                     if (_typesError != null) ...[
@@ -754,6 +759,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                       ),
                     if (!widget.bookingQuote &&
+                        !widget.record.isConsultation &&
                         widget.record.text('sessionMode') != 'in_person') ...[
                       DropdownButtonFormField<String>(
                         initialValue: _admissionMode,
