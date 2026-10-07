@@ -201,6 +201,11 @@ export function validateSessionSignerSlotsForReschedule(
 	return null
 }
 
+/** Pre-signed sessions never include the client as a signer; live sessions always do. */
+export function inferSessionSigningModeFromRoles(roles: SessionSignerRole[]): SessionSigningMode {
+	return roles.includes("principal") ? "live" : "pre_signed"
+}
+
 export function clampExpectedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
 	return Math.min(

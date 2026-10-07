@@ -145,6 +145,27 @@ export class RegistryController {
 		})
 	}
 
+	@Implement(v1.registry.getLedgerSignature)
+	async getLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.getLedgerSignature).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			return this.service.getLedgerSignature(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.saveLedgerSignature)
+	async saveLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			if (enpUserId !== session.user.id) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the ENP can set their own ledger signature.",
+				})
+			}
+			return this.service.saveLedgerSignature(enpUserId, input.imageData)
+		})
+	}
+
 	@Implement(v1.registry.listEnbAccessRequests)
 	async listEnbAccessRequests(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.registry.listEnbAccessRequests).handler(async ({ context }) => {

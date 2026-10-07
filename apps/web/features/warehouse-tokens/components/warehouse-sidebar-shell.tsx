@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Home01Icon, Logout01FreeIcons } from "@hugeicons/core-free-icons"
+import { BubbleChatIcon, Home01Icon, Logout01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
@@ -45,6 +45,7 @@ import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/warehouse": Home01Icon,
+	"/warehouse/messages": BubbleChatIcon,
 }
 
 interface WarehouseSidebarShellProps {

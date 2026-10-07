@@ -22,7 +22,7 @@ import {
 	type SessionSigningMode,
 } from "@repo/contracts"
 
-import { Input } from "@/core/components/ui/input"
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -313,14 +313,15 @@ export function SessionSignerRolesField({
 										>
 											Schedule
 										</Label>
-										<Input
+										<DateTimeLocalPicker
 											id={`${id}-schedule-${index}`}
-											type="datetime-local"
+											dateLabel={null}
+											timeLabel={null}
+											ariaLabel="Schedule"
 											disabled={disabled}
 											min={scheduleMin}
 											value={toDatetimeLocalValue(slot.scheduledAt)}
-											onChange={event => {
-												const nextValue = event.target.value
+											onChange={nextValue => {
 												emitSlots(
 													slots.map((current, roleIndex) =>
 														roleIndex === index

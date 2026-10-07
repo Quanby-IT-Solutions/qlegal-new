@@ -53,14 +53,14 @@ import {
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
+	resolveGlobalCapabilities,
+	type GlobalCapabilities,
+} from "@/modules/v1/auth-profile/lib/global-capabilities"
+import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
-import {
-	resolveGlobalCapabilities,
-	type GlobalCapabilities,
-} from "@/modules/v1/auth-profile/lib/global-capabilities"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
@@ -298,6 +298,11 @@ export class AuthProfileService {
 	private readonly doconchainAutoJoinSuccessUntil = new Map<string, number>()
 	/** Back off failed auto-join attempts (seat limits, DC outages) without blocking forever. */
 	private readonly doconchainAutoJoinFailureUntil = new Map<string, number>()
+	/** `/me` and bootstrap fire together on page load; concurrent joins create duplicate DC members. */
+	private readonly doconchainAutoJoinInflight = new Map<
+		string,
+		Promise<DoconchainParentOrgSyncResult>
+	>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
@@ -344,6 +349,21 @@ export class AuthProfileService {
 
 	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
 	async syncDoconchainParentOrgMembershipForUser(
+		user: Pick<typeof users.$inferSelect, "email" | "name">,
+		options?: { bypassCooldown?: boolean }
+	): Promise<DoconchainParentOrgSyncResult> {
+		const emailKey = user.email?.trim().toLowerCase() ?? ""
+		if (!emailKey) return this.syncDoconchainParentOrgMembershipUncoalesced(user, options)
+		const inflight = this.doconchainAutoJoinInflight.get(emailKey)
+		if (inflight) return inflight
+		const work = this.syncDoconchainParentOrgMembershipUncoalesced(user, options).finally(() => {
+			this.doconchainAutoJoinInflight.delete(emailKey)
+		})
+		this.doconchainAutoJoinInflight.set(emailKey, work)
+		return work
+	}
+
+	private async syncDoconchainParentOrgMembershipUncoalesced(
 		user: Pick<typeof users.$inferSelect, "email" | "name">,
 		options?: { bypassCooldown?: boolean }
 	): Promise<DoconchainParentOrgSyncResult> {
@@ -455,12 +475,11 @@ export class AuthProfileService {
 		}
 	}
 
-	async ensureClientProfile(
-		userId: string,
-		platformId?: string | null
-	): Promise<UserProfileDto> {
+	async ensureClientProfile(userId: string, platformId?: string | null): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		// Invited secretaries sign up through the public register form but are staff, not clients.
+		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
 		const profilePlatformId = platformId ?? userRow.platformId ?? DEFAULT_PLATFORM_ID
 
 		const [existing] = await db
@@ -810,8 +829,7 @@ export class AuthProfileService {
 					notarialActRates: enpProfiles.notarialActRates,
 					directoryOfferedModes: enpProfiles.directoryOfferedModes,
 					courseCompletedAt: enpProfiles.courseCompletedAt,
-					tokenPurchaseSupplementAcknowledgedAt:
-						enpProfiles.tokenPurchaseSupplementAcknowledgedAt,
+					tokenPurchaseSupplementAcknowledgedAt: enpProfiles.tokenPurchaseSupplementAcknowledgedAt,
 					openAvailabilityJson: enpProfiles.openAvailabilityJson,
 					weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
 				},
@@ -841,8 +859,7 @@ export class AuthProfileService {
 							commissionValidUntil: sourceEnp.commissionValidUntil ?? null,
 							scCommissionStatus: sourceEnp.scCommissionStatus ?? null,
 							scCommissionStatusSyncedAt: sourceEnp.scCommissionStatusSyncedAt ?? null,
-							scCommissionStatusAdminOverride:
-								sourceEnp.scCommissionStatusAdminOverride ?? false,
+							scCommissionStatusAdminOverride: sourceEnp.scCommissionStatusAdminOverride ?? false,
 							ptrNo: sourceEnp.ptrNo ?? null,
 							ptrLocation: sourceEnp.ptrLocation ?? null,
 							ptrDate: sourceEnp.ptrDate ?? null,
@@ -876,10 +893,7 @@ export class AuthProfileService {
 							updatedAt: now,
 						})
 						.where(
-							and(
-								eq(enpProfiles.userId, userRow.id),
-								eq(enpProfiles.platformId, profilePlatformId)
-							)
+							and(eq(enpProfiles.userId, userRow.id), eq(enpProfiles.platformId, profilePlatformId))
 						)
 				}
 				await this.projectEsnappedAccount(tx, userRow.globalProfileId, userRow.id, now)
@@ -916,8 +930,7 @@ export class AuthProfileService {
 				commissionValidUntil: sourceEnp?.commissionValidUntil ?? null,
 				scCommissionStatus: sourceEnp?.scCommissionStatus ?? null,
 				scCommissionStatusSyncedAt: sourceEnp?.scCommissionStatusSyncedAt ?? null,
-				scCommissionStatusAdminOverride:
-					sourceEnp?.scCommissionStatusAdminOverride ?? false,
+				scCommissionStatusAdminOverride: sourceEnp?.scCommissionStatusAdminOverride ?? false,
 				ptrNo: sourceEnp?.ptrNo ?? null,
 				ptrLocation: sourceEnp?.ptrLocation ?? null,
 				ptrDate: sourceEnp?.ptrDate ?? null,
@@ -930,10 +943,8 @@ export class AuthProfileService {
 				homeStreet: sourceEnp?.homeStreet ?? null,
 				barangay: sourceEnp?.barangay ?? null,
 				cityProvince: sourceEnp?.cityProvince ?? null,
-				identityStatus:
-					globalCapabilities.identityStatus === "verified" ? "verified" : "pending",
-				identityVerifiedAt:
-					globalCapabilities.identityStatus === "verified" ? now : null,
+				identityStatus: globalCapabilities.identityStatus === "verified" ? "verified" : "pending",
+				identityVerifiedAt: globalCapabilities.identityStatus === "verified" ? now : null,
 				certificateStatus: sourceEnp?.certificateStatus ?? "certified",
 				certificateId: sourceEnp?.certificateId ?? null,
 				certificateFileObjectId: sourceEnp?.certificateFileObjectId ?? null,
@@ -971,9 +982,7 @@ export class AuthProfileService {
 		const [targetAccount] = await tx
 			.select({ id: esnappedAccounts.id })
 			.from(esnappedAccounts)
-			.where(
-				and(eq(esnappedAccounts.enpUserId, targetUserId), isNull(esnappedAccounts.deletedAt))
-			)
+			.where(and(eq(esnappedAccounts.enpUserId, targetUserId), isNull(esnappedAccounts.deletedAt)))
 			.limit(1)
 		if (targetAccount) return
 
@@ -1277,7 +1286,11 @@ export class AuthProfileService {
 		}
 
 		const fallbackNameParts = splitDisplayName(userRow.name)
-		const identityStatus = mapGlobalEffectiveIdentityStatus(undefined, kycBypass, globalCapabilities)
+		const identityStatus = mapGlobalEffectiveIdentityStatus(
+			undefined,
+			kycBypass,
+			globalCapabilities
+		)
 		const dailyLiveness = await resolveDailyLivenessProfileFields({
 			userId,
 			role,

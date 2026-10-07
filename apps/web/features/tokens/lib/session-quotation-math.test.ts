@@ -44,4 +44,22 @@ describe("computeQuotationPesoPreview", () => {
 			totalPhp: 461,
 		})
 	})
+
+	it("bills the client ₱0 on a ₱0 notarial quote but keeps the Qredit count", () => {
+		expect(
+			computeQuotationPesoPreview({
+				notarialFeePhp: 0,
+				qreditsConsumed: 2,
+				onlineFacilityFeePhp: 15,
+			})
+		).toEqual({
+			notarialFeePhp: 0,
+			qreditsConsumed: 2,
+			qreditsFeePhp: 0,
+			subtotalPhp: 0,
+			onlineFacilityFeePhp: 0,
+			vatPhp: 0,
+			totalPhp: 0,
+		})
+	})
 })

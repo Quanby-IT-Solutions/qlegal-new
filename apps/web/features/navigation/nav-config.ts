@@ -239,7 +239,10 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "QChat", href: "/secretary/messages" as Route },
 ]
 
-export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+export const warehouseNavItems: NavItem[] = [
+	{ label: "Token supply", href: "/warehouse" as Route, activeMatch: "exact" },
+	{ label: "QChat", href: "/warehouse/messages" as Route },
+]
 
 export const accountingNavItems: NavItem[] = [
 	{ label: "Payments", href: "/accounting/payments" as Route },

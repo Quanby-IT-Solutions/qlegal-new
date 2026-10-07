@@ -63,7 +63,9 @@ describe("IenQuoteSignerFields schedules", () => {
 		const scheduleInputs = screen.getAllByLabelText("Schedule")
 		expect(scheduleInputs).toHaveLength(2)
 		expect(scheduleInputs[0]).not.toBeDisabled()
-		fireEvent.change(scheduleInputs[0]!, { target: { value: "2099-01-15T10:30" } })
+		fireEvent.change(screen.getAllByLabelText("Schedule time")[0]!, {
+			target: { value: new Date(FIXED_SCHEDULE).getMinutes() === 59 ? "11:58" : "11:59" },
+		})
 		expect(onSlotsChange).toHaveBeenCalled()
 		const nextSlots = onSlotsChange.mock.calls[0]?.[0] as Array<{
 			role: string
@@ -71,7 +73,12 @@ describe("IenQuoteSignerFields schedules", () => {
 		}>
 		expect(nextSlots[0]?.role).toBe("enp")
 		expect(nextSlots[1]?.role).toBe("principal")
-		expect(nextSlots[0]?.scheduledAt).toBe(nextSlots[1]?.scheduledAt)
+		expect(nextSlots[1]?.scheduledAt).not.toBe(FIXED_SCHEDULE)
+		const latestNonEnp = nextSlots
+			.slice(1)
+			.map(slot => slot.scheduledAt)
+			.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b))
+		expect(nextSlots[0]?.scheduledAt).toBe(latestNonEnp)
 	})
 
 	it("locks schedules for signed non-ENP signers", () => {

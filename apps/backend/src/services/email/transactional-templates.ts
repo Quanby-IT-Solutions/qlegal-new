@@ -433,6 +433,60 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	return { subject, text, html }
 }
 
+function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your sub-organization"
+	const roleLabel = vars.roleLabel?.trim() || "Secretary"
+	const registerUrl =
+		vars.registerUrl?.trim() ||
+		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
+	const subject = subjectFallback ?? "Create your Quanby Legal secretary account"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited as ${roleLabel} for ${orgName} on Quanby Legal.`,
+		"Create your account with this email, or continue with Google using the same address:",
+		registerUrl,
+		"",
+		"This invite expires in 7 days. After you sign up, you will land in the secretary console.",
+	].join("\n")
+	const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your secretary account</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+                Hello ${escapeHtml(name)}, you have been invited as
+                <strong style="color:${BRAND.text};">${escapeHtml(roleLabel)}</strong> for
+                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                Sign up with this email, or continue with Google using the same address. This invite expires in 7 days.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Create account
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+	return { subject, text, html }
+}
+
 function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your law firm"
@@ -648,6 +702,10 @@ export function renderTransactionalEmail(
 
 	if (template === "sub_org_admin_invite") {
 		return renderSubOrgAdminInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "secretary_invite") {
+		return renderSecretaryInviteEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "firm_client_invite") {

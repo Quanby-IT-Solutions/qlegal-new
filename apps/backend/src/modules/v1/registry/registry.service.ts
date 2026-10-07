@@ -37,6 +37,7 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
+	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
@@ -91,9 +92,15 @@ import {
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
+	getSupremeCourtAccessToken,
 	isCompleteScAddress,
 	scAddressFromProfile,
+	scNormalizeId,
+	supremeCourtEnvironment,
+	supremeCourtIsConfigured,
+	uploadEnbToSupremeCourt,
 	type ScAddress,
 } from "@/services/sc-registry/supreme-court-client.js"
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
@@ -294,6 +301,7 @@ function formatEnpPartyName(row: {
 	return parts.join(" ").trim() || "Notary"
 }
 
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
@@ -439,6 +447,7 @@ function rowToAct(
 		scSyncedAt: toIso(row.scSyncedAt),
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
+		scEnvironment: row.scEnvironment ?? null,
 		appointmentId: row.appointmentId ?? null,
 		appointmentPurpose: appointmentPurpose?.trim() || null,
 		sessionMode,
@@ -935,9 +944,12 @@ export class RegistryService {
 				return { created: 0, skipped: 0 }
 			}
 
-			/** Mid-session ENB drafts stay incomplete until End Session publishes the book entry. */
-			const publishToNotarialBook = !args.allowDuringActiveSession
-			const midSessionIncompleteReason = "Awaiting end of notarization session"
+			/**
+			 * Mid-session ENB drafts stay incomplete until End Session publishes the book entry.
+			 * Re-syncs after the meeting ended must not demote published entries back to drafts.
+			 */
+			const publishToNotarialBook = !args.allowDuringActiveSession || appt.status === "ended"
+			const midSessionIncompleteReason = MID_SESSION_INCOMPLETE_REASON
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
@@ -1380,6 +1392,7 @@ export class RegistryService {
 						scSyncedAt: null,
 						scRejectionReason: null,
 						scExternalRef: null,
+						scEnvironment: null,
 						storageExpiresAt: computeInitialStorageExpiresAt(candidate.executedAt),
 						...enbFields,
 						createdAt: now,
@@ -1623,6 +1636,73 @@ export class RegistryService {
 		})
 	}
 
+	async getLedgerSignature(enpUserId: string): Promise<EnpLedgerSignature> {
+		const [row] = await db
+			.select({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return {
+			imageData: row?.imageData ?? null,
+			updatedAt: row?.updatedAt?.toISOString() ?? null,
+		}
+	}
+
+	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+		const now = new Date()
+		const [row] = await db
+			.update(enpProfiles)
+			.set({
+				ledgerSignatureImageData: imageData,
+				ledgerSignatureUpdatedAt: imageData ? now : null,
+				updatedAt: now,
+			})
+			.where(eq(enpProfiles.userId, enpUserId))
+			.returning({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+		if (!row) throw new NotFoundException("ENP profile not found")
+		return { imageData: row.imageData ?? null, updatedAt: row.updatedAt?.toISOString() ?? null }
+	}
+
+	/** Acts left as mid-session drafts after their meeting ended belong in the book as completed. */
+	private async repairDemotedEndedSessionActs(enpUserId: string): Promise<void> {
+		try {
+			const repaired = await db
+				.update(registryActs)
+				.set({
+					completionStatus: "completed",
+					incompleteReason: null,
+					incompleteCircumstances: null,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.completionStatus, "incomplete"),
+						eq(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON),
+						inArray(
+							registryActs.appointmentId,
+							db
+								.select({ id: appointments.id })
+								.from(appointments)
+								.where(and(eq(appointments.enpUserId, enpUserId), eq(appointments.status, "ended")))
+						)
+					)
+				)
+				.returning({ id: registryActs.id })
+			if (repaired.length > 0) {
+				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+			}
+		} catch (e) {
+			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
+		}
+	}
+
 	async findAllForEnp(
 		enpUserId: string,
 		opts?: { runMaintenance?: boolean }
@@ -1632,6 +1712,8 @@ export class RegistryService {
 		if (opts?.runMaintenance ?? true) {
 			await this.runDeferredRegistryMaintenance(enpUserId)
 		}
+
+		await this.repairDemotedEndedSessionActs(enpUserId)
 
 		const rows = await db
 			.select({
@@ -2646,6 +2728,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
@@ -2715,6 +2798,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(now),
 				...enbFields,
 				createdAt: now,
@@ -2935,6 +3019,7 @@ export class RegistryService {
 				scSubmittedAt: now,
 				scSyncedAt: submit.stub ? null : now,
 				scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+				scEnvironment: submit.stub ? "stub" : supremeCourtEnvironment(),
 				scRejectionReason: submit.stub
 					? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
 					: null,
@@ -3049,27 +3134,31 @@ export class RegistryService {
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
-		let url = row.documentUrl?.trim()
-		// Resolve notarized PDF when we only have a file object id (common on Sync button).
-		if (!url?.startsWith("http") && documentFileObjectId) {
-			url =
-				(await this.resolveNotarizedPdfUrlForRegistryAct(
-					enpUserId,
-					documentFileObjectId,
-					row.appointmentId
-				)) ?? undefined
+		const fetchPdf = async (url: string | null | undefined): Promise<Buffer | null> => {
+			if (!url?.startsWith("http")) return null
+			try {
+				const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
+				if (!res.ok) return null
+				const buf = Buffer.from(await res.arrayBuffer())
+				return buf.length > 0 ? buf : null
+			} catch {
+				return null
+			}
 		}
-		if (!url?.startsWith("http")) return null
 
-		try {
-			const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
-			if (!res.ok) return null
-			const buf = Buffer.from(await res.arrayBuffer())
-			if (buf.length === 0) return null
-			return { bytes: buf, fileName }
-		} catch {
-			return null
-		}
+		const stored = await fetchPdf(row.documentUrl?.trim())
+		if (stored) return { bytes: stored, fileName }
+
+		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
+		if (!documentFileObjectId) return null
+		const fresh = await fetchPdf(
+			await this.resolveNotarizedPdfUrlForRegistryAct(
+				enpUserId,
+				documentFileObjectId,
+				row.appointmentId
+			)
+		)
+		return fresh ? { bytes: fresh, fileName } : null
 	}
 
 	private formatMonthlyBookLabel(bookYearKey: string): string {
@@ -3089,9 +3178,18 @@ export class RegistryService {
 		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
 	}
 
+	/** SC `notarialBookNumber`: the book number already stamped on the month's acts, else the month. */
+	private resolveMonthlyBookNumber(acts: RegistryAct[], month: number): number {
+		for (const act of acts) {
+			const n = Number.parseInt(act.bookNo?.replace(/\D/g, "") ?? "", 10)
+			if (Number.isInteger(n) && n > 0) return n
+		}
+		return month
+	}
+
 	/**
-	 * Placeholder for monthly notarial book submission to SCP or ENA.
-	 * Validates the book has entries and returns a structured response until integration ships.
+	 * Monthly ENB submission. SCP uploads the generated book PDF via SC `POST /enb/upload`;
+	 * ENA is still a placeholder.
 	 */
 	async submitMonthlyNotarialBook(
 		enpUserId: string,
@@ -3109,12 +3207,19 @@ export class RegistryService {
 		}
 
 		const pendingSyncCount = monthActs.filter(
-			a => a.scStatus !== "synced" && a.scStatus !== "approved"
+			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
 		).length
 
 		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
 		const destinationLabel =
 			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
+
+		if (input.destination === "scp") {
+			return this.submitMonthlyBookToSupremeCourt(enpUserId, input.bookYearKey, monthActs, {
+				bookLabel,
+				pendingSyncCount,
+			})
+		}
 
 		this.log.log(
 			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
@@ -3127,6 +3232,118 @@ export class RegistryService {
 			entryCount: monthActs.length,
 			pendingSyncCount,
 			destination: input.destination,
+			submittedAt: new Date().toISOString(),
+		}
+	}
+
+	private async submitMonthlyBookToSupremeCourt(
+		enpUserId: string,
+		bookYearKey: string,
+		monthActs: RegistryAct[],
+		meta: { bookLabel: string; pendingSyncCount: number }
+	): Promise<SubmitMonthlyNotarialBookResult> {
+		const { bookLabel, pendingSyncCount } = meta
+		const entryCount = monthActs.length
+		const base = { bookLabel, entryCount, pendingSyncCount, destination: "scp" as const }
+
+		if (pendingSyncCount > 0) {
+			throw new BadRequestException(
+				`${pendingSyncCount} ${pendingSyncCount === 1 ? "entry in" : "entries in"} ${bookLabel} ${pendingSyncCount === 1 ? "is" : "are"} not synced to the Supreme Court yet. Sync every entry first — SC accepts each monthly book only once.`
+			)
+		}
+		if (!supremeCourtIsConfigured()) {
+			throw new BadRequestException(
+				"Supreme Court API is not configured on this server (SUPREME_COURT_* env vars)."
+			)
+		}
+
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				rollNo: enpProfiles.rollNo,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		const npn = scNormalizeId(prof?.npnCommissionNo, "NPN-")
+		if (!prof || !npn) {
+			throw new BadRequestException(
+				"Add your Notary Public Number (NPN) to your profile before submitting the monthly book."
+			)
+		}
+		const nfn = scNormalizeId(env.SUPREME_COURT_NFN, "NFN-")
+
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		const bookNumber = this.resolveMonthlyBookNumber(monthActs, month)
+
+		const orderedActs = [...monthActs].sort((a, b) => {
+			const pa = this.parsePageNumber(a.pageNo)
+			const pb = this.parsePageNumber(b.pageNo)
+			if (pa !== pb) return pa - pb
+			return new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
+		})
+
+		const pdfBytes = await buildEnbBookPdf(orderedActs, {
+			enpName: formatEnpPartyName(prof),
+			rollNumber: scNormalizeId(prof.rollNo, "RN-") || "-",
+			notaryPublicNumber: npn,
+			commissionValidUntil: prof.commissionValidUntil ?? null,
+			notaryFacilityNumber: nfn,
+			bookNumber,
+			year,
+			month,
+			enpSignatureImageData: prof.ledgerSignatureImageData,
+		})
+
+		const token = await getSupremeCourtAccessToken()
+		let result: Awaited<ReturnType<typeof uploadEnbToSupremeCourt>>
+		try {
+			result = await uploadEnbToSupremeCourt({
+				token,
+				notaryFacilityNumber: nfn,
+				notaryPublicNumber: npn,
+				notarialBookNumber: bookNumber,
+				year,
+				month,
+				pdfBytes,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
+			return {
+				...base,
+				status: "failed",
+				message: `Supreme Court ENB upload failed: ${msg.slice(0, 300)}`,
+				submittedAt: new Date().toISOString(),
+			}
+		}
+
+		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		if (result.status === "already_exists") {
+			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
+			return {
+				...base,
+				status: "submitted",
+				message: `${bookLabel} is already on file with the ${envLabel}. SC accepts each monthly book only once.`,
+				submittedAt: new Date().toISOString(),
+			}
+		}
+
+		this.log.log(
+			`SC ENB uploaded enp=${enpUserId} book=${bookYearKey} bookNo=${bookNumber} documentId=${result.documentId} s3Key=${result.s3Key}`
+		)
+		return {
+			...base,
+			status: "submitted",
+			message: `${bookLabel} (${entryCount} ${entryCount === 1 ? "entry" : "entries"}) was uploaded to the ${envLabel}. Reference: ${result.documentId || result.s3Key}.`,
 			submittedAt: new Date().toISOString(),
 		}
 	}
@@ -3335,10 +3552,7 @@ export class RegistryService {
 							inArray(registryActs.scStatus, ["draft", "pending_upload", "uploaded"]),
 							lt(registryActs.updatedAt, settledBefore)
 						),
-						and(
-							eq(registryActs.scStatus, "sync_failed"),
-							lt(registryActs.updatedAt, retryBefore)
-						),
+						and(eq(registryActs.scStatus, "sync_failed"), lt(registryActs.updatedAt, retryBefore)),
 						and(
 							inArray(registryActs.scStatus, ["synced", "approved"]),
 							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
@@ -3350,9 +3564,7 @@ export class RegistryService {
 			.orderBy(asc(registryActs.executedAt))
 			.limit(SC_AUTO_SYNC_BATCH)
 
-		const pending = candidates
-			.map(c => c.row)
-			.filter(row => !isUnresolvedDoconchainStampAct(row))
+		const pending = candidates.map(c => c.row).filter(row => !isUnresolvedDoconchainStampAct(row))
 		if (pending.length === 0) return 0
 
 		const byEnp = new Map<string, (typeof registryActs.$inferSelect)[]>()
@@ -3368,10 +3580,7 @@ export class RegistryService {
 			if (!enpCreds?.rollNumber || !enpCreds.npn) continue
 
 			// Duplicate rows for one document must not each get their own SC record.
-			const siblings = await db
-				.select()
-				.from(registryActs)
-				.where(eq(registryActs.enpUserId, enp))
+			const siblings = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enp))
 			const canonicalIds = new Set(this.dedupeRegistryActRows(siblings).map(r => r.id))
 
 			for (const row of rows) {
@@ -3431,6 +3640,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,
@@ -3716,6 +3926,7 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				scEnvironment: null,
 				storageExpiresAt: computeInitialStorageExpiresAt(executedAt),
 				...enbFields,
 				createdAt: now,

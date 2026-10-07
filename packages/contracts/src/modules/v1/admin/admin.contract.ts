@@ -155,7 +155,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries",
-			summary: "Create a secretary account with temporary credentials (admin)",
+			summary: "Invite a secretary by email; the account is created on sign-up (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminCreateSecretaryInputSchema)
@@ -165,7 +165,8 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/deactivate",
-			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
+			summary:
+				"Deactivate a secretary, or revoke a pending secretary invite, in the current sub-organization (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminUserIdParamSchema)
