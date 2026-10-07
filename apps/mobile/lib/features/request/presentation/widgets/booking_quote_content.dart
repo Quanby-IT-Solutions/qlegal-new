@@ -51,8 +51,7 @@ class BookingQuoteContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         // CON-6 — a consultation quote states what was bought before what it costs: how
-        // long, and when. It has no document lines, so without this the fee card was the
-        // whole screen.
+        // long, and when. The fee card is its whole price: the lawyer's fee.
         if (value.isConsultation) ...<Widget>[
           _ConsultationSummary(quote: value),
           const SizedBox(height: AppSpacing.md),
@@ -63,7 +62,12 @@ class BookingQuoteContent extends StatelessWidget {
             fee: breakdown,
             purpose: value.purpose,
           ),
-        if (value.documentLines.isNotEmpty) ...<Widget>[
+        // **Never on a consultation** (CON-6, decided 2026-10-07): its documents are
+        // view-only reference (CON-9) and carry no price, so a per-document section would
+        // list a document fee the client is not paying for. The device pass found it doing
+        // exactly that: "Affidavit of Loss ₱60.00" on a 90-minute consultation.
+        if (!value.isConsultation &&
+            value.documentLines.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(
             l10n.reqQuotePerDocumentTitle,

@@ -158,8 +158,17 @@ void main() {
         sent = body;
       },
     );
+    // CON-6 (2026-10-07): a consultation with documents is still priced by the lawyer's
+    // fee, so the fee field shows and must be filled; it used to be hidden here, which
+    // let a ₱0 consultation go out.
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Consultation fee (PHP)'),
+      '50',
+    );
     await send(tester);
     expect(sent, isNotNull);
+    expect(sent!['lineItems'][0]['feePhp'], 50);
+    expect(sent!['consultationFeePhp'], 50);
     expect(sent!['lineItems'][0]['edstCount'], 0);
     expect(
       (sent!['lineItems'][0] as Map).containsKey('sessionSignerSlots'),

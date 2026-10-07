@@ -190,9 +190,12 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   void _selectType(_QuoteLine line, String value) {
     if (_catalog.isNotEmpty) {
       line.catalogId = value;
+      // A consultation's documents are unpriced reference (CON-6): the type names the
+      // document, and the price is the lawyer's fee alone.
+      if (widget.record.isConsultation) return;
       final type = _catalog.firstWhere((t) => t['id'] == value);
       line.fee.text =
-          '${(type['pricePhp'] as num).toInt() + (widget.record.isConsultation ? 0 : (int.tryParse(line.stamps.text) ?? 0) * 30)}';
+          '${(type['pricePhp'] as num).toInt() + (int.tryParse(line.stamps.text) ?? 0) * 30}';
     } else {
       line.selectedType = value;
       line.instrument.text = value == quoteOtherInstrument ? '' : value;
@@ -200,10 +203,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   }
 
   int _lineFee(_QuoteLine line) {
+    // **A consultation costs the lawyer's fee, with or without documents** (CON-6,
+    // decided 2026-10-07). The server still wants one line per document and charges
+    // their sum, so the whole fee rides on the first line and the rest carry ₱0: the
+    // client is charged exactly the fee, and `consultationFeePhp` says what it is.
+    if (widget.record.isConsultation) {
+      return identical(line, _lines.first) ? _consultationFee : 0;
+    }
     final fee = int.tryParse(line.fee.text) ?? 0;
-    if (fee == 0 || widget.record.isConsultation) return fee;
+    if (fee == 0) return fee;
     return math.max(fee, (int.tryParse(line.stamps.text) ?? 0) * 30);
   }
+
+  int get _consultationFee => int.tryParse(_fee.text.trim()) ?? 0;
 
   List<Map<String, String>> _signerSlots(_QuoteLine line) {
     // Like the web, the ENP signs last; other signers can have distinct times.
@@ -329,7 +341,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
               : _admissionMode,
         if (widget.record.isConsultation && !widget.bookingQuote) ...{
           'durationMinutes': _duration,
-          if (_lines.isEmpty) 'consultationFeePhp': int.parse(_fee.text.trim()),
+          'consultationFeePhp': _consultationFee,
         },
       });
       if (mounted) Navigator.pop(context, true);
@@ -537,23 +549,22 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                             : (n) => setState(() => _duration = n!),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      if (_lines.isEmpty)
-                        TextFormField(
-                          controller: _fee,
-                          onChanged: (_) => setState(() {}),
-                          enabled: !_sending,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Consultation fee (PHP)',
-                          ),
-                          validator: (v) {
-                            final error = _money(v);
-                            if (error != null) return error;
-                            return int.parse(v!.trim()) > 0
-                                ? null
-                                : 'Enter a consultation fee greater than 0';
-                          },
+                      TextFormField(
+                        controller: _fee,
+                        onChanged: (_) => setState(() {}),
+                        enabled: !_sending,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Consultation fee (PHP)',
                         ),
+                        validator: (v) {
+                          final error = _money(v);
+                          if (error != null) return error;
+                          return int.parse(v!.trim()) > 0
+                              ? null
+                              : 'Enter a consultation fee greater than 0';
+                        },
+                      ),
                     ],
                     if (_loadingTypes) const LinearProgressIndicator(),
                     if (_typesError != null) ...[
@@ -593,7 +604,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       ? {
                                           for (final type in _catalog)
                                             '${type['id']}':
-                                                '${type['name']} · ₱${type['pricePhp']}',
+                                                widget.record.isConsultation
+                                                ? '${type['name']}'
+                                                : '${type['name']} · ₱${type['pricePhp']}',
                                         }
                                       : {
                                           for (final title
@@ -647,16 +660,17 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                       ? null
                                       : (v) => setState(() => l.act = v!),
                                 ),
-                              TextFormField(
-                                controller: l.fee,
-                                onChanged: (_) => setState(() {}),
-                                enabled: !_sending,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                  labelText: 'Document fee (PHP)',
+                              if (!widget.record.isConsultation)
+                                TextFormField(
+                                  controller: l.fee,
+                                  onChanged: (_) => setState(() {}),
+                                  enabled: !_sending,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Document fee (PHP)',
+                                  ),
+                                  validator: _money,
                                 ),
-                                validator: _money,
-                              ),
                               if (!widget.bookingQuote &&
                                   !widget.record.isConsultation) ...[
                                 DropdownButtonFormField<String>(
