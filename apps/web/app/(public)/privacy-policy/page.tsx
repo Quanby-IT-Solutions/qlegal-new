@@ -6,7 +6,7 @@ import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
 export const metadata: Metadata = {
 	title: "Privacy Policy",
 	description:
-		"Quanby Legal Privacy Policy and Data Processing Addendum for personal information processed through the platform.",
+		"NotarioPH by QLegal Privacy Policy and Data Processing Addendum for personal information processed through the platform.",
 	alternates: { canonical: "/privacy-policy" },
 }
 

@@ -4,16 +4,16 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 	title: "Privacy Policy",
 	effectiveDate: "August 6, 2026",
 	intro: [
-		"Thank you for choosing Quanby Legal, an electronic notarization platform operated by Quanby Solutions, Inc.",
-		"At Quanby Legal, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.",
-		'This Data Processing Addendum ("DPA") forms an integral part of the Quanby Legal General Terms of Use, Privacy Notice, Service Agreement, Subscription Agreement, or any other agreement governing the use of the Quanby Legal Platform (collectively, the "Agreement").',
-		'This DPA governs the processing of Personal Information by Quanby Solutions, Inc., doing business as Quanby Legal ("Quanby Legal," "Quanby," "we," "our," or "Provider"), whenever Quanby Legal processes Personal Information on behalf of a customer, subscriber, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").',
+		"Thank you for choosing NotarioPH by QLegal, an electronic notarization platform operated by Quanby Solutions, Inc.",
+		"At NotarioPH by QLegal, protecting your privacy and safeguarding your personal information are fundamental to the trust you place in us. We are committed to processing your personal data responsibly, securely, and transparently in accordance with Republic Act No. 10173 (Data Privacy Act of 2012); The Implementing Rules and Regulations of the Data Privacy Act; National Privacy Commission (NPC) Circulars; The Rules on Electronic Notarization issued by the Supreme Court of the Philippines; Republic Act No. 8792 (Electronic Commerce Act); and other applicable Philippine laws and regulations.",
+		'This Data Processing Addendum ("DPA") forms an integral part of the NotarioPH by QLegal General Terms of Use, Privacy Notice, Service Agreement, Subscription Agreement, or any other agreement governing the use of the NotarioPH by QLegal Platform (collectively, the "Agreement").',
+		'This DPA governs the processing of Personal Information by Quanby Solutions, Inc., doing business as NotarioPH by QLegal ("NotarioPH by QLegal," "Quanby," "we," "our," or "Provider"), whenever NotarioPH by QLegal processes Personal Information on behalf of a customer, subscriber, law firm, Electronic Notary Public, organization, or other entity ("Business" or "Controller").',
 	],
 	sections: [
 		{
 			title: "1. APPLICABILITY",
 			paragraphs: [
-				"This DPA applies whenever Quanby Legal Processes Personal Information on behalf of a Business through the Platform.",
+				"This DPA applies whenever NotarioPH by QLegal Processes Personal Information on behalf of a Business through the Platform.",
 				"The DPA governs all electronic notarization transactions, identity verification, electronic signatures, electronic journals, audit trails, document storage, APIs, integrations, and related Services involving Personal Information.",
 			],
 		},
@@ -120,13 +120,13 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			paragraphs: ["Except where otherwise required by law:"],
 			bullets: [
 				"the Business acts as the Personal Information Controller (PIC);",
-				"Quanby Legal acts as the Personal Information Processor (PIP).",
+				"NotarioPH by QLegal acts as the Personal Information Processor (PIP).",
 			],
 			subsections: [
 				{
 					title: "Independent controller activities",
 					paragraphs: [
-						"Where Quanby Legal independently determines the purposes and means of Processing, it shall act as a Personal Information Controller to the extent required by law.",
+						"Where NotarioPH by QLegal independently determines the purposes and means of Processing, it shall act as a Personal Information Controller to the extent required by law.",
 					],
 				},
 			],
@@ -138,7 +138,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				"it has lawful authority to collect Personal Information;",
 				"all required privacy notices have been provided;",
 				"all necessary consents or lawful bases have been obtained;",
-				"Personal Information submitted to Quanby Legal is accurate;",
+				"Personal Information submitted to NotarioPH by QLegal is accurate;",
 				"Processing instructions comply with Philippine law.",
 			],
 			subsections: [
@@ -152,7 +152,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "5. QUANBY LEGAL RESPONSIBILITIES",
-			paragraphs: ["Quanby Legal shall:"],
+			paragraphs: ["NotarioPH by QLegal shall:"],
 			subsections: [
 				{
 					title: "5.1 Process only documented instructions",
@@ -214,7 +214,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "6. DATA SECURITY",
 			paragraphs: [
-				"Quanby Legal shall implement reasonable and appropriate safeguards consistent with:",
+				"NotarioPH by QLegal shall implement reasonable and appropriate safeguards consistent with:",
 			],
 			bullets: [
 				"NPC Circular No. 16-01;",
@@ -240,7 +240,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "7. SUBPROCESSORS",
 			paragraphs: [
-				"Quanby Legal may engage third-party subprocessors necessary for providing the Services.",
+				"NotarioPH by QLegal may engage third-party subprocessors necessary for providing the Services.",
 				"These may include providers of:",
 			],
 			bullets: [
@@ -257,8 +257,8 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Subprocessor obligations",
 					paragraphs: [
-						"Quanby Legal shall ensure that every subprocessor is contractually required to maintain data protection obligations substantially equivalent to this DPA.",
-						"Quanby Legal remains responsible for the acts and omissions of its subprocessors to the extent required by law.",
+						"NotarioPH by QLegal shall ensure that every subprocessor is contractually required to maintain data protection obligations substantially equivalent to this DPA.",
+						"NotarioPH by QLegal remains responsible for the acts and omissions of its subprocessors to the extent required by law.",
 					],
 				},
 			],
@@ -266,7 +266,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "8. CROSS-BORDER DATA TRANSFERS",
 			paragraphs: [
-				"Where Personal Information is transferred outside the Philippines, Quanby Legal shall ensure compliance with:",
+				"Where Personal Information is transferred outside the Philippines, NotarioPH by QLegal shall ensure compliance with:",
 			],
 			bullets: [
 				"the Data Privacy Act;",
@@ -279,7 +279,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Transparency",
 					paragraphs: [
-						"Upon request, Quanby Legal shall provide information regarding countries where Personal Information may be processed.",
+						"Upon request, NotarioPH by QLegal shall provide information regarding countries where Personal Information may be processed.",
 					],
 				},
 			],
@@ -287,7 +287,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "9. DATA SUBJECT RIGHTS",
 			paragraphs: [
-				"Quanby Legal shall reasonably assist the Business in responding to lawful requests involving:",
+				"NotarioPH by QLegal shall reasonably assist the Business in responding to lawful requests involving:",
 			],
 			bullets: [
 				"access;",
@@ -316,8 +316,8 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "10. PERSONAL DATA BREACHES",
 			paragraphs: [
-				"Quanby Legal shall maintain an incident response program.",
-				"Where required by law, Quanby Legal shall:",
+				"NotarioPH by QLegal shall maintain an incident response program.",
+				"Where required by law, NotarioPH by QLegal shall:",
 			],
 			bullets: [
 				"investigate incidents;",
@@ -337,7 +337,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "11. RECORD RETENTION",
-			paragraphs: ["Quanby Legal shall retain Personal Information only for:"],
+			paragraphs: ["NotarioPH by QLegal shall retain Personal Information only for:"],
 			bullets: [
 				"the duration necessary to provide Services;",
 				"compliance with applicable laws;",
@@ -357,7 +357,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "12. RETURN OR DELETION OF DATA",
 			paragraphs: [
-				"Upon termination of the Agreement and subject to applicable law, Quanby Legal shall, upon written request:",
+				"Upon termination of the Agreement and subject to applicable law, NotarioPH by QLegal shall, upon written request:",
 			],
 			bullets: [
 				"return Personal Information to the Business;",
@@ -381,7 +381,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "13. AUDITS",
 			paragraphs: [
-				"Upon reasonable written request, Quanby Legal may provide documentation demonstrating compliance with this DPA, including:",
+				"Upon reasonable written request, NotarioPH by QLegal may provide documentation demonstrating compliance with this DPA, including:",
 			],
 			bullets: [
 				"security certifications;",
@@ -401,7 +401,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		{
 			title: "14. DE-IDENTIFIED DATA",
 			paragraphs: [
-				"Nothing in this DPA prevents Quanby Legal from creating and using anonymized or aggregated information for:",
+				"Nothing in this DPA prevents NotarioPH by QLegal from creating and using anonymized or aggregated information for:",
 			],
 			bullets: [
 				"analytics;",
@@ -420,7 +420,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 		},
 		{
 			title: "15. WARRANTIES",
-			paragraphs: ["Quanby Legal represents that:"],
+			paragraphs: ["NotarioPH by QLegal represents that:"],
 			bullets: [
 				"it maintains appropriate privacy and security programs;",
 				"personnel receive privacy training;",
@@ -432,7 +432,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				{
 					title: "Business warranty",
 					paragraphs: [
-						"The Business warrants that all Personal Information supplied to Quanby Legal has been lawfully collected and may lawfully be processed.",
+						"The Business warrants that all Personal Information supplied to NotarioPH by QLegal has been lawfully collected and may lawfully be processed.",
 					],
 				},
 			],
@@ -448,7 +448,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			paragraphs: ["This DPA remains effective:"],
 			bullets: [
 				"throughout the duration of the Agreement; and",
-				"for so long as Quanby Legal continues to Process or retain Personal Information pursuant to legal, regulatory, or contractual obligations.",
+				"for so long as NotarioPH by QLegal continues to Process or retain Personal Information pursuant to legal, regulatory, or contractual obligations.",
 			],
 			subsections: [
 				{
