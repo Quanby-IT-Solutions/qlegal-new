@@ -98,18 +98,6 @@ class SessionLiveControls extends StatelessWidget {
               ),
         ];
 
-    /// The gap that precedes each control (`WN-246`).
-    ///
-    /// **SF-11's two numbers, applied.** The row used to put six `Expanded` controls edge
-    /// to edge with no space between any of them, which is the arrangement the rule exists
-    /// to forbid: 8 dp between neighbours, and 16 around a destructive action so End is
-    /// not caught by a thumb aiming at Help.
-    double gapBefore(int index) => index == 0
-        ? 0
-        : controls[index].control.isDestructive
-        ? AppSizing.destructiveNeighbourSpacing
-        : AppSizing.minNeighbourSpacing;
-
     return ColoredBox(
       key: const Key('session-controls'),
       color: Theme.of(context).colorScheme.inverseSurface,
@@ -119,25 +107,25 @@ class SessionLiveControls extends StatelessWidget {
           vertical: AppSpacing.md,
         ),
         child: shouldReflow
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    for (final (
-                          int index,
-                          ({SessionControl control, Widget widget}) item,
-                        )
-                        in controls.indexed)
-                      Padding(
-                        padding: EdgeInsets.only(left: gapBefore(index)),
-                        child: SizedBox(
-                          width: AppSizing.iconLg * 4,
-                          child: item.widget,
-                        ),
-                      ),
-                  ],
-                ),
+            // Large text: the controls wrap onto more rows, three to a row, so all of
+            // them stay on screen. A sideways scroll hid Speaker, Help and End. Three
+            // across keeps it to two rows, which is what leaves the stage its height.
+            ? LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  const int perRow = 3;
+                  const double gap = AppSizing.minNeighbourSpacing;
+                  final double cell =
+                      (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: <Widget>[
+                      for (final ({SessionControl control, Widget widget}) item
+                          in controls)
+                        SizedBox(width: cell, child: item.widget),
+                    ],
+                  );
+                },
               )
             : LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints constraints) {

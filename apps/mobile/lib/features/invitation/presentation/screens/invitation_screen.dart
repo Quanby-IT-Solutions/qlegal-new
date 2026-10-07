@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/invitation/domain/invitation_resolution.dart';
 import 'package:mobile/shared/widgets/q_centered_scroll_composition.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The invited signer's landing screen (INV-1, FR-INV-01, FR-INV-04..06).
@@ -236,7 +237,9 @@ class _State extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          Text(
+                          // Word-safe: the body carries email addresses, which
+                          // must never split across lines at large text.
+                          QWordSafeText(
                             body,
                             key: const Key('invitation-final-content'),
                             style: theme.textTheme.bodyLarge,

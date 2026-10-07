@@ -169,20 +169,31 @@ void main() {
         );
         await tester.pump();
 
-        final Finder controlScroller = find.ancestor(
-          of: find.text('Mute'),
-          matching: find.byType(SingleChildScrollView),
+        // Decided 2026-10-07: at large text the controls wrap onto more rows so all
+        // of them are on screen at once, rather than scrolling sideways.
+        expect(
+          find.ancestor(
+            of: find.text('Mute'),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
         );
-        expect(controlScroller, findsOneWidget);
-
-        await tester.drag(
-          controlScroller,
-          const Offset(-AppSizing.minTouchTarget * 8, 0),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Help').hitTestable(), findsOneWidget);
-        expect(find.text('End').hitTestable(), findsOneWidget);
+        for (final String label in <String>[
+          'Mute',
+          'Camera',
+          'Speaker',
+          'Help',
+          'End',
+        ]) {
+          final Rect r = tester.getRect(find.text(label));
+          expect(r.left, greaterThanOrEqualTo(0), reason: label);
+          expect(
+            r.right,
+            lessThanOrEqualTo(kSmallestSupportedScreen.width),
+            reason: label,
+          );
+          expect(find.text(label).hitTestable(), findsOneWidget);
+        }
         await tester.tap(find.text('Help'));
         await tester.pump();
         expect(helpRequests, 1);
