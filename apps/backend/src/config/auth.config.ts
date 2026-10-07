@@ -8,7 +8,7 @@ import {
 	getAuthForOrigin,
 	normalizeTrustedOrigins,
 	resolveRequestAuthOrigin,
-	setCurrentAuthPlatformContext,
+	runWithAuthPlatformContext,
 	type HeadersLike,
 } from "@repo/auth"
 
@@ -58,7 +58,6 @@ function createAuthMiddleware(versionedAuthPaths: string[]) {
 
 		if (matchedPath) {
 			const authOrigin = resolveBetterAuthOriginForHeaders(req.headers)
-			setCurrentAuthPlatformContext(req.headers)
 			const handler = toNodeHandler(getAuthForOrigin(authOrigin))
 			const originalSetHeader = res.setHeader.bind(res)
 			res.once("finish", () => {
@@ -79,7 +78,7 @@ function createAuthMiddleware(versionedAuthPaths: string[]) {
 				return originalSetHeader(name, value)
 			}) as ServerResponse["setHeader"]
 			req.url = url.replace(matchedPath, AUTH_BASE_PATH)
-			return handler(req, res)
+			return runWithAuthPlatformContext(req.headers, () => handler(req, res))
 		}
 
 		next()

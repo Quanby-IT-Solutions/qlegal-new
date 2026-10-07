@@ -42,7 +42,7 @@ jest.mock("@repo/auth", () => ({
 			return configuredBaseUrl
 		}
 	),
-	setCurrentAuthPlatformContext: jest.fn(),
+	runWithAuthPlatformContext: jest.fn((_: unknown, callback: () => unknown) => callback()),
 }))
 
 jest.mock("@/utils/openapi", () => ({

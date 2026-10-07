@@ -25,6 +25,7 @@ export {
 	PLATFORM_ID_COOKIE_NAME,
 	PLATFORM_ID_HEADER,
 	resolvePlatformIdFromHeaders,
+	runWithAuthPlatformContext,
 	setCurrentAuthPlatformContext,
 } from "./platform-context.js"
 export type { Session, User, Account, Verification } from "better-auth/types"
