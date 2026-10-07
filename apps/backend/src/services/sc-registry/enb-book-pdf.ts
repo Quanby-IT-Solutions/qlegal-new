@@ -12,6 +12,8 @@ export type EnbBookPdfHeader = {
 	bookNumber: number
 	year: number
 	month: number
+	/** ENP ledger signature (PNG/JPEG data URL) printed in the certification box. */
+	enpSignatureImageData?: string | null
 }
 
 const PAGE_WIDTH = 841.89
@@ -246,6 +248,17 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 	]
 }
 
+async function embedSignatureImage(doc: PDFDocument, dataUrl: string | null | undefined) {
+	const match = dataUrl?.match(/^data:image\/(png|jpe?g);base64,(.+)$/)
+	if (!match) return null
+	try {
+		const bytes = Buffer.from(match[2]!, "base64")
+		return match[1] === "png" ? await doc.embedPng(bytes) : await doc.embedJpg(bytes)
+	} catch {
+		return null
+	}
+}
+
 /** Renders the monthly Electronic Notarial Book (Rule on Electronic Notarization columns) as a PDF. */
 export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHeader): Promise<Buffer> {
 	const doc = await PDFDocument.create()
@@ -265,7 +278,7 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	const black = rgb(0, 0, 0)
 
 	const pages: PDFPage[] = []
-	let page: PDFPage
+	let page!: PDFPage
 	let y = 0
 
 	const drawCellRow = (cells: string[][], rowHeight: number, f: PDFFont, size: number, shade: boolean) => {
@@ -341,9 +354,15 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	startPage()
 
 	if (pages.length === 1 && acts.length === 0) {
+		const emptyNote = wrapText(
+			"No notarial acts were recorded in this month.",
+			font,
+			FONT_SIZE,
+			(widths[0] ?? 0) - CELL_PADDING * 2
+		)
 		drawCellRow(
-			COLUMNS.map(() => [""]),
-			lineHeight + CELL_PADDING * 2,
+			COLUMNS.map((_, i) => (i === 0 ? emptyNote : [""])),
+			emptyNote.length * lineHeight + CELL_PADDING * 2,
 			font,
 			FONT_SIZE,
 			false
@@ -363,9 +382,36 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 		`I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility ${FACILITY_NAME}.`
 	)
 	const certLines = wrapText(certification, font, 6.5, tableWidth)
-	if (y - certLines.length * 8.5 - 10 < MARGIN + 14) startPage()
+	const sigBoxWidth = 160
+	const sigBoxHeight = 44
+	if (y - certLines.length * 8.5 - 18 - sigBoxHeight < MARGIN + 14) startPage()
 	certLines.forEach((line, i) => {
 		page.drawText(line, { x: MARGIN, y: y - 12 - i * 8.5, size: 6.5, font })
+	})
+	y -= 12 + certLines.length * 8.5 + 4
+
+	const sigX = PAGE_WIDTH - MARGIN - sigBoxWidth
+	page.drawRectangle({
+		x: sigX,
+		y: y - sigBoxHeight,
+		width: sigBoxWidth,
+		height: sigBoxHeight,
+		borderColor: black,
+		borderWidth: 0.5,
+	})
+	const signature = await embedSignatureImage(doc, header.enpSignatureImageData)
+	if (signature) {
+		const scale = Math.min((sigBoxWidth - 8) / signature.width, (sigBoxHeight - 14) / signature.height, 1)
+		const w = signature.width * scale
+		const h = signature.height * scale
+		page.drawImage(signature, { x: sigX + (sigBoxWidth - w) / 2, y: y - 4 - h, width: w, height: h })
+	}
+	const sigCaption = toWinAnsi(signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature")
+	page.drawText(sigCaption, {
+		x: sigX + (sigBoxWidth - font.widthOfTextAtSize(sigCaption, 6)) / 2,
+		y: y - sigBoxHeight + 4,
+		size: 6,
+		font,
 	})
 
 	pages.forEach((p, i) => {

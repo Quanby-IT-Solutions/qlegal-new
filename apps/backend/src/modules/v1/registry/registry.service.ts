@@ -29,6 +29,9 @@ import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	manilaBookYearKey,
+	manilaMonthBounds,
+	manilaYearMonth,
 	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
@@ -37,6 +40,7 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
+	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
@@ -300,6 +304,7 @@ function formatEnpPartyName(row: {
 	return parts.join(" ").trim() || "Notary"
 }
 
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
 const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
@@ -942,9 +947,12 @@ export class RegistryService {
 				return { created: 0, skipped: 0 }
 			}
 
-			/** Mid-session ENB drafts stay incomplete until End Session publishes the book entry. */
-			const publishToNotarialBook = !args.allowDuringActiveSession
-			const midSessionIncompleteReason = "Awaiting end of notarization session"
+			/**
+			 * Mid-session ENB drafts stay incomplete until End Session publishes the book entry.
+			 * Re-syncs after the meeting ended must not demote published entries back to drafts.
+			 */
+			const publishToNotarialBook = !args.allowDuringActiveSession || appt.status === "ended"
+			const midSessionIncompleteReason = MID_SESSION_INCOMPLETE_REASON
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
@@ -1604,6 +1612,7 @@ export class RegistryService {
 	 */
 	async runDeferredRegistryMaintenance(enpUserId: string): Promise<void> {
 		await this.refreshRecentRegistryExecutedDates(enpUserId)
+		await this.backfillMissingEnbBookPages(enpUserId, new Date())
 
 		const removedStamps = await this.purgeUnresolvedDoconchainStampActs(enpUserId)
 		if (removedStamps > 0) {
@@ -1631,6 +1640,73 @@ export class RegistryService {
 		})
 	}
 
+	async getLedgerSignature(enpUserId: string): Promise<EnpLedgerSignature> {
+		const [row] = await db
+			.select({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return {
+			imageData: row?.imageData ?? null,
+			updatedAt: row?.updatedAt?.toISOString() ?? null,
+		}
+	}
+
+	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+		const now = new Date()
+		const [row] = await db
+			.update(enpProfiles)
+			.set({
+				ledgerSignatureImageData: imageData,
+				ledgerSignatureUpdatedAt: imageData ? now : null,
+				updatedAt: now,
+			})
+			.where(eq(enpProfiles.userId, enpUserId))
+			.returning({
+				imageData: enpProfiles.ledgerSignatureImageData,
+				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
+			})
+		if (!row) throw new NotFoundException("ENP profile not found")
+		return { imageData: row.imageData ?? null, updatedAt: row.updatedAt?.toISOString() ?? null }
+	}
+
+	/** Acts left as mid-session drafts after their meeting ended belong in the book as completed. */
+	private async repairDemotedEndedSessionActs(enpUserId: string): Promise<void> {
+		try {
+			const repaired = await db
+				.update(registryActs)
+				.set({
+					completionStatus: "completed",
+					incompleteReason: null,
+					incompleteCircumstances: null,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.completionStatus, "incomplete"),
+						eq(registryActs.incompleteReason, MID_SESSION_INCOMPLETE_REASON),
+						inArray(
+							registryActs.appointmentId,
+							db
+								.select({ id: appointments.id })
+								.from(appointments)
+								.where(and(eq(appointments.enpUserId, enpUserId), eq(appointments.status, "ended")))
+						)
+					)
+				)
+				.returning({ id: registryActs.id })
+			if (repaired.length > 0) {
+				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+			}
+		} catch (e) {
+			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
+		}
+	}
+
 	async findAllForEnp(
 		enpUserId: string,
 		opts?: { runMaintenance?: boolean }
@@ -1640,6 +1716,8 @@ export class RegistryService {
 		if (opts?.runMaintenance ?? true) {
 			await this.runDeferredRegistryMaintenance(enpUserId)
 		}
+
+		await this.repairDemotedEndedSessionActs(enpUserId)
 
 		const rows = await db
 			.select({
@@ -2505,9 +2583,9 @@ export class RegistryService {
 	}
 
 	private async nextActNumber(enpUserId: string): Promise<string> {
-		const year = new Date().getFullYear()
-		const start = new Date(year, 0, 1)
-		const end = new Date(year + 1, 0, 1)
+		const { year } = manilaYearMonth(new Date())
+		const start = manilaMonthBounds(year, 1).start
+		const end = manilaMonthBounds(year + 1, 1).start
 		const [r] = await db
 			.select({ c: count() })
 			.from(registryActs)
@@ -2524,13 +2602,12 @@ export class RegistryService {
 
 	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
 	private resolveEnbBookNo(referenceDate: Date): string {
-		return String(referenceDate.getMonth() + 1)
+		return String(manilaYearMonth(referenceDate).month)
 	}
 
 	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
-		const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1)
-		const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 1)
-		return { start, end }
+		const { year, month } = manilaYearMonth(referenceDate)
+		return manilaMonthBounds(year, month)
 	}
 
 	private parsePageNumber(pageNo: string | null | undefined): number {
@@ -2592,12 +2669,23 @@ export class RegistryService {
 			const hasBook = Boolean(row.bookNo?.trim())
 			const hasPage = Boolean(row.pageNo?.trim())
 			const executedAt = row.executedAt instanceof Date ? row.executedAt : new Date(row.executedAt)
-			const monthKey = `${executedAt.getFullYear()}-${executedAt.getMonth()}`
+			const monthKey = manilaBookYearKey(executedAt)
 			const bookNo = this.resolveEnbBookNo(executedAt)
 
 			if (hasBook && hasPage) {
 				const page = this.parsePageNumber(row.pageNo)
 				runningByMonth.set(monthKey, Math.max(runningByMonth.get(monthKey) ?? 0, page))
+				const storedBook = Number(row.bookNo?.trim())
+				const validMonthlyBook = Number.isInteger(storedBook) && storedBook >= 1 && storedBook <= 12
+				// Only repair out-of-range books; valid ones already match their entry number and page.
+				if (!validMonthlyBook) {
+					await db
+						.update(registryActs)
+						.set({ bookNo, updatedAt: new Date() })
+						.where(eq(registryActs.id, row.id))
+					this.scheduleEnbBackup(row.id)
+					updated++
+				}
 				continue
 			}
 
@@ -2698,9 +2786,8 @@ export class RegistryService {
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const desc = input.draft.description?.trim() || null
-		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
-		const bookNo = draftBook || this.resolveEnbBookNo(now)
+		const bookNo = this.resolveEnbBookNo(now)
 		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
@@ -3101,16 +3188,7 @@ export class RegistryService {
 	private bookYearKeyFromExecutedAt(executedAt: string): string | null {
 		const executed = new Date(executedAt)
 		if (Number.isNaN(executed.getTime())) return null
-		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
-	}
-
-	/** SC `notarialBookNumber`: the book number already stamped on the month's acts, else the month. */
-	private resolveMonthlyBookNumber(acts: RegistryAct[], month: number): number {
-		for (const act of acts) {
-			const n = Number.parseInt(act.bookNo?.replace(/\D/g, "") ?? "", 10)
-			if (Number.isInteger(n) && n > 0) return n
-		}
-		return month
+		return manilaBookYearKey(executed)
 	}
 
 	/**
@@ -3121,16 +3199,17 @@ export class RegistryService {
 		enpUserId: string,
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
+		if (input.bookYearKey >= manilaBookYearKey(new Date())) {
+			throw new BadRequestException(
+				`${this.formatMonthlyBookLabel(input.bookYearKey)} can be submitted once the month has ended — each monthly book is submitted only once.`
+			)
+		}
+
+		// Months without entries are still submitted (as an empty book) so no book number is skipped.
 		const acts = await this.findAllForEnp(enpUserId)
 		const monthActs = acts.filter(
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
-
-		if (monthActs.length === 0) {
-			throw new BadRequestException(
-				`No notarial entries found for ${this.formatMonthlyBookLabel(input.bookYearKey)}.`
-			)
-		}
 
 		const pendingSyncCount = monthActs.filter(
 			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
@@ -3192,6 +3271,7 @@ export class RegistryService {
 				rollNo: enpProfiles.rollNo,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
 				commissionValidUntil: enpProfiles.commissionValidUntil,
+				ledgerSignatureImageData: enpProfiles.ledgerSignatureImageData,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, enpUserId))
@@ -3207,7 +3287,11 @@ export class RegistryService {
 		const [yearStr, monthStr] = bookYearKey.split("-")
 		const year = Number.parseInt(yearStr ?? "", 10)
 		const month = Number.parseInt(monthStr ?? "", 10)
-		const bookNumber = this.resolveMonthlyBookNumber(monthActs, month)
+		/** SC rule: book number = calendar month (1–12), regardless of year. */
+		const bookNumber = month
+		if (!Number.isInteger(bookNumber) || bookNumber < 1 || bookNumber > 12) {
+			throw new BadRequestException(`Invalid monthly book ${bookYearKey}.`)
+		}
 
 		const orderedActs = [...monthActs].sort((a, b) => {
 			const pa = this.parsePageNumber(a.pageNo)
@@ -3225,6 +3309,7 @@ export class RegistryService {
 			bookNumber,
 			year,
 			month,
+			enpSignatureImageData: prof.ledgerSignatureImageData,
 		})
 
 		const token = await getSupremeCourtAccessToken()

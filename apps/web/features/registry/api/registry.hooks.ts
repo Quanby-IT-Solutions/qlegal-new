@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	EnbAccessRequest,
+	EnpLedgerSignature,
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
@@ -45,6 +46,24 @@ export function useRegistryActsQuery(enabled: boolean) {
 		enabled,
 		refetchInterval: (query: { state: { data: unknown } }) =>
 			hasRecentUnsyncedAct(query.state.data as RegistryAct[] | undefined) ? SC_SYNC_POLL_MS : false,
+	})
+}
+
+export function useLedgerSignatureQuery(enabled = true) {
+	return useQuery<EnpLedgerSignature>({
+		...api.registry.getLedgerSignature.queryOptions({ staleTime: 5 * 60 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSaveLedgerSignatureMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (imageData: string | null): Promise<EnpLedgerSignature> =>
+			(orpcClient as any).registry.saveLedgerSignature({ imageData }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.registry.getLedgerSignature.key() })
+		},
 	})
 }
 
