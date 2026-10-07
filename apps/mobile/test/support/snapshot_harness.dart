@@ -139,9 +139,9 @@ class SnapshotHarness {
         rendersText = rendersText || rendered.hasText;
       }
 
-      // [checkTextGrowth] off only where a width cap is the design, not a defect: the
-      // navigation bar's four equal cells (PAL-84, decided 2026-10-07). Every other check
-      // still runs on it.
+      // [checkTextGrowth] off only where a cap is the design, not a defect: the
+      // navigation bar's four equal cells (PAL-84) and the live session room, which stops
+      // growing at 200% (both decided 2026-10-07). Every other check still runs on them.
       if (checkTextGrowth) {
         assertSnapshotGrowsWithScale(heights, name, rendersText: rendersText);
       }

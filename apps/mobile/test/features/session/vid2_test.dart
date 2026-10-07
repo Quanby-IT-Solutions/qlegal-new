@@ -683,6 +683,9 @@ void main() {
         name: 'vid-2/connected',
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
+        // The room stops growing at 200% (SessionLiveView.maxTextScale, decided
+        // 2026-10-07): it cannot scroll, and at 3.1 its bars were taller than the phone.
+        checkTextGrowth: false,
         builder: (BuildContext context) => NotarialSessionScreen(
           state: const NotarialSessionState(),
           notaryName: 'Atty. Reyes',
@@ -848,60 +851,62 @@ void main() {
       );
     });
 
-    testWidgets(
-      'loading, error, and unavailable session states remain usable',
-      (WidgetTester tester) async {
-        final Map<String, ({NotarialSessionState state, bool available})>
-        states = <String, ({NotarialSessionState state, bool available})>{
-          'reconnecting': (
-            state: const NotarialSessionState(
-              phase: ConnectionPhase.reconnectingSelf,
+    testWidgets('loading, error, and unavailable session states remain usable', (
+      WidgetTester tester,
+    ) async {
+      final Map<String, ({NotarialSessionState state, bool available})> states =
+          <String, ({NotarialSessionState state, bool available})>{
+            'reconnecting': (
+              state: const NotarialSessionState(
+                phase: ConnectionPhase.reconnectingSelf,
+              ),
+              available: true,
             ),
-            available: true,
-          ),
-          'reconnect-failed': (
-            state: const NotarialSessionState(
-              phase: ConnectionPhase.reconnectFailed,
+            'reconnect-failed': (
+              state: const NotarialSessionState(
+                phase: ConnectionPhase.reconnectFailed,
+              ),
+              available: true,
             ),
-            available: true,
-          ),
-          'unavailable': (
-            state: const NotarialSessionState(),
-            available: false,
-          ),
-        };
+            'unavailable': (
+              state: const NotarialSessionState(),
+              available: false,
+            ),
+          };
 
-        for (final MapEntry<
-              String,
-              ({NotarialSessionState state, bool available})
-            >
-            entry
-            in states.entries) {
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pump();
-          await SnapshotHarness.verify(
-            tester,
-            name: 'vid-2/${entry.key}',
-            chrome: PumpChrome.page,
-            surfaceSize: const Size(390, 844),
-            builder: (BuildContext context) => NotarialSessionScreen(
-              state: entry.value.state,
-              isAvailable: entry.value.available,
-              notaryName: 'Atty. Reyes',
-              onToggle: (SessionControl _) {},
-              onHelp: () {},
-              onLeave: () {},
-              onRejoin: () {},
-              onDone: () {},
-            ),
-          );
-          await expectTask5EvidenceFrames(
-            tester,
-            task5ScaleFrames('vid-2/${entry.key}'),
-          );
-        }
-      },
-    );
+      for (final MapEntry<
+            String,
+            ({NotarialSessionState state, bool available})
+          >
+          entry
+          in states.entries) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await SnapshotHarness.verify(
+          tester,
+          name: 'vid-2/${entry.key}',
+          chrome: PumpChrome.page,
+          surfaceSize: const Size(390, 844),
+          // The live room is capped at 200%; the unavailable page scrolls and still
+          // grows (SessionLiveView.maxTextScale).
+          checkTextGrowth: !entry.value.available,
+          builder: (BuildContext context) => NotarialSessionScreen(
+            state: entry.value.state,
+            isAvailable: entry.value.available,
+            notaryName: 'Atty. Reyes',
+            onToggle: (SessionControl _) {},
+            onHelp: () {},
+            onLeave: () {},
+            onRejoin: () {},
+            onDone: () {},
+          ),
+        );
+        await expectTask5EvidenceFrames(
+          tester,
+          task5ScaleFrames('vid-2/${entry.key}'),
+        );
+      }
+    });
 
     testWidgets('the 200% reconnect body scrolls behind its pinned action', (
       WidgetTester tester,

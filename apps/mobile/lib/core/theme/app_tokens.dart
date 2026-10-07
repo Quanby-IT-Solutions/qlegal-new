@@ -96,6 +96,14 @@ class AppRadius {
 class AppSizing {
   const AppSizing._();
 
+  /// The largest text scale a fixed element draws at (decided 2026-10-07, Miguel).
+  ///
+  /// The OS goes to about 3.1 (iOS's largest accessibility size). An element that cannot
+  /// grow its container, such as the live session's bars or a form field's floating
+  /// label, stops at 2.0, the size every screen is tested to fit; screens that scroll keep
+  /// growing. Fixed bars that stop growing past a point are how iOS treats its own.
+  static const double maxFixedTextScale = 2.0;
+
   /// SF-10: ≥ 44 × 44 pt (iOS) / 48 × 48 dp (Android).
   ///
   /// A single number satisfies both, and 48 is the larger — so 48 is the rule. Shipping

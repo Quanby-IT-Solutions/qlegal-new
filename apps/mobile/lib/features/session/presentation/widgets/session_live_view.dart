@@ -78,10 +78,25 @@ class SessionLiveView extends StatelessWidget {
   final VoidCallback? onMediaSettings;
   final String? mediaStatus;
 
+  /// The largest text size the room draws at ([AppSizing.maxFixedTextScale]).
+  ///
+  /// The room cannot scroll (VID2: the controls are never inside a scroll view), so its
+  /// header, dock and controls share the height with the video. At the iPhone's largest
+  /// setting (about 3.1) those alone were taller than the phone: the controls overflowed
+  /// and the help button sat on End.
+  static const double maxTextScale = AppSizing.maxFixedTextScale;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxTextScale,
+      child: _room(context, theme, l10n),
+    );
+  }
+
+  Widget _room(BuildContext context, ThemeData theme, AppL10n l10n) {
     return ColoredBox(
       key: const Key('session-live-root'),
       color: theme.colorScheme.inverseSurface,
