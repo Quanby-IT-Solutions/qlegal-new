@@ -63,7 +63,7 @@ export function SessionQuotationBreakdown({
 	isEstimate = true,
 	isConsultation = false,
 	showVat = true,
-	/** Client review: peso table only (Platform fee = Qredit ₱ total). ENP: also shows Qredit consumption. */
+	/** Client review: peso table only (no Qredit charge). ENP: also shows Qredit consumption. */
 	audience = "enp",
 	/** Selected TLPE brand MDR (client online pay). 0 when cash or not yet chosen. */
 	onlineFacilityFeePhp = 0,
@@ -187,10 +187,6 @@ export function SessionQuotationBreakdown({
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
 					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
-					<PesoRow
-						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
-						amountPhp={peso.qreditsFeePhp}
-					/>
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
 					</div>

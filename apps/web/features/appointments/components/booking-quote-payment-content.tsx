@@ -29,7 +29,7 @@ export interface BookingQuotePaymentContentProps {
 	idPrefix?: string
 	/** Hide server fee breakdown when quotation is already shown above. */
 	hideFeeBreakdown?: boolean
-	/** Notarial + Platform fee ₱ (unused for MDR; kept for call-site compatibility). */
+	/** Notarial fee ₱ (unused for MDR; kept for call-site compatibility). */
 	quoteFeeBasePhp?: number
 	/**
 	 * @deprecated Quote settlement is e-invoice only; always cleared to null.

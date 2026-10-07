@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest"
 import { computeQuotationPesoPreview } from "./session-quotation-math"
 
 describe("computeQuotationPesoPreview", () => {
-	it("matches tokens-path example 300 + 100 + 48 = 448", () => {
+	it("excludes Qredits from the client total: 300 + 36 = 336", () => {
 		expect(computeQuotationPesoPreview({ notarialFeePhp: 300, qreditsConsumed: 2 })).toEqual({
 			notarialFeePhp: 300,
 			qreditsConsumed: 2,
-			qreditsFeePhp: 100,
-			subtotalPhp: 400,
+			qreditsFeePhp: 0,
+			subtotalPhp: 300,
 			onlineFacilityFeePhp: 0,
-			vatPhp: 48,
-			totalPhp: 448,
+			vatPhp: 36,
+			totalPhp: 336,
 		})
 	})
 
@@ -27,7 +27,7 @@ describe("computeQuotationPesoPreview", () => {
 		})
 	})
 
-	it("includes online facility in VAT base (card 3% on 400 → 12 + VAT 49 = 461)", () => {
+	it("includes online facility in VAT base (card 3% on 300 → 9; here 12 + VAT 37 = 349)", () => {
 		expect(
 			computeQuotationPesoPreview({
 				notarialFeePhp: 300,
@@ -37,11 +37,11 @@ describe("computeQuotationPesoPreview", () => {
 		).toEqual({
 			notarialFeePhp: 300,
 			qreditsConsumed: 2,
-			qreditsFeePhp: 100,
-			subtotalPhp: 400,
+			qreditsFeePhp: 0,
+			subtotalPhp: 300,
 			onlineFacilityFeePhp: 12,
-			vatPhp: 49,
-			totalPhp: 461,
+			vatPhp: 37,
+			totalPhp: 349,
 		})
 	})
 })

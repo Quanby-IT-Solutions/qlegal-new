@@ -4,7 +4,7 @@ import * as React from "react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN, type Appointment, type AppointmentAttachment } from "@repo/contracts"
+import { type Appointment, type AppointmentAttachment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -110,7 +110,7 @@ export function BookingQuoteReviewDialog({
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
-		? quotation.notarialFeePhp + quotation.qreditsConsumed * TOKEN_PHP_PER_TOKEN
+		? quotation.notarialFeePhp
 		: quoteTotalPhp
 	const paymentAppointment =
 		liveAppointment && appointment

@@ -34,7 +34,7 @@ interface BookingQuotePaymentPanelProps {
 	onPaid?: () => void
 	/**
 	 * When true, skip MeetingFeeBreakdownView — quote review already shows the
-	 * client quotation (Platform fee / VAT) and a second breakdown confuses totals.
+	 * client quotation (fee / VAT) and a second breakdown confuses totals.
 	 */
 	hideFeeBreakdown?: boolean
 }

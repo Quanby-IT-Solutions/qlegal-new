@@ -36,7 +36,6 @@ export function canDownloadSessionChargesReceipt(
 function breakdownExportRows(breakdown: MeetingFeeBreakdown): [string, number][] {
 	const rows: [string, number][] = [
 		["ENP notarial act fee", breakdown.notarialFeePhp],
-		["Platform fee", breakdown.qreditsFeePhp],
 		["Processing fee", breakdown.processingFeePhp],
 		["VAT (12%)", breakdown.vatPhp],
 	]

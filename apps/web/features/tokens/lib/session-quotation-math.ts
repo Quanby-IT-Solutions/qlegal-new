@@ -1,5 +1,3 @@
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
-
 /** Matches backend `MEETING_VAT_BPS` (12%) for quote-preview peso tables. */
 export const QUOTATION_VAT_BPS = 1200 as const
 
@@ -20,7 +18,7 @@ export type QuotationPesoPreview = {
 }
 
 /**
- * Quote peso preview: notarial + Qredit ₱ [+ online facility] + VAT.
+ * Quote peso preview: notarial [+ online facility] + VAT. Qredits are informational only.
  * When `onlineFacilityFeePhp` is set, VAT base matches backend card path
  * (subtotal + MDR).
  */
@@ -32,8 +30,9 @@ export function computeQuotationPesoPreview(input: {
 }): QuotationPesoPreview {
 	const notarialFeePhp = Math.max(0, Math.floor(input.notarialFeePhp))
 	const qreditsConsumed = Math.max(0, Math.floor(input.qreditsConsumed))
-	const qreditsFeePhp = qreditsConsumed * TOKEN_PHP_PER_TOKEN
-	const subtotalPhp = notarialFeePhp + qreditsFeePhp
+	// Qredits belong to the ENP (debited from the ENP wallet); the client is never billed for them.
+	const qreditsFeePhp = 0
+	const subtotalPhp = notarialFeePhp
 	const onlineFacilityFeePhp = Math.max(0, Math.floor(input.onlineFacilityFeePhp ?? 0))
 	const vatBase = subtotalPhp + onlineFacilityFeePhp
 	const vatPhp = feeFromBps(vatBase, QUOTATION_VAT_BPS)

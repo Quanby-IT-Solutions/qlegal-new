@@ -67,7 +67,7 @@ describe("DocumentReviewQuoteDialog", () => {
 
 		expect(screen.getByRole("heading", { name: "Review notary quote" })).toBeVisible()
 		expect(screen.getByText("Quotation for review")).toBeVisible()
-		expect(screen.getByText("Platform fee")).toBeVisible()
+		expect(screen.queryByText("Platform fee")).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 

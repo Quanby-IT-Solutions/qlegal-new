@@ -5,7 +5,6 @@ import { toast } from "sonner"
 
 import {
 	sessionUsesVideoMeeting,
-	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
@@ -119,7 +118,7 @@ export function DocumentReviewQuoteDialog({
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
-		? quotation.notarialFeePhp + quotation.qreditsConsumed * TOKEN_PHP_PER_TOKEN
+		? quotation.notarialFeePhp
 		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
