@@ -27,6 +27,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -731,7 +732,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{consultationDurationLabel}</p>
 								</div>
 							) : null}
-							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES &&
+							isApprovedMeeting &&
+							meetingScheduleIso &&
+							!showSplitSignerSchedules ? (
 								<div className="space-y-1 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Schedule
@@ -739,7 +743,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
 								</div>
 							) : null}
-							{showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 								<div className="space-y-2 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Signer schedules

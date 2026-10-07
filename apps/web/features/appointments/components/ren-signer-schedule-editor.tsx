@@ -15,6 +15,7 @@ import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useRescheduleRenSignerSlotsMutation } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -128,6 +129,8 @@ export function RenSignerScheduleEditor({
 		setDraftSlots(slots)
 		setDirty(false)
 	}
+
+	if (HIDE_SCHEDULE_TIMES) return null
 
 	if (!slots.length && !hasSplitChildren) {
 		return (

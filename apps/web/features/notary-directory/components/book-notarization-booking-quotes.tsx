@@ -9,6 +9,7 @@ import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { orpc } from "@/services/orpc/client"
 import {
 	selectAppointmentList,
@@ -97,9 +98,11 @@ export function BookNotarizationBookingQuotes() {
 										? SESSION_MODE_LABELS.in_person
 										: SESSION_MODE_LABELS[a.sessionMode]}
 								</p>
-								<p className="text-muted-foreground text-xs">
-									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-muted-foreground text-xs">
+										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+									</p>
+								)}
 							</div>
 							<Button
 								size="sm"
