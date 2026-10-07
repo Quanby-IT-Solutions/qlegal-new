@@ -163,14 +163,10 @@ export function SendReviewQuoteDialog({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
 				notarizationType: initialAct,
+				// A consultation costs the lawyer's fee only; documents carry no price of their own.
 				feePhp: String(
 					isConsultation
-						? seedQuotedFeePhp(
-								typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
-									? request.quoteFeePhp
-									: 0,
-								EDST_COUNT_DEFAULT
-							)
+						? 0
 						: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 				),
 				enpDocumentTypeId: "",
@@ -301,8 +297,11 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		// Consultation: the whole fee sits on the first line and the rest are 0, which is what the
+		// server sums (one line per document). The fee is also sent as consultationFeePhp.
+		const consultationFee = isConsultation ? parseQuotedFeePhp(consultationFeePhp) : 0
 		const lineItems = []
-		for (const line of lines) {
+		for (const [lineIndex, line] of lines.entries()) {
 			if (catalogTypes.length > 0) {
 				if (!line.enpDocumentTypeId) {
 					toast.error(`Select a document type for ${line.label}`)
@@ -316,7 +315,7 @@ export function SendReviewQuoteDialog({
 			}
 
 			const resolved = isConsultation
-				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0 }
+				? { feePhp: lineIndex === 0 ? consultationFee : 0, edstCount: 0 }
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
@@ -362,14 +361,14 @@ export function SendReviewQuoteDialog({
 			quoteProposedSlots: [],
 			notes: notes.trim() || undefined,
 			lineItems,
+			...(isConsultation ? { consultationFeePhp: consultationFee } : {}),
 			durationMinutes: consultationDurationMinutes,
 		})
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
-	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
-	const totalPhp = consultationOnlyQuote
+	const totalPhp = isConsultationQuote
 		? (() => {
 				const feePhp = Number.parseInt(consultationFeePhp, 10)
 				return Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0
@@ -451,7 +450,7 @@ export function SendReviewQuoteDialog({
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">Send quote</DialogTitle>
 							<DialogDescription className="leading-relaxed">
-								{consultationOnlyQuote
+								{isConsultationQuote
 									? "Set your consultation fee and send the quote to the client."
 									: "Review each document and send quote."}
 								{isConsultationQuote
@@ -465,16 +464,16 @@ export function SendReviewQuoteDialog({
 								<section className="space-y-3">
 									<div className="flex items-baseline justify-between gap-3">
 										<h3 className="text-sm font-medium">
-											{consultationOnlyQuote ? "Consultation fee" : "Documents & fees"}
+											{isConsultationQuote ? "Consultation fee" : "Documents & fees"}
 										</h3>
-										{!consultationOnlyQuote ? (
+										{lines.length > 0 ? (
 											<p className="text-muted-foreground text-xs">
 												{lines.length} document{lines.length === 1 ? "" : "s"}
 											</p>
 										) : null}
 									</div>
 
-									{consultationOnlyQuote ? (
+									{isConsultationQuote ? (
 										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
 											<p className="text-muted-foreground text-sm">
 												This client requested a consultation
@@ -543,7 +542,9 @@ export function SendReviewQuoteDialog({
 												</p>
 											</div>
 										</div>
-									) : (
+									) : null}
+
+									{lines.length > 0 ? (
 										<div className="space-y-4">
 											{lines.map((line, index) => {
 												const isViewBusy =
@@ -676,30 +677,32 @@ export function SendReviewQuoteDialog({
 																	</Select>
 																</div>
 															) : null}
-															<div className="space-y-2">
-																<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
-																	{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
-																</Label>
-																<Input
-																	id={`rq-fee-${line.fileObjectId}`}
-																	type="number"
-																	min={0}
-																	step={1}
-																	className="w-full"
-																	placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
-																	value={line.feePhp}
-																	onChange={e =>
-																		patchLine(line.fileObjectId, { feePhp: e.target.value })
-																	}
-																/>
-																<p className="text-muted-foreground text-xs">
-																	{isConsultationQuote
-																		? "Set the consultation fee for reviewing this document."
-																		: edstInclusiveFeePhp(line.edstCount) > 0
-																			? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
-																			: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
-																</p>
-															</div>
+															{!isConsultationQuote ? (
+																<div className="space-y-2">
+																	<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
+																		{isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"}
+																	</Label>
+																	<Input
+																		id={`rq-fee-${line.fileObjectId}`}
+																		type="number"
+																		min={0}
+																		step={1}
+																		className="w-full"
+																		placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
+																		value={line.feePhp}
+																		onChange={e =>
+																			patchLine(line.fileObjectId, { feePhp: e.target.value })
+																		}
+																	/>
+																	<p className="text-muted-foreground text-xs">
+																		{isConsultationQuote
+																			? "Set the consultation fee for reviewing this document."
+																			: edstInclusiveFeePhp(line.edstCount) > 0
+																				? `DST stamps (${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} face value) stay on the document. A ₱0 fee is not charged to the client.`
+																				: "Set the notarial fee for this document. ₱0 is allowed with or without DST stamps."}
+																	</p>
+																</div>
+															) : null}
 														</div>
 														{!isConsultationQuote ? (
 															<>
@@ -762,54 +765,8 @@ export function SendReviewQuoteDialog({
 												)
 											})}
 										</div>
-									)}
+									) : null}
 								</section>
-
-								{isConsultationQuote && !consultationOnlyQuote ? (
-									<section className="space-y-2">
-										<Label>Session length</Label>
-										<div className="flex flex-wrap items-center gap-2">
-											<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-												{formatConsultationDurationLabel(consultationDurationMinutes)}
-											</p>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendQuote.isPending ||
-													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, -1)
-													)
-												}
-											>
-												Remove 30 min
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendQuote.isPending ||
-													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, 1)
-													)
-												}
-											>
-												Add 30 min
-											</Button>
-										</div>
-										<p className="text-muted-foreground text-xs">
-											1 Qredit per 30 minutes. You can extend up to 3 hours.
-										</p>
-									</section>
-								) : null}
 
 								<section className="space-y-2">
 									<Label htmlFor="rq-notes">Notes for client (optional)</Label>
