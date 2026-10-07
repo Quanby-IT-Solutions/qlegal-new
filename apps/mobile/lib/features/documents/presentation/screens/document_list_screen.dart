@@ -1031,7 +1031,12 @@ class _DocumentRow extends StatelessWidget {
     final String announcement = <String>[
       // The product first, where it is not the default one: a listener meets the row as a
       // sentence, and "Consultation" after the title is a correction rather than a label.
-      if (document.isConsultation) l10n.reqPurposeConsultation,
+      // Not when the title is that word already (PAL-87): a consultation booked without a
+      // document is titled with the wire constant, and the row read "Consultation.
+      // Consultation." Compared against the constant, which is never translated.
+      if (document.isConsultation &&
+          document.title.trim() != consultationRequestTitle)
+        l10n.reqPurposeConsultation,
       document.title,
       if (document.reference != null)
         l10n.docListReference(document.reference!),

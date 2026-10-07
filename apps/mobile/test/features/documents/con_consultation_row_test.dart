@@ -289,6 +289,57 @@ void main() {
           findsOneWidget,
         );
       });
+
+      // PAL-87 (CON-DEV-8) — the product word is spoken once. A consultation booked
+      // without a document is titled with `consultationRequestTitle`, and the row read
+      // "Consultation. Consultation." to a screen reader.
+      String spokenRow(WidgetTester tester) => tester
+          .widget<QCard>(find.byType(QCard, skipOffstage: false).first)
+          .semanticLabel!;
+
+      testWidgets('PAL87-T01: a consultation with no document says '
+          '"Consultation" once', (tester) async {
+        await pumpList(tester, <DocumentSummary>[
+          DocumentSummary(
+            id: 'c1',
+            title: consultationRequestTitle,
+            status: PlainStatus.consultationBooked,
+            purpose: AppointmentPurpose.consultation,
+          ),
+        ]);
+        // Counted as whole parts: the status that follows, "Consultation booked", starts
+        // with the same word and is not the stutter.
+        final List<String> parts = spokenRow(tester).split('. ');
+        expect(parts.first, 'Consultation');
+        expect(parts.where((String p) => p == 'Consultation'), hasLength(1));
+      });
+
+      testWidgets('PAL87-T02: a consultation with a document says the product, '
+          'then the document', (tester) async {
+        await pumpList(tester, <DocumentSummary>[
+          DocumentSummary(
+            id: 'c2',
+            title: 'Affidavit of Loss',
+            status: PlainStatus.consultationBooked,
+            purpose: AppointmentPurpose.consultation,
+          ),
+        ]);
+        expect(
+          spokenRow(tester),
+          startsWith('Consultation. Affidavit of Loss. '),
+        );
+      });
+
+      testWidgets('PAL87-T03: a notarisation row is unchanged', (tester) async {
+        await pumpList(tester, <DocumentSummary>[
+          DocumentSummary(
+            id: 'n1',
+            title: 'Affidavit of Loss',
+            status: PlainStatus.quoteReady,
+          ),
+        ]);
+        expect(spokenRow(tester), startsWith('Affidavit of Loss. '));
+      });
     });
 
     testWidgets('Home agrees: a finished consultation is completed, and a pool '
