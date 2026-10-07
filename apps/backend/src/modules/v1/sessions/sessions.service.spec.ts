@@ -267,6 +267,58 @@ describe("SessionsService video-room eligibility", () => {
 	})
 })
 
+describe("SessionsService lobby appointment meta", () => {
+	let service: SessionsService
+
+	beforeEach(() => {
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+		;(service as unknown as { loadDisplayNames: jest.Mock }).loadDisplayNames = jest
+			.fn()
+			.mockResolvedValue(new Map([["enp-1", "Atty Reyes"]]))
+	})
+
+	const meta = (apt: Record<string, unknown>) =>
+		(
+			service as unknown as {
+				loadLobbyAppointmentMeta: (a: unknown) => Promise<Record<string, unknown>>
+			}
+		).loadLobbyAppointmentMeta({ title: "Review", enpUserId: "enp-1", ...apt })
+
+	it("reports a consultation as appointmentPurpose consultation", async () => {
+		await expect(meta({ appointmentPurpose: "consultation" })).resolves.toMatchObject({
+			appointmentPurpose: "consultation",
+			appointmentTitle: "Review",
+			enpName: "Atty Reyes",
+		})
+	})
+
+	it("defaults appointmentPurpose to notarization", async () => {
+		await expect(meta({ appointmentPurpose: "notarization" })).resolves.toMatchObject({
+			appointmentPurpose: "notarization",
+		})
+		await expect(meta({ appointmentPurpose: null })).resolves.toMatchObject({
+			appointmentPurpose: "notarization",
+		})
+	})
+
+	it("is spread into both the participant and the guest ok answers of lobbyCheck", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async lobbyCheck(")
+		const method = source.slice(start, source.indexOf("async issueJoinToken(", start))
+		expect(method.match(/\.\.\.lobbyMeta,/g)).toHaveLength(2)
+	})
+})
+
 describe("SessionsService inviteSessionGuest", () => {
 	const ctx: QlegalSessionContext = {
 		userId: "enp-1",
