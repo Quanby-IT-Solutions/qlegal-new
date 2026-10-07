@@ -560,6 +560,8 @@
   "reqQuoteAcceptedAlready": "«Ÿôû'vé áļřéáðÿ áççépţéð ţĥîš přîçé. ng ang mga sa»",
   "reqQuoteAcceptWorking": "«Çôñfîřmîñğ ÿôûř bôôķîñğ… ng ang mga»",
   "reqQuoteAcceptedVideo": "«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ ŵîļļ bé řéáðÿ áţ ţĥé ţîmé ÿôû çĥôšé — ŵé'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para ng ang mga»",
+  "reqQuoteAcceptedConsultation": "«Áççépţéð. Ÿôûř çôñšûļţáţîôñ îš bôôķéð fôř {time}. Ŵé'ļļ ţéļļ ÿôû ŵĥéñ ÿôûř ļáŵÿéř ôpéñš ţĥé řôôm. ng ang mga sa ay at ito para ng ang mga»",
+  "reqQuoteAcceptedConsultationNoTime": "«Áççépţéð. Ŵé'ļļ ţéļļ ÿôû ŵĥéñ ÿôûř ļáŵÿéř ôpéñš ţĥé řôôm. ng ang mga sa ay at ito»",
   "reqQuoteAcceptedInPerson": "«Áççépţéð. Pļéášé vîšîţ ÿôûř ñôţářÿ áţ ţĥé áğřééð ţîmé ţô šîğñ îñ péřšôñ. ng ang mga sa ay at ito para»",
   "reqQuoteDeclineTitle": "«Ðéçļîñé ţĥîš qûôţé? ng ang mga»",
   "reqQuoteDeclineConsequence": "«Ÿôûř ñôţářÿ ŵîļļ bé ţôļð áñð ţĥîš řéqûéšţ ŵîļļ çļôšé. Ñôţĥîñğ îš çĥářğéð, áñð ÿôû çáñ šéñð ţĥé ðôçûméñţ áğáîñ ţô áñôţĥéř ñôţářÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",

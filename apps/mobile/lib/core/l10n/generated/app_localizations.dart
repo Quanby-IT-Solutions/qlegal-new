@@ -3450,6 +3450,18 @@ abstract class AppL10n {
   /// **'Accepted. Your online meeting will be ready at the time you chose — we\'ll tell you when to join.'**
   String get reqQuoteAcceptedVideo;
 
+  /// PAL-82 — after accepting a consultation quote. The lawyer set the time, so it never says the client chose it. {time} is a full date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. Your consultation is booked for {time}. We\'ll tell you when your lawyer opens the room.'**
+  String reqQuoteAcceptedConsultation(String time);
+
+  /// PAL-82 — after accepting a consultation quote that fixes no time (an instant booking).
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. We\'ll tell you when your lawyer opens the room.'**
+  String get reqQuoteAcceptedConsultationNoTime;
+
   /// REQ-2 — what happens next for an in-person session. The two outcomes are genuinely different and one sentence cannot cover both.
   ///
   /// In en, this message translates to:

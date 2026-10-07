@@ -1971,6 +1971,15 @@ class AppL10nEn extends AppL10n {
       'Accepted. Your online meeting will be ready at the time you chose — we\'ll tell you when to join.';
 
   @override
+  String reqQuoteAcceptedConsultation(String time) {
+    return 'Accepted. Your consultation is booked for $time. We\'ll tell you when your lawyer opens the room.';
+  }
+
+  @override
+  String get reqQuoteAcceptedConsultationNoTime =>
+      'Accepted. We\'ll tell you when your lawyer opens the room.';
+
+  @override
   String get reqQuoteAcceptedInPerson =>
       'Accepted. Please visit your notary at the agreed time to sign in person.';
 
@@ -7621,6 +7630,15 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteAcceptedVideo =>
       '«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ ŵîļļ bé řéáðÿ áţ ţĥé ţîmé ÿôû çĥôšé — ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String reqQuoteAcceptedConsultation(String time) {
+    return '«Áççépţéð. Ÿôûř çôñšûļţáţîôñ îš bôôķéð fôř $time. Ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ÿôûř ļáŵÿéř ôpéñš ţĥé řôôm. ng ang mga sa ay at ito para ng ang mga»';
+  }
+
+  @override
+  String get reqQuoteAcceptedConsultationNoTime =>
+      '«Áççépţéð. Ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ÿôûř ļáŵÿéř ôpéñš ţĥé řôôm. ng ang mga sa ay at ito»';
 
   @override
   String get reqQuoteAcceptedInPerson =>

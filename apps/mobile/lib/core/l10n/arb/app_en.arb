@@ -2519,6 +2519,19 @@
   "@reqQuoteAcceptedVideo": {
     "description": "REQ-2 — what happens next for a remote or hybrid session, matching the web client's wording."
   },
+  "reqQuoteAcceptedConsultation": "Accepted. Your consultation is booked for {time}. We'll tell you when your lawyer opens the room.",
+  "@reqQuoteAcceptedConsultation": {
+    "description": "PAL-82 — after accepting a consultation quote. The lawyer set the time, so it never says the client chose it. {time} is a full date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteAcceptedConsultationNoTime": "Accepted. We'll tell you when your lawyer opens the room.",
+  "@reqQuoteAcceptedConsultationNoTime": {
+    "description": "PAL-82 — after accepting a consultation quote that fixes no time (an instant booking)."
+  },
   "reqQuoteAcceptedInPerson": "Accepted. Please visit your notary at the agreed time to sign in person.",
   "@reqQuoteAcceptedInPerson": {
     "description": "REQ-2 — what happens next for an in-person session. The two outcomes are genuinely different and one sentence cannot cover both."

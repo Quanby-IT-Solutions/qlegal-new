@@ -185,9 +185,7 @@ class BookingQuoteContent extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          value.isVideoMeeting
-                              ? l10n.reqQuoteAcceptedVideo
-                              : l10n.reqQuoteAcceptedInPerson,
+                          _acceptedMessage(l10n, value, selectedSlot),
                           style: theme.textTheme.bodyLarge,
                         ),
                         // The receipt reference (PAL-72): what the client quotes to support.
@@ -219,6 +217,25 @@ class BookingQuoteContent extends StatelessWidget {
 /// The time line follows `resolveAcceptedQuoteSlot`: a fixed `quoteScheduledAt` is the
 /// booked time; offered slots must be picked from (the picker is further down); neither
 /// is an instant booking, scheduled when the client accepts.
+/// What happens next, once the quote is accepted.
+///
+/// **A consultation states its booked time and never says the client chose it**
+/// (PAL-82): the lawyer quotes the time, and a single offered time is the booking. The
+/// time is the quote's own, else the one picked, else the only one offered (the same
+/// order `_ConsultationSummary` reads); with none (an instant booking) the sentence
+/// states no time rather than inventing one.
+String _acceptedMessage(AppL10n l10n, BookingQuote value, DateTime? picked) {
+  if (value.isConsultation) {
+    final DateTime? at = value.scheduledAt ?? picked ?? value.soleSlot;
+    return at == null
+        ? l10n.reqQuoteAcceptedConsultationNoTime
+        : l10n.reqQuoteAcceptedConsultation(PhFormats.dateTime(at));
+  }
+  return value.isVideoMeeting
+      ? l10n.reqQuoteAcceptedVideo
+      : l10n.reqQuoteAcceptedInPerson;
+}
+
 class _ConsultationSummary extends StatelessWidget {
   const _ConsultationSummary({required this.quote});
 
