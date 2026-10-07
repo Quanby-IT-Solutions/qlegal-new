@@ -22,11 +22,14 @@ class _Runtime implements SessionRuntime {
   Completer<RemoteSessionStatus>? pending;
   int reads = 0;
 
+  /// What the server answers when no read is being held.
+  RemoteSessionStatus status = RemoteSessionStatus.active;
+
   @override
   Future<RemoteSessionState> state(String sessionRoomId) async {
     reads++;
     final RemoteSessionStatus status = pending == null
-        ? RemoteSessionStatus.active
+        ? this.status
         : await pending!.future;
     return RemoteSessionState(id: sessionRoomId, status: status);
   }
@@ -73,6 +76,17 @@ class _Video implements SessionVideo {
   Future<void> flipCamera() async {}
 }
 
+/// The socket, with its events stream in the test's hands.
+class _Events extends SocketSessionEvents {
+  _Events() : super(readToken: () async => null);
+
+  final StreamController<SessionEvent> feed =
+      StreamController<SessionEvent>.broadcast();
+
+  @override
+  Stream<SessionEvent> get events => feed.stream;
+}
+
 const VideoParticipant _me = VideoParticipant(
   identity: 'client',
   name: 'Maria',
@@ -91,7 +105,10 @@ const VideoParticipant _notary = VideoParticipant(
 );
 
 void main() {
-  Future<(_Runtime, _Video)> pumpRoute(WidgetTester tester) async {
+  Future<(_Runtime, _Video)> pumpRoute(
+    WidgetTester tester, {
+    SocketSessionEvents? events,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -114,7 +131,7 @@ void main() {
           sessionRuntimeProvider.overrideWithValue(runtime),
           sessionVideoProvider.overrideWithValue(video),
           sessionEventsProvider.overrideWithValue(
-            SocketSessionEvents(readToken: () async => null),
+            events ?? SocketSessionEvents(readToken: () async => null),
           ),
         ],
         child: MaterialApp(
@@ -182,6 +199,34 @@ void main() {
     await tester.pump();
     expect(find.text(l10n.vidNotaryCheckingEndTitle), findsNothing);
     expect(find.text(l10n.vidNotaryDroppedTitle), findsNothing);
+    await tearDown(tester);
+  });
+
+  testWidgets('PAL83-T03: once the server has ended the session, the other party '
+      'leaving the room does not bring the call back', (WidgetTester tester) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    final _Events events = _Events();
+    final (_Runtime runtime, _Video video) = await pumpRoute(
+      tester,
+      events: events,
+    );
+
+    // The end reaches the client first, through the socket; the server confirms it.
+    runtime.status = RemoteSessionStatus.completed;
+    events.feed.add(SessionEvent.sessionEnded);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text(l10n.vidNotaryCheckingEndTitle), findsNothing);
+
+    // Then the lawyer's leaving empties the room. Any read it starts is held open, so a
+    // screen that went back to the call would be caught still saying "checking".
+    final int reads = runtime.reads;
+    runtime.pending = Completer<RemoteSessionStatus>();
+    await notaryLeaves(tester, video);
+    expect(find.text(l10n.vidNotaryCheckingEndTitle), findsNothing);
+    expect(find.text(l10n.vidNotaryDroppedTitle), findsNothing);
+    expect(runtime.reads, reads, reason: 'an ended session asks nothing more');
+    runtime.pending!.complete(RemoteSessionStatus.completed);
     await tearDown(tester);
   });
 

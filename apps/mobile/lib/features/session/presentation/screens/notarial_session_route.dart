@@ -540,30 +540,39 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     setState(() {
       _available = room.phase != VideoPhase.failed;
       _state = _state.copyWith(
-        phase: switch (room.phase) {
-          VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
-          VideoPhase.disconnected => ConnectionPhase.ended,
-          // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
-          // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
-          // and the server is asked underneath (`_readState`, below) so a session that
-          // genuinely ended still says so on its authority rather than the socket's.
-          VideoPhase.dropped => ConnectionPhase.reconnectFailed,
-          // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
-          // notary has not joined — or someone was and is gone. The old mapping sent both
-          // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
-          // a user whose notary simply had not arrived was told about an incident that
-          // never happened. The comment here claimed that was "exactly what it says". It
-          // was not; I had not read the string.
-          VideoPhase.connected
-              when !_isEnp && room.remotes.isEmpty && !room.hasSeenAnyone =>
-            ConnectionPhase.notaryNotJoinedYet,
-          VideoPhase.connected when !_isEnp && room.remotes.isEmpty =>
-            ConnectionPhase.waitingForNotary,
-          VideoPhase.connected => ConnectionPhase.connected,
-          VideoPhase.idle ||
-          VideoPhase.connecting ||
-          VideoPhase.failed => _state.phase,
-        },
+        // **Ended is final** (PAL-83). The server's end and the other party leaving the
+        // call arrive separately: the socket says "ended", then the room empties and,
+        // read alone, an empty room is "their connection dropped". Recorded on a release
+        // build, the client went ended, back to the call for 0.2 s, then ended again;
+        // before the "checking" line it said "connection dropped" until the next poll.
+        phase: _state.phase == ConnectionPhase.ended
+            ? ConnectionPhase.ended
+            : switch (room.phase) {
+                VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
+                VideoPhase.disconnected => ConnectionPhase.ended,
+                // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
+                // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
+                // and the server is asked underneath (`_readState`, below) so a session that
+                // genuinely ended still says so on its authority rather than the socket's.
+                VideoPhase.dropped => ConnectionPhase.reconnectFailed,
+                // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
+                // notary has not joined — or someone was and is gone. The old mapping sent both
+                // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
+                // a user whose notary simply had not arrived was told about an incident that
+                // never happened. The comment here claimed that was "exactly what it says". It
+                // was not; I had not read the string.
+                VideoPhase.connected
+                    when !_isEnp &&
+                        room.remotes.isEmpty &&
+                        !room.hasSeenAnyone =>
+                  ConnectionPhase.notaryNotJoinedYet,
+                VideoPhase.connected when !_isEnp && room.remotes.isEmpty =>
+                  ConnectionPhase.waitingForNotary,
+                VideoPhase.connected => ConnectionPhase.connected,
+                VideoPhase.idle ||
+                VideoPhase.connecting ||
+                VideoPhase.failed => _state.phase,
+              },
         isMicrophoneOn: room.isMicrophoneOn,
         isCameraOn: room.isCameraOn,
         isSpeakerOn: room.isSpeakerOn,
