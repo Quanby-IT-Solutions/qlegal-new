@@ -106,6 +106,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   late final TextEditingController _fee;
   late final List<_QuoteLine> _lines;
   late int _duration;
+
+  /// When the consultation is, as the lawyer quotes it (PAL-72 step 2, decided
+  /// 2026-10-07: one time, sent as the single `quoteProposedSlots` entry, which the
+  /// server also stores as `quoteScheduledAt`). Seeded from the client's own proposal.
+  late DateTime _consultationAt;
   List<Map<String, dynamic>> _catalog = [];
   bool _loadingTypes = false;
   String? _typesError;
@@ -152,6 +157,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     _fee = TextEditingController(
       text: widget.record.data['quoteFeePhp']?.toString() ?? '',
     );
+    _consultationAt = defaultAt;
     _duration = widget.record.number('quoteDurationMinutes', 30);
     if (![30, 60, 90, 120, 150, 180].contains(_duration)) _duration = 30;
     _recording = widget.record.flag('enpRecordingRequested');
@@ -265,6 +271,18 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   }
 
   Future<void> _send() async {
+    if (widget.record.isConsultation &&
+        !widget.bookingQuote &&
+        !_consultationAt.isAfter(DateTime.now())) {
+      // The server refuses a past time ("Offered times must be in the future"); say it
+      // here, in the lawyer's terms, before the round trip.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose a consultation time in the future.'),
+        ),
+      );
+      return;
+    }
     if (!_form.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -331,7 +349,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       await widget.onSend({
         'lineItems': items,
         'notes': _notes.text.trim(),
-        if (!widget.bookingQuote) 'quoteProposedSlots': <String>[],
+        if (!widget.bookingQuote)
+          'quoteProposedSlots': widget.record.isConsultation
+              ? <String>[_consultationAt.toUtc().toIso8601String()]
+              : <String>[],
         'enpRecordingRequested':
             widget.record.text('sessionMode') != 'in_person' && _recording,
         if (!widget.bookingQuote)
@@ -549,6 +570,24 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                             : (n) => setState(() => _duration = n!),
                       ),
                       const SizedBox(height: AppSpacing.md),
+                      if (!widget.bookingQuote) ...[
+                        OutlinedButton.icon(
+                          key: const Key('enp-quote-consultation-time'),
+                          icon: const Icon(Icons.schedule),
+                          label: Text(
+                            'Time · ${DateFormat('MMM d, yyyy · h:mm a').format(_consultationAt)}',
+                          ),
+                          onPressed: _sending
+                              ? null
+                              : () async {
+                                  final date = await _pickDate();
+                                  if (mounted && date != null) {
+                                    setState(() => _consultationAt = date);
+                                  }
+                                },
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       TextFormField(
                         controller: _fee,
                         onChanged: (_) => setState(() {}),

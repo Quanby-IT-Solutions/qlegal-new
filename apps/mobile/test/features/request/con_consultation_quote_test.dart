@@ -274,7 +274,13 @@ void main() {
           (WidgetTester tester) async {
             await pumpQuote(
               tester,
-              consultation(slots: <DateTime>[DateTime.utc(2026, 10, 7, 6)]),
+              consultation(
+                slots: <DateTime>[
+                  // Two: a single offered time is the booked time (QTIME-T02).
+                  DateTime.utc(2026, 10, 7, 6),
+                  DateTime.utc(2026, 10, 8, 6),
+                ],
+              ),
             );
             expect(
               find.text('Choose one of the times your lawyer offered, below.'),

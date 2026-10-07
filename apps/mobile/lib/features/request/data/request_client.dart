@@ -348,6 +348,12 @@ class BookingQuote {
   /// Whether accepting needs a time chosen first.
   bool get requiresSlot => offeredSlots.isNotEmpty;
 
+  /// The only time offered, which is therefore the booked time: there is nothing to
+  /// choose (PAL-72 step 2, decided 2026-10-07: the lawyer quotes a consultation with one
+  /// time). Null when none or several were offered.
+  DateTime? get soleSlot =>
+      offeredSlots.length == 1 ? offeredSlots.single : null;
+
   /// The signing arrangement, where the quote states one (NPR-2).
   ///
   /// **The first line's plan, not a merged one.** Every quoted document in a request shares

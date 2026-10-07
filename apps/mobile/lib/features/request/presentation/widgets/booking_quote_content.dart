@@ -114,7 +114,11 @@ class BookingQuoteContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.xxs),
           QCard(child: Text(note.trim(), style: theme.textTheme.bodyLarge)),
         ],
-        if (value.requiresSlot && !isAccepted) ...<Widget>[
+        // A single offered time is the time ([BookingQuote.soleSlot]), so there is no list
+        // to pick from; the summary states it instead.
+        if (value.requiresSlot &&
+            value.soleSlot == null &&
+            !isAccepted) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(l10n.reqQuoteSlotsTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xxs),
@@ -226,8 +230,10 @@ class _ConsultationSummary extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final int? minutes = quote.durationMinutes;
     final String when = switch (quote) {
-      BookingQuote(scheduledAt: final DateTime at) =>
-        l10n.reqQuoteConsultationBookedFor(PhFormats.dateTime(at)),
+      BookingQuote(scheduledAt: final DateTime at) ||
+      BookingQuote(
+        soleSlot: final DateTime at,
+      ) => l10n.reqQuoteConsultationBookedFor(PhFormats.dateTime(at)),
       BookingQuote(requiresSlot: true) => l10n.reqQuoteConsultationPickTime,
       _ => l10n.reqQuoteConsultationInstant,
     };

@@ -124,6 +124,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   /// The time the user picked, when the notary offered any.
   DateTime? _slot;
 
+  /// The time accepting sends: the one picked, or the only one offered.
+  DateTime? get _chosenSlot => _slot ?? widget.quote?.soleSlot;
+
   /// What a control says while it is working (SF-30).
   ///
   /// **The sentence names the act, not the screen.** All five used to share
@@ -366,7 +369,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     required String? elsewhere,
   }) {
     final BookingQuote? value = widget.quote;
-    final bool slotMissing = (value?.requiresSlot ?? false) && _slot == null;
+    final bool slotMissing =
+        (value?.requiresSlot ?? false) && _chosenSlot == null;
     final bool paysOnline =
         value != null && value.isPaymentRequired && widget.onPay != null;
 
@@ -395,8 +399,8 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 
     final VoidCallback? run = switch (act) {
       QuoteAction.checkPayment => widget.onCheckPayment,
-      QuoteAction.pay => () => widget.onPay!(_slot),
-      _ => () => widget.onAccept(_slot),
+      QuoteAction.pay => () => widget.onPay!(_chosenSlot),
+      _ => () => widget.onAccept(_chosenSlot),
     };
 
     /// **QA-PAY-1 — never agree to a number we have not read**, and never by disabling.
@@ -484,7 +488,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
         QButton.secondary(
           key: const Key('booking-quote-cash'),
           label: l10n.reqQuoteAcceptCash,
-          onPressed: paying || cashBlocked == null ? () => cash(_slot) : null,
+          onPressed: paying || cashBlocked == null
+              ? () => cash(_chosenSlot)
+              : null,
           isLoading: paying,
           loadingLabel: paying ? l10n.reqQuoteAcceptWorking : null,
           disabledReason: paying ? null : cashBlocked,

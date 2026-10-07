@@ -638,7 +638,11 @@ void main() {
             BookingQuoteScreen(
               quote:
                   consultation(
-                    slots: <DateTime>[DateTime.utc(2026, 10, 7, 6)],
+                    slots: <DateTime>[
+                      // Two: a single offered time is the booked time (QTIME-T02).
+                      DateTime.utc(2026, 10, 7, 6),
+                      DateTime.utc(2026, 10, 8, 6),
+                    ],
                   ).withCharge(
                     const QuotePayment(
                       appointmentId: 'a1',
