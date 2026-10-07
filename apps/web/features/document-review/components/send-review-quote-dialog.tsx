@@ -256,9 +256,14 @@ export function SendReviewQuoteDialog({
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 					? enpRecordingRequested
 					: false,
-				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
+				// A consultation has no signers to admit, so it sends no admission mode.
+				...(isConsultation
+					? {}
+					: {
+							signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+								? signerAdmissionMode
+								: "shared_room",
+						}),
 				lineItems: draft.lineItems as never,
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
@@ -658,7 +663,9 @@ export function SendReviewQuoteDialog({
 																			<SelectContent>
 																				{catalogTypes.map(t => (
 																					<SelectItem key={t.id} value={t.id}>
-																						{t.name} · {formatPhpLabel(t.pricePhp)}
+																						{isConsultationQuote
+																							? t.name
+																							: `${t.name} · ${formatPhpLabel(t.pricePhp)}`}
 																					</SelectItem>
 																				))}
 																			</SelectContent>
@@ -821,7 +828,7 @@ export function SendReviewQuoteDialog({
 									/>
 								</section>
 
-								{isVideoMeeting ? (
+								{isVideoMeeting && !isConsultationQuote ? (
 									<div className="space-y-2">
 										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
 										<Select
