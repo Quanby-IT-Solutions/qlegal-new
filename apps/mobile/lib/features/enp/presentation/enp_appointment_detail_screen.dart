@@ -284,8 +284,6 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     // CON-14 copy sweep: a consultation is run by a lawyer for a client, not by an ENP
     // for a principal.
     final consultation = r.isConsultation;
-    final pro = consultation ? 'lawyer' : 'ENP';
-    final party = consultation ? 'client' : 'principal';
     return [
       (
         title: consultation ? 'Request received' : 'Upload received',
@@ -297,8 +295,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       (
         title: 'Quotation sent',
         description: quoted
-            ? '${r.text('enpName', 'The $pro')} issued a quote for this ${consultation ? 'consultation' : 'upload'}.'
-            : 'Waiting for the $pro to issue a quote.',
+            ? consultation
+                  ? '${r.text('enpName', 'The lawyer')} issued a quote for this consultation.'
+                  : '${r.text('enpName', 'The ENP')} issued a quote for this upload.'
+            : consultation
+            ? 'Waiting for the lawyer to issue a quote.'
+            : 'Waiting for the ENP to issue a quote.',
         time: r.data['quoteSentAt'],
         state: quoted
             ? 'complete'
@@ -310,7 +312,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         title: 'Payment received',
         description: paid
             ? 'Quote accepted${r.text('respondedAt').isEmpty ? ' and payment confirmed' : ''}.'
-            : 'Waiting for the $party to accept and pay the quote.',
+            : consultation
+            ? 'Waiting for the client to accept and pay the quote.'
+            : 'Waiting for the principal to accept and pay the quote.',
         time: r.data['respondedAt'] ?? _meeting?.data['confirmedAt'],
         state: paid
             ? 'complete'
@@ -324,7 +328,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             ? r.isConsultation
                   ? 'Consultation room opened.'
                   : 'Remote online notarization room opened.'
-            : 'Waiting for the $pro to open the room.',
+            : consultation
+            ? 'Waiting for the lawyer to open the room.'
+            : 'Waiting for the ENP to open the room.',
         time: started
             ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
             : null,
@@ -338,7 +344,6 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   String next(EnpRecord r) {
-    final party = r.isConsultation ? 'client' : 'principal';
     if (r.status == 'open') {
       return r.isConsultation
           ? 'Approve the request, then send a quote.'
@@ -346,10 +351,18 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     }
     if (r.status == 'pending') {
       return r.ownedBy(widget.profile.id)
-          ? 'Send the quote to the $party.'
-          : 'Wait for the ${r.isConsultation ? 'lawyer' : 'ENP'} to send a quote.';
+          ? (r.isConsultation
+                ? 'Send the quote to the client.'
+                : 'Send the quote to the principal.')
+          : (r.isConsultation
+                ? 'Wait for the lawyer to send a quote.'
+                : 'Wait for the ENP to send a quote.');
     }
-    if (r.status == 'quote_sent') return 'Wait for the $party to pay.';
+    if (r.status == 'quote_sent') {
+      return r.isConsultation
+          ? 'Wait for the client to pay.'
+          : 'Wait for the principal to pay.';
+    }
     if (_meeting != null) {
       final consultation = _meeting!.isConsultation;
       return switch (_meeting!.status) {
