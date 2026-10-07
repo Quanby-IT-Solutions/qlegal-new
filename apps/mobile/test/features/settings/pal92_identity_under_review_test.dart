@@ -28,6 +28,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/settings/presentation/widgets/settings_profile_summary.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -59,6 +60,9 @@ void main() {
 
   /// When set, a read waits for it, so the in-flight state can be seen.
   Completer<void>? hold;
+
+  /// The server's "check HyperVerge now" route, faked: counts asks.
+  late _Client client;
   Override profileOverride() =>
       currentProfileProvider.overrideWith((Ref ref) async {
         reads++;
@@ -70,6 +74,7 @@ void main() {
     answers = <UserProfile>[_profile(IdentityStatus.pending)];
     reads = 0;
     hold = null;
+    client = _Client();
   });
 
   Widget app(Widget home) => MaterialApp(
@@ -149,6 +154,7 @@ void main() {
         retry: (int _, Object _) => null,
         overrides: [
           profileOverride(),
+          profileClientProvider.overrideWithValue(client),
           sharedPreferencesProvider.overrideWithValue(prefs),
           dioProvider.overrideWithValue(Dio()..httpClientAdapter = _NoServer()),
         ],
@@ -249,6 +255,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileOverride(),
+            profileClientProvider.overrideWithValue(client),
             draftSecureStorageProvider.overrideWithValue(vault),
           ],
           child: app(const RequestWizardRoute()),
@@ -307,6 +314,7 @@ void main() {
         ProviderScope(
           overrides: [
             profileOverride(),
+            profileClientProvider.overrideWithValue(client),
             dioProvider.overrideWithValue(
               Dio()..httpClientAdapter = _NoServer(),
             ),
@@ -370,6 +378,129 @@ void main() {
       await container.read(currentProfileProvider.future);
       expect(reads, 2);
     });
+  });
+
+  group('PAL92-T07 — Check again asks the server to check HyperVerge (AC2)', () {
+    // Found on the merged backend, 2026-10-07: the reviewer approved migs24x and the app
+    // kept saying "being checked", because re-reading the profile only shows what the
+    // server knows, and the server learns of a manual decision by a webhook that was not
+    // arriving. The web asks `refresh-status` every 15 s while pending; after this change
+    // the same tap turned the device to "Identity verified" within seconds.
+    Future<void> pumpSettings(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final ProviderContainer container = ProviderContainer(
+        retry: (int _, Object _) => null,
+        overrides: [
+          profileOverride(),
+          profileClientProvider.overrideWithValue(client),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          dioProvider.overrideWithValue(Dio()..httpClientAdapter = _NoServer()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final ProviderSubscription<AsyncValue<UserProfile?>> keep = container
+          .listen(currentProfileProvider, (_, _) {});
+      addTearDown(keep.close);
+      await container.read(currentProfileProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: app(
+            SettingsRoute(
+              onAppearance: () {},
+              onLanguage: () {},
+              onNotifications: () {},
+              onPrivacy: () {},
+              onLegal: () {},
+              onContact: () {},
+              onVerifyIdentity: () {},
+              onBack: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('opening Settings while under review asks, then re-reads', (
+      WidgetTester tester,
+    ) async {
+      await pumpSettings(tester);
+      expect(client.asks, 1);
+      expect(reads, 2);
+    });
+
+    testWidgets('a status that is not under review is not asked about', (
+      WidgetTester tester,
+    ) async {
+      answers = <UserProfile>[_profile(IdentityStatus.unverified)];
+      await pumpSettings(tester);
+      expect(client.asks, 0);
+    });
+
+    testWidgets('a decision the server applies in the background still shows', (
+      WidgetTester tester,
+    ) async {
+      // The server answers "updated" and promotes the profile a moment later, so the first
+      // re-read can still say pending.
+      client.updated = true;
+      answers = <UserProfile>[
+        _profile(IdentityStatus.pending),
+        _profile(IdentityStatus.pending),
+        _profile(IdentityStatus.pending),
+        _profile(IdentityStatus.verified),
+      ];
+      await pumpSettings(tester);
+      expect(find.text(l10n.setProfileUnderReview), findsOneWidget);
+
+      await tester.pump(identityRecheckInterval);
+      await tester.pump();
+      await tester.pump(identityRecheckInterval);
+      await tester.pump();
+
+      expect(find.text(l10n.setProfileVerified), findsOneWidget);
+      expect(reads, 4);
+    });
+
+    testWidgets('Check again on the request gate asks before re-reading', (
+      WidgetTester tester,
+    ) async {
+      final InMemorySecureStore vault = InMemorySecureStore();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileOverride(),
+            profileClientProvider.overrideWithValue(client),
+            draftSecureStorageProvider.overrideWithValue(vault),
+          ],
+          child: app(const RequestWizardRoute()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('request-identity-check-again')));
+      await tester.pumpAndSettle();
+      expect(client.asks, 1);
+      expect(reads, 2);
+    });
+
+    test(
+      'the client posts to the route the web uses and reads "updated"',
+      () async {
+        final _Recording adapter = _Recording('{"result":"updated"}');
+        final HttpProfileClient http = HttpProfileClient(
+          Dio()..httpClientAdapter = adapter,
+        );
+        expect(await http.refreshIdentityStatus(), isTrue);
+        expect(adapter.method, 'POST');
+        expect(adapter.path, endsWith('/onboarding/hyperverge/refresh-status'));
+
+        adapter.body = '{"result":"throttled"}';
+        expect(await http.refreshIdentityStatus(), isFalse);
+      },
+    );
   });
 
   group('PAL92-T06 — the identity check screen (AC4)', () {
@@ -517,6 +648,62 @@ class _NoServer implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async => ResponseBody.fromString('{}', 404);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Client implements ProfileClient {
+  int asks = 0;
+  bool updated = false;
+
+  @override
+  Future<bool> refreshIdentityStatus() async {
+    asks++;
+    return updated;
+  }
+
+  @override
+  Future<UserProfile> me() => throw UnimplementedError();
+
+  @override
+  Future<UserProfile> updateName(String name) => throw UnimplementedError();
+
+  @override
+  Future<void> ensureClientProfile() => throw UnimplementedError();
+
+  @override
+  Future<void> updateNameParts({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+  }) => throw UnimplementedError();
+}
+
+/// Records the one request it is sent and answers [body].
+class _Recording implements HttpClientAdapter {
+  _Recording(this.body);
+
+  String body;
+  String? method;
+  String? path;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    method = options.method;
+    path = options.uri.path;
+    return ResponseBody.fromString(
+      body,
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
 
   @override
   void close({bool force = false}) {}

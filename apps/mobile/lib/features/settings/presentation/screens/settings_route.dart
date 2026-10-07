@@ -269,7 +269,8 @@ class _IdentityReviewRefreshState
     final bool underReview =
         ref.read(currentProfileProvider).value?.identityStatus.isUnderReview ??
         false;
-    if (underReview) ref.invalidate(currentProfileProvider);
+    // Asks the server to check HyperVerge too, not only re-read (see `recheckIdentity`).
+    if (underReview) unawaited(recheckIdentity(context, ref));
   }
 
   @override
