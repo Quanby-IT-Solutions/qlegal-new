@@ -40,6 +40,7 @@ describe("useForgotPasswordMutation", () => {
 		expect(mocks.requestPasswordReset).toHaveBeenCalledWith({
 			email: "enp@example.com",
 			redirectTo: PASSWORD_RESET_REDIRECT_PATH,
+			fetchOptions: { headers: { "x-qlegal-platform-id": "notarioph" } },
 		})
 	})
 
