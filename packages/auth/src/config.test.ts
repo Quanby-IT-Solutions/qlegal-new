@@ -16,6 +16,7 @@ import {
 	resolveSignOutCookieDomains,
 	resolveSignOutCookiePaths,
 	resolveUseSecureCookies,
+	rewriteAuthUrlForPlatform,
 	setAuthLifecycleHandlers,
 	shouldClearAuthCookiesBeforePath,
 } from "./config.js"
@@ -489,5 +490,41 @@ describe("notifyPasswordResetEmail", () => {
 				url: "https://app.example.test/reset",
 			})
 		).resolves.toBeUndefined()
+	})
+})
+
+describe("rewriteAuthUrlForPlatform", () => {
+	it("rewrites Notario reset URLs to the Notario trusted origin", () => {
+		const url = rewriteAuthUrlForPlatform(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+			{
+				platformId: "notarioph",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+			}
+		)
+
+		expect(url).toBe(
+			"https://merged-notarioph.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password"
+		)
+	})
+
+	it("leaves QLegal reset URLs on the QLegal trusted origin", () => {
+		const url = rewriteAuthUrlForPlatform(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+			{
+				platformId: "qlegal",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+			}
+		)
+
+		expect(url).toBe(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password"
+		)
 	})
 })

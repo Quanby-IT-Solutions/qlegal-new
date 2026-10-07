@@ -19,7 +19,9 @@ import {
 } from "./global-profile.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
+	DEFAULT_PLATFORM_ID,
 	getCurrentAuthPlatformId,
+	NOTARIO_PLATFORM_ID,
 	PLATFORM_ID_COOKIE_NAME,
 	resolvePlatformIdFromHeaders,
 	setCurrentAuthPlatformContext,
@@ -963,6 +965,44 @@ function resolveTrustedOrigins(baseURL?: string): string[] {
 	return [...origins]
 }
 
+function originMatchesPlatform(origin: string, platformId: string | null | undefined): boolean {
+	const hostname = hostnameFromOrigin(origin)?.toLowerCase() ?? ""
+	if (platformId === NOTARIO_PLATFORM_ID) return hostname.includes("notario")
+	if (platformId === DEFAULT_PLATFORM_ID) return hostname.includes("qlegal")
+	return false
+}
+
+export function rewriteAuthUrlForPlatform(
+	url: string,
+	input: {
+		platformId?: string | null
+		trustedOrigins?: readonly string[]
+	} = {}
+): string {
+	const normalizedUrlOrigin = normalizeOrigin(url)
+	if (!normalizedUrlOrigin) return url
+
+	const trustedOrigins = (
+		input.trustedOrigins ?? normalizeTrustedOrigins(authEnv.BETTER_AUTH_TRUSTED_ORIGINS)
+	)
+		.map(origin => normalizeOrigin(origin))
+		.filter((origin): origin is string => Boolean(origin))
+	const platformOrigin = trustedOrigins.find(origin =>
+		originMatchesPlatform(origin, input.platformId)
+	)
+	if (!platformOrigin || platformOrigin === normalizedUrlOrigin) return url
+
+	try {
+		const nextUrl = new URL(url)
+		const nextOrigin = new URL(platformOrigin)
+		nextUrl.protocol = nextOrigin.protocol
+		nextUrl.host = nextOrigin.host
+		return nextUrl.toString()
+	} catch {
+		return url
+	}
+}
+
 /**
  * Creates a Better Auth instance configured with Drizzle adapter.
  *
@@ -1208,13 +1248,15 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
+				const platformId =
+					(user as { platformId?: string | null }).platformId ?? getCurrentAuthPlatformId()
 				await notifyPasswordResetEmail({
 					user: {
 						id: user.id,
 						email: user.email,
 						name: user.name?.trim() || "",
 					},
-					url,
+					url: rewriteAuthUrlForPlatform(url, { platformId }),
 				})
 			},
 		},
