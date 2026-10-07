@@ -5441,6 +5441,19 @@ class AppL10nEn extends AppL10n {
   String get reqPurposeConsultation => 'Consultation';
 
   @override
+  String get reqConsultationWhenLabel => 'When would you like it?';
+
+  @override
+  String get reqConsultationChooseTime => 'Choose a date and time';
+
+  @override
+  String get reqConsultationTimeHint =>
+      'Your lawyer may propose a different time when they quote.';
+
+  @override
+  String get reqConsultationTimePast => 'Choose a time in the future.';
+
+  @override
   String get reqPurposeConsultationBody =>
       'Talk to a lawyer on video. Bring a document to go through, or none at all.';
 
@@ -11245,6 +11258,20 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqPurposeConsultation => '«Çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get reqConsultationWhenLabel => '«Ŵĥéñ ŵôûļð ÿôû ļîķé îţ? ng ang mga»';
+
+  @override
+  String get reqConsultationChooseTime => '«Çĥôôšé á ðáţé áñð ţîmé ng ang mga»';
+
+  @override
+  String get reqConsultationTimeHint =>
+      '«Ÿôûř ļáŵÿéř máÿ přôpôšé á ðîfféřéñţ ţîmé ŵĥéñ ţĥéÿ qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqConsultationTimePast =>
+      '«Çĥôôšé á ţîmé îñ ţĥé fûţûřé. ng ang mga sa»';
 
   @override
   String get reqPurposeConsultationBody =>

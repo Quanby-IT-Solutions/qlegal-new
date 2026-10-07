@@ -201,7 +201,7 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
-					{quotation?.show ? (
+					{quotation?.show && feeRequired ? (
 						<SessionQuotationBreakdown
 							audience="client"
 							qreditLines={quotation.qreditLines}
@@ -213,9 +213,9 @@ export function BookingQuoteReviewDialog({
 							onlineFacilityFeePhp={0}
 							onlineFacilityHint={null}
 						/>
-					) : quoteTotalPhp > 0 ? (
+					) : attachmentsQ.isLoading ? null : (
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
-					) : null}
+					)}
 
 					{feeRequired && paymentAppointment && !paymentsDisabled ? (
 						<BookingQuotePaymentContent

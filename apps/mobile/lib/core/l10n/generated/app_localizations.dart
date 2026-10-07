@@ -9300,6 +9300,30 @@ abstract class AppL10n {
   /// **'Consultation'**
   String get reqPurposeConsultation;
 
+  /// REQ-1 / `WN-288` — the consultation time question. The create contract refuses a consultation without exactly one future requested time, and the lawyer may propose another at quote time.
+  ///
+  /// In en, this message translates to:
+  /// **'When would you like it?'**
+  String get reqConsultationWhenLabel;
+
+  /// REQ-1 / `WN-288` — the control that opens the date and time pickers, before anything is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date and time'**
+  String get reqConsultationChooseTime;
+
+  /// REQ-1 / `WN-288` — what the client is agreeing to: a request, not a booking. Says it before they choose rather than after the lawyer moves it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer may propose a different time when they quote.'**
+  String get reqConsultationTimeHint;
+
+  /// REQ-1 / `WN-288` — the chosen time has passed while the wizard was open. The server refuses it; this says so first, in the same words the lawyer’s quote sheet uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time in the future.'**
+  String get reqConsultationTimePast;
+
   /// REQ-1 / NPR-2 — names the two things that differ from a notarization: it is a conversation, and the document is optional.
   ///
   /// In en, this message translates to:

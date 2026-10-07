@@ -24,6 +24,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -871,30 +872,15 @@ export function StepCreateMeeting({
 					)}
 				>
 					<div className="space-y-3">
-						<div className="grid grid-cols-2 gap-3">
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-date" className="text-xs">
-									Date (optional)
-								</Label>
-								<Input
-									id="qs-meeting-date"
-									type="date"
-									value={meeting.date}
-									onChange={e => onUpdate({ date: e.target.value })}
-								/>
-							</div>
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-time" className="text-xs">
-									Time (optional)
-								</Label>
-								<Input
-									id="qs-meeting-time"
-									type="time"
-									value={meeting.time}
-									onChange={e => onUpdate({ time: e.target.value })}
-								/>
-							</div>
-						</div>
+						<DateTimePicker
+							id="qs-meeting"
+							date={meeting.date}
+							time={meeting.time}
+							onChange={next => onUpdate(next)}
+							dateLabel="Date (optional)"
+							timeLabel="Time (optional)"
+							size="sm"
+						/>
 
 						{!ienFromReview ? (
 							<div className="space-y-1">

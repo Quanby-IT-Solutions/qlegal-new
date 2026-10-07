@@ -266,6 +266,19 @@ class RequestDraft {
   /// **A video request needs a recording answer.** `clientRecordingRequested` decides
   /// whether the room is recorded; sending an unasked null as "no" would make a silent
   /// default out of a decision the client is entitled to make.
+  /// Whether the consultation carries a time the server will accept (`WN-288`).
+  ///
+  /// **The create contract stopped accepting a consultation without one.**
+  /// `CreateDocumentReviewRequestSchema` now refuses anything but exactly one future
+  /// `proposedSlots` entry — *"Choose a date and time for your consultation."* — and this
+  /// wizard sent `proposedSlots: []` for every request, so every consultation booked from
+  /// the phone came back a 400. The client picks the time; the lawyer may move it at quote
+  /// time, which is what `ConsultationScheduleSummary` tells them on the web.
+  bool get hasConsultationTime {
+    final DateTime? at = scheduledAt;
+    return at != null && at.isAfter(DateTime.now());
+  }
+
   bool isComplete(RequestStep step) => switch (step) {
     RequestStep.purpose => purpose != null,
     // **A consultation may have nothing to read yet** (NPR-2). The create contract refuses
@@ -279,7 +292,10 @@ class RequestDraft {
           (!effectivePurpose.asksRecordingFor(mode) ||
               clientRecordingRequested != null) &&
           (effectivePurpose != AppointmentPurpose.consultation ||
-              ConsultationDuration.isAllowed(consultationDurationMinutes ?? 0)),
+              (ConsultationDuration.isAllowed(
+                    consultationDurationMinutes ?? 0,
+                  ) &&
+                  hasConsultationTime)),
     RequestStep.review => false,
   };
 

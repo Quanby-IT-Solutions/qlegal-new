@@ -151,6 +151,29 @@ export const BulkScSyncResultSchema = z.object({
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
 
+/** Deployment-level facts printed on the notarial register export. */
+export const RegistryExportContextSchema = z.object({
+	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */
+	enfAccreditationNo: z.string().nullable(),
+})
+export type RegistryExportContext = z.infer<typeof RegistryExportContextSchema>
+
+export const EnpLedgerSignatureSchema = z.object({
+	imageData: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+})
+export type EnpLedgerSignature = z.infer<typeof EnpLedgerSignatureSchema>
+
+/** `imageData: null` clears the saved signature. */
+export const SaveEnpLedgerSignatureSchema = z.object({
+	imageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/png;base64,"), "Signature must be a PNG data URL")
+		.nullable(),
+})
+
 export const SubmitMonthlyNotarialBookSchema = z.object({
 	/** Calendar book key: YYYY-MM (book month = MM). */
 	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),

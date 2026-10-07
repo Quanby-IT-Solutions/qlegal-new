@@ -6944,6 +6944,22 @@
   "@reqPurposeConsultation": {
     "description": "REQ-1 / NPR-2 — `appointmentPurpose: consultation`."
   },
+  "reqConsultationWhenLabel": "When would you like it?",
+  "@reqConsultationWhenLabel": {
+    "description": "REQ-1 / `WN-288` — the consultation time question. The create contract refuses a consultation without exactly one future requested time, and the lawyer may propose another at quote time."
+  },
+  "reqConsultationChooseTime": "Choose a date and time",
+  "@reqConsultationChooseTime": {
+    "description": "REQ-1 / `WN-288` — the control that opens the date and time pickers, before anything is chosen."
+  },
+  "reqConsultationTimeHint": "Your lawyer may propose a different time when they quote.",
+  "@reqConsultationTimeHint": {
+    "description": "REQ-1 / `WN-288` — what the client is agreeing to: a request, not a booking. Says it before they choose rather than after the lawyer moves it."
+  },
+  "reqConsultationTimePast": "Choose a time in the future.",
+  "@reqConsultationTimePast": {
+    "description": "REQ-1 / `WN-288` — the chosen time has passed while the wizard was open. The server refuses it; this says so first, in the same words the lawyer’s quote sheet uses."
+  },
   "reqPurposeConsultationBody": "Talk to a lawyer on video. Bring a document to go through, or none at all.",
   "@reqPurposeConsultationBody": {
     "description": "REQ-1 / NPR-2 — names the two things that differ from a notarization: it is a conversation, and the document is optional."

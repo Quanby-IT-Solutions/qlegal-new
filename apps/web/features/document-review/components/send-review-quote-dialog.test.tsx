@@ -79,6 +79,9 @@ vi.mock("@/core/components/ui/select", () => {
 	}
 })
 
+/** A week out, so the consultation's meeting time seeds itself and stays in the future. */
+const clientRequestedAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+
 function request(purpose: "consultation" | "notarization"): DocumentReviewRequest {
 	return {
 		id: "rev_1",
@@ -86,7 +89,10 @@ function request(purpose: "consultation" | "notarization"): DocumentReviewReques
 		status: "pending",
 		sessionMode: "remote",
 		appointmentPurpose: purpose,
-		proposedSlots: [],
+		// A consultation quote now carries a meeting time (PAL-88, and `consultationScheduledAt`
+		// on the merged contract): the dialog seeds it from what the client asked for and the
+		// send is refused without one, so the request this test quotes has to have asked.
+		proposedSlots: purpose === "consultation" ? [clientRequestedAt] : [],
 		quoteFeePhp: purpose === "consultation" ? 500 : null,
 		quoteDurationMinutes: purpose === "consultation" ? 30 : null,
 		signerAdmissionMode: "shared_room",

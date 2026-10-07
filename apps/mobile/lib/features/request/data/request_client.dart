@@ -1107,8 +1107,14 @@ class HttpRequestClient implements RequestClient {
         // `estimateConsultationSessionTokenCharge` still adds a Qredit for 50 MB.
         if (!isConsultation)
           'uploadLimitMb': normalizeUploadLimitMb(draft.uploadLimitMb),
-        // The client suggests no times. Scheduling is the ENP's, at quote time.
-        'proposedSlots': const <String>[],
+        // **A consultation carries the client's requested time; a notarisation does not**
+        // (`WN-288`). `CreateDocumentReviewRequestSchema` refuses a consultation with
+        // anything but exactly one future slot — "Choose a date and time for your
+        // consultation." — while a notarisation's scheduling is still the ENP's, at quote
+        // time, which is what the empty list says.
+        'proposedSlots': isConsultation && draft.scheduledAt != null
+            ? <String>[draft.scheduledAt!.toUtc().toIso8601String()]
+            : const <String>[],
         // **Sent only when an invitation named one.** A booking invite carries an ENP, and
         // the contract's `enpId` is optional precisely for that case — so the one route
         // that legitimately knows a notary keeps working, while the wizard never asks.

@@ -8,6 +8,7 @@ import {
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -170,22 +171,18 @@ function SignerScheduleField({
 					</span>
 				) : null}
 			</div>
-			<Input
+			<DateTimeLocalPicker
 				id={id}
-				type="datetime-local"
-				className="h-8 text-xs"
+				dateLabel={null}
+				timeLabel={null}
+				ariaLabel="Schedule"
+				size="sm"
 				disabled={disabled || !onChange}
 				min={scheduleMin}
 				value={value}
-				readOnly={!onChange || disabled}
-				onChange={
-					onChange
-						? event => {
-								const nextValue = event.target.value
-								onChange(nextValue ? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)) : "")
-							}
-						: undefined
-				}
+				onChange={nextValue => {
+					onChange?.(clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)))
+				}}
 			/>
 		</div>
 	)

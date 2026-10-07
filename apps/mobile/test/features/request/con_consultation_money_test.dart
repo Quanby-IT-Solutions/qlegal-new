@@ -298,10 +298,13 @@ void main() {
 
     test('CON3-T02: a remote consultation is complete at the mode step with no '
         'recording answer', () {
-      const RequestDraft draft = RequestDraft(
+      final RequestDraft draft = RequestDraft(
         purpose: AppointmentPurpose.consultation,
         consultationDurationMinutes: 30,
         mode: SessionMode.remote,
+        // `WN-288` — the step also asks when, since the create contract refuses a
+        // consultation without exactly one future requested time.
+        scheduledAt: DateTime.now().add(const Duration(days: 1)),
       );
       expect(draft.clientRecordingRequested, isNull);
       expect(draft.isComplete(RequestStep.mode), isTrue);

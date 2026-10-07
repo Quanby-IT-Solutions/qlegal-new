@@ -364,6 +364,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           'quoteProposedSlots': widget.record.isConsultation
               ? <String>[_consultationAt.toUtc().toIso8601String()]
               : <String>[],
+        // **The field the server reads first** (`WN-288`). `dev` gave the consultation
+        // quote a meeting time of its own — `consultationScheduledAt`, validated as a
+        // real future instant — and `resolveConsultationQuoteSchedule` now takes it
+        // ahead of `quoteProposedSlots`, which its own comment calls the legacy offered
+        // slot. Web's quote dialog sends the new field; this sent only the old one, and
+        // two ENP surfaces disagreeing about where the meeting time lives is how one of
+        // them quietly stops being read.
+        //
+        // Both are sent with the same instant: the client's own "times your notary
+        // offered" list is read from `quoteProposedSlots`, so dropping it here would take
+        // the time off the screen the client accepts the quote on.
+        if (!widget.bookingQuote && widget.record.isConsultation)
+          'consultationScheduledAt': _consultationAt.toUtc().toIso8601String(),
         'enpRecordingRequested':
             widget.record.text('sessionMode') != 'in_person' && _recording,
         // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission

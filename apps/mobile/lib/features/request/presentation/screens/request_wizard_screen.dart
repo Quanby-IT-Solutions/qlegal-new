@@ -144,6 +144,11 @@ class RequestWizardScreen extends StatelessWidget {
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
       purpose: draft.effectivePurpose,
+      consultationAt: draft.scheduledAt,
+      onConsultationAtChanged:
+          draft.effectivePurpose == AppointmentPurpose.consultation
+          ? (DateTime when) => onDraftChanged(draft.scheduledFor(when))
+          : null,
       consultationDurationMinutes: draft.consultationDurationMinutes,
       onConsultationDurationChanged:
           draft.effectivePurpose == AppointmentPurpose.consultation

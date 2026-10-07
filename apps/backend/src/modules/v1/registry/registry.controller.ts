@@ -9,6 +9,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
+import { scNormalizeId } from "@/services/sc-registry/supreme-court-client"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
@@ -142,6 +143,35 @@ export class RegistryController {
 			}
 			applyCommonScenario(scenario, "Registry Stats")
 			return this.service.getStatsForEnp(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.getLedgerSignature)
+	async getLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.getLedgerSignature).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			return this.service.getLedgerSignature(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.exportContext)
+	async exportContext(@Session() session: UserSession) {
+		return implement(v1.registry.exportContext).handler(async ({ context }) => {
+			await resolveRegistryEnpUserId(session, context, this.service)
+			return { enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null }
+		})
+	}
+
+	@Implement(v1.registry.saveLedgerSignature)
+	async saveLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			if (enpUserId !== session.user.id) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the ENP can set their own ledger signature.",
+				})
+			}
+			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
 	}
 

@@ -35,6 +35,8 @@ import {
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
+import { resolveConsultationScheduleDisplay } from "../lib/consultation-schedule"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -92,6 +94,8 @@ export function DocumentReviewQuoteDialog({
 	const selectedSlot = soleSlot ?? pickedSlot
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
+	/** Whether `ConsultationScheduleSummary` will draw anything for this request. */
+	const scheduleSummary = request ? resolveConsultationScheduleDisplay(request) : null
 	const canPreparePayment =
 		open && mode === "review" && feeRequired && slotReady && Boolean(request)
 	const aptQ = useAppointmentQuery(
@@ -336,12 +340,20 @@ export function DocumentReviewQuoteDialog({
 								<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 							</div>
 
-							{soleSlot ? (
+							{request ? <ConsultationScheduleSummary request={request} viewer="client" /> : null}
+
+							{/*
+							 * The summary above says the meeting time whenever it knows one, and says
+							 * it better — it also names the time the client originally asked for when
+							 * the lawyer moved it. "Booked for" stays for the case it does not cover:
+							 * a single offered slot on a request it has nothing to show for.
+							 */}
+							{soleSlot && !scheduleSummary ? (
 								<div className="space-y-1">
 									<p className="text-sm font-medium">Booked for</p>
 									<p className="text-sm">{new Date(soleSlot).toLocaleString()}</p>
 								</div>
-							) : requiresSlot ? (
+							) : soleSlot ? null : requiresSlot ? (
 								<div className="space-y-2">
 									<p className="text-sm font-medium">Available times</p>
 									<RadioGroup

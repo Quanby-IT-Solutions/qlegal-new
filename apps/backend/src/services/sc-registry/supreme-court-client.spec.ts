@@ -7,6 +7,7 @@ import {
 	resolveModeOfNotarization,
 	scAddressFromProfile,
 	supremeCourtRequest,
+	uploadEnbToSupremeCourt,
 	uploadNotarialPdfToSupremeCourt,
 } from "./supreme-court-client"
 
@@ -249,5 +250,87 @@ describe("uploadNotarialPdfToSupremeCourt", () => {
 				notarialDocumentType: "jurats",
 			})
 		).rejects.toThrow(/NRN is required/)
+	})
+})
+
+describe("uploadEnbToSupremeCourt", () => {
+	const originalFetch = global.fetch
+	const args = {
+		token: "id-tok",
+		notaryFacilityNumber: "NFN-2026-00001",
+		notaryPublicNumber: "NPN-2026-00074",
+		notarialBookNumber: 10,
+		year: 2026,
+		month: 10,
+		pdfBytes: Buffer.from("%PDF-1.4"),
+	}
+
+	afterEach(() => {
+		global.fetch = originalFetch
+		jest.restoreAllMocks()
+	})
+
+	it("requests a presigned URL then PUTs the PDF without a confirm step", async () => {
+		const uploadUrl = "https://s3.example.com/enb/book-10.pdf?sig=1"
+		const s3Key = "enb/NFN-2026-00001/NPN-2026-00074/2026/10/book-10.pdf"
+
+		global.fetch = jest.fn(async (url: string | URL, init?: RequestInit) => {
+			const u = String(url)
+			const method = (init?.method ?? "GET").toUpperCase()
+
+			if (u.endsWith("/enb/upload") && method === "POST") {
+				expect(JSON.parse(String(init?.body ?? "{}"))).toEqual({
+					notaryFacilityNumber: "NFN-2026-00001",
+					notaryPublicNumber: "NPN-2026-00074",
+					notarialBookNumber: 10,
+					year: 2026,
+					month: 10,
+				})
+				return jsonResponse(200, {
+					message: "Presigned URL generated",
+					documentId: "doc-1",
+					uploadUrl,
+					s3Key,
+					expiresIn: 3600,
+				})
+			}
+
+			if (u === uploadUrl && method === "PUT") {
+				const headers = init?.headers as Record<string, string>
+				expect(headers["Content-Type"]).toBe("application/pdf")
+				expect(headers.Authorization).toBeUndefined()
+				return { ok: true, status: 200, text: async () => "" }
+			}
+
+			throw new Error(`Unexpected fetch: ${method} ${u}`)
+		}) as unknown as typeof fetch
+
+		await expect(uploadEnbToSupremeCourt(args)).resolves.toEqual({
+			status: "uploaded",
+			documentId: "doc-1",
+			s3Key,
+		})
+		expect((global.fetch as jest.Mock).mock.calls).toHaveLength(2)
+	})
+
+	it("reports 409 as already_exists instead of throwing", async () => {
+		global.fetch = jest.fn(async () =>
+			jsonResponse(409, {
+				detail: "ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
+			})
+		) as unknown as typeof fetch
+
+		await expect(uploadEnbToSupremeCourt(args)).resolves.toEqual({
+			status: "already_exists",
+			detail: "ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
+		})
+	})
+
+	it("rejects a non-positive book number before calling SC", async () => {
+		global.fetch = jest.fn() as unknown as typeof fetch
+		await expect(uploadEnbToSupremeCourt({ ...args, notarialBookNumber: 0 })).rejects.toThrow(
+			/positive integer/
+		)
+		expect(global.fetch).not.toHaveBeenCalled()
 	})
 })

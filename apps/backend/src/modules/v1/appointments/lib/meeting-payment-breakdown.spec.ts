@@ -171,3 +171,23 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.totalPhp).toBe(336)
 	})
 })
+
+describe("₱0 notarial quote", () => {
+	it.each([
+		["card", () => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2 })],
+		[
+			"QR Ph flat MDR",
+			() => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2, paymentBrandLabel: "QR Ph" }),
+		],
+		["tokens", () => computeTokensMeetingPaymentBreakdown(0, 2)],
+		["cash", () => computeCashMeetingPaymentBreakdown(0, 2)],
+	])("bills the client ₱0 but keeps the Qredit count (%s)", (_label, compute) => {
+		const breakdown = compute()
+		expect(breakdown.notarialFeePhp).toBe(0)
+		expect(breakdown.qreditsConsumed).toBe(2)
+		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(0)
+	})
+})
