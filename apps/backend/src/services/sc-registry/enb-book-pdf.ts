@@ -354,9 +354,15 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	startPage()
 
 	if (pages.length === 1 && acts.length === 0) {
+		const emptyNote = wrapText(
+			"No notarial acts were recorded in this month.",
+			font,
+			FONT_SIZE,
+			(widths[0] ?? 0) - CELL_PADDING * 2
+		)
 		drawCellRow(
-			COLUMNS.map(() => [""]),
-			lineHeight + CELL_PADDING * 2,
+			COLUMNS.map((_, i) => (i === 0 ? emptyNote : [""])),
+			emptyNote.length * lineHeight + CELL_PADDING * 2,
 			font,
 			FONT_SIZE,
 			false

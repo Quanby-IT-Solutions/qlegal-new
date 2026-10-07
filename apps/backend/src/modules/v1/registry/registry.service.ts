@@ -29,6 +29,9 @@ import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	manilaBookYearKey,
+	manilaMonthBounds,
+	manilaYearMonth,
 	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
@@ -1609,6 +1612,7 @@ export class RegistryService {
 	 */
 	async runDeferredRegistryMaintenance(enpUserId: string): Promise<void> {
 		await this.refreshRecentRegistryExecutedDates(enpUserId)
+		await this.backfillMissingEnbBookPages(enpUserId, new Date())
 
 		const removedStamps = await this.purgeUnresolvedDoconchainStampActs(enpUserId)
 		if (removedStamps > 0) {
@@ -2579,9 +2583,9 @@ export class RegistryService {
 	}
 
 	private async nextActNumber(enpUserId: string): Promise<string> {
-		const year = new Date().getFullYear()
-		const start = new Date(year, 0, 1)
-		const end = new Date(year + 1, 0, 1)
+		const { year } = manilaYearMonth(new Date())
+		const start = manilaMonthBounds(year, 1).start
+		const end = manilaMonthBounds(year + 1, 1).start
 		const [r] = await db
 			.select({ c: count() })
 			.from(registryActs)
@@ -2598,13 +2602,12 @@ export class RegistryService {
 
 	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
 	private resolveEnbBookNo(referenceDate: Date): string {
-		return String(referenceDate.getMonth() + 1)
+		return String(manilaYearMonth(referenceDate).month)
 	}
 
 	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
-		const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1)
-		const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 1)
-		return { start, end }
+		const { year, month } = manilaYearMonth(referenceDate)
+		return manilaMonthBounds(year, month)
 	}
 
 	private parsePageNumber(pageNo: string | null | undefined): number {
@@ -2666,12 +2669,23 @@ export class RegistryService {
 			const hasBook = Boolean(row.bookNo?.trim())
 			const hasPage = Boolean(row.pageNo?.trim())
 			const executedAt = row.executedAt instanceof Date ? row.executedAt : new Date(row.executedAt)
-			const monthKey = `${executedAt.getFullYear()}-${executedAt.getMonth()}`
+			const monthKey = manilaBookYearKey(executedAt)
 			const bookNo = this.resolveEnbBookNo(executedAt)
 
 			if (hasBook && hasPage) {
 				const page = this.parsePageNumber(row.pageNo)
 				runningByMonth.set(monthKey, Math.max(runningByMonth.get(monthKey) ?? 0, page))
+				const storedBook = Number(row.bookNo?.trim())
+				const validMonthlyBook = Number.isInteger(storedBook) && storedBook >= 1 && storedBook <= 12
+				// Only repair out-of-range books; valid ones already match their entry number and page.
+				if (!validMonthlyBook) {
+					await db
+						.update(registryActs)
+						.set({ bookNo, updatedAt: new Date() })
+						.where(eq(registryActs.id, row.id))
+					this.scheduleEnbBackup(row.id)
+					updated++
+				}
 				continue
 			}
 
@@ -2772,9 +2786,8 @@ export class RegistryService {
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const desc = input.draft.description?.trim() || null
-		const draftBook = input.draft.bookNo.trim()
 		const draftPage = input.draft.pageNo.trim()
-		const bookNo = draftBook || this.resolveEnbBookNo(now)
+		const bookNo = this.resolveEnbBookNo(now)
 		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
 		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
@@ -3175,16 +3188,7 @@ export class RegistryService {
 	private bookYearKeyFromExecutedAt(executedAt: string): string | null {
 		const executed = new Date(executedAt)
 		if (Number.isNaN(executed.getTime())) return null
-		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
-	}
-
-	/** SC `notarialBookNumber`: the book number already stamped on the month's acts, else the month. */
-	private resolveMonthlyBookNumber(acts: RegistryAct[], month: number): number {
-		for (const act of acts) {
-			const n = Number.parseInt(act.bookNo?.replace(/\D/g, "") ?? "", 10)
-			if (Number.isInteger(n) && n > 0) return n
-		}
-		return month
+		return manilaBookYearKey(executed)
 	}
 
 	/**
@@ -3195,16 +3199,17 @@ export class RegistryService {
 		enpUserId: string,
 		input: SubmitMonthlyNotarialBook
 	): Promise<SubmitMonthlyNotarialBookResult> {
+		if (input.bookYearKey >= manilaBookYearKey(new Date())) {
+			throw new BadRequestException(
+				`${this.formatMonthlyBookLabel(input.bookYearKey)} can be submitted once the month has ended — each monthly book is submitted only once.`
+			)
+		}
+
+		// Months without entries are still submitted (as an empty book) so no book number is skipped.
 		const acts = await this.findAllForEnp(enpUserId)
 		const monthActs = acts.filter(
 			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
 		)
-
-		if (monthActs.length === 0) {
-			throw new BadRequestException(
-				`No notarial entries found for ${this.formatMonthlyBookLabel(input.bookYearKey)}.`
-			)
-		}
 
 		const pendingSyncCount = monthActs.filter(
 			a => a.completionStatus !== "void" && a.scStatus !== "synced" && a.scStatus !== "approved"
@@ -3282,7 +3287,11 @@ export class RegistryService {
 		const [yearStr, monthStr] = bookYearKey.split("-")
 		const year = Number.parseInt(yearStr ?? "", 10)
 		const month = Number.parseInt(monthStr ?? "", 10)
-		const bookNumber = this.resolveMonthlyBookNumber(monthActs, month)
+		/** SC rule: book number = calendar month (1–12), regardless of year. */
+		const bookNumber = month
+		if (!Number.isInteger(bookNumber) || bookNumber < 1 || bookNumber > 12) {
+			throw new BadRequestException(`Invalid monthly book ${bookYearKey}.`)
+		}
 
 		const orderedActs = [...monthActs].sort((a, b) => {
 			const pa = this.parsePageNumber(a.pageNo)
