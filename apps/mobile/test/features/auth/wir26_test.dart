@@ -119,6 +119,12 @@ void main() {
     test('the published route is the one the contract names', () {
       expect(ApiConstants.signInSocial, endsWith('/auth/sign-in/social'));
     });
+
+    test('only JWT-shaped id tokens are sent to the backend', () {
+      expect(isGoogleIdTokenJwt('header.payload.signature'), isTrue);
+      expect(isGoogleIdTokenJwt('opaque-google-token'), isFalse);
+      expect(isGoogleIdTokenJwt(''), isFalse);
+    });
   });
 
   group('WIR26-T02 — an unconfigured build offers nothing', () {

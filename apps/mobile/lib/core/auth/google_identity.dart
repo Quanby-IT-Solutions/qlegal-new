@@ -102,6 +102,13 @@ class PlatformGoogleIdentityProvider implements GoogleIdentityProvider {
         );
         return const GoogleIdentityUnavailable();
       }
+      if (!isGoogleIdTokenJwt(idToken)) {
+        // Better Auth verifies this value as a JWT. Sending anything else only produces a
+        // server-side "Invalid Token or Protected Header formatting" error, which hides
+        // the real device/client configuration problem from the mobile app.
+        QDiagnostics.debugPrint('[google] id token is not a JWT');
+        return const GoogleIdentityUnavailable();
+      }
       _reportAudience(idToken);
       return GoogleIdentityToken(
         idToken,
@@ -148,6 +155,8 @@ class UnavailableGoogleIdentityProvider implements GoogleIdentityProvider {
   Future<GoogleIdentity> identify() async => const GoogleIdentityUnavailable();
 }
 
+bool isGoogleIdTokenJwt(String idToken) => idToken.split('.').length == 3;
+
 /// Reports **which client** Google minted the token for, without printing it (`WN-168`).
 ///
 /// The backend verifies the token's `aud` against its own `GOOGLE_CLIENT_ID`. If iOS mints
@@ -164,10 +173,6 @@ void _reportAudience(String idToken) {
   if (!kDebugMode) return;
   try {
     final List<String> parts = idToken.split('.');
-    if (parts.length != 3) {
-      QDiagnostics.debugPrint('[google] id token is not a JWT');
-      return;
-    }
     final String payload = utf8.decode(
       base64Url.decode(base64Url.normalize(parts[1])),
     );

@@ -328,25 +328,23 @@ void main() {
     });
   });
 
-  group('WIR25-T04 — resending goes to the anonymous route', () {
+  group('WIR25-T04 — onboarding resends through the merged backend route', () {
     test(
-      'the address travels with it, because there is no session to infer it from',
+      'the current session carries the address, so the request has no email payload',
       () async {
-        final _Adapter a = _Adapter(body: '{}');
-        final EmailVerificationStatus s = await OtpEmailVerifier(
-          dio: shellLike(a),
-          email: 'juan@example.ph',
-          authClient: _StubAuthClient(_session()),
-          onSession: (Session _) async {},
+        final _Adapter a = _Adapter(
+          body:
+              '{"expiresAt":"2099-01-01T00:05:00.000Z",'
+              '"resendAvailableAt":"2099-01-01T00:00:30.000Z"}',
+        );
+        final EmailVerificationStatus s = await HttpEmailVerifier(
+          shellLike(a),
         ).requestCode();
 
-        expect(
-          a.sent.single.path,
-          endsWith('/auth/email-otp/send-verification-otp'),
-        );
-        expect(a.sent.single.data, containsPair('email', 'juan@example.ph'));
-        expect(a.sent.single.data, containsPair('type', 'sign-in'));
+        expect(a.sent.single.path, endsWith('/email/verification/request'));
+        expect(a.sent.single.data, isNull);
         expect(s.isVerified, isFalse);
+        expect(s.expiresAt, isNotNull);
       },
     );
   });

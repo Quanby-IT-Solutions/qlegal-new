@@ -4,13 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:mobile/core/auth/auth.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
-import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart';
 import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
@@ -21,30 +19,24 @@ part 'verify_email_route.g.dart';
 
 /// The verification transport for a user who **already has a session**.
 ///
-/// Kept because it is the web app's case and the one the backend's own
-/// `/email/verification/*` routes were written for: verifying the address of someone who is
-/// signed in. Onboarding is not that case — see [onboardingEmailVerifier].
+/// This is the route the merged backend exposes: verifying the address of someone who is
+/// signed in. Email signup adopts the session before the user reaches the verification
+/// screen, so onboarding now uses the same transport too.
 @Riverpod(keepAlive: true)
 EmailVerifier emailVerifier(Ref ref) =>
     // WIR-8 — reachable because of BEN-1.
     HttpEmailVerifier(ref.watch(dioProvider));
 
-/// ONB-6's transport, bound to the address ONB-5 stored (BEN-6, `WN-088`).
+/// ONB-6's transport after account creation.
 ///
-/// **A factory rather than a plain provider** because the address is the one thing this
-/// transport cannot look up: the user has no session, so there is no server-side "current
-/// user" whose email could be read. It arrives from FND-6's draft store, which is also what
-/// makes AC 6's resume-after-force-close work.
+/// Email signup now adopts the session returned by Better Auth before this screen is shown,
+/// so the merged backend's session-bound `/email/verification/*` routes are the source of
+/// truth. The email is still accepted by the factory because the route state needs it for
+/// display and for the "change email" path, but the transport no longer posts it to an
+/// anonymous auth plugin route that the merged backend does not expose.
 @Riverpod(keepAlive: true)
 EmailVerifier Function(String email) onboardingEmailVerifier(Ref ref) =>
-    (String email) => OtpEmailVerifier(
-      dio: ref.read(dioProvider),
-      email: email,
-      authClient: ref.read(authClientProvider),
-      // AUTH-1 owns what a session *is* and where it is kept; ONB-6 only hands it over.
-      onSession: (Session session) =>
-          ref.read(sessionControllerProvider).adopt(session),
-    );
+    (String _) => HttpEmailVerifier(ref.watch(dioProvider));
 
 /// Opens the device's mail app.
 ///

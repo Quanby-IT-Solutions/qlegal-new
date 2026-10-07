@@ -5,11 +5,11 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 
-/// The shipped email-verification transport (WIR-8, FR-ON-05, FR-ON-06).
+/// The merged-backend email-verification transport (WIR-8, FR-ON-05, FR-ON-06).
 ///
-/// Reachable because of BEN-1. Verification is what **issues the first session** — the reason
-/// AUTH-1 precedes ONB-6 in the original build order — so this is the route the whole
-/// onboarding sequence turns on.
+/// Reachable once signup has already adopted the Better Auth session. The routes verify the
+/// email address attached to that current session, which is how the web app and merged
+/// backend model email verification.
 class HttpEmailVerifier implements EmailVerifier {
   const HttpEmailVerifier(this._dio);
 
