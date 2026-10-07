@@ -52,7 +52,10 @@ import {
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import {
 	defaultSessionSignerSlots,
+	fromDatetimeLocalValue,
+	minDatetimeLocalValue,
 	SessionSignerRolesField,
+	toDatetimeLocalValue,
 } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
@@ -82,6 +85,11 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
+import {
+	CONSULTATION_TIME_IN_PAST,
+	consultationSlotOrNull,
+	nextWholeHourIso,
+} from "../lib/consultation-time"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
@@ -134,6 +142,9 @@ export function SendReviewQuoteDialog({
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
+	// PAL-88: the lawyer proposes one time on a consultation quote (decided 2026-10-07), sent
+	// as the single entry of quoteProposedSlots, which the client treats as the booked time.
+	const [consultationAt, setConsultationAt] = React.useState("")
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -183,6 +194,7 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		setConsultationAt(seededAt ?? nextWholeHourIso())
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
@@ -285,10 +297,15 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			const feePhp = parseQuotedFeePhp(consultationFeePhp)
+			const slot = consultationSlotOrNull(consultationAt)
+			if (!slot) {
+				toast.error(CONSULTATION_TIME_IN_PAST)
+				return
+			}
 
 			sendReviewQuote({
 				id: request.id,
-				quoteProposedSlots: [],
+				quoteProposedSlots: [slot],
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
@@ -300,6 +317,11 @@ export function SendReviewQuoteDialog({
 		// Consultation: the whole fee sits on the first line and the rest are 0, which is what the
 		// server sums (one line per document). The fee is also sent as consultationFeePhp.
 		const consultationFee = isConsultation ? parseQuotedFeePhp(consultationFeePhp) : 0
+		const consultationSlot = isConsultation ? consultationSlotOrNull(consultationAt) : null
+		if (isConsultation && !consultationSlot) {
+			toast.error(CONSULTATION_TIME_IN_PAST)
+			return
+		}
 		const lineItems = []
 		for (const [lineIndex, line] of lines.entries()) {
 			if (catalogTypes.length > 0) {
@@ -358,7 +380,7 @@ export function SendReviewQuoteDialog({
 
 		sendReviewQuote({
 			id: request.id,
-			quoteProposedSlots: [],
+			quoteProposedSlots: consultationSlot ? [consultationSlot] : [],
 			notes: notes.trim() || undefined,
 			lineItems,
 			...(isConsultation ? { consultationFeePhp: consultationFee } : {}),
@@ -497,6 +519,25 @@ export function SendReviewQuoteDialog({
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
+											</div>
+											<div className="space-y-2">
+												<Label htmlFor="rq-consultation-time">Consultation time</Label>
+												<Input
+													id="rq-consultation-time"
+													type="datetime-local"
+													className="w-full"
+													min={minDatetimeLocalValue()}
+													value={consultationAt ? toDatetimeLocalValue(consultationAt) : ""}
+													onChange={e =>
+														setConsultationAt(
+															e.target.value ? fromDatetimeLocalValue(e.target.value) : ""
+														)
+													}
+												/>
+												<p className="text-muted-foreground text-xs">
+													Starts from the client&apos;s requested time. The client sees this as the
+													booked time.
+												</p>
 											</div>
 											<div className="space-y-2">
 												<Label>Session length</Label>
