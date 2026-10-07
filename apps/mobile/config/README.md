@@ -23,6 +23,9 @@ secret, and Annex E open items are not resolved by guessing a value into one of 
 Staging and production hostnames above are placeholders until the Client confirms environment URLs
 (D-01 §3, access item A-02); they are configuration, not credentials, and are corrected in place.
 
+`PLATFORM_ID` is the merged-backend tenant marker sent as `X-Qlegal-Platform-Id` on API requests.
+For this NotarioPH mobile app it must stay `notarioph`; the QLegal mobile app should use `qlegal`.
+
 ## Google sign-in (WIR-26)
 
 Two keys, and neither is a secret.

@@ -58,6 +58,15 @@ class AppConfig {
     defaultValue: 'v1',
   );
 
+  /// Platform tenant sent to the merged backend on every API request.
+  ///
+  /// This is public routing context, not a credential. The merged backend uses it to keep
+  /// NotarioPH requests in the `notarioph` platform while still sharing global identity.
+  static const String platformId = String.fromEnvironment(
+    'PLATFORM_ID',
+    defaultValue: 'notarioph',
+  );
+
   /// TLS pins for the Client's API domain, comma-separated (`sha256/…`) — SEC-01.
   ///
   /// **Empty until Developer-raised open item DEV-01 is confirmed.** A pin is the SHA-256 of the SPKI

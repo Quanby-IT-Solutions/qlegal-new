@@ -5,6 +5,7 @@ class ApiConstants {
 
   static String get baseUrl => AppConfig.apiBaseUrl;
   static String get apiVersion => AppConfig.apiVersion;
+  static String get platformId => AppConfig.platformId;
   static String get versionedUrl => '$baseUrl/$apiVersion';
 
   /// Where a password-reset link lands (AUTH-3, FR-AU-07).

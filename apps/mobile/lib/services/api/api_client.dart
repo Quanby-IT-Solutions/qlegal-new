@@ -69,6 +69,7 @@ Future<Dio> createDio(
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'Origin': backendOrigin,
+        'X-Qlegal-Platform-Id': ApiConstants.platformId,
       },
     ),
   );
