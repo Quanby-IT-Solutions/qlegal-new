@@ -8,6 +8,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 export 'package:mobile/features/request/presentation/widgets/request_sent_screen.dart';
@@ -287,7 +288,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                                       color: theme.colorScheme.secondary,
                                     ),
                                   ),
-                                  Text(
+                                  QWordSafeText(
                                     consultation
                                         ? l10n.reqQuoteBeforeBodyConsultation
                                         : l10n.reqQuoteBeforeBody,

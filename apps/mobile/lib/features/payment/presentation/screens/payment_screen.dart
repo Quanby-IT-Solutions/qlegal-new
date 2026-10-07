@@ -6,6 +6,7 @@ import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The hand-off, and the five outcomes (REQ-2, FR-REQ-06..09).
@@ -235,7 +236,7 @@ class PaymentScreen extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      Text(
+                      QWordSafeText(
                         PhFormats.currency(amountPhp),
                         style: theme.textTheme.displaySmall,
                       ),
@@ -489,10 +490,10 @@ class _StatusPanel extends StatelessWidget {
                     child: Text(title, style: theme.textTheme.headlineMedium),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Text(body, style: theme.textTheme.bodyLarge),
+                  QWordSafeText(body, style: theme.textTheme.bodyLarge),
                   for (final String line in extra) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),
-                    Text(line, style: theme.textTheme.titleMedium),
+                    QWordSafeText(line, style: theme.textTheme.titleMedium),
                   ],
                 ],
               ),

@@ -10,6 +10,7 @@ import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestSentScreen extends StatelessWidget {
@@ -232,7 +233,7 @@ class _ReferenceCard extends StatelessWidget {
                       color: semantic.success,
                     ),
                   ),
-                  Text(reference, style: theme.textTheme.titleLarge),
+                  QWordSafeText(reference, style: theme.textTheme.titleLarge),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
                     body,

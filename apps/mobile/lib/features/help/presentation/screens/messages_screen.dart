@@ -4,6 +4,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Mobile's Messages surface (`WN-260`) — web's `/messages`, on a phone.
@@ -148,6 +149,18 @@ class _ConversationRow extends StatelessWidget {
       ?stamp,
     ].join('. ');
 
+    // At large text the badge cannot share the row with the name and preview without
+    // squeezing them to a few letters a line, so it moves under them and the text
+    // gets the full width (SF-03).
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final Widget? badge = unread
+        ? QStatusBadge(
+            label: l10n.msgUnreadBadge(conversation.unreadCount),
+            tone: QStatusTone.inProgress,
+            wordSafe: true,
+          )
+        : null;
+
     return QCard(
       tone: unread ? QCardTone.tinted : QCardTone.surface,
       onTap: onOpen,
@@ -175,7 +188,7 @@ class _ConversationRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
+                QWordSafeText(
                   peer,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
@@ -185,25 +198,26 @@ class _ConversationRow extends StatelessWidget {
                 // **The preview belongs here and not in a notification.** On this screen
                 // the reader has already opened Messages; on a lock screen they have not,
                 // which is the whole of FR-NOT-06's argument and why the card withholds it.
-                Text(preview, style: theme.textTheme.bodyMedium),
+                QWordSafeText(preview, style: theme.textTheme.bodyMedium),
                 if (stamp != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.xxs),
-                  Text(
+                  QWordSafeText(
                     stamp,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
+                if (stacked && badge != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  badge,
+                ],
               ],
             ),
           ),
-          if (unread) ...<Widget>[
+          if (!stacked && badge != null) ...<Widget>[
             const SizedBox(width: AppSpacing.xs),
-            QStatusBadge(
-              label: l10n.msgUnreadBadge(conversation.unreadCount),
-              tone: QStatusTone.inProgress,
-            ),
+            badge,
           ],
         ],
       ),
