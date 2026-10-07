@@ -18,6 +18,7 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
+import { usePublishIenToNotarialBookMutation } from "@/features/appointments/api/appointments.hooks"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import {
 	useDocumentReviewRequestQuery,
@@ -100,6 +101,8 @@ export function StepPlotFields({
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
+	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
+	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -246,6 +249,30 @@ export function StepPlotFields({
 		}
 	}
 
+	async function handleDone() {
+		if (reviewAppointmentIds.length === 0) {
+			toast.success("All signing links are ready.")
+			return
+		}
+		try {
+			const results = await Promise.all(
+				reviewAppointmentIds.map(id => publishToNotarialBook.mutateAsync({ id }))
+			)
+			const pending = results.filter(r => !r.ended)
+			if (pending.length === 0) {
+				toast.success("Notarization complete — the entries are now in your notarial book.")
+				return
+			}
+			const reasons = [...new Set(pending.map(r => r.reason).filter(Boolean))]
+			toast.info(
+				`Not in the notarial book yet. ${reasons.join(" ") || "Signing is still in progress."}`,
+				{ duration: 10000 }
+			)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not publish to the notarial book."))
+		}
+	}
+
 	async function handleContinueToSendLinks() {
 		if (needsInitiate) {
 			const initiated = await handleInitiateSigning()
@@ -363,6 +390,7 @@ export function StepPlotFields({
 							meeting={meeting}
 							isPreSignedReview={isPreSignedReview}
 							onAllLinksSentChange={setAllLinksSent}
+							onAppointmentIdsChange={setReviewAppointmentIds}
 						/>
 					) : needsInitiate ? null : (
 						<>
@@ -428,11 +456,12 @@ export function StepPlotFields({
 						{showReviewDocumentsPanel ? (
 							<Button
 								type="button"
-								disabled={!allLinksSent || isLoading || initiateLoading}
-								onClick={() => {
-									toast.success("All signing links are ready.")
-								}}
+								disabled={
+									!allLinksSent || isLoading || initiateLoading || publishToNotarialBook.isPending
+								}
+								onClick={() => void handleDone()}
 							>
+								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
 								Done
 							</Button>
 						) : (

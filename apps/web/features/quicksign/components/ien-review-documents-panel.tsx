@@ -38,6 +38,7 @@ interface IenReviewDocumentsPanelProps {
 	meeting: MeetingPayload
 	isPreSignedReview?: boolean
 	onAllLinksSentChange?: (allSent: boolean) => void
+	onAppointmentIdsChange?: (appointmentIds: string[]) => void
 }
 
 function resolveDocumentTitle(
@@ -90,6 +91,7 @@ export function IenReviewDocumentsPanel({
 	meeting,
 	isPreSignedReview = false,
 	onAllLinksSentChange,
+	onAppointmentIdsChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
@@ -188,6 +190,11 @@ export function IenReviewDocumentsPanel({
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
+
+	const appointmentIdsKey = appointmentIds.join(",")
+	React.useEffect(() => {
+		onAppointmentIdsChange?.(appointmentIdsKey ? appointmentIdsKey.split(",") : [])
+	}, [appointmentIdsKey, onAppointmentIdsChange])
 
 	function handleStatusChange() {
 		void reviewQ.refetch()

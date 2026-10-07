@@ -1,7 +1,7 @@
 "use client"
 
-import type { ReactNode } from "react"
-import { Csv01Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { useState, type ReactNode } from "react"
+import { Csv01Icon, Pdf01Icon, SignatureIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -10,12 +10,7 @@ import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
-import {
-	REGISTRY_ACT_TYPE_LABELS,
-	REGISTRY_SC_ENVIRONMENT_LABELS,
-	type RegistryActType,
-	type RegistryScEnvironment,
-} from "../lib/fixtures"
+import { REGISTRY_ACT_TYPE_LABELS, type RegistryActType } from "../lib/fixtures"
 import {
 	labelForBookYearKey,
 	sortLabel,
@@ -23,8 +18,7 @@ import {
 	type BookYearKey,
 	type RegistryBookSort,
 } from "../lib/notarial-book-filters"
-
-export type ScEnvironmentFilter = RegistryScEnvironment | "all" | "not_synced"
+import { LedgerSignatureDialog } from "./ledger-signature-dialog"
 
 function FilterField({
 	label,
@@ -54,8 +48,6 @@ export function RegistryFiltersToolbar({
 	onSortChange,
 	actTypeFilter,
 	onActTypeFilterChange,
-	scEnvironmentFilter,
-	onScEnvironmentFilterChange,
 	pendingSyncCount,
 	onRecordIncomplete,
 	onBulkSync,
@@ -73,8 +65,6 @@ export function RegistryFiltersToolbar({
 	onSortChange: (value: RegistryBookSort) => void
 	actTypeFilter: RegistryActType | "all"
 	onActTypeFilterChange: (value: RegistryActType | "all") => void
-	scEnvironmentFilter: ScEnvironmentFilter
-	onScEnvironmentFilterChange: (value: ScEnvironmentFilter) => void
 	pendingSyncCount: number
 	onRecordIncomplete: () => void
 	onBulkSync: () => void
@@ -82,22 +72,15 @@ export function RegistryFiltersToolbar({
 	onExportPdf: () => void
 	exportPdfDisabled: boolean
 }) {
+	const [signatureOpen, setSignatureOpen] = useState(false)
 	const bookFilterLabel =
 		bookFilter === "all" ? "All monthly books" : labelForBookYearKey(bookFilter)
 
 	const actTypeLabel =
 		actTypeFilter === "all" ? "All act types" : REGISTRY_ACT_TYPE_LABELS[actTypeFilter]
-
-	const scEnvironmentLabel =
-		scEnvironmentFilter === "all"
-			? "All environments"
-			: scEnvironmentFilter === "not_synced"
-				? "Not synced / unknown"
-				: REGISTRY_SC_ENVIRONMENT_LABELS[scEnvironmentFilter]
-
 	return (
 		<div className="space-y-3 rounded-lg border p-4">
-			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)_minmax(10rem,0.9fr)] lg:items-end">
+			<div className="grid gap-3 lg:grid-cols-[minmax(12rem,1.4fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_minmax(9rem,0.8fr)] lg:items-end">
 				<FilterField label="Search" anchorId={tourAnchors.notarialBookSearch}>
 					<Input
 						placeholder="Doc no., entry no., document, NRID…"
@@ -157,27 +140,6 @@ export function RegistryFiltersToolbar({
 						</SelectContent>
 					</Select>
 				</FilterField>
-
-				{/* Temporary: SC sign-off testing (production vs staging sync). */}
-				<FilterField label="SC environment">
-					<Select
-						value={scEnvironmentFilter}
-						onValueChange={v => onScEnvironmentFilterChange(v as ScEnvironmentFilter)}
-					>
-						<SelectTrigger className="h-9 w-full">
-							<span className="truncate text-left text-sm">{scEnvironmentLabel}</span>
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="all">All environments</SelectItem>
-							{(Object.keys(REGISTRY_SC_ENVIRONMENT_LABELS) as RegistryScEnvironment[]).map(k => (
-								<SelectItem key={k} value={k}>
-									{REGISTRY_SC_ENVIRONMENT_LABELS[k]}
-								</SelectItem>
-							))}
-							<SelectItem value="not_synced">Not synced / unknown</SelectItem>
-						</SelectContent>
-					</Select>
-				</FilterField>
 			</div>
 
 			<div className="flex flex-wrap gap-2 border-t pt-3">
@@ -195,6 +157,11 @@ export function RegistryFiltersToolbar({
 					</Button>
 				) : null}
 				<div className="flex flex-wrap gap-2 sm:ml-auto">
+					<Button size="sm" variant="outline" onClick={() => setSignatureOpen(true)}>
+						<HugeiconsIcon icon={SignatureIcon} className="size-3.5" strokeWidth={2} />
+						ENP signature
+					</Button>
+					<LedgerSignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
 					<Button
 						id={tourAnchors.notarialBookExportCsv}
 						size="sm"

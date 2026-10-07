@@ -3550,8 +3550,8 @@ export class QuicksignService {
 	}
 
 	/**
-	 * IEN in-person QuickSign is only finished after document signatures and ENB attestation.
-	 * Finalizes the linked appointment when ENB is already complete.
+	 * IEN in-person QuickSign: tries to end the linked appointment for the notarial book
+	 * (live on ENP seal; pre-signed after principal/witness ENB signatures).
 	 */
 	private async tryCompleteInPersonQuicksignDocument(
 		row: ProjectRow,
@@ -3573,15 +3573,15 @@ export class QuicksignService {
 			.limit(1)
 
 		if (apt?.kind !== "quicksign" || apt.sessionMode !== "in_person") return false
-		const enbDone = apt.enbSigningStatus === "completed" || apt.status === "ended"
-		if (!enbDone) return false
 
-		if (apt.status === "in_session" && apt.enbSigningStatus === "completed") {
-			await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
+		let ended = apt.status === "ended"
+		if (apt.status === "in_session") {
+			ended = await this.appointments.completeIenQuicksignAppointmentForNotarialBook(
 				appointmentId,
 				apt.enpUserId
 			)
 		}
+		if (!ended && apt.enbSigningStatus !== "completed") return false
 
 		if (row.status !== "completed") {
 			const now = new Date()

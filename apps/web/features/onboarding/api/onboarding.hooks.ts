@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import type { HypervergeSdkConfigResponse, HypervergeWorkflowKind } from "@repo/contracts"
+
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -9,6 +11,13 @@ export function useOnboardingProgressQuery() {
 	return useQuery({
 		...api.onboarding.progress.queryOptions(),
 		staleTime: 15 * 1000,
+	})
+}
+
+export function useHypervergeSdkConfigQuery(workflow: HypervergeWorkflowKind) {
+	return useQuery<HypervergeSdkConfigResponse>({
+		...api.onboarding.hypervergeSdkConfig.queryOptions({ input: { workflow } }),
+		staleTime: Infinity,
 	})
 }
 
