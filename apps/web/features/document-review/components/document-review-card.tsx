@@ -19,6 +19,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import {
@@ -724,7 +725,7 @@ export function DocumentReviewCard({
 											: "Your REN meeting is ready"}
 								</p>
 								<p className="text-muted-foreground mt-0.5">
-									{r.quoteScheduledAt
+									{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
 										? meetingReadyScheduleLine(r.quoteScheduledAt)
 										: "The appointment session is ready."}
 								</p>
@@ -753,7 +754,10 @@ export function DocumentReviewCard({
 						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
 					) : null}
 
-					{!isConsultation && r.proposedSlots.length > 0 && r.status === "pending" && (
+					{!HIDE_SCHEDULE_TIMES &&
+						!isConsultation &&
+						r.proposedSlots.length > 0 &&
+						r.status === "pending" && (
 						<div className="flex flex-wrap items-center gap-1.5">
 							<span className="text-muted-foreground text-xs">Preferred times:</span>
 							{r.proposedSlots.map(s => (

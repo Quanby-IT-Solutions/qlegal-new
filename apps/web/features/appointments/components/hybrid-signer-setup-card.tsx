@@ -15,6 +15,7 @@ import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	useHybridSignerSetupQuery,
 	useSaveHybridSignerSetupMutation,
@@ -49,8 +50,8 @@ function guestStatus(slot: HybridSignerSetupSlot | undefined): React.ReactNode {
 	if (!slot.appearanceMode) return <Badge variant="outline">Waiting for them to choose</Badge>
 	return (
 		<Badge variant="secondary">
-			Chose {slot.appearanceMode === "in_person" ? "IEN — signing link" : "REN — meeting link"} sent{" "}
-			{format(parseISO(slot.invitedAt), "MMM d, h:mm a")}
+			Chose {slot.appearanceMode === "in_person" ? "IEN — signing link" : "REN — meeting link"} sent
+			{HIDE_SCHEDULE_TIMES ? null : ` ${format(parseISO(slot.invitedAt), "MMM d, h:mm a")}`}
 		</Badge>
 	)
 }
