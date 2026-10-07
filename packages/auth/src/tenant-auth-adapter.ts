@@ -22,6 +22,16 @@ export type AuthAdapterLike = {
 	[key: string]: unknown
 }
 
+type UserEmailPlatformRow = {
+	email?: string | null
+	platformId?: string | null
+}
+
+export type CaseInsensitiveUserEmailLookup = (
+	query: AdapterQuery,
+	input: { email: string; platformId: string }
+) => Promise<unknown | null>
+
 function isUserEmailLookup(query: AdapterQuery): boolean {
 	return query.model === "user" && query.where.some(where => where.field === "email")
 }
@@ -37,6 +47,25 @@ function hasPlatformPredicate(query: AdapterQuery): boolean {
 	return query.where.some(where => where.field === "platformId")
 }
 
+function findWhere(query: AdapterQuery, field: string): AdapterWhere | undefined {
+	return query.where.find(where => where.field === field)
+}
+
+function normalizeEmailLookupValue(value: AdapterWhereValue | undefined): string | null {
+	return typeof value === "string" ? value.trim().toLowerCase() || null : null
+}
+
+function matchesCaseInsensitiveUserEmail(
+	row: unknown,
+	email: string | null,
+	platformId: string | null
+): row is UserEmailPlatformRow {
+	if (!email || !row || typeof row !== "object") return false
+	const candidate = row as UserEmailPlatformRow
+	if (candidate.email?.trim().toLowerCase() !== email) return false
+	return !platformId || candidate.platformId === platformId
+}
+
 function scopeTenantLookup(query: AdapterQuery, platformId: string): AdapterQuery {
 	if ((!isUserEmailLookup(query) && !isAccountLookup(query)) || hasPlatformPredicate(query))
 		return query
@@ -48,13 +77,40 @@ function scopeTenantLookup(query: AdapterQuery, platformId: string): AdapterQuer
 
 export function withTenantScopedAuthAdapter<TAdapter extends AuthAdapterLike>(
 	adapter: TAdapter,
-	resolvePlatformId: () => Promise<string> | string
+	resolvePlatformId: () => Promise<string> | string,
+	findUserByEmailCaseInsensitive?: CaseInsensitiveUserEmailLookup
 ): TAdapter {
 	return {
 		...adapter,
 		findOne: async <T>(query: AdapterQuery) => {
-			const scopedQuery = scopeTenantLookup(query, await resolvePlatformId())
-			return adapter.findOne?.<T>(scopedQuery) ?? null
+			const platformId = await resolvePlatformId()
+			const scopedQuery = scopeTenantLookup(query, platformId)
+			const result = (await adapter.findOne?.<T>(scopedQuery)) ?? null
+			if (result || !isUserEmailLookup(scopedQuery)) return result
+
+			const normalizedEmail = normalizeEmailLookupValue(findWhere(scopedQuery, "email")?.value)
+			const scopedPlatformId = findWhere(scopedQuery, "platformId")?.value
+			const normalizedPlatformId =
+				typeof scopedPlatformId === "string" ? scopedPlatformId : platformId
+			if (normalizedEmail && findUserByEmailCaseInsensitive) {
+				const fallback = await findUserByEmailCaseInsensitive(scopedQuery, {
+					email: normalizedEmail,
+					platformId: normalizedPlatformId,
+				})
+				if (fallback) return fallback as T
+			}
+
+			if (!adapter.findMany) return null
+			const platformOnlyQuery = {
+				...scopedQuery,
+				where: scopedQuery.where.filter(where => where.field !== "email"),
+			}
+			const fallbackRows = await adapter.findMany<T>(platformOnlyQuery)
+			return (
+				fallbackRows.find(row =>
+					matchesCaseInsensitiveUserEmail(row, normalizedEmail, normalizedPlatformId)
+				) ?? null
+			)
 		},
 		findMany: async <T>(query: AdapterQuery) => {
 			const scopedQuery = scopeTenantLookup(query, await resolvePlatformId())
@@ -63,7 +119,13 @@ export function withTenantScopedAuthAdapter<TAdapter extends AuthAdapterLike>(
 		transaction: adapter.transaction
 			? async callback =>
 					adapter.transaction!(async transactionAdapter =>
-						callback(withTenantScopedAuthAdapter(transactionAdapter, resolvePlatformId))
+						callback(
+							withTenantScopedAuthAdapter(
+								transactionAdapter,
+								resolvePlatformId,
+								findUserByEmailCaseInsensitive
+							)
+						)
 					)
 			: undefined,
 	} as TAdapter
