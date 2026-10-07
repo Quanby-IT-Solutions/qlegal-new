@@ -137,7 +137,13 @@ class QuotePayment {
     this.einvoiceEnabled = false,
     this.einvoiceReferenceNo,
     this.einvoiceIssuing = false,
+    this.paymentReference,
   });
+
+  /// `referenceNumber` — what the client quotes to support and sees on their receipt once
+  /// paid: the e-invoice number, the gateway's transaction id, or `SIM-…` for a simulated
+  /// payment. The server decides which; null until paid, or on a server that predates it.
+  final String? paymentReference;
 
   /// The staging appointment the payment belongs to — created by `ensureQuoteAppointment`
   /// and the id every payment route is keyed on.
@@ -250,10 +256,15 @@ class BookingQuote {
     this.purpose = AppointmentPurpose.notarization,
     this.durationMinutes,
     this.scheduledAt,
+    this.paymentReference,
   });
 
   final String appointmentId;
   final bool isPaymentRequired;
+
+  /// The paid charge's reference ([QuotePayment.paymentReference]), shown on the
+  /// accepted quote as the client's receipt. Null until paid.
+  final String? paymentReference;
 
   /// What is being quoted (CON-6): the review request's `appointmentPurpose`.
   ///
@@ -423,6 +434,7 @@ class BookingQuote {
     purpose: purpose,
     durationMinutes: durationMinutes,
     scheduledAt: scheduledAt,
+    paymentReference: charge.paymentReference,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -439,6 +451,10 @@ class BookingQuote {
           ? FeeBreakdown.fromJson(breakdown)
           : null,
       status: json['status'] as String?,
+      paymentReference: switch (json['referenceNumber']) {
+        final String ref when ref.trim().isNotEmpty => ref.trim(),
+        _ => null,
+      },
     );
   }
 }
@@ -894,6 +910,10 @@ class HttpRequestClient implements RequestClient {
           : null,
       einvoiceIssuing:
           invoice is Map<String, Object?> && invoice['issuing'] == true,
+      paymentReference: switch (json['referenceNumber']) {
+        final String ref when ref.trim().isNotEmpty => ref.trim(),
+        _ => null,
+      },
     );
   }
 

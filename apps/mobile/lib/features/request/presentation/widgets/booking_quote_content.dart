@@ -177,11 +177,27 @@ class BookingQuoteContent extends StatelessWidget {
                   const QIcon(QIcons.success, size: AppSizing.iconLg),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(
-                      value.isVideoMeeting
-                          ? l10n.reqQuoteAcceptedVideo
-                          : l10n.reqQuoteAcceptedInPerson,
-                      style: theme.textTheme.bodyLarge,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          value.isVideoMeeting
+                              ? l10n.reqQuoteAcceptedVideo
+                              : l10n.reqQuoteAcceptedInPerson,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                        // The receipt reference (PAL-72): what the client quotes to support.
+                        if (value.paymentReference
+                            case final String ref) ...<Widget>[
+                          const SizedBox(height: AppSpacing.xxs),
+                          SelectableText(
+                            l10n.payReference(ref),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

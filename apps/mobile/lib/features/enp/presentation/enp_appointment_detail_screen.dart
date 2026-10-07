@@ -975,6 +975,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
               if (payment['bookingPaymentMethod'] != null)
                 item('Payment method', '${payment['bookingPaymentMethod']}'),
+              // The receipt reference (PAL-72), the same number the client is shown.
+              if (payment['referenceNumber'] case final String ref
+                  when ref.trim().isNotEmpty)
+                item('Reference number', ref.trim()),
             ],
           ),
         ),
