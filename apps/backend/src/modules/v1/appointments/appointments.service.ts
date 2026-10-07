@@ -242,6 +242,7 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { meetingPaymentReference } from "./lib/meeting-payment-reference"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
@@ -5596,6 +5597,7 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
+			referenceNumber: meetingPaymentReference(intent),
 			status,
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
