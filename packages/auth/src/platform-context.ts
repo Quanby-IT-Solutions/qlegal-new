@@ -28,6 +28,14 @@ function normalizeHost(value: string | undefined): string {
 	return host.replace(/:\d+$/, "")
 }
 
+function platformFromHost(host: string): string | undefined {
+	if (host === "notario.ph" || host.endsWith(".notario.ph") || host.includes("notario")) {
+		return NOTARIO_PLATFORM_ID
+	}
+	if (host.includes("qlegal")) return DEFAULT_PLATFORM_ID
+	return undefined
+}
+
 function platformCookieValue(headers: HeaderBag | undefined): string | undefined {
 	const cookie = headerValue(headers, "cookie")
 	if (!cookie) return undefined
@@ -46,14 +54,13 @@ export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
 	const explicit = headerValue(headers, PLATFORM_ID_HEADER)?.trim()
 	if (explicit) return explicit
 
-	const cookiePlatformId = platformCookieValue(headers)
-	if (cookiePlatformId) return cookiePlatformId
-
 	const forwardedHost = headerValue(headers, "x-forwarded-host")
 	const host = normalizeHost(forwardedHost ?? headerValue(headers, "host"))
-	if (host === "notario.ph" || host.endsWith(".notario.ph") || host.includes("notario")) {
-		return NOTARIO_PLATFORM_ID
-	}
+	const hostPlatformId = platformFromHost(host)
+	if (hostPlatformId) return hostPlatformId
+
+	const cookiePlatformId = platformCookieValue(headers)
+	if (cookiePlatformId) return cookiePlatformId
 
 	return DEFAULT_PLATFORM_ID
 }

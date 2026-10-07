@@ -24,6 +24,15 @@ describe("resolvePlatformIdFromHeaders", () => {
 		expect(platformId).toBe("notarioph")
 	})
 
+	it("prefers a recognized public host over a stale platform cookie", () => {
+		const platformId = resolvePlatformIdFromHeaders({
+			host: "merged-notarioph.quanbyit.com",
+			cookie: "qlegal.platform_id=qlegal",
+		})
+
+		expect(platformId).toBe("notarioph")
+	})
+
 	it("uses the platform cookie for OAuth callbacks that cannot send custom headers", () => {
 		const platformId = resolvePlatformIdFromHeaders({
 			cookie: "other=1; qlegal.platform_id=notarioph; better-auth.state=abc",
