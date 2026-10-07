@@ -3,7 +3,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
-import { openAPI } from "better-auth/plugins"
+import { bearer, emailOTP, openAPI } from "better-auth/plugins"
 import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 
@@ -234,6 +234,18 @@ export type AuthPasswordResetEmailPayload = {
 	url: string
 }
 
+/**
+ * A one-time code for the passwordless onboarding flow (BEN-6).
+ *
+ * `type` is Better Auth's own discriminator. Onboarding only ever sends `sign-in`; the
+ * others are carried so a future use of the plugin cannot silently reuse the wrong copy.
+ */
+export type AuthSignInOtpEmailPayload = {
+	email: string
+	otp: string
+	type: "sign-in" | "email-verification" | "forget-password"
+}
+
 export type AuthLifecycleHandlers = {
 	/**
 	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
@@ -251,6 +263,13 @@ export type AuthLifecycleHandlers = {
 	 * email (Google SSO included) and creates a credential account on reset.
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
+	/**
+	 * Deliver the passwordless one-time code (BEN-6). Registered by the backend, which
+	 * owns the templates and the sending adapter; `packages/auth` must not reach for
+	 * either.
+	 */
+	onSignInOtpEmail?: (payload: AuthSignInOtpEmailPayload) => void | Promise<void>
+
 	/**
 	 * Fired after a successful email/password sign-up with the password the user typed
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
@@ -324,6 +343,27 @@ export async function notifyPasswordResetEmail(
 	if (!handler) {
 		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
 		console.error("[better-auth] Password reset email handler is not registered")
+		return
+	}
+	try {
+		await handler(payload)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Deliver the passwordless one-time code via the backend handler.
+ *
+ * Failure is deliberately silent to Better Auth and loud to the operator, the same
+ * contract `notifyPasswordResetEmail` follows: a mail outage must not turn into an auth
+ * error that tells an anonymous caller whether the address exists.
+ */
+export async function notifySignInOtpEmail(payload: AuthSignInOtpEmailPayload): Promise<void> {
+	const handler = authLifecycleHandlers.onSignInOtpEmail
+	if (!handler) {
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		console.error("[better-auth] Sign-in OTP email handler is not registered")
 		return
 	}
 	try {
@@ -1249,6 +1289,30 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 			tenantAuthSchemaPlugin(),
 			platformContextPlugin(baseURL),
 			authCookieCleanupPlugin(),
+			/**
+			 * BEN-1 — bearer-token authentication for native clients.
+			 *
+			 * The mobile app cannot hold a browser session cookie. The bearer plugin converts
+			 * `Authorization: Bearer <token>` into the session cookie Better Auth already reads
+			 * and returns the token to the native client in the `set-auth-token` response header.
+			 */
+			bearer({ requireSignature: false }),
+			/**
+			 * BEN-6 — passwordless onboarding.
+			 *
+			 * Adds the `/email-otp/send-verification-otp` and `/sign-in/email-otp` routes that
+			 * mobile onboarding uses, with hashed OTP storage and backend-owned email delivery.
+			 */
+			emailOTP({
+				otpLength: 6,
+				expiresIn: 300,
+				allowedAttempts: 3,
+				storeOTP: "hashed",
+				disableSignUp: false,
+				sendVerificationOTP: async ({ email, otp, type }) => {
+					await notifySignInOtpEmail({ email, otp, type })
+				},
+			}),
 			emailSignUpHandoffPlugin(),
 			openAPI({
 				path: "/reference",

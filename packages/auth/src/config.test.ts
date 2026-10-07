@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -179,6 +181,23 @@ describe("shouldClearAuthCookiesBeforePath", () => {
 		expect(shouldClearAuthCookiesBeforePath("/request-password-reset")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath("/reset-password")).toBe(false)
 		expect(shouldClearAuthCookiesBeforePath(undefined)).toBe(false)
+	})
+})
+
+describe("mobile auth plugin configuration", () => {
+	const source = readFileSync(new URL("./config.ts", import.meta.url), "utf8")
+
+	it("registers bearer auth so native clients receive set-auth-token", () => {
+		expect(source).toContain('import { bearer, emailOTP, openAPI } from "better-auth/plugins"')
+		expect(source).toContain("bearer({ requireSignature: false })")
+		expect(source).toContain("set-auth-token")
+	})
+
+	it("registers email OTP routes used by mobile onboarding", () => {
+		expect(source).toContain("emailOTP({")
+		expect(source).toMatch(/storeOTP:\s*"hashed"/)
+		expect(source).toMatch(/disableSignUp:\s*false/)
+		expect(source).toContain("await notifySignInOtpEmail({ email, otp, type })")
 	})
 })
 
