@@ -2766,6 +2766,36 @@ abstract class AppL10n {
   /// **'Not right now'**
   String get verifyNeededLater;
 
+  /// PAL-92 — the identity check went to a person for review (identityStatus pending). Shown on Home's verification sheet and the request gate instead of 'We need to check who you are first', because the user has already done their part.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re checking your ID'**
+  String get identityReviewTitle;
+
+  /// PAL-92 — says who is acting (a person), that the user will be told, and that there is nothing to redo. No time promise: the review window is not ours to state.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone from our team is looking at it. We\'ll send you a notification when it\'s done, and you can check again here any time.'**
+  String get identityReviewBody;
+
+  /// PAL-92 (Sean) — re-reads the identity status from the server. Replaces 'Verify my identity' while under review, because the server refuses a new attempt then (409).
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get identityReviewCheckAgain;
+
+  /// PAL-92 — the Settings card's Check again button while the status is being re-read. Settings has no Scaffold of its own, so this, not a snackbar, is its feedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get identityReviewChecking;
+
+  /// PAL-92 — the answer to 'Check again' when nothing has changed yet, so the button is never silent.
+  ///
+  /// In en, this message translates to:
+  /// **'Still being checked. We\'ll notify you when it\'s done.'**
+  String get identityReviewStill;
+
   /// Daily liveness — the Settings card's heading. Named for the day it covers, because the whole point is that one check covers every meeting until midnight in Manila.
   ///
   /// In en, this message translates to:
@@ -7289,6 +7319,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Identity not verified yet'**
   String get setProfileUnverified;
+
+  /// PAL-92 — the Settings card's state line while a person reviews the identity check (identityStatus pending).
+  ///
+  /// In en, this message translates to:
+  /// **'ID being checked. We\'ll notify you.'**
+  String get setProfileUnderReview;
 
   /// SET-1 — resumes verification from Settings, the same destination Home offers.
   ///

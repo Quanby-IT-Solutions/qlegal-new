@@ -42,6 +42,14 @@ enum IdentityStatus {
   /// "not now", and treating either as a pass is the same error as treating onboarding
   /// completion as one.
   bool get isVerified => this == IdentityStatus.verified;
+
+  /// A person is reviewing the check (PAL-92).
+  ///
+  /// `pending` only ever means this: the provider could not decide automatically and a
+  /// reviewer approves or declines it by hand (Vencent, 2026-10-07). The server refuses a
+  /// new attempt meanwhile with a `409`, so the app offers "Check again", never "Verify my
+  /// identity".
+  bool get isUnderReview => this == IdentityStatus.pending;
 }
 
 class UserProfile {

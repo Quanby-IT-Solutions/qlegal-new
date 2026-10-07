@@ -1990,6 +1990,26 @@
   "@verifyNeededLater": {
     "description": "NAV-1 / FR-NAV-05 — declining returns to browsing rather than trapping the user in the prompt (SF-26)."
   },
+  "identityReviewTitle": "We're checking your ID",
+  "@identityReviewTitle": {
+    "description": "PAL-92 — the identity check went to a person for review (identityStatus pending). Shown on Home's verification sheet and the request gate instead of 'We need to check who you are first', because the user has already done their part."
+  },
+  "identityReviewBody": "Someone from our team is looking at it. We'll send you a notification when it's done, and you can check again here any time.",
+  "@identityReviewBody": {
+    "description": "PAL-92 — says who is acting (a person), that the user will be told, and that there is nothing to redo. No time promise: the review window is not ours to state."
+  },
+  "identityReviewCheckAgain": "Check again",
+  "@identityReviewCheckAgain": {
+    "description": "PAL-92 (Sean) — re-reads the identity status from the server. Replaces 'Verify my identity' while under review, because the server refuses a new attempt then (409)."
+  },
+  "identityReviewChecking": "Checking…",
+  "@identityReviewChecking": {
+    "description": "PAL-92 — the Settings card's Check again button while the status is being re-read. Settings has no Scaffold of its own, so this, not a snackbar, is its feedback."
+  },
+  "identityReviewStill": "Still being checked. We'll notify you when it's done.",
+  "@identityReviewStill": {
+    "description": "PAL-92 — the answer to 'Check again' when nothing has changed yet, so the button is never silent."
+  },
   "livenessDailyTitle": "Today's liveness",
   "@livenessDailyTitle": {
     "description": "Daily liveness — the Settings card's heading. Named for the day it covers, because the whole point is that one check covers every meeting until midnight in Manila."
@@ -5423,6 +5443,10 @@
   "setProfileUnverified": "Identity not verified yet",
   "@setProfileUnverified": {
     "description": "SET-1 / FR-NAV-05 — the browse-only state. States the fact without scolding."
+  },
+  "setProfileUnderReview": "ID being checked. We'll notify you.",
+  "@setProfileUnderReview": {
+    "description": "PAL-92 — the Settings card's state line while a person reviews the identity check (identityStatus pending)."
   },
   "setProfileVerify": "Verify my identity",
   "@setProfileVerify": {

@@ -21,6 +21,7 @@ import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
+import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
@@ -319,6 +320,7 @@ class RequestWizardRoute extends ConsumerWidget {
     final bool isVerified = profile.value?.identityStatus.isVerified ?? false;
     if (!isVerified) {
       return _RequestVerificationGate(
+        underReview: profile.value?.identityStatus.isUnderReview ?? false,
         // A failed profile fetch is not a verdict either. It reads as unverified — the
         // safe direction — but the screen offers a retry rather than only the ID flow, so
         // a verified user on a bad connection is not marched back through onboarding.
@@ -472,9 +474,17 @@ class RequestWizardRoute extends ConsumerWidget {
 /// before the user leaves, so onboarding's hand-off brings them back to the request they
 /// were trying to make rather than to the home screen.
 class _RequestVerificationGate extends ConsumerWidget {
-  const _RequestVerificationGate({required this.onRetry});
+  const _RequestVerificationGate({
+    required this.onRetry,
+    this.underReview = false,
+  });
 
   final VoidCallback onRetry;
+
+  /// A person is reviewing the check (PAL-92). The gate says so and its one action is
+  /// "Check again": starting another check would be refused with a `409`, and the gate
+  /// watches the profile, so an approval replaces it with the wizard on its own.
+  final bool underReview;
 
   Future<void> _verify(BuildContext context, WidgetRef ref) async {
     // ONB-11's contract, not a second implementation.
@@ -497,11 +507,21 @@ class _RequestVerificationGate extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: QFormLayout(
-          primaryAction: QButton.primary(
-            label: l10n.verifyNeededAction,
-            onPressed: () => unawaited(_verify(context, ref)),
-            analyticsAction: 'request_verification_start',
-          ),
+          primaryAction: underReview
+              // A Builder, so the snackbar is raised from inside this Scaffold.
+              ? Builder(
+                  builder: (BuildContext inner) => QButton.primary(
+                    key: const Key('request-identity-check-again'),
+                    label: l10n.identityReviewCheckAgain,
+                    onPressed: () => unawaited(checkIdentityAgain(inner, ref)),
+                    analyticsAction: 'identity_review_check_again',
+                  ),
+                )
+              : QButton.primary(
+                  label: l10n.verifyNeededAction,
+                  onPressed: () => unawaited(_verify(context, ref)),
+                  analyticsAction: 'request_verification_start',
+                ),
           children: <Widget>[
             Align(
               alignment: Alignment.centerLeft,
@@ -511,18 +531,27 @@ class _RequestVerificationGate extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(l10n.verifyNeededTitle, style: theme.textTheme.headlineMedium),
+            Text(
+              underReview ? l10n.identityReviewTitle : l10n.verifyNeededTitle,
+              style: theme.textTheme.headlineMedium,
+            ),
             const SizedBox(height: AppSpacing.sm),
-            Text(l10n.verifyNeededBody, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.lg),
+            Text(
+              underReview ? l10n.identityReviewBody : l10n.verifyNeededBody,
+              style: theme.textTheme.bodyMedium,
+            ),
             // SF-26 — never one way out. A profile that failed to load looks exactly like
             // an unverified one from here, and this is how a verified user on a bad
-            // connection gets their real answer without redoing their ID.
-            QButton.secondary(
-              label: l10n.commonRefresh,
-              onPressed: onRetry,
-              analyticsAction: 'request_verification_retry',
-            ),
+            // connection gets their real answer without redoing their ID. Under review the
+            // primary action already re-reads, and Back is the other way out.
+            if (!underReview) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              QButton.secondary(
+                label: l10n.commonRefresh,
+                onPressed: onRetry,
+                analyticsAction: 'request_verification_retry',
+              ),
+            ],
           ],
         ),
       ),

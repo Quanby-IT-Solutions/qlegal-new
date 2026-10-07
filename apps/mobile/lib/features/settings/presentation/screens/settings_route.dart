@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -28,6 +30,7 @@ import 'package:mobile/features/settings/presentation/screens/legal_document_scr
 import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
+import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/features/liveness/presentation/widgets/daily_liveness_tile.dart';
 import 'package:mobile/features/settings/presentation/widgets/mfa_preference_tile.dart';
@@ -167,53 +170,110 @@ class SettingsRoute extends ConsumerWidget {
     // the unknown case must read as "not verified": the cost of that is a user being offered
     // a check they have already passed, against a user being told they are verified when
     // they are not.
-    final bool isVerified =
-        ref.watch(currentProfileProvider).value?.identityStatus.isVerified ??
-        false;
+    final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
+    final bool isVerified = profile.value?.identityStatus.isVerified ?? false;
+    final bool isUnderReview =
+        profile.value?.identityStatus.isUnderReview ?? false;
 
-    return SettingsScreen(
-      releaseVersion: release.version,
-      releaseBuild: release.build,
-      isVerified: isVerified,
-      onBack: onBack,
-      // WIR-11 — real now. Null while loading or when the fetch failed, which the card
-      // draws as its neutral heading rather than as an error: a name that did not load is
-      // not a reason to interrupt someone changing their text size.
-      accountName: ref.watch(currentProfileProvider).value?.name,
-      accountEmail: ref.watch(currentProfileProvider).value?.email,
-      // The daily selfie check (`WN-278`). Collapses to nothing for an account the rule
-      // does not apply to, so this is passed unconditionally rather than guarded here —
-      // the condition is the server's and belongs with the widget that reads it.
-      dailyLiveness: const DailyLivenessTile(),
-      // The email-code switch (`WN-279`). The transport shipped with `WN-038` and nothing
-      // ever called it, so a phone was the one place MFA could not be turned off.
-      signInSecurity: const MfaPreferenceTile(),
-      onAppearance: onAppearance,
-      onLanguage: onLanguage,
-      onNotifications: onNotifications,
-      onPrivacy: onPrivacy,
-      onLegal: onLegal,
-      onContact: onContact,
-      onVerifyIdentity: onVerifyIdentity,
-      hapticEnabled: ref.watch(hapticEnabledProvider),
-      soundEnabled: ref.watch(soundEnabledProvider),
-      onHapticChanged: (bool on) =>
-          ref.read(hapticEnabledProvider.notifier).set(enabled: on),
-      onSoundChanged: (bool on) =>
-          ref.read(soundEnabledProvider.notifier).set(enabled: on),
-      onSignOut: () async {
-        // SF-24, the confirmation copy and the partial-purge handling all live in
-        // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
-        final bool signedOut = await confirmAndSignOut(context, ref);
-        if (!signedOut) return;
-        // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
-        // popping after a sign-out returns the user to the signed-in screen they came from
-        // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
-        // what that flash costs. Signing out is not a way back; it replaces the stack.
-        if (context.mounted) context.go(AppRoutes.login);
-      },
+    return _IdentityReviewRefresh(
+      child: SettingsScreen(
+        releaseVersion: release.version,
+        releaseBuild: release.build,
+        isVerified: isVerified,
+        // PAL-92: a person is reviewing the check, so "Check again" replaces "Verify my
+        // identity", which the server would refuse with a 409.
+        isUnderReview: isUnderReview,
+        isCheckingIdentity: profile.isLoading,
+        onCheckIdentityAgain: () => unawaited(checkIdentityAgain(context, ref)),
+        onBack: onBack,
+        // WIR-11 — real now. Null while loading or when the fetch failed, which the card
+        // draws as its neutral heading rather than as an error: a name that did not load is
+        // not a reason to interrupt someone changing their text size.
+        accountName: ref.watch(currentProfileProvider).value?.name,
+        accountEmail: ref.watch(currentProfileProvider).value?.email,
+        // The daily selfie check (`WN-278`). Collapses to nothing for an account the rule
+        // does not apply to, so this is passed unconditionally rather than guarded here —
+        // the condition is the server's and belongs with the widget that reads it.
+        dailyLiveness: const DailyLivenessTile(),
+        // The email-code switch (`WN-279`). The transport shipped with `WN-038` and nothing
+        // ever called it, so a phone was the one place MFA could not be turned off.
+        signInSecurity: const MfaPreferenceTile(),
+        onAppearance: onAppearance,
+        onLanguage: onLanguage,
+        onNotifications: onNotifications,
+        onPrivacy: onPrivacy,
+        onLegal: onLegal,
+        onContact: onContact,
+        onVerifyIdentity: onVerifyIdentity,
+        hapticEnabled: ref.watch(hapticEnabledProvider),
+        soundEnabled: ref.watch(soundEnabledProvider),
+        onHapticChanged: (bool on) =>
+            ref.read(hapticEnabledProvider.notifier).set(enabled: on),
+        onSoundChanged: (bool on) =>
+            ref.read(soundEnabledProvider.notifier).set(enabled: on),
+        onSignOut: () async {
+          // SF-24, the confirmation copy and the partial-purge handling all live in
+          // `confirmAndSignOut`, shared with the invitation screen's switch-account control.
+          final bool signedOut = await confirmAndSignOut(context, ref);
+          if (!signedOut) return;
+          // **Not `onBack`** (`WN-159`). Settings is pushed now, so back means *pop*, and
+          // popping after a sign-out returns the user to the signed-in screen they came from
+          // — briefly, until the redirect notices and sends them to sign-in. `WN-107` records
+          // what that flash costs. Signing out is not a way back; it replaces the stack.
+          if (context.mounted) context.go(AppRoutes.login);
+        },
+      ),
     );
   }
+}
+
+/// Re-reads the identity status while a person is reviewing it (PAL-92): when Settings
+/// opens, and whenever the app returns to the foreground.
+///
+/// **Only while under review.** The profile is `keepAlive` for the session, which is right
+/// for every other status; a pending one is the single case where the server's answer is
+/// expected to change while the app holds an old copy. The `identity:updated` alert covers
+/// a running app; this covers the user who opens Settings to look.
+class _IdentityReviewRefresh extends ConsumerStatefulWidget {
+  const _IdentityReviewRefresh({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_IdentityReviewRefresh> createState() =>
+      _IdentityReviewRefreshState();
+}
+
+class _IdentityReviewRefreshState
+    extends ConsumerState<_IdentityReviewRefresh> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshIfUnderReview);
+    // After the first frame: invalidating a provider while the tree builds is refused.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (Duration _) => _refreshIfUnderReview(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refreshIfUnderReview() {
+    if (!mounted) return;
+    final bool underReview =
+        ref.read(currentProfileProvider).value?.identityStatus.isUnderReview ??
+        false;
+    if (underReview) ref.invalidate(currentProfileProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Language selection, wired (FR-SET-02).

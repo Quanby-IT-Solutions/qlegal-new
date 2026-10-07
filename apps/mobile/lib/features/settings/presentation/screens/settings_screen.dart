@@ -38,11 +38,19 @@ class SettingsScreen extends StatelessWidget {
     this.accountEmail,
     this.dailyLiveness,
     this.signInSecurity,
+    this.isUnderReview = false,
+    this.isCheckingIdentity = false,
+    this.onCheckIdentityAgain,
   });
 
   final String releaseVersion;
   final String releaseBuild;
   final bool isVerified;
+
+  /// A person is reviewing the identity check (PAL-92); see [SettingsProfileSummary].
+  final bool isUnderReview;
+  final bool isCheckingIdentity;
+  final VoidCallback? onCheckIdentityAgain;
 
   /// The email-code-at-sign-in switch (FR-AU-03).
   ///
@@ -163,6 +171,9 @@ class SettingsScreen extends StatelessWidget {
                     email: accountEmail,
                     isVerified: isVerified,
                     onVerify: onVerifyIdentity,
+                    isUnderReview: isUnderReview,
+                    isChecking: isCheckingIdentity,
+                    onCheckAgain: onCheckIdentityAgain,
                   ),
                   // Directly beneath identity, because it is the second half of the same
                   // subject: one check proves who you are once, the other proves you are

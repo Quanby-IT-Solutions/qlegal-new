@@ -1540,6 +1540,23 @@ class AppL10nEn extends AppL10n {
   String get verifyNeededLater => 'Not right now';
 
   @override
+  String get identityReviewTitle => 'We\'re checking your ID';
+
+  @override
+  String get identityReviewBody =>
+      'Someone from our team is looking at it. We\'ll send you a notification when it\'s done, and you can check again here any time.';
+
+  @override
+  String get identityReviewCheckAgain => 'Check again';
+
+  @override
+  String get identityReviewChecking => 'Checking…';
+
+  @override
+  String get identityReviewStill =>
+      'Still being checked. We\'ll notify you when it\'s done.';
+
+  @override
   String get livenessDailyTitle => 'Today\'s liveness';
 
   @override
@@ -4232,6 +4249,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get setProfileUnverified => 'Identity not verified yet';
+
+  @override
+  String get setProfileUnderReview => 'ID being checked. We\'ll notify you.';
 
   @override
   String get setProfileVerify => 'Verify my identity';
@@ -7207,6 +7227,23 @@ class AppL10nEnXa extends AppL10nEn {
   String get verifyNeededLater => '«Ñôţ řîğĥţ ñôŵ ng ang»';
 
   @override
+  String get identityReviewTitle => '«Ŵé\'řé çĥéçķîñğ ÿôûř ÎÐ ng ang mga»';
+
+  @override
+  String get identityReviewBody =>
+      '«Šôméôñé fřôm ôûř ţéám îš ļôôķîñğ áţ îţ. Ŵé\'ļļ šéñð ÿôû á ñôţîfîçáţîôñ ŵĥéñ îţ\'š ðôñé, áñð ÿôû çáñ çĥéçķ áğáîñ ĥéřé áñÿ ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get identityReviewCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get identityReviewChecking => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String get identityReviewStill =>
+      '«Šţîļļ béîñğ çĥéçķéð. Ŵé\'ļļ ñôţîfÿ ÿôû ŵĥéñ îţ\'š ðôñé. ng ang mga sa ay at ito»';
+
+  @override
   String get livenessDailyTitle => '«Ţôðáÿ\'š ļîvéñéšš ng ang»';
 
   @override
@@ -9984,6 +10021,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setProfileUnverified => '«Îðéñţîţÿ ñôţ véřîfîéð ÿéţ ng ang mga»';
+
+  @override
+  String get setProfileUnderReview =>
+      '«ÎÐ béîñğ çĥéçķéð. Ŵé\'ļļ ñôţîfÿ ÿôû. ng ang mga sa»';
 
   @override
   String get setProfileVerify => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
