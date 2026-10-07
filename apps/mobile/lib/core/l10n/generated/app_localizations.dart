@@ -2649,7 +2649,7 @@ abstract class AppL10n {
   /// NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance.
   ///
   /// In en, this message translates to:
-  /// **'Ready to get things notarized today? We\'re here to make it simple.'**
+  /// **'Need something notarized, or a lawyer\'s advice? We\'re here to make it simple.'**
   String get homeGreetingSubtitle;
 
   /// NAV-1 / FR-NAV-01 — the one dominant primary action. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
@@ -2697,13 +2697,13 @@ abstract class AppL10n {
   /// NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Start your first notarization.'**
+  /// **'Start your first request.'**
   String get homeFirstTitle;
 
   /// NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.'**
+  /// **'Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.'**
   String get homeFirstBody;
 
   /// NAV-1 — the first reassurance beneath the empty state, verbatim from the approved reference.
@@ -2727,19 +2727,19 @@ abstract class AppL10n {
   /// NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Complete your notarization online.'**
+  /// **'Everything happens online.'**
   String get homeAssuranceFastDetail;
 
   /// NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'You don\'t have any notarization activity yet.'**
+  /// **'You don\'t have any requests yet.'**
   String get homeEmptyDocumentsTitle;
 
   /// NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.'**
+  /// **'Your notarizations and consultations will appear here, with their progress in plain words.'**
   String get homeEmptyDocumentsBody;
 
   /// NAV-1 / FR-NAV-05 — shown when a browse-only user starts a transaction. States the requirement without implying they did something wrong. Developer-authored pending the Copy Deck.

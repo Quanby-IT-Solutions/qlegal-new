@@ -1910,7 +1910,7 @@
   "@homeGreetingNoName": {
     "description": "NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name."
   },
-  "homeGreetingSubtitle": "Ready to get things notarized today? We're here to make it simple.",
+  "homeGreetingSubtitle": "Need something notarized, or a lawyer's advice? We're here to make it simple.",
   "@homeGreetingSubtitle": {
     "description": "NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance."
   },
@@ -1942,11 +1942,11 @@
   "@homeSectionCompleted": {
     "description": "NAV-1 — heads the finished documents, verbatim from the approved reference. Kept apart from statusCompleted for the same reason as homeSectionInProgress."
   },
-  "homeFirstTitle": "Start your first notarization.",
+  "homeFirstTitle": "Start your first request.",
   "@homeFirstTitle": {
     "description": "NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference."
   },
-  "homeFirstBody": "Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.",
+  "homeFirstBody": "Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.",
   "@homeFirstBody": {
     "description": "NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference."
   },
@@ -1962,15 +1962,15 @@
   "@homeAssuranceFastTitle": {
     "description": "NAV-1 — the second reassurance beneath the empty state, verbatim from the approved reference."
   },
-  "homeAssuranceFastDetail": "Complete your notarization online.",
+  "homeAssuranceFastDetail": "Everything happens online.",
   "@homeAssuranceFastDetail": {
     "description": "NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference."
   },
-  "homeEmptyDocumentsTitle": "You don't have any notarization activity yet.",
+  "homeEmptyDocumentsTitle": "You don't have any requests yet.",
   "@homeEmptyDocumentsTitle": {
     "description": "NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck."
   },
-  "homeEmptyDocumentsBody": "Get started by creating a new notarization request. Your documents and completed notarizations will appear here.",
+  "homeEmptyDocumentsBody": "Your notarizations and consultations will appear here, with their progress in plain words.",
   "@homeEmptyDocumentsBody": {
     "description": "NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck."
   },

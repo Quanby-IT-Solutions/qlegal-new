@@ -1476,7 +1476,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get homeGreetingSubtitle =>
-      'Ready to get things notarized today? We\'re here to make it simple.';
+      'Need something notarized, or a lawyer\'s advice? We\'re here to make it simple.';
 
   @override
   String get homePrimaryTitle => 'What do you need?';
@@ -1501,11 +1501,11 @@ class AppL10nEn extends AppL10n {
   String get homeSectionCompleted => 'Completed';
 
   @override
-  String get homeFirstTitle => 'Start your first notarization.';
+  String get homeFirstTitle => 'Start your first request.';
 
   @override
   String get homeFirstBody =>
-      'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.';
+      'Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.';
 
   @override
   String get homeAssuranceSafeTitle => 'Safe and secure';
@@ -1517,15 +1517,14 @@ class AppL10nEn extends AppL10n {
   String get homeAssuranceFastTitle => 'Fast and convenient';
 
   @override
-  String get homeAssuranceFastDetail => 'Complete your notarization online.';
+  String get homeAssuranceFastDetail => 'Everything happens online.';
 
   @override
-  String get homeEmptyDocumentsTitle =>
-      'You don\'t have any notarization activity yet.';
+  String get homeEmptyDocumentsTitle => 'You don\'t have any requests yet.';
 
   @override
   String get homeEmptyDocumentsBody =>
-      'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.';
+      'Your notarizations and consultations will appear here, with their progress in plain words.';
 
   @override
   String get verifyNeededTitle => 'We need to check who you are first';
@@ -7140,7 +7139,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homeGreetingSubtitle =>
-      '«Řéáðÿ ţô ğéţ ţĥîñğš ñôţářîžéð ţôðáÿ? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para»';
+      '«Ñééð šôméţĥîñğ ñôţářîžéð, ôř á ļáŵÿéř\'š áðvîçé? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para ng»';
 
   @override
   String get homePrimaryTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';
@@ -7165,11 +7164,11 @@ class AppL10nEnXa extends AppL10nEn {
   String get homeSectionCompleted => '«Çômpļéţéð ng ang»';
 
   @override
-  String get homeFirstTitle => '«Šţářţ ÿôûř fîřšţ ñôţářîžáţîôñ. ng ang mga sa»';
+  String get homeFirstTitle => '«Šţářţ ÿôûř fîřšţ řéqûéšţ. ng ang mga»';
 
   @override
   String get homeFirstBody =>
-      '«Ûpļôáð ÿôûř ðôçûméñţ, véřîfÿ ÿôûř îðéñţîţÿ, mééţ ŵîţĥ á ñôţářÿ ôñļîñé, áñð ğéţ ÿôûř ñôţářîžéð ðôçûméñţ — áļļ îñ ôñé pļáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+      '«Ğéţ á ðôçûméñţ ñôţářîžéð ôř ţáļķ ţô á ļáŵÿéř ôñ vîðéô. Véřîfÿ ÿôûř îðéñţîţÿ ôñçé, áñð évéřÿţĥîñğ ĥáppéñš îñ ôñé pļáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get homeAssuranceSafeTitle => '«Šáfé áñð šéçûřé ng ang»';
@@ -7183,15 +7182,15 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homeAssuranceFastDetail =>
-      '«Çômpļéţé ÿôûř ñôţářîžáţîôñ ôñļîñé. ng ang mga sa»';
+      '«Évéřÿţĥîñğ ĥáppéñš ôñļîñé. ng ang mga»';
 
   @override
   String get homeEmptyDocumentsTitle =>
-      '«Ÿôû ðôñ\'ţ ĥávé áñÿ ñôţářîžáţîôñ áçţîvîţÿ ÿéţ. ng ang mga sa ay at»';
+      '«Ÿôû ðôñ\'ţ ĥávé áñÿ řéqûéšţš ÿéţ. ng ang mga sa»';
 
   @override
   String get homeEmptyDocumentsBody =>
-      '«Ğéţ šţářţéð bÿ çřéáţîñğ á ñéŵ ñôţářîžáţîôñ řéqûéšţ. Ÿôûř ðôçûméñţš áñð çômpļéţéð ñôţářîžáţîôñš ŵîļļ áppéář ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Ÿôûř ñôţářîžáţîôñš áñð çôñšûļţáţîôñš ŵîļļ áppéář ĥéřé, ŵîţĥ ţĥéîř přôğřéšš îñ pļáîñ ŵôřðš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get verifyNeededTitle =>
