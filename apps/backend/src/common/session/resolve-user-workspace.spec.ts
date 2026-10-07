@@ -46,6 +46,8 @@ describe("ensureClientPersonalSubOrgId platform scoping", () => {
 		expect(method).toContain("eq(enpProfiles.platformId, profilePlatformId)")
 		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).toContain("onConflictDoUpdate")
+		expect(method).toContain("target: clientProfiles.userId")
 	})
 
 	it("checks stored personal and firm sub-orgs against the active platform", () => {
