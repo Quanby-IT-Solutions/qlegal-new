@@ -151,6 +151,13 @@ export const BulkScSyncResultSchema = z.object({
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
 
+/** Deployment-level facts printed on the notarial register export. */
+export const RegistryExportContextSchema = z.object({
+	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */
+	enfAccreditationNo: z.string().nullable(),
+})
+export type RegistryExportContext = z.infer<typeof RegistryExportContextSchema>
+
 export const EnpLedgerSignatureSchema = z.object({
 	imageData: z.string().nullable(),
 	updatedAt: z.string().nullable(),

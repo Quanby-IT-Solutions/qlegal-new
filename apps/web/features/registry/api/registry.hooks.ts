@@ -6,6 +6,7 @@ import type {
 	ProtestProceedings,
 	RecordIncompleteAct,
 	RegistryAct,
+	RegistryExportContext,
 	SubmitMonthlyNotarialBook,
 } from "@repo/contracts"
 
@@ -52,6 +53,13 @@ export function useRegistryActsQuery(enabled: boolean) {
 export function useLedgerSignatureQuery(enabled = true) {
 	return useQuery<EnpLedgerSignature>({
 		...api.registry.getLedgerSignature.queryOptions({ staleTime: 5 * 60 * 1000 }),
+		enabled,
+	})
+}
+
+export function useRegistryExportContextQuery(enabled = true) {
+	return useQuery<RegistryExportContext>({
+		...api.registry.exportContext.queryOptions({ staleTime: 60 * 60 * 1000 }),
 		enabled,
 	})
 }
