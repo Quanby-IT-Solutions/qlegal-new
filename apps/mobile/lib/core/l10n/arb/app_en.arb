@@ -2131,9 +2131,17 @@
   "@docFactsSafetyTitle": {
     "description": "DOC-1 / FR-DOC-03 — heads the safety line. The reference says \"Your privacy matters — files are securely uploaded and encrypted\", which is a claim about storage this app cannot verify; what it can say is what the pipeline actually does, which docLimitsTypesOnly already stated."
   },
+  "docFactsSafetyTitleConsultation": "Checked before your lawyer sees it",
+  "@docFactsSafetyTitleConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `docFactsSafetyTitle`. A consultation's file is read by a lawyer, not a notary."
+  },
   "docFactsSafetyDetail": "We check every file for safety before your notary sees it.",
   "@docFactsSafetyDetail": {
     "description": "DOC-1 / FR-DOC-03 — the safety line, carried over from docLimitsTypesOnly so the fact survives the card's restructuring."
+  },
+  "docFactsSafetyDetailConsultation": "We check every file for safety before your lawyer sees it.",
+  "@docFactsSafetyDetailConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `docFactsSafetyDetail`. A consultation's file is read by a lawyer, not a notary."
   },
   "docLimitsTypesOnly": "You can add a PDF, a Word document, or photos. We'll check every file for safety before your notary sees it.",
   "@docLimitsTypesOnly": {
@@ -3004,6 +3012,10 @@
   "@reqModeNextStep": {
     "description": "REQ-1 — the notice directly above the continuing action, verbatim from the approved reference."
   },
+  "reqModeNextStepConsultation": "You'll check your request before sending it in the next step.",
+  "@reqModeNextStepConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqModeNextStep`. A consultation's next step is the review; there is no notary schedule to look at."
+  },
   "reqModeRemoteLabel": "Online",
   "@reqModeRemoteLabel": {
     "description": "REQ-1 — session mode 'remote', named the way a user would say it."
@@ -3035,6 +3047,10 @@
   "reqNotaryAssignedTitle": "We'll assign your notary",
   "@reqNotaryAssignedTitle": {
     "description": "REQ-1 / FR-REQ-01 — the alternative the criterion names, used where assignment is automatic."
+  },
+  "reqLawyerAssignedTitle": "We'll assign your lawyer",
+  "@reqLawyerAssignedTitle": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqNotaryAssignedTitle`. A consultation goes to the lawyers' pool (CON-1), not to a notary."
   },
   "reqNotaryAssignedBody": "A commissioned Electronic Notary Public will be assigned to your session. We'll tell you who it is before you meet.",
   "@reqNotaryAssignedBody": {
@@ -3192,6 +3208,10 @@
   "@reqReviewNoChargeYet": {
     "description": "REQ-1 / WIR-14 — the notice directly above Send request, verbatim from the approved reference. The estimate on this screen is not a bill; the quote comes from the notary afterwards."
   },
+  "reqReviewNoChargeYetConsultation": "You won't be charged yet. Fees are only charged after you accept your lawyer's quote.",
+  "@reqReviewNoChargeYetConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewNoChargeYet`. The quote on a consultation comes from a lawyer."
+  },
   "reqReviewDocument": "Document",
   "@reqReviewDocument": {
     "description": "REQ-1 / FR-REQ-05 — review row label."
@@ -3208,6 +3228,10 @@
   "@reqReviewNotary": {
     "description": "REQ-1 / FR-REQ-05 — review row label."
   },
+  "reqReviewNotaryConsultation": "Your lawyer",
+  "@reqReviewNotaryConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewNotary`. Review row label on a consultation."
+  },
   "reqReviewWhen": "When",
   "@reqReviewWhen": {
     "description": "REQ-1 / FR-REQ-05 — review row label."
@@ -3215,6 +3239,10 @@
   "reqReviewParties": "Who is signing",
   "@reqReviewParties": {
     "description": "REQ-1 / FR-REQ-05 — review row label."
+  },
+  "reqReviewPartiesConsultation": "Who is attending",
+  "@reqReviewPartiesConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewParties`. Nobody signs anything in a consultation (CON-9), so the row names who attends."
   },
   "reqReviewYou": "You",
   "@reqReviewYou": {
@@ -3302,9 +3330,17 @@
   "@reqSentBody": {
     "description": "WIR-14 — says what happens next and that no money has moved."
   },
+  "reqSentBodyConsultation": "A lawyer will review your request and send you a quote soon.",
+  "@reqSentBodyConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentBody`. A consultation is reviewed and quoted by a lawyer."
+  },
   "reqSentSubtitle": "Your notarization request has been submitted successfully.",
   "@reqSentSubtitle": {
     "description": "WIR-14 — the line beneath the confirmation heading, verbatim from the approved reference."
+  },
+  "reqSentSubtitleConsultation": "Your consultation request has been submitted successfully.",
+  "@reqSentSubtitleConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentSubtitle`. A consultation is not a notarization request."
   },
   "reqSentReferenceLabel": "Request reference",
   "@reqSentReferenceLabel": {
@@ -3318,6 +3354,10 @@
   "@reqSentNoChargeBody": {
     "description": "WIR-14 — the line beneath reqSentNoChargeTitle, verbatim from the approved reference."
   },
+  "reqSentNoChargeBodyConsultation": "You will only be charged once you accept a quote from your lawyer.",
+  "@reqSentNoChargeBodyConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentNoChargeBody`. The quote on a consultation comes from a lawyer."
+  },
   "reqSentNextTitle": "What happens next?",
   "@reqSentNextTitle": {
     "description": "WIR-14 — heads the three steps on the confirmation, verbatim from the approved reference."
@@ -3329,6 +3369,10 @@
   "reqSentNextReviewDetail": "Our notary or service team will review your document and details.",
   "@reqSentNextReviewDetail": {
     "description": "WIR-14 — the line beneath step 1, verbatim from the approved reference."
+  },
+  "reqSentNextReviewDetailConsultation": "A lawyer will review your request and any documents you attached.",
+  "@reqSentNextReviewDetailConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentNextReviewDetail`. A consultation may have no document at all (NPR-2)."
   },
   "reqSentNextQuoteTitle": "Receive quote or schedule",
   "@reqSentNextQuoteTitle": {
@@ -3362,6 +3406,10 @@
   "@reqQuoteIntro": {
     "description": "WIR-14 / FR-REQ-06 — the line beneath the quote heading, verbatim from the approved reference."
   },
+  "reqQuoteIntroConsultation": "Your lawyer has reviewed your request and sent a quote.",
+  "@reqQuoteIntroConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteIntro`. The quote on a consultation comes from a lawyer."
+  },
   "reqQuoteFeesTitle": "Notarial fees",
   "@reqQuoteFeesTitle": {
     "description": "WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference."
@@ -3373,6 +3421,10 @@
   "reqQuoteBeforeBody": "Please bring a valid government-issued ID and the original document to be notarized.",
   "@reqQuoteBeforeBody": {
     "description": "WIR-14 — the preparation notice, verbatim from the approved reference. Said before the price is accepted, because that is the last moment the session can still be declined."
+  },
+  "reqQuoteBeforeBodyConsultation": "Join from a quiet place with a steady internet connection.",
+  "@reqQuoteBeforeBodyConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteBeforeBody`. A consultation is online only and notarizes nothing, so there is no original document to bring."
   },
   "reqQuoteWaiting": "Your notary has not sent a price yet. We will let you know when they do.",
   "@reqQuoteWaiting": {
@@ -4039,6 +4091,10 @@
   "vidSelfViewLabel": "Your camera — this is how your notary will see you.",
   "@vidSelfViewLabel": {
     "description": "VID-1 / FR-VID-02 — what the self-view preview is, for a screen reader. The picture itself cannot be described, so the node says what it shows."
+  },
+  "vidSelfViewLabelConsultation": "Your camera — this is how your lawyer will see you.",
+  "@vidSelfViewLabelConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidSelfViewLabel`. In a consultation the other side of the call is a lawyer."
   },
   "vidSelfViewStarting": "Opening your camera…",
   "@vidSelfViewStarting": {
@@ -7019,9 +7075,21 @@
   },
   "vidEnpExitTitle": "Leave or end this session?",
   "vidEnpExitBody": "Leave to exit this call, or end the session for everyone once notarization is finished.",
+  "vidEnpExitBodyConsultation": "Leave to exit this call, or end the consultation for everyone when you are done.",
+  "@vidEnpExitBodyConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEnpExitBody`. A consultation has no notarization to finish (CON-9)."
+  },
   "vidEndSession": "End session",
   "vidEndSessionTitle": "End this session for everyone?",
   "vidEndSessionWarning": "This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.",
+  "vidEndSessionWarningConsultation": "This closes the consultation for everyone. Ending it does not apply a client no-show fee.",
+  "@vidEndSessionWarningConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEndSessionWarning`. A consultation has no signatures or notarial book entry to finish (CON-9)."
+  },
   "vidEndSessionBusy": "Ending session…",
-  "vidEndSessionFailed": "Could not end the session. Check that payment and all required signing are complete, then try again."
+  "vidEndSessionFailed": "Could not end the session. Check that payment and all required signing are complete, then try again.",
+  "vidEndSessionFailedConsultation": "Could not end the consultation. Try again in a moment.",
+  "@vidEndSessionFailedConsultation": {
+    "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEndSessionFailed`. A consultation has no signing to complete, so the notarization advice does not apply."
+  }
 }

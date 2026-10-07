@@ -51,9 +51,15 @@ class SubmittedRequest {
     this.reference,
     this.status,
     this.wasAlreadyCreated = false,
+    this.purpose = AppointmentPurpose.notarization,
   });
 
   final String id;
+
+  /// What was sent, as the server recorded it (`appointmentPurpose` on the review request),
+  /// so the confirmation does not call a consultation a notarization request. The draft
+  /// that knew it is cleared by the time this is shown.
+  final AppointmentPurpose purpose;
 
   /// What the user quotes to support. Falls back to [id] — never blank, because a
   /// confirmation with nothing to write down is one the user cannot follow up.
@@ -78,6 +84,9 @@ class SubmittedRequest {
       reference: json['referenceNumber'] as String?,
       status: json['status'] as String?,
       wasAlreadyCreated: wasAlreadyCreated,
+      purpose: AppointmentPurpose.fromWire(
+        json['appointmentPurpose'] as String?,
+      ),
     );
   }
 }

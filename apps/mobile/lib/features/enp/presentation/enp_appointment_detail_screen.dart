@@ -281,9 +281,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final paid = r.status == 'approved' || r.text('respondedAt').isNotEmpty;
     final started = ['in_session', 'ended'].contains(_meeting?.status);
     final quoted = r.text('quoteSentAt').isNotEmpty;
+    // CON-14 copy sweep: a consultation is run by a lawyer for a client, not by an ENP
+    // for a principal.
+    final consultation = r.isConsultation;
+    final pro = consultation ? 'lawyer' : 'ENP';
+    final party = consultation ? 'client' : 'principal';
     return [
       (
-        title: 'Upload received',
+        title: consultation ? 'Request received' : 'Upload received',
         description:
             '${r.clientName} submitted ${r.objects('files').length} document${r.objects('files').length == 1 ? '' : 's'}.',
         time: r.data['createdAt'],
@@ -292,8 +297,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       (
         title: 'Quotation sent',
         description: quoted
-            ? '${r.text('enpName', 'The ENP')} issued a quote for this upload.'
-            : 'Waiting for the ENP to issue a quote.',
+            ? '${r.text('enpName', 'The $pro')} issued a quote for this ${consultation ? 'consultation' : 'upload'}.'
+            : 'Waiting for the $pro to issue a quote.',
         time: r.data['quoteSentAt'],
         state: quoted
             ? 'complete'
@@ -305,7 +310,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         title: 'Payment received',
         description: paid
             ? 'Quote accepted${r.text('respondedAt').isEmpty ? ' and payment confirmed' : ''}.'
-            : 'Waiting for the principal to accept and pay the quote.',
+            : 'Waiting for the $party to accept and pay the quote.',
         time: r.data['respondedAt'] ?? _meeting?.data['confirmedAt'],
         state: paid
             ? 'complete'
@@ -319,7 +324,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             ? r.isConsultation
                   ? 'Consultation room opened.'
                   : 'Remote online notarization room opened.'
-            : 'Waiting for the ENP to open the room.',
+            : 'Waiting for the $pro to open the room.',
         time: started
             ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
             : null,
@@ -333,13 +338,18 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   }
 
   String next(EnpRecord r) {
-    if (r.status == 'open') return 'Approve the upload, then send a quote.';
+    final party = r.isConsultation ? 'client' : 'principal';
+    if (r.status == 'open') {
+      return r.isConsultation
+          ? 'Approve the request, then send a quote.'
+          : 'Approve the upload, then send a quote.';
+    }
     if (r.status == 'pending') {
       return r.ownedBy(widget.profile.id)
-          ? 'Send the quote to the principal.'
-          : 'Wait for the ENP to send a quote.';
+          ? 'Send the quote to the $party.'
+          : 'Wait for the ${r.isConsultation ? 'lawyer' : 'ENP'} to send a quote.';
     }
-    if (r.status == 'quote_sent') return 'Wait for the principal to pay.';
+    if (r.status == 'quote_sent') return 'Wait for the $party to pay.';
     if (_meeting != null) {
       final consultation = _meeting!.isConsultation;
       return switch (_meeting!.status) {
@@ -663,14 +673,20 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final status = _meeting == null
         ? ('Status', reviewDescription(r))
         : summary(_meeting!);
+    final detailsTitle = r.isConsultation
+        ? 'Request details'
+        : 'Upload details';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         card(
-          'Upload details',
+          detailsTitle,
           [
             item('Client', r.clientName),
-            item('ENP', r.text('enpName', 'Not assigned')),
+            item(
+              r.isConsultation ? 'Lawyer' : 'ENP',
+              r.text('enpName', 'Not assigned'),
+            ),
             item('Quote', amount > 0 ? money(amount) : 'Not quoted yet'),
             item(
               'Documents',

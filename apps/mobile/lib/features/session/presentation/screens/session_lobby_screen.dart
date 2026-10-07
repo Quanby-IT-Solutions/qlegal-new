@@ -380,7 +380,12 @@ class SessionLobbyScreen extends StatelessWidget {
       children: <Widget>[
         Semantics(
           header: true,
-          label: '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}',
+          // What a screen reader hears is what the card shows (CON copy sweep): this read
+          // "Your notary session is ready!" on a consultation whose card said otherwise.
+          label: consultation == null
+              ? '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
+              : '${l10n.vidLobbyConsultationTitle} '
+                    '${l10n.vidLobbyConsultationOpen(PhFormats.dateTime(consultation!.closesAt))}',
           excludeSemantics: true,
           child: QCard(
             key: const Key('lobby-session-summary'),
@@ -538,7 +543,9 @@ class SessionLobbyScreen extends StatelessWidget {
               ? null
               : SessionLobbySelfView(
                   view: deviceCheck.selfView!,
-                  semanticsLabel: l10n.vidSelfViewLabel,
+                  semanticsLabel: consultation == null
+                      ? l10n.vidSelfViewLabel
+                      : l10n.vidSelfViewLabelConsultation,
                 ),
           note: deviceCheck.cameraNoteOf(l10n),
         ),

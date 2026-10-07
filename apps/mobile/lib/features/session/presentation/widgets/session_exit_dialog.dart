@@ -6,8 +6,15 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// ENP exit choices. Leaving is local; ending requires a second confirmation
 /// and a successful server transition before disconnecting the caller.
 class SessionExitDialog extends StatefulWidget {
-  const SessionExitDialog({super.key, required this.onEndSession});
+  const SessionExitDialog({
+    super.key,
+    required this.onEndSession,
+    this.isConsultation = false,
+  });
   final Future<void> Function() onEndSession;
+
+  /// A consultation has no notarization or signing to finish (CON-9).
+  final bool isConsultation;
 
   @override
   State<SessionExitDialog> createState() => _SessionExitDialogState();
@@ -23,7 +30,9 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
     final confirmed = await QConfirmationDialog.show(
       context,
       title: l10n.vidEndSessionTitle,
-      consequence: l10n.vidEndSessionWarning,
+      consequence: widget.isConsultation
+          ? l10n.vidEndSessionWarningConsultation
+          : l10n.vidEndSessionWarning,
       confirmLabel: l10n.vidEndSession,
       cancelLabel: l10n.vidLeaveStay,
     );
@@ -58,7 +67,11 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
       }
       setState(() {
         _busy = false;
-        _error = reason ?? l10n.vidEndSessionFailed;
+        _error =
+            reason ??
+            (widget.isConsultation
+                ? l10n.vidEndSessionFailedConsultation
+                : l10n.vidEndSessionFailed);
       });
     }
   }
@@ -75,7 +88,11 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l10n.vidEnpExitBody),
+            Text(
+              widget.isConsultation
+                  ? l10n.vidEnpExitBodyConsultation
+                  : l10n.vidEnpExitBody,
+            ),
             if (_error != null) ...[
               const SizedBox(height: 16),
               Semantics(

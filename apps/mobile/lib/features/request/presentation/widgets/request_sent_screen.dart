@@ -9,6 +9,7 @@ import 'package:mobile/features/notifications/presentation/widgets/notification_
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/data/request_client.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestSentScreen extends StatelessWidget {
@@ -35,6 +36,8 @@ class RequestSentScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool consultation =
+        request.purpose == AppointmentPurpose.consultation;
 
     return QAnalyticsStep(
       flow: 'request',
@@ -94,7 +97,9 @@ class RequestSentScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    l10n.reqSentSubtitle,
+                    consultation
+                        ? l10n.reqSentSubtitleConsultation
+                        : l10n.reqSentSubtitle,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -103,7 +108,9 @@ class RequestSentScreen extends StatelessWidget {
 
                   _ReferenceCard(
                     reference: request.displayReference,
-                    body: l10n.reqSentBody,
+                    body: consultation
+                        ? l10n.reqSentBodyConsultation
+                        : l10n.reqSentBody,
                   ),
                   const SizedBox(height: AppSpacing.sm),
 
@@ -113,7 +120,9 @@ class RequestSentScreen extends StatelessWidget {
                   _NoticeCard(
                     icon: QIcons.payment,
                     title: l10n.reqSentNoChargeTitle,
-                    body: l10n.reqSentNoChargeBody,
+                    body: consultation
+                        ? l10n.reqSentNoChargeBodyConsultation
+                        : l10n.reqSentNoChargeBody,
                   ),
                   const SizedBox(height: AppSpacing.sm),
 
@@ -122,7 +131,9 @@ class RequestSentScreen extends StatelessWidget {
                     steps: <(String, String)>[
                       (
                         l10n.reqSentNextReviewTitle,
-                        l10n.reqSentNextReviewDetail,
+                        consultation
+                            ? l10n.reqSentNextReviewDetailConsultation
+                            : l10n.reqSentNextReviewDetail,
                       ),
                       (l10n.reqSentNextQuoteTitle, l10n.reqSentNextQuoteDetail),
                       (

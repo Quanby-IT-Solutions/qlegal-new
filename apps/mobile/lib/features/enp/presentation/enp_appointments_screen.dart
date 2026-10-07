@@ -1319,7 +1319,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease.',
+                    // Neutral (CON copy sweep): this list holds consultations as well as
+                    // notarisations, and a lawyer's holds nothing else.
+                    'Manage your schedule in one place. View upcoming sessions, track appointments, and manage requests with ease.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 14,
                       color: EnpTheme.muted,

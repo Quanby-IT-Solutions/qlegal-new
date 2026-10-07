@@ -2970,11 +2970,23 @@ abstract class AppL10n {
   /// **'Checked before your notary sees it'**
   String get docFactsSafetyTitle;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `docFactsSafetyTitle`. A consultation's file is read by a lawyer, not a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked before your lawyer sees it'**
+  String get docFactsSafetyTitleConsultation;
+
   /// DOC-1 / FR-DOC-03 — the safety line, carried over from docLimitsTypesOnly so the fact survives the card's restructuring.
   ///
   /// In en, this message translates to:
   /// **'We check every file for safety before your notary sees it.'**
   String get docFactsSafetyDetail;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `docFactsSafetyDetail`. A consultation's file is read by a lawyer, not a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'We check every file for safety before your lawyer sees it.'**
+  String get docFactsSafetyDetailConsultation;
 
   /// DOC-1 / FR-DOC-03 — stated BEFORE any upload attempt. No size is named because Annex E open item #8 owns the value and a stated limit is a promise about what will work. See WN-042.
   ///
@@ -4038,6 +4050,12 @@ abstract class AppL10n {
   /// **'You can review notary schedule availability in the next step.'**
   String get reqModeNextStep;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqModeNextStep`. A consultation's next step is the review; there is no notary schedule to look at.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll check your request before sending it in the next step.'**
+  String get reqModeNextStepConsultation;
+
   /// REQ-1 — session mode 'remote', named the way a user would say it.
   ///
   /// In en, this message translates to:
@@ -4085,6 +4103,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'ll assign your notary'**
   String get reqNotaryAssignedTitle;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqNotaryAssignedTitle`. A consultation goes to the lawyers' pool (CON-1), not to a notary.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll assign your lawyer'**
+  String get reqLawyerAssignedTitle;
 
   /// REQ-1 / FR-REQ-01 — states plainly that a commissioned ENP will be assigned, verbatim in substance from the criterion.
   ///
@@ -4254,6 +4278,12 @@ abstract class AppL10n {
   /// **'You won\'t be charged yet. Fees are only charged after you accept a notary quote.'**
   String get reqReviewNoChargeYet;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewNoChargeYet`. The quote on a consultation comes from a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t be charged yet. Fees are only charged after you accept your lawyer\'s quote.'**
+  String get reqReviewNoChargeYetConsultation;
+
   /// REQ-1 / FR-REQ-05 — review row label.
   ///
   /// In en, this message translates to:
@@ -4278,6 +4308,12 @@ abstract class AppL10n {
   /// **'Your notary'**
   String get reqReviewNotary;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewNotary`. Review row label on a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer'**
+  String get reqReviewNotaryConsultation;
+
   /// REQ-1 / FR-REQ-05 — review row label.
   ///
   /// In en, this message translates to:
@@ -4289,6 +4325,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Who is signing'**
   String get reqReviewParties;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqReviewParties`. Nobody signs anything in a consultation (CON-9), so the row names who attends.
+  ///
+  /// In en, this message translates to:
+  /// **'Who is attending'**
+  String get reqReviewPartiesConsultation;
 
   /// REQ-1 — the user, listed among the parties.
   ///
@@ -4404,11 +4446,23 @@ abstract class AppL10n {
   /// **'Our notary or service team will review your request and send you a quote or next step notification soon.'**
   String get reqSentBody;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentBody`. A consultation is reviewed and quoted by a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'A lawyer will review your request and send you a quote soon.'**
+  String get reqSentBodyConsultation;
+
   /// WIR-14 — the line beneath the confirmation heading, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
   /// **'Your notarization request has been submitted successfully.'**
   String get reqSentSubtitle;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentSubtitle`. A consultation is not a notarization request.
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation request has been submitted successfully.'**
+  String get reqSentSubtitleConsultation;
 
   /// WIR-14 — labels the reference on the confirmation card, verbatim from the approved reference. Rendered in caps by the screen.
   ///
@@ -4428,6 +4482,12 @@ abstract class AppL10n {
   /// **'You will only be charged once you accept a quote from our notary, or when applicable based on the selected service.'**
   String get reqSentNoChargeBody;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentNoChargeBody`. The quote on a consultation comes from a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'You will only be charged once you accept a quote from your lawyer.'**
+  String get reqSentNoChargeBodyConsultation;
+
   /// WIR-14 — heads the three steps on the confirmation, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
@@ -4445,6 +4505,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Our notary or service team will review your document and details.'**
   String get reqSentNextReviewDetail;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqSentNextReviewDetail`. A consultation may have no document at all (NPR-2).
+  ///
+  /// In en, this message translates to:
+  /// **'A lawyer will review your request and any documents you attached.'**
+  String get reqSentNextReviewDetailConsultation;
 
   /// WIR-14 — step 2 of the confirmation's what-happens-next, verbatim from the approved reference.
   ///
@@ -4494,6 +4560,12 @@ abstract class AppL10n {
   /// **'The notary has reviewed your request and provided the available quote.'**
   String get reqQuoteIntro;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteIntro`. The quote on a consultation comes from a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer has reviewed your request and sent a quote.'**
+  String get reqQuoteIntroConsultation;
+
   /// WIR-14 / FR-REQ-06 — heads the breakdown, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
@@ -4511,6 +4583,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Please bring a valid government-issued ID and the original document to be notarized.'**
   String get reqQuoteBeforeBody;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `reqQuoteBeforeBody`. A consultation is online only and notarizes nothing, so there is no original document to bring.
+  ///
+  /// In en, this message translates to:
+  /// **'Join from a quiet place with a steady internet connection.'**
+  String get reqQuoteBeforeBodyConsultation;
 
   /// WIR-14 — a quote that has not arrived is not an error.
   ///
@@ -5375,6 +5453,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your camera — this is how your notary will see you.'**
   String get vidSelfViewLabel;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidSelfViewLabel`. In a consultation the other side of the call is a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your camera — this is how your lawyer will see you.'**
+  String get vidSelfViewLabelConsultation;
 
   /// VID-1 / FR-VID-02 — while the camera is being opened, so the empty frame is explained rather than left blank (FR-GEN-09).
   ///
@@ -9378,6 +9462,12 @@ abstract class AppL10n {
   /// **'Leave to exit this call, or end the session for everyone once notarization is finished.'**
   String get vidEnpExitBody;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEnpExitBody`. A consultation has no notarization to finish (CON-9).
+  ///
+  /// In en, this message translates to:
+  /// **'Leave to exit this call, or end the consultation for everyone when you are done.'**
+  String get vidEnpExitBodyConsultation;
+
   /// No description provided for @vidEndSession.
   ///
   /// In en, this message translates to:
@@ -9396,6 +9486,12 @@ abstract class AppL10n {
   /// **'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.'**
   String get vidEndSessionWarning;
 
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEndSessionWarning`. A consultation has no signatures or notarial book entry to finish (CON-9).
+  ///
+  /// In en, this message translates to:
+  /// **'This closes the consultation for everyone. Ending it does not apply a client no-show fee.'**
+  String get vidEndSessionWarningConsultation;
+
   /// No description provided for @vidEndSessionBusy.
   ///
   /// In en, this message translates to:
@@ -9407,6 +9503,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Could not end the session. Check that payment and all required signing are complete, then try again.'**
   String get vidEndSessionFailed;
+
+  /// CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEndSessionFailed`. A consultation has no signing to complete, so the notarization advice does not apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not end the consultation. Try again in a moment.'**
+  String get vidEndSessionFailedConsultation;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

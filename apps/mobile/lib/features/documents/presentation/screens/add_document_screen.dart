@@ -32,7 +32,11 @@ class AddDocumentScreen extends StatelessWidget {
     this.onRetryUpload,
     this.isCameraDenied = false,
     this.onOpenSettings,
+    this.isConsultation = false,
   });
+
+  /// A consultation's file is read by a lawyer, not a notary (CON copy sweep).
+  final bool isConsultation;
 
   /// What the refused set came to, so the refusal can name it (NPR-1).
   final int? rejectedTotalBytes;
@@ -343,7 +347,10 @@ class AddDocumentScreen extends StatelessWidget {
                         onChoose: onChoose,
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      _FactsCard(constraints: constraints),
+                      _FactsCard(
+                        constraints: constraints,
+                        isConsultation: isConsultation,
+                      ),
                     ],
                   ),
                 ),
@@ -477,9 +484,10 @@ class _SourceTile extends StatelessWidget {
 /// rather than one (`WN-042`). So the formats row names what the bucket takes, and the
 /// size row is drawn only once open item #8 supplies a number.
 class _FactsCard extends StatelessWidget {
-  const _FactsCard({required this.constraints});
+  const _FactsCard({required this.constraints, this.isConsultation = false});
 
   final UploadConstraints constraints;
+  final bool isConsultation;
 
   @override
   Widget build(BuildContext context) {
@@ -506,8 +514,12 @@ class _FactsCard extends StatelessWidget {
                   ),
                 (
                   QIcons.shieldCheck,
-                  l10n.docFactsSafetyTitle,
-                  l10n.docFactsSafetyDetail,
+                  isConsultation
+                      ? l10n.docFactsSafetyTitleConsultation
+                      : l10n.docFactsSafetyTitle,
+                  isConsultation
+                      ? l10n.docFactsSafetyDetailConsultation
+                      : l10n.docFactsSafetyDetail,
                 ),
                 (
                   QIcons.review,

@@ -45,6 +45,8 @@ class RequestReviewStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool isConsultation =
+        draft.effectivePurpose == AppointmentPurpose.consultation;
 
     return QFormLayout(
       padding: AppLayout.pagePadding.copyWith(
@@ -135,9 +137,15 @@ class RequestReviewStep extends StatelessWidget {
                 icon: QIcons.videoSession,
               ),
               _ReviewRow(
-                label: l10n.reqReviewNotary,
+                label: isConsultation
+                    ? l10n.reqReviewNotaryConsultation
+                    : l10n.reqReviewNotary,
                 onEdit: onEdit,
-                value: draft.notaryName ?? l10n.reqNotaryAssignedTitle,
+                value:
+                    draft.notaryName ??
+                    (isConsultation
+                        ? l10n.reqLawyerAssignedTitle
+                        : l10n.reqNotaryAssignedTitle),
                 icon: QIcons.lawyer,
               ),
               _ReviewRow(
@@ -151,7 +159,9 @@ class RequestReviewStep extends StatelessWidget {
                 icon: QIcons.calendar,
               ),
               _ReviewRow(
-                label: l10n.reqReviewParties,
+                label: isConsultation
+                    ? l10n.reqReviewPartiesConsultation
+                    : l10n.reqReviewParties,
                 onEdit: onEdit,
                 value: <String>[
                   l10n.reqReviewYou,
@@ -248,7 +258,9 @@ class RequestReviewStep extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    l10n.reqReviewNoChargeYet,
+                    isConsultation
+                        ? l10n.reqReviewNoChargeYetConsultation
+                        : l10n.reqReviewNoChargeYet,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),

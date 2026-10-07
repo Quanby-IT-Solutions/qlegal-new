@@ -39,7 +39,10 @@ class SessionLiveControls extends StatelessWidget {
       final leave = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => SessionExitDialog(onEndSession: onEndSession!),
+        builder: (_) => SessionExitDialog(
+          onEndSession: onEndSession!,
+          isConsultation: isConsultation,
+        ),
       );
       if (leave == true && context.mounted) onLeave();
       return;

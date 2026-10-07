@@ -1654,8 +1654,16 @@ class AppL10nEn extends AppL10n {
   String get docFactsSafetyTitle => 'Checked before your notary sees it';
 
   @override
+  String get docFactsSafetyTitleConsultation =>
+      'Checked before your lawyer sees it';
+
+  @override
   String get docFactsSafetyDetail =>
       'We check every file for safety before your notary sees it.';
+
+  @override
+  String get docFactsSafetyDetailConsultation =>
+      'We check every file for safety before your lawyer sees it.';
 
   @override
   String get docLimitsTypesOnly =>
@@ -2351,6 +2359,10 @@ class AppL10nEn extends AppL10n {
       'You can review notary schedule availability in the next step.';
 
   @override
+  String get reqModeNextStepConsultation =>
+      'You\'ll check your request before sending it in the next step.';
+
+  @override
   String get reqModeRemoteLabel => 'Online';
 
   @override
@@ -2374,6 +2386,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqNotaryAssignedTitle => 'We\'ll assign your notary';
+
+  @override
+  String get reqLawyerAssignedTitle => 'We\'ll assign your lawyer';
 
   @override
   String get reqNotaryAssignedBody =>
@@ -2487,6 +2502,10 @@ class AppL10nEn extends AppL10n {
       'You won\'t be charged yet. Fees are only charged after you accept a notary quote.';
 
   @override
+  String get reqReviewNoChargeYetConsultation =>
+      'You won\'t be charged yet. Fees are only charged after you accept your lawyer\'s quote.';
+
+  @override
   String get reqReviewDocument => 'Document';
 
   @override
@@ -2499,10 +2518,16 @@ class AppL10nEn extends AppL10n {
   String get reqReviewNotary => 'Your notary';
 
   @override
+  String get reqReviewNotaryConsultation => 'Your lawyer';
+
+  @override
   String get reqReviewWhen => 'When';
 
   @override
   String get reqReviewParties => 'Who is signing';
+
+  @override
+  String get reqReviewPartiesConsultation => 'Who is attending';
 
   @override
   String get reqReviewYou => 'You';
@@ -2570,8 +2595,16 @@ class AppL10nEn extends AppL10n {
       'Our notary or service team will review your request and send you a quote or next step notification soon.';
 
   @override
+  String get reqSentBodyConsultation =>
+      'A lawyer will review your request and send you a quote soon.';
+
+  @override
   String get reqSentSubtitle =>
       'Your notarization request has been submitted successfully.';
+
+  @override
+  String get reqSentSubtitleConsultation =>
+      'Your consultation request has been submitted successfully.';
 
   @override
   String get reqSentReferenceLabel => 'Request reference';
@@ -2584,6 +2617,10 @@ class AppL10nEn extends AppL10n {
       'You will only be charged once you accept a quote from our notary, or when applicable based on the selected service.';
 
   @override
+  String get reqSentNoChargeBodyConsultation =>
+      'You will only be charged once you accept a quote from your lawyer.';
+
+  @override
   String get reqSentNextTitle => 'What happens next?';
 
   @override
@@ -2592,6 +2629,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqSentNextReviewDetail =>
       'Our notary or service team will review your document and details.';
+
+  @override
+  String get reqSentNextReviewDetailConsultation =>
+      'A lawyer will review your request and any documents you attached.';
 
   @override
   String get reqSentNextQuoteTitle => 'Receive quote or schedule';
@@ -2622,6 +2663,10 @@ class AppL10nEn extends AppL10n {
       'The notary has reviewed your request and provided the available quote.';
 
   @override
+  String get reqQuoteIntroConsultation =>
+      'Your lawyer has reviewed your request and sent a quote.';
+
+  @override
   String get reqQuoteFeesTitle => 'Notarial fees';
 
   @override
@@ -2630,6 +2675,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqQuoteBeforeBody =>
       'Please bring a valid government-issued ID and the original document to be notarized.';
+
+  @override
+  String get reqQuoteBeforeBodyConsultation =>
+      'Join from a quiet place with a steady internet connection.';
 
   @override
   String get reqQuoteWaiting =>
@@ -3132,6 +3181,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidSelfViewLabel =>
       'Your camera — this is how your notary will see you.';
+
+  @override
+  String get vidSelfViewLabelConsultation =>
+      'Your camera — this is how your lawyer will see you.';
 
   @override
   String get vidSelfViewStarting => 'Opening your camera…';
@@ -5499,6 +5552,10 @@ class AppL10nEn extends AppL10n {
       'Leave to exit this call, or end the session for everyone once notarization is finished.';
 
   @override
+  String get vidEnpExitBodyConsultation =>
+      'Leave to exit this call, or end the consultation for everyone when you are done.';
+
+  @override
   String get vidEndSession => 'End session';
 
   @override
@@ -5509,11 +5566,19 @@ class AppL10nEn extends AppL10n {
       'This closes the session for everyone. You and the participants will no longer be able to add or redo signatures in this session. Finish all document and notarial book signing before ending. Ending the session does not apply a client no-show fee.';
 
   @override
+  String get vidEndSessionWarningConsultation =>
+      'This closes the consultation for everyone. Ending it does not apply a client no-show fee.';
+
+  @override
   String get vidEndSessionBusy => 'Ending session…';
 
   @override
   String get vidEndSessionFailed =>
       'Could not end the session. Check that payment and all required signing are complete, then try again.';
+
+  @override
+  String get vidEndSessionFailedConsultation =>
+      'Could not end the consultation. Try again in a moment.';
 }
 
 /// The translations for English (`en_XA`).
@@ -7237,8 +7302,16 @@ class AppL10nEnXa extends AppL10nEn {
       '«Çĥéçķéð béfôřé ÿôûř ñôţářÿ šééš îţ ng ang mga sa»';
 
   @override
+  String get docFactsSafetyTitleConsultation =>
+      '«Çĥéçķéð béfôřé ÿôûř ļáŵÿéř šééš îţ ng ang mga sa»';
+
+  @override
   String get docFactsSafetyDetail =>
       '«Ŵé çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ñôţářÿ šééš îţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get docFactsSafetyDetailConsultation =>
+      '«Ŵé çĥéçķ évéřÿ fîļé fôř šáféţÿ béfôřé ÿôûř ļáŵÿéř šééš îţ. ng ang mga sa ay at ito»';
 
   @override
   String get docLimitsTypesOnly =>
@@ -7944,6 +8017,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû çáñ řévîéŵ ñôţářÿ šçĥéðûļé áváîļábîļîţÿ îñ ţĥé ñéxţ šţép. ng ang mga sa ay at ito para»';
 
   @override
+  String get reqModeNextStepConsultation =>
+      '«Ÿôû\'ļļ çĥéçķ ÿôûř řéqûéšţ béfôřé šéñðîñğ îţ îñ ţĥé ñéxţ šţép. ng ang mga sa ay at ito para»';
+
+  @override
   String get reqModeRemoteLabel => '«Ôñļîñé ng»';
 
   @override
@@ -7969,6 +8046,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqNotaryAssignedTitle => '«Ŵé\'ļļ áššîğñ ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get reqLawyerAssignedTitle => '«Ŵé\'ļļ áššîğñ ÿôûř ļáŵÿéř ng ang mga»';
 
   @override
   String get reqNotaryAssignedBody =>
@@ -8085,6 +8165,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ŵôñ\'ţ bé çĥářğéð ÿéţ. Fééš ářé ôñļÿ çĥářğéð áfţéř ÿôû áççépţ á ñôţářÿ qûôţé. ng ang mga sa ay at ito para ng»';
 
   @override
+  String get reqReviewNoChargeYetConsultation =>
+      '«Ÿôû ŵôñ\'ţ bé çĥářğéð ÿéţ. Fééš ářé ôñļÿ çĥářğéð áfţéř ÿôû áççépţ ÿôûř ļáŵÿéř\'š qûôţé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
   String get reqReviewDocument => '«Ðôçûméñţ ng ang»';
 
   @override
@@ -8097,10 +8181,16 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqReviewNotary => '«Ÿôûř ñôţářÿ ng ang»';
 
   @override
+  String get reqReviewNotaryConsultation => '«Ÿôûř ļáŵÿéř ng ang»';
+
+  @override
   String get reqReviewWhen => '«Ŵĥéñ ng»';
 
   @override
   String get reqReviewParties => '«Ŵĥô îš šîğñîñğ ng ang»';
+
+  @override
+  String get reqReviewPartiesConsultation => '«Ŵĥô îš áţţéñðîñğ ng ang»';
 
   @override
   String get reqReviewYou => '«Ÿôû ng»';
@@ -8170,8 +8260,16 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ôûř ñôţářÿ ôř šéřvîçé ţéám ŵîļļ řévîéŵ ÿôûř řéqûéšţ áñð šéñð ÿôû á qûôţé ôř ñéxţ šţép ñôţîfîçáţîôñ šôôñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
+  String get reqSentBodyConsultation =>
+      '«Á ļáŵÿéř ŵîļļ řévîéŵ ÿôûř řéqûéšţ áñð šéñð ÿôû á qûôţé šôôñ. ng ang mga sa ay at ito»';
+
+  @override
   String get reqSentSubtitle =>
       '«Ÿôûř ñôţářîžáţîôñ řéqûéšţ ĥáš bééñ šûbmîţţéð šûççéššfûļļÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqSentSubtitleConsultation =>
+      '«Ÿôûř çôñšûļţáţîôñ řéqûéšţ ĥáš bééñ šûbmîţţéð šûççéššfûļļÿ. ng ang mga sa ay at ito»';
 
   @override
   String get reqSentReferenceLabel => '«Řéqûéšţ řéféřéñçé ng ang»';
@@ -8184,6 +8282,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôû ŵîļļ ôñļÿ bé çĥářğéð ôñçé ÿôû áççépţ á qûôţé fřôm ôûř ñôţářÿ, ôř ŵĥéñ áppļîçábļé bášéð ôñ ţĥé šéļéçţéð šéřvîçé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
+  String get reqSentNoChargeBodyConsultation =>
+      '«Ÿôû ŵîļļ ôñļÿ bé çĥářğéð ôñçé ÿôû áççépţ á qûôţé fřôm ÿôûř ļáŵÿéř. ng ang mga sa ay at ito para»';
+
+  @override
   String get reqSentNextTitle => '«Ŵĥáţ ĥáppéñš ñéxţ? ng ang mga»';
 
   @override
@@ -8192,6 +8294,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqSentNextReviewDetail =>
       '«Ôûř ñôţářÿ ôř šéřvîçé ţéám ŵîļļ řévîéŵ ÿôûř ðôçûméñţ áñð ðéţáîļš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqSentNextReviewDetailConsultation =>
+      '«Á ļáŵÿéř ŵîļļ řévîéŵ ÿôûř řéqûéšţ áñð áñÿ ðôçûméñţš ÿôû áţţáçĥéð. ng ang mga sa ay at ito para»';
 
   @override
   String get reqSentNextQuoteTitle => '«Řéçéîvé qûôţé ôř šçĥéðûļé ng ang mga»';
@@ -8222,6 +8328,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥé ñôţářÿ ĥáš řévîéŵéð ÿôûř řéqûéšţ áñð přôvîðéð ţĥé áváîļábļé qûôţé. ng ang mga sa ay at ito para»';
 
   @override
+  String get reqQuoteIntroConsultation =>
+      '«Ÿôûř ļáŵÿéř ĥáš řévîéŵéð ÿôûř řéqûéšţ áñð šéñţ á qûôţé. ng ang mga sa ay at ito»';
+
+  @override
   String get reqQuoteFeesTitle => '«Ñôţářîáļ fééš ng ang»';
 
   @override
@@ -8230,6 +8340,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteBeforeBody =>
       '«Pļéášé břîñğ á váļîð ğôvéřñméñţ-îššûéð ÎÐ áñð ţĥé ôřîğîñáļ ðôçûméñţ ţô bé ñôţářîžéð. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqQuoteBeforeBodyConsultation =>
+      '«Ĵôîñ fřôm á qûîéţ pļáçé ŵîţĥ á šţéáðÿ îñţéřñéţ çôññéçţîôñ. ng ang mga sa ay at ito»';
 
   @override
   String get reqQuoteWaiting =>
@@ -8749,6 +8863,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSelfViewLabel =>
       '«Ÿôûř çáméřá — ţĥîš îš ĥôŵ ÿôûř ñôţářÿ ŵîļļ šéé ÿôû. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidSelfViewLabelConsultation =>
+      '«Ÿôûř çáméřá — ţĥîš îš ĥôŵ ÿôûř ļáŵÿéř ŵîļļ šéé ÿôû. ng ang mga sa ay at ito»';
 
   @override
   String get vidSelfViewStarting => '«Ôpéñîñğ ÿôûř çáméřá… ng ang mga»';
@@ -11195,6 +11313,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ļéávé ţô éxîţ ţĥîš çáļļ, ôř éñð ţĥé šéššîôñ fôř évéřÿôñé ôñçé ñôţářîžáţîôñ îš fîñîšĥéð. ng ang mga sa ay at ito para ng ang»';
 
   @override
+  String get vidEnpExitBodyConsultation =>
+      '«Ļéávé ţô éxîţ ţĥîš çáļļ, ôř éñð ţĥé çôñšûļţáţîôñ fôř évéřÿôñé ŵĥéñ ÿôû ářé ðôñé. ng ang mga sa ay at ito para ng»';
+
+  @override
   String get vidEndSession => '«Éñð šéššîôñ ng ang»';
 
   @override
@@ -11206,9 +11328,17 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥîš çļôšéš ţĥé šéššîôñ fôř évéřÿôñé. Ÿôû áñð ţĥé pářţîçîpáñţš ŵîļļ ñô ļôñğéř bé ábļé ţô áðð ôř řéðô šîğñáţûřéš îñ ţĥîš šéššîôñ. Fîñîšĥ áļļ ðôçûméñţ áñð ñôţářîáļ bôôķ šîğñîñğ béfôřé éñðîñğ. Éñðîñğ ţĥé šéššîôñ ðôéš ñôţ áppļÿ á çļîéñţ ñô-šĥôŵ féé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga»';
 
   @override
+  String get vidEndSessionWarningConsultation =>
+      '«Ţĥîš çļôšéš ţĥé çôñšûļţáţîôñ fôř évéřÿôñé. Éñðîñğ îţ ðôéš ñôţ áppļÿ á çļîéñţ ñô-šĥôŵ féé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
   String get vidEndSessionBusy => '«Éñðîñğ šéššîôñ… ng ang»';
 
   @override
   String get vidEndSessionFailed =>
       '«Çôûļð ñôţ éñð ţĥé šéššîôñ. Çĥéçķ ţĥáţ páÿméñţ áñð áļļ řéqûîřéð šîğñîñğ ářé çômpļéţé, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get vidEndSessionFailedConsultation =>
+      '«Çôûļð ñôţ éñð ţĥé çôñšûļţáţîôñ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
 }

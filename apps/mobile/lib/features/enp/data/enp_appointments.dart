@@ -63,7 +63,7 @@ class EnpRecord {
     _ => 'In-Person',
   };
   String get statusLabel => status == 'open'
-      ? 'Awaiting notary'
+      ? (isConsultation ? 'Awaiting lawyer' : 'Awaiting notary')
       : reviewStatuses[status] ??
             sessionStatuses[status] ??
             status.replaceAll('_', ' ');

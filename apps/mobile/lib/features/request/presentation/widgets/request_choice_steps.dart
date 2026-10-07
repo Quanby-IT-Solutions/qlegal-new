@@ -279,7 +279,9 @@ class RequestModeStep extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      l10n.reqModeNextStep,
+                      purpose == AppointmentPurpose.consultation
+                          ? l10n.reqModeNextStepConsultation
+                          : l10n.reqModeNextStep,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),

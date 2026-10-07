@@ -384,6 +384,8 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
           ? chosenLimitMb
           : null,
       onChooseUploadLimit: _busy ? null : _chooseUploadLimit,
+      isConsultation:
+          draft?.effectivePurpose == AppointmentPurpose.consultation,
       isCameraDenied: _cameraDenied,
       onOpenSettings: _cameraDenied
           ? () => unawaited(ref.read(cameraPermissionProvider).openSettings())

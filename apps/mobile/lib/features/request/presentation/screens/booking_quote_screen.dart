@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/presentation/widgets/booking_quote_content.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -142,6 +143,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final BookingQuote? value = widget.quote;
+    final bool consultation = value?.purpose == AppointmentPurpose.consultation;
 
     final QuoteAction? running = widget.busyAction;
 
@@ -207,7 +209,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                 secondaryAction: actions.secondary,
                 children: <Widget>[
                   Text(
-                    l10n.reqEyebrow,
+                    consultation ? l10n.reqEyebrowNeutral : l10n.reqEyebrow,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.primary,
                     ),
@@ -222,7 +224,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    l10n.reqQuoteIntro,
+                    consultation
+                        ? l10n.reqQuoteIntroConsultation
+                        : l10n.reqQuoteIntro,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -244,7 +248,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     Semantics(
                       container: true,
                       label:
-                          '${l10n.reqQuoteBeforeTitle}. ${l10n.reqQuoteBeforeBody}',
+                          '${l10n.reqQuoteBeforeTitle}. ${consultation ? l10n.reqQuoteBeforeBodyConsultation : l10n.reqQuoteBeforeBody}',
                       excludeSemantics: true,
                       child: QCard(
                         tone: QCardTone.tinted,
@@ -281,7 +285,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                                     ),
                                   ),
                                   Text(
-                                    l10n.reqQuoteBeforeBody,
+                                    consultation
+                                        ? l10n.reqQuoteBeforeBodyConsultation
+                                        : l10n.reqQuoteBeforeBody,
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
