@@ -495,7 +495,9 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
-							{appointment && sessionUsesVideoMeeting(appointment.sessionMode) ? (
+							{appointment &&
+							!isConsultationQuote &&
+							sessionUsesVideoMeeting(appointment.sessionMode) ? (
 								<RenRecordingPreferenceCheckbox
 									id="booking-quote-enp-recording"
 									checked={enpRecordingRequested}

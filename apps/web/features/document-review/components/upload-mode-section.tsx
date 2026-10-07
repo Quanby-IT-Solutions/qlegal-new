@@ -104,7 +104,9 @@ export function UploadModeSection({
 	lockedToConsultationRen?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
+	// A consultation is never recorded (PAL-74), so it offers no recording opt-in.
 	const showRecordingCheckbox =
+		appointmentPurpose !== "consultation" &&
 		(sessionMode === "remote" || sessionMode === "hybrid") &&
 		typeof onClientRecordingRequestedChange === "function"
 	const showHybridAppearance =

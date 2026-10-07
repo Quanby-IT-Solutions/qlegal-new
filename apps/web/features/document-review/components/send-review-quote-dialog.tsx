@@ -857,7 +857,7 @@ export function SendReviewQuoteDialog({
 									</div>
 								) : null}
 
-								{isVideoMeeting ? (
+								{isVideoMeeting && !isConsultationQuote ? (
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
 										checked={enpRecordingRequested}

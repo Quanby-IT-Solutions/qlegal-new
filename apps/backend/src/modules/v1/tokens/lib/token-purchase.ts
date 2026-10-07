@@ -127,12 +127,10 @@ function buildSignerSessionDebit(
 
 function buildConsultationSessionDebit(
 	enpUserId: string,
-	durationMinutes: number | null | undefined,
-	recordingTokens = 0
+	durationMinutes: number | null | undefined
 ): SessionTokenDebit[] {
-	const timeTokens = consultationTimeBlockQredits(durationMinutes)
-	const recording = Math.max(0, Math.floor(recordingTokens))
-	const amountTokens = timeTokens + recording
+	// Time blocks only: a consultation is never recorded and has no upload cap (PAL-74).
+	const amountTokens = consultationTimeBlockQredits(durationMinutes)
 	if (amountTokens <= 0) return []
 	return [
 		{
@@ -146,7 +144,7 @@ function buildConsultationSessionDebit(
 /**
  * Build session debits charged only to the ENP wallet after a meeting ends.
  * Notarization: 1 Qredit per registered participant (including ENP), plus
- * optional recording opt-ins. Consultation: 1 Qredit per 30 minutes + recording.
+ * optional recording opt-ins. Consultation: 1 Qredit per 30 minutes only.
  */
 export function buildSessionTokenDebits(input: {
 	enpUserId: string
@@ -168,7 +166,7 @@ export function buildSessionTokenDebits(input: {
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		// Defensive: consultation is remote-only.
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes)
 	}
 
 	const payers = new Set<string>()
@@ -206,7 +204,7 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
+		return buildConsultationSessionDebit(enpId, input.durationMinutes)
 	}
 
 	return buildSignerSessionDebit(enpId, input.participantCount, addOnTokens)
@@ -380,11 +378,8 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
-	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
-	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
-	const totalTokens =
-		timeTokens + recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
+	// Time blocks only: a consultation is never recorded and has no upload cap (PAL-74).
+	const totalTokens = consultationTimeBlockQredits(input.durationMinutes)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -395,11 +390,7 @@ function estimateConsultationSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: [
-			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
-			...recordingBreakdown,
-			...uploadBreakdown,
-		],
+		breakdown: buildConsultationTimeBlockBreakdown(input.durationMinutes),
 		meetingTimeNote: null,
 	}
 }
