@@ -186,6 +186,7 @@ import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
+import { buildAppointmentUpdatedPayload } from "./lib/appointment-updated-payload"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -4432,7 +4433,12 @@ export class AppointmentsService {
 				)
 		})
 
-		const payload = { appointmentId: appointment.id, status: "cancelled" as const }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: appointment.id,
+			status: "cancelled",
+			/** The ENP cancelled it (the query requires cancelledBy = "enp"); the secretary only closes it out. */
+			cancelledBy: "enp",
+		})
 		this.events.emitToUser(appointment.clientUserId, "appointments:updated", payload)
 		if (appointment.enpUserId !== appointment.clientUserId) {
 			this.events.emitToUser(appointment.enpUserId, "appointments:updated", payload)
@@ -4745,7 +4751,11 @@ export class AppointmentsService {
 			}
 		})
 
-		const payload = { appointmentId: result.appointment.id, status: result.appointment.status }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: result.appointment.id,
+			status: result.appointment.status,
+			cancelledBy: result.appointment.cancelledBy,
+		})
 		this.events.emitToUser(result.appointment.clientUserId, "appointments:updated", payload)
 		if (result.appointment.enpUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.appointment.enpUserId, "appointments:updated", payload)
@@ -4830,7 +4840,11 @@ export class AppointmentsService {
 			})
 			.where(eq(appointmentReassignmentProposals.id, proposal.id))
 
-		const payload = { appointmentId: row.id, status: row.status }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: row.id,
+			status: row.status,
+			cancelledBy: row.cancelledBy,
+		})
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
@@ -4944,7 +4958,11 @@ export class AppointmentsService {
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
-		const payload = { appointmentId: row.id, status: "cancelled" as const }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: row.id,
+			status: "cancelled",
+			cancelledBy,
+		})
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
@@ -7607,7 +7625,12 @@ export class AppointmentsService {
 			status === "in_session" ||
 			status === "ended"
 		) {
-			const payload = { appointmentId: id, status }
+			const payload = buildAppointmentUpdatedPayload({
+				appointmentId: id,
+				status,
+				/** This endpoint only lets the ENP cancel. */
+				cancelledBy: "enp",
+			})
 			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 			if (row.enpUserId !== row.clientUserId) {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
