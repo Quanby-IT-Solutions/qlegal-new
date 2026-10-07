@@ -19,17 +19,31 @@ class QWordSafeText extends StatelessWidget {
   final TextStyle? style;
   final TextAlign? textAlign;
 
+  /// Hyphens and dashes inside a word are line-break opportunities, so "Court-accredited"
+  /// would split after the hyphen even when the whole word fits a line. A word joiner
+  /// (U+2060, zero width, not voiced by a screen reader) after each one removes the
+  /// opportunity.
+  static const double _joinAbove = 1.3;
+
+  static final RegExp _dash = RegExp('([-\u2010\u2013\u2014])(?=[^\\s])');
+
   @override
   Widget build(BuildContext context) {
-    final TextStyle resolved = DefaultTextStyle.of(context).style.merge(style);
     final TextScaler scaler = MediaQuery.textScalerOf(context);
+    // Only at large text, where a hyphenated word is wider than half a line and so is
+    // the one that gets split; at ordinary sizes the text is left exactly as supplied.
+    final bool large = scaler.scale(1) > _joinAbove;
+    final String joined = large
+        ? data.replaceAllMapped(_dash, (Match m) => '${m[1]}\u2060')
+        : data;
+    final TextStyle resolved = DefaultTextStyle.of(context).style.merge(style);
     final TextDirection direction = Directionality.of(context);
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double available = constraints.maxWidth;
         if (!available.isFinite) {
-          return Text(data, style: style, textAlign: textAlign);
+          return Text(joined, style: style, textAlign: textAlign);
         }
 
         double widest = 0;
@@ -45,7 +59,7 @@ class QWordSafeText extends StatelessWidget {
           painter.dispose();
         }
         if (widest <= available) {
-          return Text(data, style: style, textAlign: textAlign);
+          return Text(joined, style: style, textAlign: textAlign);
         }
 
         // The size the user asked for, reduced by the share the widest word overflows by.
@@ -55,7 +69,7 @@ class QWordSafeText extends StatelessWidget {
         final double fitted =
             scaler.scale(fontSize) * (available / widest) * 0.98;
         return Text(
-          data,
+          joined,
           style: resolved.copyWith(fontSize: fitted),
           textAlign: textAlign,
           textScaler: TextScaler.noScaling,

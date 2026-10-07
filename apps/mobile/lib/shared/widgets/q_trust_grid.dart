@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_icon.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 /// The four things a first-time user needs to believe, as the web hero states them.
 ///
@@ -58,7 +59,7 @@ class QTrustGrid extends StatelessWidget {
         children: <Widget>[
           for (final (int index, _Claim claim) in claims.indexed) ...<Widget>[
             if (index > 0) const SizedBox(height: AppSpacing.xs),
-            _Tile(claim: claim),
+            _Tile(claim: claim, wordSafe: true),
           ],
         ],
       );
@@ -102,13 +103,24 @@ class _Row extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.claim});
+  const _Tile({required this.claim, this.wordSafe = false});
 
   final _Claim claim;
+
+  /// Whether the text may not break inside a word. Only the stacked layout (large text)
+  /// asks for it: the side-by-side rows sit in an `IntrinsicHeight`, which a
+  /// `LayoutBuilder` (inside [QWordSafeText]) cannot be measured by.
+  final bool wordSafe;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final TextStyle? titleStyle = theme.textTheme.labelLarge?.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+    final TextStyle? bodyStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
 
     // One node per tile: the title and the body are one claim, and hearing them as two
     // sibling labels makes a screen reader read a list of eight fragments.
@@ -134,19 +146,15 @@ class _Tile extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(
-                claim.title,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
+              if (wordSafe)
+                QWordSafeText(claim.title, style: titleStyle)
+              else
+                Text(claim.title, style: titleStyle),
               const SizedBox(height: AppSpacing.xxs),
-              Text(
-                claim.body,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+              if (wordSafe)
+                QWordSafeText(claim.body, style: bodyStyle)
+              else
+                Text(claim.body, style: bodyStyle),
             ],
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/auth/presentation/widgets/login_problem.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 @immutable
@@ -111,7 +112,7 @@ class LoginFormContent extends StatelessWidget {
                   // No letter-spaced eyebrow here (`NPH-OB-7`): the heading says where
                   // the user is, and the line cost the height the sign-up action needs.
                   const SizedBox(height: AppSpacing.sm),
-                  Text(
+                  QWordSafeText(
                     l10n.signInTitle,
                     key: const Key('login-title'),
                     style: theme.textTheme.displayLarge,

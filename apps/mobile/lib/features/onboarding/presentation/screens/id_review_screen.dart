@@ -89,7 +89,13 @@ class IdReviewScreen extends StatelessWidget {
                               ),
                               child: AspectRatio(
                                 aspectRatio: 0.79,
-                                child: preview,
+                                // The photo of the ID is a picture: whatever is printed on
+                                // it is not the user's text and does not grow with the OS
+                                // text size. Left to scale, a fixed-ratio preview whose
+                                // contents are laid out as text overflowed at 200%.
+                                child: MediaQuery.withNoTextScaling(
+                                  child: preview,
+                                ),
                               ),
                             ),
                           ),
