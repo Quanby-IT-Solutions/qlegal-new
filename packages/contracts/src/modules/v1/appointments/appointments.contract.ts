@@ -218,7 +218,10 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-documents",
-			summary: "Link an uploaded file to the appointment during a live session (ENP only)",
+			summary:
+				"Link an uploaded file to the appointment during a live session (ENP, or the booking client on a consultation)",
+			description:
+				"The appointment's ENP may link a file while the meeting is in session. The booking client may also link a file they own, but only on a consultation that is in session; a notarisation stays ENP only.",
 			tags: ["Appointments"],
 		})
 		.input(LinkMeetingDocumentInputSchema)

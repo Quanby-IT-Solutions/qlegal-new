@@ -27,6 +27,7 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
+	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
@@ -36,7 +37,6 @@ import {
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
-	inferSessionSigningModeFromRoles,
 	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -219,6 +219,7 @@ import {
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
+import { resolveMeetingDocumentLinkActor } from "./lib/meeting-document-link-actor"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
 	computeCashMeetingPaymentBreakdown,
@@ -2992,21 +2993,15 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		// Authorize by appointment ownership first — session role can be stale ("none") on oRPC
-		// when context hydration races, even for certified ENPs acting in a live meeting.
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may upload session documents",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Documents can only be uploaded while the meeting is in session",
-			})
-		}
+		// PAL-76: the ENP, or the booking client on their own in-session consultation.
+		const actor = resolveMeetingDocumentLinkActor(row, ctx.userId)
 		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
-		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		if (actor === "client") {
+			await this.assertClientMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		} else {
+			await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		}
 
 		const [file] = await db
 			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
@@ -3043,7 +3038,8 @@ export class AppointmentsService {
 			input.enpDocumentTypeId
 		)
 
-		const feePhp = Math.floor(input.feePhp)
+		// A client never sets a fee: their link carries 0 and leaves any fee the ENP set alone.
+		const feePhp = actor === "client" ? 0 : Math.floor(input.feePhp)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!Number.isFinite(feePhp) || feePhp < 0 || (!isConsultation && feePhp <= 0)) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3070,7 +3066,7 @@ export class AppointmentsService {
 			displayName,
 			documentType,
 			notarizationType,
-			feePhp,
+			...(actor === "client" && existing.length ? {} : { feePhp }),
 			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
 		}
 
@@ -3115,11 +3111,13 @@ export class AppointmentsService {
 			})
 		}
 
-		await this.invalidateMeetingPaymentAfterFeeChange(
-			appointmentId,
-			row.clientUserId,
-			row.enpUserId
-		)
+		if (actor === "enp") {
+			await this.invalidateMeetingPaymentAfterFeeChange(
+				appointmentId,
+				row.clientUserId,
+				row.enpUserId
+			)
+		}
 
 		return linked
 	}
@@ -8241,6 +8239,27 @@ export class AppointmentsService {
 				and(
 					eq(fileObjects.id, fileId),
 					eq(fileObjects.ownerUserId, enpUserId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "File is missing, not owned by you, or not marked as an appointment attachment",
+			})
+		}
+	}
+
+	/** The file must be the client's own, uploaded as an appointment attachment, and not deleted. */
+	private async assertClientMeetingDocumentFile(clientUserId: string, fileId: string) {
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.ownerUserId, clientUserId),
 					eq(fileObjects.purpose, "appointment_attachment"),
 					isNull(fileObjects.deletedAt)
 				)
