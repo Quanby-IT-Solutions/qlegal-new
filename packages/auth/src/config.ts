@@ -962,7 +962,28 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 
 	return betterAuth({
 		database: (options: BetterAuthOptions) =>
-			withTenantScopedAuthAdapter(authAdapter(options), resolveCurrentAuthPlatformId),
+			withTenantScopedAuthAdapter(
+				authAdapter(options),
+				resolveCurrentAuthPlatformId,
+				async (query, input) => {
+					const [userRow] = await db
+						.select()
+						.from(users)
+						.where(
+							sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = ${input.email}`
+						)
+						.limit(1)
+					if (!userRow) return null
+					const join = query.join
+					if (!join || typeof join !== "object" || !("account" in join)) return userRow
+
+					const accountRows = await db
+						.select()
+						.from(accounts)
+						.where(eq(accounts.userId, userRow.id))
+					return { ...userRow, account: accountRows }
+				}
+			),
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { type AuthAdapterLike, withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
+import { withTenantScopedAuthAdapter, type AuthAdapterLike } from "./tenant-auth-adapter.js"
 
 describe("withTenantScopedAuthAdapter", () => {
 	it("adds platformId to Better Auth user email lookups", async () => {
@@ -26,6 +26,44 @@ describe("withTenantScopedAuthAdapter", () => {
 			],
 			join: { account: true },
 		})
+	})
+
+	it("falls back to a case-insensitive platform email lookup when exact lookup misses", async () => {
+		const findOne = vi.fn(async () => null)
+		const findUserByEmailCaseInsensitive = vi.fn(async () => ({
+			id: "notario-user-1",
+			email: "MiguelIsorena@gmail.com",
+			platformId: "notarioph",
+		}))
+		const adapter: AuthAdapterLike = withTenantScopedAuthAdapter(
+			{
+				findOne: findOne as AuthAdapterLike["findOne"],
+			},
+			() => "notarioph",
+			findUserByEmailCaseInsensitive
+		)
+
+		await expect(
+			adapter.findOne!({
+				model: "user",
+				where: [{ field: "email", value: "miguelisorena@gmail.com" }],
+			})
+		).resolves.toMatchObject({
+			id: "notario-user-1",
+			email: "MiguelIsorena@gmail.com",
+			platformId: "notarioph",
+		})
+
+		expect(findUserByEmailCaseInsensitive).toHaveBeenCalledWith(
+			{
+				model: "user",
+				where: [
+					{ field: "email", value: "miguelisorena@gmail.com" },
+					{ field: "platformId", value: "notarioph" },
+				],
+			},
+			{ email: "miguelisorena@gmail.com", platformId: "notarioph" }
+		)
 	})
 
 	it("does not rewrite non-email lookups", async () => {
