@@ -181,6 +181,23 @@ describe("shouldClearAuthCookiesBeforePath", () => {
 	})
 })
 
+describe("mobile auth plugin configuration", () => {
+	const source = readFileSync(new URL("./config.ts", import.meta.url), "utf8")
+
+	it("registers bearer auth so native clients receive set-auth-token", () => {
+		expect(source).toContain('import { bearer, emailOTP, openAPI } from "better-auth/plugins"')
+		expect(source).toContain("bearer({ requireSignature: false })")
+		expect(source).toContain("set-auth-token")
+	})
+
+	it("registers email OTP routes used by mobile onboarding", () => {
+		expect(source).toContain("emailOTP({")
+		expect(source).toMatch(/storeOTP:\s*"hashed"/)
+		expect(source).toMatch(/disableSignUp:\s*false/)
+		expect(source).toContain("await notifySignInOtpEmail({ email, otp, type })")
+	})
+})
+
 describe("assertProductionOAuthConfig (ATH-5)", () => {
 	it("requires an HTTPS Better Auth URL in production regardless of Google OAuth", () => {
 		expect(() =>
