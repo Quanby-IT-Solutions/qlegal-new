@@ -74,6 +74,10 @@ import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	emitInvitationReceived,
+	selectNewlyInvitedSignerUserIds,
+} from "@/modules/v1/sessions/lib/invitation-received"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
@@ -554,6 +558,11 @@ export class MeetingSignersService {
 		}
 
 		const now = new Date()
+		/** Read before the delete below: who already held a signature request anywhere on this appointment. */
+		const previousSignerRows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, apt.id))
 		await db
 			.delete(meetingSignatureRequests)
 			.where(
@@ -746,6 +755,15 @@ export class MeetingSignersService {
 		}
 
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
+		emitInvitationReceived(
+			this.events,
+			apt.id,
+			selectNewlyInvitedSignerUserIds({
+				previousSignerUserIds: previousSignerRows.map(r => r.signerUserId),
+				nextSignerUserIds: orderedSigners.map(s => s.userId),
+				excludeUserIds: [apt.enpUserId],
+			})
+		)
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
 		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
