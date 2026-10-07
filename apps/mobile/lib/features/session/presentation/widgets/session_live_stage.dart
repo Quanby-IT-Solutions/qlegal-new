@@ -201,6 +201,14 @@ class SessionConnectionOverlay extends StatelessWidget {
             : l10n.vidNotaryNotJoinedTitle,
         l10n.vidNotaryNotJoinedBody,
       ),
+      // PAL-83: until the server answers, the empty room may be a session that ended,
+      // so it is not yet called a dropped connection.
+      ConnectionPhase.waitingForNotary when state.isCheckingEnd => (
+        isConsultation
+            ? l10n.vidLawyerCheckingEndTitle
+            : l10n.vidNotaryCheckingEndTitle,
+        l10n.vidCheckingEndBody,
+      ),
       ConnectionPhase.waitingForNotary => (
         isConsultation
             ? l10n.vidLawyerDroppedTitle
@@ -230,7 +238,8 @@ class SessionConnectionOverlay extends StatelessWidget {
                           tone: switch (state.phase) {
                             ConnectionPhase.reconnectFailed =>
                               QStatusTone.error,
-                            ConnectionPhase.waitingForNotary =>
+                            ConnectionPhase.waitingForNotary
+                                when !state.isCheckingEnd =>
                               QStatusTone.warning,
                             _ => QStatusTone.inProgress,
                           },

@@ -3572,6 +3572,17 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidNotaryCheckingEndTitle =>
+      'Checking whether your notary ended the session';
+
+  @override
+  String get vidLawyerCheckingEndTitle =>
+      'Checking whether your lawyer ended the session';
+
+  @override
+  String get vidCheckingEndBody => 'One moment, please stay here.';
+
+  @override
   String get vidNotaryDroppedTitle => 'Your notary\'s connection dropped';
 
   @override
@@ -9277,6 +9288,18 @@ class AppL10nEnXa extends AppL10nEn {
   String vidReconnectingAttempt(num attempt, num total) {
     return '«Áţţémpţ $attempt ôf $total ng ang»';
   }
+
+  @override
+  String get vidNotaryCheckingEndTitle =>
+      '«Çĥéçķîñğ ŵĥéţĥéř ÿôûř ñôţářÿ éñðéð ţĥé šéššîôñ ng ang mga sa ay at»';
+
+  @override
+  String get vidLawyerCheckingEndTitle =>
+      '«Çĥéçķîñğ ŵĥéţĥéř ÿôûř ļáŵÿéř éñðéð ţĥé šéššîôñ ng ang mga sa ay at»';
+
+  @override
+  String get vidCheckingEndBody =>
+      '«Ôñé môméñţ, pļéášé šţáÿ ĥéřé. ng ang mga sa»';
 
   @override
   String get vidNotaryDroppedTitle =>

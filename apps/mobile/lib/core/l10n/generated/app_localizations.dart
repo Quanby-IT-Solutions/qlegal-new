@@ -6102,6 +6102,24 @@ abstract class AppL10n {
   /// **'Attempt {attempt} of {total}'**
   String vidReconnectingAttempt(num attempt, num total);
 
+  /// PAL-83 — shown for the moment between the notary leaving the room and the server saying whether the session ended. Never says the connection dropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether your notary ended the session'**
+  String get vidNotaryCheckingEndTitle;
+
+  /// PAL-83 — the consultation wording of vidNotaryCheckingEndTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether your lawyer ended the session'**
+  String get vidLawyerCheckingEndTitle;
+
+  /// PAL-83 — under the checking title, while the server is asked.
+  ///
+  /// In en, this message translates to:
+  /// **'One moment, please stay here.'**
+  String get vidCheckingEndBody;
+
   /// VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own.
   ///
   /// In en, this message translates to:

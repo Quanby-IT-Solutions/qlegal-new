@@ -536,6 +536,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// away from an appointment that is still waiting for them (FR-VID-04).
   void _onRoomChanged(VideoRoomState room) {
     if (!mounted) return;
+    final ConnectionPhase before = _state.phase;
     setState(() {
       _available = room.phase != VideoPhase.failed;
       _state = _state.copyWith(
@@ -590,6 +591,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // but only the server knows whether the session is over. Asked once here — if it
     // answers `completed`, `_readState` flips the screen to ended on its authority.
     if (room.phase == VideoPhase.dropped) unawaited(_readState());
+    // PAL-83: the other party leaving and the other party ending the session are the same
+    // empty room. Ask the server once, now, and say "checking" until it answers, rather
+    // than "their connection dropped" for up to a poll interval on a session that is over.
+    if (_state.phase == ConnectionPhase.waitingForNotary &&
+        before != ConnectionPhase.waitingForNotary) {
+      unawaited(_checkWhetherEnded());
+    } else if (_state.phase != ConnectionPhase.waitingForNotary &&
+        _state.isCheckingEnd) {
+      setState(() => _state = _state.copyWith(isCheckingEnd: false));
+    }
     // `VideoPhase.disconnected` maps straight to `ConnectionPhase.ended` above, with no
     // server round trip in between — so the completion prefetch has to be triggered from
     // here too, not only from `_readState`'s own callers (`PAL-20`).
@@ -691,6 +702,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// The sealed PDF, once fetched and written — cached so View, Download and Share never
   /// ask the server twice for the same bytes (`PAL-20`).
   File? _notarizedFile;
+
+  /// The immediate read when the room empties (PAL-83). The checking line stays up only
+  /// for this one read: if the server says the session is over, `_readState` moves to
+  /// ended; otherwise, or if the read fails, the screen falls back to the dropped notice
+  /// and the 15-second poll carries on as before.
+  Future<void> _checkWhetherEnded() async {
+    setState(() => _state = _state.copyWith(isCheckingEnd: true));
+    await _readState();
+    if (!mounted || !_state.isCheckingEnd) return;
+    setState(() => _state = _state.copyWith(isCheckingEnd: false));
+  }
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
@@ -1558,10 +1580,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // PAL-86: "Your lawyer goes through your documents" is the client's line; the
       // lawyer reading it is that lawyer.
       SigningStage.viewOnly => (
-        text: NotarialSessionRoute.consultationSigningLine(
-          l10n,
-          isEnp: _isEnp,
-        ),
+        text: NotarialSessionRoute.consultationSigningLine(l10n, isEnp: _isEnp),
         isError: false,
       ),
       // Nothing to say: either the control speaks for itself, or there is no document and

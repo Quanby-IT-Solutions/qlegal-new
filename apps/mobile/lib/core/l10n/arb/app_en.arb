@@ -4574,6 +4574,18 @@
       }
     }
   },
+  "vidNotaryCheckingEndTitle": "Checking whether your notary ended the session",
+  "@vidNotaryCheckingEndTitle": {
+    "description": "PAL-83 — shown for the moment between the notary leaving the room and the server saying whether the session ended. Never says the connection dropped."
+  },
+  "vidLawyerCheckingEndTitle": "Checking whether your lawyer ended the session",
+  "@vidLawyerCheckingEndTitle": {
+    "description": "PAL-83 — the consultation wording of vidNotaryCheckingEndTitle."
+  },
+  "vidCheckingEndBody": "One moment, please stay here.",
+  "@vidCheckingEndBody": {
+    "description": "PAL-83 — under the checking title, while the server is asked."
+  },
   "vidNotaryDroppedTitle": "Your notary's connection dropped",
   "@vidNotaryDroppedTitle": {
     "description": "VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own."

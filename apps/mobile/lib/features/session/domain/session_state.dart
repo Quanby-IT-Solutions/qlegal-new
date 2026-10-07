@@ -86,6 +86,7 @@ class NotarialSessionState {
     this.isConnectionWeak = false,
     this.isBatteryLow = false,
     this.hasAcknowledgedRecording = false,
+    this.isCheckingEnd = false,
   });
 
   final ConnectionPhase phase;
@@ -125,6 +126,12 @@ class NotarialSessionState {
 
   /// FR-VID-09 / SEC-08 — recorded **before** joining, never inferred from joining.
   final bool hasAcknowledgedRecording;
+
+  /// The other party just left and the server is being asked whether they ended the
+  /// session (PAL-83). Only meaningful in [ConnectionPhase.waitingForNotary]: an empty
+  /// room cannot tell "left" from "ended", so the screen says it is checking rather than
+  /// "their connection dropped" until the server answers.
+  final bool isCheckingEnd;
 
   /// How many times the app retries before handing the decision back to the user.
   ///
@@ -197,6 +204,7 @@ class NotarialSessionState {
     bool? isConnectionWeak,
     bool? isBatteryLow,
     bool? hasAcknowledgedRecording,
+    bool? isCheckingEnd,
   }) => NotarialSessionState(
     phase: phase ?? this.phase,
     isMicrophoneOn: isMicrophoneOn ?? this.isMicrophoneOn,
@@ -210,6 +218,7 @@ class NotarialSessionState {
     isBatteryLow: isBatteryLow ?? this.isBatteryLow,
     hasAcknowledgedRecording:
         hasAcknowledgedRecording ?? this.hasAcknowledgedRecording,
+    isCheckingEnd: isCheckingEnd ?? this.isCheckingEnd,
   );
 
   /// The user's own connection dropped.
