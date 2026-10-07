@@ -4,6 +4,7 @@ import 'session_exit_dialog.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The five labelled controls approved for the live-session footer.
@@ -336,7 +337,10 @@ class _SessionControlButton extends StatelessWidget {
       ),
     );
 
-    final Widget text = Text(
+    // Word-safe (PAL-86): the reflowed cell leaves the label about 60 dp, and at the
+    // largest text a plain Text split "Mute" into "Mut" / "e". The NTF-22 widget wraps
+    // between words and shrinks only a word that cannot fit at all.
+    final Widget text = QWordSafeText(
       label,
       textAlign: isReflowed ? TextAlign.start : TextAlign.center,
       style: theme.textTheme.labelMedium?.copyWith(

@@ -6222,6 +6222,12 @@ abstract class AppL10n {
   /// **'Your session is finished'**
   String get vidEndedTitle;
 
+  /// PAL-86 — the lawyer's status line in a consultation, in place of every signing stage. The client sees vidSignConsultationViewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a consultation. Your client\'s documents are view only here, and there\'s nothing to sign.'**
+  String get vidSignConsultationViewOnlyLawyer;
+
   /// CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation.
   ///
   /// In en, this message translates to:

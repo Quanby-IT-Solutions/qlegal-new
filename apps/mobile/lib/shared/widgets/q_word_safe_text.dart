@@ -13,10 +13,11 @@ import 'package:flutter/material.dart';
 ///
 /// For multi-word copy (a greeting, a label). A one-word heading can use a `FittedBox`.
 class QWordSafeText extends StatelessWidget {
-  const QWordSafeText(this.data, {super.key, this.style});
+  const QWordSafeText(this.data, {super.key, this.style, this.textAlign});
 
   final String data;
   final TextStyle? style;
+  final TextAlign? textAlign;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +28,9 @@ class QWordSafeText extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double available = constraints.maxWidth;
-        if (!available.isFinite) return Text(data, style: style);
+        if (!available.isFinite) {
+          return Text(data, style: style, textAlign: textAlign);
+        }
 
         double widest = 0;
         for (final String word in data.split(RegExp(r'\s+'))) {
@@ -41,7 +44,9 @@ class QWordSafeText extends StatelessWidget {
           widest = math.max(widest, painter.width);
           painter.dispose();
         }
-        if (widest <= available) return Text(data, style: style);
+        if (widest <= available) {
+          return Text(data, style: style, textAlign: textAlign);
+        }
 
         // The size the user asked for, reduced by the share the widest word overflows by.
         // Applied as a font size with scaling off, because a non-linear scaler cannot be
@@ -52,6 +57,7 @@ class QWordSafeText extends StatelessWidget {
         return Text(
           data,
           style: resolved.copyWith(fontSize: fitted),
+          textAlign: textAlign,
           textScaler: TextScaler.noScaling,
         );
       },

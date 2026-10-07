@@ -184,6 +184,25 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
   /// none of the checks in front of it.
   final JoinTicket? ticket;
 
+  /// The consultation's status line for whoever is reading it (PAL-86).
+  ///
+  /// "Your lawyer goes through your documents with you" is the client's sentence; on the
+  /// lawyer's phone "your lawyer" is the reader, so the lawyer gets their own.
+  static String consultationSigningLine(AppL10n l10n, {required bool isEnp}) =>
+      isEnp
+      ? l10n.vidSignConsultationViewOnlyLawyer
+      : l10n.vidSignConsultationViewOnly;
+
+  /// Whether the lawyer is offered "Session documents & plotting" (PAL-86).
+  ///
+  /// Never on a consultation: its documents are view-only reference with no plotting
+  /// (CON-9, CON-10), and the consultation-documents button stays.
+  static bool offersDocumentPlotting({
+    required bool isEnp,
+    required bool hasAppointment,
+    required bool isConsultation,
+  }) => isEnp && hasAppointment && !isConsultation;
+
   @override
   ConsumerState<NotarialSessionRoute> createState() =>
       _NotarialSessionRouteState();
@@ -1536,8 +1555,13 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isError: false,
       ),
       SigningStage.complete => (text: l10n.vidSignAllDone, isError: false),
+      // PAL-86: "Your lawyer goes through your documents" is the client's line; the
+      // lawyer reading it is that lawyer.
       SigningStage.viewOnly => (
-        text: l10n.vidSignConsultationViewOnly,
+        text: NotarialSessionRoute.consultationSigningLine(
+          l10n,
+          isEnp: _isEnp,
+        ),
         isError: false,
       ),
       // Nothing to say: either the control speaks for itself, or there is no document and
@@ -1618,7 +1642,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : _isEnp
           ? _room.remotes.first.name
           : widget.notaryName ?? '',
-      onManageDocuments: _isEnp && widget.appointmentId != null
+      // Not on a consultation (PAL-86): its documents are view-only reference with no
+      // plotting (CON-9, CON-10); the consultation-documents button remains.
+      onManageDocuments:
+          NotarialSessionRoute.offersDocumentPlotting(
+            isEnp: _isEnp,
+            hasAppointment: widget.appointmentId != null,
+            isConsultation: _isConsultation,
+          )
           ? _manageDocuments
           : null,
       onRetryMedia: _retryingMedia ? null : _retryMedia,

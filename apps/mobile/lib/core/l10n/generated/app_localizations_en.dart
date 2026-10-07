@@ -3640,6 +3640,10 @@ class AppL10nEn extends AppL10n {
   String get vidEndedTitle => 'Your session is finished';
 
   @override
+  String get vidSignConsultationViewOnlyLawyer =>
+      'This is a consultation. Your client\'s documents are view only here, and there\'s nothing to sign.';
+
+  @override
   String get vidSignConsultationViewOnly =>
       'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.';
 
@@ -9345,6 +9349,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidSignConsultationViewOnlyLawyer =>
+      '«Ţĥîš îš á çôñšûļţáţîôñ. Ÿôûř çļîéñţ\'š ðôçûméñţš ářé vîéŵ ôñļÿ ĥéřé, áñð ţĥéřé\'š ñôţĥîñğ ţô šîğñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidSignConsultationViewOnly =>

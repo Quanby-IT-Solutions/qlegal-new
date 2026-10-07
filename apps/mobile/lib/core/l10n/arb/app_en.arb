@@ -4654,6 +4654,10 @@
   "@vidEndedTitle": {
     "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires."
   },
+  "vidSignConsultationViewOnlyLawyer": "This is a consultation. Your client's documents are view only here, and there's nothing to sign.",
+  "@vidSignConsultationViewOnlyLawyer": {
+    "description": "PAL-86 — the lawyer's status line in a consultation, in place of every signing stage. The client sees vidSignConsultationViewOnly."
+  },
   "vidSignConsultationViewOnly": "This is a consultation. Your lawyer goes through your documents with you, and there's nothing to sign.",
   "@vidSignConsultationViewOnly": {
     "description": "CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation."

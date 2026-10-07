@@ -303,7 +303,15 @@ class SessionLiveView extends StatelessWidget {
       Positioned.fill(
         child: KeyedSubtree(
           key: const Key('session-video-region'),
-          child: video ?? SessionVideoPlaceholder(notaryName: notaryName),
+          child:
+              video ??
+              SessionVideoPlaceholder(
+                notaryName: notaryName,
+                // The self-view's column, so the name never runs under it (PAL-86).
+                endInset: selfView == null
+                    ? 0
+                    : AppSizing.iconLg * 3 + AppSpacing.md,
+              ),
         ),
       ),
       if (secondaryView != null && onSwapView != null)
