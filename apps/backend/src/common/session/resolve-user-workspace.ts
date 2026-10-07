@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -116,15 +116,26 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			.set({ subOrgId: personalId, updatedAt: now })
 			.where(eq(clientProfiles.userId, userId))
 	} else {
-		await db.insert(clientProfiles).values({
-			userId,
-			subOrgId: personalId,
-			firstName: user?.name?.split(/\s+/)[0] || "User",
-			middleName: "",
-			lastName: user?.name?.split(/\s+/).slice(1).join(" ") || ".",
-			createdAt: now,
-			updatedAt: now,
-		})
+		const [resolvedClient] = await db
+			.insert(clientProfiles)
+			.values({
+				userId,
+				subOrgId: personalId,
+				firstName: user?.name?.split(/\s+/)[0] || "User",
+				middleName: "",
+				lastName: user?.name?.split(/\s+/).slice(1).join(" ") || ".",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: clientProfiles.userId,
+				set: {
+					subOrgId: sql`coalesce(${clientProfiles.subOrgId}, ${personalId})`,
+					updatedAt: now,
+				},
+			})
+			.returning({ subOrgId: clientProfiles.subOrgId })
+		if (resolvedClient?.subOrgId) return resolvedClient.subOrgId
 	}
 
 	return personalId
