@@ -2784,7 +2784,7 @@ abstract class AppL10n {
   /// **'Check again'**
   String get identityReviewCheckAgain;
 
-  /// PAL-92 — the Settings card's Check again button while the status is being re-read. Settings has no Scaffold of its own, so this, not a snackbar, is its feedback.
+  /// PAL-92 — the tooltip and screen-reader label of the Settings card's reload control while the status is being re-read. Settings has no Scaffold of its own, so the spinner, not a snackbar, is its feedback.
   ///
   /// In en, this message translates to:
   /// **'Checking…'**

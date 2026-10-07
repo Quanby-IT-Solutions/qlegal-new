@@ -27,8 +27,8 @@ class SettingsProfileSummary extends StatelessWidget {
   final bool isUnderReview;
   final VoidCallback? onCheckAgain;
 
-  /// The status is being re-read: "Check again" shows "Checking…" and cannot be pressed
-  /// twice. This is the card's feedback, since Settings has no Scaffold for a snackbar.
+  /// The status is being re-read: the reload control spins and cannot be pressed twice.
+  /// This is the card's feedback, since Settings has no Scaffold for a snackbar.
   final bool isChecking;
 
   String get _initials {
@@ -82,11 +82,42 @@ class SettingsProfileSummary extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    // PAL-92 (Miguel, 2026-10-07): a reload control in the card's top
+                    // corner, on the name line, while a person reviews the check. A
+                    // spinner while the status is being re-read, since Settings has no
+                    // Scaffold for a snackbar.
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (isUnderReview)
+                          QTapTarget(
+                            child: IconButton(
+                              key: const Key('settings-identity-check-again'),
+                              tooltip: isChecking
+                                  ? l10n.identityReviewChecking
+                                  : l10n.identityReviewCheckAgain,
+                              onPressed: isChecking ? null : onCheckAgain,
+                              icon: isChecking
+                                  ? const SizedBox.square(
+                                      dimension: AppSizing.iconSm,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : QIcon(
+                                      QIcons.retry,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     if (email != null)
@@ -129,25 +160,12 @@ class SettingsProfileSummary extends StatelessWidget {
               ),
             ],
           ),
-          if (!isVerified) ...<Widget>[
+          if (!isVerified && !isUnderReview) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             QTapTarget(
               child: TextButton(
-                key: isUnderReview
-                    ? const Key('settings-identity-check-again')
-                    : null,
-                onPressed: !isUnderReview
-                    ? onVerify
-                    : isChecking
-                    ? null
-                    : onCheckAgain,
-                child: Text(
-                  !isUnderReview
-                      ? l10n.setProfileVerify
-                      : isChecking
-                      ? l10n.identityReviewChecking
-                      : l10n.identityReviewCheckAgain,
-                ),
+                onPressed: onVerify,
+                child: Text(l10n.setProfileVerify),
               ),
             ),
           ],

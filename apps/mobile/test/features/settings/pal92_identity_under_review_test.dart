@@ -114,7 +114,8 @@ void main() {
       );
       expect(find.text(l10n.setProfileUnderReview), findsOneWidget);
       expect(find.text(l10n.setProfileVerify), findsNothing);
-      await tester.tap(find.text(l10n.identityReviewCheckAgain));
+      expect(find.byTooltip(l10n.identityReviewCheckAgain), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings-identity-check-again')));
       expect(taps, <String>['check']);
     });
 
@@ -123,7 +124,10 @@ void main() {
     ) async {
       final List<String> taps = await pumpCard(tester, isVerified: false);
       expect(find.text(l10n.setProfileUnverified), findsOneWidget);
-      expect(find.text(l10n.identityReviewCheckAgain), findsNothing);
+      expect(
+        find.byKey(const Key('settings-identity-check-again')),
+        findsNothing,
+      );
       await tester.tap(find.text(l10n.setProfileVerify));
       expect(taps, <String>['verify']);
     });
@@ -212,7 +216,7 @@ void main() {
       expect(find.text(l10n.setProfileVerified), findsOneWidget);
     });
 
-    testWidgets('Check again re-reads, showing Checking… while it does', (
+    testWidgets('the reload control re-reads, spinning while it does', (
       WidgetTester tester,
     ) async {
       await pumpSettings(tester);
@@ -220,12 +224,13 @@ void main() {
       hold = Completer<void>();
       await tester.tap(find.byKey(const Key('settings-identity-check-again')));
       await tester.pump();
-      expect(find.text(l10n.identityReviewChecking), findsOneWidget);
+      expect(find.byTooltip(l10n.identityReviewChecking), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       hold!.complete();
       await tester.pump();
       await tester.pump();
       expect(reads, before + 1);
-      expect(find.text(l10n.identityReviewCheckAgain), findsOneWidget);
+      expect(find.byTooltip(l10n.identityReviewCheckAgain), findsOneWidget);
       expect(find.text(l10n.setProfileUnderReview), findsOneWidget);
     });
   });
