@@ -375,7 +375,18 @@ class BookingQuote {
 
   final FeeBreakdown? breakdown;
 
+  /// The review request's `status` (`DocumentReviewRequestStatusEnum`).
   final String? status;
+
+  /// Whether the quote has been answered and is no longer the client's to accept (PAL-81).
+  ///
+  /// **The server's record, not this visit's.** `approved` is what `acceptQuote` and the
+  /// payment finaliser both write once the quote is taken; the other three close it
+  /// without a booking. Reopening an answered quote must not offer Pay or Accept again.
+  bool get isAnswered => switch (status) {
+    'approved' || 'rejected' || 'declined' || 'cancelled' => true,
+    _ => false,
+  };
 
   /// Whether the fee may be shown broken down.
   ///
@@ -425,11 +436,15 @@ class BookingQuote {
   /// the session carries a Qredits fee. Everything else — the document lines, the signing
   /// plan, the offered slots — is the ENP's and unaffected: the charge endpoint knows
   /// nothing about any of it.
+  ///
+  /// **The paid flag is the charge's too** (PAL-81). The review request cannot say it, so
+  /// [reviewQuote] builds every quote unpaid; dropping [QuotePayment.isPaid] here is what
+  /// put "Pay and accept" in front of a client who had already paid.
   BookingQuote withCharge(QuotePayment charge) => BookingQuote(
     appointmentId: appointmentId,
     isPaymentRequired: charge.totalFeePhp > 0,
     totalFeePhp: charge.totalFeePhp,
-    isPaid: isPaid,
+    isPaid: charge.isPaid,
     notes: notes,
     offeredSlots: offeredSlots,
     sessionMode: sessionMode,
@@ -464,6 +479,15 @@ class BookingQuote {
     );
   }
 }
+
+/// Whether the client may cancel a booking in [status] (PAL-81).
+///
+/// **Transcribed from `canClientCancelAppointment`** (`apps/backend/src/modules/v1/
+/// appointments/lib/can-client-cancel-appointment.ts`): `pending`, `quote_sent` and
+/// `confirmed` only. Once the session has started or ended, or the booking is cancelled or
+/// declined, the server refuses, so the control is not drawn.
+bool clientCanCancelBooking(String status) =>
+    status == 'pending' || status == 'quote_sent' || status == 'confirmed';
 
 /// What cancelling would actually cost, before it is done.
 ///
@@ -601,6 +625,12 @@ abstract interface class RequestClient {
 
   /// What cancelling would cost. Always called before [cancel].
   Future<CancelPreview> cancelPreview(String appointmentId);
+
+  /// The booked appointment's `status` (`GET /appointments/{id}`), null when absent.
+  ///
+  /// Read so a reopened quote offers "Cancel this booking" only while the server would
+  /// take it (PAL-81): see [clientCanCancelBooking].
+  Future<String?> bookingStatus(String appointmentId);
 
   /// Cancels a booked appointment.
   ///
@@ -1169,6 +1199,21 @@ class HttpRequestClient implements RequestClient {
   }
 
   @override
+  Future<String?> bookingStatus(String appointmentId) async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      '$appointmentsEndpoint/${Uri.encodeComponent(appointmentId)}',
+    );
+    final Object? body = response.data;
+    if (body is! Map<String, Object?>) {
+      throw FailureMapper.of(FailureKind.server);
+    }
+    return switch (body['status']) {
+      final String status when status.isNotEmpty => status,
+      _ => null,
+    };
+  }
+
+  @override
   Future<CancelPreview> cancelPreview(String appointmentId) async {
     final Response<Object?> response = await _dio.get<Object?>(
       cancelPreviewEndpoint(appointmentId),
@@ -1273,6 +1318,10 @@ class UnavailableRequestClient implements RequestClient {
 
   @override
   Future<CancelPreview> cancelPreview(String appointmentId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<String?> bookingStatus(String appointmentId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

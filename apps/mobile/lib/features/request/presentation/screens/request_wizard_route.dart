@@ -579,6 +579,15 @@ Future<BookingQuote?> reviewQuote(Ref ref, String requestId) async {
 Future<QuotePayment?> reviewQuoteCharge(Ref ref, String quoteAppointmentId) =>
     ref.read(requestClientProvider).quotePaymentStatus(quoteAppointmentId);
 
+/// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+///
+/// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+/// that was cancelled or whose session ended since the last one must stop offering
+/// "Cancel this booking".
+@riverpod
+Future<String?> bookedAppointmentStatus(Ref ref, String appointmentId) =>
+    ref.read(requestClientProvider).bookingStatus(appointmentId);
+
 /// The quote screen, wired (WIR-14, FR-REQ-06, FR-REQ-07).
 class BookingQuoteRoute extends ConsumerStatefulWidget {
   const BookingQuoteRoute({
@@ -695,6 +704,32 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                 null => value,
               };
 
+        // PAL-81 — **accepted is the server's answer, not this visit's.** `_isAccepted`
+        // only covers an acceptance made since the route was built; a quote reopened
+        // after paying reads `approved` from the server and must open settled.
+        final bool settled = _isAccepted || (value?.isAnswered ?? false);
+
+        // Cancel follows the booking's own status (`canClientCancelAppointment`), read
+        // fresh. Hidden while it loads, so an ended session never flashes the control; a
+        // failed read still offers it, because the cancel sheet reads the preview first
+        // and the server refuses what it does not allow.
+        final AsyncValue<String?> booking = settled
+            ? ref.watch(
+                bookedAppointmentStatusProvider(
+                  BookingQuoteRoute.cancelTargetOf(value, widget.appointmentId),
+                ),
+              )
+            : const AsyncValue<String?>.data(null);
+        final bool canCancelBooking =
+            settled &&
+            switch (booking) {
+              AsyncData<String?>(value: final String status) =>
+                clientCanCancelBooking(status),
+              AsyncData<String?>() => true,
+              AsyncError<String?>() => true,
+              _ => false,
+            };
+
         return Scaffold(
           body: BookingQuoteScreen(
             quote: effectiveQuote,
@@ -712,7 +747,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                   ).body
                 : null,
             busyAction: _busy,
-            isAccepted: _isAccepted,
+            isAccepted: settled,
             isAwaitingPayment: _isAwaitingPayment,
             // **Only when payments are on** (NFR-REL-05). With the module paused the screen
             // draws no pay control and says why, rather than opening a checkout the platform
@@ -721,7 +756,10 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
                 ? _pay
                 : null,
             onCheckPayment: () => unawaited(_checkPayment()),
-            onAccept: (DateTime? slot) => _accept(slot),
+            // A quote the charge already reports paid is accepted as paid online, the
+            // same call `_pay` makes when it finds the payment settled (PAL-81).
+            onAccept: (DateTime? slot) =>
+                _accept(slot, wasPaidOnline: effectiveQuote?.isPaid ?? false),
             // **Offered only where the quote itself allows it** (NPR-2). The screen already
             // checks `allowsCashPayment`; passing the handler unconditionally would leave
             // that the only guard, and a second guard here is how the two start disagreeing.
@@ -734,9 +772,10 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             // financial consequence — so it goes through the preview.
             //
             // Offered from the moment the quote is accepted, which is the moment the
-            // appointment exists. NPR-3 adds the same action to appointment tracking; both
-            // call one sheet rather than each growing a copy of the rules.
-            onCancelBooking: _isAccepted ? _cancelBooking : null,
+            // appointment exists, and for as long as the booking's status allows it
+            // (PAL-81). NPR-3 adds the same action to appointment tracking; both call one
+            // sheet rather than each growing a copy of the rules.
+            onCancelBooking: canCancelBooking ? _cancelBooking : null,
             onCancel: _cancel,
             onBack: widget.onBack,
           ),

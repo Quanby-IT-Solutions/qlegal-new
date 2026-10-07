@@ -1044,3 +1044,103 @@ final class ReviewQuoteChargeFamily extends $Family
   @override
   String toString() => r'reviewQuoteChargeProvider';
 }
+
+/// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+///
+/// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+/// that was cancelled or whose session ended since the last one must stop offering
+/// "Cancel this booking".
+
+@ProviderFor(bookedAppointmentStatus)
+const bookedAppointmentStatusProvider = BookedAppointmentStatusFamily._();
+
+/// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+///
+/// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+/// that was cancelled or whose session ended since the last one must stop offering
+/// "Cancel this booking".
+
+final class BookedAppointmentStatusProvider
+    extends $FunctionalProvider<AsyncValue<String?>, String?, FutureOr<String?>>
+    with $FutureModifier<String?>, $FutureProvider<String?> {
+  /// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+  ///
+  /// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+  /// that was cancelled or whose session ended since the last one must stop offering
+  /// "Cancel this booking".
+  const BookedAppointmentStatusProvider._({
+    required BookedAppointmentStatusFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'bookedAppointmentStatusProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$bookedAppointmentStatusHash();
+
+  @override
+  String toString() {
+    return r'bookedAppointmentStatusProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<String?> $createElement($ProviderPointer pointer) =>
+      $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<String?> create(Ref ref) {
+    final argument = this.argument as String;
+    return bookedAppointmentStatus(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is BookedAppointmentStatusProvider &&
+        other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$bookedAppointmentStatusHash() =>
+    r'cc47d5a972e829729d57f4c049dc030b64d546fb';
+
+/// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+///
+/// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+/// that was cancelled or whose session ended since the last one must stop offering
+/// "Cancel this booking".
+
+final class BookedAppointmentStatusFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<String?>, String> {
+  const BookedAppointmentStatusFamily._()
+    : super(
+        retry: null,
+        name: r'bookedAppointmentStatusProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// The booked appointment's status, read when an answered quote is reopened (PAL-81).
+  ///
+  /// **Not kept alive.** The point of the read is a fresh answer on each visit: a booking
+  /// that was cancelled or whose session ended since the last one must stop offering
+  /// "Cancel this booking".
+
+  BookedAppointmentStatusProvider call(String appointmentId) =>
+      BookedAppointmentStatusProvider._(argument: appointmentId, from: this);
+
+  @override
+  String toString() => r'bookedAppointmentStatusProvider';
+}

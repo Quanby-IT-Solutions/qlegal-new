@@ -371,8 +371,13 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     final BookingQuote? value = widget.quote;
     final bool slotMissing =
         (value?.requiresSlot ?? false) && _chosenSlot == null;
+    // **A paid quote is never offered Pay again** (PAL-81). Its one remaining act is to
+    // accept, which the route sends as paid online.
     final bool paysOnline =
-        value != null && value.isPaymentRequired && widget.onPay != null;
+        value != null &&
+        value.isPaymentRequired &&
+        !value.isPaid &&
+        widget.onPay != null;
 
     /// **After the checkout, the main action is the check** (`WN-243`).
     ///
@@ -439,7 +444,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   // **A priced quote is paid first** (`WN-185`, `WN-186`). The server refuses an
                   // unpaid one, so the primary becomes Pay rather than Accept — and where payment
                   // cannot run at all, the control says why instead of failing.
-                  : value.isPaymentRequired && widget.onPay == null
+                  : value.isPaymentRequired &&
+                        !value.isPaid &&
+                        widget.onPay == null
                   ? l10n.reqQuotePaymentNotInApp
                   // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
                   // can be queried but not accepted.
