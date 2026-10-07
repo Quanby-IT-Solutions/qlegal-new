@@ -46,6 +46,11 @@ void main() {
         name: 'fnd-1/${section.name}',
         builder: section.build,
         fontFamily: evidenceFamily,
+        // PAL-84 (Miguel, 2026-10-07): the bar is four equal cells so all four tabs stay
+        // on screen. Its labels reach their cell width by 200%, so they cannot keep
+        // growing to 310% without scrolling or splitting a word; DES-20's growth check is
+        // exempted for this section only. Overflow, clipping and lost targets still run.
+        checkTextGrowth: section.name != 'navigation',
       );
     });
   }

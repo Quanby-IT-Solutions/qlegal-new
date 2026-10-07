@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_icon.dart';
@@ -75,10 +76,13 @@ class QNavDestination {
 ///   between neighbours.
 /// * **SF-03** — at 200% font scale four labels do not fit across the smallest supported
 ///   screen, and `NavigationBar` resolves that by clipping. SF-03 forbids truncation and
-///   says layouts "reflow and scroll rather than shrink text", so past the point where the
-///   labels stop fitting this bar scrolls horizontally instead. That behaviour is
-///   submitted for design direction as `WN-012` — a scrolling navigation bar is a
-///   senior-usability trade-off, not a free win, and it is not the Developer's to settle.
+///   says layouts "reflow and scroll rather than shrink text". This bar used to scroll
+///   sideways past the point where the labels stopped fitting (`WN-012`), and at 200% that
+///   put Help off the screen with nothing saying it was there (PAL-84). **Decided
+///   2026-10-07 (Miguel): four equal cells, no scrolling.** A label wraps between words,
+///   and only a single word too wide for its cell is scaled, by exactly enough to fit
+///   ([QWordSafeText], the NTF-22 rule), because a hidden tab or a split word is worse than
+///   one slightly smaller word.
 ///
 /// NAV-1 owns the route registry and assembles the destinations; LOC-1 supplies their
 /// labels. FND-1 owns only the bar.
@@ -88,7 +92,7 @@ class QNavBar extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onDestinationSelected,
-    this.scrollable = true,
+    this.scaleLabelsToFit = false,
   }) : assert(
          destinations.length >= 2 && destinations.length <= 5,
          'A navigation bar carries 2–5 destinations. Beyond five, each share of the '
@@ -103,8 +107,9 @@ class QNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
 
-  /// Fixed role navigation keeps every destination visible at once.
-  final bool scrollable;
+  /// The lawyer bar's labels: one line, scaled down to fit its cell. Off, labels wrap
+  /// between words ([QWordSafeText]). Every destination is visible at once either way.
+  final bool scaleLabelsToFit;
 
   @override
   Widget build(BuildContext context) {
@@ -122,13 +127,7 @@ class QNavBar extends StatelessWidget {
           top: false,
           child: LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
-              // Destinations size to their own content and the leftover width is shared
-              // evenly between them. Forcing every destination to an equal share would
-              // make "Home" as wide as "Notifications", pushing the total past the screen
-              // and scrolling a bar that would otherwise have fitted.
-              final double gutter = AppSizing.minNeighbourSpacing / 2;
-
-              if (!scrollable) {
+              if (scaleLabelsToFit) {
                 return Row(
                   children: [
                     for (int i = 0; i < destinations.length; i++)
@@ -144,27 +143,26 @@ class QNavBar extends StatelessWidget {
                 );
               }
 
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: IntrinsicWidth(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: <Widget>[
-                        for (int i = 0; i < destinations.length; i++)
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: gutter),
-                            child: _Destination(
-                              destination: destinations[i],
-                              isSelected: i == selectedIndex,
-                              onTap: () => onDestinationSelected(i),
-                            ),
-                          ),
-                      ],
+              // Equal cells, labels wrapped between words (PAL-84). Aligned to the top so
+              // the icons stay in one line when one label takes two.
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (int i = 0; i < destinations.length; i++)
+                    Expanded(
+                      child: Padding(
+                        // SF-11: real non-interactive space between neighbours.
+                        padding: EdgeInsets.symmetric(
+                          horizontal: AppSizing.minNeighbourSpacing / 2,
+                        ),
+                        child: _Destination(
+                          destination: destinations[i],
+                          isSelected: i == selectedIndex,
+                          onTap: () => onDestinationSelected(i),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               );
             },
           ),
@@ -263,10 +261,9 @@ class _Destination extends StatelessWidget {
                         ),
                       )
                     else
-                      Text(
+                      QWordSafeText(
                         destination.label,
                         textAlign: TextAlign.center,
-                        softWrap: false,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colour,
                         ),
