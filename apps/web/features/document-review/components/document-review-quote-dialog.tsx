@@ -79,13 +79,17 @@ export function DocumentReviewQuoteDialog({
 	const [mode, setMode] = React.useState<"review" | "decline">("review")
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
-	const [selectedSlot, setSelectedSlot] = React.useState("")
+	const [pickedSlot, setPickedSlot] = React.useState("")
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
 
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const offeredSlots = request?.quoteProposedSlots ?? []
+	// PAL-88: a single offered time is the booked time (the lawyer quotes one time on a
+	// consultation), so there is nothing to pick; the mobile app reads it the same way.
+	const soleSlot = offeredSlots.length === 1 ? offeredSlots[0] : null
+	const selectedSlot = soleSlot ?? pickedSlot
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
 	const canPreparePayment =
@@ -117,9 +121,7 @@ export function DocumentReviewQuoteDialog({
 				onlineFacilityFeePhp: 0,
 			}).totalPhp
 		: quoteTotalPhp
-	const quoteFeeBasePhp = quotation
-		? quotation.notarialFeePhp
-		: quoteTotalPhp
+	const quoteFeeBasePhp = quotation ? quotation.notarialFeePhp : quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const reviewDescription = requiresSlot
@@ -151,7 +153,7 @@ export function DocumentReviewQuoteDialog({
 			setMode("review")
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
-			setSelectedSlot("")
+			setPickedSlot("")
 			ensureAttemptedForRef.current = null
 			return
 		}
@@ -334,12 +336,17 @@ export function DocumentReviewQuoteDialog({
 								<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 							</div>
 
-							{requiresSlot ? (
+							{soleSlot ? (
+								<div className="space-y-1">
+									<p className="text-sm font-medium">Booked for</p>
+									<p className="text-sm">{new Date(soleSlot).toLocaleString()}</p>
+								</div>
+							) : requiresSlot ? (
 								<div className="space-y-2">
 									<p className="text-sm font-medium">Available times</p>
 									<RadioGroup
 										value={selectedSlot}
-										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
+										onValueChange={value => setPickedSlot(typeof value === "string" ? value : "")}
 									>
 										{offeredSlots.map(slot => (
 											<label
