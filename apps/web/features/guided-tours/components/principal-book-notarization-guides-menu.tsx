@@ -10,9 +10,12 @@ import { cn } from "@/core/lib/utils"
 import { StartBookNotarizationTourButton } from "@/features/guided-tours/components/start-book-notarization-tour-button"
 import { StartIenLivePrincipalQuoteTourButton } from "@/features/guided-tours/components/start-ien-live-principal-quote-tour-button"
 import { StartRenPrincipalSessionTourButton } from "@/features/guided-tours/components/start-ren-principal-session-tour-button"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 
 export function PrincipalBookNotarizationGuidesMenu() {
 	const [open, setOpen] = useState(false)
+
+	if (!GUIDED_TOURS_ENABLED) return null
 
 	return (
 		<HoverCard open={open} onOpenChange={setOpen}>

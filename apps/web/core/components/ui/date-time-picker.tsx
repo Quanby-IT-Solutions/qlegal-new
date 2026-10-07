@@ -9,12 +9,19 @@ import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	dateKeyToDate,
 	dateToDateKey,
+	formatTime12Text,
 	joinDateTimeLocal,
+	joinTime12,
+	type Meridiem,
+	normalizeTime12Text,
+	parseTime12Text,
 	splitDateTimeLocal,
+	splitTime12,
 } from "@/core/lib/date-time-parts"
 import { cn } from "@/core/lib/utils"
 
@@ -40,15 +47,12 @@ interface DateTimePickerProps {
 	timeLabel?: string | null
 	/** Accessible name prefix used when visible labels are hidden. */
 	ariaLabel?: string
-	/** `<input type="time">` step in seconds (e.g. 1800 for 30-minute steps). */
+	/** @deprecated Ignored — the time is typed freely as `hh:mm`. */
 	timeStep?: number
 	datePlaceholder?: string
 	size?: "default" | "sm"
 	className?: string
 }
-
-const TIME_INPUT_CLASS =
-	"bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
 
 /** shadcn "Time Picker" pattern: calendar popover for the date + native time input beside it. */
 export function DateTimePicker({
@@ -62,7 +66,6 @@ export function DateTimePicker({
 	dateLabel = "Date",
 	timeLabel = "Time",
 	ariaLabel,
-	timeStep,
 	datePlaceholder = "Select date",
 	size = "default",
 	className,
@@ -123,24 +126,114 @@ export function DateTimePicker({
 					</PopoverContent>
 				</Popover>
 			</div>
-			<div className={cn("flex w-32 shrink-0 flex-col gap-1.5", compact && "w-28")}>
+			<div className="flex shrink-0 flex-col gap-1.5">
 				{timeLabel !== null && showLabels ? (
 					<Label htmlFor={timeInputId} className={cn(compact && "text-xs")}>
 						{timeLabel}
 					</Label>
 				) : null}
-				<Input
+				<TimeField
 					id={timeInputId}
-					type="time"
-					step={timeStep}
-					min={minTime && minDate && date === minDate ? minTime : undefined}
-					value={time}
+					time={time}
+					minTime={minTime && minDate && date === minDate ? minTime : undefined}
 					disabled={disabled}
-					aria-label={showLabels ? undefined : `${ariaLabel ?? "Time"} time`}
-					onChange={e => onChange({ date, time: e.target.value })}
-					className={cn(TIME_INPUT_CLASS, compact ? "h-8 text-xs" : "h-9")}
+					ariaLabel={showLabels ? undefined : (ariaLabel ?? "Time")}
+					compact={compact}
+					onChange={next => onChange({ date, time: next })}
 				/>
 			</div>
+		</div>
+	)
+}
+
+function toTimeText(time: string): string {
+	const { hour, minute } = splitTime12(time)
+	return hour ? `${hour.padStart(2, "0")}:${minute}` : ""
+}
+
+interface TimeFieldProps {
+	id: string
+	/** `HH:mm`, or "" when unset. */
+	time: string
+	/** Earliest selectable `HH:mm`; disables AM when it falls in the afternoon. */
+	minTime?: string
+	disabled: boolean
+	ariaLabel?: string
+	compact: boolean
+	onChange: (time: string) => void
+}
+
+/** Typed `hh:mm` field plus an AM/PM select that is always visible (defaults to AM). */
+function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }: TimeFieldProps) {
+	const [text, setText] = React.useState(() => toTimeText(time))
+	const [meridiem, setMeridiem] = React.useState<Meridiem>(() => splitTime12(time).meridiem)
+
+	React.useEffect(() => {
+		if (!time) return
+		setText(prev => {
+			const parsed = parseTime12Text(prev)
+			const current = parsed ? joinTime12({ ...parsed, meridiem: splitTime12(time).meridiem }) : ""
+			return current === time ? prev : toTimeText(time)
+		})
+		setMeridiem(splitTime12(time).meridiem)
+	}, [time])
+
+	function emit(nextText: string, nextMeridiem: Meridiem) {
+		const parsed = parseTime12Text(nextText)
+		const next = parsed ? joinTime12({ ...parsed, meridiem: nextMeridiem }) : ""
+		if (next !== time) onChange(next)
+	}
+
+	const amDisabled = Boolean(minTime) && minTime! > "11:59"
+	const label = (part: string) => (ariaLabel ? `${ariaLabel} ${part}` : undefined)
+
+	return (
+		<div className="flex items-center gap-1.5">
+			<Input
+				id={id}
+				type="text"
+				inputMode="numeric"
+				autoComplete="off"
+				placeholder="--:--"
+				maxLength={5}
+				value={text}
+				disabled={disabled}
+				aria-label={label("time")}
+				onChange={e => {
+					const next = formatTime12Text(e.target.value)
+					setText(next)
+					emit(next, meridiem)
+				}}
+				onBlur={() => {
+					const next = normalizeTime12Text(text)
+					if (next === text) return
+					setText(next)
+					emit(next, meridiem)
+				}}
+				className={cn(
+					"bg-background tabular-nums",
+					compact ? "h-8 w-16 text-xs" : "h-9 w-20"
+				)}
+			/>
+			<NativeSelect
+				value={meridiem}
+				disabled={disabled}
+				aria-label={label("AM or PM") ?? "AM or PM"}
+				onChange={e => {
+					const next = e.target.value as Meridiem
+					setMeridiem(next)
+					emit(text, next)
+				}}
+				className={cn(
+					"[&_select]:bg-background [&_select]:pr-7",
+					compact ? "w-16 [&_select]:h-8 [&_select]:text-xs" : "w-[4.5rem] [&_select]:h-9"
+				)}
+			>
+				<NativeSelectOption value="AM" disabled={amDisabled}>
+					AM
+				</NativeSelectOption>
+				<NativeSelectOption value="PM">PM</NativeSelectOption>
+			</NativeSelect>
 		</div>
 	)
 }

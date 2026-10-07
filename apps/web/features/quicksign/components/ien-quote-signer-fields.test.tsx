@@ -64,7 +64,7 @@ describe("IenQuoteSignerFields schedules", () => {
 		expect(scheduleInputs).toHaveLength(2)
 		expect(scheduleInputs[0]).not.toBeDisabled()
 		fireEvent.change(screen.getAllByLabelText("Schedule time")[0]!, {
-			target: { value: "23:59" },
+			target: { value: new Date(FIXED_SCHEDULE).getMinutes() === 59 ? "11:58" : "11:59" },
 		})
 		expect(onSlotsChange).toHaveBeenCalled()
 		const nextSlots = onSlotsChange.mock.calls[0]?.[0] as Array<{

@@ -19,6 +19,7 @@ import {
 	resetRenSessionDemo,
 	resetSessionDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -115,7 +116,7 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 
 	return (
 		<NextStepProvider>
-			{mounted ? (
+			{mounted && GUIDED_TOURS_ENABLED ? (
 				<NextStep
 					steps={guidedTours}
 					cardComponent={TourCard}
