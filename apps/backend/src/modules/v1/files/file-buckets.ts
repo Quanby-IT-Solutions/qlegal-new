@@ -23,6 +23,7 @@ export type QlegalFilePurpose =
 	| "org_logo"
 	| "void_request_attachment"
 	| "enp_commission_certificate"
+	| "profile_photo"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -41,6 +42,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"org_logo",
 		"void_request_attachment",
 		"enp_commission_certificate",
+		"profile_photo",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -74,6 +76,8 @@ export function assertMeetingDocumentRequestTotalBytes(
 }
 
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 
 export const VOID_REQUEST_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
@@ -156,6 +160,11 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		}
 		throw new BadRequestException(`MIME type "${mime}" is not allowed for firm logos`)
 	}
+	if (purpose === "profile_photo") {
+		// No SVG: profile photos are served publicly and SVG can carry script.
+		if (m === "image/png" || m === "image/jpeg" || m === "image/webp") return
+		throw new BadRequestException("Profile photos must be a PNG, JPG, or WEBP image")
+	}
 	if (purpose === "void_request_attachment") {
 		if (m === "application/pdf") return
 		throw new BadRequestException("Void request attachments must be PDF files")
@@ -180,6 +189,9 @@ export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: num
 export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: number): void {
 	if (purpose === "org_logo" && sizeBytes > ORG_LOGO_MAX_BYTES) {
 		throw new PayloadTooLargeException(`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`)
+	}
+	if (purpose === "profile_photo" && sizeBytes > PROFILE_PHOTO_MAX_BYTES) {
+		throw new PayloadTooLargeException("Profile photo exceeds the 5MB limit")
 	}
 	if (purpose === "void_request_attachment" && sizeBytes > VOID_REQUEST_ATTACHMENT_MAX_BYTES) {
 		throw new PayloadTooLargeException("Void request attachment exceeds the 10MB limit")

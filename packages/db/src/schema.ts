@@ -1351,6 +1351,7 @@ export const fileObjects = createTable(
 				| "org_logo"
 				| "void_request_attachment"
 				| "enp_commission_certificate"
+				| "profile_photo"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")

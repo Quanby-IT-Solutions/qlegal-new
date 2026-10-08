@@ -52,6 +52,7 @@ import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
+import { PrincipalProfileBento } from "./principal-profile-bento"
 import { ProfileDatePicker } from "./profile-date-picker"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -262,9 +263,30 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 				</>
 			) : (
 				<>
-					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
-					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
-					<ProfileCardSkeleton titleWidth="w-40" rows={5} />
+					<div className="border-border/60 space-y-6 rounded-2xl border px-5 py-6 sm:px-7 sm:py-7">
+						<div className="flex flex-col items-center gap-5 sm:flex-row">
+							<Skeleton className="size-28 shrink-0 rounded-full md:size-32" />
+							<div className="w-full min-w-0 flex-1 space-y-3">
+								<Skeleton className="mx-auto h-3 w-24 sm:mx-0" />
+								<Skeleton className="mx-auto h-8 w-64 max-w-full sm:mx-0" />
+								<Skeleton className="mx-auto h-7 w-20 rounded-full sm:mx-0" />
+							</div>
+						</div>
+						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+							{Array.from({ length: 4 }).map((_, index) => (
+								<Skeleton key={index} className="h-16 rounded-xl" />
+							))}
+						</div>
+					</div>
+					<div className="grid items-start gap-4 lg:grid-cols-12">
+						<div className="lg:col-span-7 xl:col-span-8">
+							<ProfileCardSkeleton titleWidth="w-44" rows={6} />
+						</div>
+						<div className="space-y-4 lg:col-span-5 xl:col-span-4">
+							<ProfileCardSkeleton titleWidth="w-40" rows={3} />
+							<ProfileCardSkeleton titleWidth="w-28" rows={1} />
+						</div>
+					</div>
 				</>
 			)}
 		</div>
@@ -1076,22 +1098,34 @@ export function ProfilePageContent({
 	}
 
 	return (
-		<div className="space-y-6">
-			{accountTypeCard}
-			{profile.role === "client" ? (
-				<div id="profile-wallet" className="scroll-mt-24">
-					<ClientWalletBanner />
-				</div>
-			) : null}
-			{profile.role === "client" || isEnpLike ? (
-				<>
-					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
-					{profile.dailyLivenessRequired ? (
-						<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
-					) : null}
-				</>
-			) : null}
-			{personalInformationCard}
-		</div>
+		<PrincipalProfileBento
+			profile={profile}
+			roleLabel={roleDisplayLabel(profile)}
+			organizationName={
+				isClient ? (profile.firmBranding?.name ?? profile.subOrgName ?? null) : null
+			}
+			personalInformationCard={personalInformationCard}
+			accountTypeCard={accountTypeCard}
+			identityCard={
+				isClient || isEnpLike ? (
+					<div className="flex flex-col gap-4">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+						{profile.dailyLivenessRequired ? (
+							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
+						) : null}
+					</div>
+				) : undefined
+			}
+			walletCard={
+				isClient ? (
+					<div
+						id="profile-wallet"
+						className="bg-card border-border/80 scroll-mt-24 rounded-xl border p-5 shadow-sm empty:hidden"
+					>
+						<ClientWalletBanner />
+					</div>
+				) : undefined
+			}
+		/>
 	)
 }
