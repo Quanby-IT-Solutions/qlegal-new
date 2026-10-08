@@ -35,6 +35,8 @@ import {
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
+import { resolveConsultationScheduleDisplay } from "../lib/consultation-schedule"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { QuoteLineSessionDetails } from "./quote-line-session-details"
 
 function formatPhp(amount: number): string {
@@ -79,15 +81,21 @@ export function DocumentReviewQuoteDialog({
 	const [mode, setMode] = React.useState<"review" | "decline">("review")
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
-	const [selectedSlot, setSelectedSlot] = React.useState("")
+	const [pickedSlot, setPickedSlot] = React.useState("")
 	const ensureAttemptedForRef = React.useRef<string | null>(null)
 
 	const quotedLines = request?.files ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const offeredSlots = request?.quoteProposedSlots ?? []
+	// PAL-88: a single offered time is the booked time (the lawyer quotes one time on a
+	// consultation), so there is nothing to pick; the mobile app reads it the same way.
+	const soleSlot = offeredSlots.length === 1 ? offeredSlots[0] : null
+	const selectedSlot = soleSlot ?? pickedSlot
 	const requiresSlot = offeredSlots.length > 0
 	const slotReady = !requiresSlot || Boolean(selectedSlot)
+	/** Whether `ConsultationScheduleSummary` will draw anything for this request. */
+	const scheduleSummary = request ? resolveConsultationScheduleDisplay(request) : null
 	const canPreparePayment =
 		open && mode === "review" && feeRequired && slotReady && Boolean(request)
 	const aptQ = useAppointmentQuery(
@@ -110,16 +118,16 @@ export function DocumentReviewQuoteDialog({
 				files: quotedLines,
 			})
 		: null
+	const quoteVatApplied = request?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
 				onlineFacilityFeePhp: 0,
+				vatApplicable: quoteVatApplied,
 			}).totalPhp
 		: quoteTotalPhp
-	const quoteFeeBasePhp = quotation
-		? quotation.notarialFeePhp
-		: quoteTotalPhp
+	const quoteFeeBasePhp = quotation ? quotation.notarialFeePhp : quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 	const reviewDescription = requiresSlot
@@ -151,7 +159,7 @@ export function DocumentReviewQuoteDialog({
 			setMode("review")
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
-			setSelectedSlot("")
+			setPickedSlot("")
 			ensureAttemptedForRef.current = null
 			return
 		}
@@ -334,12 +342,25 @@ export function DocumentReviewQuoteDialog({
 								<p className="text-foreground leading-relaxed">{meetingCardBody}</p>
 							</div>
 
-							{requiresSlot ? (
+							{request ? <ConsultationScheduleSummary request={request} viewer="client" /> : null}
+
+							{/*
+							 * The summary above says the meeting time whenever it knows one, and says
+							 * it better — it also names the time the client originally asked for when
+							 * the lawyer moved it. "Booked for" stays for the case it does not cover:
+							 * a single offered slot on a request it has nothing to show for.
+							 */}
+							{soleSlot && !scheduleSummary ? (
+								<div className="space-y-1">
+									<p className="text-sm font-medium">Booked for</p>
+									<p className="text-sm">{new Date(soleSlot).toLocaleString()}</p>
+								</div>
+							) : soleSlot ? null : requiresSlot ? (
 								<div className="space-y-2">
 									<p className="text-sm font-medium">Available times</p>
 									<RadioGroup
 										value={selectedSlot}
-										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
+										onValueChange={value => setPickedSlot(typeof value === "string" ? value : "")}
 									>
 										{offeredSlots.map(slot => (
 											<label
@@ -410,6 +431,7 @@ export function DocumentReviewQuoteDialog({
 									signerCountLabel={quotation.signerCountLabel}
 									onlineFacilityFeePhp={0}
 									onlineFacilityHint={null}
+									showVat={quoteVatApplied}
 								/>
 							) : (
 								<p className="text-left text-sm font-semibold tabular-nums">

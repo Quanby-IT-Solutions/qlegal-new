@@ -408,6 +408,16 @@ class _YourEmailScreenState extends State<YourEmailScreen> {
                                 key: _failureAnchor,
                                 failure: _failure!,
                                 onRetry: _submit,
+                                // SF-26: offline, validation, conflict, not-found and
+                                // unauthorized all recover by "an alternative", which
+                                // must be named. This screen's other door is sign-in,
+                                // the same action as the prompt below; Try again stays
+                                // as the second button. Without it the panel failed its
+                                // assertion (debug) and force-unwrapped a null label
+                                // (release) on a refused sign-up.
+                                alternativeLabel: l10n.onbWelcomeSignInAction,
+                                onAlternative: () =>
+                                    widget.onSignInWith(_email.text.trim()),
                               ),
                             ],
                             const SizedBox(height: AppSpacing.xl),

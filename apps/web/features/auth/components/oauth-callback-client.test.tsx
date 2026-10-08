@@ -22,6 +22,7 @@ vi.mock("motion/react", () => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
+	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "qlegal" } }),
 	authClient: {
 		useSession: () => ({
 			data: { user: { id: "user-1" } },

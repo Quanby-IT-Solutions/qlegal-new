@@ -1,0 +1,18 @@
+-- Stage source snapshots into individual MT databases.
+--
+-- This file is documentation for the manually reviewed dump/restore process.
+-- Do not run source database writes. Source DBs are dump/read-only only.
+--
+-- Staging schemas:
+-- - qlegalmt target: stage_qlegal_20261005
+-- - notariomt target: stage_notario_20261005
+--
+-- Source dump commands use:
+--   PGOPTIONS="-c default_transaction_read_only=on" pg_dump "$SOURCE_*_DB_URL"
+--
+-- Target restore process:
+-- 1. Create target staging schema in the matching MT database.
+-- 2. Convert the custom dump to plain SQL.
+-- 3. Rewrite schema-qualified `public` references and `search_path` to the staging schema.
+-- 4. Verify no executable `public.` or `search_path = public` references remain.
+-- 5. Apply only to the matching MT target database.

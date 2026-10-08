@@ -317,6 +317,22 @@ class SessionLobbyScreen extends StatelessWidget {
         ).scale(theme.textTheme.bodyMedium?.fontSize ?? AppSpacing.md) >=
         (theme.textTheme.headlineLarge?.fontSize ?? AppSpacing.xxl);
 
+    // PAL-85: at large text the pinned panel took half the screen and pushed the
+    // readiness confirmations below it. The way out ("Book a new consultation" or
+    // "Reschedule") is not what this screen exists for, so from 150% text it leaves the
+    // pinned panel and closes the scrolling content instead; Join stays pinned.
+    final bool unpinsSecondary =
+        MediaQuery.textScalerOf(context).scale(AppSpacing.md) >=
+        AppSpacing.md * 1.5;
+    final Widget secondary = QButton.secondary(
+      // A consultation cannot be moved; this opens a new request (CON-11).
+      label: consultation == null
+          ? l10n.vidLobbyReschedule
+          : l10n.vidLobbyConsultationBookNew,
+      onPressed: onReschedule,
+      analyticsAction: 'reschedule_session',
+    );
+
     return QFormLayout(
       primaryAction: ColoredBox(
         key: const Key('lobby-actions'),
@@ -364,15 +380,10 @@ class SessionLobbyScreen extends StatelessWidget {
                   entryMessage!,
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
-              const SizedBox(height: AppSizing.minNeighbourSpacing),
-              QButton.secondary(
-                // A consultation cannot be moved; this opens a new request (CON-11).
-                label: consultation == null
-                    ? l10n.vidLobbyReschedule
-                    : l10n.vidLobbyConsultationBookNew,
-                onPressed: onReschedule,
-                analyticsAction: 'reschedule_session',
-              ),
+              if (!unpinsSecondary) ...<Widget>[
+                const SizedBox(height: AppSizing.minNeighbourSpacing),
+                secondary,
+              ],
             ],
           ),
         ),
@@ -564,6 +575,10 @@ class SessionLobbyScreen extends StatelessWidget {
               : null,
           note: deviceCheck.audioNoteOf(l10n),
         ),
+        if (unpinsSecondary) ...<Widget>[
+          const SizedBox(height: AppSpacing.xl),
+          secondary,
+        ],
       ],
     );
   }

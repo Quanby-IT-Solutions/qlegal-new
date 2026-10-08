@@ -109,4 +109,36 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 	})
+
+	it("PAL-88: a single offered time is shown as booked, with no picker", async () => {
+		const at = "2026-10-09T07:00:00.000Z"
+		const oneTime = {
+			...requestFixture,
+			appointmentPurpose: "consultation",
+			quoteProposedSlots: [at],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={oneTime} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText("Booked for")).toBeVisible()
+		expect(screen.getByText(new Date(at).toLocaleString())).toBeVisible()
+		expect(screen.queryByText("Available times")).not.toBeInTheDocument()
+		// The booked time is the selection, so payment is prepared without a pick.
+		await waitFor(() => {
+			expect(ensureMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ selectedSlot: at }))
+		})
+	})
+
+	it("PAL-88: several offered times still ask the client to pick", () => {
+		const twoTimes = {
+			...requestFixture,
+			quoteProposedSlots: ["2026-10-09T07:00:00.000Z", "2026-10-10T02:00:00.000Z"],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={twoTimes} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText("Available times")).toBeVisible()
+		expect(screen.queryByText("Booked for")).not.toBeInTheDocument()
+		expect(ensureMutateAsync).not.toHaveBeenCalled()
+	})
 })

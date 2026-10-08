@@ -36,9 +36,12 @@ import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/domain/screen_share_support.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
+import 'package:mobile/features/session/domain/signing_queue.dart';
+import 'package:mobile/features/session/domain/signing_refusal.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
+import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -184,6 +187,25 @@ class NotarialSessionRoute extends ConsumerStatefulWidget {
   /// none of the checks in front of it.
   final JoinTicket? ticket;
 
+  /// The consultation's status line for whoever is reading it (PAL-86).
+  ///
+  /// "Your lawyer goes through your documents with you" is the client's sentence; on the
+  /// lawyer's phone "your lawyer" is the reader, so the lawyer gets their own.
+  static String consultationSigningLine(AppL10n l10n, {required bool isEnp}) =>
+      isEnp
+      ? l10n.vidSignConsultationViewOnlyLawyer
+      : l10n.vidSignConsultationViewOnly;
+
+  /// Whether the lawyer is offered "Session documents & plotting" (PAL-86).
+  ///
+  /// Never on a consultation: its documents are view-only reference with no plotting
+  /// (CON-9, CON-10), and the consultation-documents button stays.
+  static bool offersDocumentPlotting({
+    required bool isEnp,
+    required bool hasAppointment,
+    required bool isConsultation,
+  }) => isEnp && hasAppointment && !isConsultation;
+
   @override
   ConsumerState<NotarialSessionRoute> createState() =>
       _NotarialSessionRouteState();
@@ -212,6 +234,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         onSelectDocument: (doc) => setState(() {
           _documentFileId = doc;
           _roster = null;
+          // Dropped rather than kept: a roster read for this document a while ago would
+          // let the queue draw a state the ENP's own panel has just moved past.
+          _rosters.remove(doc);
+          _attestations.remove(doc);
           _attestation = const SignerAttestation(
             required_: true,
             role: 'enp',
@@ -517,33 +543,43 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// away from an appointment that is still waiting for them (FR-VID-04).
   void _onRoomChanged(VideoRoomState room) {
     if (!mounted) return;
+    final ConnectionPhase before = _state.phase;
     setState(() {
       _available = room.phase != VideoPhase.failed;
       _state = _state.copyWith(
-        phase: switch (room.phase) {
-          VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
-          VideoPhase.disconnected => ConnectionPhase.ended,
-          // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
-          // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
-          // and the server is asked underneath (`_readState`, below) so a session that
-          // genuinely ended still says so on its authority rather than the socket's.
-          VideoPhase.dropped => ConnectionPhase.reconnectFailed,
-          // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
-          // notary has not joined — or someone was and is gone. The old mapping sent both
-          // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
-          // a user whose notary simply had not arrived was told about an incident that
-          // never happened. The comment here claimed that was "exactly what it says". It
-          // was not; I had not read the string.
-          VideoPhase.connected
-              when !_isEnp && room.remotes.isEmpty && !room.hasSeenAnyone =>
-            ConnectionPhase.notaryNotJoinedYet,
-          VideoPhase.connected when !_isEnp && room.remotes.isEmpty =>
-            ConnectionPhase.waitingForNotary,
-          VideoPhase.connected => ConnectionPhase.connected,
-          VideoPhase.idle ||
-          VideoPhase.connecting ||
-          VideoPhase.failed => _state.phase,
-        },
+        // **Ended is final** (PAL-83). The server's end and the other party leaving the
+        // call arrive separately: the socket says "ended", then the room empties and,
+        // read alone, an empty room is "their connection dropped". Recorded on a release
+        // build, the client went ended, back to the call for 0.2 s, then ended again;
+        // before the "checking" line it said "connection dropped" until the next poll.
+        phase: _state.phase == ConnectionPhase.ended
+            ? ConnectionPhase.ended
+            : switch (room.phase) {
+                VideoPhase.reconnecting => ConnectionPhase.reconnectingSelf,
+                VideoPhase.disconnected => ConnectionPhase.ended,
+                // **Thrown out is not finished** (`WN-230`). The kicked phase draws the
+                // reconnect-failed screen — "your appointment hasn't been lost", with Rejoin —
+                // and the server is asked underneath (`_readState`, below) so a session that
+                // genuinely ended still says so on its authority rather than the socket's.
+                VideoPhase.dropped => ConnectionPhase.reconnectFailed,
+                // **Two different empty rooms** (`WN-202`). Nobody has ever been here — the
+                // notary has not joined — or someone was and is gone. The old mapping sent both
+                // to `waitingForNotary`, whose copy reads "Your notary's connection dropped", so
+                // a user whose notary simply had not arrived was told about an incident that
+                // never happened. The comment here claimed that was "exactly what it says". It
+                // was not; I had not read the string.
+                VideoPhase.connected
+                    when !_isEnp &&
+                        room.remotes.isEmpty &&
+                        !room.hasSeenAnyone =>
+                  ConnectionPhase.notaryNotJoinedYet,
+                VideoPhase.connected when !_isEnp && room.remotes.isEmpty =>
+                  ConnectionPhase.waitingForNotary,
+                VideoPhase.connected => ConnectionPhase.connected,
+                VideoPhase.idle ||
+                VideoPhase.connecting ||
+                VideoPhase.failed => _state.phase,
+              },
         isMicrophoneOn: room.isMicrophoneOn,
         isCameraOn: room.isCameraOn,
         isSpeakerOn: room.isSpeakerOn,
@@ -571,6 +607,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // but only the server knows whether the session is over. Asked once here — if it
     // answers `completed`, `_readState` flips the screen to ended on its authority.
     if (room.phase == VideoPhase.dropped) unawaited(_readState());
+    // PAL-83: the other party leaving and the other party ending the session are the same
+    // empty room. Ask the server once, now, and say "checking" until it answers, rather
+    // than "their connection dropped" for up to a poll interval on a session that is over.
+    if (_state.phase == ConnectionPhase.waitingForNotary &&
+        before != ConnectionPhase.waitingForNotary) {
+      unawaited(_checkWhetherEnded());
+    } else if (_state.phase != ConnectionPhase.waitingForNotary &&
+        _state.isCheckingEnd) {
+      setState(() => _state = _state.copyWith(isCheckingEnd: false));
+    }
     // `VideoPhase.disconnected` maps straight to `ConnectionPhase.ended` above, with no
     // server round trip in between — so the completion prefetch has to be triggered from
     // here too, not only from `_readState`'s own callers (`PAL-20`).
@@ -598,7 +644,23 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   int _unread = 0;
 
   /// Signing (`WN-211`, `WN-218`).
+  ///
+  /// [_documentFileId] is the document **being signed now**, which in a session carrying
+  /// several is a selection rather than a fact (`WN-294`).
   String? _documentFileId;
+
+  /// Every document booked on this appointment, oldest first (`WN-294`).
+  List<SigningDocument> _documents = const <SigningDocument>[];
+
+  /// One roster and one statement per document, keyed on the file id.
+  ///
+  /// **Held per document rather than for the selected one.** The queue has to know where
+  /// the signer stands on *all* of them to decide which to offer, and re-reading the lot
+  /// on every selection would spend two requests per tap on answers already in hand.
+  final Map<String, MeetingDocumentSigners> _rosters =
+      <String, MeetingDocumentSigners>{};
+  final Map<String, SignerAttestation> _attestations =
+      <String, SignerAttestation>{};
   String? _signUrl;
   String? _signRefusal;
   bool _signingOpen = false;
@@ -672,6 +734,17 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// The sealed PDF, once fetched and written — cached so View, Download and Share never
   /// ask the server twice for the same bytes (`PAL-20`).
   File? _notarizedFile;
+
+  /// The immediate read when the room empties (PAL-83). The checking line stays up only
+  /// for this one read: if the server says the session is over, `_readState` moves to
+  /// ended; otherwise, or if the read fails, the screen falls back to the dropped notice
+  /// and the 15-second poll carries on as before.
+  Future<void> _checkWhetherEnded() async {
+    setState(() => _state = _state.copyWith(isCheckingEnd: true));
+    await _readState();
+    if (!mounted || !_state.isCheckingEnd) return;
+    setState(() => _state = _state.copyWith(isCheckingEnd: false));
+  }
 
   /// Reflects the server's status, including the notary having ended the session.
   Future<void> _readState() async {
@@ -856,7 +929,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final AppointmentSigning read = await ref
           .read(ienSigningReaderProvider)
           .read(id);
-      if (mounted) setState(() => _documentFileId = read.documentFileId);
+      if (mounted) {
+        setState(() {
+          // **Every document, not the first row** (`WN-294`). `/attachments` answers all
+          // of them newest-first, and reading `[0]` meant an appointment with two
+          // documents had one the phone could reach — the one uploaded last, which is the
+          // one the notary plots last.
+          _documents = read.documents;
+          // Only an opening selection. `_syncSelection` moves it the moment the rosters
+          // say which document is actually waiting for this signer.
+          _documentFileId ??= read.documentFileId;
+        });
+      }
     } on Object catch (error) {
       // **Says so** (`WN-212`). This catch was silent, so reading the wrong field looked
       // exactly like a session with nothing to sign, and the button's absence had no
@@ -895,10 +979,19 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// signing provider exactly once, straight after a signing view closes.
   Future<void> _refreshSigning({bool awaitProviderSync = false}) async {
     final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
     if (id == null) return;
 
-    if (doc != null) {
+    // **Every document in the session, not only the selected one** (`WN-294`). Which
+    // document to offer is a question about all of them: one whose fields are not plotted
+    // yet must yield to one that is ready, and that cannot be known from the roster of the
+    // document already on screen.
+    //
+    // Sequential rather than in parallel: `awaitProviderSync` asks the server to reconcile
+    // with the signing provider, and firing those together would have one session's
+    // documents racing each other through the same provider. A notarial appointment
+    // carries a handful of documents, not a page of them.
+    for (final SigningDocument document in _documents) {
+      final String doc = document.fileObjectId;
       try {
         final MeetingDocumentSigners roster = await ref
             .read(ienSigningClientProvider)
@@ -907,11 +1000,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               documentId: doc,
               awaitProviderSync: awaitProviderSync,
             );
-        if (mounted && _documentFileId == doc) setState(() => _roster = roster);
+        if (!mounted) return;
+        setState(() {
+          _rosters[doc] = roster;
+          if (_documentFileId == doc) _roster = roster;
+        });
       } on Object catch (error) {
-        // The roster keeps whatever it had. A stale roster still names the person the
-        // document is waiting on; an emptied one would silently retract the only
-        // explanation on screen.
+        // This document keeps whatever it had. A stale roster still names the person it is
+        // waiting on; an emptied one would silently retract the only explanation on
+        // screen, and one document's failure must not take the others' answers with it.
         QDiagnostics.debugPrint('[signing] could not read the roster: $error');
       }
 
@@ -919,9 +1016,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         final SignerAttestation attestation = await ref
             .read(ienAttestationClientProvider)
             .read(appointmentId: id, documentFileId: doc);
-        if (mounted && _documentFileId == doc) {
-          setState(() => _attestation = attestation);
-        }
+        if (!mounted) return;
+        setState(() {
+          _attestations[doc] = attestation;
+          if (_documentFileId == doc) _attestation = attestation;
+        });
       } on Object catch (error) {
         // Keeps whatever it had. **Not defaulted to "not required"** on a failed read:
         // that would offer a signing control the server is about to refuse, which is the
@@ -943,11 +1042,95 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       );
     }
 
+    _syncSelection();
     _logJourney();
     // Covers both directions: the roster or book phase completing the journey while the
     // call is still ending, and the seal arriving after the screen already reads as ended
     // (`PAL-20`) — the scenario `signingChanged` exists to notify this method about.
     _maybePrefetchNotarizedDocument();
+  }
+
+  /// Every document in the session, and where this signer stands on each (`WN-294`).
+  SessionSigningQueue get _queue => SessionSigningQueue.from(
+    documents: _documents,
+    rosters: _rosters,
+    attestations: _attestations,
+    enb: _enb,
+    email: _email ?? '',
+    isConsultation: _isConsultation,
+  );
+
+  /// Points the screen at the document the server will actually accept (`WN-294`).
+  ///
+  /// **Moves on its own, and only forwards.** A signer with two documents finishes one and
+  /// the session has to offer the next without making them find it; a signer who has
+  /// deliberately opened another document must not have it taken away again. So the
+  /// selection moves when what is selected is *finished* or gone, and stays put while
+  /// there is anything left to do on it — including waiting for the notary, which is a
+  /// state they are entitled to sit and watch.
+  void _syncSelection() {
+    if (_documents.isEmpty) return;
+    final SessionSigningQueue queue = _queue;
+    if (_documentFileId != null) {
+      final SigningQueueEntry? held = queue.entryFor(_documentFileId);
+      // Not one of the appointment's own documents: the ENP chose it from their panel,
+      // which lists the meeting's documents rather than the client's attachments. The
+      // queue does not get to take that choice back.
+      if (held == null || held.isOutstanding) return;
+    }
+
+    final SigningQueueEntry? next = queue.current;
+    if (next == null || next.fileObjectId == _documentFileId) return;
+    _selectDocument(next.fileObjectId);
+  }
+
+  /// The document list the dock draws (`WN-294`).
+  ///
+  /// Empty below two documents: the card is not drawn for one, and building rows for a
+  /// list that will not appear would put the queue's numbering in front of every ordinary
+  /// session's accessibility tree.
+  List<SessionDocumentRow> _documentRows() {
+    final SessionSigningQueue queue = _queue;
+    if (!queue.hasSeveral) return const <SessionDocumentRow>[];
+    return <SessionDocumentRow>[
+      for (final SigningQueueEntry entry in queue.entries)
+        SessionDocumentRow(
+          position: entry.position,
+          name: entry.document.name,
+          state: SessionDocumentState.ofStage(entry.journey.stage),
+          isCurrent: entry.fileObjectId == _documentFileId,
+          // The open row is not a control. Nothing to go to, and a tap that does nothing
+          // is the promise WN-089 forbids.
+          onOpen: entry.fileObjectId == _documentFileId
+              ? null
+              : () => _selectDocument(entry.fileObjectId),
+        ),
+    ];
+  }
+
+  /// Puts [fileObjectId] on screen as the document being signed.
+  ///
+  /// Everything held about the previous one is dropped rather than carried over: the
+  /// signing link, the refusal, the notice and the fetched seal all belong to a document,
+  /// and showing one document's refusal over another's name is how a signer is told the
+  /// wrong thing about the right file.
+  void _selectDocument(String fileObjectId) {
+    if (!mounted || _documentFileId == fileObjectId) return;
+    setState(() {
+      _documentFileId = fileObjectId;
+      _roster = _rosters[fileObjectId];
+      _attestation =
+          _attestations[fileObjectId] ?? const SignerAttestation.notRequired();
+      _signUrl = null;
+      _signRefusal = null;
+      _signingNotice = null;
+      _signingNoticeIsError = false;
+      _notarizedFile = null;
+      _notarizedFetchState = _NotarizedFetchState.idle;
+      _notarizedFetchFailure = null;
+      _documentDownloaded = false;
+      _passwordCopied = false;
+    });
   }
 
   /// The stage the last log line named, so a poll that changes nothing stays quiet.
@@ -1268,10 +1451,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // stable code for the turn refusal, which could carry approved copy of its own.
       if (mounted) {
         setState(
-          () => _signRefusal = FailureCopy.of(
-            l10n,
-            FailureMapper.map(error),
-          ).body,
+          () =>
+              _signRefusal = signingRefusalCopy(l10n, FailureMapper.map(error)),
         );
       }
     } finally {
@@ -1536,8 +1717,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         isError: false,
       ),
       SigningStage.complete => (text: l10n.vidSignAllDone, isError: false),
+      // PAL-86: "Your lawyer goes through your documents" is the client's line; the
+      // lawyer reading it is that lawyer.
       SigningStage.viewOnly => (
-        text: l10n.vidSignConsultationViewOnly,
+        text: NotarialSessionRoute.consultationSigningLine(l10n, isEnp: _isEnp),
         isError: false,
       ),
       // Nothing to say: either the control speaks for itself, or there is no document and
@@ -1618,7 +1801,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           : _isEnp
           ? _room.remotes.first.name
           : widget.notaryName ?? '',
-      onManageDocuments: _isEnp && widget.appointmentId != null
+      // Not on a consultation (PAL-86): its documents are view-only reference with no
+      // plotting (CON-9, CON-10); the consultation-documents button remains.
+      onManageDocuments:
+          NotarialSessionRoute.offersDocumentPlotting(
+            isEnp: _isEnp,
+            hasAppointment: widget.appointmentId != null,
+            isConsultation: _isConsultation,
+          )
           ? _manageDocuments
           : null,
       onRetryMedia: _retryingMedia ? null : _retryMedia,
@@ -1712,6 +1902,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           _openSigning,
         _ => null,
       },
+      // **Which document is being signed, in a session carrying several** (`WN-294`).
+      // Empty for the ordinary one-document appointment, where the list would be chrome
+      // around a fact nobody needs told.
+      documentQueue: _documentRows(),
       // The acknowledgement keeps the same label as signing on purpose: it is not a
       // separate errand the user chose, it is the first screen of the one they did.
       signActionLabel: _journey.canSignBookEntry

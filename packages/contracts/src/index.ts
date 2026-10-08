@@ -337,6 +337,8 @@ export type {
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
 	SendCtcQuote,
+	EnpLedgerSignature,
+	RegistryExportContext,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,
@@ -366,6 +368,7 @@ export {
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
+export { manilaBookYearKey, manilaMonthBounds, manilaYearMonth } from "./utils/manila-time.js"
 export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
@@ -443,6 +446,12 @@ export {
 	notarialActRateFor,
 	type NotarialActRates,
 } from "./modules/v1/auth-profile/notarial-act-rates.js"
+export {
+	EnpTinInputSchema,
+	EnpVatRegistrationTypeSchema,
+	formatEnpTin,
+	type EnpVatRegistrationType,
+} from "./modules/v1/auth-profile/enp-tax-registration.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -948,6 +957,7 @@ export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
+	HypervergeSdkConfigResponse,
 	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,

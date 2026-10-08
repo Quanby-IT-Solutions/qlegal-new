@@ -33,9 +33,11 @@ import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
+const schedulerImports = env.SCHEDULER_ENABLED === "true" ? [ScheduleModule.forRoot()] : []
+
 @Module({
 	imports: [
-		ScheduleModule.forRoot(),
+		...schedulerImports,
 		RedisModule,
 		DistributedLockModule,
 		RateLimitModule,

@@ -161,6 +161,8 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
@@ -276,6 +278,15 @@ export const CreateDocumentReviewRequestSchema = z
 			})
 		}
 		if (purpose === "consultation") {
+			const slots = value.proposedSlots ?? []
+			const slotTime = slots.length === 1 ? Date.parse(slots[0] ?? "") : Number.NaN
+			if (slots.length !== 1 || Number.isNaN(slotTime) || slotTime <= Date.now()) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["proposedSlots"],
+					message: "Choose a date and time for your consultation.",
+				})
+			}
 			if (typeof value.durationMinutes !== "number") {
 				ctx.addIssue({
 					code: z.ZodIssueCode.custom,
@@ -354,6 +365,8 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
+	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
+	consultationScheduledAt: z.string().optional(),
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({

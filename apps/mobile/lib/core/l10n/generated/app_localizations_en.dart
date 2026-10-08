@@ -1476,7 +1476,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get homeGreetingSubtitle =>
-      'Ready to get things notarized today? We\'re here to make it simple.';
+      'Need something notarized, or a lawyer\'s advice? We\'re here to make it simple.';
 
   @override
   String get homePrimaryTitle => 'What do you need?';
@@ -1501,11 +1501,11 @@ class AppL10nEn extends AppL10n {
   String get homeSectionCompleted => 'Completed';
 
   @override
-  String get homeFirstTitle => 'Start your first notarization.';
+  String get homeFirstTitle => 'Start your first request.';
 
   @override
   String get homeFirstBody =>
-      'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.';
+      'Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.';
 
   @override
   String get homeAssuranceSafeTitle => 'Safe and secure';
@@ -1517,15 +1517,14 @@ class AppL10nEn extends AppL10n {
   String get homeAssuranceFastTitle => 'Fast and convenient';
 
   @override
-  String get homeAssuranceFastDetail => 'Complete your notarization online.';
+  String get homeAssuranceFastDetail => 'Everything happens online.';
 
   @override
-  String get homeEmptyDocumentsTitle =>
-      'You don\'t have any notarization activity yet.';
+  String get homeEmptyDocumentsTitle => 'You don\'t have any requests yet.';
 
   @override
   String get homeEmptyDocumentsBody =>
-      'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.';
+      'Your notarizations and consultations will appear here, with their progress in plain words.';
 
   @override
   String get verifyNeededTitle => 'We need to check who you are first';
@@ -1539,6 +1538,23 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get verifyNeededLater => 'Not right now';
+
+  @override
+  String get identityReviewTitle => 'We\'re checking your ID';
+
+  @override
+  String get identityReviewBody =>
+      'Someone from our team is looking at it. We\'ll send you a notification when it\'s done, and you can check again here any time.';
+
+  @override
+  String get identityReviewCheckAgain => 'Check again';
+
+  @override
+  String get identityReviewChecking => 'Checking…';
+
+  @override
+  String get identityReviewStill =>
+      'Still being checked. We\'ll notify you when it\'s done.';
 
   @override
   String get livenessDailyTitle => 'Today\'s liveness';
@@ -1684,6 +1700,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get docSourceUnavailable =>
       'We couldn\'t open that just now. Try one of the other ways to add your document.';
+
+  @override
+  String get docPickerNoAnswer =>
+      'The file chooser closed without giving us anything. Tap to try again.';
 
   @override
   String get docRejectUnsupported =>
@@ -3359,6 +3379,37 @@ class AppL10nEn extends AppL10n {
   String get vidSignNow => 'Sign now';
 
   @override
+  String vidDocsQueueTitle(int position, int total) {
+    return 'Document $position of $total';
+  }
+
+  @override
+  String vidDocsUnnamed(int position) {
+    return 'Document $position';
+  }
+
+  @override
+  String get vidDocsStateYourTurn => 'Your turn';
+
+  @override
+  String get vidDocsStateAwaitingNotary => 'Notary preparing';
+
+  @override
+  String get vidDocsStateWaitingOthers => 'Waiting for others';
+
+  @override
+  String get vidDocsStateSigned => 'Signed';
+
+  @override
+  String get vidDocsStateDeclined => 'Declined';
+
+  @override
+  String get vidDocsStateNotYours => 'Not yours to sign';
+
+  @override
+  String get vidDocsSwitchHint => 'Tap a document to open it';
+
+  @override
   String get vidSignRefusedUnknown =>
       'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.';
 
@@ -3572,6 +3623,17 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidNotaryCheckingEndTitle =>
+      'Checking whether your notary ended the session';
+
+  @override
+  String get vidLawyerCheckingEndTitle =>
+      'Checking whether your lawyer ended the session';
+
+  @override
+  String get vidCheckingEndBody => 'One moment, please stay here.';
+
+  @override
   String get vidNotaryDroppedTitle => 'Your notary\'s connection dropped';
 
   @override
@@ -3638,6 +3700,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidEndedTitle => 'Your session is finished';
+
+  @override
+  String get vidSignConsultationViewOnlyLawyer =>
+      'This is a consultation. Your client\'s documents are view only here, and there\'s nothing to sign.';
 
   @override
   String get vidSignConsultationViewOnly =>
@@ -4218,6 +4284,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get setProfileUnverified => 'Identity not verified yet';
+
+  @override
+  String get setProfileUnderReview => 'ID being checked. We\'ll notify you.';
 
   @override
   String get setProfileVerify => 'Verify my identity';
@@ -5405,6 +5474,19 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get reqPurposeConsultation => 'Consultation';
+
+  @override
+  String get reqConsultationWhenLabel => 'When would you like it?';
+
+  @override
+  String get reqConsultationChooseTime => 'Choose a date and time';
+
+  @override
+  String get reqConsultationTimeHint =>
+      'Your lawyer may propose a different time when they quote.';
+
+  @override
+  String get reqConsultationTimePast => 'Choose a time in the future.';
 
   @override
   String get reqPurposeConsultationBody =>
@@ -7125,7 +7207,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homeGreetingSubtitle =>
-      '«Řéáðÿ ţô ğéţ ţĥîñğš ñôţářîžéð ţôðáÿ? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para»';
+      '«Ñééð šôméţĥîñğ ñôţářîžéð, ôř á ļáŵÿéř\'š áðvîçé? Ŵé\'řé ĥéřé ţô máķé îţ šîmpļé. ng ang mga sa ay at ito para ng»';
 
   @override
   String get homePrimaryTitle => '«Ŵĥáţ ðô ÿôû ñééð? ng ang»';
@@ -7150,11 +7232,11 @@ class AppL10nEnXa extends AppL10nEn {
   String get homeSectionCompleted => '«Çômpļéţéð ng ang»';
 
   @override
-  String get homeFirstTitle => '«Šţářţ ÿôûř fîřšţ ñôţářîžáţîôñ. ng ang mga sa»';
+  String get homeFirstTitle => '«Šţářţ ÿôûř fîřšţ řéqûéšţ. ng ang mga»';
 
   @override
   String get homeFirstBody =>
-      '«Ûpļôáð ÿôûř ðôçûméñţ, véřîfÿ ÿôûř îðéñţîţÿ, mééţ ŵîţĥ á ñôţářÿ ôñļîñé, áñð ğéţ ÿôûř ñôţářîžéð ðôçûméñţ — áļļ îñ ôñé pļáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+      '«Ğéţ á ðôçûméñţ ñôţářîžéð ôř ţáļķ ţô á ļáŵÿéř ôñ vîðéô. Véřîfÿ ÿôûř îðéñţîţÿ ôñçé, áñð évéřÿţĥîñğ ĥáppéñš îñ ôñé pļáçé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get homeAssuranceSafeTitle => '«Šáfé áñð šéçûřé ng ang»';
@@ -7168,15 +7250,15 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homeAssuranceFastDetail =>
-      '«Çômpļéţé ÿôûř ñôţářîžáţîôñ ôñļîñé. ng ang mga sa»';
+      '«Évéřÿţĥîñğ ĥáppéñš ôñļîñé. ng ang mga»';
 
   @override
   String get homeEmptyDocumentsTitle =>
-      '«Ÿôû ðôñ\'ţ ĥávé áñÿ ñôţářîžáţîôñ áçţîvîţÿ ÿéţ. ng ang mga sa ay at»';
+      '«Ÿôû ðôñ\'ţ ĥávé áñÿ řéqûéšţš ÿéţ. ng ang mga sa»';
 
   @override
   String get homeEmptyDocumentsBody =>
-      '«Ğéţ šţářţéð bÿ çřéáţîñğ á ñéŵ ñôţářîžáţîôñ řéqûéšţ. Ÿôûř ðôçûméñţš áñð çômpļéţéð ñôţářîžáţîôñš ŵîļļ áppéář ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Ÿôûř ñôţářîžáţîôñš áñð çôñšûļţáţîôñš ŵîļļ áppéář ĥéřé, ŵîţĥ ţĥéîř přôğřéšš îñ pļáîñ ŵôřðš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get verifyNeededTitle =>
@@ -7191,6 +7273,23 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyNeededLater => '«Ñôţ řîğĥţ ñôŵ ng ang»';
+
+  @override
+  String get identityReviewTitle => '«Ŵé\'řé çĥéçķîñğ ÿôûř ÎÐ ng ang mga»';
+
+  @override
+  String get identityReviewBody =>
+      '«Šôméôñé fřôm ôûř ţéám îš ļôôķîñğ áţ îţ. Ŵé\'ļļ šéñð ÿôû á ñôţîfîçáţîôñ ŵĥéñ îţ\'š ðôñé, áñð ÿôû çáñ çĥéçķ áğáîñ ĥéřé áñÿ ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get identityReviewCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get identityReviewChecking => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String get identityReviewStill =>
+      '«Šţîļļ béîñğ çĥéçķéð. Ŵé\'ļļ ñôţîfÿ ÿôû ŵĥéñ îţ\'š ðôñé. ng ang mga sa ay at ito»';
 
   @override
   String get livenessDailyTitle => '«Ţôðáÿ\'š ļîvéñéšš ng ang»';
@@ -7341,6 +7440,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docSourceUnavailable =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ ĵûšţ ñôŵ. Ţřÿ ôñé ôf ţĥé ôţĥéř ŵáÿš ţô áðð ÿôûř ðôçûméñţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get docPickerNoAnswer =>
+      '«Ţĥé fîļé çĥôôšéř çļôšéð ŵîţĥôûţ ğîvîñğ ûš áñÿţĥîñğ. Ţáp ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
 
   @override
   String get docRejectUnsupported =>
@@ -9060,6 +9163,37 @@ class AppL10nEnXa extends AppL10nEn {
   String get vidSignNow => '«Šîğñ ñôŵ ng ang»';
 
   @override
+  String vidDocsQueueTitle(int position, int total) {
+    return '«Ðôçûméñţ $position ôf $total ng ang»';
+  }
+
+  @override
+  String vidDocsUnnamed(int position) {
+    return '«Ðôçûméñţ $position ng ang»';
+  }
+
+  @override
+  String get vidDocsStateYourTurn => '«Ÿôûř ţûřñ ng ang»';
+
+  @override
+  String get vidDocsStateAwaitingNotary => '«Ñôţářÿ přépářîñğ ng ang»';
+
+  @override
+  String get vidDocsStateWaitingOthers => '«Ŵáîţîñğ fôř ôţĥéřš ng ang mga»';
+
+  @override
+  String get vidDocsStateSigned => '«Šîğñéð ng»';
+
+  @override
+  String get vidDocsStateDeclined => '«Ðéçļîñéð ng ang»';
+
+  @override
+  String get vidDocsStateNotYours => '«Ñôţ ÿôûřš ţô šîğñ ng ang»';
+
+  @override
+  String get vidDocsSwitchHint => '«Ţáp á ðôçûméñţ ţô ôpéñ îţ ng ang mga»';
+
+  @override
   String get vidSignRefusedUnknown =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř šîğñîñğ ļîñķ ĵûšţ ÿéţ. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé — ášķ ţĥém, áñð ţĥéÿ çáñ šţářţ îţ fřôm ţĥéîř šîðé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
@@ -9275,6 +9409,18 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
+  String get vidNotaryCheckingEndTitle =>
+      '«Çĥéçķîñğ ŵĥéţĥéř ÿôûř ñôţářÿ éñðéð ţĥé šéššîôñ ng ang mga sa ay at»';
+
+  @override
+  String get vidLawyerCheckingEndTitle =>
+      '«Çĥéçķîñğ ŵĥéţĥéř ÿôûř ļáŵÿéř éñðéð ţĥé šéššîôñ ng ang mga sa ay at»';
+
+  @override
+  String get vidCheckingEndBody =>
+      '«Ôñé môméñţ, pļéášé šţáÿ ĥéřé. ng ang mga sa»';
+
+  @override
   String get vidNotaryDroppedTitle =>
       '«Ÿôûř ñôţářÿ\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
 
@@ -9345,6 +9491,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedTitle => '«Ÿôûř šéššîôñ îš fîñîšĥéð ng ang mga»';
+
+  @override
+  String get vidSignConsultationViewOnlyLawyer =>
+      '«Ţĥîš îš á çôñšûļţáţîôñ. Ÿôûř çļîéñţ\'š ðôçûméñţš ářé vîéŵ ôñļÿ ĥéřé, áñð ţĥéřé\'š ñôţĥîñğ ţô šîğñ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidSignConsultationViewOnly =>
@@ -9954,6 +10104,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get setProfileUnverified => '«Îðéñţîţÿ ñôţ véřîfîéð ÿéţ ng ang mga»';
+
+  @override
+  String get setProfileUnderReview =>
+      '«ÎÐ béîñğ çĥéçķéð. Ŵé\'ļļ ñôţîfÿ ÿôû. ng ang mga sa»';
 
   @override
   String get setProfileVerify => '«Véřîfÿ mÿ îðéñţîţÿ ng ang mga»';
@@ -11174,6 +11328,20 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqPurposeConsultation => '«Çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get reqConsultationWhenLabel => '«Ŵĥéñ ŵôûļð ÿôû ļîķé îţ? ng ang mga»';
+
+  @override
+  String get reqConsultationChooseTime => '«Çĥôôšé á ðáţé áñð ţîmé ng ang mga»';
+
+  @override
+  String get reqConsultationTimeHint =>
+      '«Ÿôûř ļáŵÿéř máÿ přôpôšé á ðîfféřéñţ ţîmé ŵĥéñ ţĥéÿ qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqConsultationTimePast =>
+      '«Çĥôôšé á ţîmé îñ ţĥé fûţûřé. ng ang mga sa»';
 
   @override
   String get reqPurposeConsultationBody =>

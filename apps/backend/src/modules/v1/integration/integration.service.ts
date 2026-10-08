@@ -27,6 +27,8 @@ import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 
+import { resolveLmsReturnUri } from "./lms-return-uri"
+
 type StartTrainingDto = V1Outputs["integration"]["startTraining"]
 type SyncAccountDto = V1Outputs["integration"]["syncAccount"]
 type ProgressDto = V1Outputs["integration"]["progress"]
@@ -58,11 +60,14 @@ function lmsCreateCodeRedirectUri(): string {
 	})
 }
 
-/** QLegal page after the learner returns from QLearn (fallback redeem URL `returnTo` only). */
-function lmsQlegalReturnUri(): string {
-	const explicit = env.LMS_INTEGRATION_QLEGAL_RETURN_URI?.trim()
-	if (explicit) return explicit
-	return `${publicAppUrl()}/sso/callback`
+/** Platform page after the learner returns from QLearn (fallback redeem URL `returnTo` only). */
+function lmsQlegalReturnUri(platformId: string | null | undefined): string {
+	return resolveLmsReturnUri({
+		platformId,
+		qlegalReturnUri: env.LMS_INTEGRATION_QLEGAL_RETURN_URI,
+		notarioReturnUri: env.LMS_INTEGRATION_NOTARIO_RETURN_URI,
+		fallbackPublicAppUrl: publicAppUrl(),
+	})
 }
 
 /** Browser-facing download route (proxies QLearn integration API with server credentials). */
@@ -241,7 +246,7 @@ export class IntegrationService {
 
 		const classCode = env.LMS_INTEGRATION_DEFAULT_CLASS_CODE?.trim() ?? DEFAULT_CLASS_CODE
 		const redirectUri = lmsCreateCodeRedirectUri()
-		const qlegalReturnUri = lmsQlegalReturnUri()
+		const qlegalReturnUri = lmsQlegalReturnUri(userRow.platformId)
 		const courseId = env.LMS_INTEGRATION_DEFAULT_COURSE_ID?.trim() || undefined
 
 		const liveBase = env.LMS_INTEGRATION_BASE_URL?.trim()

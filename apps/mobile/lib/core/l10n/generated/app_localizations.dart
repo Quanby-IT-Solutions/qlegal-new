@@ -2649,7 +2649,7 @@ abstract class AppL10n {
   /// NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance.
   ///
   /// In en, this message translates to:
-  /// **'Ready to get things notarized today? We\'re here to make it simple.'**
+  /// **'Need something notarized, or a lawyer\'s advice? We\'re here to make it simple.'**
   String get homeGreetingSubtitle;
 
   /// NAV-1 / FR-NAV-01 — the one dominant primary action. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
@@ -2697,13 +2697,13 @@ abstract class AppL10n {
   /// NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Start your first notarization.'**
+  /// **'Start your first request.'**
   String get homeFirstTitle;
 
   /// NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.'**
+  /// **'Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.'**
   String get homeFirstBody;
 
   /// NAV-1 — the first reassurance beneath the empty state, verbatim from the approved reference.
@@ -2727,19 +2727,19 @@ abstract class AppL10n {
   /// NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference.
   ///
   /// In en, this message translates to:
-  /// **'Complete your notarization online.'**
+  /// **'Everything happens online.'**
   String get homeAssuranceFastDetail;
 
   /// NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'You don\'t have any notarization activity yet.'**
+  /// **'You don\'t have any requests yet.'**
   String get homeEmptyDocumentsTitle;
 
   /// NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:
-  /// **'Get started by creating a new notarization request. Your documents and completed notarizations will appear here.'**
+  /// **'Your notarizations and consultations will appear here, with their progress in plain words.'**
   String get homeEmptyDocumentsBody;
 
   /// NAV-1 / FR-NAV-05 — shown when a browse-only user starts a transaction. States the requirement without implying they did something wrong. Developer-authored pending the Copy Deck.
@@ -2765,6 +2765,36 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Not right now'**
   String get verifyNeededLater;
+
+  /// PAL-92 — the identity check went to a person for review (identityStatus pending). Shown on Home's verification sheet and the request gate instead of 'We need to check who you are first', because the user has already done their part.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re checking your ID'**
+  String get identityReviewTitle;
+
+  /// PAL-92 — says who is acting (a person), that the user will be told, and that there is nothing to redo. No time promise: the review window is not ours to state.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone from our team is looking at it. We\'ll send you a notification when it\'s done, and you can check again here any time.'**
+  String get identityReviewBody;
+
+  /// PAL-92 (Sean) — re-reads the identity status from the server. Replaces 'Verify my identity' while under review, because the server refuses a new attempt then (409).
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get identityReviewCheckAgain;
+
+  /// PAL-92 — the tooltip and screen-reader label of the Settings card's reload control while the status is being re-read. Settings has no Scaffold of its own, so the spinner, not a snackbar, is its feedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get identityReviewChecking;
+
+  /// PAL-92 — the answer to 'Check again' when nothing has changed yet, so the button is never silent.
+  ///
+  /// In en, this message translates to:
+  /// **'Still being checked. We\'ll notify you when it\'s done.'**
+  String get identityReviewStill;
 
   /// Daily liveness — the Settings card's heading. Named for the day it covers, because the whole point is that one check covers every meeting until midnight in Manila.
   ///
@@ -3017,6 +3047,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We couldn\'t open that just now. Try one of the other ways to add your document.'**
   String get docSourceUnavailable;
+
+  /// DOC-1 / `WN-291` — the pick never answered. Android runs the chooser in another activity, and a result can be lost on the way back — the plugin's pending result dropped when the activity was recreated, or refused as already active. The screen unlocks itself and says so, rather than swallowing every later tap in silence.
+  ///
+  /// In en, this message translates to:
+  /// **'The file chooser closed without giving us anything. Tap to try again.'**
+  String get docPickerNoAnswer;
 
   /// DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck.
   ///
@@ -5748,6 +5784,60 @@ abstract class AppL10n {
   /// **'Sign now'**
   String get vidSignNow;
 
+  /// VID-2 / WN-294 — heads the list of documents in a session that carries more than one. A position rather than a count, because the signer is being told where they are in a sequence they have to finish.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {position} of {total}'**
+  String vidDocsQueueTitle(int position, int total);
+
+  /// VID-2 / WN-294 — names a document the server returned without a display name. Numbered rather than left blank, so every row in the list can be referred to out loud on the call.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {position}'**
+  String vidDocsUnnamed(int position);
+
+  /// VID-2 / WN-294 — this document is waiting for this signer. The shortest form, because it sits at the end of a row holding a file name.
+  ///
+  /// In en, this message translates to:
+  /// **'Your turn'**
+  String get vidDocsStateYourTurn;
+
+  /// VID-2 / WN-294 / WN-220 — the notary has not plotted the signature fields on this document yet, so the server will refuse a signing link for it. Names who is working rather than saying "not ready", which reads as broken.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary preparing'**
+  String get vidDocsStateAwaitingNotary;
+
+  /// VID-2 / WN-294 — assigned, but someone ahead of this signer has not finished this document.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for others'**
+  String get vidDocsStateWaitingOthers;
+
+  /// VID-2 / WN-294 — this signer's signature is on this document. Says what they did, not what the act has reached: the notarisation may still be in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed'**
+  String get vidDocsStateSigned;
+
+  /// VID-2 / WN-294 — a party refused this document, so it will not be notarised. Shown per document because a refusal on one does not end the others.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get vidDocsStateDeclined;
+
+  /// VID-2 / WN-294 — this signer is not on this document's roster. Said rather than hidden: the document is in their session and they can see it listed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yours to sign'**
+  String get vidDocsStateNotYours;
+
+  /// VID-2 / WN-294 / SF-30 — says the rows are controls. The list moves to the next document on its own, so without this the rows read as a read-only summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a document to open it'**
+  String get vidDocsSwitchHint;
+
   /// VID-2 / SF-26 — the server refused without a sentence we can show. Names the notary as the way forward, because during a session they are the fastest one (WN-211).
   ///
   /// In en, this message translates to:
@@ -6102,6 +6192,24 @@ abstract class AppL10n {
   /// **'Attempt {attempt} of {total}'**
   String vidReconnectingAttempt(num attempt, num total);
 
+  /// PAL-83 — shown for the moment between the notary leaving the room and the server saying whether the session ended. Never says the connection dropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether your notary ended the session'**
+  String get vidNotaryCheckingEndTitle;
+
+  /// PAL-83 — the consultation wording of vidNotaryCheckingEndTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking whether your lawyer ended the session'**
+  String get vidLawyerCheckingEndTitle;
+
+  /// PAL-83 — under the checking title, while the server is asked.
+  ///
+  /// In en, this message translates to:
+  /// **'One moment, please stay here.'**
+  String get vidCheckingEndBody;
+
   /// VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own.
   ///
   /// In en, this message translates to:
@@ -6221,6 +6329,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your session is finished'**
   String get vidEndedTitle;
+
+  /// PAL-86 — the lawyer's status line in a consultation, in place of every signing stage. The client sees vidSignConsultationViewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a consultation. Your client\'s documents are view only here, and there\'s nothing to sign.'**
+  String get vidSignConsultationViewOnlyLawyer;
 
   /// CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation.
   ///
@@ -7265,6 +7379,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Identity not verified yet'**
   String get setProfileUnverified;
+
+  /// PAL-92 — the Settings card's state line while a person reviews the identity check (identityStatus pending).
+  ///
+  /// In en, this message translates to:
+  /// **'ID being checked. We\'ll notify you.'**
+  String get setProfileUnderReview;
 
   /// SET-1 — resumes verification from Settings, the same destination Home offers.
   ///
@@ -9239,6 +9359,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Consultation'**
   String get reqPurposeConsultation;
+
+  /// REQ-1 / `WN-288` — the consultation time question. The create contract refuses a consultation without exactly one future requested time, and the lawyer may propose another at quote time.
+  ///
+  /// In en, this message translates to:
+  /// **'When would you like it?'**
+  String get reqConsultationWhenLabel;
+
+  /// REQ-1 / `WN-288` — the control that opens the date and time pickers, before anything is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a date and time'**
+  String get reqConsultationChooseTime;
+
+  /// REQ-1 / `WN-288` — what the client is agreeing to: a request, not a booking. Says it before they choose rather than after the lawyer moves it.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer may propose a different time when they quote.'**
+  String get reqConsultationTimeHint;
+
+  /// REQ-1 / `WN-288` — the chosen time has passed while the wizard was open. The server refuses it; this says so first, in the same words the lawyer’s quote sheet uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a time in the future.'**
+  String get reqConsultationTimePast;
 
   /// REQ-1 / NPR-2 — names the two things that differ from a notarization: it is a conversation, and the document is optional.
   ///

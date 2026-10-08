@@ -5,6 +5,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 
 /// What choosing a document produced (DOC-1, FR-DOC-01).
@@ -90,10 +91,17 @@ class PlatformDocumentPicker implements DocumentPicker {
         DocumentSource.photos => await _photograph(),
         DocumentSource.deviceFile => await _file(),
       };
-    } on Object {
+    } on Object catch (error) {
       // A picker that throws is a picker that could not run: a denied permission, no
       // camera, a platform channel that is not there. The user gets a route that did not
       // work, not a crash, and the screen already has words for it.
+      //
+      // **Logged, because the words the user gets are the same for every cause**
+      // (`WN-291`). Android's chooser answers `already_active` when a previous pick is
+      // still pending — a different problem from a refused permission, with a different
+      // fix — and collapsing both into one sentence left nothing in the device log to
+      // tell them apart. The path is not printed: a file the user picked is theirs.
+      QDiagnostics.debugPrint('[documents] picker could not run: $error');
       return const DocumentChoiceUnavailable();
     }
   }

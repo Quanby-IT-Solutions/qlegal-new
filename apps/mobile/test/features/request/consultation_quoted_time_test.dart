@@ -13,53 +13,59 @@ import 'package:mobile/features/request/presentation/screens/booking_quote_scree
 /// the client sees it as the booked time and accepts it, with nothing to pick.
 void main() {
   group('A consultation quote carries one time', () {
-    testWidgets(
-      'QTIME-T01: the lawyer\'s consultation quote sends exactly one future '
-      'time',
-      (WidgetTester tester) async {
-        Map<String, dynamic>? body;
-        final DateTime proposed = DateTime.now().add(const Duration(days: 2));
-        await tester.pumpWidget(
-          MaterialApp(
-            home: EnpQuoteSheet(
-              record: EnpRecord(<String, dynamic>{
-                'id': 'review-1',
-                'title': 'Consultation',
-                'clientName': 'Maria',
-                'status': 'pending',
-                'sessionMode': 'remote',
-                'appointmentPurpose': 'consultation',
-                'quoteDurationMinutes': 30,
-                'quoteFeePhp': 50,
-                'proposedSlots': <String>[proposed.toUtc().toIso8601String()],
-                'files': <dynamic>[],
-              }),
-              onSend: (Map<String, dynamic> value) async => body = value,
-            ),
+    testWidgets('QTIME-T01: the lawyer\'s consultation quote sends exactly one future '
+        'time', (WidgetTester tester) async {
+      Map<String, dynamic>? body;
+      final DateTime proposed = DateTime.now().add(const Duration(days: 2));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EnpQuoteSheet(
+            record: EnpRecord(<String, dynamic>{
+              'id': 'review-1',
+              'title': 'Consultation',
+              'clientName': 'Maria',
+              'status': 'pending',
+              'sessionMode': 'remote',
+              'appointmentPurpose': 'consultation',
+              'quoteDurationMinutes': 30,
+              'quoteFeePhp': 50,
+              'proposedSlots': <String>[proposed.toUtc().toIso8601String()],
+              'files': <dynamic>[],
+            }),
+            onSend: (Map<String, dynamic> value) async => body = value,
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('enp-quote-consultation-time')),
-          findsOneWidget,
-        );
-        await tester.ensureVisible(find.text('Send quote to client'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Send quote to client'));
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('enp-quote-consultation-time')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Send quote to client'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send quote to client'));
+      await tester.pumpAndSettle();
 
-        final List<dynamic> slots =
-            body!['quoteProposedSlots'] as List<dynamic>;
-        expect(slots, hasLength(1));
-        // Seeded from the client's own proposal, sent as UTC.
-        expect(
-          DateTime.parse(slots.single as String).isAtSameMomentAs(
-            DateTime.parse(proposed.toUtc().toIso8601String()),
-          ),
-          isTrue,
-        );
-      },
-    );
+      final List<dynamic> slots = body!['quoteProposedSlots'] as List<dynamic>;
+      expect(slots, hasLength(1));
+      // Seeded from the client's own proposal, sent as UTC.
+      expect(
+        DateTime.parse(
+          slots.single as String,
+        ).isAtSameMomentAs(DateTime.parse(proposed.toUtc().toIso8601String())),
+        isTrue,
+      );
+      // **And on the field the server reads first** (`WN-288`). `resolveConsultationQuoteSchedule`
+      // takes `consultationScheduledAt` ahead of the slot list, which its own comment
+      // calls legacy; the web quote dialog sends it, and two ENP surfaces disagreeing
+      // about where the meeting time lives is how one of them stops being read.
+      expect(
+        DateTime.parse(
+          body!['consultationScheduledAt']! as String,
+        ).isAtSameMomentAs(proposed.toUtc()),
+        isTrue,
+      );
+    });
 
     Widget wrap(Widget child) => MaterialApp(
       theme: AppTheme.light(),

@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/onboarding/domain/accepted_id.dart';
 import 'package:mobile/core/security_notice/security_notice_barrel.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 7 — Identity introduction and consent (FR-ON-07, SEC-07, SEC-08, SEC-10).
@@ -600,7 +601,7 @@ class _PointsCard extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                Text(
+                                QWordSafeText(
                                   detail,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,

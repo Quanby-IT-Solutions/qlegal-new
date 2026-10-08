@@ -4,6 +4,7 @@ import { type AuthSession } from "@repo/auth"
 
 import { hasLikelyAuthSessionCookie } from "@/core/lib/auth-session-cookie"
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { getServerAuthUrl } from "@/core/lib/server-utils"
 import {
 	classifySessionHttpResponse,
@@ -32,6 +33,7 @@ async function fetchSessionOnce(cookieHeader: string): Promise<SessionFetchOutco
 			headers: {
 				"Content-Type": "application/json",
 				"cookie": cookieHeader,
+				[PLATFORM_ID_HEADER]: getPlatformId(),
 			},
 			cache: "no-store",
 			signal: AbortSignal.timeout(SESSION_FETCH_TIMEOUT_MS),

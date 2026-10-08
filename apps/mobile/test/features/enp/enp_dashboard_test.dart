@@ -195,6 +195,45 @@ void main() {
       image.dispose();
     });
   });
+
+  /// `WN-289` — Qredits paid for but not yet approved are not in the balance.
+  ///
+  /// **`availableTokens` deliberately excludes them.** `storedPendingApprovalTokens` is the
+  /// gap between what the ENP bought and what they can spend, so an ENP who has just paid
+  /// sees a balance that did not move. Without a line saying why, the only available
+  /// reading is that the payment failed.
+  testWidgets('Qredits waiting for approval say so beside the balance', (
+    tester,
+  ) async {
+    final Map<String, Object?> waiting = fixture();
+    waiting['tokens'] = <String, Object?>{
+      'availableTokens': 3,
+      'pendingApprovalTokens': 10,
+    };
+    await mount(tester, DashboardData(profile, waiting, {}));
+
+    expect(find.text('3'), findsWidgets);
+    expect(
+      find.textContaining('10 Qredits paid and waiting for approval'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('and an outstanding debt still speaks first', (tester) async {
+    final Map<String, Object?> both = fixture();
+    both['tokens'] = <String, Object?>{
+      'availableTokens': 0,
+      'tokenDebt': 2,
+      'pendingApprovalTokens': 10,
+    };
+    await mount(tester, DashboardData(profile, both, {}));
+
+    // Debt blocks a session; waiting Qredits only explain a balance. One line, and it is
+    // the one that stops the ENP working.
+    expect(find.textContaining('Outstanding debt'), findsOneWidget);
+    expect(find.textContaining('waiting for approval'), findsNothing);
+  });
+
   testWidgets('failed balance does not claim zero and large text fits', (
     tester,
   ) async {

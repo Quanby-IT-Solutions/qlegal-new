@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -111,36 +112,73 @@ class SessionLiveHeader extends StatelessWidget {
 }
 
 class SessionVideoPlaceholder extends StatelessWidget {
-  const SessionVideoPlaceholder({super.key, required this.notaryName});
+  const SessionVideoPlaceholder({
+    super.key,
+    required this.notaryName,
+    this.endInset = 0,
+  });
 
   final String notaryName;
+
+  /// Width kept clear on the trailing edge, for a self-view drawn over the stage
+  /// (PAL-86): at the largest text the centred name wrapped under it.
+  final double endInset;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return ColoredBox(
       color: theme.colorScheme.secondary,
-      child: Center(
-        child: Padding(
-          padding: AppLayout.pagePadding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              QIcon(
-                QIcons.notary,
-                size: AppSizing.illustrationSm,
-                color: theme.colorScheme.onSecondary,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                notaryName,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: theme.colorScheme.onSecondary,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(end: endInset),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            // PAL-86: at 200% text on a small phone the stage is about 200 dp tall. The
+            // icon is decoration, so it gives way first; the name is word-safe, since
+            // "participants" alone is wider than the stage. No scroll view here: the
+            // screen's one vertical scroller is the connection notice (VID2-T08).
+            final bool roomForIcon =
+                constraints.maxHeight >= AppSizing.illustrationSm * 3;
+            // PAL-103: the lawyer's notarisation room at 2.0 on a 375x667 screen leaves
+            // the stage about 99 dp, and the two-line name needs 78. On a stage that
+            // short the vertical padding gives way after the icon; if the name still
+            // cannot fit, the block scales down to the stage rather than being cut.
+            return Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Padding(
+                    padding: roomForIcon
+                        ? AppLayout.pagePadding
+                        : const EdgeInsets.symmetric(
+                            horizontal: AppLayout.pageGutter,
+                          ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        if (roomForIcon) ...<Widget>[
+                          QIcon(
+                            QIcons.notary,
+                            size: AppSizing.illustrationSm,
+                            color: theme.colorScheme.onSecondary,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        QWordSafeText(
+                          notaryName,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -177,6 +215,14 @@ class SessionConnectionOverlay extends StatelessWidget {
             : l10n.vidNotaryNotJoinedTitle,
         l10n.vidNotaryNotJoinedBody,
       ),
+      // PAL-83: until the server answers, the empty room may be a session that ended,
+      // so it is not yet called a dropped connection.
+      ConnectionPhase.waitingForNotary when state.isCheckingEnd => (
+        isConsultation
+            ? l10n.vidLawyerCheckingEndTitle
+            : l10n.vidNotaryCheckingEndTitle,
+        l10n.vidCheckingEndBody,
+      ),
       ConnectionPhase.waitingForNotary => (
         isConsultation
             ? l10n.vidLawyerDroppedTitle
@@ -206,7 +252,8 @@ class SessionConnectionOverlay extends StatelessWidget {
                           tone: switch (state.phase) {
                             ConnectionPhase.reconnectFailed =>
                               QStatusTone.error,
-                            ConnectionPhase.waitingForNotary =>
+                            ConnectionPhase.waitingForNotary
+                                when !state.isCheckingEnd =>
                               QStatusTone.warning,
                             _ => QStatusTone.inProgress,
                           },

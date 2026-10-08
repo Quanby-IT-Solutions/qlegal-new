@@ -1119,12 +1119,12 @@ export function AppointmentMeetingContent({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Party DocOnChain signatures record automatically when you seal as ENP."
+					? "Notarial book is ready. Party Blockchain signatures record automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who have not signed yet."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization opened. Seal as ENP to finish — party DocOnChain signatures are recorded on the notarial book automatically."
+				"Notarization opened. Seal as ENP to finish — party Blockchain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -1294,7 +1294,7 @@ export function AppointmentMeetingContent({
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
-					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
+					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
 			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
@@ -1849,7 +1849,7 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={e => {
+						onError={(e: unknown) => {
 							clearJoinPayload(appointmentId)
 							setPayload(null)
 							preparedRef.current = false
@@ -2049,14 +2049,14 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
-													getRecordingHref={fileObjectId =>
+													getRecordingHref={(fileObjectId: string) =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,
 															""
 														)}/v1/files/${encodeURIComponent(fileObjectId)}`
 													}
 													onDeleteRecording={isEnp ? handleDeleteRecording : undefined}
-													isDeletingRecording={fileObjectId =>
+													isDeletingRecording={(fileObjectId: string) =>
 														deleteRecording.isPending &&
 														deleteRecording.variables?.fileObjectId === fileObjectId
 													}
@@ -2073,7 +2073,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
-				onOpenChange={open => {
+				onOpenChange={(open: boolean) => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
 						documentPlotting.setPlotConfirmDocumentId(null)
 					}
@@ -2086,7 +2086,7 @@ export function AppointmentMeetingContent({
 
 			<DynamicNotarialAttestationDialog
 				open={enpAttestationOpen}
-				onOpenChange={open => {
+				onOpenChange={(open: boolean) => {
 					if (!open && !isSubmittingEnpAttestation) {
 						setEnpAttestationOpen(false)
 						setEnpAttestationAcknowledged(false)
@@ -2100,13 +2100,13 @@ export function AppointmentMeetingContent({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party Blockchain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
 			<DynamicNotarialAttestationDialog
 				open={signAttestationOpen}
-				onOpenChange={open => {
+				onOpenChange={(open: boolean) => {
 					if (!open && !isSubmittingSignAttestation) {
 						setSignAttestationOpen(false)
 						setPendingSignAttestation(null)
@@ -2148,15 +2148,17 @@ export function AppointmentMeetingContent({
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
 				useDoconchainPrincipalSignature={false}
-				onSign={(requestId, acknowledgment, signatureImageData) =>
-					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
-				}
+				onSign={(
+					requestId: string,
+					acknowledgment: string,
+					signatureImageData: string | undefined
+				) => void onSignEnbEntry(requestId, acknowledgment, signatureImageData)}
 			/>
 
 			{isEnp ? (
 				<AlertDialog
 					open={Boolean(timeBlockNotice)}
-					onOpenChange={open => {
+					onOpenChange={(open: boolean) => {
 						if (!open) setTimeBlockNotice(null)
 					}}
 				>
@@ -2221,7 +2223,7 @@ export function AppointmentMeetingContent({
 			{isEnp ? (
 				<AlertDialog
 					open={clientNoShowPromptOpen}
-					onOpenChange={open => {
+					onOpenChange={(open: boolean) => {
 						if (open) {
 							setClientNoShowPromptOpen(true)
 							return
@@ -2323,7 +2325,7 @@ export function AppointmentMeetingContent({
 			{isClient ? (
 				<AlertDialog
 					open={enpNoShowPromptOpen}
-					onOpenChange={open => {
+					onOpenChange={(open: boolean) => {
 						if (open) {
 							setEnpNoShowPromptOpen(true)
 							return

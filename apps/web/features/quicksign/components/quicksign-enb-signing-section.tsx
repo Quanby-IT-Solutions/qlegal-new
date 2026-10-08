@@ -210,12 +210,12 @@ export function QuicksignEnbSigningSection({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Party DocOnChain signatures are recorded automatically when you seal as ENP."
+					? "Notarial book is ready. Party Blockchain signatures are recorded automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who finished their documents."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization opened. Seal as ENP to finish — principal and witness DocOnChain signatures are recorded on the notarial book automatically."
+				"Notarization opened. Seal as ENP to finish — principal and witness Blockchain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -317,7 +317,7 @@ export function QuicksignEnbSigningSection({
 										{enbSignedPrincipalCount}/{enbProgressTotal} principals on the book.
 										{participants.length > 0 && participants.every(p => p.signed)
 											? " Completing the notarial book…"
-											: " The pre-sign acknowledgment is already recorded. DocOnChain signatures are written to the notarial book automatically when you seal as ENP."}
+											: " The pre-sign acknowledgment is already recorded. Blockchain signatures are written to the notarial book automatically when you seal as ENP."}
 									</>
 								) : enbSigningStatus === "active" ? (
 									<>
@@ -388,7 +388,7 @@ export function QuicksignEnbSigningSection({
 										</span>
 										{p.signed
 											? " — recorded on notarial book"
-											: " — waiting for ENP seal to record DocOnChain signature on the book"}
+											: " — waiting for ENP seal to record Blockchain signature on the book"}
 									</p>
 								))}
 								<p className="text-muted-foreground text-xs leading-relaxed">
@@ -492,7 +492,7 @@ export function QuicksignEnbSigningSection({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party Blockchain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 

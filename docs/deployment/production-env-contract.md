@@ -65,8 +65,17 @@ Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_
 is optional at the schema level. Leave unset (or `:-` defaulted) to disable that integration; the
 app degrades that one feature rather than refusing to boot.
 
+Transactional email should use Resend in staging/production:
+
+- `RESEND_API_KEY` — secret API key from Resend.
+- `RESEND_FROM_EMAIL` — sender on a Resend-verified domain, for example
+  `"Quanby Legal <noreply@quanbyit.com>"`.
+
+When `RESEND_API_KEY` is set, the backend chooses the Resend adapter before SMTP. If it is unset,
+the backend falls back to `EMAIL_*` SMTP settings or the console adapter.
+
 `NEXT_PUBLIC_GA_MEASUREMENT_ID` must be the GA4 web stream measurement ID, for example
-`G-FCG92SV27P`. If the web image is built outside the VPS compose flow, pass the same variable to
+`G-XQEGCRZNQ2`. If the web image is built outside the VPS compose flow, pass the same variable to
 that image build as well as to the runtime container; public Next.js values can be baked into the
 client bundle during build.
 

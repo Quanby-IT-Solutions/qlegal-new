@@ -88,6 +88,53 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("resolves lobby appointment reads with request session when oRPC qlegal is null", () => {
+		expect(source).toContain("async get(@Req() req: Request, @Session() session: UserSession)")
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.getOne(qlegal, input.id)"
+		)
+		expect(source).toContain(
+			"async listAttachments(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"return this.service.listAttachments(qlegal, input.id)"
+		)
+		expect(source).toContain(
+			"async listBookedDocumentTypes(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"return this.service.listBookedDocumentTypes(qlegal, input.id)"
+		)
+	})
+
+	it("resolves appointment status updates with request session when oRPC qlegal is null", () => {
+		expect(source).toContain(
+			"async updateStatus(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\treturn this.service.updateStatus("
+		)
+	})
+
+	it("resolves live meeting document and recording actions with request session", () => {
+		for (const signature of [
+			"async listMeetingRecordings(@Req() req: Request, @Session() session: UserSession)",
+			"async linkMeetingDocument(@Req() req: Request, @Session() session: UserSession)",
+			"async createMeetingDocumentProject(@Req() req: Request, @Session() session: UserSession)",
+			"async updateMeetingDocumentFee(@Req() req: Request, @Session() session: UserSession)",
+			"async deleteMeetingDocument(@Req() req: Request, @Session() session: UserSession)",
+			"async linkMeetingRecording(@Req() req: Request, @Session() session: UserSession)",
+			"async deleteMeetingRecording(@Req() req: Request, @Session() session: UserSession)",
+		]) {
+			expect(source).toContain(signature)
+		}
+		const liveMeetingSlice = source.slice(
+			source.indexOf("@Implement(v1.appointment.listMeetingRecordings)"),
+			source.indexOf("@Implement(v1.appointment.getSigningScreenShareStatus)")
+		)
+		expect(liveMeetingSlice.match(/resolveQlegalContext\(context, session, req\)/g)).toHaveLength(7)
+	})
+
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
 		const helpers = serviceSource.slice(
 			serviceSource.indexOf("private firmSubOrgIdSubquery("),
@@ -108,6 +155,28 @@ describe("AppointmentsController source contract", () => {
 		expect(scopeFn).toMatch(
 			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
 		)
+	})
+
+	it("scopes appointment reads by active platform", () => {
+		const helpers = serviceSource.slice(
+			serviceSource.indexOf("private appointmentPlatformScope("),
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments(")
+		)
+		expect(helpers).toContain("eq(users.platformId, platformId)")
+		expect(helpers).toContain("eq(subOrgs.platformId, platformId)")
+
+		const scopeFn = serviceSource.slice(
+			serviceSource.indexOf("private appointmentsScopeWhere("),
+			serviceSource.indexOf("private appointmentWorkspaceScope(")
+		)
+		expect(scopeFn).toContain("const platformScope = this.appointmentPlatformScope(ctx)")
+		expect(scopeFn).toContain("and(roleScope, platformScope")
+
+		const accessFn = serviceSource.slice(
+			serviceSource.indexOf("private async assertAppointmentParticipantAccess("),
+			serviceSource.indexOf("private async assertAppointmentPlatformAccess(")
+		)
+		expect(accessFn).toContain("await this.assertAppointmentPlatformAccess(ctx, row)")
 	})
 
 	it("scopes pending principal IEN quicksign by appointment workspace", () => {

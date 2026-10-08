@@ -1,4 +1,5 @@
 import { db } from "@/common/database/database.client"
+import { and, eq } from "drizzle-orm"
 
 import { assertGovernmentIdAllowsNotarialActs } from "./assert-government-id-allows-notarial-acts"
 
@@ -8,12 +9,14 @@ jest.mock("@repo/db/schema", () => ({
 		governmentIdValidUntil: "governmentIdValidUntil",
 		governmentIdExpiryNoticeDismissals: "governmentIdExpiryNoticeDismissals",
 		governmentIdExpiryNoticeSnoozeUntil: "governmentIdExpiryNoticeSnoozeUntil",
+		platformId: "platformId",
 	},
 	clientProfiles: {
 		userId: "userId",
 		governmentIdValidUntil: "governmentIdValidUntil",
 		governmentIdExpiryNoticeDismissals: "governmentIdExpiryNoticeDismissals",
 		governmentIdExpiryNoticeSnoozeUntil: "governmentIdExpiryNoticeSnoozeUntil",
+		platformId: "platformId",
 	},
 }))
 
@@ -24,6 +27,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("drizzle-orm", () => ({
+	and: jest.fn((...args: unknown[]) => ["and", ...args]),
 	eq: jest.fn((...args: unknown[]) => args),
 }))
 
@@ -61,6 +65,16 @@ describe("assertGovernmentIdAllowsNotarialActs", () => {
 		expect(db.select).toHaveBeenCalledTimes(1)
 	})
 
+	it("scopes ENP government ID checks to platform when provided", async () => {
+		mockSelectLimit([createGovIdRow()])
+
+		await expect(assertGovernmentIdAllowsNotarialActs("enp-1", "notarioph")).resolves.toEqual({
+			ok: true,
+		})
+		expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+		expect(and).toHaveBeenCalled()
+	})
+
 	it("returns failure when ENP government ID is expired", async () => {
 		mockSelectLimit([
 			createGovIdRow({
@@ -95,6 +109,17 @@ describe("assertGovernmentIdAllowsNotarialActs", () => {
 
 		await expect(assertGovernmentIdAllowsNotarialActs("client-1")).resolves.toEqual({ ok: true })
 		expect(db.select).toHaveBeenCalledTimes(2)
+	})
+
+	it("scopes client government ID fallback to platform when provided", async () => {
+		mockSelectLimit([])
+		mockSelectLimit([createGovIdRow()])
+
+		await expect(assertGovernmentIdAllowsNotarialActs("client-1", "notarioph")).resolves.toEqual({
+			ok: true,
+		})
+		expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+		expect(and).toHaveBeenCalled()
 	})
 
 	it("returns failure when client government ID is expired", async () => {

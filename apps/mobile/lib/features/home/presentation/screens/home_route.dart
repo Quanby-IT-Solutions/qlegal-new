@@ -10,6 +10,8 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/home/domain/recent_home_documents.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
@@ -120,8 +122,24 @@ class HomeRoute extends ConsumerWidget {
       return;
     }
 
-    final bool verify = await VerificationRequiredSheet.show(context);
+    // PAL-92: a person is reviewing the check, so there is nothing to redo. "Check again"
+    // asks the server, and an approval that has landed meanwhile goes straight on to the
+    // request the user was starting.
+    final bool underReview =
+        ref.read(currentProfileProvider).value?.identityStatus.isUnderReview ??
+        false;
+    final bool verify = await VerificationRequiredSheet.show(
+      context,
+      underReview: underReview,
+    );
     if (!verify || !context.mounted) return;
+    if (underReview) {
+      final IdentityStatus? status = await checkIdentityAgain(context, ref);
+      if (status?.isVerified == true && context.mounted) {
+        context.go(IntentDestination.notarizeRoute);
+      }
+      return;
+    }
 
     // ONB-11's contract, not a second implementation: remember where they were, send them
     // to screen 7 rather than screen 1, and screen 10's hand-off brings them back.

@@ -133,6 +133,14 @@ describe("EmailVerifiedGuard", () => {
 		expect(mockSelect).not.toHaveBeenCalled()
 	})
 
+	it("allows profile bootstrap without DB checks so layouts can decide redirects", async () => {
+		const guard = makeGuard()
+		await expect(
+			guard.canActivate(makeContext({ originalUrl: "/api/v1/profile/bootstrap" }))
+		).resolves.toBe(true)
+		expect(mockSelect).not.toHaveBeenCalled()
+	})
+
 	it("does not allowlist the removed admin-session MFA bypass path (ATH-2)", async () => {
 		mockLimit.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: null }])
 

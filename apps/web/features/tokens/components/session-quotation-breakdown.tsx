@@ -82,7 +82,7 @@ export function SessionQuotationBreakdown({
 	tokenDebt?: number
 	isEstimate?: boolean
 	isConsultation?: boolean
-	/** When false, peso table ends at subtotal (cash-style preview). */
+	/** False when the quoting ENP is Non-VAT: no VAT row and no VAT in the total. */
 	showVat?: boolean
 	audience?: "client" | "enp"
 	onlineFacilityFeePhp?: number
@@ -109,6 +109,7 @@ export function SessionQuotationBreakdown({
 		notarialFeePhp,
 		qreditsConsumed,
 		onlineFacilityFeePhp: facilityPhp,
+		vatApplicable: showVat,
 	})
 	const shortfall =
 		availableTokens != null && qreditsConsumed > availableTokens
@@ -116,7 +117,7 @@ export function SessionQuotationBreakdown({
 			: 0
 	const isClient = audience === "client"
 	const creditPhp = Math.max(0, Math.floor(walletCreditPhp))
-	const quoteTotalPhp = showVat ? peso.totalPhp : peso.subtotalPhp
+	const quoteTotalPhp = peso.totalPhp
 	const appliedCreditPhp = Math.min(creditPhp, quoteTotalPhp)
 	const facilityHint =
 		onlineFacilityHint?.trim() ||
@@ -186,7 +187,16 @@ export function SessionQuotationBreakdown({
 			>
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
-					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
+					<PesoRow
+						label={isConsultation ? "Lawyer's fee" : "ENP notarial act fee"}
+						amountPhp={peso.notarialFeePhp}
+						/*
+						 * PAL-73 took the Platform-fee row out of the quote: Qredits are the ENP's
+						 * and never reach the client's bill, so a row for them here was charging
+						 * for something nobody pays. An ENP still sees what the session costs them
+						 * in the Qredits consumption section above.
+						 */
+					/>
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
 					</div>

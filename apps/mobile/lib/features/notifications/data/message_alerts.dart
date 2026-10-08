@@ -41,7 +41,7 @@ class MessageAlerts {
     Future<PushPayload?> Function(String event, Object? data, DateTime at)?
     buildRecordPayload,
     LockScreenPreview Function()? recordPreview,
-    void Function()? onRecordUpdated,
+    void Function(String event)? onRecordUpdated,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
@@ -100,8 +100,9 @@ class MessageAlerts {
   /// Told after **every** record event, news or not, so the screens that show a record's
   /// status re-read it: the centre's inbox, and the documents list a "Your session is
   /// complete" tap lands on. An event that raises nothing (`approved`) still changed the
-  /// row (found on the device, 2026-10-06).
-  final void Function()? _onRecordUpdated;
+  /// row (found on the device, 2026-10-06). Given the event, so a caller can re-read only
+  /// what that event changed: `identity:updated` is the profile, not the documents.
+  final void Function(String event)? _onRecordUpdated;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -233,7 +234,7 @@ class MessageAlerts {
       QDiagnostics.debugPrint('[alerts] could not raise $event: $error');
     } finally {
       // After delivery, so a centre that re-reads finds the card just written.
-      _onRecordUpdated?.call();
+      _onRecordUpdated?.call(event);
     }
   }
 

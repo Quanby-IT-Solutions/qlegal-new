@@ -3,7 +3,7 @@ import { fromNodeHeaders } from "better-auth/node"
 import { and, eq, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
-import { getAuth } from "@repo/auth"
+import { getAuth, resolvePlatformIdFromHeaders } from "@repo/auth"
 import {
 	clientProfiles,
 	enpProfiles,
@@ -42,6 +42,7 @@ export class SessionContextService {
 	}
 
 	private async build(req: Request): Promise<QlegalSessionContext | null> {
+		const requestPlatformId = resolvePlatformIdFromHeaders(req.headers)
 		let session: Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>> | null = null
 		try {
 			session = await getAuth().api.getSession({
@@ -67,6 +68,7 @@ export class SessionContextService {
 		let userRow:
 			| {
 					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
+					platformId: string | null
 					platformRole: (typeof users.platformRole)["_"]["data"]
 					complianceAuditAccess: (typeof users.complianceAuditAccess)["_"]["data"]
 			  }
@@ -74,6 +76,7 @@ export class SessionContextService {
 		try {
 			;[userRow] = await db
 				.select({
+					platformId: users.platformId,
 					deletedAt: users.deletedAt,
 					platformRole: users.platformRole,
 					complianceAuditAccess: users.complianceAuditAccess,
@@ -92,6 +95,9 @@ export class SessionContextService {
 		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
 			return null
 		}
+		if (userRow.platformId !== requestPlatformId) {
+			return null
+		}
 
 		let enpRows: Array<typeof enpProfiles.$inferSelect> = []
 		let clientRows: Array<typeof clientProfiles.$inferSelect> = []
@@ -99,17 +105,40 @@ export class SessionContextService {
 		let secretaryMembershipRows: Array<{ subOrgId: string }> = []
 		try {
 			;[enpRows, clientRows, ownedRows, secretaryMembershipRows] = await Promise.all([
-				db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
-				db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+				db
+					.select()
+					.from(enpProfiles)
+					.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, requestPlatformId)))
+					.limit(1),
+				db
+					.select()
+					.from(clientProfiles)
+					.where(
+						and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, requestPlatformId))
+					)
+					.limit(1),
 				db
 					.select({ id: subOrgs.id })
 					.from(subOrgs)
-					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
+					.where(
+						and(
+							eq(subOrgs.ownerId, userId),
+							eq(subOrgs.platformId, requestPlatformId),
+							isNull(subOrgs.deletedAt)
+						)
+					),
 				userRow.platformRole === "secretary"
 					? db
 							.select({ subOrgId: secretarySubOrgMemberships.subOrgId })
 							.from(secretarySubOrgMemberships)
-							.where(eq(secretarySubOrgMemberships.secretaryUserId, userId))
+							.innerJoin(subOrgs, eq(secretarySubOrgMemberships.subOrgId, subOrgs.id))
+							.where(
+								and(
+									eq(secretarySubOrgMemberships.secretaryUserId, userId),
+									eq(subOrgs.platformId, requestPlatformId),
+									isNull(subOrgs.deletedAt)
+								)
+							)
 					: Promise.resolve([]),
 			])
 		} catch (error: unknown) {
@@ -119,6 +148,7 @@ export class SessionContextService {
 			})
 			// Keep auth-bound session id available for MFA and other per-login flows.
 			return {
+				platformId: requestPlatformId,
 				userId,
 				sessionId,
 				role: "none",
@@ -138,7 +168,8 @@ export class SessionContextService {
 			userId,
 			sessionActiveWorkspace === "personal" || sessionActiveWorkspace === "firm"
 				? sessionActiveWorkspace
-				: null
+				: null,
+			requestPlatformId
 		)
 
 		// Active workspace + owned/secretary orgs, plus ENP practice org for qs_original tenancy.
@@ -149,6 +180,7 @@ export class SessionContextService {
 		if (enpRow?.subOrgId) scopedSubOrgIds.add(enpRow.subOrgId)
 
 		return {
+			platformId: requestPlatformId,
 			userId,
 			sessionId,
 			role,

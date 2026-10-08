@@ -1,5 +1,6 @@
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { and, eq } from "drizzle-orm"
 
 import {
 	assertPlatformEntryKycVerified,
@@ -14,8 +15,14 @@ const mutableEnv = env as {
 }
 
 jest.mock("@repo/db/schema", () => ({
-	enpProfiles: { userId: "userId" },
-	clientProfiles: { userId: "userId" },
+	enpProfiles: { userId: "userId", platformId: "platformId" },
+	clientProfiles: { userId: "userId", platformId: "platformId" },
+	globalProfileIdentityStatuses: {
+		globalProfileId: "globalIdentityGlobalProfileId",
+		identityStatus: "globalIdentityStatus",
+		kycBypass: "globalKycBypass",
+	},
+	users: { id: "userId", globalProfileId: "userGlobalProfileId" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -25,6 +32,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("drizzle-orm", () => ({
+	and: jest.fn((...args: unknown[]) => ["and", ...args]),
 	eq: jest.fn((...args: unknown[]) => args),
 }))
 
@@ -48,22 +56,52 @@ const mockExpireIdentityIfNeeded = expireIdentityIfNeeded as jest.Mock
 
 function mockSelectLimit(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
+	const globalLimit = jest.fn().mockResolvedValue([])
 	const where = jest.fn().mockReturnValue({ limit })
-	const from = jest.fn().mockReturnValue({ where })
-	;(db.select as jest.Mock).mockReturnValue({ from })
+	const globalWhere = jest.fn().mockReturnValue({ limit: globalLimit })
+	const leftJoin = jest.fn().mockReturnValue({ where: globalWhere })
+	let call = 0
+	;(db.select as jest.Mock).mockImplementation(() => ({
+		from: jest.fn().mockImplementation(() => {
+			call += 1
+			if (call === 1) return { where }
+			return { leftJoin }
+		}),
+	}))
+}
+
+function mockProfileThenGlobalIdentity(profileRows: unknown[], globalRows: unknown[]) {
+	const globalLimit = jest.fn().mockResolvedValue(globalRows)
+	const profileLimit = jest.fn().mockResolvedValue(profileRows)
+	const globalWhere = jest.fn().mockReturnValue({ limit: globalLimit })
+	const profileWhere = jest.fn().mockReturnValue({ limit: profileLimit })
+	const leftJoin = jest.fn().mockReturnValue({ where: globalWhere })
+	let call = 0
+	;(db.select as jest.Mock).mockImplementation(() => ({
+		from: jest.fn().mockImplementation(() => {
+			call += 1
+			if (call === 1) return { where: profileWhere }
+			return { leftJoin }
+		}),
+	}))
+	return { leftJoin }
 }
 
 function mockEnpThenClient(enpRows: unknown[], clientRows: unknown[]) {
 	const enpLimit = jest.fn().mockResolvedValue(enpRows)
 	const clientLimit = jest.fn().mockResolvedValue(clientRows)
+	const globalLimit = jest.fn().mockResolvedValue([])
 	const enpWhere = jest.fn().mockReturnValue({ limit: enpLimit })
 	const clientWhere = jest.fn().mockReturnValue({ limit: clientLimit })
+	const globalWhere = jest.fn().mockReturnValue({ limit: globalLimit })
+	const leftJoin = jest.fn().mockReturnValue({ where: globalWhere })
 	let call = 0
 	;(db.select as jest.Mock).mockImplementation(() => ({
 		from: jest.fn().mockImplementation(() => {
 			call += 1
 			if (call === 1) return { where: enpWhere }
-			return { where: clientWhere }
+			if (call === 2) return { where: clientWhere }
+			return { leftJoin }
 		}),
 	}))
 }
@@ -133,10 +171,31 @@ describe("assertProfileKycVerified", () => {
 		})
 
 		it("returns ok when identityStatus is verified", async () => {
-			mockSelectLimit([{ identityStatus: "verified" }])
+			mockProfileThenGlobalIdentity([{ identityStatus: "verified" }], [])
 
 			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({ ok: true })
 			expect(mockExpireIdentityIfNeeded).toHaveBeenCalledWith("enp-1")
+		})
+
+		it("returns ok when ENP platform profile exists and global identity is verified", async () => {
+			mockProfileThenGlobalIdentity(
+				[{ identityStatus: "pending" }],
+				[{ identityStatus: "verified", kycBypass: false }]
+			)
+
+			await expect(assertProfileKycVerified("enp-1", "enp", "meeting", "notarioph")).resolves.toEqual({
+				ok: true,
+			})
+		})
+
+		it("scopes ENP profile checks to platform when provided", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp", "booking", "notarioph")).resolves.toEqual({
+				ok: true,
+			})
+			expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+			expect(and).toHaveBeenCalled()
 		})
 
 		it("rejects with first-signin copy after expiry flips stale verified to unverified", async () => {
@@ -194,11 +253,36 @@ describe("assertProfileKycVerified", () => {
 		})
 
 		it("returns ok when identityStatus is verified", async () => {
-			mockSelectLimit([{ identityStatus: "verified" }])
+			mockProfileThenGlobalIdentity([{ identityStatus: "verified" }], [])
 
 			await expect(assertProfileKycVerified("client-1", "client", "meeting")).resolves.toEqual({
 				ok: true,
 			})
+		})
+
+		it("returns ok when client platform profile exists and global identity is verified", async () => {
+			mockProfileThenGlobalIdentity(
+				[{ identityStatus: "pending" }],
+				[{ identityStatus: "verified", kycBypass: false }]
+			)
+
+			await expect(
+				assertProfileKycVerified("client-1", "client", "booking", "notarioph")
+			).resolves.toEqual({
+				ok: true,
+			})
+		})
+
+		it("scopes client profile checks to platform when provided", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(
+				assertProfileKycVerified("client-1", "client", "booking", "notarioph")
+			).resolves.toEqual({
+				ok: true,
+			})
+			expect(eq).toHaveBeenCalledWith("platformId", "notarioph")
+			expect(and).toHaveBeenCalled()
 		})
 
 		it("returns applyEnp copy when identity is not verified", async () => {

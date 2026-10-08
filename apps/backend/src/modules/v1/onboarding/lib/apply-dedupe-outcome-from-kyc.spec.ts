@@ -117,6 +117,50 @@ describe("applyDedupeOutcomeFromKyc", () => {
 		expect(inserted[0]).toMatchObject({ eventType: "hyperverge_dedupe_blocked" })
 	})
 
+	it("does not block when a matched identity belongs to another platform", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }]))
+			.mockReturnValueOnce(selectReturning([{ ...heldProfile, platformId: "qlegal" }]))
+			.mockReturnValueOnce(selectReturning([]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ matchedUids: ["hv-notario-9"] }),
+		})
+
+		expect(result).toEqual({ kind: "none" })
+		expect(updateSets).toHaveLength(0)
+		expect(inserted).toHaveLength(0)
+	})
+
+	it("blocks when a matched identity belongs to another account on the same platform", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "needs_review" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }]))
+			.mockReturnValueOnce(selectReturning([{ ...heldProfile, platformId: "qlegal" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-other-9" }]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ matchedUids: ["hv-other-9"] }),
+		})
+
+		expect(result).toEqual({ kind: "blocked", matchedUid: "hv-other-9" })
+		expect(updateSets[0]).toMatchObject({
+			identityStatus: "failed",
+			identityReviewReason: "dedupe_match",
+			identityReviewMatchedUid: "hv-other-9",
+		})
+		expect(inserted[0]).toMatchObject({
+			eventType: "hyperverge_dedupe_blocked",
+			payload: {
+				foreignMatchedUids: ["hv-other-9"],
+				ignoredCrossPlatformMatchedUids: [],
+			},
+		})
+	})
+
 	it("enrolls instead of blocking when the only match is the user's own earlier KYC", async () => {
 		mockDb.select
 			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
@@ -289,6 +333,22 @@ describe("applyDedupeOutcomeFromKyc", () => {
 			eventType: "hyperverge_dedupe_blocked",
 			payload: { unidentifiedMatchCount: 2, ownPriorKycCount: 1 },
 		})
+	})
+
+	it("does not block tenant-scoped profiles from count-only matches without platform identity", async () => {
+		mockDb.select
+			.mockReturnValueOnce(selectReturning([{ rawResponseJson: {}, status: "success" }]))
+			.mockReturnValueOnce(selectReturning([{ hvTransactionId: "hv-own-1", rawResponseJson: {} }]))
+			.mockReturnValueOnce(selectReturning([{ ...heldProfile, platformId: "qlegal" }]))
+
+		const result = await applyDedupeOutcomeFromKyc(kycLogs, {
+			...baseArgs,
+			outcome: outcome({ unidentifiedMatchCount: 2 }),
+		})
+
+		expect(result).toEqual({ kind: "none" })
+		expect(updateSets).toHaveLength(0)
+		expect(inserted).toHaveLength(0)
 	})
 
 	it("blocks on an Output blocklist count", async () => {

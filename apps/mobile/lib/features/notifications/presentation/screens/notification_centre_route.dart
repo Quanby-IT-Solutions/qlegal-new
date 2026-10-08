@@ -205,18 +205,29 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
       body: l10n.notLockScreenUpdateBody,
     );
   },
-  onRecordUpdated: () {
-    ref.invalidate(notificationCentreProvider);
-    // The tap on "Your session is complete" lands on Documents; without this it still read
-    // "Waiting for a lawyer" until a pull to refresh. Home's recent list reads it too.
-    unawaited(
-      ref
-          .read(documentListControllerProvider.notifier)
-          .refresh()
-          .catchError((Object _) {}),
-    );
-  },
+  onRecordUpdated: (String event) => refreshAfterRecordEvent(ref, event),
 );
+
+/// Re-reads what a record event changed, news or not (NTF-23, PAL-92).
+@visibleForTesting
+void refreshAfterRecordEvent(Ref ref, String event) {
+  ref.invalidate(notificationCentreProvider);
+  // PAL-92: the identity decision is on the profile, which is `keepAlive` for the session.
+  // Without this the banner said "Your identity check is back" and every screen kept
+  // showing "being checked" until a pull to refresh on Home.
+  if (event == RecordAlertEvents.identityUpdated) {
+    ref.invalidate(currentProfileProvider);
+    return;
+  }
+  // The tap on "Your session is complete" lands on Documents; without this it still read
+  // "Waiting for a lawyer" until a pull to refresh. Home's recent list reads it too.
+  unawaited(
+    ref
+        .read(documentListControllerProvider.notifier)
+        .refresh()
+        .catchError((Object _) {}),
+  );
+}
 
 @Riverpod(keepAlive: true)
 PushDelivery pushDelivery(Ref ref) => PushDelivery(

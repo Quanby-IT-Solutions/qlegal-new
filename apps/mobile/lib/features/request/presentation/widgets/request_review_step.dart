@@ -6,6 +6,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestReviewStep extends StatelessWidget {
@@ -150,6 +151,14 @@ class RequestReviewStep extends StatelessWidget {
               ),
               _ReviewRow(
                 label: l10n.reqReviewWhen,
+                // **Editable for a consultation, because a consultation is the one that
+                // chose it** (`WN-288`). The step is null for a notarisation, where the
+                // time is the ENP's at quote time and an Edit link would lead nowhere —
+                // but the client picked this one on the mode step, and the row they are
+                // asked to check it on has to be able to take them back to it.
+                step: draft.effectivePurpose == AppointmentPurpose.consultation
+                    ? RequestStep.mode
+                    : null,
                 onEdit: onEdit,
                 value: draft.isOnDemand
                     ? l10n.reqScheduleOnDemand
@@ -306,6 +315,24 @@ class _ReviewRow extends StatelessWidget {
     final RequestStep? target = step;
     final void Function(RequestStep)? edit = onEdit;
     final bool editable = target != null && edit != null;
+    // At large text the Edit link under the value, not beside it: beside it, it takes
+    // the width the label and value need and splits their words (SF-03).
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final Widget? editLink = editable
+        ? Semantics(
+            button: true,
+            label: l10n.reqReviewEditHint(label),
+            excludeSemantics: true,
+            onTap: () => edit(target),
+            child: QTapTarget(
+              child: TextButton(
+                key: Key('request-review-edit-${target.name}'),
+                onPressed: () => edit(target),
+                child: QWordSafeText(l10n.reqReviewEdit),
+              ),
+            ),
+          )
+        : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSizing.minNeighbourSpacing),
@@ -327,49 +354,44 @@ class _ReviewRow extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Semantics(
-                // One node for the pair: the field and what it is set to. Read apart,
-                // "Session mode" and "Online" are two announcements for one fact.
-                label: '$label: $shown',
-                excludeSemantics: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      label,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.secondary,
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Semantics(
+                    // One node for the pair: the field and what it is set to. Read apart,
+                    // "Session mode" and "Online" are two announcements for one fact.
+                    label: '$label: $shown',
+                    excludeSemantics: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        QWordSafeText(
+                          label,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.secondary,
+                          ),
+                        ),
+                        QWordSafeText(
+                          shown,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      shown,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  if (stacked && editLink != null) editLink,
+                ],
               ),
             ),
-            if (editable) ...<Widget>[
+            if (!stacked && editLink != null) ...<Widget>[
               const SizedBox(width: AppSpacing.xs),
               // **Named for what it changes**, because five links all called "Edit" are
               // five identical announcements to anyone who cannot see which row they sit
               // on (SF-30).
-              Semantics(
-                button: true,
-                label: l10n.reqReviewEditHint(label),
-                excludeSemantics: true,
-                onTap: () => edit(target),
-                child: QTapTarget(
-                  child: TextButton(
-                    key: Key('request-review-edit-${target.name}'),
-                    onPressed: () => edit(target),
-                    child: Text(l10n.reqReviewEdit),
-                  ),
-                ),
-              ),
+              editLink,
             ],
           ],
         ),

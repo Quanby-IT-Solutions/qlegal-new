@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { resolveWarehouseUsernameEmail } from "@/features/auth/lib/admin-username"
@@ -33,6 +33,7 @@ export function useWarehouseLoginMutation() {
 				result = await authClient.signIn.email({
 					email,
 					password: data.password,
+					fetchOptions: platformAuthFetchOptions(),
 				})
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error)

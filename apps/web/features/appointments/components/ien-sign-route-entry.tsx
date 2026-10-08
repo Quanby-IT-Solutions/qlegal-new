@@ -692,7 +692,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<CardHeader>
 						<CardTitle className="text-base">Confirm notary signing</CardTitle>
 						<CardDescription>
-							If you finished signing in DocOnChain, confirm below to record your notary signature
+							If you finished signing in Blockchain, confirm below to record your notary signature
 							and return to the session.
 						</CardDescription>
 					</CardHeader>

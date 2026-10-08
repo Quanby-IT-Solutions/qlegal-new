@@ -5,6 +5,7 @@ import { cache } from "react"
 import type { UserProfile } from "@repo/contracts"
 
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
 /**
@@ -42,7 +43,7 @@ export const loadDashboardProfile = cache(async (): Promise<UserProfile | null> 
 
 	try {
 		const res = await fetch(url, {
-			headers: { cookie },
+			headers: { cookie, [PLATFORM_ID_HEADER]: getPlatformId() },
 			cache: "no-store",
 			signal: AbortSignal.timeout(PROFILE_FETCH_TIMEOUT_MS),
 		})

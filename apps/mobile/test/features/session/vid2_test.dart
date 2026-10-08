@@ -169,20 +169,31 @@ void main() {
         );
         await tester.pump();
 
-        final Finder controlScroller = find.ancestor(
-          of: find.text('Mute'),
-          matching: find.byType(SingleChildScrollView),
+        // Decided 2026-10-07: at large text the controls wrap onto more rows so all
+        // of them are on screen at once, rather than scrolling sideways.
+        expect(
+          find.ancestor(
+            of: find.text('Mute'),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
         );
-        expect(controlScroller, findsOneWidget);
-
-        await tester.drag(
-          controlScroller,
-          const Offset(-AppSizing.minTouchTarget * 8, 0),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Help').hitTestable(), findsOneWidget);
-        expect(find.text('End').hitTestable(), findsOneWidget);
+        for (final String label in <String>[
+          'Mute',
+          'Camera',
+          'Speaker',
+          'Help',
+          'End',
+        ]) {
+          final Rect r = tester.getRect(find.text(label));
+          expect(r.left, greaterThanOrEqualTo(0), reason: label);
+          expect(
+            r.right,
+            lessThanOrEqualTo(kSmallestSupportedScreen.width),
+            reason: label,
+          );
+          expect(find.text(label).hitTestable(), findsOneWidget);
+        }
         await tester.tap(find.text('Help'));
         await tester.pump();
         expect(helpRequests, 1);
@@ -672,6 +683,9 @@ void main() {
         name: 'vid-2/connected',
         chrome: PumpChrome.page,
         surfaceSize: const Size(390, 844),
+        // The room stops growing at 200% (SessionLiveView.maxTextScale, decided
+        // 2026-10-07): it cannot scroll, and at 3.1 its bars were taller than the phone.
+        checkTextGrowth: false,
         builder: (BuildContext context) => NotarialSessionScreen(
           state: const NotarialSessionState(),
           notaryName: 'Atty. Reyes',
@@ -837,60 +851,62 @@ void main() {
       );
     });
 
-    testWidgets(
-      'loading, error, and unavailable session states remain usable',
-      (WidgetTester tester) async {
-        final Map<String, ({NotarialSessionState state, bool available})>
-        states = <String, ({NotarialSessionState state, bool available})>{
-          'reconnecting': (
-            state: const NotarialSessionState(
-              phase: ConnectionPhase.reconnectingSelf,
+    testWidgets('loading, error, and unavailable session states remain usable', (
+      WidgetTester tester,
+    ) async {
+      final Map<String, ({NotarialSessionState state, bool available})> states =
+          <String, ({NotarialSessionState state, bool available})>{
+            'reconnecting': (
+              state: const NotarialSessionState(
+                phase: ConnectionPhase.reconnectingSelf,
+              ),
+              available: true,
             ),
-            available: true,
-          ),
-          'reconnect-failed': (
-            state: const NotarialSessionState(
-              phase: ConnectionPhase.reconnectFailed,
+            'reconnect-failed': (
+              state: const NotarialSessionState(
+                phase: ConnectionPhase.reconnectFailed,
+              ),
+              available: true,
             ),
-            available: true,
-          ),
-          'unavailable': (
-            state: const NotarialSessionState(),
-            available: false,
-          ),
-        };
+            'unavailable': (
+              state: const NotarialSessionState(),
+              available: false,
+            ),
+          };
 
-        for (final MapEntry<
-              String,
-              ({NotarialSessionState state, bool available})
-            >
-            entry
-            in states.entries) {
-          await tester.pumpWidget(const SizedBox.shrink());
-          await tester.pump();
-          await SnapshotHarness.verify(
-            tester,
-            name: 'vid-2/${entry.key}',
-            chrome: PumpChrome.page,
-            surfaceSize: const Size(390, 844),
-            builder: (BuildContext context) => NotarialSessionScreen(
-              state: entry.value.state,
-              isAvailable: entry.value.available,
-              notaryName: 'Atty. Reyes',
-              onToggle: (SessionControl _) {},
-              onHelp: () {},
-              onLeave: () {},
-              onRejoin: () {},
-              onDone: () {},
-            ),
-          );
-          await expectTask5EvidenceFrames(
-            tester,
-            task5ScaleFrames('vid-2/${entry.key}'),
-          );
-        }
-      },
-    );
+      for (final MapEntry<
+            String,
+            ({NotarialSessionState state, bool available})
+          >
+          entry
+          in states.entries) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await SnapshotHarness.verify(
+          tester,
+          name: 'vid-2/${entry.key}',
+          chrome: PumpChrome.page,
+          surfaceSize: const Size(390, 844),
+          // The live room is capped at 200%; the unavailable page scrolls and still
+          // grows (SessionLiveView.maxTextScale).
+          checkTextGrowth: !entry.value.available,
+          builder: (BuildContext context) => NotarialSessionScreen(
+            state: entry.value.state,
+            isAvailable: entry.value.available,
+            notaryName: 'Atty. Reyes',
+            onToggle: (SessionControl _) {},
+            onHelp: () {},
+            onLeave: () {},
+            onRejoin: () {},
+            onDone: () {},
+          ),
+        );
+        await expectTask5EvidenceFrames(
+          tester,
+          task5ScaleFrames('vid-2/${entry.key}'),
+        );
+      }
+    });
 
     testWidgets('the 200% reconnect body scrolls behind its pinned action', (
       WidgetTester tester,

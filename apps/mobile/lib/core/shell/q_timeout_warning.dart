@@ -83,33 +83,37 @@ class QTimeoutWarning extends StatelessWidget {
       explicitChildNodes: true,
       child: QCard(
         tone: QCardTone.surface,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              context.l10n.shellTimeoutWarningTitle,
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              context.l10n.shellTimeoutWarningBody,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            QButton.primary(
-              label: context.l10n.shellTimeoutExtendAction,
-              onPressed: onExtend,
-              analyticsAction: 'extend_step_timeout',
-            ),
-            const SizedBox(height: AppSizing.minNeighbourSpacing),
-            QButton.tertiary(
-              label: context.l10n.shellTimeoutContinueAction,
-              onPressed: onExtend,
-              fullWidth: true,
-              analyticsAction: 'acknowledge_step_timeout',
-            ),
-          ],
+        // Scrolls when the room it is given is shorter than the card: at 200% text the
+        // card is taller than a small phone's frame, and clipping it hides the actions.
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                context.l10n.shellTimeoutWarningTitle,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                context.l10n.shellTimeoutWarningBody,
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              QButton.primary(
+                label: context.l10n.shellTimeoutExtendAction,
+                onPressed: onExtend,
+                analyticsAction: 'extend_step_timeout',
+              ),
+              const SizedBox(height: AppSizing.minNeighbourSpacing),
+              QButton.tertiary(
+                label: context.l10n.shellTimeoutContinueAction,
+                onPressed: onExtend,
+                fullWidth: true,
+                analyticsAction: 'acknowledge_step_timeout',
+              ),
+            ],
+          ),
         ),
       ),
     );

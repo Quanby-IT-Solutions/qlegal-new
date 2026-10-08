@@ -4,6 +4,7 @@
 	"API_VERSION": "v1",
 	"PLATFORM_ID": "notarioph",
 	"API_CERTIFICATE_PINS": "",
+	"STUN_SERVERS": "",
 	"SUPPORT_HOTLINE": "",
 	"SUPPORT_HOURS": "",
 	"GOOGLE_SERVER_CLIENT_ID": "",

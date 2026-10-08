@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -67,6 +69,29 @@ class SupportScope extends ConsumerStatefulWidget {
   static const double reservedGutter =
       AppSizing.minTouchTarget + AppSpacing.md * 2;
 
+  /// [reservedGutter] at the current text size (PAL-85).
+  ///
+  /// The pill's label scales with the OS text size, so at 200% the pill is about 64 dp
+  /// tall and a fixed 80 dp gutter leaves it on the control below. Measured from the
+  /// pill's own label, style and padding; never less than [reservedGutter].
+  static double reservedGutterOf(BuildContext context) {
+    final TextPainter label = TextPainter(
+      text: TextSpan(
+        text: context.l10n.supportOpenLabel,
+        style: Theme.of(context).textTheme.labelMedium,
+      ),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: Directionality.of(context),
+      maxLines: 1,
+    )..layout();
+    final double pill = math.max(
+      AppSizing.minTouchTarget,
+      math.max(AppSizing.iconMd, label.height) + AppSpacing.sm * 2,
+    );
+    label.dispose();
+    return math.max(reservedGutter, pill + AppSpacing.md * 2);
+  }
+
   const SupportScope({
     super.key,
     required this.child,
@@ -117,7 +142,9 @@ class _SupportScopeState extends ConsumerState<SupportScope> {
     // The affordance is a sibling in this Stack, so it is not itself pushed up by the
     // inset it asks every screen to leave — and it asks for none where it is not drawn,
     // which is what removed the band of empty page above the navigation bar.
-    final double reserved = helpIsATab ? 0 : SupportScope.reservedGutter;
+    final double reserved = helpIsATab
+        ? 0
+        : SupportScope.reservedGutterOf(context);
 
     return Stack(
       children: <Widget>[

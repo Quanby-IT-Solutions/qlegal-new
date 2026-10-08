@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { authClient } from "@/services/better-auth/auth-client"
+import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
@@ -82,6 +82,7 @@ export function OAuthErrorClient() {
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
 				errorCallbackURL: getOAuthErrorUrl(),
+				fetchOptions: platformAuthFetchOptions(),
 				disableRedirect: true,
 			})
 			if (result?.error) {

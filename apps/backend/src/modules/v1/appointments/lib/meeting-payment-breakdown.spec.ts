@@ -121,6 +121,17 @@ describe("computeMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeePhp).toBe(23)
 		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
 	})
+
+	it("omits VAT for a Non-VAT ENP quote but keeps the processing fee", () => {
+		const breakdown = computeMeetingPaymentBreakdown(300, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+		})
+		// base 300 → card 3% = 9 → no VAT → total 309
+		expect(breakdown.processingFeePhp).toBe(9)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(309)
+	})
 })
 
 describe("computeCashMeetingPaymentBreakdown", () => {
@@ -169,5 +180,31 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(36)
 		expect(breakdown.totalPhp).toBe(336)
+	})
+
+	it("omits VAT for a Non-VAT ENP quote", () => {
+		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2, false)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(300)
+	})
+})
+
+describe("₱0 notarial quote", () => {
+	it.each([
+		["card", () => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2 })],
+		[
+			"QR Ph flat MDR",
+			() => computeMeetingPaymentBreakdown(0, { qreditsConsumed: 2, paymentBrandLabel: "QR Ph" }),
+		],
+		["tokens", () => computeTokensMeetingPaymentBreakdown(0, 2)],
+		["cash", () => computeCashMeetingPaymentBreakdown(0, 2)],
+	])("bills the client ₱0 but keeps the Qredit count (%s)", (_label, compute) => {
+		const breakdown = compute()
+		expect(breakdown.notarialFeePhp).toBe(0)
+		expect(breakdown.qreditsConsumed).toBe(2)
+		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(0)
 	})
 })

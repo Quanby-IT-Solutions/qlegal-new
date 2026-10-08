@@ -1089,10 +1089,13 @@ class _DocumentRow extends StatelessWidget {
                     // under a heading that already said it. A listener moving row by row
                     // has no tab in earshot, so the announcement keeps it — the same
                     // short-on-the-eye, full-in-the-ear rule the filter chips follow.
-                    Text(document.title, style: theme.textTheme.titleMedium),
+                    QWordSafeText(
+                      document.title,
+                      style: theme.textTheme.titleMedium,
+                    ),
                     if (document.reference != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),
-                      Text(
+                      QWordSafeText(
                         l10n.docListReference(document.reference!),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -1101,7 +1104,7 @@ class _DocumentRow extends StatelessWidget {
                     ],
                     if (facts != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),
-                      Text(
+                      QWordSafeText(
                         facts,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -1127,10 +1130,10 @@ class _DocumentRow extends StatelessWidget {
           // a second column; at this width, with a Filipino status name, that column is
           // what overflows — and losing the last word of a status is losing the row's
           // point. Given the full width it is the reference's pill and it still wraps.
-          QStatusBadge(label: label, tone: status.tone),
+          QStatusBadge(label: label, tone: status.tone, wordSafe: true),
           if (detail != null || date != null) ...<Widget>[
             const SizedBox(height: AppSpacing.xxs),
-            Text(
+            QWordSafeText(
               detail ?? date!,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

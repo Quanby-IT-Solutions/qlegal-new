@@ -116,12 +116,16 @@ void main() {
       // **Exercised, not grepped.** The previous version searched the source for
       // `fileObjectId`; changing the field the loop actually read left that string
       // elsewhere in the file, so the test passed with the app broken (`WN-212`).
+      //
+      // `file-2` rather than `file-1`: the route orders by `desc(createdAt)`, so the
+      // last row is the document the client attached first, and that is the one called
+      // Document 1 (`WN-294`).
       expect(
         HttpIenSigningReader.firstFileObjectId(<Object?>[
           <String, Object?>{'fileObjectId': 'file-1', 'documentName': 'Test'},
           <String, Object?>{'fileObjectId': 'file-2'},
         ]),
-        'file-1',
+        'file-2',
       );
     });
 

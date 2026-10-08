@@ -134,39 +134,48 @@ class _NotaryCaption extends StatelessWidget {
         horizontal: AppSpacing.sm,
         vertical: AppSpacing.xs,
       ),
-      child: Row(
+      // A Wrap, not a Row with an Expanded: at 200% the status squeezed the name into a
+      // sliver and broke it letter by letter (the 200% sweep, 2026-10-07). The status now
+      // moves under the name when both do not fit.
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xxs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  'Atty. Maria Reyes',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.onInverseSurface,
-                  ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Atty. Maria Reyes',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
                 ),
-                Text(
-                  'Notary video',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onInverseSurface,
-                  ),
+              ),
+              Text(
+                'Notary video',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Icon(
-            Icons.circle,
-            size: AppSizing.iconSm,
-            color: theme.colorScheme.primaryContainer,
-          ),
-          const SizedBox(width: AppSpacing.xxs),
-          Text(
-            'Connected',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onInverseSurface,
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.circle,
+                size: AppSizing.iconSm,
+                color: theme.colorScheme.primaryContainer,
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Text(
+                'Connected',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onInverseSurface,
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { UserProfile } from "@repo/contracts"
 
 import { SiteNav } from "@/features/navigation/components/site-nav"
+import type { SiteRole } from "@/features/navigation/nav-config"
 
 vi.mock("next/image", async () => {
 	const React = await import("react")
@@ -217,7 +218,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 	}
 }
 
-function renderSiteNav(profileData: UserProfile) {
+function renderSiteNav(profileData: UserProfile, roleOverride?: SiteRole) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
 			queries: { retry: false },
@@ -232,7 +233,7 @@ function renderSiteNav(profileData: UserProfile) {
 					image: profileData.avatarUrl,
 					name: profileData.name,
 				}}
-				role={profileData.role === "enp" ? "enp" : "client"}
+				role={roleOverride ?? (profileData.role === "enp" ? "enp" : "client")}
 				profile={profileData}
 			/>
 		</QueryClientProvider>
@@ -286,6 +287,22 @@ describe("SiteNav account controls", () => {
 				rollNumber: "12345",
 				commissionNumber: "NPN-001",
 			})
+		)
+
+		expect(screen.getByText("ENP Certified")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()
+	})
+
+	it("uses refreshed bootstrap role over stale server role", () => {
+		renderSiteNav(
+			profile({
+				role: "enp",
+				hasEnpProfile: true,
+				accountRoleBadge: "enp",
+				rollNumber: "12345",
+				commissionNumber: "NPN-001",
+			}),
+			"client"
 		)
 
 		expect(screen.getByText("ENP Certified")).toBeInTheDocument()

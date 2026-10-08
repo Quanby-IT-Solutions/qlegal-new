@@ -6,9 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/text_scale/app_text_scale.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
-import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
-import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/features/settings/presentation/widgets/compact_text_size_control.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
@@ -42,8 +40,8 @@ void main() {
       // Haptic and sound toggles — FND-3, SF-32.
       expect(find.text(l10n.setHaptics), findsOneWidget);
       expect(find.text(l10n.setSounds), findsOneWidget);
-      // Privacy, legal documents, version/build, Contact us.
-      expect(find.text(l10n.setSectionPrivacy), findsWidgets);
+      // Legal documents, version/build, Contact us. "Privacy and my data" was removed
+      // with the data-rights surface it led to (`WN-290`).
       expect(find.text(l10n.setLegal), findsOneWidget);
       expect(find.text(l10n.setVersion('1.0.0', '42')), findsOneWidget);
       expect(find.text(l10n.setContact), findsOneWidget);
@@ -118,7 +116,6 @@ void main() {
         harness.settings(
           onLanguage: () => tapped.add('language'),
           onNotifications: () => tapped.add('notifications'),
-          onPrivacy: () => tapped.add('privacy'),
           onContact: () => tapped.add('contact'),
         ),
       );
@@ -137,17 +134,7 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pump();
       }
-      await tester.ensureVisible(find.text(l10n.setPrivacySubtitle));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.setPrivacySubtitle));
-      await tester.pump();
-
-      expect(tapped, <String>[
-        'language',
-        'notifications',
-        'contact',
-        'privacy',
-      ]);
+      expect(tapped, <String>['language', 'notifications', 'contact']);
     });
 
     test('Settings is gated on a session, not on verification (FR-NAV-04)', () {
@@ -156,13 +143,11 @@ void main() {
         'settings',
         'settingsLanguage',
         'settingsNotifications',
-        'settingsPrivacy',
       ]) {
         final AppRoute? route = RouteRegistry.byName(name);
         expect(route, isNotNull, reason: '$name must be published (FR-NAV-07)');
         expect(route!.gate, RouteGate.session, reason: name);
       }
-      expect(RouteRegistry.byName('settingsPrivacy')!.helpTopic, 'privacy');
     });
   });
 
@@ -230,7 +215,6 @@ void main() {
             onAppearance: () {},
             onLanguage: () {},
             onNotifications: () {},
-            onPrivacy: () {},
             onLegal: () {},
             onContact: () {},
             onSignOut: () {},
@@ -240,21 +224,6 @@ void main() {
             onHapticChanged: (bool _) {},
             onSoundChanged: (bool _) {},
           ),
-        ),
-      );
-    });
-
-    testWidgets('Privacy survives 100/150/200% and the guard rail', (
-      WidgetTester tester,
-    ) async {
-      await SnapshotHarness.verify(
-        tester,
-        name: 'set-1/privacy',
-        builder: (BuildContext context) => PrivacyScreen(
-          onExercise: (DataRight _) {},
-          onContact: () {},
-          onEditLegalName: () {},
-          onBack: () {},
         ),
       );
     });

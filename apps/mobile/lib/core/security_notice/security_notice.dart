@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The data-security notice (Annex A, FR-ON-07, SEC-07).
@@ -73,7 +74,7 @@ class QSecurityNotice extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xxs),
-        Text(
+        QWordSafeText(
           body,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: AppTextColors.onBrand,

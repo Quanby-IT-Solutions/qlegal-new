@@ -94,6 +94,34 @@ class AppConfig {
     defaultValue: '',
   );
 
+  /// STUN servers used to learn this device's public egress address, comma-separated
+  /// (`stun:host:3478`) — `WN-295`.
+  ///
+  /// **The server for the VPN path-mismatch check, and deliberately not a default.** The
+  /// backend compares the address it saw on the request against the one the client reports
+  /// reaching the internet from, and calls a disagreement `vpn_detected`. Web learns its
+  /// own address from `api64.ipify.org` with Google's STUN behind it — two third parties
+  /// learning a user's address from a legal-services app, neither of them pinned, because
+  /// SEC-01 covers the API host only.
+  ///
+  /// Empty here, so a build makes no such call and behaves exactly as it did before this
+  /// existed: the probe answers nothing, the app sends no `browserPublicIp`, and the
+  /// server simply has no second opinion. Point it at the deployment's own LiveKit or
+  /// coturn host and the detector turns on with no third party involved.
+  ///
+  /// Build-time rather than a catalogue value because it is infrastructure, and because a
+  /// gate's inputs should not be changeable without a release.
+  static const String stunServers = String.fromEnvironment(
+    'STUN_SERVERS',
+    defaultValue: '',
+  );
+
+  /// [stunServers], split and cleaned. Empty disables the egress probe.
+  static List<String> get stunUrls => <String>[
+    for (final String url in stunServers.split(','))
+      if (url.trim().isNotEmpty) url.trim(),
+  ];
+
   /// The hotline's operating hours, as displayed (FR-SUP-02). Empty until #9.
   static const String supportHours = String.fromEnvironment(
     'SUPPORT_HOURS',

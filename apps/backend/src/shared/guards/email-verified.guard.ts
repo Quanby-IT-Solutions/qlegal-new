@@ -34,8 +34,8 @@ function isAllowedPath(pathname: string): boolean {
 	// Allow real MFA OTP routes only (ATH-2: no admin-session / other MFA bypass paths).
 	if (/^\/api\/v\d+\/email\/mfa\/(status|request|verify|preference)\b/.test(pathname)) return true
 
-	// Allow profile/me so the frontend can decide redirects.
-	if (/^\/api\/v\d+\/profile\/me\b/.test(pathname)) return true
+	// Allow profile reads so the frontend can decide redirects.
+	if (/^\/api\/v\d+\/profile\/(?:me|bootstrap)\b/.test(pathname)) return true
 
 	// Dev utilities (controller enforces NODE_ENV !== production).
 	if (/^\/api\/v\d+\/dev\b/.test(pathname)) return true

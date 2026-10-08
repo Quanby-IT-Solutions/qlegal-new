@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto"
 import { createEnv } from "@t3-oss/env-core"
-import { betterAuth } from "better-auth"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
 import { bearer, emailOTP, openAPI } from "better-auth/plugins"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { createDBClient } from "@repo/db/client"
@@ -12,7 +13,20 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import {
+	createDrizzleGlobalProfileStore,
+	ensureGlobalProfileForAuthUser,
+} from "./global-profile.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	DEFAULT_PLATFORM_ID,
+	getCurrentAuthPlatformId,
+	NOTARIO_PLATFORM_ID,
+	PLATFORM_ID_COOKIE_NAME,
+	resolvePlatformIdFromHeaders,
+	setCurrentAuthPlatformContext,
+} from "./platform-context.js"
+import { withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -85,11 +99,7 @@ function isPlaceholderValue(value: string): boolean {
  * apart because "deliberately off" and "set, but wrong" are the two cases this function
  * could not previously tell apart.
  */
-export type GoogleOAuthDisabledReason =
-	| "absent"
-	| "partial"
-	| "placeholder"
-	| "malformed-client-id"
+export type GoogleOAuthDisabledReason = "absent" | "partial" | "placeholder" | "malformed-client-id"
 
 /**
  * Explains a missing Google provider, without deciding anything.
@@ -114,13 +124,13 @@ export function diagnoseGoogleOAuth(opts: {
 }
 
 const GOOGLE_OAUTH_DIAGNOSTICS: Record<GoogleOAuthDisabledReason, string> = {
-	absent:
+	"absent":
 		"GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are unset — Google sign-in is disabled. " +
 		"This is expected in local development and a misconfiguration anywhere a user signs in.",
-	partial:
+	"partial":
 		"Only one of GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is set — Google sign-in is disabled. " +
 		"Half a credential pair is always a mistake; set both or neither.",
-	placeholder:
+	"placeholder":
 		"GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET still holds a placeholder value — Google " +
 		"sign-in is disabled. The value was copied from .env.example and not replaced.",
 	"malformed-client-id":
@@ -156,6 +166,128 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	}
 
 	return { clientId: clientId!, clientSecret: clientSecret! }
+}
+
+async function resolveCurrentAuthPlatformId(): Promise<string> {
+	return getCurrentAuthPlatformId()
+}
+
+export async function ensurePlatformUserForAuthSession(
+	db: ReturnType<typeof createDBClient>,
+	globalProfileStore: ReturnType<typeof createDrizzleGlobalProfileStore>,
+	input: {
+		userId: string
+		platformId: string
+	}
+): Promise<string> {
+	const [sourceUser] = await db
+		.select({
+			id: users.id,
+			platformId: users.platformId,
+			globalProfileId: users.globalProfileId,
+			email: users.email,
+			name: users.name,
+			image: users.image,
+			emailVerified: users.emailVerified,
+			emailMfaEnabled: users.emailMfaEnabled,
+		})
+		.from(users)
+		.where(eq(users.id, input.userId))
+		.limit(1)
+
+	if (!sourceUser) return input.userId
+
+	const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+		userId: sourceUser.id,
+		email: sourceUser.email,
+		name: sourceUser.name,
+		image: sourceUser.image,
+		emailVerified: sourceUser.emailVerified,
+	})
+
+	if (sourceUser.platformId === input.platformId) return input.userId
+
+	const [existingPlatformUser] = await db
+		.select({ id: users.id })
+		.from(users)
+		.where(
+			sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = lower(${sourceUser.email})`
+		)
+		.limit(1)
+
+	const platformUserId = existingPlatformUser?.id ?? `${input.platformId}__${randomUUID()}`
+	if (!existingPlatformUser) {
+		await db.insert(users).values({
+			id: platformUserId,
+			platformId: input.platformId,
+			globalProfileId: globalProfile?.id ?? sourceUser.globalProfileId,
+			email: sourceUser.email,
+			name: sourceUser.name,
+			image: sourceUser.image,
+			emailVerified: sourceUser.emailVerified,
+			emailMfaEnabled: sourceUser.emailMfaEnabled,
+			platformRole: "none",
+			activeWorkspace: "personal",
+		})
+	} else if (globalProfile) {
+		await globalProfileStore.attachUserToGlobalProfile({
+			userId: platformUserId,
+			globalProfileId: globalProfile.id,
+		})
+	}
+
+	const sourceAccounts = await db
+		.select({
+			platformId: accounts.platformId,
+			accountId: accounts.accountId,
+			providerId: accounts.providerId,
+			accessToken: accounts.accessToken,
+			refreshToken: accounts.refreshToken,
+			idToken: accounts.idToken,
+			accessTokenExpiresAt: accounts.accessTokenExpiresAt,
+			refreshTokenExpiresAt: accounts.refreshTokenExpiresAt,
+			scope: accounts.scope,
+			password: accounts.password,
+		})
+		.from(accounts)
+		.where(eq(accounts.userId, sourceUser.id))
+
+	const now = new Date()
+	for (const account of sourceAccounts) {
+		await db
+			.insert(accounts)
+			.values({
+				id: randomUUID(),
+				platformId: input.platformId,
+				accountId: account.accountId,
+				providerId: account.providerId,
+				userId: platformUserId,
+				accessToken: account.accessToken,
+				refreshToken: account.refreshToken,
+				idToken: account.idToken,
+				accessTokenExpiresAt: account.accessTokenExpiresAt,
+				refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+				scope: account.scope,
+				password: account.password,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [accounts.platformId, accounts.providerId, accounts.accountId],
+				set: {
+					userId: platformUserId,
+					accessToken: account.accessToken,
+					refreshToken: account.refreshToken,
+					idToken: account.idToken,
+					accessTokenExpiresAt: account.accessTokenExpiresAt,
+					refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+					scope: account.scope,
+					password: account.password,
+					updatedAt: now,
+				},
+			})
+	}
+
+	return platformUserId
 }
 
 export type AuthUserCreatedPayload = {
@@ -316,6 +448,18 @@ const AUTH_COOKIE_KEYS = [
 	"account_data",
 	"dont_remember",
 ] as const
+const platformIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "platformId",
+} as const
+const globalProfileIdAuthField = {
+	type: "string",
+	required: false,
+	input: false,
+	fieldName: "globalProfileId",
+} as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
@@ -340,6 +484,79 @@ interface ResolveOAuthCookieCleanupTargetsInput {
 interface AssertProductionOAuthConfigInput {
 	nodeEnv: string | undefined
 	betterAuthUrl: string | undefined
+}
+
+export type HeadersLike = Record<string, string | string[] | undefined>
+
+function headerValue(headers: HeadersLike, name: string): string | undefined {
+	const lowerName = name.toLowerCase()
+	const value =
+		headers[name] ?? Object.entries(headers).find(([key]) => key.toLowerCase() === lowerName)?.[1]
+	if (Array.isArray(value)) return value[0]
+	return value
+}
+
+function normalizeOrigin(value: string | undefined): string | null {
+	const trimmed = value?.trim()
+	if (!trimmed) return null
+	try {
+		const url = new URL(trimmed)
+		return url.origin
+	} catch {
+		return null
+	}
+}
+
+export function normalizeTrustedOrigins(value: string | undefined): string[] {
+	const origins = new Set<string>()
+	for (const raw of value?.split(",") ?? []) {
+		const origin = normalizeOrigin(raw)
+		if (origin) origins.add(origin)
+	}
+	return [...origins]
+}
+
+function originFromForwardedHeaders(headers: HeadersLike): string | null {
+	const proto = headerValue(headers, "x-forwarded-proto")?.split(",", 1)[0]?.trim()
+	const host = headerValue(headers, "x-forwarded-host")?.split(",", 1)[0]?.trim()
+	if (!proto || !host) return null
+	return normalizeOrigin(`${proto}://${host}`)
+}
+
+function originFromHostHeader(headers: HeadersLike): string | null {
+	const host = headerValue(headers, "host")?.trim()
+	if (!host) return null
+	return normalizeOrigin(`http://${host}`)
+}
+
+export function resolveRequestAuthOrigin(input: {
+	headers: HeadersLike
+	configuredBaseUrl?: string
+	trustedOrigins: string[]
+	nodeEnv?: string
+}): string | undefined {
+	const trustedOrigins = new Set(
+		input.trustedOrigins
+			.map(origin => normalizeOrigin(origin))
+			.filter((origin): origin is string => Boolean(origin))
+	)
+	const configuredBaseUrl = normalizeOrigin(input.configuredBaseUrl)
+	if (configuredBaseUrl) trustedOrigins.add(configuredBaseUrl)
+
+	const requestOrigin = normalizeOrigin(headerValue(input.headers, "origin"))
+	if (requestOrigin && trustedOrigins.has(requestOrigin)) return requestOrigin
+
+	const forwardedOrigin = originFromForwardedHeaders(input.headers)
+	if (forwardedOrigin && trustedOrigins.has(forwardedOrigin)) return forwardedOrigin
+
+	if (input.nodeEnv !== "production") {
+		const hostOrigin = originFromHostHeader(input.headers)
+		if (hostOrigin) return hostOrigin
+	}
+
+	if (configuredBaseUrl) return configuredBaseUrl
+	if (input.nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
+	return undefined
 }
 
 /**
@@ -537,6 +754,13 @@ function readRequestCookieHeader(ctx: {
 	return null
 }
 
+function readRequestHeaders(ctx: {
+	headers?: Headers
+	request?: { headers?: Headers }
+}): Headers | undefined {
+	return ctx.headers ?? ctx.request?.headers
+}
+
 function expireAuthCookieTarget(
 	ctx: {
 		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
@@ -678,6 +902,25 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+function setPlatformCookie(
+	ctx: {
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	platformId: string,
+	baseURL?: string
+) {
+	ctx.setCookie(PLATFORM_ID_COOKIE_NAME, platformId, {
+		httpOnly: true,
+		maxAge: 60 * 10,
+		path: "/",
+		sameSite: "lax",
+		secure: resolveUseSecureCookies({
+			nodeEnv: process.env.NODE_ENV,
+			baseURL,
+		}),
+	})
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -715,13 +958,114 @@ function emailSignUpHandoffPlugin() {
 	}
 }
 
-function resolveBetterAuthBaseURL(): string | undefined {
-	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
+function platformContextPlugin(baseURL?: string) {
+	return {
+		id: "platform-context",
+		hooks: {
+			before: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const headers = readRequestHeaders(ctx)
+						setCurrentAuthPlatformContext(headers)
+					}),
+				},
+			],
+			after: [
+				{
+					matcher() {
+						return true
+					},
+					handler: createAuthMiddleware(async ctx => {
+						setPlatformCookie(ctx, resolvePlatformIdFromHeaders(readRequestHeaders(ctx)), baseURL)
+					}),
+				},
+			],
+		},
+	}
+}
+
+function tenantAuthSchemaPlugin() {
+	return {
+		id: "tenant-auth-schema",
+		schema: {
+			user: {
+				fields: {
+					platformId: platformIdAuthField,
+					globalProfileId: globalProfileIdAuthField,
+				},
+			},
+			session: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+			account: {
+				fields: {
+					platformId: platformIdAuthField,
+				},
+			},
+		},
+	}
+}
+
+export function resolveBetterAuthBaseURL(baseURL?: string): string | undefined {
+	const normalizedBaseURL = normalizeOrigin(baseURL)
+	if (normalizedBaseURL) return normalizedBaseURL
+	const configuredBaseURL = normalizeOrigin(authEnv.BETTER_AUTH_URL)
+	if (configuredBaseURL) return configuredBaseURL
 	// Nest often runs without NODE_ENV in .env; treat unset as non-production so OAuth
 	// redirect_uri targets Next (:3201), not the proxied Nest listener (:3200).
 	const nodeEnv = process.env.NODE_ENV ?? "development"
 	if (nodeEnv !== "production") return DEV_DEFAULT_PUBLIC_ORIGIN
 	return undefined
+}
+
+function resolveTrustedOrigins(baseURL?: string): string[] {
+	const origins = new Set(normalizeTrustedOrigins(authEnv.BETTER_AUTH_TRUSTED_ORIGINS))
+	const normalizedBaseURL = normalizeOrigin(baseURL)
+	if (normalizedBaseURL) origins.add(normalizedBaseURL)
+	return [...origins]
+}
+
+function originMatchesPlatform(origin: string, platformId: string | null | undefined): boolean {
+	const hostname = hostnameFromOrigin(origin)?.toLowerCase() ?? ""
+	if (platformId === NOTARIO_PLATFORM_ID) return hostname.includes("notario")
+	if (platformId === DEFAULT_PLATFORM_ID) return hostname.includes("qlegal")
+	return false
+}
+
+export function rewriteAuthUrlForPlatform(
+	url: string,
+	input: {
+		platformId?: string | null
+		trustedOrigins?: readonly string[]
+	} = {}
+): string {
+	const normalizedUrlOrigin = normalizeOrigin(url)
+	if (!normalizedUrlOrigin) return url
+
+	const trustedOrigins = (
+		input.trustedOrigins ?? normalizeTrustedOrigins(authEnv.BETTER_AUTH_TRUSTED_ORIGINS)
+	)
+		.map(origin => normalizeOrigin(origin))
+		.filter((origin): origin is string => Boolean(origin))
+	const platformOrigin = trustedOrigins.find(origin =>
+		originMatchesPlatform(origin, input.platformId)
+	)
+	if (!platformOrigin || platformOrigin === normalizedUrlOrigin) return url
+
+	try {
+		const nextUrl = new URL(url)
+		const nextOrigin = new URL(platformOrigin)
+		nextUrl.protocol = nextOrigin.protocol
+		nextUrl.host = nextOrigin.host
+		return nextUrl.toString()
+	} catch {
+		return url
+	}
 }
 
 /**
@@ -735,8 +1079,19 @@ function resolveBetterAuthBaseURL(): string | undefined {
  *
  * @returns Better Auth instance
  */
-export function createAuth(): ReturnType<typeof betterAuth> {
+export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
+	const globalProfileStore = createDrizzleGlobalProfileStore(db)
+	const authAdapter = drizzleAdapter(db, {
+		provider: "pg",
+		schema: {
+			users,
+			sessions,
+			accounts,
+			verifications,
+		},
+		usePlural: true,
+	})
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
 	assertProductionOAuthConfig({
@@ -744,42 +1099,78 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
 	})
 
-	const baseURL = resolveBetterAuthBaseURL()
+	const baseURL = resolveBetterAuthBaseURL(options.baseURL)
 	const useSecureCookies = resolveUseSecureCookies({
 		nodeEnv: process.env.NODE_ENV,
 		baseURL,
 	})
 
 	return betterAuth({
-		database: drizzleAdapter(db, {
-			provider: "pg",
-			schema: {
-				users,
-				sessions,
-				accounts,
-				verifications,
-			},
-			usePlural: true,
-		}),
+		database: (options: BetterAuthOptions) =>
+			withTenantScopedAuthAdapter(
+				authAdapter(options),
+				resolveCurrentAuthPlatformId,
+				async (query, input) => {
+					const [userRow] = await db
+						.select()
+						.from(users)
+						.where(
+							sql`${users.platformId} = ${input.platformId} and lower(${users.email}) = ${input.email}`
+						)
+						.limit(1)
+					if (!userRow) return null
+					const join = query.join
+					if (!join || typeof join !== "object" || !("account" in join)) return userRow
+
+					const accountRows = await db
+						.select()
+						.from(accounts)
+						.where(eq(accounts.userId, userRow.id))
+					return { ...userRow, account: accountRows }
+				}
+			),
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
 		databaseHooks: {
 			user: {
 				create: {
-					before: async user => ({
-						data: {
-							...user,
-							emailVerified: true,
-							// Super-admin controlled default; users can still change it in Settings → Security.
-							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
-						},
-					}),
+					before: async (user, context) => {
+						const platformId = resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {}))
+						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+							email: user.email,
+							name: user.name,
+							image: (user as { image?: string | null }).image ?? null,
+							emailVerified: (user as { emailVerified?: boolean | null }).emailVerified ?? true,
+						})
+
+						return {
+							data: {
+								...user,
+								platformId,
+								globalProfileId: globalProfile?.id,
+								emailVerified: true,
+								// Super-admin controlled default; users can still change it in Settings → Security.
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
+							},
+						}
+					},
 					after: async user => {
+						const createdPlatformId =
+							(user as { platformId?: string | null }).platformId ?? resolvePlatformIdFromHeaders()
+						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
+							userId: user.id,
+							email: user.email,
+							name: user.name,
+							image: (user as { image?: string | null }).image ?? null,
+							emailVerified: (user as { emailVerified?: boolean | null }).emailVerified ?? true,
+						})
 						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
+								platformId: createdPlatformId,
+								globalProfileId: globalProfile?.id,
 								emailVerified: true,
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
@@ -819,8 +1210,57 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				create: {
+					before: async (account, context) => {
+						const [userRow] = await db
+							.select({
+								id: users.id,
+								email: users.email,
+								name: users.name,
+								image: users.image,
+								emailVerified: users.emailVerified,
+								globalProfileId: users.globalProfileId,
+							})
+							.from(users)
+							.where(eq(users.id, account.userId))
+							.limit(1)
+						if (userRow) {
+							await ensureGlobalProfileForAuthUser(globalProfileStore, {
+								userId: userRow.id,
+								email: userRow.email,
+								name: userRow.name,
+								image: userRow.image,
+								emailVerified: userRow.emailVerified,
+								providerId: account.providerId,
+								accountId: account.accountId,
+							})
+						}
+
+						return {
+							data: {
+								...account,
+								platformId: resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {})),
+							},
+						}
+					},
+				},
+			},
 			session: {
 				create: {
+					before: async (session, context) => {
+						const platformId = resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {}))
+						return {
+							data: {
+								...session,
+								platformId,
+								userId: await ensurePlatformUserForAuthSession(db, globalProfileStore, {
+									userId: session.userId,
+									platformId,
+								}),
+							},
+						}
+					},
 					after: async (session, context) => {
 						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
@@ -873,13 +1313,15 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
+				const platformId =
+					(user as { platformId?: string | null }).platformId ?? getCurrentAuthPlatformId()
 				await notifyPasswordResetEmail({
 					user: {
 						id: user.id,
 						email: user.email,
 						name: user.name?.trim() || "",
 					},
-					url,
+					url: rewriteAuthUrlForPlatform(url, { platformId }),
 				})
 			},
 		},
@@ -892,7 +1334,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				},
 			},
 		}),
-		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		trustedOrigins: resolveTrustedOrigins(baseURL),
 		/**
 		 * BEN-6 — the two anonymous routes that send mail and create accounts.
 		 *
@@ -931,10 +1373,24 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		},
 		session: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,
 			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
 			updateAge: 60 * 60 * 24,
+		},
+		user: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+				globalProfileId: globalProfileIdAuthField,
+			},
+		},
+		account: {
+			additionalFields: {
+				platformId: platformIdAuthField,
+			},
 		},
 		advanced: {
 			useSecureCookies,
@@ -961,6 +1417,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			tenantAuthSchemaPlugin(),
+			platformContextPlugin(baseURL),
 			authCookieCleanupPlugin(),
 			/**
 			 * BEN-1 — bearer-token authentication for native clients.
@@ -1047,18 +1505,33 @@ export function createAuth(): ReturnType<typeof betterAuth> {
  *
  * Lazy initialization to ensure environment variables are loaded before creating the instance.
  */
+const DEFAULT_AUTH_INSTANCE_KEY = "__default__"
 let _auth: ReturnType<typeof betterAuth> | null = null
+const authInstancesByOrigin = new Map<string, ReturnType<typeof betterAuth>>()
 
 /**
  * Clear the cached auth instance. Call this when configuration changes.
  */
 export function clearAuthCache(): void {
 	_auth = null
+	authInstancesByOrigin.clear()
+}
+
+export function getAuthForOrigin(origin?: string): ReturnType<typeof betterAuth> {
+	const baseURL = resolveBetterAuthBaseURL(origin)
+	const cacheKey = baseURL ?? DEFAULT_AUTH_INSTANCE_KEY
+	const cached = authInstancesByOrigin.get(cacheKey)
+	if (cached) return cached
+
+	const auth = createAuth(baseURL ? { baseURL } : {})
+	authInstancesByOrigin.set(cacheKey, auth)
+	if (cacheKey === resolveBetterAuthBaseURL()) _auth = auth
+	return auth
 }
 
 export function getAuth(): ReturnType<typeof betterAuth> {
 	if (!_auth) {
-		_auth = createAuth()
+		_auth = getAuthForOrigin(resolveBetterAuthBaseURL())
 	}
 	return _auth!
 }

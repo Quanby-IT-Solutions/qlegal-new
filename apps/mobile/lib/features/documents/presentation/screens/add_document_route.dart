@@ -85,9 +85,28 @@ class AddDocumentRoute extends ConsumerStatefulWidget {
   ConsumerState<AddDocumentRoute> createState() => _AddDocumentRouteState();
 }
 
-class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
+class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
+    with WidgetsBindingObserver {
   UploadRejection? _rejection;
   bool _busy = false;
+
+  /// Which pick the screen is waiting on (`WN-291`).
+  ///
+  /// Bumped when one starts, so an answer from a pick the user has already given up on
+  /// cannot land on top of a newer one — and cannot upload a file chosen two attempts ago.
+  int _pick = 0;
+
+  /// Clears [_busy] when a pick comes back from the picker with nothing at all.
+  Timer? _abandonedPick;
+
+  /// How long after returning to the app a pick has to answer before it is treated as lost.
+  ///
+  /// **The return is the signal, not the clock.** Android runs the chooser in its own
+  /// activity, so while the user is browsing this app is paused; coming back is what says
+  /// the choosing is over. The result normally lands a moment after that, which is what
+  /// this waits for — long enough that a good answer is never thrown away, short enough
+  /// that a lost one does not leave the screen inert for as long as the user stays on it.
+  static const Duration _pickGrace = Duration(seconds: 2);
 
   /// What the refused set came to, so the message can name it (NPR-1).
   ///
@@ -111,6 +130,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Read, not watched: the manager is `keepAlive` and app-wide, and this screen wants
     // its stream rather than a rebuild on the notifier's identity.
     _queue = ref.read(uploadManagerProvider).changes.listen((
@@ -135,8 +155,34 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _abandonedPick?.cancel();
     unawaited(_queue?.cancel());
     super.dispose();
+  }
+
+  /// **Coming back to the app is what says the choosing is over** (`WN-291`).
+  ///
+  /// Reported from a device: "when i choose from files again its not working". Taps were
+  /// reaching the window and the app did nothing with them. `_busy` gates every control
+  /// here — the source tiles, the camera's add-a-page, the upload-limit choice — and it
+  /// was cleared only by the pick answering. Android's chooser is another activity, and a
+  /// result can be lost on the way back: the plugin's pending result is dropped when the
+  /// activity is recreated under memory pressure, and the next call is then refused as
+  /// `already_active`. The future never completes, `_busy` stays true, and the screen is
+  /// silently inert for as long as the user stays on it — with no message, because the
+  /// code path that writes one is the one that never ran.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_busy) return;
+    _abandonedPick?.cancel();
+    _abandonedPick = Timer(_pickGrace, () {
+      if (!mounted || !_busy) return;
+      // A new pick, so the lost one cannot arrive later and take the screen back.
+      _pick++;
+      setState(() => _busy = false);
+      _report(context.l10n.docPickerNoAnswer);
+    });
   }
 
   /// Non-null once the user is photographing pages.
@@ -165,6 +211,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
 
       setState(() {
         _rejection = null;
+        _notice = null;
         _cameraDenied = false;
         _session = const CaptureSession.empty();
       });
@@ -172,13 +219,18 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
       return;
     }
 
+    final int pick = ++_pick;
     setState(() {
       _rejection = null;
       _rejectedTotalBytes = null;
+      _notice = null;
       _busy = true;
     });
     final DocumentChoice choice = await _intake.choose(source);
-    if (!mounted) return;
+    // A pick the screen has moved on from — see [didChangeAppLifecycleState] — must not
+    // land on top of the one it is waiting for now.
+    if (!mounted || pick != _pick) return;
+    _abandonedPick?.cancel();
     setState(() => _busy = false);
 
     switch (choice) {
@@ -314,12 +366,21 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
     }
   }
 
+  /// What went wrong, where the user is looking (`WN-291`).
+  ///
+  /// **Not a snackbar.** This page is pushed over the wizard and owns no `Scaffold`, so
+  /// `ScaffoldMessenger` handed every one of these to the wizard's messenger underneath —
+  /// behind an opaque full-screen page. QA-DOC-1 found that for the refused camera and
+  /// moved that one message onto the screen; the other five kept going behind it, which
+  /// is why a picker that would not open looked like a tap that did nothing.
   void _report(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    setState(() => _notice = message);
   }
+
+  /// The last thing that went wrong, or null. Cleared whenever the user starts something
+  /// new, because a message about the previous attempt reads as a verdict on this one.
+  String? _notice;
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +424,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute> {
     final RequestDraft? draft = ref.watch(requestDraftControllerProvider).value;
     final int? chosenLimitMb = draft?.uploadLimitMb;
     return AddDocumentScreen(
+      notice: _notice,
       onChoose: _busy ? (DocumentSource _) {} : _choose,
       onBack: widget.onBack,
       rejection: _rejection,

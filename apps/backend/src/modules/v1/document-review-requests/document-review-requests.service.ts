@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm"
 
 import {
 	clampPreSignedSessionSignerCount,
@@ -76,6 +76,7 @@ import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -110,8 +111,10 @@ import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
+	parseConsultationScheduledAtForSend,
 	parseQuoteProposedSlotsForSend,
 	resolveAcceptedQuoteSlot,
+	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
 import {
@@ -257,6 +260,10 @@ export class DocumentReviewRequestsService {
 		private readonly quoteEinvoice: QuoteEinvoiceService
 	) {}
 
+	private reviewPlatformFilter(ctx: QlegalSessionContext): SQL {
+		return eq(documentReviewRequests.platformId, ctx.platformId)
+	}
+
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
@@ -377,7 +384,7 @@ export class DocumentReviewRequestsService {
 		const rows = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(visibility)
+			.where(and(this.reviewPlatformFilter(ctx), visibility))
 			.orderBy(desc(documentReviewRequests.createdAt))
 
 		const visible = canBrowseOpenPool ? await this.filterOpenPoolByFirm(ctx.userId, rows) : rows
@@ -430,7 +437,7 @@ export class DocumentReviewRequestsService {
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, id))
+			.where(and(eq(documentReviewRequests.id, id), this.reviewPlatformFilter(ctx)))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
@@ -452,7 +459,7 @@ export class DocumentReviewRequestsService {
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, id))
+			.where(and(eq(documentReviewRequests.id, id), this.reviewPlatformFilter(ctx)))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
@@ -554,13 +561,15 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
 
+		const platformId = ctx.platformId ?? "qlegal"
+
 		// Bootstrap a client profile if missing (mirrors appointments.create logic)
 		let canSendAsClient = ctx.role === "client"
 		if (!canSendAsClient) {
 			const [existingClient] = await db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, ctx.userId))
+				.where(and(eq(clientProfiles.userId, ctx.userId), eq(clientProfiles.platformId, platformId)))
 				.limit(1)
 			canSendAsClient = Boolean(existingClient)
 		}
@@ -574,7 +583,13 @@ export class DocumentReviewRequestsService {
 				const { firstName, lastName } = splitDisplayName(user.name ?? "")
 				await db
 					.insert(clientProfiles)
-					.values({ userId: ctx.userId, firstName, lastName, updatedAt: new Date() })
+					.values({
+						userId: ctx.userId,
+						platformId,
+						firstName,
+						lastName,
+						updatedAt: new Date(),
+					})
 					.onConflictDoNothing({ target: clientProfiles.userId })
 				canSendAsClient = true
 			}
@@ -588,12 +603,12 @@ export class DocumentReviewRequestsService {
 		// ENPs booking as a principal verified identity on their ENP profile, not the client one.
 		const kyc =
 			ctx.role === "enp"
-				? await assertProfileKycVerified(ctx.userId, "enp", "booking")
-				: await assertProfileKycVerified(ctx.userId, "client", "booking")
+				? await assertProfileKycVerified(ctx.userId, "enp", "booking", platformId)
+				: await assertProfileKycVerified(ctx.userId, "client", "booking", platformId)
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
-		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId, platformId)
 		if (!clientGovId.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
@@ -702,6 +717,7 @@ export class DocumentReviewRequestsService {
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
+				platformId,
 				clientUserId: ctx.userId,
 				enpUserId: targetEnpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
@@ -792,6 +808,7 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
 
+		const platformId = ctx.platformId ?? "qlegal"
 		const enpId = input.enpId.trim()
 		const clientUserId = input.clientUserId.trim()
 		if (!enpId || !clientUserId) {
@@ -806,22 +823,26 @@ export class DocumentReviewRequestsService {
 		const [clientProfile] = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, clientUserId))
+			.where(and(eq(clientProfiles.userId, clientUserId), eq(clientProfiles.platformId, platformId)))
 			.limit(1)
 		if (!clientProfile) {
 			throw new ORPCError("NOT_FOUND", { message: "Client not found" })
 		}
 
-		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking")
+		const kyc = await assertProfileKycVerified(clientUserId, "client", "booking", platformId)
 		if (!kyc.ok) {
 			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
 		}
-		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId)
+		const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId, platformId)
 		if (!clientGovId.ok) {
 			throw new ORPCError("FORBIDDEN", { message: clientGovId.detail })
 		}
 
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, enpId)).limit(1)
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(and(eq(enpProfiles.userId, enpId), eq(enpProfiles.platformId, platformId)))
+			.limit(1)
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
@@ -888,6 +909,7 @@ export class DocumentReviewRequestsService {
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
+				platformId,
 				clientUserId,
 				enpUserId: enpId,
 				title: input.title.trim(),
@@ -1475,18 +1497,13 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
-		const clientProposedSlot = Array.isArray(row.proposedSlots)
-			? row.proposedSlots.find(
-					(iso): iso is string => typeof iso === "string" && !Number.isNaN(Date.parse(iso))
-				)
-			: undefined
-		const quoteFallbackSchedule = (
-			quoteProposedSlots[0]
-				? new Date(quoteProposedSlots[0])
-				: clientProposedSlot
-					? new Date(clientProposedSlot)
-					: new Date()
-		).toISOString()
+		const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
+			consultationScheduledAt: isConsultation
+				? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
+				: null,
+			quoteProposedSlots,
+			clientProposedSlots: row.proposedSlots,
+		})
 		const quoteSignerSlots: SessionSignerSlot[] = isConsultation
 			? resolveLineSessionSignerSlots({
 					sessionSignerRoles: quoteSignerRoles,
@@ -1686,6 +1703,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
 				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
@@ -2526,6 +2544,7 @@ export class DocumentReviewRequestsService {
 				kind: "standard",
 				scheduledAt: input.scheduledAt,
 				durationMinutes: input.durationMinutes,
+				quoteVatApplied: row.quoteVatApplied,
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
@@ -4068,6 +4087,7 @@ export class DocumentReviewRequestsService {
 									quoteNotes: row.quoteNotes,
 									notes: row.quoteNotes ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+									quoteVatApplied: row.quoteVatApplied,
 								}
 							: {}),
 						updatedAt: now,
@@ -4173,6 +4193,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
@@ -4925,6 +4946,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
 				requiresQuoteAvailabilitySlots:

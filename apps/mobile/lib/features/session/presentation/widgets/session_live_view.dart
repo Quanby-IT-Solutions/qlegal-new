@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_controls.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_stage.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -35,6 +36,7 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.documentQueue = const <SessionDocumentRow>[],
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
     this.isConsultation = false,
     this.onManageDocuments,
@@ -68,6 +70,13 @@ class SessionLiveView extends StatelessWidget {
   final String? signingStatus;
   final VoidCallback? onViewDocument;
 
+  /// Every document in this session, when it carries more than one (`WN-294`).
+  ///
+  /// Empty for the ordinary case, and the card is not drawn: one document needs no
+  /// list and no numbering. The caller decides, because only it knows how many there
+  /// are — this draws whatever it is handed.
+  final List<SessionDocumentRow> documentQueue;
+
   /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
   final List<ConsultationDocumentEntry> consultationDocuments;
 
@@ -78,10 +87,25 @@ class SessionLiveView extends StatelessWidget {
   final VoidCallback? onMediaSettings;
   final String? mediaStatus;
 
+  /// The largest text size the room draws at ([AppSizing.maxFixedTextScale]).
+  ///
+  /// The room cannot scroll (VID2: the controls are never inside a scroll view), so its
+  /// header, dock and controls share the height with the video. At the iPhone's largest
+  /// setting (about 3.1) those alone were taller than the phone: the controls overflowed
+  /// and the help button sat on End.
+  static const double maxTextScale = AppSizing.maxFixedTextScale;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxTextScale,
+      child: _room(context, theme, l10n),
+    );
+  }
+
+  Widget _room(BuildContext context, ThemeData theme, AppL10n l10n) {
     return ColoredBox(
       key: const Key('session-live-root'),
       color: theme.colorScheme.inverseSurface,
@@ -146,6 +170,14 @@ class SessionLiveView extends StatelessWidget {
         !signIsPrimary && !readIsPrimary && onManageDocuments != null;
 
     final List<Widget> notices = <Widget>[
+      // **Above the status line and the button, because it is their subject**
+      // (`WN-294`). Pressing Sign signs the row marked current, and a signer with two
+      // documents has to see which one that is before they press it.
+      if (documentQueue.length > 1)
+        SessionDocumentQueueCard(
+          key: const Key('session-document-queue'),
+          rows: documentQueue,
+        ),
       if (state.isBatteryLow)
         QCard(
           tone: QCardTone.tinted,
@@ -303,7 +335,15 @@ class SessionLiveView extends StatelessWidget {
       Positioned.fill(
         child: KeyedSubtree(
           key: const Key('session-video-region'),
-          child: video ?? SessionVideoPlaceholder(notaryName: notaryName),
+          child:
+              video ??
+              SessionVideoPlaceholder(
+                notaryName: notaryName,
+                // The self-view's column, so the name never runs under it (PAL-86).
+                endInset: selfView == null
+                    ? 0
+                    : AppSizing.iconLg * 3 + AppSpacing.md,
+              ),
         ),
       ),
       if (secondaryView != null && onSwapView != null)

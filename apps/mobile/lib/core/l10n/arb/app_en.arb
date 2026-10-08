@@ -1910,7 +1910,7 @@
   "@homeGreetingNoName": {
     "description": "NAV-1 — used when no name is known. Greeting someone by a blank or by 'user' is worse than greeting them warmly without a name."
   },
-  "homeGreetingSubtitle": "Ready to get things notarized today? We're here to make it simple.",
+  "homeGreetingSubtitle": "Need something notarized, or a lawyer's advice? We're here to make it simple.",
   "@homeGreetingSubtitle": {
     "description": "NAV-1 — the Annex A-2 legacy mascot line, adapted as calm product guidance."
   },
@@ -1942,11 +1942,11 @@
   "@homeSectionCompleted": {
     "description": "NAV-1 — heads the finished documents, verbatim from the approved reference. Kept apart from statusCompleted for the same reason as homeSectionInProgress."
   },
-  "homeFirstTitle": "Start your first notarization.",
+  "homeFirstTitle": "Start your first request.",
   "@homeFirstTitle": {
     "description": "NAV-1 — the filled card an account with no activity gets instead of the campaign hero, verbatim from the approved reference."
   },
-  "homeFirstBody": "Upload your document, verify your identity, meet with a notary online, and get your notarized document — all in one place.",
+  "homeFirstBody": "Get a document notarized or talk to a lawyer on video. Verify your identity once, and everything happens in one place.",
   "@homeFirstBody": {
     "description": "NAV-1 — the whole journey in one sentence, for someone who has never been through it. Verbatim from the approved reference."
   },
@@ -1962,15 +1962,15 @@
   "@homeAssuranceFastTitle": {
     "description": "NAV-1 — the second reassurance beneath the empty state, verbatim from the approved reference."
   },
-  "homeAssuranceFastDetail": "Complete your notarization online.",
+  "homeAssuranceFastDetail": "Everything happens online.",
   "@homeAssuranceFastDetail": {
     "description": "NAV-1 — the line beneath homeAssuranceFastTitle, verbatim from the approved reference."
   },
-  "homeEmptyDocumentsTitle": "You don't have any notarization activity yet.",
+  "homeEmptyDocumentsTitle": "You don't have any requests yet.",
   "@homeEmptyDocumentsTitle": {
     "description": "NAV-1 / FR-NAV-06 — the empty state. Never a blank area (FR-GEN-09). Developer-authored pending the Copy Deck."
   },
-  "homeEmptyDocumentsBody": "Get started by creating a new notarization request. Your documents and completed notarizations will appear here.",
+  "homeEmptyDocumentsBody": "Your notarizations and consultations will appear here, with their progress in plain words.",
   "@homeEmptyDocumentsBody": {
     "description": "NAV-1 / FR-NAV-06 — says what will fill the space rather than that it is empty. Developer-authored pending the Copy Deck."
   },
@@ -1989,6 +1989,26 @@
   "verifyNeededLater": "Not right now",
   "@verifyNeededLater": {
     "description": "NAV-1 / FR-NAV-05 — declining returns to browsing rather than trapping the user in the prompt (SF-26)."
+  },
+  "identityReviewTitle": "We're checking your ID",
+  "@identityReviewTitle": {
+    "description": "PAL-92 — the identity check went to a person for review (identityStatus pending). Shown on Home's verification sheet and the request gate instead of 'We need to check who you are first', because the user has already done their part."
+  },
+  "identityReviewBody": "Someone from our team is looking at it. We'll send you a notification when it's done, and you can check again here any time.",
+  "@identityReviewBody": {
+    "description": "PAL-92 — says who is acting (a person), that the user will be told, and that there is nothing to redo. No time promise: the review window is not ours to state."
+  },
+  "identityReviewCheckAgain": "Check again",
+  "@identityReviewCheckAgain": {
+    "description": "PAL-92 (Sean) — re-reads the identity status from the server. Replaces 'Verify my identity' while under review, because the server refuses a new attempt then (409)."
+  },
+  "identityReviewChecking": "Checking…",
+  "@identityReviewChecking": {
+    "description": "PAL-92 — the tooltip and screen-reader label of the Settings card's reload control while the status is being re-read. Settings has no Scaffold of its own, so the spinner, not a snackbar, is its feedback."
+  },
+  "identityReviewStill": "Still being checked. We'll notify you when it's done.",
+  "@identityReviewStill": {
+    "description": "PAL-92 — the answer to 'Check again' when nothing has changed yet, so the button is never silent."
   },
   "livenessDailyTitle": "Today's liveness",
   "@livenessDailyTitle": {
@@ -2168,6 +2188,10 @@
   "docSourceUnavailable": "We couldn't open that just now. Try one of the other ways to add your document.",
   "@docSourceUnavailable": {
     "description": "DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work."
+  },
+  "docPickerNoAnswer": "The file chooser closed without giving us anything. Tap to try again.",
+  "@docPickerNoAnswer": {
+    "description": "DOC-1 / `WN-291` — the pick never answered. Android runs the chooser in another activity, and a result can be lost on the way back — the plugin's pending result dropped when the activity was recreated, or refused as already active. The screen unlocks itself and says so, rather than swallowing every later tap in silence."
   },
   "docRejectUnsupported": "We can't use that kind of file. Try a PDF, a Word document, or a photo instead.",
   "@docRejectUnsupported": {
@@ -4298,6 +4322,55 @@
   "@vidSignNow": {
     "description": "VID-2 — opens signing when the notary has started it. Present tense and immediate, because it appears only while the notary is waiting for this signature (WN-209)."
   },
+  "vidDocsQueueTitle": "Document {position} of {total}",
+  "@vidDocsQueueTitle": {
+    "description": "VID-2 / WN-294 — heads the list of documents in a session that carries more than one. A position rather than a count, because the signer is being told where they are in a sequence they have to finish.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "vidDocsUnnamed": "Document {position}",
+  "@vidDocsUnnamed": {
+    "description": "VID-2 / WN-294 — names a document the server returned without a display name. Numbered rather than left blank, so every row in the list can be referred to out loud on the call.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "vidDocsStateYourTurn": "Your turn",
+  "@vidDocsStateYourTurn": {
+    "description": "VID-2 / WN-294 — this document is waiting for this signer. The shortest form, because it sits at the end of a row holding a file name."
+  },
+  "vidDocsStateAwaitingNotary": "Notary preparing",
+  "@vidDocsStateAwaitingNotary": {
+    "description": "VID-2 / WN-294 / WN-220 — the notary has not plotted the signature fields on this document yet, so the server will refuse a signing link for it. Names who is working rather than saying \"not ready\", which reads as broken."
+  },
+  "vidDocsStateWaitingOthers": "Waiting for others",
+  "@vidDocsStateWaitingOthers": {
+    "description": "VID-2 / WN-294 — assigned, but someone ahead of this signer has not finished this document."
+  },
+  "vidDocsStateSigned": "Signed",
+  "@vidDocsStateSigned": {
+    "description": "VID-2 / WN-294 — this signer's signature is on this document. Says what they did, not what the act has reached: the notarisation may still be in progress."
+  },
+  "vidDocsStateDeclined": "Declined",
+  "@vidDocsStateDeclined": {
+    "description": "VID-2 / WN-294 — a party refused this document, so it will not be notarised. Shown per document because a refusal on one does not end the others."
+  },
+  "vidDocsStateNotYours": "Not yours to sign",
+  "@vidDocsStateNotYours": {
+    "description": "VID-2 / WN-294 — this signer is not on this document's roster. Said rather than hidden: the document is in their session and they can see it listed."
+  },
+  "vidDocsSwitchHint": "Tap a document to open it",
+  "@vidDocsSwitchHint": {
+    "description": "VID-2 / WN-294 / SF-30 — says the rows are controls. The list moves to the next document on its own, so without this the rows read as a read-only summary."
+  },
   "vidSignRefusedUnknown": "We couldn't open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.",
   "@vidSignRefusedUnknown": {
     "description": "VID-2 / SF-26 — the server refused without a sentence we can show. Names the notary as the way forward, because during a session they are the fastest one (WN-211)."
@@ -4574,6 +4647,18 @@
       }
     }
   },
+  "vidNotaryCheckingEndTitle": "Checking whether your notary ended the session",
+  "@vidNotaryCheckingEndTitle": {
+    "description": "PAL-83 — shown for the moment between the notary leaving the room and the server saying whether the session ended. Never says the connection dropped."
+  },
+  "vidLawyerCheckingEndTitle": "Checking whether your lawyer ended the session",
+  "@vidLawyerCheckingEndTitle": {
+    "description": "PAL-83 — the consultation wording of vidNotaryCheckingEndTitle."
+  },
+  "vidCheckingEndBody": "One moment, please stay here.",
+  "@vidCheckingEndBody": {
+    "description": "PAL-83 — under the checking title, while the server is asked."
+  },
   "vidNotaryDroppedTitle": "Your notary's connection dropped",
   "@vidNotaryDroppedTitle": {
     "description": "VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own."
@@ -4653,6 +4738,10 @@
   "vidEndedTitle": "Your session is finished",
   "@vidEndedTitle": {
     "description": "VID-2 / FR-VID-10 — the definite outcome the criterion requires."
+  },
+  "vidSignConsultationViewOnlyLawyer": "This is a consultation. Your client's documents are view only here, and there's nothing to sign.",
+  "@vidSignConsultationViewOnlyLawyer": {
+    "description": "PAL-86 — the lawyer's status line in a consultation, in place of every signing stage. The client sees vidSignConsultationViewOnly."
   },
   "vidSignConsultationViewOnly": "This is a consultation. Your lawyer goes through your documents with you, and there's nothing to sign.",
   "@vidSignConsultationViewOnly": {
@@ -5407,6 +5496,10 @@
   "setProfileUnverified": "Identity not verified yet",
   "@setProfileUnverified": {
     "description": "SET-1 / FR-NAV-05 — the browse-only state. States the fact without scolding."
+  },
+  "setProfileUnderReview": "ID being checked. We'll notify you.",
+  "@setProfileUnderReview": {
+    "description": "PAL-92 — the Settings card's state line while a person reviews the identity check (identityStatus pending)."
   },
   "setProfileVerify": "Verify my identity",
   "@setProfileVerify": {
@@ -6903,6 +6996,22 @@
   "reqPurposeConsultation": "Consultation",
   "@reqPurposeConsultation": {
     "description": "REQ-1 / NPR-2 — `appointmentPurpose: consultation`."
+  },
+  "reqConsultationWhenLabel": "When would you like it?",
+  "@reqConsultationWhenLabel": {
+    "description": "REQ-1 / `WN-288` — the consultation time question. The create contract refuses a consultation without exactly one future requested time, and the lawyer may propose another at quote time."
+  },
+  "reqConsultationChooseTime": "Choose a date and time",
+  "@reqConsultationChooseTime": {
+    "description": "REQ-1 / `WN-288` — the control that opens the date and time pickers, before anything is chosen."
+  },
+  "reqConsultationTimeHint": "Your lawyer may propose a different time when they quote.",
+  "@reqConsultationTimeHint": {
+    "description": "REQ-1 / `WN-288` — what the client is agreeing to: a request, not a booking. Says it before they choose rather than after the lawyer moves it."
+  },
+  "reqConsultationTimePast": "Choose a time in the future.",
+  "@reqConsultationTimePast": {
+    "description": "REQ-1 / `WN-288` — the chosen time has passed while the wizard was open. The server refuses it; this says so first, in the same words the lawyer’s quote sheet uses."
   },
   "reqPurposeConsultationBody": "Talk to a lawyer on video. Bring a document to go through, or none at all.",
   "@reqPurposeConsultationBody": {

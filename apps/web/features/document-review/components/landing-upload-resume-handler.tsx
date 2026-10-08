@@ -12,6 +12,7 @@ import { useCreateDocumentReviewRequestMutation } from "@/features/document-revi
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
 import {
 	clearLandingPendingUploadDraft,
@@ -58,8 +59,17 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 
-		const files = await loadLandingPendingUploadDraftFiles(meta)
 		const isConsultation = meta.appointmentPurpose === "consultation"
+		if (isConsultation && !isFutureSlot(meta.scheduledAtIso)) {
+			await clearLandingPendingUploadDraft()
+			clearResumeQuery()
+			toast.error(
+				"Your requested consultation time has passed. Please request the consultation again and choose a new date and time."
+			)
+			return
+		}
+
+		const files = await loadLandingPendingUploadDraftFiles(meta)
 		if (files.length === 0 && !isConsultation) {
 			await clearLandingPendingUploadDraft()
 			clearResumeQuery()
@@ -105,7 +115,7 @@ export function LandingUploadResumeHandler() {
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName,
 			})),
-			proposedSlots: [],
+			proposedSlots: isConsultation && meta.scheduledAtIso ? [meta.scheduledAtIso] : [],
 			...(meta.appointmentPurpose === "consultation"
 				? {
 						durationMinutes:
@@ -119,10 +129,13 @@ export function LandingUploadResumeHandler() {
 		await clearLandingPendingUploadDraft()
 		clearResumeQuery()
 		toast.success(
-			meta.appointmentPurpose === "consultation"
-				? uploadedDocs.length > 0
-					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
-					: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
+			isConsultation && meta.scheduledAtIso
+				? `${
+						uploadedDocs.length > 0 ? "Document uploaded." : "Consultation request submitted."
+					} Requested time: ${formatConsultationSchedule(
+						meta.scheduledAtIso,
+						meta.durationMinutes
+					)}. A certified lawyer will confirm it with their quote.`
 				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 		)
 	}, [clearResumeQuery, createMutation])

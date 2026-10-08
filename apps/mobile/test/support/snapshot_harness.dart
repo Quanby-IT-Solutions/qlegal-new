@@ -90,6 +90,7 @@ class SnapshotHarness {
     Locale locale = AppLocale.english,
     bool checkGuardRail = true,
     bool checkAccessibility = true,
+    bool checkTextGrowth = true,
     bool capture = true,
     Size surfaceSize = kSmallestSupportedScreen,
     String? fontFamily,
@@ -138,7 +139,12 @@ class SnapshotHarness {
         rendersText = rendersText || rendered.hasText;
       }
 
-      assertSnapshotGrowsWithScale(heights, name, rendersText: rendersText);
+      // [checkTextGrowth] off only where a cap is the design, not a defect: the
+      // navigation bar's four equal cells (PAL-84) and the live session room, which stops
+      // growing at 200% (both decided 2026-10-07). Every other check still runs on them.
+      if (checkTextGrowth) {
+        assertSnapshotGrowsWithScale(heights, name, rendersText: rendersText);
+      }
       _assertNoControlDisappears(targetCounts, name);
 
       if (checkAccessibility) {

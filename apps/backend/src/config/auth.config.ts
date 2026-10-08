@@ -1,8 +1,16 @@
 import { Logger, type INestApplication } from "@nestjs/common"
-import type { IncomingMessage, ServerResponse } from "http"
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "http"
 import { toNodeHandler } from "better-auth/node"
 
-import { AUTH_BASE_PATH, getAuth } from "@repo/auth"
+import {
+	AUTH_BASE_PATH,
+	authEnv,
+	getAuthForOrigin,
+	normalizeTrustedOrigins,
+	resolveRequestAuthOrigin,
+	runWithAuthPlatformContext,
+	type HeadersLike,
+} from "@repo/auth"
 
 import { getVersionKeys } from "@/config/api-versions.config"
 import { generateBetterAuthSchema } from "@/utils/openapi"
@@ -13,6 +21,30 @@ interface JsonResponse {
 	json: (body: Record<string, unknown>) => void
 }
 
+function summarizeSetCookie(cookie: string): string {
+	const [nameValue, ...attributes] = cookie.split(";")
+	const name = nameValue?.split("=", 1)[0]?.trim() || "unknown"
+	return `${name}{${attributes
+		.map(attribute => attribute.trim())
+		.filter(Boolean)
+		.join(";")}}`
+}
+
+export function resolveBetterAuthOriginForHeaders(
+	headers: IncomingHttpHeaders,
+	env: {
+		BETTER_AUTH_URL?: string
+		BETTER_AUTH_TRUSTED_ORIGINS: string
+	} = authEnv
+): string | undefined {
+	return resolveRequestAuthOrigin({
+		headers: headers as HeadersLike,
+		configuredBaseUrl: env.BETTER_AUTH_URL,
+		trustedOrigins: normalizeTrustedOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS),
+		nodeEnv: process.env.NODE_ENV,
+	})
+}
+
 /**
  * Creates middleware that routes versioned auth paths to Better Auth
  *
@@ -20,15 +52,33 @@ interface JsonResponse {
  * This allows the same Better Auth instance to handle all API versions.
  */
 function createAuthMiddleware(versionedAuthPaths: string[]) {
-	const handler = toNodeHandler(getAuth())
-
 	return (req: IncomingMessage, res: ServerResponse, next: () => void) => {
 		const url = req.url ?? ""
 		const matchedPath = versionedAuthPaths.find(path => url.startsWith(path))
 
 		if (matchedPath) {
+			const authOrigin = resolveBetterAuthOriginForHeaders(req.headers)
+			const handler = toNodeHandler(getAuthForOrigin(authOrigin))
+			const originalSetHeader = res.setHeader.bind(res)
+			res.once("finish", () => {
+				if (!/\/callback\/|\/sign-in\//.test(url)) return
+				const value = res.getHeader("set-cookie")
+				const cookies = Array.isArray(value) ? value : value ? [String(value)] : []
+				const cookieSummaries = cookies.map(summarizeSetCookie)
+				logger.warn(
+					`Auth Final Set-Cookie path=${url.split("?", 1)[0]} cookies=${cookieSummaries.join(",")}`
+				)
+			})
+			res.setHeader = ((name: string, value: number | string | readonly string[]) => {
+				if (name.toLowerCase() === "set-cookie" && /\/callback\/|\/sign-in\//.test(url)) {
+					const cookies = Array.isArray(value) ? value : [String(value)]
+					const cookieNames = cookies.map(cookie => cookie.split("=", 1)[0]).filter(Boolean)
+					logger.warn(`Auth Set-Cookie path=${url.split("?", 1)[0]} names=${cookieNames.join(",")}`)
+				}
+				return originalSetHeader(name, value)
+			}) as ServerResponse["setHeader"]
 			req.url = url.replace(matchedPath, AUTH_BASE_PATH)
-			return handler(req, res)
+			return runWithAuthPlatformContext(req.headers, () => handler(req, res))
 		}
 
 		next()

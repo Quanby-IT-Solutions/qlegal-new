@@ -20,6 +20,11 @@ export const env = createEnv({
 		CORS_ORIGINS: z.string(),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
+		/**
+		 * Runs Nest cron jobs in this process. Keep enabled for exactly one API process per
+		 * shared database; secondary white-label APIs should set this to false.
+		 */
+		SCHEDULER_ENABLED: z.enum(["true", "false"]).default("true"),
 
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
@@ -688,6 +693,8 @@ export const env = createEnv({
 		LMS_INTEGRATION_SSO_REDIRECT_URI: z.string().url().optional(),
 		/** QLegal `returnTo` after QLearn SSO; default `{PUBLIC_APP_URL}/sso/callback`. */
 		LMS_INTEGRATION_QLEGAL_RETURN_URI: z.string().url().optional(),
+		/** Notario `returnTo` after QLearn SSO; default `{PUBLIC_APP_URL}/sso/callback` for Notario users only. */
+		LMS_INTEGRATION_NOTARIO_RETURN_URI: z.string().url().optional(),
 		LMS_INTEGRATION_SSO_HANDOFF_MODE: z.enum(["create_code", "hmac"]).default("create_code"),
 		LMS_INTEGRATION_SSO_REDEEM_URL: z.string().url().optional(),
 		LMS_INTEGRATION_SSO_HMAC_FALLBACK: z.enum(["true", "false"]).optional(),

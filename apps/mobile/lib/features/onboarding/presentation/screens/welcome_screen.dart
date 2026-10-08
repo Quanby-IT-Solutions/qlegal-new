@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -6,6 +8,7 @@ import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 1 — Welcome (FR-ON-01, SF-17, SEC-10).
@@ -215,7 +218,7 @@ class _Hero extends StatelessWidget {
             accent: l10n.onbWelcomeHeadlineAccent,
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(
+          QWordSafeText(
             l10n.onbWelcomeBody,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -291,10 +294,48 @@ class _Headline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final TextStyle? base = theme.textTheme.displayLarge?.apply(
-      fontSizeFactor: sizeFactor,
+    final TextStyle? sized = Theme.of(
+      context,
+    ).textTheme.displayLarge?.apply(fontSizeFactor: sizeFactor);
+    final TextStyle resolved = DefaultTextStyle.of(context).style.merge(sized);
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextDirection direction = Directionality.of(context);
+
+    // **No word may break, so the headline scales down only as far as its widest word
+    // needs** (the large-text rule, as `QWordSafeText` does for plain text). This one
+    // holds a `WidgetSpan`, which `QWordSafeText` cannot, so it measures the same way.
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        double widest = 0;
+        for (final String word in headline.split(RegExp(r'\s+'))) {
+          if (word.isEmpty) continue;
+          final TextPainter painter = TextPainter(
+            text: TextSpan(text: word, style: resolved),
+            textScaler: scaler,
+            textDirection: direction,
+            maxLines: 1,
+          )..layout();
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final double available = constraints.maxWidth;
+        if (!available.isFinite || widest <= available) {
+          return _build(context, sized, null);
+        }
+        final double fitted =
+            scaler.scale(resolved.fontSize ?? 14) * (available / widest) * 0.98;
+        return MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.noScaling),
+          child: _build(context, sized?.copyWith(fontSize: fitted), fitted),
+        );
+      },
     );
+  }
+
+  Widget _build(BuildContext context, TextStyle? base, double? fitted) {
+    final ThemeData theme = Theme.of(context);
     final int at = headline.indexOf(accent);
 
     if (at < 0) {

@@ -319,7 +319,9 @@ class _Reader implements IenSigningReader {
         isActive: true,
         notarisationType: 'acknowledgment',
         sessionMode: 'in_person',
-        documentFileId: documentFileId,
+        documents: documentFileId == null
+            ? const <SigningDocument>[]
+            : <SigningDocument>[SigningDocument(fileObjectId: documentFileId!)],
       );
 }
 

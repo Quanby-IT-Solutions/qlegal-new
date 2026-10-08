@@ -21,15 +21,23 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		jest.doMock("./dev-admin.controller", () => ({
 			DevAdminController: class DevAdminController {},
 		}))
+		jest.doMock("./platform-bootstrap.service", () => ({
+			PlatformBootstrapService: class PlatformBootstrapService {},
+		}))
 
 		return require("./bootstrap.module") as typeof import("./bootstrap.module")
 	}
 
-	it("registers no controllers or providers in production when operator passwords are unset", () => {
+	it("registers platform bootstrap only in production when operator passwords are unset", () => {
 		const { BootstrapModule } = loadBootstrapModule("production")
+		const { PlatformBootstrapService } = require("./platform-bootstrap.service") as {
+			PlatformBootstrapService: unknown
+		}
 
 		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BootstrapModule)).toEqual([])
-		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([])
+		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([
+			PlatformBootstrapService,
+		])
 		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([])
 	})
 
@@ -46,14 +54,21 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		jest.doMock("./dev-admin.controller", () => ({
 			DevAdminController: class DevAdminController {},
 		}))
+		jest.doMock("./platform-bootstrap.service", () => ({
+			PlatformBootstrapService: class PlatformBootstrapService {},
+		}))
 
 		const { BootstrapModule } = require("./bootstrap.module") as typeof import("./bootstrap.module")
 		const { DevAdminBootstrapService } = require("./dev-admin-bootstrap.service") as {
 			DevAdminBootstrapService: unknown
 		}
+		const { PlatformBootstrapService } = require("./platform-bootstrap.service") as {
+			PlatformBootstrapService: unknown
+		}
 
 		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BootstrapModule)).toEqual([])
 		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([
+			PlatformBootstrapService,
 			DevAdminBootstrapService,
 		])
 	})
@@ -66,6 +81,9 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		const { DevAdminBootstrapService } = require("./dev-admin-bootstrap.service") as {
 			DevAdminBootstrapService: unknown
 		}
+		const { PlatformBootstrapService } = require("./platform-bootstrap.service") as {
+			PlatformBootstrapService: unknown
+		}
 		const { SessionModule } = require("@/common/session/session.module") as {
 			SessionModule: unknown
 		}
@@ -74,6 +92,7 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 			DevAdminController,
 		])
 		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([
+			PlatformBootstrapService,
 			DevAdminBootstrapService,
 		])
 		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([SessionModule])
@@ -86,6 +105,18 @@ describe("dev-admin.constants (ATH-1)", () => {
 		expect(source).not.toMatch(/admin12345/)
 		expect(source).not.toMatch(/superadmin12345/)
 		expect(source).not.toMatch(/PASSWORD\s*=\s*"/)
+	})
+})
+
+describe("platform-bootstrap.service", () => {
+	it("upserts both tenant platform rows required by auth foreign keys", () => {
+		const source = readFileSync(join(__dirname, "platform-bootstrap.service.ts"), "utf8")
+
+		expect(source).toContain('id: "qlegal"')
+		expect(source).toContain('id: "notarioph"')
+		expect(source).toContain("onConflictDoUpdate")
+		expect(source).toContain("target: platforms.id")
+		expect(source).toContain("deletedAt: null")
 	})
 })
 

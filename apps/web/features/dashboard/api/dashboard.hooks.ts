@@ -45,6 +45,8 @@ export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | n
 		...api.authProfile.bootstrap.queryOptions({
 			staleTime: 60 * 1000,
 		}),
+		refetchOnMount: "always",
+		refetchOnWindowFocus: "always",
 		...(initialBootstrap !== null && initialBootstrap !== undefined
 			? { initialData: initialBootstrap }
 			: {}),
