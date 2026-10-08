@@ -35,7 +35,7 @@ export function useGeolocation(
 		enableHighAccuracy,
 		maximumAge,
 		timeout,
-		targetAccuracyMeters: _targetAccuracyMeters,
+		targetAccuracyMeters,
 	} = options ?? {}
 	const [position, setPosition] = useState<GeolocationPosition | null>(null)
 	const [bestPosition, setBestPosition] = useState<GeolocationPosition | null>(null)
@@ -116,6 +116,12 @@ export function useGeolocation(
 				setBestPosition(current =>
 					!current || fresh.coords.accuracy < current.coords.accuracy ? fresh : current
 				)
+				if (
+					targetAccuracyMeters !== undefined &&
+					fresh.coords.accuracy <= targetAccuracyMeters
+				) {
+					clearTimeoutRef()
+				}
 				setError(null)
 			},
 			err => {
@@ -136,6 +142,7 @@ export function useGeolocation(
 		cycle,
 		enableHighAccuracy,
 		maximumAge,
+		targetAccuracyMeters,
 		timeout,
 		enabled,
 		clearWatch,

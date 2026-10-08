@@ -191,6 +191,34 @@ describe("useGeolocation", () => {
 		}
 	})
 
+	it("does not time out after reaching the target accuracy", async () => {
+		vi.useFakeTimers()
+		try {
+			let onSuccess: SuccessCallback | undefined
+			watchPosition.mockImplementation((success: SuccessCallback) => {
+				onSuccess = success
+				return 42
+			})
+
+			const { result } = renderHook(() =>
+				useGeolocation({ acquisitionTimeoutMs: 10_000, targetAccuracyMeters: 200 })
+			)
+
+			await flushMicrotasks()
+			await act(async () => {
+				onSuccess?.(mockPosition(120))
+			})
+			await act(async () => {
+				vi.advanceTimersByTime(10_000)
+			})
+
+			expect(result.current.isTimedOut).toBe(false)
+			expect(result.current.bestPosition?.coords.accuracy).toBe(120)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
 	it("clears the previous watch when cycle changes", async () => {
 		const { rerender } = renderHook(({ cycle }) => useGeolocation({ cycle }), {
 			initialProps: { cycle: 0 },

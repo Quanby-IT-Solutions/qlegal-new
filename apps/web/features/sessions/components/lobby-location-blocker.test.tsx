@@ -168,6 +168,43 @@ describe("LobbyLocationBlocker", () => {
 		})
 	})
 
+	it("does not immediately reuse a stale timeout after retry starts a new acquisition", async () => {
+		mockUseQuickVpnCheckPassed()
+		let cycleOneCalls = 0
+		mockUseGeolocation.mockImplementation(options => {
+			if (options?.cycle === 1) {
+				cycleOneCalls += 1
+				if (cycleOneCalls > 1) {
+					return {
+						position: null,
+						bestPosition: null,
+						error: null,
+						isLoading: true,
+						isTimedOut: false,
+						clearWatch: vi.fn(),
+					}
+				}
+			}
+
+			return {
+				position: mockPosition(650),
+				bestPosition: mockPosition(650),
+				error: null,
+				isLoading: false,
+				isTimedOut: true,
+				clearWatch: vi.fn(),
+			}
+		})
+
+		renderLobby()
+		await userEvent.click(await screen.findByRole("button", { name: /try again/i }))
+
+		await waitFor(() => {
+			expect(screen.queryByText(/GPS Accuracy Too Low/i)).not.toBeInTheDocument()
+		})
+		expect(verifyLocationMutate).not.toHaveBeenCalled()
+	})
+
 	it("shows best observed accuracy while waiting for a better fix", () => {
 		mockUseQuickVpnCheckPassed()
 		mockUseGeolocation.mockReturnValue({

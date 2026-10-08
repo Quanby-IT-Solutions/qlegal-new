@@ -306,6 +306,7 @@ export function LobbyLocationBlocker({
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (!isTimedOut || hasAttemptedVerification) return
+		if (locationStatus !== "checking_location") return
 
 		setLocationStatus("error")
 		setVerificationResult({
@@ -323,12 +324,20 @@ export function LobbyLocationBlocker({
 			},
 		})
 		setHasAttemptedVerification(true)
-	}, [bestPosition, hasAttemptedVerification, isTimedOut, maxGpsAccuracyMeters, pipelineActive])
+	}, [
+		bestPosition,
+		hasAttemptedVerification,
+		isTimedOut,
+		locationStatus,
+		maxGpsAccuracyMeters,
+		pipelineActive,
+	])
 
 	// Step 3: server reverse-geocode + PH-only decision (only after VPN pre-check passed).
 	React.useEffect(() => {
 		if (!pipelineActive) return
 		if (locationStatus === "vpn_detected") return
+		if (locationStatus !== "checking_location") return
 		if (!position || hasAttemptedVerification) return
 
 		const accuracy = position.coords.accuracy
