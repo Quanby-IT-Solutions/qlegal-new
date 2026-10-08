@@ -743,12 +743,22 @@ export function resolveSignOutCookiePaths(): string[] {
 }
 
 export function resolveParentDomainSessionCookieCleanupTargets(
-	cookieDomain?: string
+	cookieDomain?: string,
+	presentCookieNames: string[] = []
 ): OAuthCookieCleanupTarget[] {
 	const domains = resolveSignOutCookieDomains(cookieDomain).filter(
 		(domain): domain is string => typeof domain === "string" && domain.length > 0
 	)
-	const names = authCookieNamesForSignOut("__Secure-better-auth.session_token")
+	const names = new Set([
+		"__Secure-better-auth.session_token",
+		"__Secure-better-auth.session-token",
+		"better-auth.session_token",
+		"better-auth.session-token",
+	])
+	for (const name of presentCookieNames) {
+		if (!name.includes("better-auth") || !name.includes("session")) continue
+		names.add(name)
+	}
 
 	const targets: OAuthCookieCleanupTarget[] = []
 	for (const name of names) {
@@ -930,8 +940,10 @@ function authCookieCleanupPlugin() {
 					},
 					handler: createAuthMiddleware(async ctx => {
 						const attributes = ctx.context.createAuthCookie("session_token").attributes
+						const presentNames = collectPresentAuthCookieNames(readRequestCookieHeader(ctx))
 						for (const target of resolveParentDomainSessionCookieCleanupTargets(
-							authEnv.BETTER_AUTH_COOKIE_DOMAIN
+							authEnv.BETTER_AUTH_COOKIE_DOMAIN,
+							presentNames
 						)) {
 							expireAuthCookieTarget(ctx, target, attributes)
 						}

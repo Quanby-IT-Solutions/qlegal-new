@@ -180,6 +180,11 @@ describe("resolveParentDomainSessionCookieCleanupTargets", () => {
 			path: "/",
 		})
 		expect(targets).toContainEqual({
+			name: "better-auth.session-token",
+			domain: ".quanbyai.com",
+			path: "/api/v1/auth",
+		})
+		expect(targets).not.toContainEqual({
 			name: "__Secure-better-auth.session-token.0",
 			domain: ".quanbyai.com",
 			path: "/api/v1/auth",
@@ -187,6 +192,29 @@ describe("resolveParentDomainSessionCookieCleanupTargets", () => {
 		expect(targets).not.toContainEqual({
 			name: "__Secure-better-auth.session_token",
 			domain: undefined,
+			path: "/",
+		})
+	})
+
+	it("only includes chunked session names when they were present on the request", () => {
+		const targets = resolveParentDomainSessionCookieCleanupTargets(".quanbyit.com", [
+			"__Secure-better-auth.session_token.0",
+			"better-auth.state",
+		])
+
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session_token.0",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets).not.toContainEqual({
+			name: "__Secure-better-auth.session_token.1",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets).not.toContainEqual({
+			name: "better-auth.state",
+			domain: ".quanbyit.com",
 			path: "/",
 		})
 	})
