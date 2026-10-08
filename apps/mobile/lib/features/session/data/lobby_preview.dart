@@ -108,7 +108,19 @@ abstract interface class LobbyPreview {
 
 /// The shipped test, over the SDK the session itself uses.
 class LiveKitLobbyPreview implements LobbyPreview {
-  LiveKitLobbyPreview();
+  LiveKitLobbyPreview({Duration silenceGrace = _silenceGrace})
+    : _grace = silenceGrace;
+
+  /// How long an open microphone may send nothing at all before the test gives up on it.
+  ///
+  /// Not a silence threshold — a **pipeline** one. The native analyser emits a frame per
+  /// audio buffer whether or not anyone is speaking, so frames arriving with every band at
+  /// zero is a quiet room, and no frames arriving at all is a microphone that was never
+  /// really opened. Three seconds is longer than any device takes to deliver its first
+  /// buffer and shorter than a user will sit in front of a dead bar wondering.
+  static const Duration _silenceGrace = Duration(seconds: 3);
+
+  final Duration _grace;
 
   final StreamController<LobbyPreviewState> _changes =
       StreamController<LobbyPreviewState>.broadcast();
@@ -119,6 +131,10 @@ class LiveKitLobbyPreview implements LobbyPreview {
   AudioVisualizer? _visualizer;
   EventsListener<AudioVisualizerEvent>? _levels;
   bool _starting = false;
+  Timer? _silence;
+
+  /// Whether the analyser has ever sent a frame — see [_silenceGrace].
+  bool _measuring = false;
 
   /// When the meter last reached the screen.
   ///
@@ -194,10 +210,46 @@ class LiveKitLobbyPreview implements LobbyPreview {
           (AudioVisualizerEvent event) => _onLevels(event.event),
         );
       await visualizer.start();
-      _emit(_state.copyWith(hasMicrophone: true));
+      // **The meter was wired to a microphone nobody had opened** (`WN-293`).
+      //
+      // Reported from a device: "the bar is not moving when i speak". Creating the track
+      // builds an audio source; it does not open the microphone. The SDK does that in
+      // `start()` → `startCapture()`, which is the only call that reaches the native
+      // `startLocalRecording` the audio device module waits for — and until the module is
+      // recording, the analyser's sink is attached to a track no sample ever passes
+      // through. The camera hid it: a capturer does start with its track, so the self-view
+      // was live next to a bar that could not move.
+      //
+      // Started **after** the analyser is listening, so the first buffers are measured
+      // rather than lost between the microphone opening and the sink arriving.
+      await track.start();
+      handleMicrophoneOpened();
     } on Object catch (error) {
       QDiagnostics.debugPrint('[lobby] microphone test unavailable: $error');
     }
+  }
+
+  /// The microphone is open; start waiting for the analyser to prove it.
+  ///
+  /// **Public to tests for the reason [handleBands] is**: there is no capture device on
+  /// the machine the suite runs on, so the one state that says "we could not read your
+  /// microphone" would otherwise be unreachable.
+  @visibleForTesting
+  void handleMicrophoneOpened() {
+    _emit(_state.copyWith(hasMicrophone: true));
+    _silence?.cancel();
+    _silence = Timer(_grace, _giveUpOnMicrophone);
+  }
+
+  void _giveUpOnMicrophone() {
+    if (_measuring || !_state.hasMicrophone) return;
+    // The same rule the device probes keep: a check that could not run says so. A bar the
+    // user is invited to speak at, which can never move, asks them to vouch for equipment
+    // the app has not read — which is the defect `WN-280` was about.
+    QDiagnostics.debugPrint(
+      '[lobby] the microphone opened and sent nothing to measure (`WN-293`)',
+    );
+    _emit(_state.copyWith(hasMicrophone: false));
   }
 
   /// How many bands the meter asks for — the number of bars the lobby draws.
@@ -213,6 +265,13 @@ class LiveKitLobbyPreview implements LobbyPreview {
   void handleBands(List<Object?> bands) => _onLevels(bands);
 
   void _onLevels(List<Object?> bands) {
+    // Noted before the throttle below can discard the frame: that a frame arrived at all
+    // is the fact the watchdog is waiting for, and it is not an animation.
+    if (!_measuring) {
+      _measuring = true;
+      _silence?.cancel();
+      _silence = null;
+    }
     double loudest = 0;
     for (final Object? band in bands) {
       final double value = band is num ? band.toDouble().abs() : 0;
@@ -230,6 +289,9 @@ class LiveKitLobbyPreview implements LobbyPreview {
 
   @override
   Future<void> stop() async {
+    _silence?.cancel();
+    _silence = null;
+    _measuring = false;
     _levels?.dispose();
     _levels = null;
     final AudioVisualizer? visualizer = _visualizer;
