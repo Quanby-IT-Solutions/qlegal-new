@@ -29,6 +29,8 @@ interface UploadDocumentDialogProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** Find an ENP booking: lock to notarization + remote (REN). */
+	lockNotarizationRen?: boolean
 	/** Prefill consultation length from Find a Notary (minutes). */
 	initialDurationMinutes?: number | null
 }
@@ -58,6 +60,7 @@ export function UploadDocumentDialog({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
@@ -83,6 +86,7 @@ export function UploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
 		/>
 	)
@@ -94,6 +98,7 @@ function AuthenticatedUploadDocumentDialog({
 	lockedEnp,
 	initialScheduledAtIso,
 	lockConsultationRen,
+	lockNotarizationRen,
 	initialDurationMinutes,
 }: Pick<
 	UploadDocumentDialogProps,
@@ -102,6 +107,7 @@ function AuthenticatedUploadDocumentDialog({
 	| "lockedEnp"
 	| "initialScheduledAtIso"
 	| "lockConsultationRen"
+	| "lockNotarizationRen"
 	| "initialDurationMinutes"
 >) {
 	const profileQ = useAuthProfileMeQuery()
@@ -120,6 +126,7 @@ function AuthenticatedUploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
 			trustPoints={trustPoints}
 		/>
@@ -134,6 +141,7 @@ function UploadDocumentDialogShell({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 	trustPoints,
 }: UploadDocumentDialogProps & {
@@ -162,7 +170,11 @@ function UploadDocumentDialogShell({
 							</div>
 							<div className="min-w-0 space-y-1">
 								<DialogTitle className="text-lg tracking-tight sm:text-xl">
-									{lockConsultationRen ? "Book a Consultation" : "Upload a Document"}
+									{lockConsultationRen
+										? "Book a Consultation"
+										: lockNotarizationRen
+											? "Upload for Notarization"
+											: "Upload a Document"}
 								</DialogTitle>
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									{guestMode
@@ -208,6 +220,7 @@ function UploadDocumentDialogShell({
 							lockedEnp={lockedEnp}
 							initialScheduledAtIso={initialScheduledAtIso}
 							lockConsultationRen={lockConsultationRen}
+							lockNotarizationRen={lockNotarizationRen}
 							initialDurationMinutes={initialDurationMinutes}
 							onCancel={() => onOpenChange(false)}
 							onSubmitted={() => onOpenChange(false)}

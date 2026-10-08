@@ -446,6 +446,12 @@ export {
 	notarialActRateFor,
 	type NotarialActRates,
 } from "./modules/v1/auth-profile/notarial-act-rates.js"
+export {
+	EnpTinInputSchema,
+	EnpVatRegistrationTypeSchema,
+	formatEnpTin,
+	type EnpVatRegistrationType,
+} from "./modules/v1/auth-profile/enp-tax-registration.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -898,6 +904,21 @@ export type {
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+	EnpCommissionCertificateSchema,
+	EnpCommissionCertificateStatusEnum,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export type {
+	AdminApproveEnpCommissionCertificateInput,
+	AdminEnpCommissionCertificate,
+	AdminListEnpCommissionCertificatesInput,
+	AdminRejectEnpCommissionCertificateInput,
+	EnpCommissionCertificate,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,

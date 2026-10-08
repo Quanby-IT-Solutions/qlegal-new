@@ -316,6 +316,31 @@ export class FilesController {
 		})
 	}
 
+	/** No role gate: applicants are still `client` until onboarding completes. */
+	@Post("enp-commission-certificate-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadEnpCommissionCertificate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string; status: "pending" }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadEnpCommissionCertificate({
+			userId: q.userId,
+			file,
+		})
+	}
+
 	@Post("enterprise-intake-template-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)

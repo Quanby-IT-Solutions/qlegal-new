@@ -8,6 +8,7 @@ import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
+import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
 import {
@@ -30,12 +31,14 @@ export function lawyerLocation(entry: NotaryDirectoryEntry): string {
 interface ConsultationLawyerCardProps {
 	lawyer: NotaryDirectoryEntry
 	kind: ConsultationProfessionalKind
+	purpose?: BookingPurpose
 	onSelectSlot: (lawyer: NotaryDirectoryEntry, slot: ConsultationSlotSelection) => void
 }
 
 export function ConsultationLawyerCard({
 	lawyer,
 	kind,
+	purpose = "consultation",
 	onSelectSlot,
 }: ConsultationLawyerCardProps) {
 	const displayName = lawyerDisplayName(lawyer)
@@ -99,7 +102,9 @@ export function ConsultationLawyerCard({
 						) : null}
 
 						<div className="space-y-1 pt-1">
-							<p className="text-foreground text-sm font-medium">Online consultation</p>
+							<p className="text-foreground text-sm font-medium">
+								{purpose === "notarization" ? "Remote notarization" : "Online consultation"}
+							</p>
 							<div className="flex flex-wrap items-end gap-x-6 gap-y-1">
 								<div>
 									<p
@@ -120,27 +125,34 @@ export function ConsultationLawyerCard({
 										{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
 									</p>
 								</div>
-								<div>
-									<p className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
-									</p>
-									<p className="text-muted-foreground text-xs">30 min</p>
-								</div>
-								<div>
-									<p className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
-									</p>
-									<p className="text-muted-foreground text-xs">60 min</p>
-								</div>
+								{purpose === "consultation" ? (
+									<>
+										<div>
+											<p className="text-foreground text-base font-semibold tabular-nums">
+												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
+											</p>
+											<p className="text-muted-foreground text-xs">30 min</p>
+										</div>
+										<div>
+											<p className="text-foreground text-base font-semibold tabular-nums">
+												{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
+											</p>
+											<p className="text-muted-foreground text-xs">60 min</p>
+										</div>
+									</>
+								) : null}
 							</div>
 						</div>
 					</div>
 				</div>
 				<div className="border-border/60 space-y-1.5 border-t pt-3">
-					<h3 className="text-foreground text-sm font-semibold">About the lawyer</h3>
+					<h3 className="text-foreground text-sm font-semibold">
+						About the {kind === "enp" ? "ENP" : "lawyer"}
+					</h3>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						This lawyer’s bionote will appear here, including education, Bar admission, and practice
-						areas.
+						{kind === "enp"
+							? "This electronic notary’s bionote will appear here, including credentials and practice areas."
+							: "This lawyer’s bionote will appear here, including education, Bar admission, and practice areas."}
 					</p>
 				</div>
 			</div>
@@ -148,6 +160,7 @@ export function ConsultationLawyerCard({
 			<div className="border-border/70 min-w-0 border-t md:border-t-0 md:border-l">
 				<ConsultationScheduleGrid
 					enpId={lawyer.id}
+					purpose={purpose}
 					onSelectSlot={slot => onSelectSlot(lawyer, slot)}
 				/>
 			</div>

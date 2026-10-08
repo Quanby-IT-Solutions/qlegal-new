@@ -377,7 +377,7 @@ export function Hero({
 										Start ENotarization
 									</Link>
 									<Link
-										href={"/consultation" as Route}
+										href={"/consultation?purpose=notarization" as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
 											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",

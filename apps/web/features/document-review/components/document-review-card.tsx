@@ -547,8 +547,12 @@ export function DocumentReviewCard({
 
 					<CardContent className="flex flex-1 flex-col gap-3">
 						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-							<span>{formatTimestamp(r.createdAt)}</span>
-							<span aria-hidden>·</span>
+							{HIDE_SCHEDULE_TIMES ? null : (
+								<>
+									<span>{formatTimestamp(r.createdAt)}</span>
+									<span aria-hidden>·</span>
+								</>
+							)}
 							<span>{sessionModeLabel(r.sessionMode)}</span>
 							{quotedTotal !== null ? (
 								<>
@@ -650,10 +654,14 @@ export function DocumentReviewCard({
 								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 									·
 								</span>
-								{formatTimestamp(r.createdAt)}
-								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-									·
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<>
+										{formatTimestamp(r.createdAt)}
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+									</>
+								)}
 								{sessionModeLabel(r.sessionMode)}
 								{quotedTotal !== null ? (
 									<>
