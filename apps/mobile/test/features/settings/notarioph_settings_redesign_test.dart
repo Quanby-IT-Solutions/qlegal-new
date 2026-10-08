@@ -53,7 +53,6 @@ void main() {
       'haptics',
       'sounds',
       'notifications',
-      'privacy',
       'legal',
       'contact',
     ]) {
@@ -166,13 +165,11 @@ void main() {
     WidgetTester tester,
   ) async {
     int notificationTaps = 0;
-    int privacyTaps = 0;
     await pumpSettingsSurface(
       tester,
       buildSettings(
         preferences: preferences,
         onNotifications: () => notificationTaps++,
-        onPrivacy: () => privacyTaps++,
       ),
       surfaceSize: shortPhoneViewport,
     );
@@ -182,7 +179,6 @@ void main() {
         const Key('settings-row-notifications'),
         () => expect(notificationTaps, 1),
       ),
-      (const Key('settings-row-privacy'), () => expect(privacyTaps, 1)),
     ]) {
       await tester.ensureVisible(find.byKey(key));
       await tester.pumpAndSettle();

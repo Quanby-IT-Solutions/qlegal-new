@@ -425,14 +425,14 @@ class _DocumentRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
+                QWordSafeText(
                   document.title,
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.secondary,
                   ),
                 ),
                 if (detail != null)
-                  Text(
+                  QWordSafeText(
                     detail,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -441,7 +441,11 @@ class _DocumentRow extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xxs),
                 // **Wrapped, not a fixed row.** At 200% the badge and the chevron
                 // together are wider than the row, and SF-03 asks for reflow.
-                QStatusBadge(label: status, tone: document.tone),
+                QStatusBadge(
+                  label: status,
+                  tone: document.tone,
+                  wordSafe: true,
+                ),
               ],
             ),
           ),
@@ -502,7 +506,7 @@ class _FirstNotarizationCard extends StatelessWidget {
                         style: theme.textTheme.titleMedium?.copyWith(color: on),
                       ),
                       const SizedBox(height: AppSpacing.xxs),
-                      Text(
+                      QWordSafeText(
                         l10n.homeFirstBody,
                         style: theme.textTheme.bodyMedium?.copyWith(color: on),
                       ),

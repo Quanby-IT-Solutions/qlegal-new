@@ -305,10 +305,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        find.text("You don't have any notarization activity yet."),
-        findsOneWidget,
-      );
+      expect(find.text("You don't have any requests yet."), findsOneWidget);
       expect(
         find.textContaining('will appear here'),
         findsOneWidget,
@@ -345,7 +342,7 @@ void main() {
       // An empty account gets the reference's first-run card in place of the campaign
       // hero: the same destination, named for someone who has never been through it.
       expect(
-        find.text('Start your first notarization.'),
+        find.text('Start your first request.'),
         findsOneWidget,
         reason: 'an empty home is exactly when the user needs the front door',
       );

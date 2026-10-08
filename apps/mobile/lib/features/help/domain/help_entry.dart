@@ -127,11 +127,6 @@ class HelpCatalogue {
       title: l10n.helpTopicSettingsTitle,
       body: l10n.helpTopicSettingsBody,
     ),
-    'privacy': HelpEntry(
-      topic: 'privacy',
-      title: l10n.helpTopicPrivacyTitle,
-      body: l10n.helpTopicPrivacyBody,
-    ),
     'help': HelpEntry(
       topic: 'help',
       title: l10n.helpTopicHelpTitle,

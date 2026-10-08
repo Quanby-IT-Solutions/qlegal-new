@@ -20,22 +20,36 @@ class VerificationRequiredSheet extends StatelessWidget {
     super.key,
     required this.onVerify,
     required this.onLater,
+    this.underReview = false,
   });
 
+  /// "Verify my identity", or "Check again" when [underReview].
   final VoidCallback onVerify;
+
+  /// A person is reviewing the user's identity check (PAL-92).
+  ///
+  /// The user has already done their part and the server refuses a new attempt (`409`),
+  /// so the sheet says the ID is being checked and that they will be notified, and its
+  /// action re-reads the status instead of starting another check.
+  final bool underReview;
 
   /// **Always present** (SF-26). A prompt with only one way out is a dead end wearing a
   /// button, and "not right now" is a legitimate answer from someone still deciding.
   final VoidCallback onLater;
 
-  /// Shows the sheet and returns whether the user chose to verify.
-  static Future<bool> show(BuildContext context) async {
+  /// Shows the sheet and returns whether the user chose its action: verify, or, when
+  /// [underReview], check again.
+  static Future<bool> show(
+    BuildContext context, {
+    bool underReview = false,
+  }) async {
     final bool? verify = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       // Dismissible: closing it is the same answer as "Not right now", and a sheet that
       // traps the user contradicts the whole point of the deferred path.
       builder: (BuildContext sheetContext) => VerificationRequiredSheet(
+        underReview: underReview,
         onVerify: () => Navigator.of(sheetContext).pop(true),
         onLater: () => Navigator.of(sheetContext).pop(false),
       ),
@@ -61,10 +75,10 @@ class VerificationRequiredSheet extends StatelessWidget {
                   color: theme.colorScheme.primaryContainer,
                   borderRadius: AppRadius.cardAll,
                 ),
-                child: const Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: QIcon(
-                    QIcons.faceVerification,
+                    underReview ? QIcons.clock : QIcons.faceVerification,
                     size: AppSizing.illustrationSm,
                   ),
                 ),
@@ -74,17 +88,24 @@ class VerificationRequiredSheet extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                l10n.verifyNeededTitle,
+                underReview ? l10n.identityReviewTitle : l10n.verifyNeededTitle,
                 style: theme.textTheme.headlineSmall,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(l10n.verifyNeededBody, style: theme.textTheme.bodyLarge),
+            Text(
+              underReview ? l10n.identityReviewBody : l10n.verifyNeededBody,
+              style: theme.textTheme.bodyLarge,
+            ),
             const SizedBox(height: AppSpacing.xl),
             QButton.primary(
-              label: l10n.verifyNeededAction,
+              label: underReview
+                  ? l10n.identityReviewCheckAgain
+                  : l10n.verifyNeededAction,
               onPressed: onVerify,
-              analyticsAction: 'start_deferred_verification',
+              analyticsAction: underReview
+                  ? 'identity_review_check_again'
+                  : 'start_deferred_verification',
             ),
             const SizedBox(height: AppSpacing.xs),
             QButton.secondary(

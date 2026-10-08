@@ -42,6 +42,14 @@ enum IdentityStatus {
   /// "not now", and treating either as a pass is the same error as treating onboarding
   /// completion as one.
   bool get isVerified => this == IdentityStatus.verified;
+
+  /// A person is reviewing the check (PAL-92).
+  ///
+  /// `pending` only ever means this: the provider could not decide automatically and a
+  /// reviewer approves or declines it by hand (Vencent, 2026-10-07). The server refuses a
+  /// new attempt meanwhile with a `409`, so the app offers "Check again", never "Verify my
+  /// identity".
+  bool get isUnderReview => this == IdentityStatus.pending;
 }
 
 class UserProfile {
@@ -163,6 +171,17 @@ class UserProfile {
 abstract interface class ProfileClient {
   Future<UserProfile> me();
 
+  /// Asks the server to check HyperVerge for a decision on a check under review (PAL-92).
+  ///
+  /// **A reviewer's decision does not reach `/profile/me` by itself.** It arrives by
+  /// HyperVerge's webhook, and when that is late or missing the server's own poll backs off
+  /// to 15 minutes, an hour, then six hours. `apps/web` calls this route every 15 s while
+  /// identity is pending; mobile only re-read the profile, so an approved user kept seeing
+  /// "being checked" for hours. Throttled by the server, so calling it is always safe.
+  ///
+  /// True when the server found and applied a new decision (`result: updated`).
+  Future<bool> refreshIdentityStatus();
+
   /// Changes the legal name (FR-SET-06).
   ///
   /// Returns the profile the server now holds, not the name we sent — a screen that echoes
@@ -199,6 +218,19 @@ class HttpProfileClient implements ProfileClient {
   /// The route `apps/web` calls straight after sign-up.
   static String get ensureClientEndpoint =>
       '${ApiConstants.versionedUrl}/profile/me/ensure-client';
+
+  /// `v1.onboarding.refreshHypervergeStatus`, the route the web's pending loop calls.
+  static String get refreshIdentityEndpoint =>
+      '${ApiConstants.versionedUrl}/onboarding/hyperverge/refresh-status';
+
+  @override
+  Future<bool> refreshIdentityStatus() async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      refreshIdentityEndpoint,
+    );
+    final Object? body = response.data;
+    return body is Map<String, Object?> && body['result'] == 'updated';
+  }
 
   @override
   Future<UserProfile> me() async => _profile(await _dio.get<Object?>(endpoint));
@@ -264,6 +296,10 @@ class UnavailableProfileClient implements ProfileClient {
 
   @override
   Future<void> ensureClientProfile() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<bool> refreshIdentityStatus() async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

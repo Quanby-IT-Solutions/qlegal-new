@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
 
+import { BillerooHttpError } from "@/services/billeroo/billeroo.client"
+
 import { SESSION_QREDIT_REDEEM_FAILED_MESSAGE, TokensService } from "./tokens.service"
 
 const inquire = jest.fn()
@@ -43,6 +45,8 @@ function makeService(configured = true) {
 		ensureCompanyForQuote: jest.fn(async () => ({ companyCode: "AP2" })),
 	}
 	const svc = new TokensService({} as never, billeroo as never, {} as never, {} as never)
+	;(svc as unknown as { waitBeforeBillerooRetry: () => Promise<void> }).waitBeforeBillerooRetry =
+		async () => undefined
 	const redeemFn = (
 		svc as unknown as { redeemSessionQreditsOnBilleroo: RedeemFn }
 	).redeemSessionQreditsOnBilleroo.bind(svc)
@@ -54,6 +58,14 @@ const INPUT = {
 	enpUserId: "enp-1",
 	workspaceSubOrgId: "ws-1",
 	voucherCount: 3,
+}
+
+const OK_RESULT = {
+	ok: true,
+	statusCode: "OK.00.00",
+	statusDescription: null,
+	voucherReferences: ["V1"],
+	voucherAmount: 80,
 }
 
 beforeEach(() => {
@@ -122,13 +134,63 @@ describe("TokensService session Qredit redeem", () => {
 		expect((err as Error).message).toBe(SESSION_QREDIT_REDEEM_FAILED_MESSAGE)
 	})
 
-	it("blocks with BAD_GATEWAY when Billeroo is unreachable", async () => {
+	it("blocks with BAD_GATEWAY when Billeroo stays unreachable after retries", async () => {
 		inquire.mockResolvedValue(null)
 		redeem.mockRejectedValue(new Error("timeout"))
 		const err = await makeService()
 			.redeemFn(INPUT)
 			.catch((e: unknown) => e)
 		expect((err as ORPCError<string, unknown>).code).toBe("BAD_GATEWAY")
+		expect(redeem).toHaveBeenCalledTimes(3)
+		expect(inquire).toHaveBeenCalledTimes(3)
+	})
+
+	it("retries a transient network failure, inquiring before each attempt", async () => {
+		inquire.mockResolvedValue(null)
+		redeem.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(OK_RESULT)
+		await expect(makeService().redeemFn(INPUT)).resolves.toMatchObject({
+			voucherReferences: ["V1"],
+		})
+		expect(redeem).toHaveBeenCalledTimes(2)
+		expect(inquire).toHaveBeenCalledTimes(2)
+	})
+
+	it("does not redeem again when the failed attempt actually went through", async () => {
+		inquire.mockResolvedValueOnce(null).mockResolvedValueOnce(OK_RESULT)
+		redeem.mockRejectedValueOnce(new Error("Billeroo request timed out after 15000ms"))
+		await expect(makeService().redeemFn(INPUT)).resolves.toMatchObject({
+			voucherReferences: ["V1"],
+		})
+		expect(redeem).toHaveBeenCalledTimes(1)
+	})
+
+	it("retries Billeroo 5xx but not other HTTP errors", async () => {
+		inquire.mockResolvedValue(null)
+		redeem
+			.mockRejectedValueOnce(new BillerooHttpError("down", 503, "Service Unavailable"))
+			.mockResolvedValueOnce(OK_RESULT)
+		await expect(makeService().redeemFn(INPUT)).resolves.toMatchObject({
+			voucherReferences: ["V1"],
+		})
+		expect(redeem).toHaveBeenCalledTimes(2)
+
+		redeem.mockReset()
+		redeem.mockRejectedValue(new BillerooHttpError("bad", 401, "Unauthorized"))
+		const err = await makeService()
+			.redeemFn(INPUT)
+			.catch((e: unknown) => e)
+		expect((err as ORPCError<string, unknown>).code).toBe("BAD_GATEWAY")
+		expect(redeem).toHaveBeenCalledTimes(1)
+	})
+
+	it("does not retry a refused redeem (ER.00.00)", async () => {
+		inquire.mockResolvedValue(null)
+		redeem.mockResolvedValue({ ok: false, statusCode: "ER.00.00", statusDescription: null })
+		const err = await makeService()
+			.redeemFn(INPUT)
+			.catch((e: unknown) => e)
+		expect((err as ORPCError<string, unknown>).code).toBe("PRECONDITION_FAILED")
+		expect(redeem).toHaveBeenCalledTimes(1)
 	})
 })
 

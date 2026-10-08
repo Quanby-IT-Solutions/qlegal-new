@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 const notarialActs = <String, String>{
   'acknowledgment': 'Acknowledgment',
@@ -270,6 +271,16 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     return DateTime(day.year, day.month, day.day, time.hour, time.minute);
   }
 
+  /// A form field drawn at no more than [AppSizing.maxFixedTextScale].
+  ///
+  /// The floating label sits in a gap in the field's border, so it cannot wrap: at the
+  /// iPhone's largest text it was cut to "Consultation fee (…", and let to wrap it ran
+  /// over the value. The sheet around the fields scrolls and keeps growing.
+  Widget _capped(Widget field) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: AppSizing.maxFixedTextScale,
+    child: field,
+  );
+
   Future<void> _send() async {
     if (widget.record.isConsultation &&
         !widget.bookingQuote &&
@@ -353,6 +364,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           'quoteProposedSlots': widget.record.isConsultation
               ? <String>[_consultationAt.toUtc().toIso8601String()]
               : <String>[],
+        // **The field the server reads first** (`WN-288`). `dev` gave the consultation
+        // quote a meeting time of its own — `consultationScheduledAt`, validated as a
+        // real future instant — and `resolveConsultationQuoteSchedule` now takes it
+        // ahead of `quoteProposedSlots`, which its own comment calls the legacy offered
+        // slot. Web's quote dialog sends the new field; this sent only the old one, and
+        // two ENP surfaces disagreeing about where the meeting time lives is how one of
+        // them quietly stops being read.
+        //
+        // Both are sent with the same instant: the client's own "times your notary
+        // offered" list is read from `quoteProposedSlots`, so dropping it here would take
+        // the time off the screen the client accepts the quote on.
+        if (!widget.bookingQuote && widget.record.isConsultation)
+          'consultationScheduledAt': _consultationAt.toUtc().toIso8601String(),
         'enpRecordingRequested':
             widget.record.text('sessionMode') != 'in_person' && _recording,
         // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission
@@ -543,7 +567,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
+                    // Word-safe: at the largest text a long word in the client's title
+                    // split mid-word ("cons / ultation"); it now shrinks to fit instead.
+                    QWordSafeText(
                       widget.record.title,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
@@ -552,25 +578,27 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     if (widget.record.isConsultation) ...[
-                      DropdownButtonFormField<int>(
-                        initialValue: _duration,
-                        isExpanded: true,
-                        isDense: false,
-                        itemHeight: null,
-                        decoration: const InputDecoration(
-                          labelText: 'Consultation duration',
+                      _capped(
+                        DropdownButtonFormField<int>(
+                          initialValue: _duration,
+                          isExpanded: true,
+                          isDense: false,
+                          itemHeight: null,
+                          decoration: const InputDecoration(
+                            labelText: 'Consultation duration',
+                          ),
+                          items: [30, 60, 90, 120, 150, 180]
+                              .map(
+                                (n) => DropdownMenuItem(
+                                  value: n,
+                                  child: QWordSafeText('$n minutes'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _sending
+                              ? null
+                              : (n) => setState(() => _duration = n!),
                         ),
-                        items: [30, 60, 90, 120, 150, 180]
-                            .map(
-                              (n) => DropdownMenuItem(
-                                value: n,
-                                child: Text('$n minutes'),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: _sending
-                            ? null
-                            : (n) => setState(() => _duration = n!),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (!widget.bookingQuote) ...[
@@ -591,21 +619,23 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
-                      TextFormField(
-                        controller: _fee,
-                        onChanged: (_) => setState(() {}),
-                        enabled: !_sending,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Consultation fee (PHP)',
+                      _capped(
+                        TextFormField(
+                          controller: _fee,
+                          onChanged: (_) => setState(() {}),
+                          enabled: !_sending,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Consultation fee (PHP)',
+                          ),
+                          validator: (v) {
+                            final error = _money(v);
+                            if (error != null) return error;
+                            return int.parse(v!.trim()) > 0
+                                ? null
+                                : 'Enter a consultation fee greater than 0';
+                          },
                         ),
-                        validator: (v) {
-                          final error = _money(v);
-                          if (error != null) return error;
-                          return int.parse(v!.trim()) > 0
-                              ? null
-                              : 'Enter a consultation fee greater than 0';
-                        },
                       ),
                       // PAL-80: the gap below the fee field, whatever follows it.
                       const SizedBox(height: AppSpacing.md),
@@ -800,13 +830,15 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                             : (v) => setState(() => _recording = v),
                       ),
                     const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      controller: _notes,
-                      enabled: !_sending,
-                      maxLength: 2000,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Notes to client (optional)',
+                    _capped(
+                      TextFormField(
+                        controller: _notes,
+                        enabled: !_sending,
+                        maxLength: 2000,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes to client (optional)',
+                        ),
                       ),
                     ),
                     Padding(

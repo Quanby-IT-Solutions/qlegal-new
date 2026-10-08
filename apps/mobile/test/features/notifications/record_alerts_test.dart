@@ -276,6 +276,7 @@ void main() {
     late NotificationStore store;
     late MessageAlerts alerts;
     int refreshed = 0;
+    final List<String> updatedEvents = <String>[];
     const LockScreenPreview update = LockScreenPreview(
       title: 'NotarioPH',
       body: 'You have an update.',
@@ -304,7 +305,10 @@ void main() {
             )
           : null,
       recordPreview: () => update,
-      onRecordUpdated: () => refreshed++,
+      onRecordUpdated: (String event) {
+        refreshed++;
+        updatedEvents.add(event);
+      },
       connect: (String uri, Map<String, Object?> options) => socket,
       now: () => at,
     );
@@ -319,6 +323,7 @@ void main() {
       socket = _FakeSocket();
       store = NotificationStore(InMemorySecureStore());
       refreshed = 0;
+      updatedEvents.clear();
       alerts = build();
       await alerts.start();
     });

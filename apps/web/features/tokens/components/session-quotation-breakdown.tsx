@@ -186,7 +186,16 @@ export function SessionQuotationBreakdown({
 			>
 				<h3 className="text-sm font-semibold">Quotation for review</h3>
 				<div className="space-y-2">
-					<PesoRow label="ENP notarial act fee" amountPhp={peso.notarialFeePhp} />
+					<PesoRow
+						label={isConsultation ? "Lawyer's fee" : "ENP notarial act fee"}
+						amountPhp={peso.notarialFeePhp}
+						/*
+						 * PAL-73 took the Platform-fee row out of the quote: Qredits are the ENP's
+						 * and never reach the client's bill, so a row for them here was charging
+						 * for something nobody pays. An ENP still sees what the session costs them
+						 * in the Qredits consumption section above.
+						 */
+					/>
 					<div className="border-border border-t pt-2">
 						<PesoRow label="Subtotal" amountPhp={peso.subtotalPhp} emphasize rightAlignLabel />
 					</div>

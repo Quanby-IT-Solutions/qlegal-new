@@ -16,17 +16,18 @@ void main() {
 
   setUp(() async => preferences = await prepareSettingsPreferences());
 
-  testWidgets('"Privacy and my data" appears once, as the row', (
+  /// `NPH-UI-4` asked for "Privacy and my data" to appear once, as a row rather than as a
+  /// group heading. `WN-290` removed the row with the data-rights screen behind it, so the
+  /// clarity the ticket was about is now that the words are not on the screen at all — a
+  /// heading for a destination that no longer exists would be the same defect wearing the
+  /// other hat.
+  testWidgets('"Privacy and my data" is gone, heading and row alike', (
     WidgetTester tester,
   ) async {
     await pumpSettingsSurface(tester, buildSettings(preferences: preferences));
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('settings-row-privacy')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
 
-    expect(find.text('Privacy and my data'), findsOneWidget);
+    expect(find.text('Privacy and my data'), findsNothing);
+    expect(find.byKey(const Key('settings-row-privacy')), findsNothing);
   });
 
   testWidgets('Text size and Appearance carry different icons', (

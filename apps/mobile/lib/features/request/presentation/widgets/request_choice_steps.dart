@@ -133,6 +133,8 @@ class RequestModeStep extends StatelessWidget {
     this.purpose = AppointmentPurpose.notarization,
     this.consultationDurationMinutes,
     this.onConsultationDurationChanged,
+    this.consultationAt,
+    this.onConsultationAtChanged,
   });
 
   final void Function(SessionMode mode) onChosen;
@@ -170,6 +172,13 @@ class RequestModeStep extends StatelessWidget {
 
   /// Null for a notarisation, where the ENP sets the duration at quote time.
   final ValueChanged<int>? onConsultationDurationChanged;
+
+  /// When the client would like the consultation, or null until they choose (`WN-288`).
+  final DateTime? consultationAt;
+
+  /// Null for a notarisation: the ENP proposes the time at quote time, and the create
+  /// contract asks for one only on a consultation.
+  final ValueChanged<DateTime>? onConsultationAtChanged;
 
   /// A second channel for each mode, never the only one (SF-07, DES-27).
   static String iconFor(SessionMode mode) => switch (mode) {
@@ -254,6 +263,12 @@ class RequestModeStep extends StatelessWidget {
                   onChanged: set,
                 ),
               ],
+              // **When**, which the wizard never asked (`WN-288`). The create contract
+              // refuses a consultation without exactly one future requested time, so a
+              // booking made from the phone was a 400 the moment the client pressed Send.
+              if (onConsultationAtChanged
+                  case final ValueChanged<DateTime> pick)
+                _ConsultationTimeField(value: consultationAt, onChanged: pick),
             ],
             // Only where there is a video meeting to record, and never for a
             // consultation, which is not recorded (CON-3).
@@ -376,6 +391,76 @@ class _RecordingChoice extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The client's requested consultation time (`WN-288`).
+///
+/// **The same two pickers the lawyer's quote sheet uses**, so the two ends of the same
+/// booking ask the question the same way: a date, then a time, behind one control that
+/// states what has been chosen. A time already past is refused here rather than at the
+/// server, which answers "Choose a date and time for your consultation." in words about
+/// the field rather than about the moment.
+class _ConsultationTimeField extends StatelessWidget {
+  const _ConsultationTimeField({required this.value, required this.onChanged});
+
+  final DateTime? value;
+  final ValueChanged<DateTime> onChanged;
+
+  Future<void> _pick(BuildContext context) async {
+    final DateTime now = DateTime.now();
+    final DateTime seed = value ?? now.add(const Duration(days: 1));
+    final DateTime? day = await showDatePicker(
+      context: context,
+      initialDate: seed.isAfter(now) ? seed : now,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (day == null || !context.mounted) return;
+    final TimeOfDay? time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(seed),
+    );
+    if (time == null) return;
+    onChanged(DateTime(day.year, day.month, day.day, time.hour, time.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final DateTime? at = value;
+    final bool isPast = at != null && !at.isAfter(DateTime.now());
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const SizedBox(height: AppSpacing.sm),
+        Text(l10n.reqConsultationWhenLabel, style: theme.textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xs),
+        QTapTarget(
+          child: OutlinedButton.icon(
+            key: const Key('request-consultation-time'),
+            icon: const Icon(Icons.schedule),
+            onPressed: () => _pick(context),
+            label: Text(
+              at == null
+                  ? l10n.reqConsultationChooseTime
+                  : PhFormats.dateTime(at),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          isPast ? l10n.reqConsultationTimePast : l10n.reqConsultationTimeHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: isPast
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

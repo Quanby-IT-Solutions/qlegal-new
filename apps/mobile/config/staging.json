@@ -1,9 +1,10 @@
 {
 	"APP_ENV": "staging",
-	"API_BASE_URL": "https://stg-qlegal-docusign.quanbyit.com/api",
+	"API_BASE_URL": "https://merged-notarioph.quanbyit.com/api",
 	"API_VERSION": "v1",
 	"PLATFORM_ID": "notarioph",
 	"API_CERTIFICATE_PINS": "",
+	"STUN_SERVERS": "",
 	"SUPPORT_HOTLINE": "",
 	"SUPPORT_HOURS": "",
 	"GOOGLE_SERVER_CLIENT_ID": "530689628523-2s8pt4dpp9i3bnbihvnbr30fb4v5svdm.apps.googleusercontent.com",

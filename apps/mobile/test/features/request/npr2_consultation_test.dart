@@ -91,11 +91,12 @@ void main() {
       );
     });
 
-    test('a consultation without a length is not ready to send', () {
-      const RequestDraft noLength = RequestDraft(
+    test('a consultation without a length or a time is not ready to send', () {
+      final RequestDraft noLength = RequestDraft(
         purpose: AppointmentPurpose.consultation,
         mode: SessionMode.remote,
         clientRecordingRequested: false,
+        scheduledAt: DateTime.now().add(const Duration(days: 1)),
       );
       expect(noLength.isComplete(RequestStep.mode), isFalse);
 
@@ -104,6 +105,26 @@ void main() {
             .copyWith(consultationDurationMinutes: 60)
             .isComplete(RequestStep.mode),
         isTrue,
+      );
+
+      // **And without a time** (`WN-288`). The create contract refuses a consultation
+      // with anything but exactly one future slot, so a draft that cannot supply one is
+      // a draft the Send button must not offer.
+      const RequestDraft noTime = RequestDraft(
+        purpose: AppointmentPurpose.consultation,
+        mode: SessionMode.remote,
+        clientRecordingRequested: false,
+        consultationDurationMinutes: 60,
+      );
+      expect(noTime.isComplete(RequestStep.mode), isFalse);
+      expect(noTime.hasConsultationTime, isFalse);
+
+      // A time that has passed while the wizard was open is no better than none.
+      expect(
+        noTime
+            .copyWith(scheduledAt: DateTime(2020))
+            .isComplete(RequestStep.mode),
+        isFalse,
       );
     });
 
@@ -176,12 +197,15 @@ void main() {
   });
 
   group('the draft survives being put down', () {
-    test('a consultation restores as one, with its length', () {
-      const RequestDraft draft = RequestDraft(
+    test('a consultation restores as one, with its length and its time', () {
+      final RequestDraft draft = RequestDraft(
         purpose: AppointmentPurpose.consultation,
         consultationDurationMinutes: 90,
         mode: SessionMode.remote,
         clientRecordingRequested: true,
+        // `WN-288` — the requested time is part of the consultation now, so a draft put
+        // down and picked up again has to bring it back with the length.
+        scheduledAt: DateTime.now().add(const Duration(days: 2)),
       );
 
       final RequestDraft back = RequestDraft.fromDraftValues(
@@ -189,6 +213,7 @@ void main() {
       );
       expect(back.purpose, AppointmentPurpose.consultation);
       expect(back.consultationDurationMinutes, 90);
+      expect(back.scheduledAt, isNotNull);
       expect(back.isComplete(RequestStep.mode), isTrue);
     });
 

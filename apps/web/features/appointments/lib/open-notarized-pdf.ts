@@ -176,7 +176,7 @@ async function fetchNotarizedPdfBlobFromNetwork(
 					continue
 				}
 				throw new Error(
-					"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+					"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 				)
 			}
 			return blob
@@ -192,7 +192,7 @@ async function fetchNotarizedPdfBlobFromNetwork(
 	}
 
 	throw new Error(
-		"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+		"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 	)
 }
 
@@ -442,7 +442,7 @@ export function prefetchNotarizedPdfBlob(
 	if (isPrefetchOnFailureCooldown(url)) {
 		onError?.(
 			new Error(
-				"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+				"Blockchain has not published the sealed notarized PDF yet. Wait a moment and try View again."
 			)
 		)
 		return () => undefined

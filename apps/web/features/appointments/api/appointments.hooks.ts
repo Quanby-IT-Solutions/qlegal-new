@@ -485,6 +485,21 @@ export function useApplyClientNoShowMutation() {
 	})
 }
 
+export function usePublishIenToNotarialBookMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(orpcClient as any).appointment.publishIenToNotarialBook(input) as Promise<{
+				ended: boolean
+				reason: string | null
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+			await queryClient.invalidateQueries({ queryKey: api.registry.key() })
+		},
+	})
+}
+
 export function useApplyEnpNoShowMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

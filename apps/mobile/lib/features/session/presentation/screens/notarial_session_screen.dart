@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 import 'package:mobile/features/session/presentation/widgets/session_processing_panel.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -39,6 +40,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.onOpenChat,
     this.unreadMessages = 0,
     this.signing,
+    this.documentQueue = const <SessionDocumentRow>[],
     this.onSign,
     this.signActionLabel,
     this.signingStatus,
@@ -86,6 +88,10 @@ class NotarialSessionScreen extends StatelessWidget {
   final VoidCallback? onOpenChat;
   final int unreadMessages;
   final Widget? signing;
+
+  /// Every document in this session, when it carries more than one (`WN-294`).
+  final List<SessionDocumentRow> documentQueue;
+
   final VoidCallback? onSign;
   final String? signActionLabel;
   final String? signingStatus;
@@ -336,6 +342,7 @@ class NotarialSessionScreen extends StatelessWidget {
       swapLabel: swapLabel,
       chat: chat,
       onOpenChat: onOpenChat,
+      documentQueue: documentQueue,
       onSign: onSign,
       signActionLabel: signActionLabel,
       signingStatus: signingStatus,

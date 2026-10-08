@@ -19,6 +19,7 @@ import type { Appointment, AppointmentStatusCounts, UserProfile } from "@repo/co
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
@@ -283,9 +284,11 @@ export function ClientActivityBento({
 										{NOTARIZATION_TYPE_LABELS[nextSession.notarizationType]}
 									</p>
 								</div>
-								<p className="text-foreground text-lg font-semibold">
-									{formatSessionTime(nextSession.scheduledAt)}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-foreground text-lg font-semibold">
+										{formatSessionTime(nextSession.scheduledAt)}
+									</p>
+								)}
 								<p className="text-muted-foreground text-xs leading-relaxed">{nextSession.title}</p>
 							</div>
 						) : (

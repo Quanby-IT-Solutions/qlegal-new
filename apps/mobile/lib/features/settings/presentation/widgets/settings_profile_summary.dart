@@ -12,12 +12,24 @@ class SettingsProfileSummary extends StatelessWidget {
     required this.email,
     required this.isVerified,
     required this.onVerify,
-  });
+    this.isUnderReview = false,
+    this.isChecking = false,
+    this.onCheckAgain,
+  }) : assert(!isUnderReview || onCheckAgain != null);
 
   final String name;
   final String? email;
   final bool isVerified;
   final VoidCallback onVerify;
+
+  /// A person is reviewing the identity check (PAL-92). The card says so and offers
+  /// [onCheckAgain] instead of [onVerify], which the server would refuse.
+  final bool isUnderReview;
+  final VoidCallback? onCheckAgain;
+
+  /// The status is being re-read: the reload control spins and cannot be pressed twice.
+  /// This is the card's feedback, since Settings has no Scaffold for a snackbar.
+  final bool isChecking;
 
   String get _initials {
     final List<String> parts = name
@@ -37,6 +49,8 @@ class SettingsProfileSummary extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final String state = isVerified
         ? l10n.setProfileVerified
+        : isUnderReview
+        ? l10n.setProfileUnderReview
         : l10n.setProfileUnverified;
     final String initials = _initials;
 
@@ -68,11 +82,42 @@ class SettingsProfileSummary extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    // PAL-92 (Miguel, 2026-10-07): a reload control in the card's top
+                    // corner, on the name line, while a person reviews the check. A
+                    // spinner while the status is being re-read, since Settings has no
+                    // Scaffold for a snackbar.
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (isUnderReview)
+                          QTapTarget(
+                            child: IconButton(
+                              key: const Key('settings-identity-check-again'),
+                              tooltip: isChecking
+                                  ? l10n.identityReviewChecking
+                                  : l10n.identityReviewCheckAgain,
+                              onPressed: isChecking ? null : onCheckAgain,
+                              icon: isChecking
+                                  ? const SizedBox.square(
+                                      dimension: AppSizing.iconSm,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : QIcon(
+                                      QIcons.retry,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     if (email != null)
@@ -87,7 +132,11 @@ class SettingsProfileSummary extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         QIcon(
-                          isVerified ? QIcons.shieldCheck : QIcons.information,
+                          isVerified
+                              ? QIcons.shieldCheck
+                              : isUnderReview
+                              ? QIcons.clock
+                              : QIcons.information,
                           size: AppSizing.iconSm,
                           color: isVerified
                               ? context.semanticColors.success
@@ -111,7 +160,7 @@ class SettingsProfileSummary extends StatelessWidget {
               ),
             ],
           ),
-          if (!isVerified) ...<Widget>[
+          if (!isVerified && !isUnderReview) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             QTapTarget(
               child: TextButton(

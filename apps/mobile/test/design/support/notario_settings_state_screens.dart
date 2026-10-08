@@ -18,7 +18,6 @@ import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/ops/presentation/screens/maintenance_screen.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
-import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -30,7 +29,6 @@ import 'package:mobile/features/settings/presentation/screens/language_screen.da
 import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
-import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -61,7 +59,6 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
         onAppearance: _noop,
         onLanguage: _noop,
         onNotifications: _noop,
-        onPrivacy: _noop,
         onLegal: _noop,
         onContact: _noop,
         onSignOut: _noop,
@@ -107,23 +104,13 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     ),
   ),
   _entry(
-    'settingsPrivacy',
-    '55-settings-privacy-final.png',
-    (_) => PrivacyScreen(
-      onExercise: _ignoreRight,
-      onContact: _noop,
-      onEditLegalName: _noop,
-      onBack: _noop,
-    ),
-  ),
-  _entry(
     'onboarding_id_capture',
-    '56-state-camera-permission-denied-final.png',
+    '55-state-camera-permission-denied-final.png',
     (_) => CameraDeniedScreen(onOpenSettings: _openSettings, onBack: _noop),
   ),
   _entry(
     'onboarding_id_capture',
-    '57-state-id-capture-rejected-final.png',
+    '56-state-id-capture-rejected-final.png',
     (_) => IdCaptureScreen(
       side: IdCaptureSide.front,
       onCapture: _noop,
@@ -133,29 +120,29 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '58-state-loading-final.png',
+    '57-state-loading-final.png',
     (context) => _homeState(QLoadingView.standard(context)),
   ),
   _entry(
     'home',
-    '59-state-error-final.png',
+    '58-state-error-final.png',
     (_) => _homeState(
       QErrorView(failure: FailureMapper.of(FailureKind.server), onRetry: _noop),
     ),
   ),
   _entry(
     'home',
-    '60-state-connection-required-final.png',
+    '59-state-connection-required-final.png',
     (_) => _homeState(QConnectionRequiredView(onRetry: _retryConnection)),
   ),
   _entry(
     'home',
-    '61-state-timeout-warning-final.png',
+    '60-state-timeout-warning-final.png',
     (_) => _homeState(QTimeoutWarning(onExtend: _noop)),
   ),
   _entry(
     'home',
-    '62-state-timeout-expired-final.png',
+    '61-state-timeout-expired-final.png',
     (_) => _homeState(
       QTimeoutExpiredView(
         resumeLabel: 'Continue where I left off',
@@ -165,7 +152,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'request_payment',
-    '63-state-feature-unavailable-final.png',
+    '62-state-feature-unavailable-final.png',
     (_) => ProviderScope(
       overrides: [
         isFeatureEnabledProvider(FeatureFlag.payments).overrideWithValue(false),
@@ -179,12 +166,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'home',
-    '64-state-maintenance-final.png',
+    '63-state-maintenance-final.png',
     (_) => MaintenanceScreen(contact: _support, onRetry: _noop, onCall: _noop),
   ),
   _entry(
     'onboarding_identity_intro',
-    '65-state-security-notice-final.png',
+    '64-state-security-notice-final.png',
     (_) => IdentityIntroScreen(
       noticeVersion: 'Privacy notice v1.0',
       acceptedIds: const <AcceptedId>[
@@ -198,7 +185,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'onboarding_identity_intro',
-    '66-state-security-explainer-final.png',
+    '65-state-security-explainer-final.png',
     (_) => SecurityExplainerPage(
       content: const SecurityExplainerContent.awaitingCopyDeck(),
       onBack: _noop,
@@ -210,7 +197,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // every screen after it and invalidate a reference pack that is already approved.
   _entry(
     'settingsLegal',
-    '67-settings-legal-final.png',
+    '66-settings-legal-final.png',
     (_) => LegalScreen(
       documents: legalDocuments,
       onOpen: _ignoreDocument,
@@ -219,7 +206,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   ),
   _entry(
     'settingsLegalDocument',
-    '68-settings-legal-document-final.png',
+    '67-settings-legal-document-final.png',
     (_) => LegalDocumentScreen(document: termsOfUse, onBack: _noop),
   ),
   // NPR-2 — the question the request wizard now asks first, and the length a consultation
@@ -227,12 +214,12 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   // reason recorded above: the pack's filenames are position-numbered.
   _entry(
     'request_wizard',
-    '69-request-purpose-step-final.png',
+    '68-request-purpose-step-final.png',
     (_) => _consultationWizard(RequestStep.purpose, const RequestDraft()),
   ),
   _entry(
     'request_wizard',
-    '70-request-consultation-length-final.png',
+    '69-request-consultation-length-final.png',
     (_) => _consultationWizard(
       RequestStep.mode,
       const RequestDraft(
@@ -290,7 +277,6 @@ void _ignoreBool(bool _) {}
 void _ignoreString(String _) {}
 void _ignoreLocale(Locale _) {}
 void _ignoreTheme(ThemeMode _) {}
-void _ignoreRight(DataRight _) {}
 void _ignoreDocument(LegalDocument _) {}
 void _ignoreCategory(NotificationCategory _, bool _) {}
 void _ignoreQuietHours(QuietHours? _) {}

@@ -33,6 +33,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"storage_upgrade",
 	"ren_reschedule",
 	"voucher_redeem",
+	"billeroo_sync",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -67,6 +68,12 @@ export const TokenBalanceSchema = z.object({
 	 * Capped by current available balance (session spend can reduce this implicitly).
 	 */
 	fromCancellationTokens: z.number().int().nonnegative().default(0),
+	/** Portion of `availableTokens` from signup bonus / admin codes (local only, spent first). */
+	bonusTokens: z.number().int().nonnegative().default(0),
+	/** Billeroo-paid Qredits still waiting for AltPayNet approval; not spendable yet. */
+	pendingApprovalTokens: z.number().int().nonnegative().default(0),
+	/** Approved vouchers on the ENP's Billeroo company. Null when Billeroo is off or unreachable. */
+	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
 	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
 	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
 	recentLedger: z.array(TokenLedgerEntrySchema),
@@ -199,6 +206,10 @@ export const SessionTokenChargePreviewSchema = z.object({
 	 * Null when Billeroo is not configured or unreachable.
 	 */
 	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
+	/** Part of `availableTokens` from signup bonus / admin codes; spent before Billeroo vouchers. */
+	bonusTokens: z.number().int().nonnegative().optional(),
+	/** Paid Qredits waiting for AltPayNet approval (ENP viewers only). */
+	pendingApprovalTokens: z.number().int().nonnegative().optional(),
 })
 
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>

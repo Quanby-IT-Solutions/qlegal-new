@@ -117,6 +117,13 @@ class IdCaptureRoute extends ConsumerStatefulWidget {
 }
 
 class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
+  static final String _pendingReviewRoute = Uri(
+    path: AppRoutes.onboardingSuccess,
+    queryParameters: <String, String>{
+      'outcome': AppRoutes.pendingReviewOutcome,
+    },
+  ).toString();
+
   bool _busy = false;
   int _attempts = 0;
   IdRejectionReason? _rejection;
@@ -208,18 +215,32 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
     final IdCaptureSdk sdk = ref.read(idCaptureSdkProvider);
     IdCaptureOutcome? outcome;
     Object? failed;
+    bool started = false;
     try {
       // One `start` per attempt: the transaction id is what the provider's result is filed
       // against, and reusing one would file a second attempt over the first.
       final IdCaptureSession session = await sdk.startAttempt(
         IdCaptureSide.front,
       );
+      started = true;
       outcome = await sdk.capture(session);
     } on Object catch (error) {
       failed = error;
     }
 
     if (!mounted) return;
+    // **A `409` on start means a person is already reviewing this user's check** (PAL-92).
+    // The server refuses a new attempt until the review is decided, on purpose. The
+    // generic conflict card said "This looks like it already went through", which is the
+    // wrong explanation; this is the same state as a check that went to review just now,
+    // so it lands on the same screen.
+    if (!started &&
+        failed != null &&
+        FailureMapper.map(failed).kind == FailureKind.conflict) {
+      setState(() => _busy = false);
+      context.go(_pendingReviewRoute);
+      return;
+    }
     setState(() {
       _busy = false;
       if (failed != null) _failure = FailureMapper.map(failed);
@@ -232,11 +253,17 @@ class _IdCaptureRouteState extends ConsumerState<IdCaptureRoute> {
       // VID-1 uses — so sending the user to screen 9 would ask for a second selfie the
       // provider never needed. Screen 9 keeps its route for the assisted alternative.
       case IdCaptureAccepted():
+        context.go(AppRoutes.onboardingSuccess);
       // A human will look, and blocking here would strand the user with nothing to do
       // while they wait. The server holds the verdict, and the transaction gate reads it —
       // finishing onboarding is not the same as being verified.
+      //
+      // **To the pending screen, not the verified one** (PAL-92). Both outcomes went to
+      // the bare success route, which reads as `verified` and told a user whose check had
+      // gone to a person "Your identity has been successfully verified". The pending
+      // outcome and its copy existed; nothing sent anyone to it.
       case IdCaptureNeedsReview():
-        context.go(AppRoutes.onboardingSuccess);
+        context.go(_pendingReviewRoute);
       case IdCaptureRejected(:final IdRejectionReason reason):
         setState(() {
           _rejection = reason;

@@ -42,6 +42,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	QuoteEinvoiceRequirementNotice,
 	useEsnappedQuoteBlocked,
@@ -82,7 +83,9 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
+import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
@@ -134,6 +137,7 @@ export function SendReviewQuoteDialog({
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
+	const [consultationMeetingIso, setConsultationMeetingIso] = React.useState<string | null>(null)
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -183,6 +187,7 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
@@ -220,6 +225,12 @@ export function SendReviewQuoteDialog({
 	}) {
 		if (!request || sendQuote.isPending) return
 
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		if (isConsultation && !isFutureSlot(consultationMeetingIso)) {
+			toast.error("Choose a future meeting time for this consultation.")
+			return
+		}
+
 		if (
 			shouldNudgeRenRecordingPreference({
 				sessionMode: request.sessionMode,
@@ -235,7 +246,6 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		sendQuote.mutate(
 			{
 				id: draft.id,
@@ -244,9 +254,14 @@ export function SendReviewQuoteDialog({
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
 					? enpRecordingRequested
 					: false,
-				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
+				// A consultation has no signers to admit, so it sends no admission mode.
+				...(isConsultation
+					? {}
+					: {
+							signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+								? signerAdmissionMode
+								: "shared_room",
+						}),
 				lineItems: draft.lineItems as never,
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
@@ -256,6 +271,9 @@ export function SendReviewQuoteDialog({
 							durationMinutes: clampConsultationDurationMinutes(
 								draft.durationMinutes ?? consultationDurationMinutes
 							),
+							...(consultationMeetingIso
+								? { consultationScheduledAt: consultationMeetingIso }
+								: {}),
 						}
 					: {}),
 			},
@@ -288,6 +306,10 @@ export function SendReviewQuoteDialog({
 
 			sendReviewQuote({
 				id: request.id,
+				// PAL-88's bug — both consultation paths sent an empty slot list and the server
+				// scheduled "now" — is fixed on the field the server now prefers: `submit` refuses
+				// a consultation without a future `consultationMeetingIso` and sends it as
+				// `consultationScheduledAt`, which `resolveConsultationQuoteSchedule` reads first.
 				quoteProposedSlots: [],
 				notes: notes.trim() || undefined,
 				lineItems: [],
@@ -319,9 +341,10 @@ export function SendReviewQuoteDialog({
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
-			const slotsForQuote =
-				!isConsultation &&
-				(sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
+			const slotsForQuote = HIDE_SCHEDULE_TIMES
+				? scheduleSlotsNow(line.sessionSignerSlots)
+				: !isConsultation &&
+					  (sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
 					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
 					: line.sessionSignerSlots
 			if (!isConsultation) {
@@ -461,6 +484,31 @@ export function SendReviewQuoteDialog({
 
 						{request && (
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
+								{isConsultationQuote ? (
+									<section className="space-y-3">
+										<div>
+											<h3 className="text-sm font-medium">Meeting time</h3>
+											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+												{request.proposedSlots?.[0]
+													? `Client requested ${formatConsultationSchedule(request.proposedSlots[0])}. Keep it or propose another time (Philippine time).`
+													: "Set the consultation time (Philippine time)."}
+											</p>
+										</div>
+										<ConsultationDateTimeFields
+											key={request.id}
+											id="quote-consultation-schedule"
+											value={consultationMeetingIso}
+											onChange={setConsultationMeetingIso}
+										/>
+										{consultationMeetingIso &&
+										request.proposedSlots?.[0] &&
+										!isSameSlot(consultationMeetingIso, request.proposedSlots[0]) ? (
+											<p className="text-muted-foreground text-xs">
+												The client will see that you proposed a different time.
+											</p>
+										) : null}
+									</section>
+								) : null}
 								<section className="space-y-3">
 									<div className="flex items-baseline justify-between gap-3">
 										<h3 className="text-sm font-medium">
@@ -617,7 +665,9 @@ export function SendReviewQuoteDialog({
 																			<SelectContent>
 																				{catalogTypes.map(t => (
 																					<SelectItem key={t.id} value={t.id}>
-																						{t.name} · {formatPhpLabel(t.pricePhp)}
+																						{isConsultationQuote
+																							? t.name
+																							: `${t.name} · ${formatPhpLabel(t.pricePhp)}`}
 																					</SelectItem>
 																				))}
 																			</SelectContent>
@@ -780,7 +830,7 @@ export function SendReviewQuoteDialog({
 									/>
 								</section>
 
-								{isVideoMeeting ? (
+								{isVideoMeeting && !isConsultationQuote ? (
 									<div className="space-y-2">
 										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
 										<Select

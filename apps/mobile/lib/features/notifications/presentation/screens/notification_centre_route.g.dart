@@ -473,7 +473,7 @@ final class MessageAlertsProvider
   }
 }
 
-String _$messageAlertsHash() => r'3393bef9174a17730ebda01658a978e8e9529d2b';
+String _$messageAlertsHash() => r'ffcb08c55e28f8abf72815742d38f90caba9e327';
 
 @ProviderFor(pushDelivery)
 const pushDeliveryProvider = PushDeliveryProvider._();

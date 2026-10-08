@@ -23,6 +23,7 @@ import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/lobby_preview.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/public_egress_probe.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
@@ -49,6 +50,21 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 @Riverpod(keepAlive: true)
 DeviceLocationProbe deviceLocationProbe(Ref ref) =>
     const GeolocatorLocationProbe();
+
+/// This device's public egress address, for the server's VPN path-mismatch check
+/// (`WN-295`).
+///
+/// **Web's second detector, which this platform was not wired to.** The server compares
+/// the address it saw on the request against the one the client says it reaches the
+/// internet from, and calls a disagreement `vpn_detected`. Mobile sent nothing, so that
+/// comparison could never happen — and it is the one that sees a split-tunnel VPN, where
+/// the request itself arrives from the user's real address and no IP-reputation lookup has
+/// anything to flag.
+///
+/// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
+/// opinion and leaves the gate exactly as it was.
+@Riverpod(keepAlive: true)
+PublicEgressProbe publicEgressProbe(Ref ref) => StunEgressProbe();
 
 /// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
 ///
@@ -319,7 +335,16 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   }
 
   /// Media prompts are sequential; network and other checks run alongside them.
-  Future<void> _runChecks() async {
+  /// [userRequested] marks the press of "Check again", which is a different question
+  /// from the one this screen asks on arrival (`WN-296`).
+  ///
+  /// **The stored verification is not an answer to it.** [_location] reads the row the
+  /// server already holds, and that row was written before whatever the user has just
+  /// changed — so a client who turned a VPN on inside the lobby pressed Check again and
+  /// was told Ready, by a record of a check taken before the tunnel existed. Reported from
+  /// a device, along with the giveaway: leaving the lobby and coming back said "turn off
+  /// your VPN", because a fresh screen has no row to trust and runs the real pipeline.
+  Future<void> _runChecks({bool userRequested = false}) async {
     if (_checking) return;
     _checking = true;
     try {
@@ -344,7 +369,17 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         // WIR-16 — the server-side jurisdiction check, run **with** the device checks and
         // **before** any token is asked for. A check that cannot run reports unknown, which
         // neither passes nor blocks.
-        _location(id),
+        // On an explicit press this is left pending and replaced below by the real
+        // pipeline. The identity-first rule that normally defers it does not apply: it
+        // exists because a location prompt fired under the liveness browser hand-off lands
+        // on a screen nobody is looking at, and the user pressing this button is looking
+        // at this one.
+        if (userRequested)
+          Future<CheckResult>.value(
+            const CheckResult.checking(ReadinessCheck.location),
+          )
+        else
+          _location(id),
         // `WN-191` — the identity check the server has always required and the lobby never
         // asked about. `WN-278` repointed it at the daily pass the gate actually reads.
         _liveness(),
@@ -366,6 +401,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     } finally {
       _checking = false;
     }
+
+    // After the list is on screen, so the location row shows as checking while the fix is
+    // taken rather than holding every other answer back behind it.
+    if (userRequested) await _confirmLocation(force: true);
   }
 
   /// How long a verification is treated as still good.
@@ -429,21 +468,46 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
+  /// The VPN pre-check, as an objection or as nothing at all.
+  ///
+  /// **Separate from the pipeline because this answer goes stale faster than the pipeline
+  /// does** (`WN-296`). A position does not meaningfully change in three minutes; a VPN is
+  /// a switch. So Join runs this on its own rather than trusting [_hasFreshLocation] —
+  /// one request, no GPS fix, no delay the user will feel.
+  ///
+  /// Null is not a pass. A pre-check that could not run has not said the user is behind
+  /// anything, and the server runs its own detection during the verification anyway.
+  Future<CheckResult?> _vpnObjection({String? egress}) async {
+    try {
+      final String? address =
+          egress ?? await ref.read(publicEgressProbeProvider).publicIpv4();
+      final VpnCheck vpn = await ref
+          .read(sessionJoinClientProvider)
+          .vpnCheck(publicIpv4: address);
+      if (!vpn.isBlocking) return null;
+    } on Object {
+      return null;
+    }
+    return const CheckResult(
+      check: ReadinessCheck.location,
+      state: CheckState.failed,
+      failure: CheckFailure.behindVpn,
+    );
+  }
+
   Future<CheckResult> _runLocationPipeline(String appointmentId) async {
     final SessionLobbyClient client = ref.read(sessionJoinClientProvider);
 
-    try {
-      final VpnCheck vpn = await client.vpnCheck();
-      if (vpn.isBlocking) {
-        return const CheckResult(
-          check: ReadinessCheck.location,
-          state: CheckState.failed,
-          failure: CheckFailure.behindVpn,
-        );
-      }
-    } on Object {
-      // A pre-check that could not run has not said the user is behind anything.
-    }
+    // **Before the pre-check, because the pre-check is what compares it** (`WN-295`).
+    // Null on any build with no STUN server configured, and null is not an answer about
+    // VPNs — the server reads an absent `browserPublicIp` as "no second opinion", which is
+    // exactly what a probe that could not run has to offer.
+    final String? egress = await ref
+        .read(publicEgressProbeProvider)
+        .publicIpv4();
+
+    final CheckResult? objection = await _vpnObjection(egress: egress);
+    if (objection != null) return objection;
 
     final DeviceFixOutcome outcome = await ref
         .read(deviceLocationProbeProvider)
@@ -467,6 +531,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         appointmentId: appointmentId,
         latitude: fix.latitude,
         longitude: fix.longitude,
+        // Sent on the verify too, not only the pre-check: this is the call whose answer is
+        // written to the audit record, so the mismatch has to be visible to the decision
+        // that is kept rather than only to the one that warns.
+        publicIpv4: egress,
         accuracyMeters: fix.accuracyMeters,
       );
       if (verdict.verdict == LocationVerdict.allowed) {
@@ -895,6 +963,28 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // renders as "Your account doesn't have access to this", a sentence about the wrong
       // thing entirely. Asking here means the lobby says what is actually wrong, and says
       // it before taking the user to a screen it cannot open.
+      // **A verification taken before the tunnel is not a verification** (`WN-296`).
+      // `_hasFreshLocation` treats a pass as good for three minutes and the server's own
+      // window is five, so a client could clear the check, switch a VPN on, and press Join
+      // inside the window — and both this screen and `assertRecentAllowedLocation` would
+      // be reading a row written before the tunnel existed. The position in that row is
+      // still fine; what changed is whether we may believe it, and that is one request to
+      // ask.
+      final CheckResult? tunnelled = await _vpnObjection();
+      if (!mounted) return;
+      if (tunnelled != null) {
+        // Dropped, so the next attempt re-takes the position rather than reusing a pass
+        // this one has just disowned.
+        _locatedAt = null;
+        setState(() {
+          _readiness = _readiness.replacing(tunnelled);
+          // The VPN's own line, not "we couldn't confirm you are in the Philippines —
+          // check again, then join". We confirmed it fine; what we cannot do is believe
+          // it, and checking again will say the same thing until the tunnel is off.
+          _joinFailure = tunnelled.fixOf(l10n) ?? l10n.vidLocationNotVerified;
+        });
+        return;
+      }
       if (!_hasFreshLocation) await _confirmLocation(force: true);
       if (!mounted) return;
       if (_readiness.resultFor(ReadinessCheck.location)?.state !=
@@ -990,7 +1080,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         consultation: _consultation,
         onMessage: () => context.push(AppRoutes.messages),
         onReschedule: () => context.go(AppRoutes.requestWizard),
-        onRecheck: _runChecks,
+        onRecheck: () => unawaited(_runChecks(userRequested: true)),
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,
         isVerifying: _verifying,
         deviceCheck: LobbyDeviceCheck(

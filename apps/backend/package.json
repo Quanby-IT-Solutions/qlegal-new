@@ -17,6 +17,8 @@
 		"test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
 		"test:e2e": "jest --config ./test/jest-e2e.json",
 		"sc:smoke": "node scripts/sc-enfp-smoke.mjs",
+		"email:resend:domain": "node scripts/resend-domain.mjs",
+		"email:resend:probe": "node scripts/resend-probe.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {

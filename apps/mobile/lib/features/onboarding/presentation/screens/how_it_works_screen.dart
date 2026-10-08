@@ -5,6 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Annex A screen 2 — How it works (FR-ON-02, SF-15, SF-18, SF-20, SF-21).
@@ -127,7 +128,7 @@ class HowItWorksScreen extends StatelessWidget {
                           // The letter-spaced eyebrow belongs to Welcome alone
                           // (`NPH-OB-1` AC8): repeated on every screen it stopped reading
                           // as a headline and started reading as noise.
-                          Text(
+                          QWordSafeText(
                             key: const Key('how-it-works-title'),
                             l10n.onbHowItWorksHeadline,
                             // A step below screen 1's display setting, because this headline

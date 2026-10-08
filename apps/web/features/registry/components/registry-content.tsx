@@ -22,7 +22,9 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
+	useLedgerSignatureQuery,
 	useRegistryActsQuery,
+	useRegistryExportContextQuery,
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
@@ -49,7 +51,7 @@ import { BulkSyncDialog } from "./bulk-sync-dialog"
 import { MonthlyBookNavigator } from "./monthly-book-navigator"
 import { RecordIncompleteActDialog } from "./record-incomplete-act-dialog"
 import { RegistryCtcRequestsSection } from "./registry-ctc-requests-section"
-import { RegistryFiltersToolbar, type ScEnvironmentFilter } from "./registry-filters-toolbar"
+import { RegistryFiltersToolbar } from "./registry-filters-toolbar"
 import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RegistryTablePagination } from "./registry-table-pagination"
@@ -78,6 +80,8 @@ export function RegistryContent({
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
+	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
@@ -93,7 +97,6 @@ export function RegistryContent({
 
 	const [search, setSearch] = React.useState("")
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
-	const [scEnvironmentFilter, setScEnvironmentFilter] = React.useState<ScEnvironmentFilter>("all")
 	const activeBookKey = React.useMemo(() => currentBookYearKey(), [])
 	const [bookFilter, setBookFilter] = React.useState<BookYearKey | "all">(activeBookKey)
 	const [sortBy, setSortBy] = React.useState<RegistryBookSort>("book")
@@ -116,13 +119,6 @@ export function RegistryContent({
 		if (resolvedBookKey) {
 			result = result.filter(a => bookYearKey(a) === resolvedBookKey)
 		}
-		if (scEnvironmentFilter !== "all") {
-			result = result.filter(a =>
-				scEnvironmentFilter === "not_synced"
-					? !a.scEnvironment
-					: a.scEnvironment === scEnvironmentFilter
-			)
-		}
 		if (search.trim()) {
 			const q = search.trim()
 			result = result.filter(a => actMatchesSearch(a, q))
@@ -130,7 +126,7 @@ export function RegistryContent({
 		const sorted = [...result]
 		sorted.sort(sortBy === "book" ? compareActsByBookOrder : compareActsByNewest)
 		return sorted
-	}, [acts, actTypeFilter, resolvedBookKey, scEnvironmentFilter, search, sortBy])
+	}, [acts, actTypeFilter, resolvedBookKey, search, sortBy])
 
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const safePage = Math.min(page, totalPages)
@@ -153,7 +149,7 @@ export function RegistryContent({
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, actTypeFilter, bookFilter, scEnvironmentFilter, sortBy, pageSize])
+	}, [search, actTypeFilter, bookFilter, sortBy, pageSize])
 
 	const kpis = React.useMemo(() => {
 		const total = acts.length
@@ -246,13 +242,18 @@ export function RegistryContent({
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
 				assetOrigin: window.location.origin,
+				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
 			})
 			openNotarialRegisterPrintWindow(html)
+			if (!ledgerSignatureQ.data?.imageData) {
+				toast.info("No ENP signature on file — add one with the “ENP signature” button.")
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile])
+	}, [filtered, profile, ledgerSignatureQ.data?.imageData, exportContextQ.data?.enfAccreditationNo])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
@@ -268,7 +269,7 @@ export function RegistryContent({
 
 	const tableEmptyMessage =
 		acts.length === 0
-			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
+			? "No registry entries yet. Acts are added when you end a meeting, after Blockchain marks each document as completed."
 			: "No registry acts match your search or filters."
 
 	return (
@@ -367,8 +368,6 @@ export function RegistryContent({
 				onSortChange={setSortBy}
 				actTypeFilter={actTypeFilter}
 				onActTypeFilterChange={setActTypeFilter}
-				scEnvironmentFilter={scEnvironmentFilter}
-				onScEnvironmentFilterChange={setScEnvironmentFilter}
 				pendingSyncCount={pendingIds.length}
 				onRecordIncomplete={() => setIncompleteOpen(true)}
 				onBulkSync={() => setBulkOpen(true)}

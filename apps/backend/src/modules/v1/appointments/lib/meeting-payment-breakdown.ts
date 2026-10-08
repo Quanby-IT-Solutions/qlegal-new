@@ -76,7 +76,8 @@ export function computeMeetingPaymentBreakdown(
 	const feeBase = notarial
 	/** Legacy field retained in the contract; convenience fee is no longer charged. */
 	const convenienceFeePhp = 0
-	const processingFeePhp = computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel)
+	const processingFeePhp =
+		feeBase > 0 ? computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel) : 0
 	const vatBase = feeBase + processingFeePhp
 	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp

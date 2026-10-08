@@ -114,7 +114,7 @@ class QAppShell extends ConsumerWidget {
       bottomNavigationBar: QBottomObstructionReporter(
         child: QNavBar(
           destinations: destinations,
-          scrollable: !isEnp,
+          scaleLabelsToFit: isEnp,
           selectedIndex: index,
           onDestinationSelected: (int selected) {
             if (isEnp) {

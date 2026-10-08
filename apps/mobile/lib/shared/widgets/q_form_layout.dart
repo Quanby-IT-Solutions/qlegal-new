@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -84,6 +86,13 @@ class _QFormLayoutState extends State<QFormLayout> {
   @override
   Widget build(BuildContext context) {
     final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    // The bottom inset this layout is handed, which carries `SupportScope`'s gutter for
+    // the floating help pill (`WN-097`). Read here because the `SafeArea(bottom: false)`
+    // below opts out of it, so nothing else would reserve it (PAL-85). Not while the
+    // keyboard is up: the pill is behind the keyboard then, and the action rides on it.
+    final double bottomInset = keyboardInset > 0
+        ? 0
+        : MediaQuery.paddingOf(context).bottom;
     _measureActionRegion();
 
     return LayoutBuilder(
@@ -199,12 +208,18 @@ class _QFormLayoutState extends State<QFormLayout> {
                             // FND-4's persistent affordance floats bottom-right over every route.
                             // Without this reservation it lands on top of the pinned action —
                             // covering the one control the screen exists to offer. FND-4 owns the
-                            // number; this consumes it, so no screen has to know.
-                            // `padding.bottom` **already carries** FND-4's gutter: `SupportScope`
-                            // adds it to the bottom inset for every screen it wraps (`WN-097`).
-                            // Adding it a second time here reserved it twice and left a visible
-                            // gap under the pinned action.
-                            bottom: widget.padding.bottom,
+                            // number (`SupportScope` adds it to the bottom inset); this consumes
+                            // it, so no screen has to know.
+                            //
+                            // PAL-85: this used to read `widget.padding.bottom`, the layout's own
+                            // 24 dp, on the belief that it carried the gutter. It never did, so
+                            // the pill covered the lowest pinned control on every screen built
+                            // on this layout. The larger of the two, not the sum: a screen that
+                            // consumed the inset itself hands down zero and keeps its own margin.
+                            bottom: math.max(
+                              widget.padding.bottom,
+                              bottomInset,
+                            ),
                             top: AppSpacing.md,
                           ),
                           // The same cap as the content above it, or the action would sit

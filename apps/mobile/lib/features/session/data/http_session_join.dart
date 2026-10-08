@@ -241,7 +241,12 @@ abstract interface class SessionLobbyClient {
   Future<LocationOutcome> locationStatus(String appointmentId);
 
   /// The VPN pre-check, before any position is asked for (`WN-282`).
-  Future<VpnCheck> vpnCheck();
+  ///
+  /// [publicIpv4] is this device's own egress address, when it could be established
+  /// (`WN-295`). The server compares it against the address it saw on the request and
+  /// calls a disagreement `vpn_detected`. Null sends nothing, which is the server's "no
+  /// second opinion" rather than a claim that there is no VPN.
+  Future<VpnCheck> vpnCheck({String? publicIpv4});
 
   /// Submits this device's position for the jurisdiction decision (`WN-282`).
   ///
@@ -251,13 +256,19 @@ abstract interface class SessionLobbyClient {
   /// `locationStatus` could draw a lobby it could never get past — every mobile join
   /// outside a relaxed development server came back `FORBIDDEN`.
   ///
-  /// `browserPublicIp` is deliberately not sent: it exists because web's API traffic may
-  /// be proxied through localhost, and this client talks to the API directly, so the
-  /// request's own address is the honest one.
+  /// **`browserPublicIp` is sent after all** (`WN-295`). It was left out on the grounds
+  /// that web needs it only because its API traffic may be proxied through localhost,
+  /// while this client talks to the API directly — so the request's own address is the
+  /// honest one. That holds for a phone-wide VPN and fails for a **split-tunnel** one: a
+  /// VPN configured to exclude our API host (a normal setting in Android clients) leaves
+  /// the request arriving from the user's real ISP address with the tunnel invisible to
+  /// every IP-reputation lookup. The disagreement between the two paths is the only thing
+  /// that shows it, and the server already looks for it.
   Future<LocationOutcome> verifyLocation({
     required String appointmentId,
     required double latitude,
     required double longitude,
+    String? publicIpv4,
     double? accuracyMeters,
   });
 }
@@ -462,10 +473,14 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
   }
 
   @override
-  Future<VpnCheck> vpnCheck() async {
+  Future<VpnCheck> vpnCheck({String? publicIpv4}) async {
     final Response<Object?> response = await _dio.post<Object?>(
       vpnCheckEndpoint,
-      data: const <String, Object?>{},
+      data: <String, Object?>{
+        // Omitted rather than sent null: the field is optional on the schema, and an
+        // absent second opinion is not the same as an empty one.
+        if (publicIpv4 case final String ip) 'browserPublicIp': ip,
+      },
     );
     final Object? body = response.data;
     // A pre-check that answered oddly has not said the user is behind a VPN.
@@ -480,6 +495,7 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
     required String appointmentId,
     required double latitude,
     required double longitude,
+    String? publicIpv4,
     double? accuracyMeters,
   }) async {
     final Response<Object?> response = await _dio.post<Object?>(
@@ -488,6 +504,7 @@ class HttpSessionJoinClient implements SessionJoinClient, SessionLobbyClient {
         'appointmentId': appointmentId,
         'latitude': latitude,
         'longitude': longitude,
+        if (publicIpv4 case final String ip) 'browserPublicIp': ip,
         'accuracyMeters': ?accuracyMeters,
       },
     );
@@ -532,7 +549,7 @@ class UnavailableSessionLobbyClient implements SessionLobbyClient {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<VpnCheck> vpnCheck() async =>
+  Future<VpnCheck> vpnCheck({String? publicIpv4}) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -540,6 +557,7 @@ class UnavailableSessionLobbyClient implements SessionLobbyClient {
     required String appointmentId,
     required double latitude,
     required double longitude,
+    String? publicIpv4,
     double? accuracyMeters,
   }) async => throw FailureMapper.of(FailureKind.unknown);
 }

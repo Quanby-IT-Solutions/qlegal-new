@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class CapturePageRow extends StatelessWidget {
@@ -36,6 +37,7 @@ class CapturePageRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final String pageLabel = l10n.docCapturePageLabel(position, total);
+    final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
 
     return QCard(
       child: Column(
@@ -54,55 +56,77 @@ class CapturePageRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
+          // Two to a row at normal size; one to a row at large text, where two buttons
+          // cannot share the width without splitting their words (SF-03).
+          _ActionGroup(
+            stacked: stacked,
             children: <Widget>[
-              Expanded(
-                child: _PageAction(
-                  key: Key('capture-page-${page.id}-retake'),
-                  label: l10n.docCaptureRetake,
-                  semanticLabel: '${l10n.docCaptureRetake}, $pageLabel',
-                  icon: Icons.refresh,
-                  onPressed: onRetake,
-                ),
+              _PageAction(
+                key: Key('capture-page-${page.id}-retake'),
+                label: l10n.docCaptureRetake,
+                semanticLabel: '${l10n.docCaptureRetake}, $pageLabel',
+                icon: Icons.refresh,
+                onPressed: onRetake,
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: _PageAction(
-                  key: Key('capture-page-${page.id}-remove'),
-                  label: l10n.docCaptureRemove,
-                  semanticLabel: '${l10n.docCaptureRemove}, $pageLabel',
-                  icon: Icons.delete_outline,
-                  onPressed: onRemove,
-                ),
+              _PageAction(
+                key: Key('capture-page-${page.id}-remove'),
+                label: l10n.docCaptureRemove,
+                semanticLabel: '${l10n.docCaptureRemove}, $pageLabel',
+                icon: Icons.delete_outline,
+                onPressed: onRemove,
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          Row(
+          _ActionGroup(
+            stacked: stacked,
             children: <Widget>[
-              Expanded(
-                child: _PageAction(
-                  key: Key('capture-page-${page.id}-move-up'),
-                  label: l10n.docCaptureMoveUp,
-                  semanticLabel: '${l10n.docCaptureMoveUp}, $pageLabel',
-                  icon: Icons.arrow_upward,
-                  onPressed: canMoveUp ? onMoveUp : null,
-                ),
+              _PageAction(
+                key: Key('capture-page-${page.id}-move-up'),
+                label: l10n.docCaptureMoveUp,
+                semanticLabel: '${l10n.docCaptureMoveUp}, $pageLabel',
+                icon: Icons.arrow_upward,
+                onPressed: canMoveUp ? onMoveUp : null,
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: _PageAction(
-                  key: Key('capture-page-${page.id}-move-down'),
-                  label: l10n.docCaptureMoveDown,
-                  semanticLabel: '${l10n.docCaptureMoveDown}, $pageLabel',
-                  icon: Icons.arrow_downward,
-                  onPressed: canMoveDown ? onMoveDown : null,
-                ),
+              _PageAction(
+                key: Key('capture-page-${page.id}-move-down'),
+                label: l10n.docCaptureMoveDown,
+                semanticLabel: '${l10n.docCaptureMoveDown}, $pageLabel',
+                icon: Icons.arrow_downward,
+                onPressed: canMoveDown ? onMoveDown : null,
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ActionGroup extends StatelessWidget {
+  const _ActionGroup({required this.stacked, required this.children});
+
+  final bool stacked;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          children.first,
+          const SizedBox(height: AppSpacing.xs),
+          children.last,
+        ],
+      );
+    }
+    return Row(
+      children: <Widget>[
+        Expanded(child: children.first),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(child: children.last),
+      ],
     );
   }
 }
@@ -167,7 +191,7 @@ class _PageAction extends StatelessWidget {
       child: OutlinedButton.icon(
         onPressed: onPressed,
         icon: Icon(icon, size: AppSizing.iconSm),
-        label: Text(label),
+        label: QWordSafeText(label),
       ),
     ),
   );

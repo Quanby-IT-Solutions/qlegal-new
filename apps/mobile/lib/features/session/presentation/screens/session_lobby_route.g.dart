@@ -174,6 +174,91 @@ final class DeviceLocationProbeProvider
 String _$deviceLocationProbeHash() =>
     r'01243f4a1d5fb08e53fd5d643bdcbb1c85723466';
 
+/// This device's public egress address, for the server's VPN path-mismatch check
+/// (`WN-295`).
+///
+/// **Web's second detector, which this platform was not wired to.** The server compares
+/// the address it saw on the request against the one the client says it reaches the
+/// internet from, and calls a disagreement `vpn_detected`. Mobile sent nothing, so that
+/// comparison could never happen — and it is the one that sees a split-tunnel VPN, where
+/// the request itself arrives from the user's real address and no IP-reputation lookup has
+/// anything to flag.
+///
+/// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
+/// opinion and leaves the gate exactly as it was.
+
+@ProviderFor(publicEgressProbe)
+const publicEgressProbeProvider = PublicEgressProbeProvider._();
+
+/// This device's public egress address, for the server's VPN path-mismatch check
+/// (`WN-295`).
+///
+/// **Web's second detector, which this platform was not wired to.** The server compares
+/// the address it saw on the request against the one the client says it reaches the
+/// internet from, and calls a disagreement `vpn_detected`. Mobile sent nothing, so that
+/// comparison could never happen — and it is the one that sees a split-tunnel VPN, where
+/// the request itself arrives from the user's real address and no IP-reputation lookup has
+/// anything to flag.
+///
+/// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
+/// opinion and leaves the gate exactly as it was.
+
+final class PublicEgressProbeProvider
+    extends
+        $FunctionalProvider<
+          PublicEgressProbe,
+          PublicEgressProbe,
+          PublicEgressProbe
+        >
+    with $Provider<PublicEgressProbe> {
+  /// This device's public egress address, for the server's VPN path-mismatch check
+  /// (`WN-295`).
+  ///
+  /// **Web's second detector, which this platform was not wired to.** The server compares
+  /// the address it saw on the request against the one the client says it reaches the
+  /// internet from, and calls a disagreement `vpn_detected`. Mobile sent nothing, so that
+  /// comparison could never happen — and it is the one that sees a split-tunnel VPN, where
+  /// the request itself arrives from the user's real address and no IP-reputation lookup has
+  /// anything to flag.
+  ///
+  /// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
+  /// opinion and leaves the gate exactly as it was.
+  const PublicEgressProbeProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'publicEgressProbeProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$publicEgressProbeHash();
+
+  @$internal
+  @override
+  $ProviderElement<PublicEgressProbe> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  PublicEgressProbe create(Ref ref) {
+    return publicEgressProbe(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(PublicEgressProbe value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<PublicEgressProbe>(value),
+    );
+  }
+}
+
+String _$publicEgressProbeHash() => r'1938ba1a82dddc13ec073f13efe5a48ef6a2987e';
+
 /// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
 ///
 /// **The two confirmations had nothing behind them.** The screen asked "Can you see

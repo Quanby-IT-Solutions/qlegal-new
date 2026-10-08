@@ -380,13 +380,6 @@ class RouteRegistry {
       helpTopic: 'settings',
       isFullScreen: true,
     ),
-    AppRoute(
-      name: 'settingsPrivacy',
-      path: AppRoutes.settingsPrivacy,
-      gate: RouteGate.session,
-      helpTopic: 'privacy',
-      isFullScreen: true,
-    ),
     // FR-SET-05 — the legal documents. A session, like the rest of Settings: the agreement
     // a browse-only user is already bound by is not something to verify their identity for.
     AppRoute(
