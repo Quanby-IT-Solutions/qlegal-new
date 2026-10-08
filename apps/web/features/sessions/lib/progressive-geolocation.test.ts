@@ -1,51 +1,22 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	buildProgressiveGeolocationOptions,
-	GEO_PROGRESSIVE_MAX_ATTEMPTS,
+	buildLobbyGeolocationOptions,
 	locationStatusFromGeoErrorCode,
-	shouldSilentRetryGeolocationError,
 } from "./progressive-geolocation"
 
-describe("buildProgressiveGeolocationOptions", () => {
-	it("uses high accuracy and zero cache age on attempt 0", () => {
-		expect(buildProgressiveGeolocationOptions(0, 60_000)).toEqual({
+describe("buildLobbyGeolocationOptions", () => {
+	it("builds high-accuracy no-cache acquisition options for lobby GPS", () => {
+		expect(
+			buildLobbyGeolocationOptions({ targetAccuracyMeters: 200, timeoutMs: 45_000, cycle: 3 })
+		).toEqual({
 			enableHighAccuracy: true,
-			timeout: 60_000,
-			maximumAge: 0,
-		})
-	})
-
-	it("allows recent cached network location on later attempts", () => {
-		expect(buildProgressiveGeolocationOptions(1, 45_000)).toEqual({
-			enableHighAccuracy: false,
 			timeout: 45_000,
-			maximumAge: 60_000,
+			maximumAge: 0,
+			targetAccuracyMeters: 200,
+			acquisitionTimeoutMs: 45_000,
+			cycle: 3,
 		})
-	})
-})
-
-describe("shouldSilentRetryGeolocationError", () => {
-	it("does not silent-retry permission denied", () => {
-		expect(shouldSilentRetryGeolocationError(1, 0)).toBe(false)
-	})
-
-	it("silent-retries POSITION_UNAVAILABLE on attempt 0", () => {
-		expect(shouldSilentRetryGeolocationError(2, 0)).toBe(true)
-	})
-
-	it("silent-retries TIMEOUT on attempt 0", () => {
-		expect(shouldSilentRetryGeolocationError(3, 0)).toBe(true)
-	})
-
-	it("does not silent-retry on the final progressive attempt", () => {
-		expect(shouldSilentRetryGeolocationError(2, GEO_PROGRESSIVE_MAX_ATTEMPTS - 1)).toBe(false)
-		expect(shouldSilentRetryGeolocationError(3, 1)).toBe(false)
-	})
-
-	it("does not silent-retry unknown error codes", () => {
-		expect(shouldSilentRetryGeolocationError(0, 0)).toBe(false)
-		expect(shouldSilentRetryGeolocationError(99, 0)).toBe(false)
 	})
 })
 
