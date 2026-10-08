@@ -7,6 +7,7 @@ import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
+import 'package:mobile/features/documents/data/http_document_uploader.dart';
 
 /// The resumable upload transport (BEN-5, FR-DOC-03, NFR-OFF-02).
 ///
@@ -32,9 +33,23 @@ import 'package:mobile/features/documents/data/document_uploader.dart';
 /// thing the real server will never do. `DOC1-T08` drives a server that behaves like the
 /// deployed one and counts the bytes it accepts.
 class ResumableDocumentUploader implements DocumentUploader {
-  ResumableDocumentUploader(this._dio);
+  ResumableDocumentUploader(this._dio, {DocumentUploader? whenUnsupported})
+    : _plain = whenUnsupported ?? HttpDocumentUploader(_dio);
 
   final Dio _dio;
+
+  /// The single-shot route, for a server that has no resumable one (`WN-292`).
+  final DocumentUploader _plain;
+
+  /// Whether this server answered `404` when asked to begin an upload.
+  ///
+  /// **A 404 here is a fact about the server, not a failure to retry.** BEN-5's
+  /// `POST /files/uploads` does not exist on every deployment — staging was pointed at a
+  /// build without it and every document the user chose failed three times against a route
+  /// that was never going to appear, with `POST /files/for-open-upload` sitting there
+  /// answering. Asked once per run: the answer cannot change under a running app, and
+  /// probing per file would spend a round trip on every upload to learn the same thing.
+  bool _resumableIsMissing = false;
 
   /// Upload sessions this transport has begun and not yet completed, by file.
   ///
@@ -69,8 +84,11 @@ class ResumableDocumentUploader implements DocumentUploader {
   /// The header the offset travels in.
   static const String offsetHeader = 'Upload-Offset';
 
+  /// **False once the fallback is in play, and honestly so.** `UploadManager` reads this
+  /// to decide whether a retry carries on from an offset or starts again, and a single
+  /// multipart POST cannot continue a part-sent body.
   @override
-  bool get supportsResume => true;
+  bool get supportsResume => !_resumableIsMissing;
 
   @override
   Future<UploadReceipt> send(
@@ -84,6 +102,15 @@ class ResumableDocumentUploader implements DocumentUploader {
       // Android reclaims camera temp files, so the file a queued upload names may be gone
       // by the time it runs. A missing file is a real, ordinary state — not a crash.
       throw FailureMapper.of(FailureKind.notFound);
+    }
+
+    if (_resumableIsMissing) {
+      return _plain.send(
+        path,
+        mimeType: mimeType,
+        onProgress: onProgress,
+        offsetBytes: offsetBytes,
+      );
     }
 
     final int total = await file.length();
@@ -118,7 +145,32 @@ class ResumableDocumentUploader implements DocumentUploader {
       }
     }
 
-    final String uploadId = held ?? await _begin(path, mimeType, total);
+    final String uploadId;
+    try {
+      uploadId = held ?? await _begin(path, mimeType, total);
+    } on Object catch (error) {
+      // The server has no resumable uploads. Not a retry, not a rejected document: a
+      // different route does the same job, and this one is the only one some deployments
+      // have.
+      // `FailureMapper`, not `failureOf`: the mapped failure is what the interceptor
+      // attaches, and the raw `DioException` is what arrives when this transport is used
+      // without one. Both mean the same 404.
+      if (FailureMapper.map(error).kind != FailureKind.notFound ||
+          held != null) {
+        rethrow;
+      }
+      QDiagnostics.debugPrint(
+        '[upload] this server has no resumable uploads; sending in one piece instead '
+        '(`WN-292`)',
+      );
+      _resumableIsMissing = true;
+      return _plain.send(
+        path,
+        mimeType: mimeType,
+        onProgress: onProgress,
+        offsetBytes: 0,
+      );
+    }
     _live[key] = uploadId;
 
     // Always asked, never assumed: the server knows what it actually holds, and a resume
