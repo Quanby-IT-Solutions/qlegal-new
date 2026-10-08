@@ -92,6 +92,68 @@ void main() {
     },
   );
 
+  /// The lawyer's room as the route builds it: the signing line and the plotting
+  /// handler come from the route's own decisions, so a render here follows them.
+  Future<void> pumpLawyerRoom(
+    WidgetTester tester, {
+    required bool isConsultation,
+  }) async {
+    final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+    await pumpComponent(
+      tester,
+      NotarialSessionScreen(
+        state: const NotarialSessionState(phase: ConnectionPhase.connected),
+        notaryName: 'Waiting for participants',
+        onToggle: (_) {},
+        onHelp: () {},
+        onLeave: () {},
+        onRejoin: () {},
+        onDone: () {},
+        isConsultation: isConsultation,
+        signingStatus: isConsultation
+            ? NotarialSessionRoute.consultationSigningLine(l10n, isEnp: true)
+            : null,
+        onManageDocuments:
+            NotarialSessionRoute.offersDocumentPlotting(
+              isEnp: true,
+              hasAppointment: true,
+              isConsultation: isConsultation,
+            )
+            ? () {}
+            : null,
+      ),
+      chrome: PumpChrome.page,
+      theme: AppTheme.light(),
+      textScale: 2.0,
+      // The phone the device pass ran on. At the smallest supported screen (375x667)
+      // the lawyer's room does not fit at 2.0: reported on PAL-86, 2026-10-08.
+      surfaceSize: const Size(402, 874),
+    );
+  }
+
+  testWidgets(
+    "PAL86-T05: at 2.0 text the lawyer's room shows the lawyer line, never the "
+    "client's",
+    (WidgetTester tester) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await pumpLawyerRoom(tester, isConsultation: true);
+      expect(find.text(l10n.vidSignConsultationViewOnlyLawyer), findsOneWidget);
+      expect(find.text(l10n.vidSignConsultationViewOnly), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'PAL86-T06: at 2.0 text the lawyer room offers plotting on a notarisation, '
+    'never on a consultation',
+    (WidgetTester tester) async {
+      await pumpLawyerRoom(tester, isConsultation: true);
+      expect(find.byKey(const Key('session-enp-documents')), findsNothing);
+
+      await pumpLawyerRoom(tester, isConsultation: false);
+      expect(find.byKey(const Key('session-enp-documents')), findsOneWidget);
+    },
+  );
+
   test(
     'PAL86-T03: the lawyer gets the lawyer line; the client keeps hers',
     () async {
