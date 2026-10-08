@@ -200,6 +200,48 @@ describe("SessionContextService", () => {
 		expect(mockResolveUserWorkspace).not.toHaveBeenCalled()
 	})
 
+	it("says why it rejected the platform instead of dropping the session silently", async () => {
+		// A silent null here reaches the client as a bare 401 on every authenticated route
+		// immediately after a *successful* sign-in, which reads as a broken token and sends
+		// you looking anywhere but at platform scoping. One warn line is the whole diagnosis.
+		const warn = jest.spyOn(console, "warn").mockImplementation(() => {})
+		try {
+			mockResolvePlatformIdFromHeaders.mockReturnValue("notarioph")
+			mockGetAuth.mockReturnValue({
+				api: {
+					getSession: jest
+						.fn()
+						.mockResolvedValue({ user: { id: "qlegal-user-1" }, session: { id: "session-1" } }),
+				},
+			})
+			mockDb.select.mockReturnValueOnce(
+				selectWithLimit([
+					{
+						platformId: "qlegal",
+						deletedAt: null,
+						platformRole: "none",
+						complianceAuditAccess: false,
+					},
+				])
+			)
+
+			await new SessionContextService().resolveForRequest({
+				headers: { host: "app.notario.ph" },
+			} as Request)
+
+			expect(warn).toHaveBeenCalledWith(
+				"SessionContextService platform mismatch",
+				expect.objectContaining({
+					userId: "qlegal-user-1",
+					userPlatformId: "qlegal",
+					requestPlatformId: "notarioph",
+				})
+			)
+		} finally {
+			warn.mockRestore()
+		}
+	})
+
 	it("filters secretary memberships through same-platform sub-orgs", () => {
 		const source = readFileSync(join(__dirname, "session-context.service.ts"), "utf8")
 		const secretaryQueryStart = source.indexOf("userRow.platformRole === \"secretary\"")

@@ -25,6 +25,7 @@ export {
 	PLATFORM_ID_COOKIE_NAME,
 	PLATFORM_ID_HEADER,
 	resolvePlatformIdFromHeaders,
+	resolvePlatformIdFromHeadersOrNull,
 	runWithAuthPlatformContext,
 	setCurrentAuthPlatformContext,
 } from "./platform-context.js"

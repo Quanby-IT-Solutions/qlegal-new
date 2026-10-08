@@ -24,6 +24,7 @@ import {
 	NOTARIO_PLATFORM_ID,
 	PLATFORM_ID_COOKIE_NAME,
 	resolvePlatformIdFromHeaders,
+	resolvePlatformIdFromHeadersOrNull,
 	setCurrentAuthPlatformContext,
 } from "./platform-context.js"
 import { withTenantScopedAuthAdapter } from "./tenant-auth-adapter.js"
@@ -170,6 +171,19 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 
 async function resolveCurrentAuthPlatformId(): Promise<string> {
 	return getCurrentAuthPlatformId()
+}
+
+/** The platform a user row already belongs to, or null when unknown/absent. */
+async function platformIdForAuthUser(
+	db: ReturnType<typeof createDBClient>,
+	userId: string
+): Promise<string | null> {
+	const [row] = await db
+		.select({ platformId: users.platformId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	return row?.platformId ?? null
 }
 
 export async function ensurePlatformUserForAuthSession(
@@ -1249,7 +1263,18 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 			session: {
 				create: {
 					before: async (session, context) => {
-						const platformId = resolvePlatformIdFromHeaders(readRequestHeaders(context ?? {}))
+						// **Never guess the platform when creating a session.** Better Auth recovers this
+						// context from an AsyncLocalStorage and swallows failure (`createWithHooks` does
+						// `getCurrentAuthContext().catch(() => null)`), so `context` can arrive without
+						// headers even though the sign-in request carried `x-qlegal-platform-id`. Taking
+						// the `qlegal` default there binds the session to the wrong platform, and
+						// `SessionContextService` then drops the session context on every later request,
+						// so the client signs in and is bounced straight back out with an opaque 401.
+						// The signing-in user's own platform is the truthful fallback.
+						const platformId =
+							resolvePlatformIdFromHeadersOrNull(readRequestHeaders(context ?? {})) ??
+							(await platformIdForAuthUser(db, session.userId)) ??
+							DEFAULT_PLATFORM_ID
 						return {
 							data: {
 								...session,

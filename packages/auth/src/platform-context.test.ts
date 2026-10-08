@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	getCurrentAuthPlatformId,
 	resolvePlatformIdFromHeaders,
+	resolvePlatformIdFromHeadersOrNull,
 	runWithAuthPlatformContext,
 } from "./platform-context.js"
 
@@ -84,5 +85,42 @@ describe("resolvePlatformIdFromHeaders", () => {
 		})
 
 		expect(getCurrentAuthPlatformId()).toBe("qlegal")
+	})
+})
+
+describe("resolvePlatformIdFromHeadersOrNull", () => {
+	// Writing platform ownership must be able to tell "the request said qlegal" apart from
+	// "the request said nothing". Collapsing the two is what signs a NotarioPH user into a
+	// qlegal-scoped session and then 401s every request they make afterwards.
+	it("reports no platform rather than the default when the request names none", () => {
+		expect(resolvePlatformIdFromHeadersOrNull({ host: "localhost:3080" })).toBeNull()
+		expect(resolvePlatformIdFromHeadersOrNull(undefined)).toBeNull()
+		expect(resolvePlatformIdFromHeadersOrNull({})).toBeNull()
+	})
+
+	it("still resolves every signal the reading resolver honours", () => {
+		expect(resolvePlatformIdFromHeadersOrNull({ "x-qlegal-platform-id": " notarioph " })).toBe(
+			"notarioph"
+		)
+		expect(
+			resolvePlatformIdFromHeadersOrNull({ origin: "https://merged-notarioph.quanbyit.com" })
+		).toBe("notarioph")
+		expect(resolvePlatformIdFromHeadersOrNull({ host: "app.qlegal.ph" })).toBe("qlegal")
+		expect(resolvePlatformIdFromHeadersOrNull({ cookie: "qlegal.platform_id=notarioph" })).toBe(
+			"notarioph"
+		)
+	})
+
+	it("agrees with resolvePlatformIdFromHeaders wherever a platform is named", () => {
+		for (const headers of [
+			{ "x-qlegal-platform-id": "notarioph" },
+			{ origin: "https://merged-notarioph.quanbyit.com" },
+			{ host: "app.qlegal.ph" },
+			{ host: "localhost:3080" },
+		]) {
+			expect(resolvePlatformIdFromHeaders(headers)).toBe(
+				resolvePlatformIdFromHeadersOrNull(headers) ?? "qlegal"
+			)
+		}
 	})
 })

@@ -60,7 +60,17 @@ function platformCookieValue(headers: HeaderBag | undefined): string | undefined
 	return undefined
 }
 
-export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
+/**
+ * The platform the request names, or `null` when nothing in it does.
+ *
+ * Callers that are *reading* a request can safely assume `qlegal` — see
+ * {@link resolvePlatformIdFromHeaders}. Callers that are *writing* platform ownership (the
+ * session-create hook) must not: guessing there binds a session to the wrong platform, and
+ * `SessionContextService` then rejects every subsequent request from the real platform with
+ * a bare 401. Those callers need to know that the request was silent so they can fall back
+ * to something true — the signing-in user's own platform — rather than to a default.
+ */
+export function resolvePlatformIdFromHeadersOrNull(headers?: HeaderBag): string | null {
 	const explicit = headerValue(headers, PLATFORM_ID_HEADER)?.trim()
 	if (explicit) return explicit
 
@@ -78,7 +88,11 @@ export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
 	const cookiePlatformId = platformCookieValue(headers)
 	if (cookiePlatformId) return cookiePlatformId
 
-	return DEFAULT_PLATFORM_ID
+	return null
+}
+
+export function resolvePlatformIdFromHeaders(headers?: HeaderBag): string {
+	return resolvePlatformIdFromHeadersOrNull(headers) ?? DEFAULT_PLATFORM_ID
 }
 
 export function runWithAuthPlatformContext<T>(
