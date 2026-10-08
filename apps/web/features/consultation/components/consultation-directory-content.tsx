@@ -162,7 +162,7 @@ export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boole
 		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
 			<div className="space-y-2 text-center">
 				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
-					Find Lawyers and Attorneys in the Philippines
+					Find Lawyers and ENPs in the Philippines
 				</h1>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					Pick a lawyer and an open time slot to book a remote consultation.
