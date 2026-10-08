@@ -877,6 +877,16 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       _copy(
                         'Outstanding debt: ${tokens['tokenDebt']} Qredits — clear before starting a session.',
                       )
+                    // **Paid for, and not spendable yet** (`WN-289`). The wallet's
+                    // `availableTokens` deliberately excludes Qredits whose AltPayNet
+                    // approval has not come back — `storedPendingApprovalTokens` is
+                    // exactly that gap — so an ENP who has just paid sees a balance that
+                    // did not move and no reason for it. Said here rather than left to
+                    // be discovered as a failed payment.
+                    else if ((tokens['pendingApprovalTokens'] as num? ?? 0) > 0)
+                      _copy(
+                        '${tokens['pendingApprovalTokens']} Qredits paid and waiting for approval — not spendable yet.',
+                      )
                     else if ((tokens['fromCancellationTokens'] as num? ?? 0) >
                         0)
                       _copy(

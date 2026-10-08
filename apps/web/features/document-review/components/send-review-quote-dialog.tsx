@@ -42,6 +42,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	QuoteEinvoiceRequirementNotice,
 	useEsnappedQuoteBlocked,
@@ -340,9 +341,10 @@ export function SendReviewQuoteDialog({
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
-			const slotsForQuote =
-				!isConsultation &&
-				(sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
+			const slotsForQuote = HIDE_SCHEDULE_TIMES
+				? scheduleSlotsNow(line.sessionSignerSlots)
+				: !isConsultation &&
+					  (sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
 					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
 					: line.sessionSignerSlots
 			if (!isConsultation) {

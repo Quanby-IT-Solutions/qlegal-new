@@ -2828,9 +2828,23 @@ export const clientTokenWallets = createTable(
 			.text("workspace_sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * Spendable Qredits. When Billeroo is configured this is
+		 * `min(purchasedTokens, billerooAvailable) + bonusTokens`, recomputed on each Billeroo sync.
+		 */
 		availableTokens: t.integer("available_tokens").notNull().default(0),
 		/** Outstanding unpaid session token charges. */
 		tokenDebt: t.integer("token_debt").notNull().default(0),
+		/**
+		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals, firm grants):
+		 * never vouchers on Billeroo, spent first.
+		 */
+		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		/**
+		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
+		 * voucher count is pending AltPayNet approval and not spendable.
+		 */
+		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2861,6 +2875,7 @@ export type ClientTokenLedgerEntryType =
 	| "storage_upgrade"
 	| "ren_reschedule"
 	| "voucher_redeem"
+	| "billeroo_sync"
 
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
