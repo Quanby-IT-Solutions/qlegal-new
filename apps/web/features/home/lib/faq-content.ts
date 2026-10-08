@@ -3,7 +3,7 @@ export const faqCategories = [
 	"Electronic Notarization",
 	"Legal Compliance",
 	"Pricing",
-	"For Electronic Notaries Public (ENPs)",
+	"For Electronic Notary Publics (ENPs)",
 	"For Enterprises",
 ] as const
 
@@ -62,7 +62,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notaries Public (ENPs), providing a secure and convenient network for trusted electronic notarization.",
+				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.",
 			},
 		],
 	},
@@ -295,7 +295,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Electronic Notaries Public (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
+				text: "Yes. Electronic Notary Publics (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
 			},
 			{
 				type: "ul",
@@ -535,7 +535,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notaries Public (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
+				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
 			},
 			{
 				type: "p",
@@ -588,9 +588,9 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 
-	// For Electronic Notaries Public (ENPs)
+	// For Electronic Notary Publics (ENPs)
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "How do I become a NotarioPH by QLegal Partner ENP?",
 		blocks: [
 			{
@@ -604,12 +604,12 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "How does an ENP receive notarization requests?",
 		blocks: [
 			{
 				type: "p",
-				text: "Participating Electronic Notaries Public (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
+				text: "Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
 			},
 			{
 				type: "p",
@@ -618,7 +618,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "Can I set my own schedule and availability?",
 		blocks: [
 			{
@@ -632,7 +632,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "Can I reschedule a notarization session?",
 		blocks: [
 			{
@@ -646,7 +646,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "How do ENPs receive payments?",
 		blocks: [
 			{
@@ -664,7 +664,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "What are QRedits and how are they consumed?",
 		blocks: [
 			{
@@ -682,7 +682,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "What happens when my ENP commission expires, is suspended, or revoked?",
 		blocks: [
 			{
@@ -700,7 +700,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "What is the jurisdiction of ENPs?",
 		blocks: [
 			{
@@ -721,7 +721,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question:
 			"Do I have to possess an existing notarial commission under the 2004 Notarial Rules before I can apply for and be issued an Electronic Notarial Commission?",
 		blocks: [
@@ -736,7 +736,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question: "What steps should I take if a principal is located abroad?",
 		blocks: [
 			{
@@ -762,7 +762,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question:
 			"Do ENPs have the same reportorial obligation as those under the 2004 Notarial Rules?",
 		blocks: [
@@ -796,7 +796,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question:
 			"Is the creation and retention of AV recordings of the electronic notarial act mandatory?",
 		blocks: [
@@ -811,7 +811,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notaries Public (ENPs)",
+		category: "For Electronic Notary Publics (ENPs)",
 		question:
 			"Are the ENPs required to retain copies of the notarized documents, and copies of the Electronic Notarial Book?",
 		blocks: [

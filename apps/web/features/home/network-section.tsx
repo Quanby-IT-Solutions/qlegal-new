@@ -34,7 +34,7 @@ const networkNodes = [
 	},
 	{
 		icon: UserGroupIcon,
-		title: "Electronic Notaries Public (ENPs)",
+		title: "Electronic Notary Publics (ENPs)",
 		subtitle: "Commissioned and verified professionals",
 	},
 	{
