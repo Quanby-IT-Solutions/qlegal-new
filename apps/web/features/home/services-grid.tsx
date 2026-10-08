@@ -129,8 +129,8 @@ export function ServicesGrid({
 							What document do you need notarized?
 						</h2>
 						<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-							Choose a common document type to start electronic notarization with a verified ENP, or
-							continue to booking for the full list of notarial services.
+							Choose a common document type to start electronic notarization with a verified ENP, or continue
+							to booking for the full list of notarial services.
 						</p>
 					</MotionEffect>
 				</header>
@@ -156,7 +156,7 @@ export function ServicesGrid({
 									<article className="h-full">
 										<Link
 											href={href}
-											aria-label={`Start Electronic Notarization for ${service.title}: ${service.description}`}
+											aria-label={`Start ENotarization for ${service.title}: ${service.description}`}
 											className={cn(
 												"group border-border/60 bg-background/95 flex h-full flex-col rounded-xl border p-5 text-left backdrop-blur-[2px] sm:p-6",
 												landingCardHoverClassName,
@@ -178,7 +178,7 @@ export function ServicesGrid({
 												{service.description}
 											</p>
 											<span className="text-primary mt-4 text-sm font-semibold">
-												Start Electronic Notarization
+												Start ENotarization
 												<span aria-hidden> →</span>
 											</span>
 										</Link>

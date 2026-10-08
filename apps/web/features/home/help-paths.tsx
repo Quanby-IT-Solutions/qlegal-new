@@ -22,7 +22,7 @@ const paths = [
 		icon: UserIcon,
 		title: "I need a document notarized",
 		description: "For individuals who need documents notarized securely and conveniently.",
-		cta: "Start Electronic Notarization",
+		cta: "Start ENotarization",
 		tone: "blue" as const,
 		ctaVariant: "solid" as const,
 	},

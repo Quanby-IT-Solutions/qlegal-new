@@ -374,7 +374,7 @@ export function Hero({
 											"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
 										)}
 									>
-										Start Electronic Notarization
+										Start ENotarization
 									</Link>
 									<Link
 										href={"/consultation" as Route}
