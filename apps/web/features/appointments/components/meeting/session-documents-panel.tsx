@@ -190,7 +190,7 @@ function InitiateAllSigningDialog({
 					<DialogTitle>Initiate all signing projects</DialogTitle>
 					<DialogDescription>
 						Create signing projects for every document attached to this booking before plotting or
-						signing. Starting all projects first avoids DocOnChain display issues when multiple
+						signing. Starting all projects first avoids Blockchain display issues when multiple
 						documents are in the session.
 					</DialogDescription>
 				</DialogHeader>
@@ -900,8 +900,8 @@ function DocumentInstrumentCard({
 							isPreSigned ? (
 								<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 									<p className="text-xs leading-relaxed">
-										Pre-signed document — create the DocOnChain project, then plot your notary
-										signature fields and sign. Only the ENP signs in DocOnChain.
+										Pre-signed document — create the Blockchain project, then plot your notary
+										signature fields and sign. Only the ENP signs in Blockchain.
 									</p>
 									<Button
 										type="button"
@@ -925,7 +925,7 @@ function DocumentInstrumentCard({
 					{/*
 				) : isPreSigned && !hasSigningProject ? (
 					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-						Pre-signed document — assign signers below to confirm this act. No DocOnChain plotting or
+						Pre-signed document — assign signers below to confirm this act. No Blockchain plotting or
 						live signing is required.
 					</p>
 				) : null}
@@ -1201,7 +1201,7 @@ function DocumentInstrumentCard({
 							{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
 									Plot your notary signature fields on this pre-signed document, then sign in
-									DocOnChain. The principal&apos;s signature is already on the uploaded PDF.
+									Blockchain. The principal&apos;s signature is already on the uploaded PDF.
 								</p>
 							) : null}
 
@@ -1645,7 +1645,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — you and the client can upload, view, and download documents here. DocOnChain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here. Blockchain signing is not available."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
@@ -1680,7 +1680,7 @@ export function SessionDocumentsPanel({
 								<li>
 									{items.length > 0 || hasBookedSections ? (
 										<>
-											<span className="font-medium">Initiate signing:</span> create the DocOnChain
+											<span className="font-medium">Initiate signing:</span> create the Blockchain
 											project for each document (use Initiate All when there are multiple).
 											Pre-signed uploads still need this step before plotting.
 										</>
@@ -1707,7 +1707,7 @@ export function SessionDocumentsPanel({
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
 								These documents were attached when the booking was approved. Create all signing
-								projects before plotting or signing to avoid DocOnChain display issues.
+								projects before plotting or signing to avoid Blockchain display issues.
 							</p>
 							<Button
 								type="button"

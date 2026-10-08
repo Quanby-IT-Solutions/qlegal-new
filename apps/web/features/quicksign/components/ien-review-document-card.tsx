@@ -29,6 +29,7 @@ import {
 } from "@/core/components/ui/collapsible"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -1329,7 +1330,7 @@ export function IenReviewDocumentCard({
 								setQuoteSignersExpanded(true)
 							}}
 						/>
-						{displaySignerSlots.length > 0 ? (
+						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
 							<div className="space-y-1.5">
 								<Button
 									type="button"

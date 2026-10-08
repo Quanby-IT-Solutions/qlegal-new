@@ -18,6 +18,7 @@ import {
 } from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { authClient } from "@/services/better-auth/auth-client"
 import {
 	useChooseMyHybridAppearanceMutation,
@@ -115,8 +116,8 @@ export function HybridSignerChoice({ appointmentId }: { appointmentId: string })
 			<CardHeader>
 				<CardTitle className="text-base">Choose how you&apos;ll sign</CardTitle>
 				<CardDescription>
-					{choice.enpName} invited you as {roleLabel} for &ldquo;{choice.appointmentTitle}&rdquo; on{" "}
-					{scheduledLabel}.
+					{choice.enpName} invited you as {roleLabel} for &ldquo;{choice.appointmentTitle}&rdquo;
+					{HIDE_SCHEDULE_TIMES ? "." : ` on ${scheduledLabel}.`}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

@@ -123,7 +123,7 @@ export function EnbSigningModal({
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs
-								? `Confirm once — this records your DocOnChain signature on all ${remainingEntries} notarial book entries for documents you signed.`
+								? `Confirm once — this records your Blockchain signature on all ${remainingEntries} notarial book entries for documents you signed.`
 								: `Confirm the notarial book entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
 								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
@@ -156,7 +156,7 @@ export function EnbSigningModal({
 					<div className="space-y-4">
 						{enbPrompt}
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your document signature from DocOnChain will be saved on this notarial book entry and
+							Your document signature from Blockchain will be saved on this notarial book entry and
 							shown in the registry.
 						</p>
 					</div>

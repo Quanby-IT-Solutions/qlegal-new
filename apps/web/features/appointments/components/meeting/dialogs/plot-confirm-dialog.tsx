@@ -64,7 +64,7 @@ export function PlotConfirmDialog({
 						) : (
 							<>
 								Did you finish plotting signatures for <strong>{label}</strong> and click{" "}
-								<strong>Send</strong> in DocOnChain?
+								<strong>Send</strong> in Blockchain?
 								<br />
 								<br />
 								Choose <strong>No</strong> if you closed the plotter early — signers will not be

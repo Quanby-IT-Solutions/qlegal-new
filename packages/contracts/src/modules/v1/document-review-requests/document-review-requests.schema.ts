@@ -161,6 +161,8 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),

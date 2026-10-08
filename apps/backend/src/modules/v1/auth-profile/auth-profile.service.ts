@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
+	formatEnpTin,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
@@ -799,6 +800,8 @@ export class AuthProfileService {
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
+				vatRegistrationType: enpRow.vatRegistrationType,
+				tin: enpRow.tin ?? null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1372,6 +1375,14 @@ export class AuthProfileService {
 			}
 			if (data.notarialActRates !== undefined) {
 				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
+				dirty = true
+			}
+			if (data.vatRegistrationType !== undefined) {
+				enpPatch.vatRegistrationType = data.vatRegistrationType
+				dirty = true
+			}
+			if (data.tin !== undefined) {
+				enpPatch.tin = data.tin.trim() ? formatEnpTin(data.tin) : null
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {

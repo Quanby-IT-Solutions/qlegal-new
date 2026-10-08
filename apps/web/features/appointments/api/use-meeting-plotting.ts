@@ -34,7 +34,7 @@ const POPUP_FOCUS_RETURN_MIN_MS = 5_000
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 const ALREADY_SENT_MARKED_READY_RE = /already sent in DocOnChain.*marked ready for signing/i
-const ALREADY_SENT_TOAST = "This document was already sent in DocOnChain. Signers can now sign."
+const ALREADY_SENT_TOAST = "This document was already sent in Blockchain. Signers can now sign."
 
 function popupReturnedToQlegal(win: Window): boolean {
 	try {

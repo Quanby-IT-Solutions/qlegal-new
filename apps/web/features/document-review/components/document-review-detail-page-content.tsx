@@ -27,6 +27,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -691,7 +692,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<CardHeader>
 							<CardTitle>Upload details</CardTitle>
 							<CardDescription>
-								{formatTimestamp(request.createdAt)} · {sessionModeLabel(request.sessionMode)}
+								{HIDE_SCHEDULE_TIMES ? null : `${formatTimestamp(request.createdAt)} · `}
+								{sessionModeLabel(request.sessionMode)}
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="grid gap-4 sm:grid-cols-2">
@@ -731,7 +733,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{consultationDurationLabel}</p>
 								</div>
 							) : null}
-							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES &&
+							isApprovedMeeting &&
+							meetingScheduleIso &&
+							!showSplitSignerSchedules ? (
 								<div className="space-y-1 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Schedule
@@ -739,7 +744,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
 								</div>
 							) : null}
-							{showSplitSignerSchedules ? (
+							{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
 								<div className="space-y-2 sm:col-span-2">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Signer schedules
@@ -787,9 +792,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									<CardTitle>Timeline history</CardTitle>
 									<CardDescription>Every step of this notarization, in order.</CardDescription>
 								</div>
-								<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
-									Updated {formatTimestamp(request.updatedAt)}
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
+										Updated {formatTimestamp(request.updatedAt)}
+									</span>
+								)}
 							</div>
 						</CardHeader>
 						<CardContent>
@@ -830,9 +837,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 												{step.state === "pending" ? <Badge variant="outline">Pending</Badge> : null}
 											</div>
 											<p className="text-muted-foreground mt-1 text-sm">{step.description}</p>
-											<p className="text-muted-foreground mt-1 text-xs">
-												{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
-											</p>
+											{HIDE_SCHEDULE_TIMES && step.timestamp ? null : (
+												<p className="text-muted-foreground mt-1 text-xs">
+													{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
+												</p>
+											)}
 										</div>
 									</li>
 								))}
