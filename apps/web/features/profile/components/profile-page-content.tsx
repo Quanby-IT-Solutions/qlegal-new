@@ -46,6 +46,7 @@ import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpReviewsCard } from "./enp-reviews-card"
+import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
@@ -1036,6 +1037,12 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				taxCard={
+					<EnpTaxInformationCard
+						savedVatRegistrationType={profile.vatRegistrationType ?? "non_vat"}
+						savedTin={profile.tin ?? null}
+					/>
+				}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}

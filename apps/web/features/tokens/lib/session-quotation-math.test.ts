@@ -45,6 +45,25 @@ describe("computeQuotationPesoPreview", () => {
 		})
 	})
 
+	it("omits VAT for a Non-VAT ENP but keeps the online facility fee (300 + 100 + 12 = 412)", () => {
+		expect(
+			computeQuotationPesoPreview({
+				notarialFeePhp: 300,
+				qreditsConsumed: 2,
+				onlineFacilityFeePhp: 12,
+				vatApplicable: false,
+			})
+		).toEqual({
+			notarialFeePhp: 300,
+			qreditsConsumed: 2,
+			qreditsFeePhp: 100,
+			subtotalPhp: 400,
+			onlineFacilityFeePhp: 12,
+			vatPhp: 0,
+			totalPhp: 412,
+		})
+	})
+
 	it("bills the client ₱0 on a ₱0 notarial quote but keeps the Qredit count", () => {
 		expect(
 			computeQuotationPesoPreview({

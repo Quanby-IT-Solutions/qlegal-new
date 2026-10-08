@@ -2859,6 +2859,7 @@ export class TokensService {
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
 				durationMinutes: appointments.durationMinutes,
+				quoteVatApplied: appointments.quoteVatApplied,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2878,7 +2879,8 @@ export class TokensService {
 			: 0
 		const breakdownTotal = computeTokensMeetingPaymentBreakdown(
 			notarialFeePhp,
-			qreditsConsumed
+			qreditsConsumed,
+			row?.quoteVatApplied ?? false
 		).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
