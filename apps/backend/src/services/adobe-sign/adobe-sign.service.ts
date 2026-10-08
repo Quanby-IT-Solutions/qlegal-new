@@ -12,6 +12,31 @@ export type AdobeSignAgreementSigner = {
 
 type AdobeSignErrorBody = { message?: string; code?: string }
 
+export type AdobeSignAgreementStatus = {
+	status: string
+	participants: Array<{ email: string; name: string | null; status: string }>
+	/** From the raw agreement GET — true once at least one field has been placed via Authoring. */
+	hasFormFieldData: boolean
+}
+
+/** Backoff between retries of a 429, used when Adobe sends no Retry-After. */
+export const ADOBE_THROTTLE_RETRY_DELAYS_MS = [1_000, 2_500, 5_000]
+/** Cap on a server-supplied Retry-After so one call can't stall a request for minutes. */
+const ADOBE_MAX_RETRY_AFTER_MS = 10_000
+
+/** Parses Retry-After (delta-seconds or HTTP date) into a capped delay, or null if absent/invalid. */
+export function adobeRetryAfterMs(res: Pick<Response, "headers">): number | null {
+	const raw = res.headers.get("retry-after")?.trim()
+	if (!raw) return null
+	const seconds = Number(raw)
+	if (Number.isFinite(seconds) && seconds >= 0) {
+		return Math.min(seconds * 1000, ADOBE_MAX_RETRY_AFTER_MS)
+	}
+	const at = Date.parse(raw)
+	if (Number.isFinite(at)) return Math.min(Math.max(at - Date.now(), 0), ADOBE_MAX_RETRY_AFTER_MS)
+	return null
+}
+
 function formatAdobeSignApiError(status: number, body: unknown, fallback: string): string {
 	if (body && typeof body === "object") {
 		const b = body as AdobeSignErrorBody
@@ -120,11 +145,22 @@ export class AdobeSignService {
 		}
 
 		const url = `${baseUrl}/api/rest/v6${path}`
-		const res = await fetch(url, {
-			method: init.method,
-			body: init.body,
-			headers,
-		})
+		const send = () => fetch(url, { method: init.method, body: init.body, headers })
+		let res = await send()
+
+		// 429 (THROTTLING_TOO_FREQUENT_POLLING / high account load): Adobe rejected the call
+		// without processing it, so retrying is safe for every method. Honor Retry-After when
+		// given. After the last retry the 429 is returned as-is so callers format it as before.
+		for (const fallbackDelayMs of ADOBE_THROTTLE_RETRY_DELAYS_MS) {
+			if (res.status !== 429) break
+			const delayMs = adobeRetryAfterMs(res) ?? fallbackDelayMs
+			this.log.warn(
+				`Adobe Sign ${init.method} ${path.split("?")[0]} throttled (429), retrying in ${delayMs}ms`
+			)
+			await res.body?.cancel().catch(() => undefined)
+			await new Promise(resolve => setTimeout(resolve, delayMs))
+			res = await send()
+		}
 		return res
 	}
 
@@ -423,12 +459,32 @@ export class AdobeSignService {
 		})
 	}
 
-	async getAgreementStatus(args: { agreementId: string; actingUserEmail: string }): Promise<{
-		status: string
-		participants: Array<{ email: string; name: string | null; status: string }>
-		/** From the raw agreement GET — true once at least one field has been placed via Authoring. */
-		hasFormFieldData: boolean
-	}> {
+	/**
+	 * Concurrent callers for the same agreement (UI polling, webhook sync, plot/confirm flows)
+	 * share one in-flight fetch instead of each firing their own two GETs — duplicate parallel
+	 * reads are what trigger Adobe's THROTTLING_TOO_FREQUENT_POLLING. Only calls already in
+	 * flight are joined; nothing is cached, so a status change right after send is never missed.
+	 */
+	private readonly statusInFlight = new Map<string, Promise<AdobeSignAgreementStatus>>()
+
+	getAgreementStatus(args: {
+		agreementId: string
+		actingUserEmail: string
+	}): Promise<AdobeSignAgreementStatus> {
+		const key = `${args.agreementId}|${args.actingUserEmail.trim().toLowerCase()}`
+		const existing = this.statusInFlight.get(key)
+		if (existing) return existing
+		const pending = this.fetchAgreementStatus(args).finally(() => {
+			this.statusInFlight.delete(key)
+		})
+		this.statusInFlight.set(key, pending)
+		return pending
+	}
+
+	private async fetchAgreementStatus(args: {
+		agreementId: string
+		actingUserEmail: string
+	}): Promise<AdobeSignAgreementStatus> {
 		type AgreementResponse = { status?: string; hasFormFieldData?: boolean }
 		type MembersResponse = {
 			participantSets: Array<{
