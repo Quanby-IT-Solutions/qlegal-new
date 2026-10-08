@@ -65,6 +65,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	storage_upgrade: "Storage upgrade",
 	ren_reschedule: "REN reschedule",
 	voucher_redeem: "Voucher redeemed",
+	billeroo_sync: "Billeroo sync",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -92,6 +93,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "storage_upgrade") return "Storage upgrade"
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
+	if (row.entryType === "billeroo_sync") return "Billeroo sync"
 	return row.entryType
 }
 

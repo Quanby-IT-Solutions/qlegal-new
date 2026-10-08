@@ -40,10 +40,10 @@ export function SignConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm document signing</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish signing <strong>{label}</strong> in DocOnChain?
+						Did you finish signing <strong>{label}</strong> in Blockchain?
 						<br />
 						<br />
-						DocOnChain signing links are single-use after the signer closes. To keep this session
+						Blockchain signing links are single-use after the signer closes. To keep this session
 						moving, either answer records signing as complete.
 					</DialogDescription>
 				</DialogHeader>

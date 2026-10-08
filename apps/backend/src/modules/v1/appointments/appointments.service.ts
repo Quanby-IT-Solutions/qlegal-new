@@ -217,6 +217,7 @@ import {
 	resolveOpenSlotsWindow,
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
+import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -4053,12 +4054,14 @@ export class AppointmentsService {
 		}
 
 		const primaryAct = input.lineItems[0]!.notarizationType
+		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "quote_sent",
 				notarizationType: primaryAct,
 				quoteSentAt: now,
+				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
@@ -4555,6 +4558,7 @@ export class AppointmentsService {
 					clientRecordingRequested: source.clientRecordingRequested,
 					enpRecordingRequested: source.enpRecordingRequested,
 					quoteSentAt: source.quoteSentAt,
+					quoteVatApplied: source.quoteVatApplied,
 					quoteNotes: source.quoteNotes,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
@@ -5386,9 +5390,10 @@ export class AppointmentsService {
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
-		const [notarialFeePhp, qreditsConsumed] = await Promise.all([
+		const [notarialFeePhp, qreditsConsumed, vatApplicable] = await Promise.all([
 			this.computeMeetingSessionFeeTotal(appointmentId),
 			this.resolveMeetingQreditsConsumed(appointmentId),
+			resolveAppointmentQuoteVatApplied(appointmentId),
 		])
 		if (bookingPaymentMethod === "cash") {
 			return {
@@ -5399,12 +5404,17 @@ export class AppointmentsService {
 		if (feeMode === "tokens") {
 			return {
 				notarialFeePhp,
-				breakdown: computeTokensMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed),
+				breakdown: computeTokensMeetingPaymentBreakdown(
+					notarialFeePhp,
+					qreditsConsumed,
+					vatApplicable
+				),
 			}
 		}
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
 			paymentBrandLabel,
 			qreditsConsumed,
+			vatApplicable,
 		})
 		return { notarialFeePhp, breakdown }
 	}
@@ -8419,6 +8429,7 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,

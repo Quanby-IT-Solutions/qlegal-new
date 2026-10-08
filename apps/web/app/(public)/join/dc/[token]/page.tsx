@@ -4,7 +4,7 @@ import { DoconchainInviteJoinContent } from "@/features/doconchain-invite/compon
 
 export const metadata: Metadata = {
 	title: "Join sub-organization",
-	description: "Join a DocOnChain-linked sub-organization via invite.",
+	description: "Join a Blockchain-linked sub-organization via invite.",
 	robots: { index: false, follow: false },
 }
 
