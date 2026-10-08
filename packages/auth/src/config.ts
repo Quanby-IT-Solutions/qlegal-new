@@ -663,6 +663,25 @@ export function resolveSignOutCookiePaths(): string[] {
 	return [...AUTH_COOKIE_PATHS]
 }
 
+export function resolveParentDomainSessionCookieCleanupTargets(
+	cookieDomain?: string
+): OAuthCookieCleanupTarget[] {
+	const domains = resolveSignOutCookieDomains(cookieDomain).filter(
+		(domain): domain is string => typeof domain === "string" && domain.length > 0
+	)
+	const names = authCookieNamesForSignOut("__Secure-better-auth.session_token")
+
+	const targets: OAuthCookieCleanupTarget[] = []
+	for (const name of names) {
+		for (const domain of domains) {
+			for (const path of resolveSignOutCookiePaths()) {
+				targets.push({ name, domain, path })
+			}
+		}
+	}
+	return targets
+}
+
 /** Names present on the request that look like Better Auth cookies. */
 export function collectPresentAuthCookieNames(cookieHeader: string | null | undefined): string[] {
 	if (!cookieHeader) return []
@@ -824,6 +843,21 @@ function authCookieCleanupPlugin() {
 				},
 			],
 			after: [
+				{
+					matcher(context: { path?: string }) {
+						return (
+							context.path === "/sign-in/social" || context.path?.startsWith("/callback/") === true
+						)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const attributes = ctx.context.createAuthCookie("session_token").attributes
+						for (const target of resolveParentDomainSessionCookieCleanupTargets(
+							authEnv.BETTER_AUTH_COOKIE_DOMAIN
+						)) {
+							expireAuthCookieTarget(ctx, target, attributes)
+						}
+					}),
+				},
 				{
 					matcher(context: { path?: string }) {
 						return context.path === "/sign-out"

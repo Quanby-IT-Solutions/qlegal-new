@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs"
-
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -12,6 +11,7 @@ import {
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveBetterAuthBaseURL,
+	resolveParentDomainSessionCookieCleanupTargets,
 	resolveRequestAuthOrigin,
 	resolveSignOutCookieDomains,
 	resolveSignOutCookiePaths,
@@ -166,6 +166,28 @@ describe("resolveSignOutCookieDomains", () => {
 describe("resolveSignOutCookiePaths", () => {
 	it("covers every path where stale auth cookies may have been created", () => {
 		expect(resolveSignOutCookiePaths()).toEqual(["/", "/api", "/api/v1", "/api/v1/auth"])
+	})
+})
+
+describe("resolveParentDomainSessionCookieCleanupTargets", () => {
+	it("clears parent-domain session leftovers without targeting fresh host-only sessions", () => {
+		const targets = resolveParentDomainSessionCookieCleanupTargets(".quanbyit.com")
+
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session_token",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session-token.0",
+			domain: ".quanbyai.com",
+			path: "/api/v1/auth",
+		})
+		expect(targets).not.toContainEqual({
+			name: "__Secure-better-auth.session_token",
+			domain: undefined,
+			path: "/",
+		})
 	})
 })
 
