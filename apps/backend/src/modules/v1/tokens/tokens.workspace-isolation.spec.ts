@@ -47,7 +47,7 @@ describe("Token wallet workspace isolation wiring", () => {
 
 	it("getBalance and listLedger use active workspace", () => {
 		expect(tokensSource).toMatch(
-			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId\)/
+			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*syncWalletWithBilleroo\(ctx\.userId,\s*workspaceSubOrgId\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId,\s*sync\)/
 		)
 		expect(tokensSource).toMatch(
 			/async listLedger\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*clientTokenLedger\.workspaceSubOrgId/
@@ -56,7 +56,7 @@ describe("Token wallet workspace isolation wiring", () => {
 
 	it("document review token estimate uses the ENP's wallet workspace for the actor", () => {
 		expect(tokensSource).toMatch(
-			/async getDocumentReviewTokenEstimate\([\s\S]*resolveEnpWalletWorkspaceForActor\(ctx,\s*enpUserId\)[\s\S]*loadWalletState\(enpUserId,\s*workspaceSubOrgId\)/
+			/async getDocumentReviewTokenEstimate\([\s\S]*resolveEnpWalletWorkspaceForActor\(ctx,\s*enpUserId\)[\s\S]*syncWalletWithBilleroo\(enpUserId,\s*workspaceSubOrgId\)/
 		)
 		expect(tokensSource).toMatch(
 			/async resolveEnpWalletWorkspaceForActor\([\s\S]*ctx\.userId === enpUserId\) return this\.workspaceFromCtx\(ctx\)[\s\S]*firmSubOrgIdForEnpUser\(enpUserId\)/

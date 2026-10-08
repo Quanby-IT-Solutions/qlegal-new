@@ -181,7 +181,7 @@ function LobbyScreen() {
 						className="min-w-[12rem]"
 						tabIndex={-1}
 					>
-						Start encrypted meeting
+						Start REN
 					</Button>
 				</CardContent>
 			</Card>
