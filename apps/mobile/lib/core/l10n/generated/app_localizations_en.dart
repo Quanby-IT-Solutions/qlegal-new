@@ -1702,6 +1702,10 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open that just now. Try one of the other ways to add your document.';
 
   @override
+  String get docPickerNoAnswer =>
+      'The file chooser closed without giving us anything. Tap to try again.';
+
+  @override
   String get docRejectUnsupported =>
       'We can\'t use that kind of file. Try a PDF, a Word document, or a photo instead.';
 
@@ -7405,6 +7409,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docSourceUnavailable =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ ĵûšţ ñôŵ. Ţřÿ ôñé ôf ţĥé ôţĥéř ŵáÿš ţô áðð ÿôûř ðôçûméñţ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get docPickerNoAnswer =>
+      '«Ţĥé fîļé çĥôôšéř çļôšéð ŵîţĥôûţ ğîvîñğ ûš áñÿţĥîñğ. Ţáp ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
 
   @override
   String get docRejectUnsupported =>

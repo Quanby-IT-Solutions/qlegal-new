@@ -3048,6 +3048,12 @@ abstract class AppL10n {
   /// **'We couldn\'t open that just now. Try one of the other ways to add your document.'**
   String get docSourceUnavailable;
 
+  /// DOC-1 / `WN-291` — the pick never answered. Android runs the chooser in another activity, and a result can be lost on the way back — the plugin's pending result dropped when the activity was recreated, or refused as already active. The screen unlocks itself and says so, rather than swallowing every later tap in silence.
+  ///
+  /// In en, this message translates to:
+  /// **'The file chooser closed without giving us anything. Tap to try again.'**
+  String get docPickerNoAnswer;
+
   /// DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck.
   ///
   /// In en, this message translates to:

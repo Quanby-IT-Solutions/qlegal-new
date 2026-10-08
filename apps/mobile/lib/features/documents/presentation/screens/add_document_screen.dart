@@ -32,6 +32,7 @@ class AddDocumentScreen extends StatelessWidget {
     this.onRetryUpload,
     this.isCameraDenied = false,
     this.onOpenSettings,
+    this.notice,
     this.isConsultation = false,
   });
 
@@ -64,6 +65,16 @@ class AddDocumentScreen extends StatelessWidget {
 
   /// Opens the OS settings page for the app. AC5's one-tap recovery.
   final VoidCallback? onOpenSettings;
+
+  /// What just went wrong, drawn on the page (`WN-291`).
+  ///
+  /// **The same reason [isCameraDenied] is a field and not a snackbar**, applied to the
+  /// other five messages this screen can produce. A pushed page owns no `Scaffold`, so
+  /// `ScaffoldMessenger` hands the message to the wizard's one underneath — behind an
+  /// opaque full-screen page. A picker that would not open, an upload that failed, a file
+  /// the server refused: every one of them was reported into a surface the user cannot
+  /// see, which is a tap that does nothing as far as anybody on the phone can tell.
+  final String? notice;
 
   final void Function(DocumentSource source) onChoose;
   final VoidCallback onBack;
@@ -297,6 +308,21 @@ class AddDocumentScreen extends StatelessWidget {
                                     'document_upload_limit_upgrade',
                               ),
                             ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+
+                      if (notice case final String message) ...<Widget>[
+                        Semantics(
+                          liveRegion: true,
+                          child: QCard(
+                            key: const Key('add-document-notice'),
+                            tone: QCardTone.tinted,
+                            child: Text(
+                              message,
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),

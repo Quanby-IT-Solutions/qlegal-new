@@ -2189,6 +2189,10 @@
   "@docSourceUnavailable": {
     "description": "DOC-1 / FR-DOC-01 — a chosen route could not run: no camera, a refused permission, or a picker the platform would not open. Names the other routes because one of them will work."
   },
+  "docPickerNoAnswer": "The file chooser closed without giving us anything. Tap to try again.",
+  "@docPickerNoAnswer": {
+    "description": "DOC-1 / `WN-291` — the pick never answered. Android runs the chooser in another activity, and a result can be lost on the way back — the plugin's pending result dropped when the activity was recreated, or refused as already active. The screen unlocks itself and says so, rather than swallowing every later tap in silence."
+  },
   "docRejectUnsupported": "We can't use that kind of file. Try a PDF, a Word document, or a photo instead.",
   "@docRejectUnsupported": {
     "description": "DOC-1 / FR-DOC-03 — shown before any upload. Names what will work rather than what did not (SF-19). Developer-authored pending the Copy Deck."
