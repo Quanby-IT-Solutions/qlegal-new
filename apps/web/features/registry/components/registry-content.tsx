@@ -24,6 +24,7 @@ import {
 	useEnbAccessRequestsQuery,
 	useLedgerSignatureQuery,
 	useRegistryActsQuery,
+	useRegistryExportContextQuery,
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
@@ -80,6 +81,7 @@ export function RegistryContent({
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
 	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
@@ -241,6 +243,7 @@ export function RegistryContent({
 				profile,
 				assetOrigin: window.location.origin,
 				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
 			})
 			openNotarialRegisterPrintWindow(html)
 			if (!ledgerSignatureQ.data?.imageData) {
@@ -250,7 +253,7 @@ export function RegistryContent({
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile, ledgerSignatureQ.data?.imageData])
+	}, [filtered, profile, ledgerSignatureQ.data?.imageData, exportContextQ.data?.enfAccreditationNo])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>

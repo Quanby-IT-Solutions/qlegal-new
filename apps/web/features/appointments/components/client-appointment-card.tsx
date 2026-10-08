@@ -17,6 +17,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
@@ -302,10 +303,14 @@ export function ClientAppointmentCard({
 							</div>
 							<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
 							<p className="text-muted-foreground text-sm">
-								{format(parseISO(a.scheduledAt), "h:mm a")}
-								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-									·
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<>
+										{format(parseISO(a.scheduledAt), "h:mm a")}
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+									</>
+								)}
 								{modeLabel}
 								{isConsultation ? null : (
 									<>
@@ -351,9 +356,11 @@ export function ClientAppointmentCard({
 							<div className="min-w-0 flex-1 space-y-2">
 								<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
 								<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
-								<p className="text-muted-foreground text-sm">
-									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-muted-foreground text-sm">
+										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+									</p>
+								)}
 								{statusHint ? (
 									<p className="text-muted-foreground line-clamp-3 pt-1 text-sm leading-relaxed">
 										{statusHint}
@@ -375,9 +382,11 @@ export function ClientAppointmentCard({
 								</div>
 								<p className="text-sm font-semibold">{a.enpName}</p>
 								<p className="text-muted-foreground text-sm">{titleModeLine}</p>
-								<p className="text-muted-foreground text-sm">
-									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-muted-foreground text-sm">
+										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+									</p>
+								)}
 								{statusHint ? (
 									<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
 										{statusHint}

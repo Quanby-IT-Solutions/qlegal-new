@@ -2,6 +2,8 @@
 
 import type { SessionSignerRole, SessionSignerSlot, SigningMode } from "@repo/contracts"
 
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
+
 import { QUOTE_SIGNING_MODE_LABELS } from "./quote-signing-mode-field"
 
 function resolveSignerCount(
@@ -85,7 +87,7 @@ export function QuoteLineSessionDetails({
 					<dd>{QUOTE_SIGNING_MODE_LABELS[signingMode]}</dd>
 					<dt className="font-medium">Signers</dt>
 					<dd>{formatQuoteSignerCountLabel(signerCount, signingMode)}</dd>
-					{slots.some(slot => slot.scheduledAt.trim()) ? (
+					{!HIDE_SCHEDULE_TIMES && slots.some(slot => slot.scheduledAt.trim()) ? (
 						<>
 							<dt className="font-medium">Schedules</dt>
 							<dd>
