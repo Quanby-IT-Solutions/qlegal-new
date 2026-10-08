@@ -71,6 +71,8 @@ describe("HowItWorksLottie", () => {
 			expect(screen.getByTestId("lottie")).toBeInTheDocument()
 		})
 
-		expect(play).toHaveBeenCalled()
+		await waitFor(() => {
+			expect(play).toHaveBeenCalled()
+		})
 	})
 })
