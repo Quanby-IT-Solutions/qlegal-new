@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
+import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -102,6 +103,8 @@ export const UserProfileSchema = z.object({
 	identityBlockedReference: z.string().nullable().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
+	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
+	enpCommissionCertificate: EnpCommissionCertificateSchema.nullable().optional(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */

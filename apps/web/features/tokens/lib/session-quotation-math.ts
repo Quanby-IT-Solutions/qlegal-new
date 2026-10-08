@@ -19,7 +19,7 @@ export type QuotationPesoPreview = {
 
 /**
  * Quote peso preview: notarial [+ online facility] [+ VAT when the ENP is VAT-registered].
- * Qredits are informational only.
+ * Qredits are informational only and never billed to the client.
  * When `onlineFacilityFeePhp` is set, VAT base matches backend card path
  * (subtotal + MDR). A ₱0 notarial fee yields an all-zero client preview, matching
  * backend billing; the ENP is still debited Qredits at session end.

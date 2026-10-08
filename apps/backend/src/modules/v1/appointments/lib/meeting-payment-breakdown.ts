@@ -107,7 +107,8 @@ export function computeTokensMeetingPaymentBreakdown(
 	const qreditsFeePhp = 0
 	const convenienceFeePhp = 0
 	const processingFeePhp = 0
-	const vatBase = notarial + qreditsFeePhp
+	// Qredits never enter the client's VAT base (PAL-73); a Non-VAT ENP carries no VAT line.
+	const vatBase = notarial
 	const vatPhp = vatApplicable ? feeFromBps(vatBase, env.MEETING_VAT_BPS) : 0
 	const totalPhp = vatBase + vatPhp
 

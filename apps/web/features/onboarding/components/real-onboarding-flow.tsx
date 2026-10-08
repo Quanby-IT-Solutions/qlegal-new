@@ -18,6 +18,7 @@ import {
 } from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
 import { EnpOnboardingPartnerCard } from "@/features/enp-onboarding/components/enp-onboarding-partner-card"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -258,6 +259,10 @@ export function RealOnboardingFlow() {
 
 			{step === "certification_course" && (
 				<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+			)}
+
+			{(step === "professional_profile" || step === "certification_course") && (
+				<EnpCommissionCertificateCard profile={profile} />
 			)}
 
 			{step === "certificate_upload" &&

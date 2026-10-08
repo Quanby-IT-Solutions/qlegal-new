@@ -45,7 +45,7 @@ describe("computeQuotationPesoPreview", () => {
 		})
 	})
 
-	it("omits VAT for a Non-VAT ENP but keeps the online facility fee", () => {
+	it("omits VAT for a Non-VAT ENP but keeps the online facility fee (300 + 12 = 312)", () => {
 		expect(
 			computeQuotationPesoPreview({
 				notarialFeePhp: 300,
@@ -56,6 +56,7 @@ describe("computeQuotationPesoPreview", () => {
 		).toEqual({
 			notarialFeePhp: 300,
 			qreditsConsumed: 2,
+			// Qredits are the ENP's cost, never the client's (PAL-73).
 			qreditsFeePhp: 0,
 			subtotalPhp: 300,
 			onlineFacilityFeePhp: 12,

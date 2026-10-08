@@ -87,7 +87,7 @@ describe("SessionQuotationBreakdown", () => {
 		)
 
 		expect(screen.queryByText("VAT (12%)")).not.toBeInTheDocument()
-		// 300 + 12, no VAT
+		// 300 notarial + 12 facility, no VAT and no Qredit charge (PAL-73)
 		expect(screen.getByText("₱312")).toBeInTheDocument()
 	})
 

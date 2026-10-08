@@ -438,12 +438,7 @@ export class AuthProfileService {
 				}
 			}
 
-			const token = await this.dc.getAccessToken(orgEmail, {
-				allowMock: false,
-				forceParentCredentials: true,
-			})
-			const result = await this.dc.autoJoinMemberInOrganization({
-				token,
+			const result = await this.dc.autoJoinMemberToOrganization({
 				email,
 				firstName,
 				lastName,
@@ -1267,6 +1262,16 @@ export class AuthProfileService {
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
 				hasEnpProfile,
+				enpCommissionCertificate:
+					enpInProgress && enpRow
+						? {
+								status: enpRow.commissionCertificateStatus,
+								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							}
+						: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,

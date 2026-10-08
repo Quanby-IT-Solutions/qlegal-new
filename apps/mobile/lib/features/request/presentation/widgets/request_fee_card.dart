@@ -69,7 +69,13 @@ class RequestFeeCard extends StatelessWidget {
               label: fee.processingFeeLabel ?? l10n.reqReviewFeeProcessing,
               amountPhp: fee.processingFeePhp,
             ),
-            _FeeLine(label: l10n.reqReviewFeeVat, amountPhp: fee.vatPhp),
+            // A Non-VAT ENP quotes no VAT at all, so this row is genuinely absent rather
+            // than zero: the server sends `vatPhp: 0` and web's breakdown drops the row
+            // (`showVat`). Drawing "VAT ₱0" here would state a charge the client is not
+            // being asked to pay, and it is the one zero row the card used to draw
+            // unconditionally — safe only while every quote carried 12%.
+            if (fee.vatPhp > 0)
+              _FeeLine(label: l10n.reqReviewFeeVat, amountPhp: fee.vatPhp),
             const Divider(),
           ],
           Semantics(

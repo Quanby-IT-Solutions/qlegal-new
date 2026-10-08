@@ -127,7 +127,7 @@ describe("computeMeetingPaymentBreakdown", () => {
 			qreditsConsumed: 2,
 			vatApplicable: false,
 		})
-		// base 300 → card 3% = 9 → no VAT → total 309
+		// base 300 (Qredits are the ENP's cost, PAL-73) → card 3% = 9 → no VAT → total 309
 		expect(breakdown.processingFeePhp).toBe(9)
 		expect(breakdown.vatPhp).toBe(0)
 		expect(breakdown.totalPhp).toBe(309)
@@ -182,8 +182,9 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.totalPhp).toBe(336)
 	})
 
-	it("omits VAT for a Non-VAT ENP quote", () => {
+	it("omits VAT for a Non-VAT ENP quote (300, no Qredit charge)", () => {
 		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2, false)
+		expect(breakdown.qreditsFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(0)
 		expect(breakdown.totalPhp).toBe(300)
 	})
