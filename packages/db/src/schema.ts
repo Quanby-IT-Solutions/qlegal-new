@@ -1350,6 +1350,7 @@ export const fileObjects = createTable(
 				| "legal_template_upload"
 				| "org_logo"
 				| "void_request_attachment"
+				| "enp_commission_certificate"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1773,6 +1774,24 @@ export const enpProfiles = createTable(
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
 		/** ENP certification course (read-through modules) marked complete. */
 		courseCompletedAt: t.timestamp("course_completed_at"),
+		/**
+		 * Commission status certificate uploaded during ENP onboarding. Admin approval marks the
+		 * course complete so the applicant skips QLearn and becomes an ENP immediately.
+		 */
+		commissionCertificateFileObjectId: t
+			.text("commission_certificate_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		commissionCertificateStatus: t
+			.text("commission_certificate_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "pending" | "approved" | "rejected">(),
+		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
+		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
+		commissionCertificateReviewedByUserId: t
+			.text("commission_certificate_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
