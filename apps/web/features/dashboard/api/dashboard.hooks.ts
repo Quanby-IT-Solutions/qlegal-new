@@ -9,6 +9,7 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { emitPresencePing } from "@/services/ws/ws-client"
 import { authProfileShouldPreferIncoming } from "@/features/dashboard/lib/auth-profile-cache"
@@ -34,6 +35,7 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 
 	return useQuery<UserProfile>({
 		...queryOptions,
+		retry: (failureCount, error) => !isUnauthorizedQueryError(error) && failureCount < 3,
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
 			: {}),
@@ -45,6 +47,7 @@ export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | n
 		...api.authProfile.bootstrap.queryOptions({
 			staleTime: 60 * 1000,
 		}),
+		retry: (failureCount, error) => !isUnauthorizedQueryError(error) && failureCount < 3,
 		refetchOnMount: "always",
 		refetchOnWindowFocus: "always",
 		...(initialBootstrap !== null && initialBootstrap !== undefined

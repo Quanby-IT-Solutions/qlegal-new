@@ -2,8 +2,10 @@
 
 import * as React from "react"
 
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
+import { recoverInvalidPlatformSession } from "@/features/auth/lib/recover-invalid-platform-session"
 
 const RETRY_MS = 2 * 60_000
 
@@ -18,13 +20,19 @@ export function DoconchainOrgAutoJoinSync() {
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id
 	const lastAttemptAtRef = React.useRef(0)
+	const isRecoveringAuthRef = React.useRef(false)
 
 	const syncDoconchainOrg = React.useCallback(() => {
 		if (!userId) return
+		if (isRecoveringAuthRef.current) return
 		const now = Date.now()
 		if (now - lastAttemptAtRef.current < RETRY_MS) return
 		lastAttemptAtRef.current = now
-		void rpc.authProfile.me().catch(() => undefined)
+		void rpc.authProfile.me().catch(async (error: unknown) => {
+			if (!isUnauthorizedQueryError(error)) return
+			isRecoveringAuthRef.current = true
+			await recoverInvalidPlatformSession()
+		})
 	}, [userId])
 
 	React.useEffect(() => {

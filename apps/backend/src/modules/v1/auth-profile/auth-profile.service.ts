@@ -779,9 +779,9 @@ export class AuthProfileService {
 		if (!userRow.globalProfileId) return
 
 		const [existing] = await db
-			.select({ userId: enpProfiles.userId })
+			.select({ userId: enpProfiles.userId, platformId: enpProfiles.platformId })
 			.from(enpProfiles)
-			.where(and(eq(enpProfiles.userId, userRow.id), eq(enpProfiles.platformId, profilePlatformId)))
+			.where(eq(enpProfiles.userId, userRow.id))
 			.limit(1)
 		const [source] = await db
 			.select({
@@ -849,6 +849,7 @@ export class AuthProfileService {
 					await tx
 						.update(enpProfiles)
 						.set({
+							platformId: profilePlatformId,
 							rollNo: sourceEnp.rollNo ?? null,
 							rollDate: sourceEnp.rollDate ?? null,
 							npnCommissionNo: sourceEnp.npnCommissionNo ?? null,
@@ -888,9 +889,7 @@ export class AuthProfileService {
 							weeklyAvailabilityJson: sourceEnp.weeklyAvailabilityJson ?? null,
 							updatedAt: now,
 						})
-						.where(
-							and(eq(enpProfiles.userId, userRow.id), eq(enpProfiles.platformId, profilePlatformId))
-						)
+						.where(eq(enpProfiles.userId, userRow.id))
 				}
 				await this.projectEsnappedAccount(tx, userRow.globalProfileId, userRow.id, now)
 				return

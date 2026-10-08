@@ -17,6 +17,21 @@ export class AuthProfileController {
 
 	constructor(private readonly service: AuthProfileService) {}
 
+	private requirePlatformSession(context: unknown, userId: string): QlegalSessionContext {
+		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
+		if (!qlegal) {
+			throw new ORPCError("UNAUTHORIZED", {
+				message: "Authentication required for this platform",
+			})
+		}
+		if (qlegal.userId !== userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
+		}
+		return qlegal
+	}
+
 	@AllowAnonymous()
 	@Implement(v1.authProfile.listEnpOnboardingSubOrgs)
 	async listEnpOnboardingSubOrgs() {
@@ -35,7 +50,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = this.requirePlatformSession(context, userId)
 			return runOrpcHandler(() =>
 				this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
 			)
@@ -52,7 +67,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = this.requirePlatformSession(context, userId)
 			return runOrpcHandler(() => this.service.getBootstrap(userId, qlegal?.activeContext ?? null))
 		})
 	}
@@ -68,7 +83,7 @@ export class AuthProfileController {
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Profile")
 				await applyDelay(scenario)
-				const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+				const qlegal = this.requirePlatformSession(context, userId)
 				await this.service.ensureClientProfile(userId, qlegal?.platformId)
 				return { ok: true as const }
 			}
@@ -85,12 +100,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Session context does not match authenticated user",
-				})
-			}
+			const qlegal = this.requirePlatformSession(context, userId)
 			try {
 				this.log.debug(
 					`bootstrapRole start userId=${userId} platformId=${qlegal?.platformId ?? "(none)"} role=${String((input as { role?: unknown }).role)}`
@@ -136,19 +146,14 @@ export class AuthProfileController {
 			}
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
-			if (qlegal && qlegal.userId !== userId) {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Session context does not match authenticated user",
-				})
-			}
+			this.requirePlatformSession(context, userId)
 			return runOrpcHandler(() => this.service.updateProfile(userId, input))
 		})
 	}
 
 	@Implement(v1.authProfile.identityHistory)
 	async identityHistory(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.authProfile.identityHistory).handler(async () => {
+		return implement(v1.authProfile.identityHistory).handler(async ({ context }) => {
 			const userId = session.user?.id
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -156,13 +161,14 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity History")
+			this.requirePlatformSession(context, userId)
 			return runOrpcHandler(() => this.service.getIdentityHistory(userId))
 		})
 	}
 
 	@Implement(v1.authProfile.identityLatestWorkflowFlags)
 	async identityLatestWorkflowFlags(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.authProfile.identityLatestWorkflowFlags).handler(async () => {
+		return implement(v1.authProfile.identityLatestWorkflowFlags).handler(async ({ context }) => {
 			const userId = session.user?.id
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -170,6 +176,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return { workflowFlags: [] }
 			applyCommonScenario(scenario, "Identity Workflow Flags")
+			this.requirePlatformSession(context, userId)
 			return runOrpcHandler(() => this.service.getIdentityLatestWorkflowFlags(userId))
 		})
 	}

@@ -74,6 +74,8 @@ export function AuthRoutesShell() {
 				redirectedRef.current = false
 				setStaleSessionIgnored(true)
 			} catch {
+				await prepareFreshAuthSignIn()
+				setStaleSessionIgnored(true)
 				redirectedRef.current = false
 			}
 		})()

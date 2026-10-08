@@ -3,12 +3,14 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 
 import type { UserProfile } from "@repo/contracts"
 
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { isAdminRole } from "./admin-role"
 import { consumePostLoginRedirect } from "./post-login-redirect"
+import { recoverInvalidPlatformSession } from "./recover-invalid-platform-session"
 import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -106,6 +108,10 @@ export async function navigateAfterAuth(
 		me = (await rpc.authProfile.me()) as UserProfile | undefined
 	} catch (error) {
 		console.error("[Auth] profile/me after sign-in (auto-join)", error)
+		if (isUnauthorizedQueryError(error)) {
+			await recoverInvalidPlatformSession({ redirectToLogin: false })
+			throw error
+		}
 	}
 	await flushPartnerReferral()
 
