@@ -33,6 +33,24 @@ describe("resolvePlatformIdFromHeaders", () => {
 		expect(platformId).toBe("notarioph")
 	})
 
+	it("uses the browser origin before the API host for cross-host auth requests", () => {
+		const platformId = resolvePlatformIdFromHeaders({
+			origin: "https://merged-notarioph.quanbyit.com",
+			host: "merged-qlegal.quanbyit.com",
+		})
+
+		expect(platformId).toBe("notarioph")
+	})
+
+	it("uses the browser referer before the API host when origin is absent", () => {
+		const platformId = resolvePlatformIdFromHeaders({
+			referer: "https://merged-notarioph.quanbyit.com/forgot-password",
+			host: "merged-qlegal.quanbyit.com",
+		})
+
+		expect(platformId).toBe("notarioph")
+	})
+
 	it("uses the platform cookie for OAuth callbacks that cannot send custom headers", () => {
 		const platformId = resolvePlatformIdFromHeaders({
 			cookie: "other=1; qlegal.platform_id=notarioph; better-auth.state=abc",

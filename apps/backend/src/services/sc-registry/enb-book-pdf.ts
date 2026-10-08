@@ -38,7 +38,7 @@ const COLUMNS: { title: string; weight: number }[] = [
 	{ title: "LOCATION OF THE PARTIES AT THE TIME OF NOTARIZATION", weight: 1 },
 	{ title: "MODE OF NOTARIZATION [IEN or REN]", weight: 0.6 },
 	{ title: "ENP'S REMARKS [incl. reasons for not completing]", weight: 0.95 },
-	{ title: "DOCUMENT REFERENCE NO. (ENP No.-Entry No. / NRID)", weight: 1.1 },
+	{ title: "DOCUMENT REFERENCE NO. (ENF No.-ENP No.-Entry No. / NRID)", weight: 1.1 },
 	{ title: "PURPOSE OF REQUEST", weight: 0.8 },
 	{ title: "DOCUMENT INFORMATION SPECIFIED BY THE REQUESTING PARTY", weight: 1 },
 	{ title: "STATUS OF NOTARIAL ACT OR NOTARIAL REQUEST", weight: 0.9 },
@@ -241,7 +241,7 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),
-		`${header.notaryPublicNumber}-${entryNo}; NRID: ${nrid(act)}`,
+		`${[header.notaryFacilityNumber, header.notaryPublicNumber, entryNo].filter(Boolean).join("-")}; NRID: ${nrid(act)}`,
 		requestPurposes(act),
 		requestedDocumentInfo(act),
 		actAndRequestStatus(act),
@@ -344,7 +344,8 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 			`Roll Number: ${header.rollNumber}`,
 			`ENP NPN: ${header.notaryPublicNumber}`,
 			`Commission valid until: ${validUntil}`,
-			`Facility: ${FACILITY_NAME} (${header.notaryFacilityNumber})`,
+			`Facility: ${FACILITY_NAME}`,
+			`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
 		].join("   |   ")
 		page.drawText(toWinAnsi(meta), { x: MARGIN, y: y - 32, size: 6.5, font })
 		y -= 40
@@ -354,9 +355,15 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	startPage()
 
 	if (pages.length === 1 && acts.length === 0) {
+		const emptyNote = wrapText(
+			"No notarial acts were recorded in this month.",
+			font,
+			FONT_SIZE,
+			(widths[0] ?? 0) - CELL_PADDING * 2
+		)
 		drawCellRow(
-			COLUMNS.map(() => [""]),
-			lineHeight + CELL_PADDING * 2,
+			COLUMNS.map((_, i) => (i === 0 ? emptyNote : [""])),
+			emptyNote.length * lineHeight + CELL_PADDING * 2,
 			font,
 			FONT_SIZE,
 			false
