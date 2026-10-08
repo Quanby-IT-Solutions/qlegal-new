@@ -1,10 +1,15 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
 
 /// `WN-288` — a consultation booked from the phone carries the time the client asked for.
 ///
@@ -57,6 +62,52 @@ void main() {
     );
 
     expect(adapter.body!['proposedSlots'], isEmpty);
+  });
+
+  testWidgets('the review step shows the time, and can go back to it', (
+    WidgetTester tester,
+  ) async {
+    RequestStep? edited;
+    final DateTime at = DateTime(2026, 11, 4, 14);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        // `QFormLayout` fills its host and pins the action over it, so the step needs a
+        // bounded box rather than a scroll view that hands it infinity.
+        home: Scaffold(
+          body: SizedBox(
+            height: 2000,
+            child: RequestReviewStep(
+              draft: RequestDraft(
+                purpose: AppointmentPurpose.consultation,
+                mode: SessionMode.remote,
+                consultationDurationMinutes: 30,
+                scheduledAt: at,
+              ),
+              fee: null,
+              onConfirm: () {},
+              onEdit: (RequestStep step) => edited = step,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Nov 4, 2026'), findsOneWidget);
+
+    // The client chose this time on the mode step, so the row they are asked to check it
+    // on has to be able to take them back there.
+    await tester.ensureVisible(
+      find.byKey(const Key('request-review-edit-mode')).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('request-review-edit-mode')).first);
+    await tester.pumpAndSettle();
+    expect(edited, RequestStep.mode);
   });
 }
 

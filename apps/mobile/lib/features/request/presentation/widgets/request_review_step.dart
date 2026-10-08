@@ -151,6 +151,14 @@ class RequestReviewStep extends StatelessWidget {
               ),
               _ReviewRow(
                 label: l10n.reqReviewWhen,
+                // **Editable for a consultation, because a consultation is the one that
+                // chose it** (`WN-288`). The step is null for a notarisation, where the
+                // time is the ENP's at quote time and an Edit link would lead nowhere —
+                // but the client picked this one on the mode step, and the row they are
+                // asked to check it on has to be able to take them back to it.
+                step: draft.effectivePurpose == AppointmentPurpose.consultation
+                    ? RequestStep.mode
+                    : null,
                 onEdit: onEdit,
                 value: draft.isOnDemand
                     ? l10n.reqScheduleOnDemand
