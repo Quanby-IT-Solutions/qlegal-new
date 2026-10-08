@@ -113,7 +113,7 @@ export function RenSessionAttestationPanel({
 					<CardTitle className="text-base">Notarial acknowledgment</CardTitle>
 					<CardDescription>
 						Confirm the statement for this {sessionLabel} session before entering the meeting. The
-						same acknowledgment is used when the notarial book records DocOnChain signatures.
+						same acknowledgment is used when the notarial book records Blockchain signatures.
 					</CardDescription>
 				</CardHeader>
 			) : null}
