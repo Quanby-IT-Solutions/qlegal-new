@@ -338,6 +338,7 @@ export type {
 	EnbAccessRequest,
 	SendCtcQuote,
 	EnpLedgerSignature,
+	RegistryExportContext,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,

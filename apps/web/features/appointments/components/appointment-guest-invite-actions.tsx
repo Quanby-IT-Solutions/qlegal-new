@@ -5,6 +5,7 @@ import * as React from "react"
 import type { Appointment, SessionSignerSlot } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
@@ -89,7 +90,7 @@ export function AppointmentGuestInviteActions({
 										<span className="text-muted-foreground">
 											{" "}
 											· invite as {roleLabel}
-											{meeting.scheduledAt
+											{meeting.scheduledAt && !HIDE_SCHEDULE_TIMES
 												? ` · ${formatSignerScheduleLabel(meeting.scheduledAt)}`
 												: ""}
 										</span>

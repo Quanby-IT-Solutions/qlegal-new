@@ -36,6 +36,7 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -816,7 +817,7 @@ export function StepCreateMeeting({
 						{reviewQueue ? "Exit review queue" : "Start another QuickSign"}
 					</Button>
 
-					{!isIenSession && meeting.date && meeting.time ? (
+					{!HIDE_SCHEDULE_TIMES && !isIenSession && meeting.date && meeting.time ? (
 						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
 							Scheduled: {meeting.date} at {meeting.time}
 						</Badge>
@@ -872,15 +873,17 @@ export function StepCreateMeeting({
 					)}
 				>
 					<div className="space-y-3">
-						<DateTimePicker
-							id="qs-meeting"
-							date={meeting.date}
-							time={meeting.time}
-							onChange={next => onUpdate(next)}
-							dateLabel="Date (optional)"
-							timeLabel="Time (optional)"
-							size="sm"
-						/>
+						{HIDE_SCHEDULE_TIMES ? null : (
+							<DateTimePicker
+								id="qs-meeting"
+								date={meeting.date}
+								time={meeting.time}
+								onChange={next => onUpdate(next)}
+								dateLabel="Date (optional)"
+								timeLabel="Time (optional)"
+								size="sm"
+							/>
+						)}
 
 						{!ienFromReview ? (
 							<div className="space-y-1">

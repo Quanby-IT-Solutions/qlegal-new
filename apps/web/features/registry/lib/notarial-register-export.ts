@@ -202,9 +202,10 @@ function resolveNrid(act: RegistryAct): string | null {
 	return nrid
 }
 
-function documentReferenceCell(act: RegistryAct, profile: UserProfile): string {
+/** SC template: ENF No.-ENP No.-Entry No., then the SC-issued NRID. */
+function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: string | null): string {
 	const npn = profile.commissionNumber?.trim() || "—"
-	const reference = `${npn}-${displayEntryNumber(act)}`
+	const reference = [nfn, npn, displayEntryNumber(act)].filter(Boolean).join("-")
 	const nrid = resolveNrid(act)
 	return `<div>${text(reference)}</div><div class="nrid"><strong>NRID:</strong> ${text(
 		nrid ?? "Not yet synced"
@@ -250,7 +251,7 @@ function statusCell(act: RegistryAct): string {
 	return bulletList(items)
 }
 
-function registerRowCells(act: RegistryAct, profile: UserProfile): Cell[] {
+function registerRowCells(act: RegistryAct, profile: UserProfile, nfn: string | null): Cell[] {
 	const address =
 		profile.officeAddress?.trim() ||
 		profile.residentialAddress?.trim() ||
@@ -271,17 +272,17 @@ function registerRowCells(act: RegistryAct, profile: UserProfile): Cell[] {
 		auto(locationCell(act)),
 		auto(text(scNotarizationMode(act.sessionMode))),
 		manual(remarksCell(act)),
-		auto(documentReferenceCell(act, profile)),
+		auto(documentReferenceCell(act, profile, nfn)),
 		auto(purposeCell(act)),
 		auto(requestedDocumentInfoCell(act)),
 		manual(statusCell(act)),
 	]
 }
 
-function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile): string {
+function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile, nfn: string | null): string {
 	const minRows = 3
 	const rows = acts.map(act => {
-		const cells = registerRowCells(act, profile)
+		const cells = registerRowCells(act, profile, nfn)
 		const voidClass = act.completionStatus === "void" ? ' class="void-entry"' : ""
 		return `<tr${voidClass}>${cells.map(c => `<td class="${c.tone}">${c.html}</td>`).join("")}</tr>`
 	})
@@ -316,7 +317,7 @@ export function buildNotarialRegisterHtml(
 	const commissionEnd = formatCommissionDate(profile.commissionExpiry)
 	const enfAccreditation = ctx.enfAccreditationNo?.trim() || ENF_ACCREDITATION_PLACEHOLDER
 	const { pageNo, bookMonthNo, yearNo } = footerPageMeta(acts)
-	const bodyRows = buildRegisterBodyRows(acts, profile)
+	const bodyRows = buildRegisterBodyRows(acts, profile, ctx.enfAccreditationNo?.trim() || null)
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
@@ -555,7 +556,7 @@ export function buildNotarialRegisterHtml(
         <th>LOCATION OF THE PARTIES AT THE TIME OF NOTARIZATION</th>
         <th>MODE OF NOTARIZATION <span class="sub">[IEN or REN]</span></th>
         <th>ENP'S REMARKS <span class="sub">[including reasons for not completing an electronic notarial act]</span></th>
-        <th>DOCUMENT REFERENCE NO. <span class="sub">(ENP No.-Entry No. and SC Notarial Registry ID / NRID)</span></th>
+        <th>DOCUMENT REFERENCE NO. <span class="sub">(ENF No.-ENP No.-Entry No. and SC Notarial Registry ID / NRID)</span></th>
         <th>PURPOSE OF REQUEST</th>
         <th>DOCUMENT INFORMATION SPECIFIED BY THE REQUESTING PARTY <span class="sub">[Month, Year, Type of Electronic Document, Name of Principals and Witnesses]</span></th>
         <th>STATUS OF NOTARIAL ACT OR NOTARIAL REQUEST</th>
