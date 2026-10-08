@@ -24,6 +24,7 @@ import {
 
 import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	Select,
 	SelectContent,
@@ -184,7 +185,10 @@ export function SessionSignerRolesField({
 		value.length >= minCount
 			? value.filter(slot => !isPreSigned || slot.role !== "principal")
 			: defaultSessionSignerSlots(signingMode, fallbackScheduledAt)
-	const validationMessage = validateSessionSignerSlots(slots, signingMode)
+	const validationMessage = validateSessionSignerSlots(
+		HIDE_SCHEDULE_TIMES ? scheduleSlotsNow(slots) : slots,
+		signingMode
+	)
 	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
@@ -242,19 +246,23 @@ export function SessionSignerRolesField({
 			</div>
 
 			<div className="space-y-2">
-				<p className="text-sm font-medium">Signer roles & schedules</p>
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{hideEnpSchedule
-						? isRenMeeting
-							? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
-							: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-						: "Same time = one session. Different times = separate signing windows (IEN) or separate REN meetings (ENP + each signer)."}
-					{schedulesShared ? null : " Different schedules detected."}
+				<p className="text-sm font-medium">
+					{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Signer roles & schedules"}
 				</p>
+				{HIDE_SCHEDULE_TIMES ? null : (
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{hideEnpSchedule
+							? isRenMeeting
+								? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
+								: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
+							: "Same time = one session. Different times = separate signing windows (IEN) or separate REN meetings (ENP + each signer)."}
+						{schedulesShared ? null : " Different schedules detected."}
+					</p>
+				)}
 				<ul className="space-y-2">
 					{slots.map((slot, index) => {
 						const isEnpRow = index === 0 || slot.role === "enp"
-						const showSchedule = !(hideEnpSchedule && isEnpRow)
+						const showSchedule = !HIDE_SCHEDULE_TIMES && !(hideEnpSchedule && isEnpRow)
 						return (
 							<li
 								key={`${id}-signer-${index}`}
@@ -299,7 +307,7 @@ export function SessionSignerRolesField({
 											))}
 										</SelectContent>
 									</Select>
-									{hideEnpSchedule && isEnpRow ? (
+									{!HIDE_SCHEDULE_TIMES && hideEnpSchedule && isEnpRow ? (
 										<p className="text-muted-foreground text-xs leading-relaxed">
 											Signs last — schedule follows the other signers.
 										</p>

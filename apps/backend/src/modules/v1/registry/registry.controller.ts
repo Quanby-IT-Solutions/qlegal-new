@@ -9,6 +9,7 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
+import { scNormalizeId } from "@/services/sc-registry/supreme-court-client"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
@@ -150,6 +151,14 @@ export class RegistryController {
 		return implement(v1.registry.getLedgerSignature).handler(async ({ context }) => {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			return this.service.getLedgerSignature(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.exportContext)
+	async exportContext(@Session() session: UserSession) {
+		return implement(v1.registry.exportContext).handler(async ({ context }) => {
+			await resolveRegistryEnpUserId(session, context, this.service)
+			return { enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null }
 		})
 	}
 

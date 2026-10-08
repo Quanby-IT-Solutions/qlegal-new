@@ -16,6 +16,7 @@ import {
 	RefreshRegistryNotarizedDocumentResultSchema,
 	RegistryActIdSchema,
 	RegistryActSchema,
+	RegistryExportContextSchema,
 	SaveEnpLedgerSignatureSchema,
 	SendCtcQuoteSchema,
 	SubmitMonthlyNotarialBookResultSchema,
@@ -61,6 +62,15 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.output(EnpLedgerSignatureSchema),
+
+	exportContext: oc
+		.route({
+			method: "GET",
+			path: "/registry/export-context",
+			summary: "Facility details printed on the notarial register export (ENF accreditation / NFN)",
+			tags: ["Registry"],
+		})
+		.output(RegistryExportContextSchema),
 
 	saveLedgerSignature: oc
 		.route({
