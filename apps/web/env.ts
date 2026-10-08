@@ -41,6 +41,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3201"),
+		/** Tenant/platform id sent to backend auth + API calls. Defaults from host when unset. */
+		NEXT_PUBLIC_PLATFORM_ID: z.enum(["qlegal", "notarioph"]).optional(),
 		NEXT_PUBLIC_TERMS_URL: optionalUrl,
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
@@ -112,6 +114,7 @@ export const env = createEnv({
 
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+		NEXT_PUBLIC_PLATFORM_ID: process.env.NEXT_PUBLIC_PLATFORM_ID,
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,

@@ -47,11 +47,19 @@ describe("Token wallet workspace isolation wiring", () => {
 
 	it("getBalance and listLedger use active workspace", () => {
 		expect(tokensSource).toMatch(
-			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*syncWalletWithBilleroo\(ctx\.userId,\s*workspaceSubOrgId\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId,\s*sync\)/
+			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*const walletScope = ctx\.activeContext === "firm" \? "workspace" : "global_profile"[\s\S]*syncWalletWithBilleroo\(ctx\.userId,\s*workspaceSubOrgId\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId,\s*\{ walletScope, sync \}\)/
 		)
 		expect(tokensSource).toMatch(
 			/async listLedger\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*clientTokenLedger\.workspaceSubOrgId/
 		)
+	})
+
+	it("personal Qredit balance defaults to global profile while firm inventory remains workspace-scoped", () => {
+		expect(tokensSource).toContain('type QreditWalletScope = "global_profile" | "workspace"')
+		expect(tokensSource).toMatch(
+			/private async loadWalletState\([\s\S]*walletScope: QreditWalletScope = "global_profile"[\s\S]*globalProfileQreditWallets/
+		)
+		expect(grantSource).toMatch(/walletScope:\s*"workspace"/)
 	})
 
 	it("document review token estimate uses the ENP's wallet workspace for the actor", () => {

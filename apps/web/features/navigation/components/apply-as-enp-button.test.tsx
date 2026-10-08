@@ -122,6 +122,30 @@ describe("ApplyAsEnpButton", () => {
 		document.cookie = "enp_onboarding_sub_org_locked=; path=/; max-age=0"
 	})
 
+	it("does not render while the profile is unavailable", () => {
+		render(<ApplyAsEnpButton profile={null} visibility="mobile" />)
+
+		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()
+	})
+
+	it("does not render for certified ENP profiles", () => {
+		render(
+			<ApplyAsEnpButton
+				profile={profile({
+					accountRoleBadge: "enp",
+					certificateStatus: "certified",
+					hasEnpProfile: true,
+					identityStatus: "verified",
+					onboardingStep: "complete",
+					role: "enp",
+				})}
+				visibility="mobile"
+			/>
+		)
+
+		expect(screen.queryByRole("button", { name: /apply as enp/i })).not.toBeInTheDocument()
+	})
+
 	it("opens KYC dialog instead of bootstrapping when unverified", async () => {
 		const user = userEvent.setup()
 		render(<ApplyAsEnpButton profile={profile()} visibility="mobile" />)
@@ -185,7 +209,7 @@ describe("ApplyAsEnpButton", () => {
 					identityStatus: "verified",
 					hasEnpProfile: true,
 					onboardingStep: "professional_profile",
-					role: "enp",
+					role: "client",
 					subOrgId: "suborg_quanby",
 					subOrgName: "Quanby Legal",
 				})}

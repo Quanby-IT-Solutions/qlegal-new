@@ -26,6 +26,7 @@ export default async function AppointmentsPage() {
 	const availability = resolveModuleAvailability(initialProfile, "appointmentsModuleEnabled")
 	const moduleEnabled = availability === "enabled"
 	const availabilityUnknown = availability === "unknown"
+	const bootstrapUnavailable = availabilityUnknown
 
 	return (
 		<div className="w-full space-y-4">
@@ -39,7 +40,7 @@ export default async function AppointmentsPage() {
 							: "Appointments are temporarily paused on this platform."
 				}
 				actions={
-					moduleEnabled ? undefined : (
+					moduleEnabled || bootstrapUnavailable ? undefined : (
 						<Link
 							href={"/dashboard" as Route}
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -54,6 +55,24 @@ export default async function AppointmentsPage() {
 					<AppointmentsUploadsRedirect />
 					<NotarizationHubContent />
 				</Suspense>
+			) : bootstrapUnavailable ? (
+				<Card>
+					<CardHeader>
+						<CardTitle>Appointments status unavailable</CardTitle>
+						<CardDescription>
+							We could not load your session status. This can happen if the profile service is slow
+							or temporarily unreachable.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-wrap gap-2">
+						<a href="/appointments" className={buttonVariants({ variant: "default" })}>
+							Try again
+						</a>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "outline" })}>
+							Return to dashboard
+						</Link>
+					</CardContent>
+				</Card>
 			) : (
 				<Card>
 					<CardHeader>

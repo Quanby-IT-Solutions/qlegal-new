@@ -75,7 +75,7 @@ When `RESEND_API_KEY` is set, the backend chooses the Resend adapter before SMTP
 the backend falls back to `EMAIL_*` SMTP settings or the console adapter.
 
 `NEXT_PUBLIC_GA_MEASUREMENT_ID` must be the GA4 web stream measurement ID, for example
-`G-FCG92SV27P`. If the web image is built outside the VPS compose flow, pass the same variable to
+`G-XQEGCRZNQ2`. If the web image is built outside the VPS compose flow, pass the same variable to
 that image build as well as to the runtime container; public Next.js values can be baked into the
 client bundle during build.
 

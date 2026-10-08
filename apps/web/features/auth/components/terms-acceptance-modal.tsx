@@ -314,6 +314,11 @@ export function TermsAcceptanceModal({
 	})
 	const kycOnlyMode = termsAlreadyAccepted && !KYC_VERIFICATION_TEMPORARILY_DISABLED
 
+	React.useEffect(() => {
+		if (!kycOnlyMode || !kycVerified) return
+		router.refresh()
+	}, [kycOnlyMode, kycVerified, router])
+
 	return (
 		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
 			<DialogContent

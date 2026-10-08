@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs"
-
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -8,11 +7,16 @@ import {
 	clearAuthLifecycleHandlers,
 	collectPresentAuthCookieNames,
 	diagnoseGoogleOAuth,
+	ensurePlatformUserForAuthSession,
+	normalizeTrustedOrigins,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
+	resolveBetterAuthBaseURL,
+	resolveRequestAuthOrigin,
 	resolveSignOutCookieDomains,
 	resolveSignOutCookiePaths,
 	resolveUseSecureCookies,
+	rewriteAuthUrlForPlatform,
 	setAuthLifecycleHandlers,
 	shouldClearAuthCookiesBeforePath,
 } from "./config.js"
@@ -198,6 +202,174 @@ describe("mobile auth plugin configuration", () => {
 	})
 })
 
+describe("resolveRequestAuthOrigin", () => {
+	it("uses an allowlisted request Origin before the configured fallback URL", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: { origin: "https://merged-notarioph.quanbyit.com" },
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-notarioph.quanbyit.com")
+	})
+
+	it("rejects an untrusted Origin and falls back to configured base URL", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: { origin: "https://evil.example" },
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: ["https://merged-qlegal.quanbyit.com"],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-qlegal.quanbyit.com")
+	})
+
+	it("uses allowlisted forwarded host and proto for same-origin nginx proxy requests", () => {
+		expect(
+			resolveRequestAuthOrigin({
+				headers: {
+					"x-forwarded-host": "merged-notarioph.quanbyit.com",
+					"x-forwarded-proto": "https",
+				},
+				configuredBaseUrl: "https://merged-qlegal.quanbyit.com",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+				nodeEnv: "production",
+			})
+		).toBe("https://merged-notarioph.quanbyit.com")
+	})
+
+	it("normalizes trusted origins by trimming trailing slashes and dropping invalid entries", () => {
+		expect(
+			normalizeTrustedOrigins(
+				" https://merged-qlegal.quanbyit.com/,not-a-url,https://merged-notarioph.quanbyit.com "
+			)
+		).toEqual(["https://merged-qlegal.quanbyit.com", "https://merged-notarioph.quanbyit.com"])
+	})
+})
+
+describe("resolveBetterAuthBaseURL", () => {
+	it("uses a request-specific base URL before the configured fallback", () => {
+		expect(resolveBetterAuthBaseURL("https://merged-notarioph.quanbyit.com/oauth/callback")).toBe(
+			"https://merged-notarioph.quanbyit.com"
+		)
+	})
+})
+
+describe("ensurePlatformUserForAuthSession", () => {
+	it("attaches the current platform user row to the normalized-email global profile", async () => {
+		const attachUserToGlobalProfile = vi.fn(async () => undefined)
+		const db = {
+			select: vi.fn(() => ({
+				from: vi.fn(() => ({
+					where: vi.fn(() => ({
+						limit: vi.fn(async () => [
+							{
+								id: "notarioph-user",
+								platformId: "notarioph",
+								globalProfileId: null,
+								email: "iceiceicebell@gmail.com",
+								name: "Vencent Quiambao",
+								image: null,
+								emailVerified: true,
+								emailMfaEnabled: false,
+							},
+						]),
+					})),
+				})),
+			})),
+		}
+		const globalProfileStore = {
+			findGlobalProfileByNormalizedEmail: vi.fn(async () => ({
+				id: "global-profile-1",
+				normalizedEmail: "iceiceicebell@gmail.com",
+			})),
+			createGlobalProfile: vi.fn(),
+			updateGlobalProfile: vi.fn(async () => undefined),
+			linkAuthAccount: vi.fn(async () => undefined),
+			attachUserToGlobalProfile,
+		}
+
+		await expect(
+			ensurePlatformUserForAuthSession(db as never, globalProfileStore as never, {
+				userId: "notarioph-user",
+				platformId: "notarioph",
+			})
+		).resolves.toBe("notarioph-user")
+
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "notarioph-user",
+			globalProfileId: "global-profile-1",
+		})
+	})
+
+	it("reattaches an existing platform user row to the authenticated user's global profile", async () => {
+		const attachUserToGlobalProfile = vi.fn(async () => undefined)
+		const selectResults = [
+			[
+				{
+					id: "qlegal-user",
+					platformId: "qlegal",
+					globalProfileId: "global-profile-1",
+					email: "iceiceicebell@gmail.com",
+					name: "Vencent Quiambao",
+					image: null,
+					emailVerified: true,
+					emailMfaEnabled: false,
+				},
+			],
+			[{ id: "notarioph-user" }],
+			[],
+		]
+		const db = {
+			select: vi.fn(() => {
+				const result = selectResults.shift() ?? []
+				return {
+					from: vi.fn(() => ({
+						where: vi.fn(() =>
+							Object.assign(Promise.resolve(result), {
+								limit: vi.fn(async () => result),
+							})
+						),
+					})),
+				}
+			}),
+		}
+		const globalProfileStore = {
+			findGlobalProfileByNormalizedEmail: vi.fn(async () => ({
+				id: "global-profile-1",
+				normalizedEmail: "iceiceicebell@gmail.com",
+			})),
+			createGlobalProfile: vi.fn(),
+			updateGlobalProfile: vi.fn(async () => undefined),
+			linkAuthAccount: vi.fn(async () => undefined),
+			attachUserToGlobalProfile,
+		}
+
+		await expect(
+			ensurePlatformUserForAuthSession(db as never, globalProfileStore as never, {
+				userId: "qlegal-user",
+				platformId: "notarioph",
+			})
+		).resolves.toBe("notarioph-user")
+
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "qlegal-user",
+			globalProfileId: "global-profile-1",
+		})
+		expect(attachUserToGlobalProfile).toHaveBeenCalledWith({
+			userId: "notarioph-user",
+			globalProfileId: "global-profile-1",
+		})
+	})
+})
+
 describe("assertProductionOAuthConfig (ATH-5)", () => {
 	it("requires an HTTPS Better Auth URL in production regardless of Google OAuth", () => {
 		expect(() =>
@@ -375,9 +547,7 @@ describe("diagnoseGoogleOAuth", () => {
 	it("tells 'unset' apart from 'set, but wrong'", () => {
 		// The distinction the silent version could not make: running deliberately without
 		// Google and shipping a typo produced identical behaviour and no log line.
-		expect(
-			diagnoseGoogleOAuth({ clientId: undefined, clientSecret: undefined })
-		).toBe("absent")
+		expect(diagnoseGoogleOAuth({ clientId: undefined, clientSecret: undefined })).toBe("absent")
 		expect(diagnoseGoogleOAuth({ clientId: valid.clientId, clientSecret: undefined })).toBe(
 			"partial"
 		)
@@ -407,5 +577,41 @@ describe("diagnoseGoogleOAuth", () => {
 			})
 		).toBeNull()
 		expect(diagnoseGoogleOAuth({ clientId: "   ", clientSecret: "   " })).toBe("absent")
+	})
+})
+
+describe("rewriteAuthUrlForPlatform", () => {
+	it("rewrites Notario reset URLs to the Notario trusted origin", () => {
+		const url = rewriteAuthUrlForPlatform(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+			{
+				platformId: "notarioph",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+			}
+		)
+
+		expect(url).toBe(
+			"https://merged-notarioph.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password"
+		)
+	})
+
+	it("leaves QLegal reset URLs on the QLegal trusted origin", () => {
+		const url = rewriteAuthUrlForPlatform(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+			{
+				platformId: "qlegal",
+				trustedOrigins: [
+					"https://merged-qlegal.quanbyit.com",
+					"https://merged-notarioph.quanbyit.com",
+				],
+			}
+		)
+
+		expect(url).toBe(
+			"https://merged-qlegal.quanbyit.com/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password"
+		)
 	})
 })

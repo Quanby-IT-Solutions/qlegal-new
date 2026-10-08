@@ -72,6 +72,10 @@ const stagger = {
 
 type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
 
+type FormValuesSubscriptionState = {
+	values: Record<string, unknown>
+}
+
 interface SalesLeadSubmitInput {
 	firstName: string
 	lastName: string
@@ -278,7 +282,7 @@ export function TalkToSalesContent() {
 								<motion.form
 									className="mt-8"
 									variants={shouldReduceMotion ? undefined : fadeUp}
-									onSubmit={e => {
+									onSubmit={(e: React.FormEvent<HTMLFormElement>) => {
 										e.preventDefault()
 										form.handleSubmit()
 									}}
@@ -484,39 +488,44 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe selector={state => state.values.helpTopic}>
-											{helpTopic => (
-												<form.Field
-													name="helpDetails"
-													children={field => {
-														const isInvalid =
-															field.state.meta.isTouched && !field.state.meta.isValid
-														const isRequired = helpTopic === "other"
-														return (
-															<Field data-invalid={isInvalid} className="gap-1.5">
-																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-																	{isRequired
-																		? "Tell us how we can help*"
-																		: "Tell us more (optional)"}
-																</FieldLabel>
-																<Textarea
-																	id={field.name}
-																	name={field.name}
-																	value={field.state.value}
-																	onBlur={field.handleBlur}
-																	onChange={e => field.handleChange(e.target.value)}
-																	aria-invalid={isInvalid}
-																	disabled={isSubmitting}
-																	placeholder="Describe your needs, timeline, or any questions…"
-																	rows={4}
-																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
-																/>
-																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-															</Field>
-														)
-													}}
-												/>
-											)}
+										<form.Subscribe>
+											{(state: FormValuesSubscriptionState) => {
+												const isHelpDetailsRequired = state.values.helpTopic === "other"
+												return (
+													<form.Field
+														name="helpDetails"
+														children={field => {
+															const isInvalid =
+																field.state.meta.isTouched && !field.state.meta.isValid
+															return (
+																<Field data-invalid={isInvalid} className="gap-1.5">
+																	<FieldLabel
+																		htmlFor={field.name}
+																		className="text-xs font-semibold"
+																	>
+																		{isHelpDetailsRequired
+																			? "Tell us how we can help*"
+																			: "Tell us more (optional)"}
+																	</FieldLabel>
+																	<Textarea
+																		id={field.name}
+																		name={field.name}
+																		value={field.state.value}
+																		onBlur={field.handleBlur}
+																		onChange={e => field.handleChange(e.target.value)}
+																		aria-invalid={isInvalid}
+																		disabled={isSubmitting}
+																		placeholder="Describe your needs, timeline, or any questions…"
+																		rows={4}
+																		className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																	/>
+																	{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+																</Field>
+															)
+														}}
+													/>
+												)
+											}}
 										</form.Subscribe>
 
 										<form.Field
@@ -548,7 +557,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Terms of Use
 																</Link>
@@ -558,7 +569,9 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={event => event.stopPropagation()}
+																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
+																		event.stopPropagation()
+																	}
 																>
 																	Privacy Policy
 																</Link>
@@ -573,11 +586,11 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe selector={state => state.values.acceptedTerms}>
-											{acceptedTerms => (
+										<form.Subscribe>
+											{(state: FormValuesSubscriptionState) => (
 												<Button
 													type="submit"
-													disabled={isSubmitting || !acceptedTerms}
+													disabled={isSubmitting || state.values.acceptedTerms !== true}
 													className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}

@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { hashPassword } from "better-auth/crypto"
-import { eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 
 import { accounts, users } from "@repo/db/schema"
 
@@ -26,6 +26,8 @@ type OperatorAccount = {
 	name: string
 	platformRole: "admin" | "super_admin" | "warehouse" | "accounting" | "sales"
 }
+
+const OPERATOR_PLATFORM_ID = "qlegal"
 
 function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
 	if (platformRole === "super_admin") return "dev-user-super-admin"
@@ -169,16 +171,32 @@ export class DevAdminBootstrapService implements OnModuleInit {
 				const [existing] = await db
 					.select({ id: users.id })
 					.from(users)
-					.where(eq(users.email, account.email))
+					.where(
+						and(
+							eq(users.platformId, OPERATOR_PLATFORM_ID),
+							sql`lower(${users.email}) = ${account.email.toLowerCase()}`
+						)
+					)
 					.limit(1)
 				const now = new Date()
 				const userId = existing?.id ?? operatorUserId(account.platformRole)
 				const passwordHash = await hashPassword(account.password)
 
-				await db
-					.insert(users)
-					.values({
+				if (existing) {
+					await db
+						.update(users)
+						.set({
+							name: account.name,
+							emailVerified: true,
+							platformRole: account.platformRole,
+							deletedAt: null,
+							updatedAt: now,
+						})
+						.where(eq(users.id, userId))
+				} else {
+					await db.insert(users).values({
 						id: userId,
+						platformId: OPERATOR_PLATFORM_ID,
 						name: account.name,
 						email: account.email,
 						emailVerified: true,
@@ -188,20 +206,12 @@ export class DevAdminBootstrapService implements OnModuleInit {
 						createdAt: now,
 						updatedAt: now,
 					})
-					.onConflictDoUpdate({
-						target: users.email,
-						set: {
-							name: account.name,
-							emailVerified: true,
-							platformRole: account.platformRole,
-							deletedAt: null,
-							updatedAt: now,
-						},
-					})
+				}
 				await db
 					.insert(accounts)
 					.values({
 						id: operatorAccountId(account.platformRole),
+						platformId: OPERATOR_PLATFORM_ID,
 						accountId: userId,
 						providerId: "credential",
 						userId,
@@ -210,7 +220,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 						updatedAt: now,
 					})
 					.onConflictDoUpdate({
-						target: [accounts.providerId, accounts.accountId],
+						target: [accounts.platformId, accounts.providerId, accounts.accountId],
 						set: {
 							id: operatorAccountId(account.platformRole),
 							userId,

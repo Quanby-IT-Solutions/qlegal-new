@@ -127,4 +127,31 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(applyFn).toContain("before approving this upload")
 	})
+
+	it("bootstraps client profiles under the current platform when ENPs upload as principals", () => {
+		const createFn = source.slice(source.indexOf("async create("), source.indexOf("async createOnBehalfOfClient("))
+
+		expect(createFn).toContain('const platformId = ctx.platformId ?? "qlegal"')
+		expect(createFn).toContain("eq(clientProfiles.platformId, platformId)")
+		expect(createFn).toContain("platformId,")
+		expect(createFn).toContain('assertProfileKycVerified(ctx.userId, "enp", "booking", platformId)')
+		expect(createFn).toContain("assertGovernmentIdAllowsNotarialActs(ctx.userId, platformId)")
+	})
+
+	it("stamps new review requests with the active platform", () => {
+		const createFn = source.slice(source.indexOf("async create("), source.indexOf("async createOnBehalfOfClient("))
+		const createOnBehalfFn = source.slice(
+			source.indexOf("async createOnBehalfOfClient("),
+			source.indexOf("async claim(")
+		)
+
+		expect(createFn).toMatch(/insert\(documentReviewRequests\)[\s\S]*platformId,/)
+		expect(createOnBehalfFn).toMatch(/insert\(documentReviewRequests\)[\s\S]*platformId,/)
+	})
+
+	it("scopes direct review lookups by platform", () => {
+		expect(source).toContain("private reviewPlatformFilter(")
+		expect(source).toContain("eq(documentReviewRequests.platformId, ctx.platformId)")
+		expect(source).toContain("this.reviewPlatformFilter(ctx)")
+	})
 })

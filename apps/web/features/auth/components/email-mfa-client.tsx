@@ -185,7 +185,7 @@ export function EmailMfaClient() {
 				Not your account?{" "}
 				<Link
 					href="/login"
-					onClick={e => {
+					onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
 						e.preventDefault()
 						void handleSignOut()
 					}}

@@ -56,16 +56,19 @@ export function hypervergeResultsFallbackBase(): string {
 }
 
 /**
- * Host for POST /v2/auth/token. Prefers `HYPERVERGE_AUTH_BASE_URL`, else the IDV API base.
- * Auth-only hosts (auth.hyperverge.co) are valid here — unlike {@link hypervergeIdvApiBase}.
+ * Host for POST /v2/auth/token.
+ * Must be an `*.idv.hyperverge.co` host. `HYPERVERGE_AUTH_BASE_URL` is only used when it is
+ * already an IDV host — `https://auth.hyperverge.co` is ignored (that host does not mint SDK tokens).
  */
 export function hypervergeAuthApiBase(): string {
-	const authOnly = env.HYPERVERGE_AUTH_BASE_URL?.trim().replace(/\/$/, "")
-	if (authOnly) return authOnly
+	const configuredAuth = env.HYPERVERGE_AUTH_BASE_URL?.trim().replace(/\/$/, "")
+	if (configuredAuth?.includes("idv.hyperverge")) {
+		return configuredAuth
+	}
 	return hypervergeIdvApiBase()
 }
 
-/** Ordered auth-token hosts to try (primary → regional state → cross-region last resort). */
+/** Ordered auth-token hosts: configured region first, then the other office (SGP ↔ IND). */
 export function hypervergeAuthTokenBases(): string[] {
 	const primary = hypervergeAuthApiBase()
 	const bases = [primary]
@@ -75,11 +78,14 @@ export function hypervergeAuthTokenBases(): string[] {
 		if (!bases.includes(regional)) bases.push(regional)
 	}
 
-	// SGP often 404s /v2/auth/token until the app is provisioned there; India still mints tokens.
-	if (primary.includes("sgp.idv") || primary.includes("sgp-state")) {
-		for (const extra of [HYPERVERGE_IDV_IND, HYPERVERGE_IDV_FALLBACK_IND]) {
-			if (!bases.includes(extra)) bases.push(extra)
-		}
+	// App credentials are often provisioned in only one office; try the other after regional failover.
+	for (const extra of [
+		HYPERVERGE_IDV_DEFAULT,
+		HYPERVERGE_IDV_FALLBACK_SGP,
+		HYPERVERGE_IDV_IND,
+		HYPERVERGE_IDV_FALLBACK_IND,
+	]) {
+		if (!bases.includes(extra)) bases.push(extra)
 	}
 
 	return bases
@@ -87,16 +93,16 @@ export function hypervergeAuthTokenBases(): string[] {
 
 /**
  * Hosted workflow start (`/v1/link-kyc/start`) — not Logs/Output.
- * Prefer India when SGP is configured: SGP currently 500s start for this app and
- * burning SGP retries then hits India 429. Skip ind-state (nginx 404 for start).
+ * Prefer India first (SGP start is often unhealthy for this app), then Singapore.
+ * Skip ind-state (nginx 404 for start).
  */
 export function hypervergeHostedStartBases(): string[] {
 	const primary = hypervergeIdvApiBase()
-	if (primary.includes("sgp.idv") || primary.includes("sgp-state")) {
+	if (primary.includes("ind.idv") || primary.includes("staging.ind")) {
 		return [HYPERVERGE_IDV_IND, HYPERVERGE_IDV_DEFAULT, HYPERVERGE_IDV_FALLBACK_SGP]
 	}
-	if (primary.includes("ind.idv")) {
-		return [HYPERVERGE_IDV_IND]
+	if (primary.includes("sgp.idv") || primary.includes("sgp-state")) {
+		return [HYPERVERGE_IDV_IND, HYPERVERGE_IDV_DEFAULT, HYPERVERGE_IDV_FALLBACK_SGP]
 	}
 	return [primary, hypervergeIdvFallbackBase(primary)].filter(
 		(host, index, all) => all.indexOf(host) === index

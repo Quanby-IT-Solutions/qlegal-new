@@ -31,11 +31,11 @@ export type ResolvedWorkspace = {
 	}
 }
 
-async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
+async function loadFirmName(firmSubOrgId: string, platformId: string): Promise<string | null> {
 	const [row] = await db
 		.select({ name: subOrgs.name, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
 		.from(subOrgs)
-		.where(eq(subOrgs.id, firmSubOrgId))
+		.where(and(eq(subOrgs.id, firmSubOrgId), eq(subOrgs.platformId, platformId)))
 		.limit(1)
 	if (!row || row.kind !== "firm" || row.deletedAt) return null
 	return row.name
@@ -45,7 +45,17 @@ async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
  * Ensure the client has a personal sub-org (creates one if missing).
  * Reuses an existing ENP personal org when present so dual-role users share one workspace.
  */
-export async function ensureClientPersonalSubOrgId(userId: string): Promise<string> {
+export async function ensureClientPersonalSubOrgId(
+	userId: string,
+	platformId?: string | null
+): Promise<string> {
+	const [user] = await db
+		.select({ name: users.name, platformId: users.platformId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const profilePlatformId = platformId ?? user?.platformId ?? "qlegal"
+
 	const [client] = await db
 		.select({
 			subOrgId: clientProfiles.subOrgId,
@@ -53,16 +63,16 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			lastName: clientProfiles.lastName,
 		})
 		.from(clientProfiles)
-		.where(eq(clientProfiles.userId, userId))
+		.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId)))
 		.limit(1)
 
 	if (client?.subOrgId) {
 		const [org] = await db
-			.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt })
+			.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, client.subOrgId))
+			.where(and(eq(subOrgs.id, client.subOrgId), eq(subOrgs.platformId, profilePlatformId)))
 			.limit(1)
-		if (org && !org.deletedAt) return org.id
+		if (org && !org.deletedAt && org.platformId === profilePlatformId) return org.id
 	}
 
 	const [enp] = await db
@@ -72,30 +82,36 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			lastName: enpProfiles.lastName,
 		})
 		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, userId))
+		.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, profilePlatformId)))
 		.limit(1)
 	if (enp?.subOrgId) {
 		const [enpOrg] = await db
-			.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+			.select({
+				id: subOrgs.id,
+				kind: subOrgs.kind,
+				deletedAt: subOrgs.deletedAt,
+				platformId: subOrgs.platformId,
+			})
 			.from(subOrgs)
-			.where(eq(subOrgs.id, enp.subOrgId))
+			.where(and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.platformId, profilePlatformId)))
 			.limit(1)
-		if (enpOrg && enpOrg.kind === "personal" && !enpOrg.deletedAt) {
+		if (
+			enpOrg &&
+			enpOrg.kind === "personal" &&
+			!enpOrg.deletedAt &&
+			enpOrg.platformId === profilePlatformId
+		) {
 			if (client) {
 				await db
 					.update(clientProfiles)
 					.set({ subOrgId: enpOrg.id, updatedAt: new Date() })
-					.where(eq(clientProfiles.userId, userId))
+					.where(
+						and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+					)
 			}
 			return enpOrg.id
 		}
 	}
-
-	const [user] = await db
-		.select({ name: users.name })
-		.from(users)
-		.where(eq(users.id, userId))
-		.limit(1)
 
 	const now = new Date()
 	const personalId = randomUUID()
@@ -103,6 +119,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 
 	await db.insert(subOrgs).values({
 		id: personalId,
+		platformId: profilePlatformId,
 		ownerId: userId,
 		name: label,
 		kind: "personal",
@@ -114,11 +131,14 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 		await db
 			.update(clientProfiles)
 			.set({ subOrgId: personalId, updatedAt: now })
-			.where(eq(clientProfiles.userId, userId))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 	} else {
 		const [resolvedClient] = await db
 			.insert(clientProfiles)
 			.values({
+				platformId: profilePlatformId,
 				userId,
 				subOrgId: personalId,
 				firstName: user?.name?.split(/\s+/)[0] || "User",
@@ -130,6 +150,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 			.onConflictDoUpdate({
 				target: clientProfiles.userId,
 				set: {
+					platformId: profilePlatformId,
 					subOrgId: sql`coalesce(${clientProfiles.subOrgId}, ${personalId})`,
 					updatedAt: now,
 				},
@@ -146,21 +167,24 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
  */
 export async function resolveUserWorkspace(
 	userId: string,
-	sessionActiveWorkspace?: ActiveWorkspace | null
+	sessionActiveWorkspace?: ActiveWorkspace | null,
+	platformIdOverride?: string | null
 ): Promise<ResolvedWorkspace> {
-	const [[user], [client], [enp]] = await Promise.all([
-		db
-			.select({ activeWorkspace: users.activeWorkspace })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1),
+	const [user] = await db
+		.select({ activeWorkspace: users.activeWorkspace, platformId: users.platformId })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const platformId = platformIdOverride ?? user?.platformId ?? "qlegal"
+
+	const [[client], [enp]] = await Promise.all([
 		db
 			.select({
 				subOrgId: clientProfiles.subOrgId,
 				firmSubOrgId: clientProfiles.firmSubOrgId,
 			})
 			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
+			.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, platformId)))
 			.limit(1),
 		db
 			.select({
@@ -168,32 +192,45 @@ export async function resolveUserWorkspace(
 				firmSubOrgId: enpProfiles.firmSubOrgId,
 			})
 			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
+			.where(and(eq(enpProfiles.userId, userId), eq(enpProfiles.platformId, platformId)))
 			.limit(1),
 	])
 
-	let personalSubOrgId: string | null = client?.subOrgId ?? null
+	let personalSubOrgId: string | null = null
+	if (client?.subOrgId) {
+		const [clientOrg] = await db
+			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, client.subOrgId), eq(subOrgs.platformId, platformId)))
+			.limit(1)
+		if (clientOrg?.kind === "personal" && !clientOrg.deletedAt) {
+			personalSubOrgId = client.subOrgId
+		}
+	}
 	if (enp?.subOrgId) {
 		const [enpOrg] = await db
-			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+			.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt, platformId: subOrgs.platformId })
 			.from(subOrgs)
-			.where(eq(subOrgs.id, enp.subOrgId))
+			.where(and(eq(subOrgs.id, enp.subOrgId), eq(subOrgs.platformId, platformId)))
 			.limit(1)
 		if (enpOrg?.kind === "personal" && !enpOrg.deletedAt) {
 			personalSubOrgId = personalSubOrgId ?? enp.subOrgId
 		}
 	}
+	if (!personalSubOrgId) {
+		personalSubOrgId = await ensureClientPersonalSubOrgId(userId, platformId)
+	}
 
 	const firmCandidate = client?.firmSubOrgId ?? enp?.firmSubOrgId ?? null
 	let firm: WorkspaceFirmInfo | null = null
 	if (firmCandidate) {
-		const name = await loadFirmName(firmCandidate)
+		const name = await loadFirmName(firmCandidate, platformId)
 		if (name) firm = { subOrgId: firmCandidate, name }
 	}
 
 	// Legacy: ENP still sitting directly on a firm org (pre-migration)
 	if (!firm && enp?.subOrgId) {
-		const name = await loadFirmName(enp.subOrgId)
+		const name = await loadFirmName(enp.subOrgId, platformId)
 		if (name) firm = { subOrgId: enp.subOrgId, name }
 	}
 

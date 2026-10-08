@@ -1966,6 +1966,14 @@ export const enpProfiles = createTable(
 			.$type<Record<string, number>>()
 			.notNull()
 			.default(sql`'{}'::jsonb`),
+		/** BIR registration; only VAT-registered ENPs add 12% VAT to client quotes. */
+		vatRegistrationType: t
+			.text("vat_registration_type")
+			.notNull()
+			.default("non_vat")
+			.$type<"vat" | "non_vat">(),
+		/** BIR Taxpayer Identification Number, stored as `123-456-789` or `123-456-789-000`. */
+		tin: t.text("tin"),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -3645,6 +3653,8 @@ export const appointments = createTable(
 		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
@@ -4478,6 +4488,8 @@ export const enbAccessRequests = createTable(
 		/** ENP-quoted CTC fee in PHP (required before online checkout). */
 		quotedFeePhp: t.integer("quoted_fee_php"),
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the CTC quote was sent. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		paymentIntentId: t
 			.text("payment_intent_id")
 			.references(() => paymentIntents.id, { onDelete: "set null" }),
@@ -4653,6 +4665,8 @@ export const documentReviewRequests = createTable(
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),

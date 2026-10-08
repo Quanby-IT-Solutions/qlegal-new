@@ -22,6 +22,9 @@ export function GoogleAnalyticsClient({
 	const isFirstPath = React.useRef(true)
 	const [mounted, setMounted] = React.useState(false)
 	const loaderId = measurementId ?? adsConversionId
+	const NextScript = Script as React.ComponentType<
+		React.PropsWithChildren<{ id?: string; src?: string; strategy?: "afterInteractive" }>
+	>
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -43,11 +46,11 @@ export function GoogleAnalyticsClient({
 
 	return (
 		<>
-			<Script
+			<NextScript
 				src={`https://www.googletagmanager.com/gtag/js?id=${loaderId}`}
 				strategy="afterInteractive"
 			/>
-			<Script id="google-tag" strategy="afterInteractive">
+			<NextScript id="google-tag" strategy="afterInteractive">
 				{`
 window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
@@ -55,7 +58,7 @@ gtag('js', new Date());
 ${measurementId ? `gtag('config', '${measurementId}');` : ""}
 ${adsConversionId ? `gtag('config', '${adsConversionId}');` : ""}
 `}
-			</Script>
+			</NextScript>
 		</>
 	)
 }

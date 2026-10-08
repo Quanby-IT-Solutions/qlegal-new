@@ -293,7 +293,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 
 			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
-				onOpenChange={open => {
+				onOpenChange={(open: boolean) => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
 						documentPlotting.setPlotConfirmDocumentId(null)
 					}

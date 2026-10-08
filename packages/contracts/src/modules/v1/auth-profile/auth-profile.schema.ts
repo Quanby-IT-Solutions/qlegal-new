@@ -10,6 +10,7 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
+import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
 import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
@@ -107,6 +108,10 @@ export const UserProfileSchema = z.object({
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
+	/** BIR VAT registration; VAT is added to client quotes only when `vat`. ENP-only. */
+	vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
+	/** BIR Taxpayer Identification Number. ENP-only. */
+	tin: z.string().nullable().optional(),
 	/** Secretary accounts only: `enp` (signing prep) or `enterprise` (view-only). */
 	secretaryKind: z.enum(["enp", "enterprise"]).nullable().optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
@@ -326,6 +331,8 @@ export const UpdateProfileSchema = z
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
+		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
+		tin: EnpTinInputSchema.optional(),
 	})
 	.superRefine((data, ctx) => {
 		for (const issue of collectNotarialCredentialIssues(data)) {

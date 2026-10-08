@@ -5,6 +5,7 @@ import { cache } from "react"
 import type { SessionBootstrap } from "@repo/contracts"
 
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { getPlatformId, PLATFORM_ID_HEADER } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -17,18 +18,8 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-/**
- * Development gets MORE headroom than production, not less.
- *
- * It used to get 1.5s against production's 3s, which is backwards: dev compiles
- * routes on demand, the backend restarts on every save, and this endpoint makes
- * four sequential database round trips plus a parallel batch before it answers.
- * Exceeding the budget returns null, and null renders "we could not load your
- * account" — so a slow-but-healthy backend looked like a broken one.
- *
- * dev reached the same 8s independently; the reasoning stays recorded here.
- */
-const BOOTSTRAP_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 8_000 : 3_000
+/** Shared backend bootstrap timeout; covers cold dev routes and slower profile bootstrap queries. */
+const BOOTSTRAP_FETCH_TIMEOUT_MS = 8_000
 
 /**
  * Slim session read for authenticated layouts. Deduped per request via React.cache.
@@ -44,7 +35,7 @@ export const loadSessionBootstrap = cache(async (): Promise<SessionBootstrap | n
 
 	try {
 		const res = await fetch(url, {
-			headers: { cookie },
+			headers: { cookie, [PLATFORM_ID_HEADER]: getPlatformId() },
 			cache: "no-store",
 			signal: AbortSignal.timeout(BOOTSTRAP_FETCH_TIMEOUT_MS),
 		})

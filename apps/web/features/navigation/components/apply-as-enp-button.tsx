@@ -77,6 +77,8 @@ export function ApplyAsEnpButton({
 			})
 	}, [bootstrap, inProgress, router])
 
+	if (!profile || profile.role !== "client") return null
+
 	const start = () => {
 		if (ENP_APPLY_TEMPORARILY_DISABLED) {
 			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
