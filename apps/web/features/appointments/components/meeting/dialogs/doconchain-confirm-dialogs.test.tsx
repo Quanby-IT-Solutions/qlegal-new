@@ -84,7 +84,7 @@ describe("DocOnChain confirmation dialogs", () => {
 		)
 
 		expect(screen.getByText(/sends the agreement to signers now/i)).toBeInTheDocument()
-		expect(screen.queryByText(/click\s*Send\s*in DocOnChain/i)).not.toBeInTheDocument()
+		expect(screen.queryByText(/click\s*Send\s*in Blockchain/i)).not.toBeInTheDocument()
 
 		await userEvent.click(screen.getByRole("button", { name: "No" }))
 		expect(onDecline).toHaveBeenCalledTimes(1)
