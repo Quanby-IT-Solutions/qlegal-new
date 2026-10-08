@@ -54,9 +54,13 @@ export class CtcPaymentService {
 		}
 	}
 
-	private resolveCtcFees(baseFeePhp: number, paymentBrandLabel?: string | null) {
+	private resolveCtcFees(
+		baseFeePhp: number,
+		vatApplicable: boolean,
+		paymentBrandLabel?: string | null
+	) {
 		const fee = Math.max(1, Math.floor(baseFeePhp))
-		const breakdown = computeMeetingPaymentBreakdown(fee, { paymentBrandLabel })
+		const breakdown = computeMeetingPaymentBreakdown(fee, { paymentBrandLabel, vatApplicable })
 		return { baseFeePhp: fee, breakdown }
 	}
 
@@ -96,6 +100,7 @@ export class CtcPaymentService {
 			previewBrandLabel?: string | null
 			quotedFeePhp?: number | null
 			quotePending?: boolean
+			vatApplicable?: boolean
 			paymentProvider?: "tlpe" | "wallet" | "esnapped" | null
 		}
 	): CtcPaymentStatus {
@@ -127,7 +132,7 @@ export class CtcPaymentService {
 							totalPhp: baseFee,
 						},
 					}
-				: this.resolveCtcFees(baseFee, paymentBrandLabel)
+				: this.resolveCtcFees(baseFee, opts?.vatApplicable ?? true, paymentBrandLabel)
 		const paid = intent?.status === "succeeded"
 		const emptyBreakdown = {
 			notarialFeePhp: 0,
@@ -170,6 +175,7 @@ export class CtcPaymentService {
 		return {
 			quotedFeePhp,
 			quotePending: quotedFeePhp == null,
+			vatApplicable: request.quoteVatApplied,
 		}
 	}
 
@@ -480,7 +486,11 @@ export class CtcPaymentService {
 			})
 		}
 		const paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
-		const { breakdown } = this.resolveCtcFees(opts.quotedFeePhp, paymentBrandLabel)
+		const { breakdown } = this.resolveCtcFees(
+			opts.quotedFeePhp,
+			opts.vatApplicable,
+			paymentBrandLabel
+		)
 		const now = new Date()
 
 		await db
@@ -598,7 +608,7 @@ export class CtcPaymentService {
 
 		const now = new Date()
 		const active = await this.findActiveIntent(requestId)
-		const { breakdown } = this.resolveCtcFees(opts.quotedFeePhp)
+		const { breakdown } = this.resolveCtcFees(opts.quotedFeePhp, opts.vatApplicable)
 
 		let finalIntent = active
 		const capture = buildPaymentCaptureUpdate({ provider: "tlpe" })
