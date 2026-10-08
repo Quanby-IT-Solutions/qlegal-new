@@ -25,7 +25,6 @@ class SettingsScreen extends StatelessWidget {
     required this.onAppearance,
     required this.onLanguage,
     required this.onNotifications,
-    required this.onPrivacy,
     required this.onLegal,
     required this.onContact,
     required this.onSignOut,
@@ -86,7 +85,6 @@ class SettingsScreen extends StatelessWidget {
 
   final VoidCallback onLanguage;
   final VoidCallback onNotifications;
-  final VoidCallback onPrivacy;
   final VoidCallback onLegal;
   final VoidCallback onContact;
   final VoidCallback onSignOut;
@@ -225,13 +223,6 @@ class SettingsScreen extends StatelessWidget {
                         title: l10n.setNotifications,
                         subtitle: l10n.setNotificationsSubtitle,
                         onTap: onNotifications,
-                      ),
-                      SettingsNavigationRow(
-                        key: const Key('settings-row-privacy'),
-                        icon: QIcons.privacy,
-                        title: l10n.setSectionPrivacy,
-                        subtitle: l10n.setPrivacySubtitle,
-                        onTap: onPrivacy,
                       ),
                     ],
                   ),

@@ -65,7 +65,8 @@ void main() {
       // link named a document that does not exist (FR-SET-05).
       expect(
         RegExp(r'context\.push\(AppRoutes\.settings').allMatches(router).length,
-        7,
+        // Six since `WN-290` took "Privacy and my data" out of Settings.
+        6,
         reason: 'the settings sub-pages are pushed from Settings',
       );
       final String home = File(
@@ -86,7 +87,8 @@ void main() {
       expect(router.contains('context.canPop()'), isTrue);
       expect(
         RegExp(r'onBack: \(\) => _leave\(context').allMatches(router).length,
-        8,
+        // Seven since `WN-290`: the privacy screen was one of them.
+        7,
         reason:
             'Settings and its five sub-pages, one legal document, plus DOC-1\'s '
             'add-document screen — every route the user is pushed into and comes back '

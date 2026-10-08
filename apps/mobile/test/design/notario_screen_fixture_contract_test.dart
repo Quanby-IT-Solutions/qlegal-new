@@ -188,9 +188,6 @@ void main() {
     expect(find.text('Dark'), findsNothing);
     expect(find.text('Match my device'), findsNothing);
 
-    await _pumpEntry(tester, screens, 'settings-privacy-final.png');
-    expect(find.text('Continue'), findsOneWidget);
-
     await _pumpEntry(tester, screens, 'state-error-final.png');
     expect(find.text('Support reference: QL20'), findsOneWidget);
   });

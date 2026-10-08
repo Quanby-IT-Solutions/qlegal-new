@@ -167,7 +167,6 @@ class AppRoutes {
   static const settingsAppearance = '/settings/appearance';
   static const settingsLanguage = '/settings/language';
   static const settingsNotifications = '/settings/notifications';
-  static const settingsPrivacy = '/settings/privacy';
 
   /// SET-1 / FR-SET-05 — the legal documents, and one of them.
   ///
@@ -718,7 +717,6 @@ GoRouter appRouter(Ref ref) {
             onLanguage: () => context.push(AppRoutes.settingsLanguage),
             onNotifications: () =>
                 context.push(AppRoutes.settingsNotifications),
-            onPrivacy: () => context.push(AppRoutes.settingsPrivacy),
             // FR-SET-05 — the Terms of Use and the Privacy Policy, the same wording the web
             // product publishes. It used to be a snackbar saying the copy was being prepared.
             onLegal: () => context.push(AppRoutes.settingsLegal),
@@ -763,18 +761,6 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: NotificationPreferencesRoute(
-            onBack: () => _leave(context, AppRoutes.settings),
-          ),
-        ),
-      ),
-      GoRoute(
-        path: AppRoutes.settingsPrivacy,
-        name: AppRoutes.settingsPrivacy,
-        pageBuilder: (context, state) => QPage.hierarchical(
-          context,
-          state,
-          child: PrivacyRoute(
-            onContact: () => context.go(AppRoutes.help),
             onBack: () => _leave(context, AppRoutes.settings),
           ),
         ),

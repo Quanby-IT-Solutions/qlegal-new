@@ -6,11 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
-import 'package:mobile/features/settings/domain/data_right.dart';
 import 'package:mobile/features/settings/presentation/screens/appearance_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
-import 'package:mobile/features/settings/presentation/screens/privacy_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 
@@ -31,7 +29,6 @@ Widget buildSettings({
   ValueChanged<bool>? onSoundChanged,
   VoidCallback? onAppearance,
   VoidCallback? onNotifications,
-  VoidCallback? onPrivacy,
 }) => ProviderScope(
   overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
   child: SettingsScreen(
@@ -42,7 +39,6 @@ Widget buildSettings({
     onAppearance: onAppearance ?? _ignore,
     onLanguage: _ignore,
     onNotifications: onNotifications ?? _ignore,
-    onPrivacy: onPrivacy ?? _ignore,
     onLegal: _ignore,
     onContact: _ignore,
     onSignOut: _ignore,
@@ -81,13 +77,6 @@ Widget buildLanguage() => LanguageScreen(
   onSelect: _ignoreLocale,
   onBack: _ignore,
   nameOf: (Locale locale) => locale.languageCode,
-);
-
-Widget buildPrivacy() => PrivacyScreen(
-  onExercise: _ignoreRight,
-  onContact: _ignore,
-  onEditLegalName: _ignore,
-  onBack: _ignore,
 );
 
 Future<void> pumpSettingsSurface(
@@ -164,6 +153,5 @@ void _ignore() {}
 void _ignoreValue(bool _) {}
 void _ignoreCategory(NotificationCategory _, bool _) {}
 void _ignoreQuietHours(QuietHours? _) {}
-void _ignoreRight(DataRight _) {}
 void _ignoreTheme(ThemeMode _) {}
 void _ignoreLocale(Locale _) {}

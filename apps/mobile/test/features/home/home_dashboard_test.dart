@@ -305,10 +305,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        find.text("You don't have any requests yet."),
-        findsOneWidget,
-      );
+      expect(find.text("You don't have any requests yet."), findsOneWidget);
       expect(
         find.textContaining('will appear here'),
         findsOneWidget,
