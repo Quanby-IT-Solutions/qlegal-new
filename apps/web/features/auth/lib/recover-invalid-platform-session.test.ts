@@ -39,6 +39,28 @@ describe("recoverInvalidPlatformSession", () => {
 		expect(mocks.replace).toHaveBeenCalledWith("/login")
 	})
 
+	it("does not reload when already on login", async () => {
+		Object.defineProperty(window, "location", {
+			configurable: true,
+			value: { pathname: "/login", replace: mocks.replace },
+		})
+		mocks.signOut.mockResolvedValue({ data: null, error: null })
+
+		await recoverInvalidPlatformSession()
+
+		expect(mocks.clearBetterAuthBrowserState).toHaveBeenCalled()
+		expect(mocks.replace).not.toHaveBeenCalled()
+	})
+
+	it("can skip redirect while cleaning up an invalid session", async () => {
+		mocks.signOut.mockResolvedValue({ data: null, error: null })
+
+		await recoverInvalidPlatformSession({ redirectToLogin: false })
+
+		expect(mocks.clearBetterAuthBrowserState).toHaveBeenCalled()
+		expect(mocks.replace).not.toHaveBeenCalled()
+	})
+
 	it("still clears browser auth state when Better Auth sign-out fails", async () => {
 		mocks.signOut.mockRejectedValue(new Error("stale session"))
 
