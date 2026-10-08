@@ -1451,10 +1451,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // stable code for the turn refusal, which could carry approved copy of its own.
       if (mounted) {
         setState(
-          () => _signRefusal = signingRefusalCopy(
-            l10n,
-            FailureMapper.map(error),
-          ),
+          () =>
+              _signRefusal = signingRefusalCopy(l10n, FailureMapper.map(error)),
         );
       }
     } finally {

@@ -23,6 +23,7 @@ import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/lobby_preview.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/public_egress_probe.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
@@ -49,6 +50,21 @@ BatteryProbe batteryProbe(Ref ref) => DeviceBatteryProbe();
 @Riverpod(keepAlive: true)
 DeviceLocationProbe deviceLocationProbe(Ref ref) =>
     const GeolocatorLocationProbe();
+
+/// This device's public egress address, for the server's VPN path-mismatch check
+/// (`WN-295`).
+///
+/// **Web's second detector, which this platform was not wired to.** The server compares
+/// the address it saw on the request against the one the client says it reaches the
+/// internet from, and calls a disagreement `vpn_detected`. Mobile sent nothing, so that
+/// comparison could never happen — and it is the one that sees a split-tunnel VPN, where
+/// the request itself arrives from the user's real address and no IP-reputation lookup has
+/// anything to flag.
+///
+/// Answers null on a build with no `STUN_SERVERS` configured, which sends no second
+/// opinion and leaves the gate exactly as it was.
+@Riverpod(keepAlive: true)
+PublicEgressProbe publicEgressProbe(Ref ref) => StunEgressProbe();
 
 /// The lobby's own camera and microphone test (FR-VID-02, `WN-280`).
 ///
@@ -432,8 +448,16 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   Future<CheckResult> _runLocationPipeline(String appointmentId) async {
     final SessionLobbyClient client = ref.read(sessionJoinClientProvider);
 
+    // **Before the pre-check, because the pre-check is what compares it** (`WN-295`).
+    // Null on any build with no STUN server configured, and null is not an answer about
+    // VPNs — the server reads an absent `browserPublicIp` as "no second opinion", which is
+    // exactly what a probe that could not run has to offer.
+    final String? egress = await ref
+        .read(publicEgressProbeProvider)
+        .publicIpv4();
+
     try {
-      final VpnCheck vpn = await client.vpnCheck();
+      final VpnCheck vpn = await client.vpnCheck(publicIpv4: egress);
       if (vpn.isBlocking) {
         return const CheckResult(
           check: ReadinessCheck.location,
@@ -467,6 +491,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         appointmentId: appointmentId,
         latitude: fix.latitude,
         longitude: fix.longitude,
+        // Sent on the verify too, not only the pre-check: this is the call whose answer is
+        // written to the audit record, so the mismatch has to be visible to the decision
+        // that is kept rather than only to the one that warns.
+        publicIpv4: egress,
         accuracyMeters: fix.accuracyMeters,
       );
       if (verdict.verdict == LocationVerdict.allowed) {
