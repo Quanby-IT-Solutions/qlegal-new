@@ -295,9 +295,11 @@ export function SendBookingQuoteDialog({
 				appointment?.durationMinutes
 			)
 		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
+	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
 		notarialFeePhp: totalPhp,
 		qreditsConsumed,
+		vatApplicable: enpVatRegistered,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
 	const esnappedBlocked = useEsnappedQuoteBlocked(
@@ -524,6 +526,7 @@ export function SendBookingQuoteDialog({
 									isEstimate={qreditPreviewQ.preview?.isEstimate ?? false}
 									isConsultation={isConsultationQuote}
 									signerCountLabel={qreditSignerCountLabel}
+									showVat={enpVatRegistered}
 								/>
 							) : null}
 

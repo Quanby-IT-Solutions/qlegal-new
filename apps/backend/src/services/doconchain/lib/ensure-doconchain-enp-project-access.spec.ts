@@ -102,7 +102,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		joinMemberToDoconchainSubOrganization: jest.fn().mockResolvedValue(undefined),
 		isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
 		getAccessToken: jest.fn().mockResolvedValue("org-token"),
-		autoJoinMemberInOrganization: jest
+		autoJoinMemberToOrganization: jest
 			.fn()
 			.mockResolvedValue({ memberId: "1", alreadyMember: false }),
 		moveExistingOrganizationMemberToOrganization: jest.fn().mockResolvedValue(true),
@@ -121,7 +121,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		])
 		;(dc.moveExistingOrganizationMemberToOrganization as jest.Mock).mockResolvedValue(true)
 		;(dc.canMintParentTokenForEmail as jest.Mock).mockResolvedValue(false)
-		;(dc.autoJoinMemberInOrganization as jest.Mock).mockResolvedValue({
+		;(dc.autoJoinMemberToOrganization as jest.Mock).mockResolvedValue({
 			memberId: "1",
 			alreadyMember: false,
 		})
@@ -142,7 +142,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			activeContext: "firm",
 		})
 
-		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalled()
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalled()
 		expect(dc.joinMemberToDoconchainSubOrganization).toHaveBeenCalledWith(
 			expect.objectContaining({
 				email: "vega.clarence.09@gmail.com",
@@ -170,7 +170,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 		})
 
 		expect(dc.joinMemberToDoconchainSubOrganization).not.toHaveBeenCalled()
-		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalled()
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalled()
 		expect(dc.moveExistingOrganizationMemberToOrganization).not.toHaveBeenCalled()
 	})
 
@@ -181,7 +181,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			clientSecret: "parent-secret",
 		})
 		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
-		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+		;(dc.autoJoinMemberToOrganization as jest.Mock).mockRejectedValue(
 			new Error(
 				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
 			)
@@ -210,7 +210,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			clientSecret: "parent-secret",
 		})
 		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
-		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+		;(dc.autoJoinMemberToOrganization as jest.Mock).mockRejectedValue(
 			new Error(
 				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
 			)
@@ -236,7 +236,7 @@ describe("ensureDoconchainEnpMembershipForProjectCreate", () => {
 			clientSecret: "parent-secret",
 		})
 		;(resolveDoconchainFirmQlegalSubOrgId as jest.Mock).mockResolvedValue(null)
-		;(dc.autoJoinMemberInOrganization as jest.Mock).mockRejectedValue(
+		;(dc.autoJoinMemberToOrganization as jest.Mock).mockRejectedValue(
 			new Error(
 				'DC auto-join 400: {"message":"You cannot add an email that already exist in your or another organization."}'
 			)

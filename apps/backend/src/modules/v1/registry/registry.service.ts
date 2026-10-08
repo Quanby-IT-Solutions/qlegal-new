@@ -111,6 +111,7 @@ import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.j
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env } from "@/config/env.config"
+import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
@@ -5668,11 +5669,13 @@ export class RegistryService {
 		await this.quoteEinvoice.assertCanInvoiceCtcQuote(existing.enpUserId, existing.appointmentId)
 
 		const now = new Date()
+		const quoteVatApplied = await resolveEnpQuoteVatApplied(existing.enpUserId)
 		const [row] = await db
 			.update(enbAccessRequests)
 			.set({
 				quotedFeePhp: feePhp,
 				quoteSentAt: now,
+				quoteVatApplied,
 				updatedAt: now,
 			})
 			.where(eq(enbAccessRequests.id, input.id))
