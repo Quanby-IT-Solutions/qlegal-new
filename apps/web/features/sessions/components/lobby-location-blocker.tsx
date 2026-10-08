@@ -502,6 +502,16 @@ export function LobbyLocationBlocker({
 				: locationStatus === "timeout"
 					? "timeout"
 					: (verificationResult?.reason ?? "location_unknown")
+	const bestAccuracyMeters = bestPosition?.coords.accuracy
+	const isWaitingForBetterAccuracy =
+		locationStatus === "checking_location" &&
+		bestAccuracyMeters !== undefined &&
+		bestAccuracyMeters > maxGpsAccuracyMeters &&
+		!isTimedOut
+	const improvingAccuracyLabel =
+		isWaitingForBetterAccuracy && bestAccuracyMeters !== undefined
+			? `Accuracy improving: ${bestAccuracyMeters.toFixed(0)}m. Need ${maxGpsAccuracyMeters.toFixed(0)}m or better.`
+			: null
 
 	let statusLabel = "Waiting for liveness verification…"
 	if (livenessVerified) {
@@ -510,7 +520,9 @@ export function LobbyLocationBlocker({
 		} else if (locationStatus === "checking_location") {
 			statusLabel = isGeoLoading
 				? "Waiting for GPS fix…"
-				: isClientValidationPending
+				: isWaitingForBetterAccuracy
+					? (improvingAccuracyLabel ?? "Verifying your location…")
+					: isClientValidationPending
 					? "Cross-checking your network…"
 					: "Verifying your location…"
 		} else if (locationStatus === "verifying") {

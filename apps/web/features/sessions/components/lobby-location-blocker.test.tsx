@@ -167,4 +167,19 @@ describe("LobbyLocationBlocker", () => {
 			expect(mockUseGeolocation).toHaveBeenLastCalledWith(expect.objectContaining({ cycle: 1 }), true)
 		})
 	})
+
+	it("shows best observed accuracy while waiting for a better fix", () => {
+		mockUseQuickVpnCheckPassed()
+		mockUseGeolocation.mockReturnValue({
+			position: mockPosition(430),
+			bestPosition: mockPosition(430),
+			error: null,
+			isLoading: false,
+			isTimedOut: false,
+			clearWatch: vi.fn(),
+		})
+
+		renderLobby()
+		expect(screen.getByText(/Accuracy improving/i)).toHaveTextContent("430")
+	})
 })
