@@ -12,7 +12,9 @@ describe("REN live reschedule wiring", () => {
 		expect(appointmentsSource).toMatch(/wasLive[\s\S]*chargeEnpRenRescheduleToken/)
 		expect(tokensSource).toContain('entryType: "ren_reschedule"')
 		expect(tokensSource).toContain("ren_in_session_reschedule")
-		expect(tokensSource).toMatch(/availableTokens < 1/)
+		expect(tokensSource).toMatch(
+			/chargeEnpRenRescheduleToken[\s\S]*prepareEnpSpend[\s\S]*applyEnpSpendTx[\s\S]*if \(!applied\)[\s\S]*You need at least 1 Qredit to reschedule a live REN meeting/
+		)
 	})
 
 	it("gates confirmed to in_session starts on the signer schedule window", () => {
