@@ -1783,9 +1783,9 @@ export class DoconchainAdapterService {
 		lastName: string
 		role: string
 		organizationId: string
-	}): Promise<void> {
-		await this.withParentOrgAuthRetry(async token => {
-			await this.autoJoinMemberInOrganization({
+	}): Promise<{ memberId: string | null; alreadyMember: boolean }> {
+		return this.withParentOrgAuthRetry(token =>
+			this.autoJoinMemberInOrganization({
 				token,
 				email: args.email.trim(),
 				firstName: args.firstName.trim(),
@@ -1793,7 +1793,7 @@ export class DoconchainAdapterService {
 				role: args.role.trim() || "Member",
 				organizationId: args.organizationId.trim(),
 			})
-		})
+		)
 	}
 
 	/**

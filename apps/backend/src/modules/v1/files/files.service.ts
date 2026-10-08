@@ -99,6 +99,7 @@ const PURPOSES = [
 	"legal_template_upload",
 	"org_logo",
 	"void_request_attachment",
+	"enp_commission_certificate",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -444,6 +445,52 @@ export class FilesService {
 		})
 	}
 
+	/** Onboarding applicant uploads their commission status certificate for admin review. */
+	async uploadEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" }> {
+		const [enp] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				status: enpProfiles.commissionCertificateStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Start the ENP application before uploading a certificate")
+		}
+		if (enp.courseCompletedAt || enp.status === "approved") {
+			throw new BadRequestException("Your ENP application is already approved")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: fileObjectId,
+				commissionCertificateStatus: "pending",
+				commissionCertificateSubmittedAt: new Date(),
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, args.userId))
+
+		return { fileObjectId, status: "pending" }
+	}
+
 	async uploadIntakeTemplateForFirmAdmin(args: {
 		userId: string
 		subOrgId: string
@@ -698,6 +745,14 @@ export class FilesService {
 				.where(eq(enpProfiles.certificateFileObjectId, fileId))
 				.limit(1)
 			if (enpCert) {
+				return row
+			}
+			const [onboardingCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.commissionCertificateFileObjectId, fileId))
+				.limit(1)
+			if (onboardingCert) {
 				return row
 			}
 			const [commissionCert] = await db

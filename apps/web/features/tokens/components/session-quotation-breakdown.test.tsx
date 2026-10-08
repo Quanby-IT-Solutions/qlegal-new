@@ -74,6 +74,23 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.getByText("₱49")).toBeInTheDocument()
 	})
 
+	it("hides VAT and keeps the facility fee in TOTAL for a Non-VAT ENP", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={2}
+				notarialFeePhp={300}
+				onlineFacilityFeePhp={12}
+				showVat={false}
+			/>
+		)
+
+		expect(screen.queryByText("VAT (12%)")).not.toBeInTheDocument()
+		// 400 + 12, no VAT
+		expect(screen.getByText("₱412")).toBeInTheDocument()
+	})
+
 	it("bills the 50 MB upgrade Qredit inside the Platform fee and nets out wallet credit", () => {
 		render(
 			<SessionQuotationBreakdown

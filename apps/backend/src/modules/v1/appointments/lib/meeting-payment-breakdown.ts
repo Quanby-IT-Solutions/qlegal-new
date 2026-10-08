@@ -69,6 +69,8 @@ export interface MeetingPaymentBreakdownInput {
 	paymentBrandLabel?: string | null
 	/** Flat session Qredits (1 per signer); billed to the client at TOKEN_PHP_PER_TOKEN. */
 	qreditsConsumed?: number
+	/** False when the quoting ENP is Non-VAT; defaults to true (platform-issued charges). */
+	vatApplicable?: boolean
 }
 
 /** Notarial + Qredit ₱ → AltPayNet MDR pass-through, VAT, and client total (PHP integers). */
@@ -85,7 +87,7 @@ export function computeMeetingPaymentBreakdown(
 	const processingFeePhp =
 		feeBase > 0 ? computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel) : 0
 	const vatBase = feeBase + processingFeePhp
-	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
+	const vatPhp = input.vatApplicable === false ? 0 : feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp
 
 	return {
@@ -103,7 +105,8 @@ export function computeMeetingPaymentBreakdown(
 /** Online tokens path: notarial + Qredit ₱ + VAT — no AltPayNet MDR. */
 export function computeTokensMeetingPaymentBreakdown(
 	notarialFeePhp: number,
-	qreditsConsumed = 0
+	qreditsConsumed = 0,
+	vatApplicable = true
 ): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
 	const consumed = normalizeQreditsConsumed(qreditsConsumed)
@@ -111,7 +114,7 @@ export function computeTokensMeetingPaymentBreakdown(
 	const convenienceFeePhp = 0
 	const processingFeePhp = 0
 	const vatBase = notarial + qreditsFeePhp
-	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
+	const vatPhp = vatApplicable ? feeFromBps(vatBase, env.MEETING_VAT_BPS) : 0
 	const totalPhp = vatBase + vatPhp
 
 	return {

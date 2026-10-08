@@ -47,6 +47,7 @@ import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
 import { EnpReviewsCard } from "./enp-reviews-card"
+import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
@@ -717,7 +718,7 @@ export function ProfilePageContent({
 						editing ? (
 							<div className="space-y-4">
 								<p className="text-muted-foreground text-sm leading-relaxed">
-									These details are sent to DocOnChain when you create a signing project and appear
+									These details are sent to Blockchain when you create a signing project and appear
 									on your electronic notarial seal. Hover the <span className="font-medium">?</span>{" "}
 									beside each field for an example.
 								</p>
@@ -1037,6 +1038,12 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				taxCard={
+					<EnpTaxInformationCard
+						savedVatRegistrationType={profile.vatRegistrationType ?? "non_vat"}
+						savedTin={profile.tin ?? null}
+					/>
+				}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
