@@ -110,7 +110,7 @@ export const SESSION_QREDIT_REDEEM_FAILED_MESSAGE =
 	"Not enough Qredits on your Billeroo account to complete this session. Buy Qredits, then end the session again."
 
 export const SPEND_QREDIT_REDEEM_FAILED_MESSAGE =
-	"Not enough approved Qredits on your Billeroo account. Purchases still pending AltPayNet approval can't be used yet."
+	"Not enough approved Qredits on your Billeroo account. Purchases still pending approval can't be used yet."
 
 type WalletBuckets = {
 	availableTokens: number

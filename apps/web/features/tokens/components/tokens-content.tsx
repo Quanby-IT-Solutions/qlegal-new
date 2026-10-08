@@ -198,7 +198,7 @@ export function TokensContent({
 			setConfirmingReturn(false)
 			toast.success(
 				status.billerooInvoiceReference
-					? `${formatQreditsLabel(status.tokensToCredit)} paid · pending AltPayNet approval`
+					? `${formatQreditsLabel(status.tokensToCredit)} paid · pending approval`
 					: typeof status.availableTokens === "number"
 						? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
 						: `${formatQreditsLabel(status.tokensToCredit)} credited`
@@ -566,7 +566,7 @@ export function TokensContent({
 									</p>
 									{pendingApprovalTokens > 0 ? (
 										<p className="text-muted-foreground mt-1 text-sm">
-											{formatQreditsLabel(pendingApprovalTokens)} pending AltPayNet approval
+											{formatQreditsLabel(pendingApprovalTokens)} pending approval
 										</p>
 									) : null}
 									{fromCancellationTokens > 0 ? (
@@ -842,8 +842,8 @@ export function TokensContent({
 										{status?.billerooInvoiceReference ? (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
 												{formatQreditsLabel(status.tokensToCredit ?? tokensFromPhp(amountPhp))} are
-												pending AltPayNet approval. They&apos;ll be added to your balance once
-												AltPayNet approves the vouchers.
+												pending approval. They&apos;ll be added to your balance once
+											    approves the vouchers.
 											</p>
 										) : (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
