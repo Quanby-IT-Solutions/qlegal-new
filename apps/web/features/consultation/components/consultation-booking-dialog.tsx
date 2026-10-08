@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { Calendar03Icon, Clock01Icon } from "@hugeicons/core-free-icons"
@@ -16,6 +17,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 import { formatPhpRate } from "@/features/notary-directory/lib/find-notary-sample"
 
@@ -33,15 +35,30 @@ interface ConsultationBookingDialogProps {
 	onOpenChange: (open: boolean) => void
 }
 
-export function ConsultationBookingDialog({
+export function ConsultationBookingDialog({ selection, ...props }: ConsultationBookingDialogProps) {
+	return (
+		<ConsultationBookingDialogContent
+			key={
+				selection
+					? `${selection.enpId}:${selection.scheduledAtIso}:${selection.durationMinutes}`
+					: "closed"
+			}
+			selection={selection}
+			{...props}
+		/>
+	)
+}
+
+function ConsultationBookingDialogContent({
 	selection,
 	isLoggedIn,
 	onOpenChange,
 }: ConsultationBookingDialogProps) {
 	const router = useRouter()
+	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 
 	function continueTo(kind: "booking" | "login" | "register") {
-		if (!selection) return
+		if (!selection || !disclaimerAccepted) return
 		writeEnpClientInviteTarget({
 			enpId: selection.enpId,
 			enpDisplayName: selection.enpDisplayName,
@@ -58,7 +75,7 @@ export function ConsultationBookingDialog({
 
 	return (
 		<Dialog open={selection !== null} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
 				{selection ? (
 					<>
 						<DialogHeader>
@@ -94,12 +111,21 @@ export function ConsultationBookingDialog({
 							</p>
 						</div>
 
+						<ConsultationDisclaimer
+							accepted={disclaimerAccepted}
+							onAcceptedChange={setDisclaimerAccepted}
+						/>
+
 						{isLoggedIn ? (
 							<DialogFooter>
 								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 									Cancel
 								</Button>
-								<Button type="button" onClick={() => continueTo("booking")}>
+								<Button
+									type="button"
+									disabled={!disclaimerAccepted}
+									onClick={() => continueTo("booking")}
+								>
 									Continue booking
 								</Button>
 							</DialogFooter>
@@ -114,6 +140,7 @@ export function ConsultationBookingDialog({
 										type="button"
 										className="flex-1"
 										onClick={() => continueTo("register")}
+										disabled={!disclaimerAccepted}
 									>
 										Sign up to book
 									</Button>
@@ -122,6 +149,7 @@ export function ConsultationBookingDialog({
 										variant="outline"
 										className="flex-1"
 										onClick={() => continueTo("login")}
+										disabled={!disclaimerAccepted}
 									>
 										Log in
 									</Button>

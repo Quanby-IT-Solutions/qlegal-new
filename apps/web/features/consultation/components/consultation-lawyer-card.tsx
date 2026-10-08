@@ -44,91 +44,104 @@ export function ConsultationLawyerCard({
 
 	return (
 		<article className="bg-card border-border/70 grid overflow-hidden rounded-2xl border shadow-sm md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-			<div className="flex min-w-0 gap-4 p-4 sm:p-5">
-				<Avatar className="ring-border/60 size-24 shrink-0 rounded-xl ring-1 after:hidden sm:size-32">
-					{lawyer.avatarUrl ? (
-						<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-xl object-cover" />
-					) : null}
-					<AvatarFallback className="bg-primary/10 text-primary rounded-xl text-2xl font-semibold">
-						{initials}
-					</AvatarFallback>
-				</Avatar>
+			<div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
+				<div className="flex min-w-0 gap-4">
+					<Avatar className="ring-border/60 size-24 shrink-0 rounded-xl ring-1 after:hidden sm:size-32">
+						{lawyer.avatarUrl ? (
+							<AvatarImage src={lawyer.avatarUrl} alt="" className="rounded-xl object-cover" />
+						) : null}
+						<AvatarFallback className="bg-primary/10 text-primary rounded-xl text-2xl font-semibold">
+							{initials}
+						</AvatarFallback>
+					</Avatar>
 
-				<div className="min-w-0 flex-1 space-y-2">
-					<div className="space-y-0.5">
-						<div className="flex min-w-0 items-center gap-2">
-							<h2 className="text-foreground truncate text-lg font-semibold tracking-tight sm:text-xl">
-								{displayName}
-							</h2>
-							<Badge
-								variant={kind === "enp" ? "default" : "secondary"}
-								className="h-5 shrink-0 px-2 text-[0.7rem]"
-							>
-								{kind === "enp" ? "ENP" : "Lawyer"}
-							</Badge>
-						</div>
-						<p className="text-muted-foreground flex items-center gap-2 text-sm">
-							{lawyerLocation(lawyer)}
-							{lawyer.isOnline ? (
-								<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-									<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
-									Online
-								</span>
-							) : null}
-						</p>
-					</div>
-
-					{specializations.length > 0 ? (
-						<div className="flex flex-wrap gap-1.5">
-							{specializations.slice(0, MAX_VISIBLE_SPECIALIZATIONS).map(item => (
-								<Badge key={item} variant="outline" className="h-5 px-2 text-[0.7rem] font-normal">
-									{item}
-								</Badge>
-							))}
-							{specializations.length > MAX_VISIBLE_SPECIALIZATIONS ? (
-								<Badge variant="outline" className="h-5 px-2 text-[0.7rem] font-normal">
-									+{specializations.length - MAX_VISIBLE_SPECIALIZATIONS}
-								</Badge>
-							) : null}
-						</div>
-					) : null}
-
-					<div className="space-y-1 pt-1">
-						<p className="text-foreground text-sm font-medium">Online consultation</p>
-						<div className="flex flex-wrap items-end gap-x-6 gap-y-1">
-							<div>
-								<p
-									className={cn(
-										"flex items-center gap-1 text-base font-semibold tabular-nums",
-										lawyer.reviewCount > 0 ? "text-foreground" : "text-muted-foreground"
-									)}
+					<div className="min-w-0 flex-1 space-y-2">
+						<div className="space-y-0.5">
+							<div className="flex min-w-0 items-center gap-2">
+								<h2 className="text-foreground truncate text-lg font-semibold tracking-tight sm:text-xl">
+									{displayName}
+								</h2>
+								<Badge
+									variant={kind === "enp" ? "default" : "secondary"}
+									className="h-5 shrink-0 px-2 text-[0.7rem]"
 								>
-									{lawyer.reviewCount > 0 ? lawyer.rating.toFixed(2) : "New"}
-									<HugeiconsIcon
-										icon={StarIcon}
-										strokeWidth={0}
-										className="size-4 fill-amber-400 text-amber-400"
-										aria-hidden
-									/>
-								</p>
-								<p className="text-muted-foreground text-xs">
-									{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
-								</p>
+									{kind === "enp" ? "ENP" : "Lawyer"}
+								</Badge>
 							</div>
-							<div>
-								<p className="text-foreground text-base font-semibold tabular-nums">
-									{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
-								</p>
-								<p className="text-muted-foreground text-xs">30 min</p>
+							<p className="text-muted-foreground flex items-center gap-2 text-sm">
+								{lawyerLocation(lawyer)}
+								{lawyer.isOnline ? (
+									<span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+										<span className="size-1.5 rounded-full bg-emerald-500" aria-hidden />
+										Online
+									</span>
+								) : null}
+							</p>
+						</div>
+
+						{specializations.length > 0 ? (
+							<div className="flex flex-wrap gap-1.5">
+								{specializations.slice(0, MAX_VISIBLE_SPECIALIZATIONS).map(item => (
+									<Badge
+										key={item}
+										variant="outline"
+										className="h-5 px-2 text-[0.7rem] font-normal"
+									>
+										{item}
+									</Badge>
+								))}
+								{specializations.length > MAX_VISIBLE_SPECIALIZATIONS ? (
+									<Badge variant="outline" className="h-5 px-2 text-[0.7rem] font-normal">
+										+{specializations.length - MAX_VISIBLE_SPECIALIZATIONS}
+									</Badge>
+								) : null}
 							</div>
-							<div>
-								<p className="text-foreground text-base font-semibold tabular-nums">
-									{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
-								</p>
-								<p className="text-muted-foreground text-xs">60 min</p>
+						) : null}
+
+						<div className="space-y-1 pt-1">
+							<p className="text-foreground text-sm font-medium">Online consultation</p>
+							<div className="flex flex-wrap items-end gap-x-6 gap-y-1">
+								<div>
+									<p
+										className={cn(
+											"flex items-center gap-1 text-base font-semibold tabular-nums",
+											lawyer.reviewCount > 0 ? "text-foreground" : "text-muted-foreground"
+										)}
+									>
+										{lawyer.reviewCount > 0 ? lawyer.rating.toFixed(2) : "New"}
+										<HugeiconsIcon
+											icon={StarIcon}
+											strokeWidth={0}
+											className="size-4 fill-amber-400 text-amber-400"
+											aria-hidden
+										/>
+									</p>
+									<p className="text-muted-foreground text-xs">
+										{lawyer.reviewCount > 0 ? `${lawyer.reviewCount} reviews` : "No reviews yet"}
+									</p>
+								</div>
+								<div>
+									<p className="text-foreground text-base font-semibold tabular-nums">
+										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)}
+									</p>
+									<p className="text-muted-foreground text-xs">30 min</p>
+								</div>
+								<div>
+									<p className="text-foreground text-base font-semibold tabular-nums">
+										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP * 2)}
+									</p>
+									<p className="text-muted-foreground text-xs">60 min</p>
+								</div>
 							</div>
 						</div>
 					</div>
+				</div>
+				<div className="border-border/60 space-y-1.5 border-t pt-3">
+					<h3 className="text-foreground text-sm font-semibold">About the lawyer</h3>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This lawyer’s bionote will appear here, including education, Bar admission, and practice
+						areas.
+					</p>
 				</div>
 			</div>
 
