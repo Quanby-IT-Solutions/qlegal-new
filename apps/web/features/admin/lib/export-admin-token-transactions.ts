@@ -52,6 +52,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
 	if (row.entryType === "billeroo_sync") return "Billeroo sync"
+	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"
 	return row.entryType
 }
 

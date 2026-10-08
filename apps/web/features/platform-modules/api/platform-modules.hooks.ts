@@ -24,6 +24,8 @@ type PlatformModulesClient = {
 		getEnpApproveLimit: () => Promise<PlatformModuleStatus>
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getPostpaidBilling: () => Promise<PlatformModuleStatus>
+		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 	}
 }
 
@@ -120,6 +122,26 @@ export function useSetPaymentsModuleMutation() {
 			modulesClient.platformModules.setPayments(input),
 		onSuccess: async () =>
 			invalidateModule(queryClient, () => api.platformModules.getPayments.key()),
+	})
+}
+
+export function usePostpaidBillingModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getPostpaidBilling.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetPostpaidBillingModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setPostpaidBilling(input),
+		onSuccess: async () => {
+			await Promise.all([
+				invalidateModule(queryClient, () => api.platformModules.getPostpaidBilling.key()),
+				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
+			])
+		},
 	})
 }
 

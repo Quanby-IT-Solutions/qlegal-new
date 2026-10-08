@@ -14,7 +14,9 @@ import { Switch } from "@/core/components/ui/switch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	usePaymentsModuleStatusQuery,
+	usePostpaidBillingModuleStatusQuery,
 	useSetPaymentsModuleMutation,
+	useSetPostpaidBillingModuleMutation,
 	useSetTokenPurchaseModuleMutation,
 	useTokenPurchaseModuleStatusQuery,
 } from "@/features/platform-modules/api/platform-modules.hooks"
@@ -25,6 +27,8 @@ export function AdminCommerceModulesSettings() {
 	const paymentsQ = usePaymentsModuleStatusQuery()
 	const setToken = useSetTokenPurchaseModuleMutation()
 	const setPayments = useSetPaymentsModuleMutation()
+	const postpaidQ = usePostpaidBillingModuleStatusQuery()
+	const setPostpaid = useSetPostpaidBillingModuleMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 
 	if (profileQ.isPending) return null
@@ -32,6 +36,7 @@ export function AdminCommerceModulesSettings() {
 
 	const tokenEnabled = tokenQ.data?.enabled ?? false
 	const paymentsEnabled = paymentsQ.data?.enabled ?? false
+	const postpaidEnabled = postpaidQ.data?.enabled ?? false
 
 	const applyToken = (nextEnabled: boolean) => {
 		void setToken
@@ -52,6 +57,17 @@ export function AdminCommerceModulesSettings() {
 			})
 			.catch((err: unknown) => {
 				toast.error(err instanceof Error ? err.message : "Could not update payments")
+			})
+	}
+
+	const applyPostpaid = (nextEnabled: boolean) => {
+		void setPostpaid
+			.mutateAsync({ enabled: nextEnabled })
+			.then(() => {
+				toast.success(nextEnabled ? "Postpaid billing enabled" : "Postpaid billing disabled")
+			})
+			.catch((err: unknown) => {
+				toast.error(err instanceof Error ? err.message : "Could not update postpaid billing")
 			})
 	}
 
@@ -106,6 +122,28 @@ export function AdminCommerceModulesSettings() {
 						disabled={paymentsQ.isPending || setPayments.isPending}
 						onCheckedChange={applyPayments}
 						aria-label="Toggle online payments"
+					/>
+				</div>
+
+				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+					<div className="space-y-0.5">
+						<div className="flex items-center gap-2">
+							<p className="text-sm font-semibold">Postpaid Qredit billing</p>
+							<Badge variant={postpaidEnabled ? "default" : "secondary"}>
+								{postpaidEnabled ? "ON" : "OFF"}
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs">
+							{postpaidEnabled
+								? "ENPs can spend past their balance; usage is invoiced on the 1st of each month."
+								: "ENPs need Qredits in their balance before spending (prepaid)."}
+						</p>
+					</div>
+					<Switch
+						checked={postpaidEnabled}
+						disabled={postpaidQ.isPending || setPostpaid.isPending}
+						onCheckedChange={applyPostpaid}
+						aria-label="Toggle postpaid Qredit billing"
 					/>
 				</div>
 			</CardContent>

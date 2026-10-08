@@ -1,13 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	CreateTokenPurchaseResult,
+	ListPostpaidStatementsResult,
+	ListPostpaidUsageResult,
 	MeetingPaymentBrands,
+	PostpaidSummary,
 	TokenBalance,
 	TokenListLedgerResult,
+	TokenPostpaidState,
 	TokenPurchaseStatus,
 } from "@repo/contracts"
 
@@ -20,6 +24,7 @@ import {
 	storeTlpeGatewayTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
@@ -101,7 +106,8 @@ export function clearStoredLastTokenPurchaseIntentId(): void {
 export function patchTokenBalanceCache(
 	queryClient: ReturnType<typeof useQueryClient>,
 	availableTokens: number,
-	tokenDebt?: number
+	tokenDebt?: number,
+	postpaid?: TokenPostpaidState
 ) {
 	queryClient.setQueryData(["tokens"], (prev: TokenBalance | undefined) =>
 		prev
@@ -110,6 +116,7 @@ export function patchTokenBalanceCache(
 					availableTokens,
 					...(typeof tokenDebt === "number" ? { tokenDebt } : {}),
 					...(typeof tokenDebt === "number" && tokenDebt === 0 ? { outstandingDebts: [] } : {}),
+					...(postpaid ? { postpaid } : {}),
 				}
 			: {
 					availableTokens,
@@ -117,6 +124,7 @@ export function patchTokenBalanceCache(
 					fromCancellationTokens: 0,
 					outstandingDebts: [],
 					recentLedger: [],
+					...(postpaid ? { postpaid } : {}),
 				}
 	)
 }
@@ -346,4 +354,77 @@ export function useCreateTokenPurchaseMutation(
 			])
 		},
 	})
+}
+
+export const POSTPAID_QUERY_KEY = ["tokens", "postpaid"] as const
+
+export function usePostpaidSummaryQuery(enabled = true) {
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "summary"],
+		enabled,
+		staleTime: 30_000,
+		queryFn: async () => tokensApi().getPostpaidSummary() as Promise<PostpaidSummary>,
+	})
+}
+
+export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 0) {
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "statements", limit, offset],
+		enabled,
+		staleTime: 30_000,
+		queryFn: async () =>
+			tokensApi().listPostpaidStatements({ limit, offset }) as Promise<ListPostpaidStatementsResult>,
+	})
+}
+
+/** Itemized postpaid usage; `statementId` null = the current unbilled period. */
+export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
+	return useInfiniteQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId ?? "current", limit],
+		initialPageParam: null as string | null,
+		queryFn: async ({ pageParam }) =>
+			tokensApi().listPostpaidUsage({
+				limit,
+				...(statementId ? { statementId } : {}),
+				...(pageParam ? { cursor: pageParam } : {}),
+			}) as Promise<ListPostpaidUsageResult>,
+		getNextPageParam: lastPage => lastPage.nextCursor,
+	})
+}
+
+export async function downloadPostpaidStatementCsv(statementId: string): Promise<void> {
+	const result = (await tokensApi().exportPostpaidStatement({ statementId })) as {
+		filename: string
+		csv: string
+	}
+	const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = url
+	link.download = result.filename
+	link.click()
+	URL.revokeObjectURL(url)
+}
+
+const POSTPAID_EVENTS = [
+	"postpaid:statement-issued",
+	"postpaid:statement-reminder",
+	"postpaid:suspended",
+	"postpaid:statement-settled",
+] as const
+
+/** Refresh balance + postpaid views when a statement changes server-side. */
+export function usePostpaidRealtimeSync(enabled = true) {
+	const queryClient = useQueryClient()
+	React.useEffect(() => {
+		if (!enabled) return
+		const unsubscribers = POSTPAID_EVENTS.map(event =>
+			subscribeQlegalEvent(event, () => {
+				void queryClient.invalidateQueries({ queryKey: ["tokens"] })
+			})
+		)
+		return () => {
+			for (const unsubscribe of unsubscribers) unsubscribe()
+		}
+	}, [enabled, queryClient])
 }

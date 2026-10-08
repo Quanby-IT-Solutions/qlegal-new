@@ -24,6 +24,10 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
 	ticket_status_updated: "Your support ticket status was updated",
+	postpaid_statement_issued: "Your QLegal Qredit statement",
+	postpaid_statement_reminder: "Your Qredit statement is due soon",
+	postpaid_statement_overdue: "Your Qredit statement is overdue",
+	postpaid_statement_settled: "Payment received for your Qredit statement",
 }
 
 @Injectable()

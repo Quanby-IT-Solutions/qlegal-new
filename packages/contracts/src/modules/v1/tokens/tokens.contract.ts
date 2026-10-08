@@ -1,6 +1,21 @@
 import { oc } from "@orpc/contract"
 
 import {
+	AdminListPostpaidStatementsInputSchema,
+	AdminListPostpaidStatementsResultSchema,
+	AdminLiftPostpaidSuspensionInputSchema,
+	AdminLiftPostpaidSuspensionResultSchema,
+	AdminPostpaidStatementActionInputSchema,
+	ExportPostpaidStatementInputSchema,
+	ExportPostpaidStatementResultSchema,
+	ListPostpaidStatementsInputSchema,
+	ListPostpaidStatementsResultSchema,
+	ListPostpaidUsageInputSchema,
+	ListPostpaidUsageResultSchema,
+	PostpaidStatementSchema,
+	PostpaidSummarySchema,
+} from "./postpaid.schema.js"
+import {
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
 	GetDocumentReviewTokenEstimateInputSchema,
@@ -106,4 +121,83 @@ export const tokensContract = {
 		})
 		.input(GetDocumentReviewTokenEstimateInputSchema)
 		.output(SessionTokenChargePreviewSchema),
+
+	getPostpaidSummary: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid",
+			summary: "ENP postpaid state: unbilled usage, open statement, suspension",
+			tags: ["Tokens"],
+		})
+		.output(PostpaidSummarySchema),
+
+	listPostpaidStatements: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/statements",
+			summary: "List the ENP's monthly postpaid statements",
+			tags: ["Tokens"],
+		})
+		.input(ListPostpaidStatementsInputSchema)
+		.output(ListPostpaidStatementsResultSchema),
+
+	listPostpaidUsage: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/usage",
+			summary: "Itemized postpaid usage for a statement or the current unbilled period",
+			tags: ["Tokens"],
+		})
+		.input(ListPostpaidUsageInputSchema)
+		.output(ListPostpaidUsageResultSchema),
+
+	exportPostpaidStatement: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/statements/{statementId}/export",
+			summary: "Postpaid statement line items as CSV",
+			tags: ["Tokens"],
+		})
+		.input(ExportPostpaidStatementInputSchema)
+		.output(ExportPostpaidStatementResultSchema),
+
+	adminListPostpaidStatements: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/statements",
+			summary: "Super-admin: list postpaid statements",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListPostpaidStatementsInputSchema)
+		.output(AdminListPostpaidStatementsResultSchema),
+
+	adminVoidPostpaidStatement: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/statements/{statementId}/void",
+			summary: "Super-admin: void a postpaid statement",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminPostpaidStatementActionInputSchema)
+		.output(PostpaidStatementSchema),
+
+	adminMarkPostpaidStatementPaid: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/statements/{statementId}/mark-paid",
+			summary: "Super-admin: settle a postpaid statement paid offline",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminPostpaidStatementActionInputSchema)
+		.output(PostpaidStatementSchema),
+
+	adminLiftPostpaidSuspension: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/lift-suspension",
+			summary: "Super-admin: restore postpaid billing for a suspended wallet",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminLiftPostpaidSuspensionInputSchema)
+		.output(AdminLiftPostpaidSuspensionResultSchema),
 }

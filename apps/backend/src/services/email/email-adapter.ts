@@ -19,6 +19,10 @@ export type TransactionalEmailTemplate =
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
 	| "ticket_status_updated"
+	| "postpaid_statement_issued"
+	| "postpaid_statement_reminder"
+	| "postpaid_statement_overdue"
+	| "postpaid_statement_settled"
 
 export interface EmailAdapter {
 	sendTransactional(

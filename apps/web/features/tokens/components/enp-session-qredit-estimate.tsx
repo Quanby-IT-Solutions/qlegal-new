@@ -276,7 +276,10 @@ export function AppointmentQreditEstimate({
 		: sessionSignerCountLabel(count, isEstimate)
 
 	const qreditsShort =
-		preview && !preview.alreadyCharged && preview.availableTokens < preview.totalTokens
+		preview &&
+		!preview.alreadyCharged &&
+		!preview.postpaidActive &&
+		preview.availableTokens < preview.totalTokens
 	const pendingApproval = preview?.pendingApprovalTokens ?? 0
 
 	return (
@@ -303,6 +306,12 @@ export function AppointmentQreditEstimate({
 								{formatQreditsLabel(pendingApproval)} from your purchases{" "}
 								{pendingApproval === 1 ? "is" : "are"} still pending approval and can&apos;t
 								be used yet.
+							</p>
+						) : null}
+						{preview.postpaidSuspended ? (
+							<p>
+								Postpaid billing is paused until your overdue statement is paid. Paying it lets
+								you spend past your balance again.
 							</p>
 						) : null}
 						<Link

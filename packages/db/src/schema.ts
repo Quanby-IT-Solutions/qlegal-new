@@ -2429,6 +2429,11 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
 	 */
 	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs spend Qredits past their balance and are billed monthly for the usage.
+	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
+	 */
+	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(false),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2501,6 +2506,7 @@ export const paymentIntents = createTable(
 				| "enb_access_request"
 				| "cancellation_fee"
 				| "token_purchase"
+				| "postpaid_statement"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -2853,6 +2859,10 @@ export const clientTokenWallets = createTable(
 		 * voucher count is pending AltPayNet approval and not spendable.
 		 */
 		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
+		/** Postpaid Qredits spent past the balance in the current period and not yet on a statement. */
+		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
+		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
+		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2884,6 +2894,63 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "voucher_redeem"
 	| "billeroo_sync"
+	| "postpaid_settlement"
+
+export type PostpaidStatementStatus =
+	| "pending_issue"
+	| "issued"
+	| "overdue"
+	| "paid"
+	| "settled"
+	| "void"
+
+/** Monthly bill for an ENP wallet's postpaid Qredit usage, collected as a Billeroo invoice. */
+export const postpaidStatements = createTable(
+	"postpaid_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Inclusive start of the billed month (Asia/Manila midnight, stored as UTC). */
+		periodStart: t.timestamp("period_start").notNull(),
+		/** Exclusive end of the billed month. */
+		periodEnd: t.timestamp("period_end").notNull(),
+		usageTokens: t.integer("usage_tokens").notNull(),
+		amountPhp: t.integer("amount_php").notNull(),
+		status: t.text("status").notNull().default("pending_issue").$type<PostpaidStatementStatus>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		billerooInvoiceReference: t.text("billeroo_invoice_reference"),
+		issuedAt: t.timestamp("issued_at"),
+		dueAt: t.timestamp("due_at"),
+		paidAt: t.timestamp("paid_at"),
+		settledAt: t.timestamp("settled_at"),
+		/** Last time the "due soon" reminder was sent, so the daily job sends it once. */
+		reminderSentAt: t.timestamp("reminder_sent_at"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("postpaid_statements_wallet_period_uidx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.periodStart
+		),
+		index("postpaid_statements_status_idx").on(t.status, t.dueAt),
+		index("postpaid_statements_payment_intent_idx").on(t.paymentIntentId),
+	]
+)
 
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
@@ -2951,11 +3018,22 @@ export const clientTokenLedger = createTable(
 		sourceLedgerId: t
 			.text("source_ledger_id")
 			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
+		/** Part of this debit that went to postpaid usage instead of the balance. */
+		postpaidTokens: t.integer("postpaid_tokens").notNull().default(0),
+		/** Statement that billed `postpaidTokens`; null while the usage is unbilled. */
+		postpaidStatementId: t
+			.text("postpaid_statement_id")
+			.references(() => postpaidStatements.id, { onDelete: "set null" }),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("client_token_ledger_user_id_idx").on(t.userId),
+		index("client_token_ledger_postpaid_idx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.postpaidStatementId
+		),
 		index("client_token_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),

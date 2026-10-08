@@ -549,6 +549,72 @@ function renderEnpTokenGrantDecisionEmail(
 	return { subject, text }
 }
 
+type PostpaidStatementTemplate =
+	| "postpaid_statement_issued"
+	| "postpaid_statement_reminder"
+	| "postpaid_statement_overdue"
+	| "postpaid_statement_settled"
+
+/** Subjects name the billing month, so the adapters' generic fallback is not used. */
+function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const period = vars.period?.trim() || "last month"
+	const tokens = vars.tokens?.trim() || "0"
+	const amountPhp = vars.amountPhp?.trim() || "0"
+	const dueDate = vars.dueDate?.trim() || ""
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	const breakdown = vars.breakdown?.trim() || ""
+	const total = `${tokens} Qredits (PHP ${amountPhp})`
+
+	const copy: Record<PostpaidStatementTemplate, { subject: string; lines: (string | null)[] }> = {
+		postpaid_statement_issued: {
+			subject: `Your QLegal Qredit statement for ${period}`,
+			lines: [
+				`Your postpaid Qredit usage for ${period} comes to ${total}.`,
+				...(breakdown ? ["", "Breakdown:", breakdown] : []),
+				"",
+				vars.invoiceReference?.trim()
+					? `A Billeroo invoice (reference ${vars.invoiceReference.trim()}) has been sent to this email address.`
+					: "Our team will contact you about payment for this statement.",
+				dueDate ? `Please pay by ${dueDate} to keep postpaid billing active.` : null,
+			],
+		},
+		postpaid_statement_reminder: {
+			subject: `Reminder: your ${period} Qredit statement is due soon`,
+			lines: [
+				`Your ${period} statement of ${total} is still unpaid.`,
+				dueDate ? `It is due on ${dueDate}.` : null,
+				"If it stays unpaid past the due date, postpaid billing is paused and sessions will need prepaid Qredits.",
+			],
+		},
+		postpaid_statement_overdue: {
+			subject: `Your ${period} Qredit statement is overdue`,
+			lines: [
+				`Your ${period} statement of ${total} is past due.`,
+				"Postpaid billing is paused: new spends now need Qredits in your balance.",
+				"Paying the Billeroo invoice restores postpaid billing automatically.",
+			],
+		},
+		postpaid_statement_settled: {
+			subject: `Payment received for your ${period} Qredit statement`,
+			lines: [
+				`Thanks — we received payment for your ${period} statement of ${total}.`,
+				"Postpaid billing remains active on your account.",
+			],
+		},
+	}
+
+	const { subject, lines } = copy[template]
+	const text = [
+		`Hello ${name},`,
+		"",
+		...lines.filter((line): line is string => line !== null),
+		"",
+		`See your Qredit usage: ${usageUrl}`,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
@@ -714,6 +780,15 @@ export function renderTransactionalEmail(
 
 	if (template === "sub_org_token_allocation_approved") {
 		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "postpaid_statement_issued" ||
+		template === "postpaid_statement_reminder" ||
+		template === "postpaid_statement_overdue" ||
+		template === "postpaid_statement_settled"
+	) {
+		return renderPostpaidStatementEmail(template, vars)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

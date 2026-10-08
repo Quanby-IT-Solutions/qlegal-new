@@ -64,6 +64,7 @@ import {
 } from "../api/tokens.hooks"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
+import { PostpaidBillingCard } from "./postpaid-billing-card"
 import { TokenCoinMark } from "./token-coin-mark"
 import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
@@ -378,7 +379,15 @@ export function TokensContent({
 	React.useEffect(() => {
 		return subscribeQlegalEvent("tokens:balance-updated", payload => {
 			if (typeof payload.availableTokens === "number") {
-				patchTokenBalanceCache(queryClient, payload.availableTokens, payload.tokenDebt)
+				patchTokenBalanceCache(
+					queryClient,
+					payload.availableTokens,
+					payload.tokenDebt,
+					payload.postpaid
+				)
+			}
+			if (payload.postpaid) {
+				void queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] })
 			}
 			if (payload.paymentIntentId) {
 				void queryClient.invalidateQueries({
@@ -466,6 +475,7 @@ export function TokensContent({
 	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
 	const pendingApprovalTokens = balanceQ.data?.pendingApprovalTokens ?? 0
 	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
+	const postpaidActive = balanceQ.data?.postpaid?.active === true
 	const pendingGrant = myGrantsQ.data?.items.find(item => item.status === "pending")
 	const recentGrants = myGrantsQ.data?.items.slice(0, 8) ?? []
 	const balanceErrorMessage = balanceQ.isError
@@ -525,14 +535,25 @@ export function TokensContent({
 												(client, you, and witnesses). Recording and session length do not add extra
 												Qredits.
 											</li>
-											<li>
-												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}
-												and must be cleared (
-												{grantFromSubOrg
-													? "via a grant from your sub-organization admin"
-													: "via purchase"}
-												) before starting another session.
-											</li>
+											{postpaidActive ? (
+												<li>
+													Anything your balance doesn&apos;t cover is{" "}
+													<span className="text-foreground font-medium">
+														billed on your monthly statement
+													</span>{" "}
+													(₱{TOKEN_PHP_PER_TOKEN} per Qredit), invoiced on the 1st.
+												</li>
+											) : (
+												<li>
+													Shortfall becomes{" "}
+													<span className="text-foreground font-medium">debt</span> and must be
+													cleared (
+													{grantFromSubOrg
+														? "via a grant from your sub-organization admin"
+														: "via purchase"}
+													) before starting another session.
+												</li>
+											)}
 											<li>
 												<span className="text-foreground font-medium">
 													Identity verification (KYC)
@@ -661,6 +682,8 @@ export function TokensContent({
 					</div>
 				) : null}
 			</section>
+
+			<PostpaidBillingCard compact={isSummary} />
 
 			{grantFromSubOrg && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">

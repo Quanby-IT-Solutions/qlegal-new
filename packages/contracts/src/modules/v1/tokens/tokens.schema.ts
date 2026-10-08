@@ -34,6 +34,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"ren_reschedule",
 	"voucher_redeem",
 	"billeroo_sync",
+	"postpaid_settlement",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -60,6 +61,18 @@ export const TokenOutstandingDebtSchema = z.object({
 	label: z.string(),
 })
 
+/** Postpaid billing state for an ENP wallet. */
+export const TokenPostpaidStateSchema = z.object({
+	/** Spends past the balance are allowed and billed monthly. */
+	active: z.boolean(),
+	/** Postpaid applies to this wallet (module on and the user is an ENP), suspended or not. */
+	enabled: z.boolean(),
+	/** An overdue statement suspended postpaid; prepaid rules apply until it's paid. */
+	suspended: z.boolean(),
+	unbilledTokens: z.number().int().nonnegative(),
+	unbilledPhp: z.number().int().nonnegative(),
+})
+
 export const TokenBalanceSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative().default(0),
@@ -78,6 +91,7 @@ export const TokenBalanceSchema = z.object({
 	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
 	recentLedger: z.array(TokenLedgerEntrySchema),
 	updatedAt: z.string().optional(),
+	postpaid: TokenPostpaidStateSchema.optional(),
 })
 
 export const TokenListLedgerInputSchema = z.object({
@@ -210,8 +224,13 @@ export const SessionTokenChargePreviewSchema = z.object({
 	bonusTokens: z.number().int().nonnegative().optional(),
 	/** Paid Qredits waiting for AltPayNet approval (ENP viewers only). */
 	pendingApprovalTokens: z.number().int().nonnegative().optional(),
+	/** ENP viewer is on postpaid billing: a shortfall goes on the next statement instead of blocking. */
+	postpaidActive: z.boolean().optional(),
+	/** ENP viewer's postpaid billing is paused by an overdue statement (prepaid rules apply). */
+	postpaidSuspended: z.boolean().optional(),
 })
 
+export type TokenPostpaidState = z.infer<typeof TokenPostpaidStateSchema>
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>
 export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
 export type TokenOutstandingDebt = z.infer<typeof TokenOutstandingDebtSchema>
