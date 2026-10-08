@@ -42,6 +42,7 @@ import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
 import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
+import { PostpaidModule } from "./postpaid/postpaid.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.module"
 import { RegistryModule } from "./registry/registry.module"
@@ -120,6 +121,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
+		PostpaidModule,
 		QuoteEinvoiceSyncModule,
 	],
 })
