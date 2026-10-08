@@ -197,9 +197,11 @@ export function TokensContent({
 			}
 			setConfirmingReturn(false)
 			toast.success(
-				typeof status.availableTokens === "number"
-					? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
-					: `${formatQreditsLabel(status.tokensToCredit)} credited`
+				status.billerooInvoiceReference
+					? `${formatQreditsLabel(status.tokensToCredit)} paid · pending AltPayNet approval`
+					: typeof status.availableTokens === "number"
+						? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
+						: `${formatQreditsLabel(status.tokensToCredit)} credited`
 			)
 			void balanceQ.refetch()
 		},
@@ -462,6 +464,7 @@ export function TokensContent({
 	const availableTokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
 	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
+	const pendingApprovalTokens = balanceQ.data?.pendingApprovalTokens ?? 0
 	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
 	const pendingGrant = myGrantsQ.data?.items.find(item => item.status === "pending")
 	const recentGrants = myGrantsQ.data?.items.slice(0, 8) ?? []
@@ -561,6 +564,11 @@ export function TokensContent({
 									>
 										{formatTokens(availableTokens)}
 									</p>
+									{pendingApprovalTokens > 0 ? (
+										<p className="text-muted-foreground mt-1 text-sm">
+											{formatQreditsLabel(pendingApprovalTokens)} pending AltPayNet approval
+										</p>
+									) : null}
 									{fromCancellationTokens > 0 ? (
 										<p className="text-muted-foreground mt-1 text-sm">
 											{formatTokens(fromCancellationTokens)} from cancelled bookings
@@ -831,14 +839,22 @@ export function TokensContent({
 										{status?.selectedPaymentBrand ? ` · ${status.selectedPaymentBrand}` : ""}
 									</AlertTitle>
 									<AlertDescription>
-										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
-											credited
-											{status?.availableTokens !== undefined
-												? ` · balance ${formatTokens(status.availableTokens)}`
-												: ` · balance ${formatTokens(availableTokens)}`}
-											.
-										</p>
+										{status?.billerooInvoiceReference ? (
+											<p className="text-muted-foreground text-left text-xs leading-relaxed">
+												{formatQreditsLabel(status.tokensToCredit ?? tokensFromPhp(amountPhp))} are
+												pending AltPayNet approval. They&apos;ll be added to your balance once
+												AltPayNet approves the vouchers.
+											</p>
+										) : (
+											<p className="text-muted-foreground text-left text-xs leading-relaxed">
+												{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
+												credited
+												{status?.availableTokens !== undefined
+													? ` · balance ${formatTokens(status.availableTokens)}`
+													: ` · balance ${formatTokens(availableTokens)}`}
+												.
+											</p>
+										)}
 									</AlertDescription>
 								</Alert>
 								<div className="flex flex-wrap gap-2">

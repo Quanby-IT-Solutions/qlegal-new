@@ -104,6 +104,9 @@ export function SessionQreditEstimateCard({
 				)}
 				<p className="text-muted-foreground text-xs">
 					Your balance: {formatQreditsLabel(preview.availableTokens)}
+					{preview.pendingApprovalTokens
+						? ` · ${formatQreditsLabel(preview.pendingApprovalTokens)} pending AltPayNet approval`
+						: null}
 					{preview.tokenDebt > 0 ? ` · ${formatQreditsLabel(preview.tokenDebt)} debt` : null}
 				</p>
 				{shortfall > 0 ? (
