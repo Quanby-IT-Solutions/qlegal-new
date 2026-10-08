@@ -52,7 +52,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notary Publics through QLegal’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.",
+				text: "NotarioPH by QLegal is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through QLegal’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.",
 			},
 		],
 	},
@@ -62,7 +62,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.",
+				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notaries Public (ENPs), providing a secure and convenient network for trusted electronic notarization.",
 			},
 		],
 	},
@@ -124,7 +124,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Electronic notarization is the performance of a notarial act such as an acknowledgment, affirmation or oath, jurat, or signature witnessing by a commissioned Electronic Notaries Public (ENP) using an accredited Electronic Notarization Facility (ENF) and electronic documents.",
+				text: "Electronic notarization is the performance of a notarial act such as an acknowledgment, affirmation or oath, jurat, or signature witnessing by a commissioned Electronic Notary Public (ENP) using an accredited Electronic Notarization Facility (ENF) and electronic documents.",
 			},
 		],
 	},
@@ -295,7 +295,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Electronic Notary Publics (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
+				text: "Yes. Electronic Notaries Public (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
 			},
 			{
 				type: "ul",
@@ -363,7 +363,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Accordingly, an electronically notarized document may be relied upon to the same extent as a traditionally notarized document, provided that all applicable legal requirements are satisfied and the notarial act is properly performed by a duly commissioned Electronic Notaries Public (ENP).",
+				text: "Accordingly, an electronically notarized document may be relied upon to the same extent as a traditionally notarized document, provided that all applicable legal requirements are satisfied and the notarial act is properly performed by a duly commissioned Electronic Notary Public (ENP).",
 			},
 		],
 	},
@@ -377,7 +377,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "At the heart of every IEN and REN transaction is a duly commissioned Electronic Notaries Public (ENP) who remains responsible for the proper performance of the notarial act. AI and automated verification tools assist the ENP by helping validate identity, documents, and transaction integrity, while professional human judgment remains essential.",
+				text: "At the heart of every IEN and REN transaction is a duly commissioned Electronic Notary Public (ENP) who remains responsible for the proper performance of the notarial act. AI and automated verification tools assist the ENP by helping validate identity, documents, and transaction integrity, while professional human judgment remains essential.",
 			},
 			{
 				type: "p",
@@ -535,7 +535,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
+				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notaries Public (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
 			},
 			{
 				type: "p",
@@ -609,7 +609,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
+				text: "Participating Electronic Notaries Public (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
 			},
 			{
 				type: "p",
@@ -677,7 +677,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "QRedits are transferable and do not expire, giving ENPs greater flexibility in using or transferring their available credits, subject to the applicable partnership terms and policies.",
+				text: "Qredit validity and transferability depend on the applicable partnership terms and policies.",
 			},
 		],
 	},

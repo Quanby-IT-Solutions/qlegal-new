@@ -22,14 +22,14 @@ const paths = [
 		icon: UserIcon,
 		title: "I need a document notarized",
 		description: "For individuals who need documents notarized securely and conveniently.",
-		cta: "Start ENotarization",
+		cta: "Start Electronic Notarization",
 		tone: "blue" as const,
 		ctaVariant: "solid" as const,
 	},
 	{
 		id: "explore-enps" as const,
 		icon: Briefcase01Icon,
-		title: "I'm an Electronic Notary Public / Lawyer",
+		title: "I'm a lawyer or Electronic Notary Public",
 		description:
 			"Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
 		cta: "Explore for ENPs",
