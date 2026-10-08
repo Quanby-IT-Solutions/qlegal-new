@@ -56,7 +56,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.document,
 			title: "Notarial Credentials — Roll of Attorneys no.",
 			content:
-				"These official credentials appear on your electronic notarial seal and are sent to DocOnChain for every signing project. We'll go through each one. First: your Supreme Court Roll of Attorneys number, assigned when you were admitted to the Philippine Bar.",
+				"These official credentials appear on your electronic notarial seal and are sent to Blockchain for every signing project. We'll go through each one. First: your Supreme Court Roll of Attorneys number, assigned when you were admitted to the Philippine Bar.",
 			selector: `#${tourAnchors.profileNcRoll}`,
 		},
 		{

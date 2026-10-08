@@ -92,7 +92,7 @@ const secretaryPageHeaders = [
 		path: "/secretary/appointments",
 		title: "Session signing",
 		description:
-			"Add DocOnChain signers and plot signature fields before or during the meeting (confirmed or in-session).",
+			"Add Blockchain signers and plot signature fields before or during the meeting (confirmed or in-session).",
 	},
 	{
 		path: "/secretary/requests",
