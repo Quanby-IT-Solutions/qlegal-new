@@ -305,7 +305,7 @@ export class QuoteEinvoiceService {
 			.limit(1)
 		if (paid) return null
 
-		const breakdown = computeMeetingPaymentBreakdown(fee)
+		const breakdown = computeMeetingPaymentBreakdown(fee, { vatApplicable: req.quoteVatApplied })
 		const reusable = await this.findReusableOpenIntent({ enbAccessRequestId }, breakdown.totalPhp)
 		if (reusable) return this.attemptIssue(reusable.id)
 		await this.supersedeOpen({ enbAccessRequestId }, "CTC quote was revised")
@@ -775,7 +775,10 @@ export class QuoteEinvoiceService {
 			enpUserId: apt.enpUserId,
 			uploadLimitMb,
 		})
-		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { qreditsConsumed })
+		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
+			qreditsConsumed,
+			vatApplicable: apt.quoteVatApplied,
+		})
 		const outstandingCancellationFeesPhp =
 			notarialFeePhp > 0 ? await this.sumPendingCancellationFeePhp(apt.clientUserId) : 0
 		return {
@@ -890,6 +893,8 @@ export class QuoteEinvoiceService {
 				suffix: enpProfiles.suffix,
 				rollNo: enpProfiles.rollNo,
 				npnCommissionNo: enpProfiles.npnCommissionNo,
+				tin: enpProfiles.tin,
+				vatRegistrationType: enpProfiles.vatRegistrationType,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, enpUserId))
@@ -941,6 +946,8 @@ export class QuoteEinvoiceService {
 				enpName,
 				commissionNo: enp?.npnCommissionNo,
 				rollNo: enp?.rollNo,
+				tin: enp?.tin,
+				vatRegistered: enp ? enp.vatRegistrationType === "vat" : null,
 				context,
 				walletCreditPhp,
 			}),
