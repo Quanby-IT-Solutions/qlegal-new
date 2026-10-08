@@ -74,6 +74,7 @@ import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -1691,6 +1692,7 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
 				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
@@ -2531,6 +2533,7 @@ export class DocumentReviewRequestsService {
 				kind: "standard",
 				scheduledAt: input.scheduledAt,
 				durationMinutes: input.durationMinutes,
+				quoteVatApplied: row.quoteVatApplied,
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
 				sessionMode: row.sessionMode,
@@ -4039,6 +4042,7 @@ export class DocumentReviewRequestsService {
 									quoteNotes: row.quoteNotes,
 									notes: row.quoteNotes ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+									quoteVatApplied: row.quoteVatApplied,
 								}
 							: {}),
 						updatedAt: now,
@@ -4144,6 +4148,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
@@ -4896,6 +4901,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
 				requiresQuoteAvailabilitySlots:

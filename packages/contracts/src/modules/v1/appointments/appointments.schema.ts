@@ -125,6 +125,8 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),

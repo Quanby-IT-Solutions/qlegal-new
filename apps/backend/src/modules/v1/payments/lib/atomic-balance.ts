@@ -61,6 +61,24 @@ async function appendGlobalQreditLedger(
 	})
 }
 
+/** Split a spend of `tokens` into the local bonus part (spent first) and the Billeroo part. */
+export function splitBonusFirst(
+	bonusTokens: number,
+	tokens: number
+): { fromBonus: number; fromPurchased: number } {
+	const spend = Math.max(0, Math.floor(tokens))
+	const fromBonus = Math.min(Math.max(0, Math.floor(bonusTokens)), spend)
+	return { fromBonus, fromPurchased: spend - fromBonus }
+}
+
+/** SQL for a debit of `tokens`: bonus first, then purchased (both floored at 0). */
+function bonusFirstDebitSet(tokens: number) {
+	return {
+		bonusTokens: sql`greatest(${clientTokenWallets.bonusTokens} - ${tokens}, 0)`,
+		purchasedTokens: sql`greatest(${clientTokenWallets.purchasedTokens} - greatest(${tokens} - ${clientTokenWallets.bonusTokens}, 0), 0)`,
+	}
+}
+
 /**
  * PMT-3: atomic token debit — single SQL guarded update.
  * Returns null when balance is insufficient (0 rows updated).
@@ -115,6 +133,7 @@ export async function atomicDebitTokenWallet(
 		.update(clientTokenWallets)
 		.set({
 			availableTokens: sql`${clientTokenWallets.availableTokens} - ${tokens}`,
+			...bonusFirstDebitSet(tokens),
 			updatedAt: now,
 		})
 		.where(
@@ -133,7 +152,9 @@ export async function atomicDebitTokenWallet(
 
 /**
  * PMT-3: lock token wallet row, apply debt-aware credit, write absolute result.
- * Prefer this for purchase credits that may repay tokenDebt.
+ * Everything credited here is local-only (signup bonus, admin codes, cancel credits, reversals,
+ * firm grants, non-Billeroo purchases), so the part that lands in the balance also counts as
+ * `bonusTokens`. Billeroo purchases use `atomicCreditPurchasedTokensPending` instead.
  */
 export async function atomicCreditTokenWalletAgainstDebt(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
@@ -223,6 +244,7 @@ export async function atomicCreditTokenWalletAgainstDebt(
 			.set({
 				availableTokens: applied.availableTokens,
 				tokenDebt: applied.tokenDebt,
+				bonusTokens: sql`${clientTokenWallets.bonusTokens} + ${applied.creditedToBalance}`,
 				updatedAt: now,
 			})
 			.where(
@@ -237,12 +259,62 @@ export async function atomicCreditTokenWalletAgainstDebt(
 			workspaceSubOrgId,
 			availableTokens: applied.availableTokens,
 			tokenDebt: applied.tokenDebt,
+			bonusTokens: applied.creditedToBalance,
 			createdAt: now,
 			updatedAt: now,
 		})
 	}
 
 	return applied
+}
+
+/**
+ * Billeroo purchase: add to `purchasedTokens` only. The Qredits become spendable (move into
+ * `availableTokens`) when a Billeroo sync sees AltPayNet has approved the vouchers.
+ */
+export async function atomicCreditPurchasedTokensPending(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: { userId: string; workspaceSubOrgId: string; creditTokens: number; now?: Date }
+): Promise<TokenWalletState & { purchasedTokens: number }> {
+	const creditTokens = Math.floor(input.creditTokens)
+	if (creditTokens <= 0) {
+		throw new Error("atomicCreditPurchasedTokensPending requires a positive credit")
+	}
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
+	const now = input.now ?? new Date()
+	const returning = {
+		availableTokens: clientTokenWallets.availableTokens,
+		tokenDebt: clientTokenWallets.tokenDebt,
+		purchasedTokens: clientTokenWallets.purchasedTokens,
+	}
+	const rows = await tx
+		.update(clientTokenWallets)
+		.set({
+			purchasedTokens: sql`${clientTokenWallets.purchasedTokens} + ${creditTokens}`,
+			updatedAt: now,
+		})
+		.where(
+			and(
+				eq(clientTokenWallets.userId, input.userId),
+				eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+			)
+		)
+		.returning(returning)
+	if (rows[0]) return rows[0]
+	const inserted = await tx
+		.insert(clientTokenWallets)
+		.values({
+			userId: input.userId,
+			workspaceSubOrgId,
+			availableTokens: 0,
+			tokenDebt: 0,
+			purchasedTokens: creditTokens,
+			createdAt: now,
+			updatedAt: now,
+		})
+		.returning(returning)
+	return inserted[0]
 }
 
 /** PMT-3: atomic PHP wallet debit/credit via guarded SQL. */
@@ -425,6 +497,7 @@ export async function atomicApplySessionTokenDebit(
 			.set({
 				availableTokens: applied.availableTokens,
 				tokenDebt: applied.tokenDebt,
+				...(applied.debitedFromBalance > 0 ? bonusFirstDebitSet(applied.debitedFromBalance) : {}),
 				updatedAt: now,
 			})
 			.where(

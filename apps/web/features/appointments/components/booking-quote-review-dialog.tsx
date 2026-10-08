@@ -103,11 +103,13 @@ export function BookingQuoteReviewDialog({
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})
 		: null
+	const quoteVatApplied = liveAppointment?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
 				onlineFacilityFeePhp: 0,
+				vatApplicable: quoteVatApplied,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -215,6 +217,7 @@ export function BookingQuoteReviewDialog({
 							signerCountLabel={quotation.signerCountLabel}
 							onlineFacilityFeePhp={0}
 							onlineFacilityHint={null}
+							showVat={quoteVatApplied}
 						/>
 					) : attachmentsQ.isLoading ? null : (
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>

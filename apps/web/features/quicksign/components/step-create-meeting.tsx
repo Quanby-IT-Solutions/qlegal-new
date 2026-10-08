@@ -615,7 +615,7 @@ export function StepCreateMeeting({
 										{isIenSession && !isPreSigned
 											? "You sealed this document as ENP. Notarization is finished — download the sealed PDF below."
 											: isIenSession
-												? "All signatures complete. Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
+												? "All signatures complete. Pre-sign acknowledgments and Blockchain signatures are recorded on the notarial book automatically."
 												: registrySynced
 													? "All signatures complete. Added to your notarial registry."
 													: "All signatures complete. Registry entry pending finalization."}

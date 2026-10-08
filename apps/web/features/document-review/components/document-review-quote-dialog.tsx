@@ -112,11 +112,13 @@ export function DocumentReviewQuoteDialog({
 				files: quotedLines,
 			})
 		: null
+	const quoteVatApplied = request?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
 				onlineFacilityFeePhp: 0,
+				vatApplicable: quoteVatApplied,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -414,6 +416,7 @@ export function DocumentReviewQuoteDialog({
 									signerCountLabel={quotation.signerCountLabel}
 									onlineFacilityFeePhp={0}
 									onlineFacilityHint={null}
+									showVat={quoteVatApplied}
 								/>
 							) : (
 								<p className="text-left text-sm font-semibold tabular-nums">
