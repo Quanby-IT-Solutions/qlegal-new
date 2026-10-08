@@ -75,9 +75,11 @@ describe("AuthProfileService global ENP projection", () => {
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
-		expect(method).toContain("globalCapabilities.enpStatus !== \"active\"")
+		expect(method).toContain('globalCapabilities.enpStatus !== "active"')
 		expect(method).toContain("sourceUser: {")
 		expect(method).toContain("globalProfileId: users.globalProfileId")
+		expect(method).toContain(".where(eq(enpProfiles.userId, userRow.id))")
+		expect(method).toMatch(/update\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).toMatch(/insert\(subOrgs\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).toMatch(/insert\(enpProfiles\)[\s\S]*platformId: profilePlatformId/)
 		expect(method).not.toMatch(/subOrgId: sourceEnp\.subOrgId/)
