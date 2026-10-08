@@ -14,6 +14,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
+import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/onboarding/data/otp_email_verifier.dart';
