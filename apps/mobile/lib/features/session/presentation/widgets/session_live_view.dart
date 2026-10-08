@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_controls.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_stage.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -35,6 +36,7 @@ class SessionLiveView extends StatelessWidget {
     this.signActionLabel,
     this.signingStatus,
     this.onViewDocument,
+    this.documentQueue = const <SessionDocumentRow>[],
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
     this.isConsultation = false,
     this.onManageDocuments,
@@ -67,6 +69,13 @@ class SessionLiveView extends StatelessWidget {
   final String? signActionLabel;
   final String? signingStatus;
   final VoidCallback? onViewDocument;
+
+  /// Every document in this session, when it carries more than one (`WN-294`).
+  ///
+  /// Empty for the ordinary case, and the card is not drawn: one document needs no
+  /// list and no numbering. The caller decides, because only it knows how many there
+  /// are — this draws whatever it is handed.
+  final List<SessionDocumentRow> documentQueue;
 
   /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
   final List<ConsultationDocumentEntry> consultationDocuments;
@@ -161,6 +170,14 @@ class SessionLiveView extends StatelessWidget {
         !signIsPrimary && !readIsPrimary && onManageDocuments != null;
 
     final List<Widget> notices = <Widget>[
+      // **Above the status line and the button, because it is their subject**
+      // (`WN-294`). Pressing Sign signs the row marked current, and a signer with two
+      // documents has to see which one that is before they press it.
+      if (documentQueue.length > 1)
+        SessionDocumentQueueCard(
+          key: const Key('session-document-queue'),
+          rows: documentQueue,
+        ),
       if (state.isBatteryLow)
         QCard(
           tone: QCardTone.tinted,

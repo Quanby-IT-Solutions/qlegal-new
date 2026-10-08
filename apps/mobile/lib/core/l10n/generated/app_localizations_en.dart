@@ -3379,6 +3379,37 @@ class AppL10nEn extends AppL10n {
   String get vidSignNow => 'Sign now';
 
   @override
+  String vidDocsQueueTitle(int position, int total) {
+    return 'Document $position of $total';
+  }
+
+  @override
+  String vidDocsUnnamed(int position) {
+    return 'Document $position';
+  }
+
+  @override
+  String get vidDocsStateYourTurn => 'Your turn';
+
+  @override
+  String get vidDocsStateAwaitingNotary => 'Notary preparing';
+
+  @override
+  String get vidDocsStateWaitingOthers => 'Waiting for others';
+
+  @override
+  String get vidDocsStateSigned => 'Signed';
+
+  @override
+  String get vidDocsStateDeclined => 'Declined';
+
+  @override
+  String get vidDocsStateNotYours => 'Not yours to sign';
+
+  @override
+  String get vidDocsSwitchHint => 'Tap a document to open it';
+
+  @override
   String get vidSignRefusedUnknown =>
       'We couldn\'t open your signing link just yet. Your notary is still here — ask them, and they can start it from their side.';
 
@@ -9130,6 +9161,37 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidSignNow => '«Šîğñ ñôŵ ng ang»';
+
+  @override
+  String vidDocsQueueTitle(int position, int total) {
+    return '«Ðôçûméñţ $position ôf $total ng ang»';
+  }
+
+  @override
+  String vidDocsUnnamed(int position) {
+    return '«Ðôçûméñţ $position ng ang»';
+  }
+
+  @override
+  String get vidDocsStateYourTurn => '«Ÿôûř ţûřñ ng ang»';
+
+  @override
+  String get vidDocsStateAwaitingNotary => '«Ñôţářÿ přépářîñğ ng ang»';
+
+  @override
+  String get vidDocsStateWaitingOthers => '«Ŵáîţîñğ fôř ôţĥéřš ng ang mga»';
+
+  @override
+  String get vidDocsStateSigned => '«Šîğñéð ng»';
+
+  @override
+  String get vidDocsStateDeclined => '«Ðéçļîñéð ng ang»';
+
+  @override
+  String get vidDocsStateNotYours => '«Ñôţ ÿôûřš ţô šîğñ ng ang»';
+
+  @override
+  String get vidDocsSwitchHint => '«Ţáp á ðôçûméñţ ţô ôpéñ îţ ng ang mga»';
 
   @override
   String get vidSignRefusedUnknown =>

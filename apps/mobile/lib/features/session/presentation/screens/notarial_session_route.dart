@@ -36,9 +36,12 @@ import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/domain/screen_share_support.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
+import 'package:mobile/features/session/domain/signing_queue.dart';
+import 'package:mobile/features/session/domain/signing_refusal.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/session_chat_panel.dart';
+import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/signing_attestation_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -231,6 +234,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         onSelectDocument: (doc) => setState(() {
           _documentFileId = doc;
           _roster = null;
+          // Dropped rather than kept: a roster read for this document a while ago would
+          // let the queue draw a state the ENP's own panel has just moved past.
+          _rosters.remove(doc);
+          _attestations.remove(doc);
           _attestation = const SignerAttestation(
             required_: true,
             role: 'enp',
@@ -637,7 +644,23 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   int _unread = 0;
 
   /// Signing (`WN-211`, `WN-218`).
+  ///
+  /// [_documentFileId] is the document **being signed now**, which in a session carrying
+  /// several is a selection rather than a fact (`WN-294`).
   String? _documentFileId;
+
+  /// Every document booked on this appointment, oldest first (`WN-294`).
+  List<SigningDocument> _documents = const <SigningDocument>[];
+
+  /// One roster and one statement per document, keyed on the file id.
+  ///
+  /// **Held per document rather than for the selected one.** The queue has to know where
+  /// the signer stands on *all* of them to decide which to offer, and re-reading the lot
+  /// on every selection would spend two requests per tap on answers already in hand.
+  final Map<String, MeetingDocumentSigners> _rosters =
+      <String, MeetingDocumentSigners>{};
+  final Map<String, SignerAttestation> _attestations =
+      <String, SignerAttestation>{};
   String? _signUrl;
   String? _signRefusal;
   bool _signingOpen = false;
@@ -906,7 +929,18 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final AppointmentSigning read = await ref
           .read(ienSigningReaderProvider)
           .read(id);
-      if (mounted) setState(() => _documentFileId = read.documentFileId);
+      if (mounted) {
+        setState(() {
+          // **Every document, not the first row** (`WN-294`). `/attachments` answers all
+          // of them newest-first, and reading `[0]` meant an appointment with two
+          // documents had one the phone could reach — the one uploaded last, which is the
+          // one the notary plots last.
+          _documents = read.documents;
+          // Only an opening selection. `_syncSelection` moves it the moment the rosters
+          // say which document is actually waiting for this signer.
+          _documentFileId ??= read.documentFileId;
+        });
+      }
     } on Object catch (error) {
       // **Says so** (`WN-212`). This catch was silent, so reading the wrong field looked
       // exactly like a session with nothing to sign, and the button's absence had no
@@ -945,10 +979,19 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// signing provider exactly once, straight after a signing view closes.
   Future<void> _refreshSigning({bool awaitProviderSync = false}) async {
     final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
     if (id == null) return;
 
-    if (doc != null) {
+    // **Every document in the session, not only the selected one** (`WN-294`). Which
+    // document to offer is a question about all of them: one whose fields are not plotted
+    // yet must yield to one that is ready, and that cannot be known from the roster of the
+    // document already on screen.
+    //
+    // Sequential rather than in parallel: `awaitProviderSync` asks the server to reconcile
+    // with the signing provider, and firing those together would have one session's
+    // documents racing each other through the same provider. A notarial appointment
+    // carries a handful of documents, not a page of them.
+    for (final SigningDocument document in _documents) {
+      final String doc = document.fileObjectId;
       try {
         final MeetingDocumentSigners roster = await ref
             .read(ienSigningClientProvider)
@@ -957,11 +1000,15 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               documentId: doc,
               awaitProviderSync: awaitProviderSync,
             );
-        if (mounted && _documentFileId == doc) setState(() => _roster = roster);
+        if (!mounted) return;
+        setState(() {
+          _rosters[doc] = roster;
+          if (_documentFileId == doc) _roster = roster;
+        });
       } on Object catch (error) {
-        // The roster keeps whatever it had. A stale roster still names the person the
-        // document is waiting on; an emptied one would silently retract the only
-        // explanation on screen.
+        // This document keeps whatever it had. A stale roster still names the person it is
+        // waiting on; an emptied one would silently retract the only explanation on
+        // screen, and one document's failure must not take the others' answers with it.
         QDiagnostics.debugPrint('[signing] could not read the roster: $error');
       }
 
@@ -969,9 +1016,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         final SignerAttestation attestation = await ref
             .read(ienAttestationClientProvider)
             .read(appointmentId: id, documentFileId: doc);
-        if (mounted && _documentFileId == doc) {
-          setState(() => _attestation = attestation);
-        }
+        if (!mounted) return;
+        setState(() {
+          _attestations[doc] = attestation;
+          if (_documentFileId == doc) _attestation = attestation;
+        });
       } on Object catch (error) {
         // Keeps whatever it had. **Not defaulted to "not required"** on a failed read:
         // that would offer a signing control the server is about to refuse, which is the
@@ -993,11 +1042,95 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       );
     }
 
+    _syncSelection();
     _logJourney();
     // Covers both directions: the roster or book phase completing the journey while the
     // call is still ending, and the seal arriving after the screen already reads as ended
     // (`PAL-20`) — the scenario `signingChanged` exists to notify this method about.
     _maybePrefetchNotarizedDocument();
+  }
+
+  /// Every document in the session, and where this signer stands on each (`WN-294`).
+  SessionSigningQueue get _queue => SessionSigningQueue.from(
+    documents: _documents,
+    rosters: _rosters,
+    attestations: _attestations,
+    enb: _enb,
+    email: _email ?? '',
+    isConsultation: _isConsultation,
+  );
+
+  /// Points the screen at the document the server will actually accept (`WN-294`).
+  ///
+  /// **Moves on its own, and only forwards.** A signer with two documents finishes one and
+  /// the session has to offer the next without making them find it; a signer who has
+  /// deliberately opened another document must not have it taken away again. So the
+  /// selection moves when what is selected is *finished* or gone, and stays put while
+  /// there is anything left to do on it — including waiting for the notary, which is a
+  /// state they are entitled to sit and watch.
+  void _syncSelection() {
+    if (_documents.isEmpty) return;
+    final SessionSigningQueue queue = _queue;
+    if (_documentFileId != null) {
+      final SigningQueueEntry? held = queue.entryFor(_documentFileId);
+      // Not one of the appointment's own documents: the ENP chose it from their panel,
+      // which lists the meeting's documents rather than the client's attachments. The
+      // queue does not get to take that choice back.
+      if (held == null || held.isOutstanding) return;
+    }
+
+    final SigningQueueEntry? next = queue.current;
+    if (next == null || next.fileObjectId == _documentFileId) return;
+    _selectDocument(next.fileObjectId);
+  }
+
+  /// The document list the dock draws (`WN-294`).
+  ///
+  /// Empty below two documents: the card is not drawn for one, and building rows for a
+  /// list that will not appear would put the queue's numbering in front of every ordinary
+  /// session's accessibility tree.
+  List<SessionDocumentRow> _documentRows() {
+    final SessionSigningQueue queue = _queue;
+    if (!queue.hasSeveral) return const <SessionDocumentRow>[];
+    return <SessionDocumentRow>[
+      for (final SigningQueueEntry entry in queue.entries)
+        SessionDocumentRow(
+          position: entry.position,
+          name: entry.document.name,
+          state: SessionDocumentState.ofStage(entry.journey.stage),
+          isCurrent: entry.fileObjectId == _documentFileId,
+          // The open row is not a control. Nothing to go to, and a tap that does nothing
+          // is the promise WN-089 forbids.
+          onOpen: entry.fileObjectId == _documentFileId
+              ? null
+              : () => _selectDocument(entry.fileObjectId),
+        ),
+    ];
+  }
+
+  /// Puts [fileObjectId] on screen as the document being signed.
+  ///
+  /// Everything held about the previous one is dropped rather than carried over: the
+  /// signing link, the refusal, the notice and the fetched seal all belong to a document,
+  /// and showing one document's refusal over another's name is how a signer is told the
+  /// wrong thing about the right file.
+  void _selectDocument(String fileObjectId) {
+    if (!mounted || _documentFileId == fileObjectId) return;
+    setState(() {
+      _documentFileId = fileObjectId;
+      _roster = _rosters[fileObjectId];
+      _attestation =
+          _attestations[fileObjectId] ?? const SignerAttestation.notRequired();
+      _signUrl = null;
+      _signRefusal = null;
+      _signingNotice = null;
+      _signingNoticeIsError = false;
+      _notarizedFile = null;
+      _notarizedFetchState = _NotarizedFetchState.idle;
+      _notarizedFetchFailure = null;
+      _documentDownloaded = false;
+      _passwordCopied = false;
+    });
   }
 
   /// The stage the last log line named, so a poll that changes nothing stays quiet.
@@ -1318,10 +1451,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // stable code for the turn refusal, which could carry approved copy of its own.
       if (mounted) {
         setState(
-          () => _signRefusal = FailureCopy.of(
+          () => _signRefusal = signingRefusalCopy(
             l10n,
             FailureMapper.map(error),
-          ).body,
+          ),
         );
       }
     } finally {
@@ -1771,6 +1904,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           _openSigning,
         _ => null,
       },
+      // **Which document is being signed, in a session carrying several** (`WN-294`).
+      // Empty for the ordinary one-document appointment, where the list would be chrome
+      // around a fact nobody needs told.
+      documentQueue: _documentRows(),
       // The acknowledgement keeps the same label as signing on purpose: it is not a
       // separate errand the user chose, it is the first screen of the one they did.
       signActionLabel: _journey.canSignBookEntry

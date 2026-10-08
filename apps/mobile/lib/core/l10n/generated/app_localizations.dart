@@ -5784,6 +5784,60 @@ abstract class AppL10n {
   /// **'Sign now'**
   String get vidSignNow;
 
+  /// VID-2 / WN-294 — heads the list of documents in a session that carries more than one. A position rather than a count, because the signer is being told where they are in a sequence they have to finish.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {position} of {total}'**
+  String vidDocsQueueTitle(int position, int total);
+
+  /// VID-2 / WN-294 — names a document the server returned without a display name. Numbered rather than left blank, so every row in the list can be referred to out loud on the call.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {position}'**
+  String vidDocsUnnamed(int position);
+
+  /// VID-2 / WN-294 — this document is waiting for this signer. The shortest form, because it sits at the end of a row holding a file name.
+  ///
+  /// In en, this message translates to:
+  /// **'Your turn'**
+  String get vidDocsStateYourTurn;
+
+  /// VID-2 / WN-294 / WN-220 — the notary has not plotted the signature fields on this document yet, so the server will refuse a signing link for it. Names who is working rather than saying "not ready", which reads as broken.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary preparing'**
+  String get vidDocsStateAwaitingNotary;
+
+  /// VID-2 / WN-294 — assigned, but someone ahead of this signer has not finished this document.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for others'**
+  String get vidDocsStateWaitingOthers;
+
+  /// VID-2 / WN-294 — this signer's signature is on this document. Says what they did, not what the act has reached: the notarisation may still be in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed'**
+  String get vidDocsStateSigned;
+
+  /// VID-2 / WN-294 — a party refused this document, so it will not be notarised. Shown per document because a refusal on one does not end the others.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get vidDocsStateDeclined;
+
+  /// VID-2 / WN-294 — this signer is not on this document's roster. Said rather than hidden: the document is in their session and they can see it listed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yours to sign'**
+  String get vidDocsStateNotYours;
+
+  /// VID-2 / WN-294 / SF-30 — says the rows are controls. The list moves to the next document on its own, so without this the rows read as a read-only summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a document to open it'**
+  String get vidDocsSwitchHint;
+
   /// VID-2 / SF-26 — the server refused without a sentence we can show. Names the notary as the way forward, because during a session they are the fastest one (WN-211).
   ///
   /// In en, this message translates to:

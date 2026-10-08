@@ -498,13 +498,49 @@ class UnavailableIenSigningClient implements IenSigningClient {
   }) async => const MeetingDocumentSigners.empty();
 }
 
+/// One document booked on an appointment, as something that can be signed (`WN-294`).
+///
+/// **The list used to be a single id.** `/appointments/{id}/attachments` answers every
+/// document linked to the appointment, newest first, and the app read `[0]` — so an
+/// appointment carrying two documents had exactly one that could be reached from a phone,
+/// and it was whichever had been uploaded last.
+@immutable
+class SigningDocument {
+  const SigningDocument({required this.fileObjectId, this.name});
+
+  final String fileObjectId;
+
+  /// What the server calls it — `displayName`, or the file's own name. Null when it
+  /// answered neither, in which case the screen numbers it instead of inventing a title.
+  final String? name;
+
+  static SigningDocument? fromJson(Map<String, Object?> json) {
+    final Object? id = json['fileObjectId'];
+    if (id is! String || id.isEmpty) return null;
+    final Object? name = json['documentName'];
+    return SigningDocument(
+      fileObjectId: id,
+      name: name is String && name.trim().isNotEmpty ? name.trim() : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SigningDocument &&
+      other.fileObjectId == fileObjectId &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(fileObjectId, name);
+}
+
 /// What the appointment says about signing (`WN-209`).
 class AppointmentSigning {
   const AppointmentSigning({
     required this.isActive,
     required this.notarisationType,
     required this.sessionMode,
-    this.documentFileId,
+    this.documents = const <SigningDocument>[],
   });
 
   /// `enb_signing_status == 'active'` — the notary has started, and is waiting.
@@ -514,9 +550,21 @@ class AppointmentSigning {
   final String notarisationType;
   final String sessionMode;
 
+  /// Every booked document, oldest first (`WN-294`).
+  ///
+  /// **Oldest first, which is not the order the server sends.** `/attachments` orders by
+  /// `desc(createdAt)`; a signer thinks of their documents in the order they uploaded
+  /// them, and the notary plots them in that order too, so "Document 1" has to be the one
+  /// they attached first rather than the one they attached last.
+  final List<SigningDocument> documents;
+
   /// The first booked document. Null when the appointment carries none, which is a
   /// session with nothing to sign rather than an error.
-  final String? documentFileId;
+  String? get documentFileId =>
+      documents.isEmpty ? null : documents.first.fileObjectId;
+
+  /// Whether this appointment carries more than one document to sign.
+  bool get isMultiDocument => documents.length > 1;
 }
 
 /// Reads one appointment, for the two things signing needs from it.
@@ -545,22 +593,41 @@ class HttpIenSigningReader implements IenSigningReader {
   static String attachmentsEndpoint(String id) =>
       '${ApiConstants.versionedUrl}/appointments/$id/attachments';
 
-  /// The first attachment's file id, from whatever shape `/attachments` answered in.
+  /// Every attachment, from whatever shape `/attachments` answered in (`WN-294`).
   ///
   /// **Extracted so a test can exercise it with real values** (`WN-212`). The version
   /// before this was checked by grepping the source for `fileObjectId`; changing the field
   /// the loop actually read left the string elsewhere in the file and the test passed with
   /// the app broken. Ninth check of this session that could not fail, and the same cure as
   /// `WN-204`'s: a decision worth guarding is a function, not a phrase.
+  ///
+  /// Reversed into upload order: the route orders by `desc(createdAt)`, and the document a
+  /// client calls their first is the one they attached first.
   @visibleForTesting
-  static String? firstFileObjectId(Object? rows) {
-    if (rows is! List) return null;
+  static List<SigningDocument> documentsIn(Object? rows) {
+    if (rows is! List) return const <SigningDocument>[];
+    final List<SigningDocument> found = <SigningDocument>[];
+    final Set<String> seen = <String>{};
     for (final Object? row in rows) {
       if (row is! Map<String, Object?>) continue;
-      final Object? id = row['fileObjectId'];
-      if (id is String && id.isNotEmpty) return id;
+      final SigningDocument? document = SigningDocument.fromJson(row);
+      // The same file can be linked twice — `/attachments` keys its rows on
+      // `appointment:file:index`, not on the file — and two rows for one document would
+      // be two entries in a list the signer is counting.
+      if (document == null || !seen.add(document.fileObjectId)) continue;
+      found.add(document);
     }
-    return null;
+    return found.reversed.toList(growable: false);
+  }
+
+  /// The document the app signs when it can only reach one.
+  ///
+  /// Kept for the callers that genuinely want a single document — the delivery and
+  /// document-list reads, which fetch one file at a time.
+  @visibleForTesting
+  static String? firstFileObjectId(Object? rows) {
+    final List<SigningDocument> documents = documentsIn(rows);
+    return documents.isEmpty ? null : documents.first.fileObjectId;
   }
 
   @override
@@ -585,7 +652,7 @@ class HttpIenSigningReader implements IenSigningReader {
       isActive: row['enbSigningStatus'] == 'active',
       notarisationType: row['notarizationType'] as String? ?? '',
       sessionMode: row['sessionMode'] as String? ?? '',
-      documentFileId: firstFileObjectId(rows),
+      documents: documentsIn(rows),
     );
   }
 }
