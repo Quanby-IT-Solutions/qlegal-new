@@ -537,6 +537,8 @@
   "docTypeWord": "«Ŵôřð ðôçûméñţ ng ang»",
   "docTypePhoto": "«Pĥôţô ng»",
   "docListTitle": "«Mÿ řéqûéšţš ng ang»",
+  "docAppointmentDocumentsTitle": "«Ţĥîš řéqûéšţ ĥáš {count} ðôçûméñţš ng ang mga»",
+  "docAppointmentDocumentsBody": "«Çĥôôšé ôñé ţô řéáð ôř ðôŵñļôáð. ng ang mga sa»",
   "docListSearchHint": "«Šéářçĥ řéqûéšţš ng ang»",
   "docListSubtitle": "«Máñáğé ÿôûř ñôţářîžáţîôñ řéqûéšţš îñ ôñé pļáçé. ng ang mga sa ay at»",
   "docListSubtitleWithConsultations": "«Máñáğé ÿôûř ñôţářîžáţîôñš áñð çôñšûļţáţîôñš îñ ôñé pļáçé. ng ang mga sa ay at ito»",

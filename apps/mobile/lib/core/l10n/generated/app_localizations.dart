@@ -3312,6 +3312,18 @@ abstract class AppL10n {
   /// **'My requests'**
   String get docListTitle;
 
+  /// MUL-5 — heading of the sheet that opens when a Requests row carries more than one document. Always two or more.
+  ///
+  /// In en, this message translates to:
+  /// **'This request has {count} documents'**
+  String docAppointmentDocumentsTitle(int count);
+
+  /// MUL-5 — under the heading; each document then opens its own preview, sealed copy and password.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one to read or download.'**
+  String get docAppointmentDocumentsBody;
+
   /// DOC-2 / FR-DOC-09 — the search field label. It searches the open tab, which may be consultations (`WN-287`).
   ///
   /// In en, this message translates to:

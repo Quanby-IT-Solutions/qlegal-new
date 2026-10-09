@@ -4,6 +4,7 @@ import 'package:mobile/features/delivery/domain/certified_copy.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
+import 'package:mobile/features/documents/presentation/widgets/appointment_documents_sheet.dart';
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:path_provider/path_provider.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
@@ -254,7 +256,7 @@ class DocumentListRoute extends ConsumerWidget {
             _openLiveSession(context, ref, document);
             return;
           }
-          _openPreview(context, ref, document);
+          unawaited(_openDocument(context, ref, document));
         },
         onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
@@ -324,15 +326,21 @@ class DocumentListRoute extends ConsumerWidget {
   static Future<String?> _viewDocumentFile(
     BuildContext context,
     WidgetRef ref,
-    DocumentSummary document,
-  ) async {
-    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    DocumentSummary document, {
+    String? documentFileId,
+    String? title,
+  }) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(
+      ref,
+      document,
+      documentFileId: documentFileId,
+    );
     if (!context.mounted) return fetched.password;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => NotarizedPdfViewerScreen(
           path: fetched.file.path,
-          title: document.title,
+          title: title ?? document.title,
           // **The same password the fetch already resolved** (`WN-262`). It was read from
           // the roster, put on the clipboard for the system sheet's prompt, and returned
           // to the caller — and then not given to the one viewer that renders the file
@@ -354,18 +362,27 @@ class DocumentListRoute extends ConsumerWidget {
   /// the screen, readable with no connection (NFR-OFF-04).
   static Future<String?> _downloadDocumentFile(
     WidgetRef ref,
-    DocumentSummary document,
-  ) async {
-    final _FetchedDocument fetched = await _fetchDocumentFile(ref, document);
+    DocumentSummary document, {
+    String? documentFileId,
+  }) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(
+      ref,
+      document,
+      documentFileId: documentFileId,
+    );
     return fetched.password;
   }
 
   /// The bytes, saved. Shared by read and download so the two cannot disagree about which
   /// document they fetched, where it was written, or whether a password came with it.
+  ///
+  /// [documentFileId] names one document of a several-document appointment (MUL-5);
+  /// without it, the appointment's first document, as before.
   static Future<_FetchedDocument> _fetchDocumentFile(
     WidgetRef ref,
-    DocumentSummary document,
-  ) async {
+    DocumentSummary document, {
+    String? documentFileId,
+  }) async {
     // **A quicksign project is asked for directly.** Its row id *is* the project id, and
     // the notarized route resolves the sealed PDF from the vault itself — including the
     // `425` wait while DocOnChain is still publishing it. Routing it through the
@@ -384,10 +401,10 @@ class DocumentListRoute extends ConsumerWidget {
       return _FetchedDocument(file: file, password: null);
     }
 
-    final AppointmentSigning read = await ref
-        .read(ienSigningReaderProvider)
-        .read(document.id);
-    final String? fileId = read.documentFileId;
+    final String? fileId =
+        documentFileId ??
+        (await ref.read(ienSigningReaderProvider).read(document.id))
+            .documentFileId;
     if (fileId == null || fileId.isEmpty) {
       // Nothing stored against the appointment yet. Refusing here means the screen says
       // "not available" rather than showing a failed request the user cannot act on.
@@ -488,11 +505,53 @@ class DocumentListRoute extends ConsumerWidget {
   /// A pushed route, so Back returns to the list with the scroll position and the search
   /// query intact — a user who opens the wrong document out of twelve should not have to
   /// find their place again.
-  void _openPreview(
+  /// Opens a row: its preview, or first a choice when it carries several documents (MUL-5).
+  ///
+  /// **Asked of the appointment, not assumed from the row.** The list holds one row per
+  /// appointment and nothing about how many documents it has, so the count is read when
+  /// the row is opened, through the same `/attachments` read the session uses
+  /// (`HttpIenSigningReader`). A read that fails opens the preview as before: the file
+  /// controls there fetch for themselves and carry their own failure sentence.
+  Future<void> _openDocument(
     BuildContext context,
     WidgetRef ref,
     DocumentSummary document,
-  ) {
+  ) async {
+    if (document.kind != DocumentRowKind.appointment) {
+      _openPreview(context, ref, document);
+      return;
+    }
+    List<SigningDocument> documents = const <SigningDocument>[];
+    try {
+      documents = (await ref.read(ienSigningReaderProvider).read(document.id))
+          .documents;
+    } on Object catch (error) {
+      QDiagnostics.debugPrint('[documents] could not count documents: $error');
+    }
+    if (!context.mounted) return;
+    if (documents.length < 2) {
+      _openPreview(context, ref, document);
+      return;
+    }
+    final ({SigningDocument document, String title})? chosen =
+        await AppointmentDocumentsSheet.show(context, documents: documents);
+    if (chosen == null || !context.mounted) return;
+    _openPreview(
+      context,
+      ref,
+      document,
+      documentFileId: chosen.document.fileObjectId,
+      title: chosen.title,
+    );
+  }
+
+  void _openPreview(
+    BuildContext context,
+    WidgetRef ref,
+    DocumentSummary document, {
+    String? documentFileId,
+    String? title,
+  }) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         // **A `Consumer`, because the file is gated on state the list does not carry**
@@ -512,7 +571,8 @@ class DocumentListRoute extends ConsumerWidget {
                 : matchSignedRow(
                     rows,
                     appointmentId: document.id,
-                    documentTitle: document.title,
+                    documentTitle: title ?? document.title,
+                    documentFileId: documentFileId,
                   );
 
             // **Voided, and nothing else** (`WN-264`).
@@ -563,7 +623,7 @@ class DocumentListRoute extends ConsumerWidget {
             return DocumentPreviewScreen(
               document: PreviewDocument(
                 id: document.id,
-                title: document.title,
+                title: title ?? document.title,
                 // Still none: rasterising a PDF's pages for this carousel is a separate
                 // job. The screen no longer stops there, though — see `onView`.
                 pageCount: 1,
@@ -582,10 +642,20 @@ class DocumentListRoute extends ConsumerWidget {
               // reachable and still withheld, which `fileLockedReason` explains rather
               // than leaving the "we can't show this yet" panel to imply a fault.
               onView: hasFile
-                  ? () => _viewDocumentFile(context, ref, document)
+                  ? () => _viewDocumentFile(
+                      context,
+                      ref,
+                      document,
+                      documentFileId: documentFileId,
+                      title: title,
+                    )
                   : null,
               onDownload: hasFile
-                  ? () => _downloadDocumentFile(ref, document)
+                  ? () => _downloadDocumentFile(
+                      ref,
+                      document,
+                      documentFileId: documentFileId,
+                    )
                   : null,
               fileLockedReason: locked ? context.l10n.docFileVoided : null,
               documentPassword: documentPassword,

@@ -2400,6 +2400,15 @@
   "@docListTitle": {
     "description": "DOC-2 — the list heading. Annex A-2 says \"My documents\"; see navDocuments and DES-36. The two tabs under it name the product, so the heading stays the container word rather than repeating the open tab one size larger."
   },
+  "docAppointmentDocumentsTitle": "This request has {count} documents",
+  "@docAppointmentDocumentsTitle": {
+    "description": "MUL-5 — heading of the sheet that opens when a Requests row carries more than one document. Always two or more.",
+    "placeholders": {"count": {"type": "int", "example": "2"}}
+  },
+  "docAppointmentDocumentsBody": "Choose one to read or download.",
+  "@docAppointmentDocumentsBody": {
+    "description": "MUL-5 — under the heading; each document then opens its own preview, sealed copy and password."
+  },
   "docListSearchHint": "Search requests",
   "@docListSearchHint": {
     "description": "DOC-2 / FR-DOC-09 — the search field label. It searches the open tab, which may be consultations (`WN-287`)."

@@ -161,11 +161,19 @@ SignedDocumentRecord? matchSignedRow(
   List<SignedDocumentRecord> rows, {
   required String appointmentId,
   required String documentTitle,
+  String? documentFileId,
 }) {
   final List<SignedDocumentRecord> mine = rows
       .where((SignedDocumentRecord r) => r.appointmentId == appointmentId)
       .toList();
   if (mine.isEmpty) return null;
+  // The file, when the caller knows it (MUL-5): two documents of one appointment can
+  // share a title, and the title match below would hand both the first one's row.
+  if (documentFileId != null) {
+    for (final SignedDocumentRecord row in mine) {
+      if (row.documentFileId == documentFileId) return row;
+    }
+  }
   final String wanted = documentTitle.trim().toLowerCase();
   for (final SignedDocumentRecord row in mine) {
     if (row.documentTitle.trim().toLowerCase() == wanted) return row;

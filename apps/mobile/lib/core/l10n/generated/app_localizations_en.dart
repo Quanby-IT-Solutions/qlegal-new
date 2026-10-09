@@ -1877,6 +1877,14 @@ class AppL10nEn extends AppL10n {
   String get docListTitle => 'My requests';
 
   @override
+  String docAppointmentDocumentsTitle(int count) {
+    return 'This request has $count documents';
+  }
+
+  @override
+  String get docAppointmentDocumentsBody => 'Choose one to read or download.';
+
+  @override
   String get docListSearchHint => 'Search requests';
 
   @override
@@ -7779,6 +7787,15 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docListTitle => '«Mÿ řéqûéšţš ng ang»';
+
+  @override
+  String docAppointmentDocumentsTitle(int count) {
+    return '«Ţĥîš řéqûéšţ ĥáš $count ðôçûméñţš ng ang mga»';
+  }
+
+  @override
+  String get docAppointmentDocumentsBody =>
+      '«Çĥôôšé ôñé ţô řéáð ôř ðôŵñļôáð. ng ang mga sa»';
 
   @override
   String get docListSearchHint => '«Šéářçĥ řéqûéšţš ng ang»';
