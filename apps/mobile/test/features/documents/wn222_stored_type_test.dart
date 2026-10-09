@@ -265,6 +265,28 @@ void main() {
       expect(find.text('Word document'), findsNothing);
     });
 
+    testWidgets('a converted photo reads PDF, not Photo', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        card(
+          const UploadTask(
+            id: 'doc-1',
+            displayName: 'page-1.jpg',
+            totalBytes: 1024,
+            sentBytes: 1024,
+            state: UploadState.completed,
+            storedMimeType: 'application/pdf',
+            sentMimeType: 'image/jpeg',
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('PDF'), findsOneWidget);
+      expect(find.text('Photo'), findsNothing);
+    });
+
     testWidgets('an upload still running names no type yet', (
       WidgetTester tester,
     ) async {
@@ -274,15 +296,17 @@ void main() {
         card(
           const UploadTask(
             id: 'doc-1',
-            displayName: 'Deed of Sale.docx',
+            displayName: 'page-1.jpg',
             totalBytes: 1024,
             sentBytes: 512,
             state: UploadState.uploading,
+            sentMimeType: 'image/jpeg',
           ),
         ),
       );
       await tester.pump();
 
+      expect(find.text('Photo'), findsNothing);
       expect(find.text('Word document'), findsNothing);
       expect(find.text('PDF'), findsNothing);
     });

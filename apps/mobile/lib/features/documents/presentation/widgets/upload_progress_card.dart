@@ -97,21 +97,21 @@ class UploadProgressCard extends StatelessWidget {
             ),
           ],
 
-          // **What the server actually stored** (`WN-222`). A Word document is converted to
-          // PDF on the way in, so the file the notary opens is not always the file the user
-          // picked — and nothing in the app said which. The type appears only once the
-          // upload completes and only when the server reported one: before that there is no
-          // stored file to name, and a type guessed from what was *sent* would say "Word
-          // document" about a document that is now a PDF.
-          if (task.documentType case final DocumentType type) ...<Widget>[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              type.labelOf(l10n),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+          // **What the server actually stored** (`WN-222`). Word documents and camera
+          // images can become PDFs on the way in, so the file the notary opens is not
+          // always the file the picker handed over. The fallback to the sent type is only
+          // allowed after completion; while bytes are still moving it would call a
+          // converting image "Photo" before the server has answered with "PDF".
+          if (task.state == UploadState.completed)
+            if (task.documentType case final DocumentType type) ...<Widget>[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                type.labelOf(l10n),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-          ],
+            ],
 
           if (task.capturePageCount case final int pages
               when pages > 1) ...<Widget>[
