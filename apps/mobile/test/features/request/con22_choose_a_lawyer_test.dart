@@ -387,6 +387,42 @@ void main() {
       );
     });
 
+    testWidgets(
+      'CON22-M17 when the first day with times is days away, the strip '
+      'shows it and the times say which day they are on',
+      (WidgetTester tester) async {
+        await pump(
+          tester,
+          RequestTimeStep(
+            draft: _consultation(minutes: 30),
+            slots: AsyncData<LawyerOpenSlots>(_open),
+            onDraftChanged: (RequestDraft _) {},
+            onRetry: () {},
+            onContinue: () {},
+            // Fri 9 Oct, 08:00 in Manila: Friday to Sunday have no times.
+            now: DateTime.utc(2026, 10, 9),
+          ),
+        );
+        final Finder strip = find.byKey(const Key('request-time-days'));
+        await tester.ensureVisible(strip);
+        await tester.pumpAndSettle();
+        final Rect visible = tester.getRect(strip);
+        final Rect monday = tester.getRect(
+          find.byKey(const Key('request-time-day-10-12')),
+        );
+        expect(
+          monday.left >= visible.left && monday.right <= visible.right,
+          isTrue,
+          reason:
+              'the selected day was off-screen to the right ($monday in $visible)',
+        );
+        expect(
+          find.text(l10n.reqTimeStartsLabel('Monday, October 12')),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('CON22-M16 the review names the lawyer and the time from start '
         'to end, and does not promise the pool', (WidgetTester tester) async {
       final DateTime at = _z('02:00');

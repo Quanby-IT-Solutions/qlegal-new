@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -257,32 +258,15 @@ class _SlotPicker extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         Text(l10n.reqTimeDaysLabel, style: theme.textTheme.titleSmall),
         const SizedBox(height: AppSpacing.xs),
-        SingleChildScrollView(
-          key: const Key('request-time-days'),
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              for (final DateTime d in strip)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.xs),
-                  child: Semantics(
-                    label: l10n.reqTimeDaySpoken(
-                      DateFormat.MMMMEEEEd(locale).format(d),
-                      byDay[d]?.length ?? 0,
-                    ),
-                    selected: d == shown,
-                    button: true,
-                    excludeSemantics: true,
-                    child: ChoiceChip(
-                      key: Key('request-time-day-${d.month}-${d.day}'),
-                      label: Text(DateFormat.MMMEd(locale).format(d)),
-                      selected: d == shown,
-                      onSelected: (bool _) => onDay(d),
-                    ),
-                  ),
-                ),
-            ],
+        _DayStrip(
+          days: strip,
+          shown: shown,
+          dayLabel: (DateTime d) => DateFormat.MMMEd(locale).format(d),
+          spokenLabel: (DateTime d) => l10n.reqTimeDaySpoken(
+            DateFormat.MMMMEEEEd(locale).format(d),
+            byDay[d]?.length ?? 0,
           ),
+          onDay: onDay,
         ),
         const SizedBox(height: AppSpacing.sm),
         if (firstWithTimes == null)
@@ -308,7 +292,11 @@ class _SlotPicker extends StatelessWidget {
             ),
           ],
         ] else ...<Widget>[
-          Text(l10n.reqTimeStartsLabel, style: theme.textTheme.titleSmall),
+          Text(
+            l10n.reqTimeStartsLabel(DateFormat.MMMMEEEEd(locale).format(shown)),
+            key: const Key('request-time-starts-label'),
+            style: theme.textTheme.titleSmall,
+          ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             key: const Key('request-time-starts'),
@@ -332,4 +320,92 @@ class _SlotPicker extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The 14-day strip. Keeps the selected day in view (CON-22, device check 10/9): the
+/// first day with times is often a few days out, and without this the strip opened on
+/// three empty days while the times below belonged to one off-screen.
+class _DayStrip extends StatefulWidget {
+  const _DayStrip({
+    required this.days,
+    required this.shown,
+    required this.dayLabel,
+    required this.spokenLabel,
+    required this.onDay,
+  });
+
+  final List<DateTime> days;
+  final DateTime shown;
+  final String Function(DateTime day) dayLabel;
+  final String Function(DateTime day) spokenLabel;
+  final ValueChanged<DateTime> onDay;
+
+  @override
+  State<_DayStrip> createState() => _DayStripState();
+}
+
+class _DayStripState extends State<_DayStrip> {
+  final ScrollController _controller = ScrollController();
+  final GlobalKey _selected = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_DayStrip old) {
+    super.didUpdateWidget(old);
+    if (old.shown != widget.shown) _reveal();
+  }
+
+  /// Scrolls this strip only. `Scrollable.ensureVisible` would also move the page.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final RenderObject? chip = _selected.currentContext?.findRenderObject();
+    if (!mounted || chip == null || !_controller.hasClients) return;
+    final double offset = RenderAbstractViewport.of(
+      chip,
+    ).getOffsetToReveal(chip, 0.5).offset;
+    _controller.jumpTo(
+      offset.clamp(
+        _controller.position.minScrollExtent,
+        _controller.position.maxScrollExtent,
+      ),
+    );
+  });
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    key: const Key('request-time-days'),
+    controller: _controller,
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: <Widget>[
+        for (final DateTime d in widget.days)
+          Padding(
+            key: d == widget.shown ? _selected : null,
+            padding: const EdgeInsets.only(right: AppSpacing.xs),
+            child: Semantics(
+              label: widget.spokenLabel(d),
+              selected: d == widget.shown,
+              button: true,
+              excludeSemantics: true,
+              child: ChoiceChip(
+                key: Key('request-time-day-${d.month}-${d.day}'),
+                label: Text(widget.dayLabel(d)),
+                selected: d == widget.shown,
+                onSelected: (bool _) => widget.onDay(d),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

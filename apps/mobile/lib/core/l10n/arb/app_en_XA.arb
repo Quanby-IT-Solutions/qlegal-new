@@ -1684,7 +1684,7 @@
   "reqTimeDayNone": "«Ñô ôpéñ ţîméš ôñ ţĥîš ðáÿ fôř {length}. ng ang mga sa»",
   "reqTimeNextDay": "«Šĥôŵ {day} ng»",
   "reqTimeNoneInTwoWeeks": "«Ñô ôpéñ ţîméš îñ ţĥé ñéxţ ţŵô ŵééķš fôř {length}. Çĥôôšé á šĥôřţéř ļéñğţĥ, ôř ğô báçķ áñð šéñð ÿôûř řéqûéšţ ţô áñÿ áváîļábļé ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
-  "reqTimeStartsLabel": "«Šţářţ ţîmé ng ang»",
+  "reqTimeStartsLabel": "«Šţářţ ţîmé ôñ {day} ng ang»",
   "reqTimeZoneNote": "«Ţîméš ářé îñ Pĥîļîppîñé ţîmé. ng ang mga sa»",
   "reqTimeNeeded": "«Çĥôôšé á šţářţ ţîmé. ng ang mga»",
   "reqReviewWhenRange": "«{date}, {start} ţô {end} ng»",

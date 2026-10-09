@@ -7628,9 +7628,14 @@
       }
     }
   },
-  "reqTimeStartsLabel": "Start time",
+  "reqTimeStartsLabel": "Start time on {day}",
   "@reqTimeStartsLabel": {
-    "description": "CON-22 (PAL-75) — Label over the start-time choices."
+    "description": "CON-22 (PAL-75) — Label over the start-time choices. Names the day, because the selected day can sit off-screen in the strip.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
   },
   "reqTimeZoneNote": "Times are in Philippine time.",
   "@reqTimeZoneNote": {

@@ -10194,11 +10194,11 @@ abstract class AppL10n {
   /// **'No open times in the next two weeks for {length}. Choose a shorter length, or go back and send your request to any available lawyer.'**
   String reqTimeNoneInTwoWeeks(String length);
 
-  /// CON-22 (PAL-75) — Label over the start-time choices.
+  /// CON-22 (PAL-75) — Label over the start-time choices. Names the day, because the selected day can sit off-screen in the strip.
   ///
   /// In en, this message translates to:
-  /// **'Start time'**
-  String get reqTimeStartsLabel;
+  /// **'Start time on {day}'**
+  String reqTimeStartsLabel(String day);
 
   /// CON-22 (PAL-75) — Under the start times.
   ///

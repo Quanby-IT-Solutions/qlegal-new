@@ -6004,7 +6004,9 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get reqTimeStartsLabel => 'Start time';
+  String reqTimeStartsLabel(String day) {
+    return 'Start time on $day';
+  }
 
   @override
   String get reqTimeZoneNote => 'Times are in Philippine time.';
@@ -12230,7 +12232,9 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get reqTimeStartsLabel => '«Šţářţ ţîmé ng ang»';
+  String reqTimeStartsLabel(String day) {
+    return '«Šţářţ ţîmé ôñ $day ng ang»';
+  }
 
   @override
   String get reqTimeZoneNote => '«Ţîméš ářé îñ Pĥîļîppîñé ţîmé. ng ang mga sa»';
