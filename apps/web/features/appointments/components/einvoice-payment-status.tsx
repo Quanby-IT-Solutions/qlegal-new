@@ -100,6 +100,15 @@ export function EinvoicePaymentStatus({
 					)}
 				</AlertDescription>
 			</Alert>
+			{!issuing && einvoice?.paymentUrl ? (
+				<Button
+					className="w-full"
+					nativeButton={false}
+					render={<a href={einvoice.paymentUrl} target="_blank" rel="noopener noreferrer" />}
+				>
+					Pay now · {formatPhp(amountPhp)}
+				</Button>
+			) : null}
 			{onCheckStatus ? (
 				<Button
 					type="button"
