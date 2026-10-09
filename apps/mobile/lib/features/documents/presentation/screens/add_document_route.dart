@@ -61,6 +61,9 @@ DocumentIntake documentIntake(Ref ref) => DocumentIntake(
         .watch(requestDraftControllerProvider)
         .value
         ?.aggregateUploadMaxBytes,
+    // The request's other documents count too (MUL-3): the cap is the request's.
+    attachedBytes:
+        ref.watch(requestDraftControllerProvider).value?.attachedBytes ?? 0,
   ),
 );
 
@@ -316,8 +319,10 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
         // Back to the choices with the reason still on screen (FR-DOC-03).
         setState(() {
           _rejection = reason;
+          // The request's total, not this set's (MUL-3): the cap counts the documents
+          // already attached, so the size quoted back and the remedy check must too.
           _rejectedTotalBytes = files.fold<int>(
-            0,
+            ref.read(requestDraftControllerProvider).value?.attachedBytes ?? 0,
             (int sum, ChosenDocument f) => sum + f.sizeBytes,
           );
           _session = null;
@@ -471,6 +476,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
       // The same decision the intake enforces (CON-18): no stated cap on a consultation.
       constraints: UploadConstraints(
         aggregateMaxBytes: draft?.aggregateUploadMaxBytes,
+        attachedBytes: draft?.attachedBytes ?? 0,
       ),
       // **Offered where it is the remedy** (NPR-1): a set refused for aggregate size, and a
       // draft that is not already on the largest cap. Showing the choice at any other

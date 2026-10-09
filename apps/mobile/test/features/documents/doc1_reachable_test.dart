@@ -56,8 +56,9 @@ void main() {
 
     test('the request draft is given its booking documents', () {
       expect(
+        // MUL-3: the draft is given a document, which carries its files.
         callersOf(
-          'bookingDocumentIds:',
+          'withDocument(',
           excluding: <String>['domain/request_draft.dart'],
         ),
         isNotEmpty,

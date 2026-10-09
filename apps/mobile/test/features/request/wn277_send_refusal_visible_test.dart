@@ -50,9 +50,12 @@ void main() {
   /// Complete enough that `isReadyForReview` holds and Send is pressable.
   const RequestDraft ready = RequestDraft(
     purpose: AppointmentPurpose.notarization,
-    documentId: 'f1',
-    documentTitle: 'Affidavit of Loss',
-    bookingDocumentIds: <String>['f1'],
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['f1'],
+        title: 'Affidavit of Loss',
+      ),
+    ],
     mode: SessionMode.remote,
     clientRecordingRequested: false,
   );

@@ -107,8 +107,9 @@ RequestDraft completeDraft({
 }) => RequestDraft(
   // Answered, like every other step the fixture completes (NPR-2).
   purpose: AppointmentPurpose.notarization,
-  documentId: 'doc-1',
-  documentTitle: 'Deed of Sale',
+  documents: <RequestDocument>[
+    RequestDocument(fileObjectIds: files, title: 'Deed of Sale'),
+  ],
   documentType: documentType,
   mode: SessionMode.remote,
   // A remote session is a video meeting, and the mode step is unfinished until the
@@ -118,7 +119,6 @@ RequestDraft completeDraft({
   // the open pool and an ENP claims them. The parameter remains because a booking invite
   // legitimately arrives naming an ENP.
   notaryId: notaryId,
-  bookingDocumentIds: files,
   idempotencyKey: key,
   wasSubmitted: wasSubmitted,
 );

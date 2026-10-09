@@ -30,8 +30,9 @@ void main() {
         // The purpose is answered too: it is the step before, and a draft that has not
         // answered it opens there rather than on the document (NPR-2).
         purpose: AppointmentPurpose.notarization,
-        documentId: 'f1',
-        bookingDocumentIds: <String>['f1'],
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+        ],
       );
 
       expect(fileOnly.isComplete(RequestStep.document), isTrue);
@@ -63,7 +64,9 @@ void main() {
 
     test('a restored hybrid draft cannot complete the mode step', () {
       const RequestDraft restored = RequestDraft(
-        documentId: 'f1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+        ],
         mode: SessionMode.hybrid,
         clientRecordingRequested: true,
       );
@@ -76,7 +79,9 @@ void main() {
   group('NPR1 — the recording preference is answered, never assumed', () {
     test('an unanswered online request is incomplete', () {
       const RequestDraft unanswered = RequestDraft(
-        documentId: 'f1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+        ],
         mode: SessionMode.remote,
       );
 
@@ -86,7 +91,9 @@ void main() {
 
     test('a declined recording is a complete answer', () {
       const RequestDraft declined = RequestDraft(
-        documentId: 'f1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+        ],
         mode: SessionMode.remote,
         clientRecordingRequested: false,
       );
@@ -97,7 +104,9 @@ void main() {
 
     test('an in-person request sends false whatever was answered before', () {
       const RequestDraft switched = RequestDraft(
-        documentId: 'f1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+        ],
         mode: SessionMode.inPerson,
         clientRecordingRequested: true,
       );

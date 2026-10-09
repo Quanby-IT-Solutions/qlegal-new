@@ -56,13 +56,18 @@ enum UploadRejection {
 /// configured** — never a Developer guess, because a stated limit is a promise about what
 /// will work.
 class UploadConstraints {
-  const UploadConstraints({this.maxBytes, this.aggregateMaxBytes});
+  const UploadConstraints({
+    this.maxBytes,
+    this.aggregateMaxBytes,
+    this.attachedBytes = 0,
+  });
 
   /// Open item #8 unanswered: no size is stated and none is enforced client-side. The
   /// server still rejects at its own ceiling, which is the honest fallback.
   const UploadConstraints.undecided()
     : maxBytes = null,
-      aggregateMaxBytes = null;
+      aggregateMaxBytes = null,
+      attachedBytes = 0;
 
   final int? maxBytes;
 
@@ -74,6 +79,10 @@ class UploadConstraints {
   /// create route enforces, and it is the one the client may pay to raise. Null while the
   /// status has not been read, which refuses nothing.
   final int? aggregateMaxBytes;
+
+  /// What the request's other documents already count against [aggregateMaxBytes]
+  /// (MUL-3). The cap is the request's, so a second document gets what the first left.
+  final int attachedBytes;
 
   bool get statesALimit => maxBytes != null;
 
@@ -121,7 +130,7 @@ class UploadConstraints {
   /// cannot see.
   UploadRejection? rejectTotal(int totalBytes) {
     final int? limit = aggregateMaxBytes;
-    if (limit == null || totalBytes <= limit) return null;
+    if (limit == null || attachedBytes + totalBytes <= limit) return null;
     return UploadRejection.aggregateTooLarge;
   }
 }

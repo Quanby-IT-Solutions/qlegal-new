@@ -69,8 +69,12 @@ void main() {
     // Answered: an unanswered purpose makes the review unready, which draws the extra
     // guidance block this geometry case is not about (NPR-2).
     purpose: AppointmentPurpose.notarization,
-    documentId: 'doc-1',
-    documentTitle: 'Deed of Sale.pdf',
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['doc-1'],
+        title: 'Deed of Sale.pdf',
+      ),
+    ],
     documentType: 'Deed of Sale',
     mode: SessionMode.remote,
     // A remote session needs the recording preference answered before the review step

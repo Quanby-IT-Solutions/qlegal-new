@@ -43,7 +43,11 @@ void main() {
           step: RequestStep.document,
           // The instrument prompt is offered only once a file has been chosen —
           // labelling a document nobody picked is a question about nothing.
-          draft: const RequestDraft(documentId: 'doc-1'),
+          draft: const RequestDraft(
+            documents: <RequestDocument>[
+              RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+            ],
+          ),
           onBack: () {},
           onDraftChanged: (RequestDraft _) {},
           onAdvance: () {},

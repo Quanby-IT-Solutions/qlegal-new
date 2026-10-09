@@ -395,7 +395,9 @@ void main() {
           mode: SessionMode.remote,
           clientRecordingRequested: false,
           uploadLimitMb: uploadLimitMaxMb,
-          bookingDocumentIds: <String>['f1'],
+          documents: <RequestDocument>[
+            RequestDocument(fileObjectIds: <String>['f1'], title: ''),
+          ],
         ),
       );
       expect(body['uploadLimitMb'], uploadLimitMaxMb);

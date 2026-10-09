@@ -22,9 +22,13 @@ final class IntakeCompleted extends IntakeOutcome {
     required this.fileObjectIds,
     required this.title,
     this.storedMimeType,
+    this.sizeBytes = 0,
   });
 
   final List<String> fileObjectIds;
+
+  /// The bytes sent, which the request's aggregate cap counts (MUL-3).
+  final int sizeBytes;
 
   /// What the request will be called.
   ///
@@ -154,6 +158,7 @@ class DocumentIntake {
       // One answer only when every file agrees. A capture that produced a JPEG and a PDF
       // has no single type, and picking either would name a format half the pages are not.
       storedMimeType: storedTypes.length == 1 ? storedTypes.first : null,
+      sizeBytes: total,
     );
   }
 

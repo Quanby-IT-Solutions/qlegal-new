@@ -1774,7 +1774,48 @@ class AppL10nEn extends AppL10n {
   String get docCaptureRetake => 'Retake';
 
   @override
-  String get reqDocumentReplace => 'Choose a different document';
+  String get reqDocumentsTitle => 'Your documents';
+
+  @override
+  String get reqDocumentAddAnother => 'Add another document';
+
+  @override
+  String get reqDocumentChange => 'Change';
+
+  @override
+  String get reqDocumentRename => 'Rename';
+
+  @override
+  String get reqDocumentRenamePrompt => 'Name this document';
+
+  @override
+  String get reqDocumentMoveUp => 'Move up';
+
+  @override
+  String get reqDocumentMoveDown => 'Move down';
+
+  @override
+  String get reqDocumentRemove => 'Remove document';
+
+  @override
+  String reqDocumentRemoved(String title) {
+    return '$title removed';
+  }
+
+  @override
+  String reqDocumentLimitReached(int max) {
+    return 'This request already carries $max files, the most one request can hold.';
+  }
+
+  @override
+  String get reqDocumentRenameSave => 'Save';
+
+  @override
+  String get reqReviewDocuments => 'Documents';
+
+  @override
+  String get reqReviewFeePerDocument =>
+      'Your notary sets a fee for each document. You\'ll see each fee and the total before you pay.';
 
   @override
   String get docCaptureRemove => 'Remove';
@@ -7686,7 +7727,48 @@ class AppL10nEnXa extends AppL10nEn {
   String get docCaptureRetake => '«Řéţáķé ng»';
 
   @override
-  String get reqDocumentReplace => '«Çĥôôšé á ðîfféřéñţ ðôçûméñţ ng ang mga»';
+  String get reqDocumentsTitle => '«Ÿôûř ðôçûméñţš ng ang»';
+
+  @override
+  String get reqDocumentAddAnother => '«Áðð áñôţĥéř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get reqDocumentChange => '«Çĥáñğé ng»';
+
+  @override
+  String get reqDocumentRename => '«Řéñámé ng»';
+
+  @override
+  String get reqDocumentRenamePrompt => '«Ñámé ţĥîš ðôçûméñţ ng ang mga»';
+
+  @override
+  String get reqDocumentMoveUp => '«Môvé ûp ng»';
+
+  @override
+  String get reqDocumentMoveDown => '«Môvé ðôŵñ ng ang»';
+
+  @override
+  String get reqDocumentRemove => '«Řémôvé ðôçûméñţ ng ang»';
+
+  @override
+  String reqDocumentRemoved(String title) {
+    return '«$title řémôvéð ng ang»';
+  }
+
+  @override
+  String reqDocumentLimitReached(int max) {
+    return '«Ţĥîš řéqûéšţ áļřéáðÿ çářřîéš $max fîļéš, ţĥé môšţ ôñé řéqûéšţ çáñ ĥôļð. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get reqDocumentRenameSave => '«Šávé ng»';
+
+  @override
+  String get reqReviewDocuments => '«Ðôçûméñţš ng ang»';
+
+  @override
+  String get reqReviewFeePerDocument =>
+      '«Ÿôûř ñôţářÿ šéţš á féé fôř éáçĥ ðôçûméñţ. Ÿôû\'ļļ šéé éáçĥ féé áñð ţĥé ţôţáļ béfôřé ÿôû páÿ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get docCaptureRemove => '«Řémôvé ng»';

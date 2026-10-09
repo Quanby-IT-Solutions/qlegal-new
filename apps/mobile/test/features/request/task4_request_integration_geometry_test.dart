@@ -28,8 +28,12 @@ const Key _captureAdd = Key('capture-pages-add-action');
 
 const RequestDraft _documentDraft = RequestDraft();
 const RequestDraft _readyDraft = RequestDraft(
-  documentId: 'document-1',
-  documentTitle: 'Deed of Sale.pdf',
+  documents: <RequestDocument>[
+    RequestDocument(
+      fileObjectIds: <String>['document-1'],
+      title: 'Deed of Sale.pdf',
+    ),
+  ],
   documentType: 'Deed of Sale',
   mode: SessionMode.remote,
   // A remote session needs the recording preference answered before the review step

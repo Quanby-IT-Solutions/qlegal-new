@@ -50,9 +50,12 @@ void main() {
 
   const RequestDraft uploaded = RequestDraft(
     purpose: AppointmentPurpose.notarization,
-    documentId: 'f1',
-    documentTitle: 'Affidavit of Loss',
-    bookingDocumentIds: <String>['f1'],
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['f1'],
+        title: 'Affidavit of Loss',
+      ),
+    ],
   );
 
   group('WN-266 — the mode step offers only what can be sent', () {

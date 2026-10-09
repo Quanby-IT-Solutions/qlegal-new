@@ -146,9 +146,12 @@ void main() {
         // announced comes from the purpose the server recorded (`SubmittedRequest`),
         // which the fake client answers as a consultation.
         purpose: AppointmentPurpose.notarization,
-        documentId: 'f1',
-        documentTitle: 'Affidavit of Loss',
-        bookingDocumentIds: <String>['f1'],
+        documents: <RequestDocument>[
+          RequestDocument(
+            fileObjectIds: <String>['f1'],
+            title: 'Affidavit of Loss',
+          ),
+        ],
         mode: SessionMode.remote,
         clientRecordingRequested: false,
       );
@@ -291,9 +294,12 @@ void main() {
         tester,
         const RequestDraft(
           purpose: AppointmentPurpose.notarization,
-          documentId: 'f1',
-          documentTitle: 'Affidavit of Loss',
-          bookingDocumentIds: <String>['f1'],
+          documents: <RequestDocument>[
+            RequestDocument(
+              fileObjectIds: <String>['f1'],
+              title: 'Affidavit of Loss',
+            ),
+          ],
           mode: SessionMode.remote,
           clientRecordingRequested: false,
         ),

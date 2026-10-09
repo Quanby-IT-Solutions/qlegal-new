@@ -396,9 +396,13 @@ void main() {
       // SF-25: the draft is persisted at every change, so a field the wizard draws must
       // survive the round trip or the card empties itself on the way back.
       const RequestDraft draft = RequestDraft(
-        documentId: 'doc-1',
-        documentTitle: 'Test',
-        documentMimeType: 'application/pdf',
+        documents: <RequestDocument>[
+          RequestDocument(
+            fileObjectIds: <String>['doc-1'],
+            title: 'Test',
+            mimeType: 'application/pdf',
+          ),
+        ],
       );
       final RequestDraft restored = RequestDraft.fromDraftValues(
         draft.toDraftValues(),
@@ -412,9 +416,13 @@ void main() {
       await tester.pumpWidget(
         _wizard(
           const RequestDraft(
-            documentId: 'doc-1',
-            documentTitle: 'Test',
-            documentMimeType: 'application/pdf',
+            documents: <RequestDocument>[
+              RequestDocument(
+                fileObjectIds: <String>['doc-1'],
+                title: 'Test',
+                mimeType: 'application/pdf',
+              ),
+            ],
           ),
         ),
       );
@@ -430,9 +438,13 @@ void main() {
       await tester.pumpWidget(
         _wizard(
           const RequestDraft(
-            documentId: 'doc-1',
-            documentTitle: 'Test',
-            documentMimeType: docxMime,
+            documents: <RequestDocument>[
+              RequestDocument(
+                fileObjectIds: <String>['doc-1'],
+                title: 'Test',
+                mimeType: docxMime,
+              ),
+            ],
           ),
         ),
       );
@@ -445,7 +457,13 @@ void main() {
     ) async {
       // A draft written before the type existed, or a server that does not report one.
       await tester.pumpWidget(
-        _wizard(const RequestDraft(documentId: 'doc-1', documentTitle: 'Test')),
+        _wizard(
+          const RequestDraft(
+            documents: <RequestDocument>[
+              RequestDocument(fileObjectIds: <String>['doc-1'], title: 'Test'),
+            ],
+          ),
+        ),
       );
       await tester.pump();
 

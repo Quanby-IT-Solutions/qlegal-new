@@ -131,7 +131,9 @@ void main() {
     test('switching purpose clears what the other answer made invalid', () {
       const RequestDraft notarisation = RequestDraft(
         purpose: AppointmentPurpose.notarization,
-        documentId: 'doc-1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+        ],
         mode: SessionMode.inPerson,
         clientRecordingRequested: false,
       );
@@ -220,7 +222,9 @@ void main() {
     test('a draft from before the question restores unanswered', () {
       final RequestDraft back = RequestDraft.fromDraftValues(
         const RequestDraft(
-          documentId: 'doc-1',
+          documents: <RequestDocument>[
+            RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+          ],
           mode: SessionMode.remote,
           clientRecordingRequested: false,
         ).toDraftValues(),
@@ -334,7 +338,9 @@ void main() {
           RequestStep.mode,
           const RequestDraft(
             purpose: AppointmentPurpose.notarization,
-            documentId: 'doc-1',
+            documents: <RequestDocument>[
+              RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+            ],
           ),
         ),
         chrome: PumpChrome.page,
@@ -425,9 +431,12 @@ void main() {
       await HttpRequestClient(shellLike(captured)).submit(
         const RequestDraft(
           purpose: AppointmentPurpose.notarization,
-          documentId: 'doc-1',
-          documentTitle: 'Deed of Sale',
-          bookingDocumentIds: <String>['file-1'],
+          documents: <RequestDocument>[
+            RequestDocument(
+              fileObjectIds: <String>['file-1'],
+              title: 'Deed of Sale',
+            ),
+          ],
           mode: SessionMode.remote,
           clientRecordingRequested: false,
         ),
@@ -472,7 +481,6 @@ void main() {
         HttpRequestClient(shellLike(captured)).submit(
           const RequestDraft(
             purpose: AppointmentPurpose.notarization,
-            documentId: 'doc-1',
             mode: SessionMode.remote,
             clientRecordingRequested: false,
           ),

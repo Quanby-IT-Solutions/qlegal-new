@@ -144,6 +144,7 @@ class RequestWizardScreen extends StatelessWidget {
       draft: draft,
       onAdvance: onAdvance,
       onAddDocument: onAddDocument,
+      onDraftChanged: onDraftChanged,
       instrumentTypes: instrumentTypes,
       onDocumentTypeChosen: onDocumentTypeChosen,
     ),

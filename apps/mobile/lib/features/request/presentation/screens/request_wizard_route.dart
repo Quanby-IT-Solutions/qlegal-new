@@ -441,21 +441,19 @@ class RequestWizardRoute extends ConsumerWidget {
               await ref
                   .read(requestDraftControllerProvider.notifier)
                   .record(
-                    value.copyWith(
-                      // The step's completion is `documentId != null`, and the title is
-                      // what the user sees on this step and on review.
-                      documentId: added.fileObjectIds.first,
-                      documentTitle: added.title,
-                      // **What the file actually is** (`WN-222`). The title is the picked
-                      // name with its extension stripped, because the server may have
-                      // converted the document — so without this the step could show only a
-                      // bare stem, and a user who uploaded a Word file had no way to see it
-                      // had become the PDF the notary will open.
-                      documentMimeType: added.storedMimeType,
-                      // **Replaced, not appended.** Adding a second document from this step
-                      // means "use this one instead" — the screen offers one document, and
-                      // accumulating would send pages the user thought they had swapped.
-                      bookingDocumentIds: added.fileObjectIds,
+                    // **Appended, not replaced** (MUL-3). Adding from this step used to
+                    // mean "use this one instead"; a request now carries several
+                    // documents, and replacing is Remove followed by Add.
+                    value.withDocument(
+                      RequestDocument(
+                        fileObjectIds: added.fileObjectIds,
+                        title: added.title,
+                        // **What the file actually is** (`WN-222`). The title is the picked
+                        // name with its extension stripped, because the server may have
+                        // converted the document.
+                        mimeType: added.storedMimeType,
+                        sizeBytes: added.sizeBytes,
+                      ),
                     ),
                   );
             },

@@ -54,8 +54,9 @@ void main() {
       const RequestDraft(
         purpose: AppointmentPurpose.notarization,
         mode: SessionMode.remote,
-        documentId: 'doc-1',
-        bookingDocumentIds: <String>['doc-1'],
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['doc-1'], title: ''),
+        ],
         clientRecordingRequested: false,
         idempotencyKey: 'key-2',
       ),

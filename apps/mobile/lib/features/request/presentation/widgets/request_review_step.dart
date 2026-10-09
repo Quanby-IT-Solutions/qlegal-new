@@ -110,11 +110,22 @@ class RequestReviewStep extends StatelessWidget {
                   value: draft.effectivePurpose.labelOf(l10n),
                   icon: QIcons.consent,
                 ),
+              // **Every document, one per line** (MUL-3), in the order they will be sent.
               _ReviewRow(
-                label: l10n.reqReviewDocument,
+                label: draft.documents.length > 1
+                    ? l10n.reqReviewDocuments
+                    : l10n.reqReviewDocument,
                 step: RequestStep.document,
                 onEdit: onEdit,
-                value: draft.documentTitle,
+                value: draft.documents.isEmpty
+                    ? null
+                    : <String>[
+                        for (final (int i, RequestDocument d)
+                            in draft.documents.indexed)
+                          d.title.trim().isEmpty
+                              ? l10n.vidDocsUnnamed(i + 1)
+                              : d.title,
+                      ].join('\n'),
                 icon: QIcons.file,
               ),
               if (draft.effectivePurpose == AppointmentPurpose.consultation)
@@ -238,9 +249,15 @@ class RequestReviewStep extends StatelessWidget {
           )
         else if (fee == null)
           QCard(
+            key: const Key('request-review-fee-pending'),
             tone: QCardTone.tinted,
             child: Text(
-              l10n.reqReviewFeeUnavailable,
+              // **Per document, said before the quote** (MUL-3). The notary prices each
+              // document, so a client attaching two is told the fee multiplies here rather
+              // than finding out from the quote.
+              draft.documents.length > 1
+                  ? l10n.reqReviewFeePerDocument
+                  : l10n.reqReviewFeeUnavailable,
               style: theme.textTheme.bodyLarge,
             ),
           )

@@ -34,8 +34,12 @@ void main() {
 
   final RequestDraft filled = RequestDraft(
     purpose: AppointmentPurpose.notarization,
-    documentId: 'doc-1',
-    documentTitle: 'Deed of Sale.pdf',
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['doc-1'],
+        title: 'Deed of Sale.pdf',
+      ),
+    ],
     documentType: 'Deed of Sale',
     mode: SessionMode.remote,
     // A remote session is a video meeting, and the mode step is not finished until the
@@ -54,8 +58,12 @@ void main() {
   /// has to decide. Built rather than derived: `copyWith` cannot clear a field.
   final RequestDraft modeUnanswered = RequestDraft(
     purpose: AppointmentPurpose.notarization,
-    documentId: 'doc-1',
-    documentTitle: 'Deed of Sale.pdf',
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['doc-1'],
+        title: 'Deed of Sale.pdf',
+      ),
+    ],
     documentType: 'Deed of Sale',
     mode: SessionMode.remote,
     notaryId: 'n-1',
@@ -328,10 +336,14 @@ void main() {
         isNull,
       );
       // A field this build does not understand must not cost the others.
-      final RequestDraft partial = RequestDraft.fromDraftValues(
-        <String, String>{'draft': '{"documentTitle":"Deed","mode":"teleport"}'},
-      );
+      // A one-document draft as a build before MUL-3 wrote it, restored as one document.
+      final RequestDraft
+      partial = RequestDraft.fromDraftValues(<String, String>{
+        'draft':
+            '{"documentId":"d1","documentTitle":"Deed","bookingDocumentIds":["d1"],"mode":"teleport"}',
+      });
       expect(partial.documentTitle, 'Deed');
+      expect(partial.bookingDocumentIds, <String>['d1']);
       expect(
         partial.mode,
         isNull,
@@ -351,7 +363,9 @@ void main() {
       expect(
         const RequestDraft(
           purpose: AppointmentPurpose.notarization,
-          documentId: 'd',
+          documents: <RequestDocument>[
+            RequestDocument(fileObjectIds: <String>['d'], title: ''),
+          ],
         ).firstIncomplete,
         RequestStep.mode,
         reason:
@@ -370,7 +384,9 @@ void main() {
       // so the file is the whole of the step, and nothing is deferred to submit.
       const RequestDraft fileOnly = RequestDraft(
         purpose: AppointmentPurpose.notarization,
-        documentId: 'file_1',
+        documents: <RequestDocument>[
+          RequestDocument(fileObjectIds: <String>['file_1'], title: ''),
+        ],
       );
       expect(fileOnly.isComplete(RequestStep.document), isTrue);
       expect(

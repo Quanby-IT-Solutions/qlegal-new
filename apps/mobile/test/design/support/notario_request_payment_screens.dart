@@ -30,8 +30,12 @@ const FeeBreakdown _fee = FeeBreakdown(
   totalPhp: 689,
 );
 const RequestDraft _draft = RequestDraft(
-  documentId: 'document-1',
-  documentTitle: 'Deed of Sale.pdf',
+  documents: <RequestDocument>[
+    RequestDocument(
+      fileObjectIds: <String>['document-1'],
+      title: 'Deed of Sale.pdf',
+    ),
+  ],
   documentType: 'Deed of Sale',
   mode: SessionMode.remote,
 );

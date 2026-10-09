@@ -3144,11 +3144,83 @@ abstract class AppL10n {
   /// **'Retake'**
   String get docCaptureRetake;
 
-  /// CON-DEV-16 — the request wizard's control once a document is attached. It said 'Retake', which is a camera word, for a file picked from storage too.
+  /// MUL-3 — the request wizard's document step once at least one document is attached; a request now carries several.
   ///
   /// In en, this message translates to:
-  /// **'Choose a different document'**
-  String get reqDocumentReplace;
+  /// **'Your documents'**
+  String get reqDocumentsTitle;
+
+  /// MUL-3 — adds a further document to the request. Adding used to replace the one attached ('Choose a different document').
+  ///
+  /// In en, this message translates to:
+  /// **'Add another document'**
+  String get reqDocumentAddAnother;
+
+  /// MUL-3 — on each attached document's card; opens Rename, Move up, Move down and Remove. Read together with the document's name by a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get reqDocumentChange;
+
+  /// MUL-3 — renames an attached document; the name is what the notary sees.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get reqDocumentRename;
+
+  /// MUL-3 — the rename dialog's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Name this document'**
+  String get reqDocumentRenamePrompt;
+
+  /// MUL-3 — moves an attached document one place earlier in the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get reqDocumentMoveUp;
+
+  /// MUL-3 — moves an attached document one place later in the request.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get reqDocumentMoveDown;
+
+  /// MUL-3 — detaches a document from the request before it is sent. Names the verb and its object (SF-24).
+  ///
+  /// In en, this message translates to:
+  /// **'Remove document'**
+  String get reqDocumentRemove;
+
+  /// MUL-3 — announced to a screen reader after a document is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} removed'**
+  String reqDocumentRemoved(String title);
+
+  /// MUL-3 — why Add another document is unavailable; the contract allows 1 to 20 stored files per request.
+  ///
+  /// In en, this message translates to:
+  /// **'This request already carries {max} files, the most one request can hold.'**
+  String reqDocumentLimitReached(int max);
+
+  /// MUL-3 — confirms a new name for an attached document.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get reqDocumentRenameSave;
+
+  /// MUL-3 — the review step's label when the request carries more than one document.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get reqReviewDocuments;
+
+  /// MUL-3 — the review step's fee line for a notarisation carrying several documents, before any notary has quoted. The fee is per document.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary sets a fee for each document. You\'ll see each fee and the total before you pay.'**
+  String get reqReviewFeePerDocument;
 
   /// DOC-1 / FR-DOC-02 — removes one page.
   ///

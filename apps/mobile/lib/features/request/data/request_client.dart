@@ -1053,8 +1053,7 @@ class HttpRequestClient implements RequestClient {
     // catalogue string: the title travels to the server and is what the lawyer reads in
     // their queue, so it must be the same words on both clients regardless of the phone's
     // language (NFR-LOC-01 governs what the *user* reads, not what the wire carries).
-    final String resolved = (draft.documentTitle ?? draft.documentId ?? '')
-        .trim();
+    final String resolved = requestTitleFor(draft.documents);
     final String title = resolved.isEmpty && isConsultation
         ? consultationRequestTitle
         : resolved;
@@ -1079,15 +1078,21 @@ class HttpRequestClient implements RequestClient {
         // Empty deliberately: the comment on the field calls it legacy and says the ENP
         // sets services at quote time. The web client sends it empty for the same reason.
         'documentTypeIds': const <String>[],
+        // **One row per stored file, named after its own document** (MUL-3). A request
+        // used to carry one document, so every row took the request's title; with several,
+        // each keeps the name the client gave it, which is what the notary reads.
         'documents': <Map<String, Object?>>[
-          for (final String id in draft.bookingDocumentIds)
-            <String, Object?>{
-              'fileObjectId': id,
-              if (title.isNotEmpty) 'displayName': title,
-              // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
-              // send the quote. Sending a client-chosen value here is what made mobile ask
-              // the question at all, and the answer was overwritten at quote time anyway.
-            },
+          for (final RequestDocument document in draft.documents)
+            for (final String id in document.fileObjectIds)
+              <String, Object?>{
+                'fileObjectId': id,
+                if (document.title.trim() case final String name
+                    when name.isNotEmpty)
+                  'displayName': name,
+                // **`documentType` is absent, not empty** (NPR-1). The ENP sets it when they
+                // send the quote. Sending a client-chosen value here is what made mobile ask
+                // the question at all, and the answer was overwritten at quote time anyway.
+              },
         ],
         // **Sent on every notarisation create, not only when it was raised** (NPR-1). This used to be a
         // succeeded `uploadLimitPaymentIntentId`, back when the cap was bought from the

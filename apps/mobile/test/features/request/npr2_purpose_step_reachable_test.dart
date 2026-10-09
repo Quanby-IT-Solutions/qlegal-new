@@ -47,9 +47,12 @@ void main() {
   /// What a first-time client holds on reaching the wizard: a document uploaded by DOC-1
   /// and no other answer. `purpose` is null because nothing has asked yet.
   const RequestDraft uploadedOnly = RequestDraft(
-    documentId: 'f1',
-    documentTitle: 'Affidavit of Loss',
-    bookingDocumentIds: <String>['f1'],
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['f1'],
+        title: 'Affidavit of Loss',
+      ),
+    ],
   );
 
   Future<ProviderContainer> pumpWizard(

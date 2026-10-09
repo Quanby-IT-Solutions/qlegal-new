@@ -109,16 +109,19 @@ void main() {
   });
 
   testWidgets(
-    'CONDEV16-T05 — an attached document is replaced, not "retaken"',
+    'CONDEV16-T05 — with a document attached, the control adds another; it never says "Retake"',
     (WidgetTester tester) async {
       await tester.pumpWidget(
         app(
           RequestDocumentStep(
             draft: const RequestDraft(
               purpose: AppointmentPurpose.consultation,
-              documentId: 'f1',
-              documentTitle: 'Affidavit-of-Loss-SAMPLE',
-              bookingDocumentIds: <String>['f1'],
+              documents: <RequestDocument>[
+                RequestDocument(
+                  fileObjectIds: <String>['f1'],
+                  title: 'Affidavit-of-Loss-SAMPLE',
+                ),
+              ],
             ),
             onAdvance: () {},
             onAddDocument: () {},
@@ -127,7 +130,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(l10n.reqDocumentReplace), findsOneWidget);
+      // MUL-3: attaching more appends, so the control is Add another document.
+      expect(find.text(l10n.reqDocumentAddAnother), findsOneWidget);
       expect(find.text(l10n.docCaptureRetake), findsNothing);
     },
   );

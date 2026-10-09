@@ -99,13 +99,98 @@ class AdditionalSigner {
 /// nothing. Both are the same property here: the draft is written whenever it changes, so
 /// there is no "unsaved" state to lose — the same rule FND-6's `DraftStore` was built for
 /// and ONB-4 proved.
+/// The title a request is filed under, from its documents (MUL-3).
+///
+/// **Web's `resolveUploadRequestTitle`, word for word**: one document is its own name, and
+/// several are the first one's name and how many more ("Deed of Sale + 1 more"). English
+/// by design, like [consultationRequestTitle]: the title is what the notary reads in their
+/// queue on either client, so it is wire data rather than display copy. Empty with no
+/// documents, or one without a name, which the caller resolves.
+String requestTitleFor(List<RequestDocument> documents) {
+  if (documents.isEmpty) return '';
+  final String first = documents.first.title.trim();
+  if (documents.length == 1) return first;
+  return '${first.isEmpty ? 'Document' : first} + ${documents.length - 1} more';
+}
+
+/// One document the client attached to a request (MUL-3).
+///
+/// **A document, not a file.** A photographed document is sent page by page, so one
+/// document can be several stored files until the server combines a capture (MUL-2); the
+/// client named it once and sees it once, so it is held and shown as one.
+class RequestDocument {
+  const RequestDocument({
+    required this.fileObjectIds,
+    required this.title,
+    this.mimeType,
+    this.sizeBytes = 0,
+  });
+
+  /// The stored files, in page order.
+  final List<String> fileObjectIds;
+
+  /// The name the client gave it, or the picked file's own name.
+  final String title;
+
+  /// The type the server **stored** it as (`WN-222`), or null when its pages disagree.
+  final String? mimeType;
+
+  /// What it counts against the request's aggregate cap. Zero for a draft written before
+  /// sizes were kept, which leaves that check to the server.
+  final int sizeBytes;
+
+  RequestDocument renamed(String next) => RequestDocument(
+    fileObjectIds: fileObjectIds,
+    title: next,
+    mimeType: mimeType,
+    sizeBytes: sizeBytes,
+  );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'fileObjectIds': fileObjectIds,
+    'title': title,
+    'mimeType': mimeType,
+    'sizeBytes': sizeBytes,
+  };
+
+  static RequestDocument? fromJson(Object? raw) {
+    if (raw is! Map<String, Object?>) return null;
+    final List<String> ids = RequestDraft._strings(raw['fileObjectIds']);
+    if (ids.isEmpty) return null;
+    return RequestDocument(
+      fileObjectIds: ids,
+      title: raw['title'] as String? ?? '',
+      mimeType: raw['mimeType'] as String?,
+      sizeBytes: (raw['sizeBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RequestDocument &&
+      other.title == title &&
+      other.mimeType == mimeType &&
+      other.sizeBytes == sizeBytes &&
+      _sameIds(other.fileObjectIds, fileObjectIds);
+
+  @override
+  int get hashCode =>
+      Object.hash(title, mimeType, sizeBytes, Object.hashAll(fileObjectIds));
+
+  static bool _sameIds(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
 class RequestDraft {
   const RequestDraft({
     this.purpose,
     this.consultationDurationMinutes,
-    this.documentId,
-    this.documentTitle,
-    this.documentMimeType,
+    this.documents = const <RequestDocument>[],
     this.mode,
     this.notaryId,
     this.notaryName,
@@ -117,7 +202,6 @@ class RequestDraft {
     this.uploadLimitMb = uploadLimitBaseMb,
     this.note,
     this.documentTypeIds = const <String>[],
-    this.bookingDocumentIds = const <String>[],
     this.bookingInviteToken,
     this.idempotencyKey,
     this.wasSubmitted = false,
@@ -149,20 +233,74 @@ class RequestDraft {
   /// client comes to accept a price the server never issued.
   final int? consultationDurationMinutes;
 
-  final String? documentId;
-  final String? documentTitle;
+  /// Every document the client attached, in the order they chose (MUL-3).
+  ///
+  /// **A list, where it used to be one.** Adding a second document replaced the first, so a
+  /// client with a deed and an affidavit for one appointment had to book twice: two fees,
+  /// two sessions, two register entries. The server has always taken `documents[]` of any
+  /// length, and holds a fee per document.
+  final List<RequestDocument> documents;
 
-  /// The type the server **stored** the document as (`WN-222`).
-  ///
-  /// **Kept because [documentTitle] cannot carry it.** The title is the picked filename
-  /// with its extension removed, deliberately: a `.docx` is converted to PDF on the server,
-  /// so the extension the user picked is a claim about a format that may no longer exist
-  /// (`WN-178`). The result was a step that showed "Deed of Sale" and nothing else. This is
-  /// the format that does exist, reported by the server rather than inferred here.
-  ///
-  /// Null for a draft written before this field existed, and for a capture whose pages were
-  /// stored as more than one type.
-  final String? documentMimeType;
+  /// The first document's first file, or null with none attached.
+  String? get documentId =>
+      documents.isEmpty ? null : documents.first.fileObjectIds.first;
+
+  /// The first document's name. Kept for the readers that name a request by one document.
+  String? get documentTitle => documents.isEmpty ? null : documents.first.title;
+
+  /// The type the server **stored** the first document as (`WN-222`).
+  String? get documentMimeType =>
+      documents.isEmpty ? null : documents.first.mimeType;
+
+  /// Every stored file across every document, in order (`bookingDocuments`, 1..20).
+  List<String> get bookingDocumentIds => <String>[
+    for (final RequestDocument document in documents) ...document.fileObjectIds,
+  ];
+
+  /// What the attached documents already count against the aggregate cap.
+  int get attachedBytes => documents.fold<int>(
+    0,
+    (int sum, RequestDocument document) => sum + document.sizeBytes,
+  );
+
+  /// Stored files the contract allows on one request (`bookingDocuments`, 1..20).
+  static const int maxFiles = 20;
+
+  /// Whether another document may still be attached.
+  bool get canAttachMore => bookingDocumentIds.length < maxFiles;
+
+  RequestDocument? _at(int index) =>
+      index < 0 || index >= documents.length ? null : documents[index];
+
+  /// Appends [document] (MUL-3). Adding no longer replaces.
+  RequestDraft withDocument(RequestDocument document) =>
+      copyWith(documents: <RequestDocument>[...documents, document]);
+
+  RequestDraft withoutDocumentAt(int index) => _at(index) == null
+      ? this
+      : copyWith(documents: <RequestDocument>[...documents]..removeAt(index));
+
+  RequestDraft withDocumentRenamed(int index, String title) {
+    final RequestDocument? document = _at(index);
+    final String next = title.trim();
+    if (document == null || next.isEmpty) return this;
+    return copyWith(
+      documents: <RequestDocument>[...documents]
+        ..[index] = document.renamed(next),
+    );
+  }
+
+  /// Moves the document at [index] by [offset] places, staying inside the list.
+  RequestDraft withDocumentMoved(int index, int offset) {
+    final RequestDocument? document = _at(index);
+    final int target = index + offset;
+    if (document == null || _at(target) == null) return this;
+    final List<RequestDocument> next = <RequestDocument>[...documents]
+      ..removeAt(index)
+      ..insert(target, document);
+    return copyWith(documents: next);
+  }
+
   final SessionMode? mode;
   final String? notaryId;
 
@@ -234,9 +372,6 @@ class RequestDraft {
   /// The notary's own priced document types the user picked (`documentTypeIds`, 1..10).
   final List<String> documentTypeIds;
 
-  /// `fileObjectId`s from WIR-12's upload (`bookingDocuments`, 1..20).
-  final List<String> bookingDocumentIds;
-
   /// Present when the wizard was entered from an ENP's share link (WIR-5).
   final String? bookingInviteToken;
 
@@ -285,7 +420,7 @@ class RequestDraft {
     // a notarisation with no documents and allows a consultation with none, so the step
     // that collects one is satisfied either by a document or by the purpose not needing it.
     RequestStep.document =>
-      documentId != null || !effectivePurpose.requiresDocument,
+      documents.isNotEmpty || !effectivePurpose.requiresDocument,
     RequestStep.mode =>
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&
@@ -326,9 +461,7 @@ class RequestDraft {
   RequestDraft copyWith({
     AppointmentPurpose? purpose,
     int? consultationDurationMinutes,
-    String? documentId,
-    String? documentTitle,
-    String? documentMimeType,
+    List<RequestDocument>? documents,
     SessionMode? mode,
     String? notaryId,
     String? notaryName,
@@ -336,7 +469,6 @@ class RequestDraft {
     DateTime? scheduledAt,
     bool? isOnDemand,
     List<String>? documentTypeIds,
-    List<String>? bookingDocumentIds,
     String? documentType,
     bool? clientRecordingRequested,
     int? uploadLimitMb,
@@ -348,9 +480,7 @@ class RequestDraft {
     purpose: purpose ?? this.purpose,
     consultationDurationMinutes:
         consultationDurationMinutes ?? this.consultationDurationMinutes,
-    documentId: documentId ?? this.documentId,
-    documentTitle: documentTitle ?? this.documentTitle,
-    documentMimeType: documentMimeType ?? this.documentMimeType,
+    documents: documents ?? this.documents,
     mode: mode ?? this.mode,
     notaryId: notaryId ?? this.notaryId,
     notaryName: notaryName ?? this.notaryName,
@@ -358,7 +488,6 @@ class RequestDraft {
     scheduledAt: scheduledAt ?? this.scheduledAt,
     isOnDemand: isOnDemand ?? this.isOnDemand,
     documentTypeIds: documentTypeIds ?? this.documentTypeIds,
-    bookingDocumentIds: bookingDocumentIds ?? this.bookingDocumentIds,
     documentType: documentType ?? this.documentType,
     clientRecordingRequested:
         clientRecordingRequested ?? this.clientRecordingRequested,
@@ -392,9 +521,7 @@ class RequestDraft {
     consultationDurationMinutes: next == AppointmentPurpose.consultation
         ? (consultationDurationMinutes ?? ConsultationDuration.defaultMinutes)
         : null,
-    documentId: documentId,
-    documentTitle: documentTitle,
-    documentMimeType: documentMimeType,
+    documents: documents,
     mode: next.selectableModes.contains(mode) ? mode : null,
     notaryId: notaryId,
     notaryName: notaryName,
@@ -410,7 +537,6 @@ class RequestDraft {
         : uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,
-    bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
@@ -419,9 +545,7 @@ class RequestDraft {
   RequestDraft scheduledFor(DateTime when) => RequestDraft(
     purpose: purpose,
     consultationDurationMinutes: consultationDurationMinutes,
-    documentId: documentId,
-    documentTitle: documentTitle,
-    documentMimeType: documentMimeType,
+    documents: documents,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
@@ -432,7 +556,6 @@ class RequestDraft {
     clientRecordingRequested: clientRecordingRequested,
     uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
-    bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
@@ -441,9 +564,7 @@ class RequestDraft {
   RequestDraft asOnDemand() => RequestDraft(
     purpose: purpose,
     consultationDurationMinutes: consultationDurationMinutes,
-    documentId: documentId,
-    documentTitle: documentTitle,
-    documentMimeType: documentMimeType,
+    documents: documents,
     mode: mode,
     notaryId: notaryId,
     notaryName: notaryName,
@@ -454,7 +575,6 @@ class RequestDraft {
     clientRecordingRequested: clientRecordingRequested,
     uploadLimitMb: uploadLimitMb,
     documentTypeIds: documentTypeIds,
-    bookingDocumentIds: bookingDocumentIds,
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
@@ -477,9 +597,7 @@ class RequestDraft {
     'draft': jsonEncode(<String, Object?>{
       'purpose': purpose?.wireName,
       'consultationDurationMinutes': consultationDurationMinutes,
-      'documentId': documentId,
-      'documentTitle': documentTitle,
-      'documentMimeType': documentMimeType,
+      'documents': documents.map((RequestDocument d) => d.toJson()).toList(),
       'mode': mode?.wireName,
       'notaryId': notaryId,
       'notaryName': notaryName,
@@ -487,7 +605,6 @@ class RequestDraft {
       'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
       'isOnDemand': isOnDemand,
       'documentTypeIds': documentTypeIds,
-      'bookingDocumentIds': bookingDocumentIds,
       'documentType': documentType,
       'clientRecordingRequested': clientRecordingRequested,
       'uploadLimitMb': uploadLimitMb,
@@ -517,9 +634,7 @@ class RequestDraft {
             : null,
         consultationDurationMinutes:
             decoded['consultationDurationMinutes'] as int?,
-        documentId: decoded['documentId'] as String?,
-        documentTitle: decoded['documentTitle'] as String?,
-        documentMimeType: decoded['documentMimeType'] as String?,
+        documents: _documents(decoded),
         mode: SessionMode.fromWire(decoded['mode'] as String?),
         notaryId: decoded['notaryId'] as String?,
         notaryName: decoded['notaryName'] as String?,
@@ -533,7 +648,6 @@ class RequestDraft {
         scheduledAt: DateTime.tryParse(decoded['scheduledAt'] as String? ?? ''),
         isOnDemand: decoded['isOnDemand'] == true,
         documentTypeIds: _strings(decoded['documentTypeIds']),
-        bookingDocumentIds: _strings(decoded['bookingDocumentIds']),
         documentType: decoded['documentType'] as String?,
         // **`as bool?`, never `== true`.** The two differ exactly where it matters: a
         // draft written before this field existed decodes to null, which means "not yet
@@ -551,6 +665,33 @@ class RequestDraft {
     } on FormatException {
       return const RequestDraft();
     }
+  }
+
+  /// The persisted documents, or the one a draft from before MUL-3 held.
+  ///
+  /// **A draft written by an older build restores as one document**, from the single
+  /// title and the file list it kept, rather than losing the attachment the client made.
+  static List<RequestDocument> _documents(Map<String, Object?> decoded) {
+    final Object? rows = decoded['documents'];
+    if (rows is List) {
+      return <RequestDocument>[
+        for (final Object? row in rows)
+          if (RequestDocument.fromJson(row) case final RequestDocument d) d,
+      ];
+    }
+    final List<String> legacyIds = _strings(decoded['bookingDocumentIds']);
+    final String? legacyId = decoded['documentId'] as String?;
+    final List<String> ids = legacyIds.isNotEmpty
+        ? legacyIds
+        : <String>[?legacyId];
+    if (ids.isEmpty) return const <RequestDocument>[];
+    return <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: ids,
+        title: decoded['documentTitle'] as String? ?? '',
+        mimeType: decoded['documentMimeType'] as String?,
+      ),
+    ];
   }
 
   /// A persisted list of ids, ignoring anything that is not one.

@@ -83,8 +83,12 @@ void main() {
     totalPhp: 689,
   );
   final RequestDraft draft = RequestDraft(
-    documentId: 'doc-1',
-    documentTitle: 'Deed of Sale.pdf',
+    documents: <RequestDocument>[
+      RequestDocument(
+        fileObjectIds: <String>['doc-1'],
+        title: 'Deed of Sale.pdf',
+      ),
+    ],
     documentType: 'Deed of Sale',
     mode: SessionMode.remote,
     // A remote session needs the recording preference answered before the review step
