@@ -25,6 +25,7 @@ import type {
 	EsnappedInvoice,
 	EsnappedInvoiceStatus,
 } from "@/services/esnapped/esnapped-invoices"
+import { safeEsnappedPaymentUrl } from "@/services/esnapped/esnapped-invoices"
 import {
 	applyEsnappedCreditToItems,
 	buildEsnappedBilling,
@@ -66,6 +67,8 @@ export type EsnappedIntentMetadata = {
 	esnappedStatus?: EsnappedInvoiceStatus
 	esnappedDueDate?: string
 	esnappedPaymentDate?: string | null
+	/** Hosted pay page from the send response (the status endpoint does not return it). */
+	esnappedPaymentUrl?: string | null
 	billerooCompanyCode?: string
 	billerooCompanyName?: string
 	billerooCompanyOwner?: "enp" | "firm"
@@ -110,6 +113,7 @@ export type EsnappedPollResult = {
 const POLL_MIN_INTERVAL_MS = 20_000
 const OPEN_STATUSES = ["pending", "processing"] as const
 const ESNAPPED_ALREADY_SENT_STATUSES = new Set<string>(["SENT", "EMAIL_SENT", "OVERDUE", "PAID"])
+const ESNAPPED_CLOSED_STATUSES = new Set<string>(["PAID", "CANCELLED"])
 
 export function esnappedIntentMetadata(
 	intent: Pick<PaymentIntentRow, "metadata">
@@ -124,6 +128,9 @@ export function esnappedInvoiceSummary(
 ): EsnappedInvoiceSummary | null {
 	if (!intent || intent.provider !== "esnapped") return null
 	const meta = esnappedIntentMetadata(intent)
+	const payable =
+		OPEN_STATUSES.includes(intent.status as (typeof OPEN_STATUSES)[number]) &&
+		!ESNAPPED_CLOSED_STATUSES.has((meta.esnappedStatus ?? "").toUpperCase())
 	return {
 		paymentIntentId: intent.id,
 		referenceNo: meta.esnappedReferenceNo ?? null,
@@ -136,6 +143,7 @@ export function esnappedInvoiceSummary(
 		paidAt: intent.paidAt ? intent.paidAt.toISOString() : null,
 		issuing: !meta.sentAt && intent.status !== "succeeded",
 		lastError: intent.status === "succeeded" ? null : (meta.lastError ?? null),
+		paymentUrl: payable ? safeEsnappedPaymentUrl(meta.esnappedPaymentUrl) : null,
 	}
 }
 
@@ -305,7 +313,10 @@ export class QuoteEinvoiceService {
 			.limit(1)
 		if (paid) return null
 
-		const breakdown = computeMeetingPaymentBreakdown(fee, { vatApplicable: req.quoteVatApplied })
+		const breakdown = computeMeetingPaymentBreakdown(fee, {
+			vatApplicable: req.quoteVatApplied,
+			includeProcessingFee: false,
+		})
 		const reusable = await this.findReusableOpenIntent({ enbAccessRequestId }, breakdown.totalPhp)
 		if (reusable) return this.attemptIssue(reusable.id)
 		await this.supersedeOpen({ enbAccessRequestId }, "CTC quote was revised")
@@ -405,12 +416,18 @@ export class QuoteEinvoiceService {
 				await this.patchIntent(intent.id, { externalId: invoice.id, metadata: patch })
 			}
 
-			const esnappedStatus = await this.sendOrConfirmSent(creds, invoiceId)
+			const sent = await this.sendOrConfirmSent(creds, invoiceId)
 			const sentAt = new Date().toISOString()
 			const updated = await this.patchIntent(intent.id, {
 				status: "processing",
 				externalId: invoiceId,
-				metadata: { ...patch, sentAt, esnappedStatus, lastError: null },
+				metadata: {
+					...patch,
+					sentAt,
+					esnappedStatus: sent.status,
+					...(sent.paymentUrl ? { esnappedPaymentUrl: sent.paymentUrl } : {}),
+					lastError: null,
+				},
 			})
 			this.log.log(
 				`e-Snapped invoice sent intent=${intent.id} invoice=${invoiceId} company=${ctx.company.companyCode}`
@@ -471,19 +488,25 @@ export class QuoteEinvoiceService {
 		return (await this.accounts.connectedCredentialsForEnp(enpUserId))?.creds ?? null
 	}
 
-	/** Send, treating a 409 on an invoice that is already out (EMAIL_SENT/OVERDUE/PAID) as success. */
+	/**
+	 * Send, treating a 409 on an invoice that is already out (EMAIL_SENT/OVERDUE/PAID) as success.
+	 * `paymentUrl` is only known from a successful send; the 409 path has no way to recover it.
+	 */
 	private async sendOrConfirmSent(
 		creds: EsnappedCredentials,
 		invoiceId: string
-	): Promise<EsnappedInvoiceStatus> {
+	): Promise<{ status: EsnappedInvoiceStatus; paymentUrl: string | null }> {
 		try {
 			const sent = await this.esnapped.sendInvoice(creds, invoiceId)
-			return sent.status || "EMAIL_SENT"
+			return {
+				status: sent.status || "EMAIL_SENT",
+				paymentUrl: safeEsnappedPaymentUrl(sent.paymentUrl),
+			}
 		} catch (e) {
 			if (!(e instanceof EsnappedApiError) || e.status !== 409) throw e
 			const remote = await this.esnapped.getInvoiceStatus(creds, invoiceId)
 			if (!ESNAPPED_ALREADY_SENT_STATUSES.has(remote.status)) throw e
-			return remote.status
+			return { status: remote.status, paymentUrl: null }
 		}
 	}
 
@@ -778,6 +801,7 @@ export class QuoteEinvoiceService {
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
 			qreditsConsumed,
 			vatApplicable: apt.quoteVatApplied,
+			includeProcessingFee: false,
 		})
 		const outstandingCancellationFeesPhp =
 			notarialFeePhp > 0 ? await this.sumPendingCancellationFeePhp(apt.clientUserId) : 0
@@ -815,7 +839,9 @@ export class QuoteEinvoiceService {
 		notes: string
 	}> {
 		const meta = esnappedIntentMetadata(intent)
-		const breakdown = meta.feeBreakdown ?? computeMeetingPaymentBreakdown(Math.floor(intent.amount))
+		const breakdown =
+			meta.feeBreakdown ??
+			computeMeetingPaymentBreakdown(Math.floor(intent.amount), { includeProcessingFee: false })
 
 		let enpUserId: string
 		let workspaceSubOrgId: string | null = null

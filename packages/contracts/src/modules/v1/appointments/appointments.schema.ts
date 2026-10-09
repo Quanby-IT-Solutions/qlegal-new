@@ -432,6 +432,8 @@ export const EsnappedInvoiceSummarySchema = z.object({
 	/** True while the invoice has not been emailed yet (created/sending or retrying). */
 	issuing: z.boolean(),
 	lastError: z.string().nullable(),
+	/** e-Snapped hosted pay page for this invoice; null once paid/closed or when unknown. */
+	paymentUrl: z.string().nullable(),
 })
 
 export const MeetingPaymentStatusSchema = z.object({
