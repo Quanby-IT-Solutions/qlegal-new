@@ -4,16 +4,20 @@ import { env } from "@/config/env.config"
 import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
+import { AbandonedUploadsCron } from "./abandoned-uploads.cron"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { createFileStorageAdapter, FILE_STORAGE_ADAPTER } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
+import { ResumableUploadsService } from "./resumable-uploads.service"
 
 @Module({
 	controllers: [FilesController],
-	exports: [FilesService, FILE_STORAGE_ADAPTER],
+	exports: [FilesService, ResumableUploadsService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
+		ResumableUploadsService,
+		AbandonedUploadsCron,
 		AiCompressionAgentService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,

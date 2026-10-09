@@ -798,6 +798,28 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
+
+export {
+	DeregisterPushDeviceSchema,
+	PushCategoryEnum,
+	PushDeviceAckSchema,
+	PushPayloadSchema,
+	PushPlatformEnum,
+	RegisterPushDeviceSchema,
+	type PushPayload,
+	type RegisterPushDevice,
+	type DeregisterPushDevice,
+} from "./modules/v1/push/push.schema.js"
+
+export {
+	ConsentRecordSchema,
+	DataSubjectReceiptSchema,
+	DataSubjectRequestInputSchema,
+	LawfulBasisEnum,
+	WithdrawConsentInputSchema,
+	type ConsentRecord,
+	type DataSubjectReceipt,
+} from "./modules/v1/privacy/privacy.schema.js"
 export type {
 	CommissionApplicationsModuleStatus,
 	PlatformModuleStatus,
@@ -904,6 +926,21 @@ export type {
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+	EnpCommissionCertificateSchema,
+	EnpCommissionCertificateStatusEnum,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export type {
+	AdminApproveEnpCommissionCertificateInput,
+	AdminEnpCommissionCertificate,
+	AdminListEnpCommissionCertificatesInput,
+	AdminRejectEnpCommissionCertificateInput,
+	EnpCommissionCertificate,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,

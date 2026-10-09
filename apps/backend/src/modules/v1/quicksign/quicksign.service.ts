@@ -60,6 +60,7 @@ import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
+import { isDocusignEnvelopeAlreadySent } from "@/services/docusign/lib/envelope-status"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildIenPresignedAttestationInviteEmail } from "@/services/email/ien-presigned-attestation-invite-email"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
@@ -92,6 +93,7 @@ import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { MessagesService } from "../messages/messages.service"
 import { RegistryService } from "../registry/registry.service"
+import { emitInvitationReceived } from "../sessions/lib/invitation-received"
 import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
@@ -727,11 +729,14 @@ export class QuicksignService {
 		)
 		for (const [index, witness] of witnessInviteTargets.entries()) {
 			if (witness.userId) {
-				await ensureIenWitnessMeetingSignatureRequest({
+				const { newToAppointment } = await ensureIenWitnessMeetingSignatureRequest({
 					appointmentId: args.appointmentId,
 					documentFileObjectId: args.documentFileObjectId,
 					userId: witness.userId,
 				})
+				if (newToAppointment) {
+					emitInvitationReceived(this.events, args.appointmentId, [witness.userId])
+				}
 			}
 			const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
 			const invite = buildIenSigningTurnInviteEmail({
@@ -2346,14 +2351,9 @@ export class QuicksignService {
 			try {
 				const returnUrl = docusignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
 				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
-				const alreadySent =
-					envelopeStatus.status === "sent" ||
-					envelopeStatus.status === "delivered" ||
-					envelopeStatus.status === "completed" ||
-					envelopeStatus.status === "signed"
 				// DocuSign Sender View "Send" already shipped the envelope; open our return
 				// page so the QuickSign tab can mark plot complete without re-tagging.
-				if (alreadySent) {
+				if (isDocusignEnvelopeAlreadySent(envelopeStatus.status)) {
 					return { plotLink: returnUrl, projectUuid }
 				}
 

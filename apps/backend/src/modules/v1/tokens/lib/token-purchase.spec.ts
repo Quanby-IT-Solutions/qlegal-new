@@ -210,6 +210,35 @@ describe("session token charge formula (ENP-only payer)", () => {
 		expect(ninety).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 3 }])
 	})
 
+	it("debits only time blocks for a consultation, ignoring recording and upload limit", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: [],
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			clientRecordingRequested: true,
+			enpRecordingRequested: true,
+			uploadLimitMb: 50,
+		})
+		expect(debits).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 1 }])
+		expect(
+			buildSessionTokenDebitsFromParticipantCount({
+				enpUserId: "enp-1",
+				participantCount: 2,
+				documentCount: 1,
+				sessionMode: "remote",
+				appointmentPurpose: "consultation",
+				durationMinutes: 60,
+				clientRecordingRequested: true,
+				enpRecordingRequested: true,
+				uploadLimitMb: 50,
+			})
+		).toEqual([{ userId: "enp-1", entryType: "session_fee", amountTokens: 2 }])
+	})
+
 	it("skips all debits for defensive in_person consultation rows", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",
@@ -364,7 +393,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
 	})
 
-	it("adds recording opt-ins on top of consultation time blocks", () => {
+	it("ignores recording opt-ins and upload limit on consultation time blocks", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -373,15 +402,12 @@ describe("estimateSessionTokenCharge", () => {
 			durationMinutes: 30,
 			clientRecordingRequested: true,
 			enpRecordingRequested: true,
+			uploadLimitMb: 50,
 			enpUserId: "enp-1",
 		})
 
-		expect(estimate.totalTokens).toBe(3)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
-			{ label: "Client recording × 1 Qredit", tokens: 1 },
-			{ label: "ENP recording × 1 Qredit", tokens: 1 },
-		])
+		expect(estimate.totalTokens).toBe(1)
+		expect(estimate.breakdown).toEqual([{ label: "1 × 30 min × 1 Qredit", tokens: 1 }])
 	})
 
 	it("scales with declared signer count and has no meeting time note", () => {

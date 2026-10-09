@@ -398,10 +398,12 @@ export class BillerooService {
 		}
 
 		const expectedCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
-		let companyCode = firm.billerooCompanyCode?.trim() || null
-		const needsAllocate = companyCode !== expectedCode
+		const storedCode = firm.billerooCompanyCode?.trim() || null
+		const needsAllocate = storedCode !== expectedCode
+		// Both paths land on `expectedCode` — `needsAllocate` is exactly "the stored code is not it",
+		// so when it is false the stored code already equals it. Non-null, as the type requires.
+		const companyCode = expectedCode
 		if (needsAllocate) {
-			companyCode = expectedCode
 			await db
 				.update(subOrgs)
 				.set({

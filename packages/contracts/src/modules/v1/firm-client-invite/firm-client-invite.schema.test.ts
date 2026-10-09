@@ -48,7 +48,7 @@ describe("FirmClientInviteAcceptSchema", () => {
 describe("FirmClientJoinLinkSchema", () => {
 	it("requires a join URL", () => {
 		const parsed = FirmClientJoinLinkSchema.parse({
-			inviteUrl: "http://localhost:3001/join/firm/abc12345",
+			inviteUrl: "http://localhost:3201/join/firm/abc12345",
 			orgName: "Armando",
 		})
 		expect(parsed.orgName).toBe("Armando")

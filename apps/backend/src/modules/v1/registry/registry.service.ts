@@ -40,8 +40,8 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
-	type EnpLedgerSignature,
 	type EnbEntryLookupResult,
+	type EnpLedgerSignature,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
@@ -87,15 +87,16 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
-import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	getSupremeCourtAccessToken,
 	isCompleteScAddress,
@@ -109,22 +110,19 @@ import {
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
-import { env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { env } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
-import {
-	billerooRedeemLedgerMetadata,
-	TokensService,
-} from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
+import { billerooRedeemLedgerMetadata, TokensService } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -509,6 +507,7 @@ export class RegistryService {
 		private readonly scRegistry: ScRegistryAdapterService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
+		private readonly signing: DocumentSigningRegistry,
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
@@ -1102,7 +1101,14 @@ export class RegistryService {
 				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
-				const useDocusignLive = usesDocusignForLiveSigning(project.signingMode)
+				// DS-PRV-2: branch on the declared capability, not on which vendor it is.
+				// The registry reads vault provenance (project details, document code)
+				// directly from DocOnChain; vendors without a vault report completion
+				// through the provider interface instead. Per WN-215 the vault stays a
+				// DocOnChain capability, so this distinction is durable.
+				const signingProvider = this.signing.resolve({ signingMode: project.signingMode })
+				const readsVaultProvenance = signingProvider.capabilities.vaultProvenance
+				const useDocusignLive = !readsVaultProvenance
 				if (!isPreSignedProject && projectUuid) {
 					if (useDocusignLive) {
 						await this.syncMeetingSignaturesFromDocusignForRegistry(
@@ -1145,11 +1151,11 @@ export class RegistryService {
 					(dcDetails ? isDoconchainProjectCompleted(dcDetails) : false)
 				if (useDocusignLive && projectUuid) {
 					try {
-						const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
-						dcCompleted =
-							envelopeStatus.status === "completed" ||
-							envelopeStatus.status === "signed" ||
-							meetingSignaturesComplete
+						const state = await signingProvider.getState({
+							ctx: { enpUserId: args.enpUserId, enpEmail },
+							vendorDocumentId: projectUuid,
+						})
+						dcCompleted = state.status === "completed" || meetingSignaturesComplete
 					} catch {
 						dcCompleted = meetingSignaturesComplete
 					}
@@ -1661,7 +1667,10 @@ export class RegistryService {
 		}
 	}
 
-	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
+	async saveLedgerSignature(
+		enpUserId: string,
+		imageData: string | null
+	): Promise<EnpLedgerSignature> {
 		const now = new Date()
 		const [row] = await db
 			.update(enpProfiles)
@@ -1706,7 +1715,9 @@ export class RegistryService {
 				)
 				.returning({ id: registryActs.id })
 			if (repaired.length > 0) {
-				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
+				this.log.log(
+					`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`
+				)
 			}
 		} catch (e) {
 			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
@@ -3358,7 +3369,9 @@ export class RegistryService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
+			this.log.warn(
+				`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`
+			)
 			return {
 				...base,
 				status: "failed",
@@ -3367,7 +3380,8 @@ export class RegistryService {
 			}
 		}
 
-		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		const envLabel =
+			supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
 		if (result.status === "already_exists") {
 			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
 			return {

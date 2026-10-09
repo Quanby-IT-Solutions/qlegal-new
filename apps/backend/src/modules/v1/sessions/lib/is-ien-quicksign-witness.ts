@@ -182,7 +182,7 @@ export async function ensureIenWitnessMeetingSignatureRequest(args: {
 	appointmentId: string
 	documentFileObjectId: string
 	userId: string
-}): Promise<void> {
+}): Promise<{ newToAppointment: boolean }> {
 	const [existing] = await db
 		.select({ id: meetingSignatureRequests.id })
 		.from(meetingSignatureRequests)
@@ -194,7 +194,18 @@ export async function ensureIenWitnessMeetingSignatureRequest(args: {
 			)
 		)
 		.limit(1)
-	if (existing) return
+	if (existing) return { newToAppointment: false }
+
+	const [heldOnAppointment] = await db
+		.select({ id: meetingSignatureRequests.id })
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+				eq(meetingSignatureRequests.signerUserId, args.userId)
+			)
+		)
+		.limit(1)
 
 	const [apt] = await db
 		.select({ scheduledAt: appointments.scheduledAt })
@@ -231,6 +242,8 @@ export async function ensureIenWitnessMeetingSignatureRequest(args: {
 			updatedAt: now,
 		})
 		.onConflictDoNothing()
+
+	return { newToAppointment: !heldOnAppointment }
 }
 
 /**

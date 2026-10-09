@@ -1644,12 +1644,15 @@ export class SessionsService {
 		return { room, apt }
 	}
 
-	private async loadLobbyAppointmentMeta(
-		apt: typeof appointments.$inferSelect
-	): Promise<{ appointmentTitle: string; enpName: string }> {
+	private async loadLobbyAppointmentMeta(apt: typeof appointments.$inferSelect): Promise<{
+		appointmentTitle: string
+		enpName: string
+		appointmentPurpose: "notarization" | "consultation"
+	}> {
 		const names = await this.loadDisplayNames([apt.enpUserId])
 		return {
 			appointmentTitle: apt.title,
+			appointmentPurpose: apt.appointmentPurpose ?? "notarization",
 			enpName: names.get(apt.enpUserId) ?? "Electronic Notary Public",
 		}
 	}

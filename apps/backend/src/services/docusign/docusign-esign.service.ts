@@ -1,7 +1,18 @@
 import { Injectable, Logger } from "@nestjs/common"
 import docusign from "docusign-esign"
 
-import { docusignEmbeddedReturnUrl } from "@/config/env.config"
+import { docusignEmbeddedReturnUrl, env } from "@/config/env.config"
+
+import { assertDocusignEnvelopeDocumentSize } from "./lib/assert-envelope-document-size"
+
+export { isDocusignEnvelopeAlreadySent } from "./lib/envelope-status"
+import { toImageDataUrl } from "@/common/media/image-data-url"
+import { buildDocusignEventNotification } from "./lib/event-notification"
+import {
+	planRecipientUpdate,
+	stripTabIdentifiers,
+	type ExistingRecipient,
+} from "./lib/plan-recipient-update"
 
 import { DocusignAuthService } from "./docusign-auth.service"
 
@@ -57,9 +68,21 @@ export class DocusignEsignService {
 		documentName: string
 		signers: DocusignEnvelopeSigner[]
 		emailSubject?: string
+		/**
+		 * The document's size before the notarial certificate was burned in.
+		 *
+		 * Carried only so an over-limit refusal can say whether our own stamping pushed it
+		 * over — `render-notarial-stamp.ts:157` saves with `useObjectStreams: false` to keep
+		 * the seal marker readable, which grows the file. Telling someone to compress a
+		 * document that was under the limit when they uploaded it would be blaming them for
+		 * our own overhead.
+		 */
+		sourceBytes?: number
 	}): Promise<{ envelopeId: string }> {
 		const { apiClient, accountId } = await this.auth.getApiClient()
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
+
+		assertDocusignEnvelopeDocumentSize(args.pdf, args.sourceBytes)
 
 		const docBase64 = args.pdf.toString("base64")
 		const filename = args.documentName.toLowerCase().endsWith(".pdf")
@@ -89,9 +112,33 @@ export class DocusignEsignService {
 			documents: [document],
 			recipients: docusign.Recipients.constructFromObject({ signers }),
 			status: "created",
+			// DS-HOOK-1: without this DocuSign tells us nothing and signature state only
+			// advances when someone polls. Attached per envelope rather than configured
+			// account-wide so envelopes that are not ours never reach our endpoint.
+			...(buildDocusignEventNotification()
+				? { eventNotification: buildDocusignEventNotification() }
+				: {}),
 		})
 
-		const result = await envelopesApi.createEnvelope(accountId, { envelopeDefinition })
+		// **Say what was sent and how long it took** — the failure this replaces was
+		// `timeout of 60000ms exceeded` and nothing else: no document, no size, no elapsed
+		// time, so "DocuSign is slow" and "this PDF is too big to upload in a minute" were
+		// indistinguishable. The envelope carries the PDF base64-encoded inline, which is
+		// ~33% larger than the file on disk, and that inflated number is the one that has
+		// to cross the wire inside the budget.
+		const startedAt = Date.now()
+		let result
+		try {
+			result = await envelopesApi.createEnvelope(accountId, { envelopeDefinition })
+		} catch (e) {
+			const elapsedMs = Date.now() - startedAt
+			this.log.error(
+				`DocuSign createEnvelope failed after ${elapsedMs}ms — ` +
+					`pdf=${args.pdf.length}B base64=${docBase64.length}B ` +
+					`budget=${env.DOCUSIGN_TIMEOUT_MS}ms signers=${args.signers.length}`
+			)
+			throw e
+		}
 		const envelopeId = result.envelopeId?.trim()
 		if (!envelopeId) {
 			throw new Error("DocuSign createEnvelope did not return envelopeId")
@@ -100,7 +147,16 @@ export class DocusignEsignService {
 		return { envelopeId }
 	}
 
-	/** Replace draft recipients before sender view / send (after witnesses are added). */
+	/**
+	 * Bring draft recipients in line with QLegal's signer list.
+	 *
+	 * Tabs belong to recipients in DocuSign, so deleting a recipient deletes the
+	 * fields the ENP placed on them. This used to delete and recreate everyone
+	 * unconditionally, which silently erased a completed plot whenever the ENP came
+	 * back to QLegal without pressing Send inside Sender View. Now the recipient set
+	 * is only rebuilt when it actually changed, and any placed fields are carried
+	 * across that rebuild.
+	 */
 	async updateDraftSigners(args: {
 		envelopeId: string
 		signers: DocusignEnvelopeSigner[]
@@ -108,34 +164,55 @@ export class DocusignEsignService {
 		const { apiClient, accountId } = await this.auth.getApiClient()
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
 
-		const existing = await envelopesApi.listRecipients(accountId, args.envelopeId)
-		const existingSigners = (existing.signers ?? []).filter((s: { recipientId?: string }) =>
-			Boolean(s.recipientId?.trim())
-		)
-		if (existingSigners.length) {
+		// includeTabs so a rebuild can put the ENP's fields back.
+		const existing = await envelopesApi.listRecipients(accountId, args.envelopeId, {
+			includeTabs: "true",
+		})
+		const existingSigners = (existing.signers ?? []) as ExistingRecipient[]
+
+		const plan = planRecipientUpdate(existingSigners, args.signers)
+		if (plan.action === "keep") {
+			this.log.debug(
+				`DocuSign recipients untouched on …${args.envelopeId.slice(-12)}: ${plan.reason}`
+			)
+			return
+		}
+
+		const withIds = existingSigners.filter(s => Boolean(s.recipientId?.trim()))
+		if (withIds.length) {
 			await envelopesApi.deleteRecipients(accountId, args.envelopeId, {
 				recipients: docusign.Recipients.constructFromObject({
-					signers: existingSigners.map((s: { recipientId?: string }) =>
+					signers: withIds.map(s =>
 						docusign.Signer.constructFromObject({ recipientId: s.recipientId })
 					),
 				}),
 			})
 		}
 
-		const signers = args.signers.map((s, index) =>
-			docusign.Signer.constructFromObject({
+		let carried = 0
+		const signers = args.signers.map((s, index) => {
+			const tabs = plan.tabsByEmail.get(s.email.trim().toLowerCase())
+			if (tabs) carried++
+			return docusign.Signer.constructFromObject({
 				email: s.email,
 				name: s.name,
 				recipientId: String(index + 1),
 				routingOrder: String(s.routingOrder),
 				clientUserId: s.clientUserId,
 				roleName: s.role ?? "signer",
+				// Re-attach without the vendor ids, which belong to the deleted recipients.
+				...(tabs ? { tabs: stripTabIdentifiers(tabs) } : {}),
 			})
-		)
+		})
 
 		await envelopesApi.updateRecipients(accountId, args.envelopeId, {
 			recipients: docusign.Recipients.constructFromObject({ signers }),
 		})
+		if (carried) {
+			this.log.debug(
+				`DocuSign recipients rebuilt on …${args.envelopeId.slice(-12)}; carried placed fields for ${carried} signer(s)`
+			)
+		}
 	}
 
 	/** Embedded sender view — ENP places signature tabs (replaces DocOnChain plot). */
@@ -335,23 +412,30 @@ export class DocusignEsignService {
 		}
 		if (!recipientId) return null
 
+		// Fetched directly rather than through the SDK: the SDK hands binary bodies
+		// back as UTF-8-decoded strings, which turns every non-ASCII byte into U+FFFD
+		// and cannot be undone. A real capture came through 95.6% 0xFD — a valid
+		// GIF header followed by noise, which the notarial book then rendered as a
+		// black box. See common/media/image-data-url.ts.
+		const { accessToken, basePath, accountId: restAccountId } = await this.auth.getRestContext()
+
 		const tryFetch = async (includeChrome: boolean): Promise<Buffer | null> => {
+			const url =
+				`${basePath}/v2.1/accounts/${encodeURIComponent(restAccountId)}` +
+				`/envelopes/${encodeURIComponent(args.envelopeId)}` +
+				`/recipients/${encodeURIComponent(recipientId!)}/signature_image` +
+				`?include_chrome=${includeChrome ? "true" : "false"}`
 			try {
-				const image = await envelopesApi.getRecipientSignatureImage(
-					accountId,
-					args.envelopeId,
-					recipientId!,
-					{ includeChrome: includeChrome ? "true" : "false" }
-				)
-				if (Buffer.isBuffer(image)) return image
-				if (image instanceof Uint8Array) return Buffer.from(image)
-				if (typeof image === "string") return Buffer.from(image, "binary")
-				if (image && typeof image === "object" && "data" in (image as object)) {
-					const data = (image as { data: unknown }).data
-					if (Buffer.isBuffer(data)) return data
-					if (data instanceof Uint8Array) return Buffer.from(data)
+				const res = await fetch(url, {
+					headers: { Authorization: `Bearer ${accessToken}`, Accept: "image/*" },
+				})
+				if (!res.ok) {
+					this.log.debug(
+						`DocuSign signature image envelope=…${args.envelopeId.slice(-12)} recipient=${recipientId} chrome=${includeChrome}: HTTP ${res.status}`
+					)
+					return null
 				}
-				return null
+				return Buffer.from(await res.arrayBuffer())
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(
@@ -362,8 +446,16 @@ export class DocusignEsignService {
 		}
 
 		const buf = (await tryFetch(false)) ?? (await tryFetch(true))
-		if (!buf?.length) return null
-		return `data:image/png;base64,${buf.toString("base64")}`
+		// Labels the bytes with what they actually are — DocuSign returns GIF here,
+		// not PNG — and refuses anything unidentifiable rather than storing a broken
+		// image in the notarial book.
+		const dataUrl = toImageDataUrl(buf)
+		if (!dataUrl && buf?.length) {
+			this.log.warn(
+				`DocuSign signature image envelope=…${args.envelopeId.slice(-12)} recipient=${recipientId} was not a usable image (${buf.length} bytes); not recorded`
+			)
+		}
+		return dataUrl
 	}
 
 	async downloadCombinedPdf(envelopeId: string): Promise<Buffer> {

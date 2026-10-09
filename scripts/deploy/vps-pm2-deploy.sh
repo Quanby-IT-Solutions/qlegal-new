@@ -9,7 +9,20 @@ API_PROCESS="${API_PROCESS:-stg-qlegal-quanbyai-api}"
 LOG_FILE="${LOG_FILE:-/var/log/stg-qlegal.quanbyai.com.log}"
 LOCK_FILE="${LOCK_FILE:-/tmp/qlegal-${ENVIRONMENT}-deploy.lock}"
 
+if ! { mkdir -p "$(dirname "$LOG_FILE")" && touch "$LOG_FILE"; } 2>/dev/null; then
+	LOG_FALLBACK_FROM="$LOG_FILE"
+	LOG_FILE="${HOME:-/tmp}/qlegal-${ENVIRONMENT}.log"
+	if ! touch "$LOG_FILE" 2>/dev/null; then
+		LOG_FILE="/tmp/qlegal-${ENVIRONMENT}.log"
+		touch "$LOG_FILE"
+	fi
+fi
+
 exec > >(tee -a "$LOG_FILE") 2>&1
+if [[ -n "${LOG_FALLBACK_FROM:-}" ]]; then
+	echo "[$(date -Is)] [deploy-$ENVIRONMENT] log file $LOG_FALLBACK_FROM is not writable; using $LOG_FILE"
+fi
+
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
 	echo "[$(date -Is)] [deploy-$ENVIRONMENT] another deploy is already running"

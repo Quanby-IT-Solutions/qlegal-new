@@ -67,11 +67,9 @@ describe("estimateSessionTokenCharge", () => {
 			durationMinutes: 30,
 			uploadLimitMb: 50,
 		})
-		expect(consultation.totalTokens).toBe(2)
-		expect(consultation.breakdown.at(-1)).toEqual({
-			label: "Upload limit upgrade (50 MB) × 1 Qredit",
-			tokens: 1,
-		})
+		// A consultation has no upload cap, so the 50 MB upgrade is ignored.
+		expect(consultation.totalTokens).toBe(1)
+		expect(consultation.breakdown).toEqual([{ label: "1 × 30 min × 1 Qredit", tokens: 1 }])
 	})
 
 	it("adds +1 Qredit for client recording and +1 for ENP recording", () => {
@@ -249,23 +247,28 @@ describe("estimateSessionTokenCharge", () => {
 		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
 	})
 
-	it("adds recording opt-ins to consultation totals", () => {
-		const estimate = estimateSessionTokenCharge({
+	it("ignores recording opt-ins and upload limit on a consultation (time blocks only)", () => {
+		const base = {
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
-			sessionMode: "remote",
-			appointmentPurpose: "consultation",
-			clientRecordingRequested: true,
-			enpRecordingRequested: true,
+			sessionMode: "remote" as const,
+			appointmentPurpose: "consultation" as const,
+			durationMinutes: 60,
 			enpUserId: "enp-1",
-		})
-
-		expect(estimate.totalTokens).toBe(3)
-		expect(estimate.breakdown).toEqual([
-			{ label: "1 × 30 min × 1 Qredit", tokens: 1 },
-			{ label: "Client recording × 1 Qredit", tokens: 1 },
-			{ label: "ENP recording × 1 Qredit", tokens: 1 },
-		])
+		}
+		const plain = estimateSessionTokenCharge(base)
+		for (const extra of [
+			{ clientRecordingRequested: true },
+			{ enpRecordingRequested: true },
+			{ clientRecordingRequested: true, enpRecordingRequested: true },
+			{ uploadLimitMb: 50 },
+			{ clientRecordingRequested: true, enpRecordingRequested: true, uploadLimitMb: 50 },
+		]) {
+			const estimate = estimateSessionTokenCharge({ ...base, ...extra })
+			expect(estimate.totalTokens).toBe(2)
+			expect(estimate.breakdown).toEqual([{ label: "2 × 30 min × 1 Qredit", tokens: 2 }])
+			expect(estimate).toEqual(plain)
+		}
 	})
 })
 

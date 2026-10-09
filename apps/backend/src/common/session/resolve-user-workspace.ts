@@ -106,10 +106,7 @@ export async function ensureClientPersonalSubOrgId(
 					.update(clientProfiles)
 					.set({ subOrgId: enpOrg.id, updatedAt: new Date() })
 					.where(
-						and(
-							eq(clientProfiles.userId, userId),
-							eq(clientProfiles.platformId, profilePlatformId)
-						)
+						and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
 					)
 			}
 			return enpOrg.id
@@ -134,7 +131,9 @@ export async function ensureClientPersonalSubOrgId(
 		await db
 			.update(clientProfiles)
 			.set({ subOrgId: personalId, updatedAt: now })
-			.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId)))
+			.where(
+				and(eq(clientProfiles.userId, userId), eq(clientProfiles.platformId, profilePlatformId))
+			)
 	} else {
 		const [resolvedClient] = await db
 			.insert(clientProfiles)

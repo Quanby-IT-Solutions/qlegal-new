@@ -441,6 +441,12 @@ export const MeetingPaymentStatusSchema = z.object({
 	breakdown: MeetingFeeBreakdownSchema,
 	paid: z.boolean(),
 	paymentIntentId: z.string().nullable(),
+	/**
+	 * What the client quotes to support and sees on their receipt, once paid: the e-Snapped
+	 * invoice number, else the gateway's transaction id, else `SIM-…` for a dev-simulated
+	 * payment. Null until paid.
+	 */
+	referenceNumber: z.string().nullable().optional(),
 	status: z
 		.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"])
 		.nullable(),

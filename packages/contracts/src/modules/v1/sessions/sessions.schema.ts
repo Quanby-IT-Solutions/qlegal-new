@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { AppointmentPurposeEnum } from "../appointments/appointments.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
@@ -57,6 +58,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		displayName: z.string(),
 		appointmentTitle: z.string(),
 		enpName: z.string(),
+		/** Whether this is a consultation or a notarisation, so the lobby can adapt before join. */
+		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 		/** Present for guest_signer lobby checks when the ENP chose a role at invite time. */
 		guestIntendedRole: SessionGuestIntendedRoleSchema.optional(),
 		/** HyperVerge onboarding completed (successful transaction on file). */

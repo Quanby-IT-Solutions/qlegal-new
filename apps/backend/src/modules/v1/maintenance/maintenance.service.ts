@@ -159,6 +159,9 @@ export class MaintenanceService {
 		return {
 			enabled: row?.enabled ?? false,
 			message: row?.message ?? null,
+			// BEN-4. Null when unset, which is the shipped state and means "no minimum".
+			minimumIosVersion: row?.minimumIosVersion ?? null,
+			minimumAndroidVersion: row?.minimumAndroidVersion ?? null,
 		}
 	}
 
@@ -166,12 +169,25 @@ export class MaintenanceService {
 	async setMode(input: SetModeInput, actorUserId: string): Promise<MaintenanceStatusDto> {
 		const message = input.message?.trim() ? input.message.trim() : null
 		const now = new Date()
+		// **Omitted means unchanged; explicit null clears.** A setter that treated an
+		// absent field as "clear it" would let an operator toggling maintenance mode
+		// silently drop the minimum version, which is the field that stops an incompatible
+		// build — exactly when an incident is already underway.
+		const minimums = {
+			...(input.minimumIosVersion !== undefined
+				? { minimumIosVersion: input.minimumIosVersion }
+				: {}),
+			...(input.minimumAndroidVersion !== undefined
+				? { minimumAndroidVersion: input.minimumAndroidVersion }
+				: {}),
+		}
 		const [row] = await db
 			.insert(maintenanceMode)
 			.values({
 				id: MAINTENANCE_MODE_ROW_ID,
 				enabled: input.enabled,
 				message,
+				...minimums,
 				updatedByUserId: actorUserId,
 				updatedAt: now,
 			})
@@ -180,6 +196,7 @@ export class MaintenanceService {
 				set: {
 					enabled: input.enabled,
 					message,
+					...minimums,
 					updatedByUserId: actorUserId,
 					updatedAt: now,
 				},
@@ -188,6 +205,8 @@ export class MaintenanceService {
 		return {
 			enabled: row?.enabled ?? input.enabled,
 			message: row?.message ?? message,
+			minimumIosVersion: row?.minimumIosVersion ?? null,
+			minimumAndroidVersion: row?.minimumAndroidVersion ?? null,
 		}
 	}
 }

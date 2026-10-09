@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
@@ -36,7 +36,7 @@ import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
 	assertSameFirmOrIndependent,
-	FIRM_OPEN_POOL_MESSAGE,
+	enpMayTakeOpenUpload,
 	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -54,10 +54,47 @@ import {
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+
+/**
+ * What the converter is asked to turn into a PDF.
+ *
+ * **Photographs belong here as much as Word documents do.** FR-DOC-02's first upload route
+ * is "photograph paper pages", and the picker offers it first — but a photograph arrived as
+ * a JPEG and stayed one, and `createProjectUuidFromPdfFile` refuses anything that is not a
+ * PDF with "Signing requires a PDF". So the app's most prominent way to bring in a document
+ * produced a document that could not be notarised.
+ *
+ * The image formats are exactly those Gotenberg's LibreOffice route accepts. `image/heic`
+ * and `image/heif` are deliberately absent — LibreOffice cannot read them, so listing them
+ * would swap a stored HEIC for a failed conversion and the same stored HEIC. iOS's picker
+ * re-encodes to JPEG on the way out, so the camera path does not produce them; a HEIC
+ * arriving from the file picker is refused by `assertConvertibleImage` below.
+ */
+const CONVERTIBLE_MIMES = new Set<string>([
+	"application/msword",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"image/jpeg",
+	"image/png",
+	"image/tiff",
+	"image/bmp",
+	"image/gif",
+])
+
+/** A conversion that has not answered by now is not going to save this upload. */
+const CONVERT_TIMEOUT_MS = 30_000
+
+/** Gotenberg's own default. Legibility is a legal requirement, so this is not tuned down. */
+const COMPRESS_IMAGE_QUALITY = 80
+
+/** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
+const COMPRESS_TIMEOUT_MS = 120_000
 
 export type FileUploadResult = {
 	fileObjectId: string
+	/** The mime actually stored, after conversion and compression (`WN-222`). */
+	mimeType: string
 	compression?: AiCompressionReport
 }
 
@@ -99,6 +136,7 @@ const PURPOSES = [
 	"legal_template_upload",
 	"org_logo",
 	"void_request_attachment",
+	"enp_commission_certificate",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -124,7 +162,7 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 
 @Injectable()
 export class FilesService {
-	private readonly logger = new Logger(FilesService.name)
+	private readonly log = new Logger(FilesService.name)
 
 	constructor(
 		@Inject(FILE_STORAGE_ADAPTER)
@@ -171,21 +209,33 @@ export class FilesService {
 		}
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
-		assertFileSizeForBucket(bucket, args.file.size)
-		assertFileSizeForPurpose(purpose, args.file.size)
 
-		let uploadPath = args.file.path
-		let uploadMime = args.file.mimetype
-		let uploadSize = args.file.size
-		let uploadOriginalName = args.file.originalname
+		// **Compressed before it is measured, not after it is refused.**
+		// A 40MB phone-camera scan of a four-page deed is the ordinary oversized upload —
+		// the size comes from how it was captured, not from what it says — and rejecting it
+		// asks a notary to do image processing the platform can do itself. Runs ahead of the
+		// size assertions on purpose: compressing after the refusal would be pointless, and
+		// refusing a document we could have saved is the failure this exists to prevent.
+		const file = await this.compressedForSigning(args.file, purpose)
+
+		assertFileSizeForBucket(bucket, file.size)
+		assertFileSizeForPurpose(purpose, file.size)
+
+		// The compression agent runs on what the converter produced, not on what arrived: a
+		// photograph is a PDF by now, and compressing the JPEG we already replaced would
+		// measure and store the wrong file.
+		let uploadPath = file.path
+		let uploadMime = file.mimetype
+		let uploadSize = file.size
+		let uploadOriginalName = file.originalname
 		let compressionReport: AiCompressionReport | undefined
 		let compressedTempPath: string | undefined
 
 		const compression = await this.compressionAgent.optimizeUpload({
-			filePath: args.file.path,
-			mime: args.file.mimetype,
-			originalName: args.file.originalname,
-			originalSizeBytes: args.file.size,
+			filePath: file.path,
+			mime: file.mimetype,
+			originalName: file.originalname,
+			originalSizeBytes: file.size,
 			purpose,
 		})
 
@@ -237,7 +287,7 @@ export class FilesService {
 						contentType: args.file.mimetype,
 					})
 				} catch (error) {
-					this.logger.warn(
+					this.log.warn(
 						`AI Compression Agent could not store original sidecar for ${objectId}: ${
 							error instanceof Error ? error.message : "unknown"
 						}`
@@ -274,13 +324,19 @@ export class FilesService {
 				return created
 			})
 
+			// **The stored mime, not the declared one** (`WN-222`). By this point
+			// `asPdfIfConvertible` and the compression agent have both run, so a `.docx` that
+			// converted reports `application/pdf` and one that did not reports the Word type it
+			// still is. That difference is the only thing that lets a client say which file the
+			// notary will actually open, and it is the fact the mobile upload card now shows.
 			return {
 				fileObjectId: row!.id,
+				mimeType: uploadMime,
 				...(compressionReport ? { compression: compressionReport } : {}),
 			}
 		} finally {
 			try {
-				await unlink(args.file.path)
+				await unlink(file.path)
 			} catch {
 				// temp file may already be removed
 			}
@@ -361,23 +417,257 @@ export class FilesService {
 	/**
 	 * Principal open-pool upload: stores under the client's personal sub-org so any
 	 * certified ENP can view after the request is posted (via document-review access).
+	 *
+	 * **A firm client's document lands in the firm, and is no longer refused** (`WN-223`).
+	 * This threw `FIRM_OPEN_POOL_MESSAGE` at every firm client, which made the whole mobile
+	 * document step a dead end for them: the wizard has no notary picker, so the only upload
+	 * route it can take is this one. The refusal was also in the wrong place. Storing a file
+	 * exposes it to nobody — what decides who may see a document is the review request built
+	 * from it, and `DocumentReviewRequestsService` scopes the pool by firm at every point
+	 * that matters (listing, opening, claiming, notifying). Keeping the file in the firm's
+	 * sub-org is what makes that scoping true of the bytes as well as the row.
 	 */
 	async uploadOpenDocumentForClient(args: {
 		userId: string
 		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string }> {
-		if (args.activeContext === "firm" && (await firmSubOrgIdForClientUser(args.userId))) {
-			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
-		}
-		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
+	}): Promise<FileUploadResult> {
+		this.assertConvertibleImage(args.file)
+		const firmSubOrgId = await firmSubOrgIdForClientUser(args.userId)
+		const subOrgId = firmSubOrgId ?? (await this.ensureClientPersonalSubOrgId(args.userId))
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
-			file: args.file,
+			file: await this.asPdfIfConvertible(args.file),
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * Shrinks an oversized scan before it is measured, stored or signed.
+	 *
+	 * **The size of a notarial PDF says how it was captured, not what it contains.** A
+	 * twelve-page deed exported from Word is under 2MB; the same deed photographed with a
+	 * phone is 40MB. DocuSign refuses documents over 25MB, so the second one could never be
+	 * notarised — and the platform accepted it anyway and only said so at `createEnvelope`,
+	 * mid-session, as a bare `413`.
+	 *
+	 * Downsampling the images fixes the actual problem rather than the symptom. Chunked
+	 * upload would get the same 40MB past DocuSign and leave it 40MB everywhere else: in
+	 * the mobile signing WebView over cellular data, in storage forever, on the client's
+	 * device.
+	 *
+	 * **Before signing, never after.** The instrument the parties sign must be the one that
+	 * gets sealed, so re-encoding a signed document would be tampering. Here the document
+	 * has not been signed, plotted or stamped — it has only just arrived.
+	 *
+	 * Best-effort in both directions: a converter that is absent, down or unhelpful leaves
+	 * the original untouched, and the size guard behind this still refuses what cannot be
+	 * signed. The result is used **only when it is actually smaller** — an already-optimised
+	 * or text-only PDF can come back larger, and storing a worse file to run a compressor is
+	 * the opposite of the point.
+	 */
+	private async compressedForSigning(
+		file: Express.Multer.File,
+		purpose: QlegalFilePurpose
+	): Promise<Express.Multer.File> {
+		if (
+			!shouldOptimizeForSigning({
+				purpose,
+				mimetype: file.mimetype,
+				sizeBytes: file.size,
+			})
+		) {
+			return file
+		}
+
+		// Same `process.env` read as `asPdfIfConvertible`, and for the same reason — see its note.
+		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) {
+			this.log.warn(
+				`Storing a ${Math.round(file.size / (1024 * 1024))}MB document uncompressed: ` +
+					`DOCUMENT_CONVERTER_URL is not set`
+			)
+			return file
+		}
+
+		try {
+			const source = await readFile(file.path)
+			const started = Date.now()
+			const form = new FormData()
+			form.append(
+				"files",
+				new Blob([new Uint8Array(source)], { type: "application/pdf" }),
+				file.originalname
+			)
+			// 1-100. 80 is Gotenberg's own default and the point where scanned text stops
+			// visibly degrading — legibility is a legal requirement of the record, not a
+			// preference, so this is deliberately not tuned for maximum shrinkage.
+			form.append("imageQuality", String(COMPRESS_IMAGE_QUALITY))
+
+			const response = await fetch(`${converter.replace(/\/$/, "")}/forms/pdfengines/optimize`, {
+				method: "POST",
+				body: form,
+				signal: AbortSignal.timeout(COMPRESS_TIMEOUT_MS),
+			})
+			if (!response.ok) throw new Error(`converter answered ${response.status}`)
+
+			const optimised = Buffer.from(await response.arrayBuffer())
+			if (optimised.length === 0) throw new Error("converter returned an empty document")
+			if (optimised.length >= source.length) {
+				this.log.log(
+					`Kept the original ${source.length}B document: optimising returned ` +
+						`${optimised.length}B`
+				)
+				return file
+			}
+
+			const tmpPath = join(os.tmpdir(), `optimised-${randomUUID()}.pdf`)
+			await writeFile(tmpPath, optimised)
+			// `uploadMultipart` unlinks the path it is handed, so the original is removed
+			// here or it accumulates in the temp directory — the rule `asPdfIfConvertible` follows.
+			await unlink(file.path).catch(() => undefined)
+			this.log.log(
+				`Optimised document in ${Date.now() - started}ms ` +
+					`(${source.length} -> ${optimised.length} bytes)`
+			)
+			return { ...file, path: tmpPath, size: optimised.length } as Express.Multer.File
+		} catch (error: unknown) {
+			// Stored as-is. The size guard decides whether it may proceed, and it will say
+			// so in words the ENP can act on.
+			this.log.warn(
+				`Storing the document uncompressed: ` +
+					`${error instanceof Error ? error.message : String(error)}`
+			)
+			return file
+		}
+	}
+
+	/**
+	 * Converts an uploaded document to PDF before it is stored (`WN-172`, `WN-173`).
+	 *
+	 * **Parity, in the one place both clients pass through.** The browser converts before
+	 * uploading — `apps/web/features/appointments/lib/convert-file-to-pdf.ts` — and the
+	 * mobile client sends what it was given, so the same document was stored as a PDF from
+	 * one client and a `.docx` from the other. The single-shot route and the resumable
+	 * route's `complete()` both land here and nothing else calls this method, so one
+	 * conversion covers both clients and cannot drift apart again.
+	 *
+	 * **LibreOffice, not a text extractor, and that is the whole point** (`WN-173`). The
+	 * first attempt reused `convertDocxBufferToPdfWithPdfLib`, which is
+	 * `mammoth.extractRawText` redrawn as plain Times Roman: it discards bold, headings,
+	 * tables, images, signature blocks and every scrap of layout. For a notarisation product
+	 * that is not a conversion, it is a summary — a deed rendered as unformatted text is not
+	 * the deed. LibreOffice renders the document as written, and reads the legacy `.doc`
+	 * that `mammoth` cannot open, which is the format clients actually arrive with.
+	 *
+	 * **Unconfigured means store the original, never flatten it.** Without a converter the
+	 * file is passed through untouched and the bucket rules decide: `.docx` is accepted,
+	 * `.doc` is refused with advice. Both are honest. A lossy fallback would be the worst of
+	 * the three, because it succeeds.
+	 *
+	 * **A failed conversion also stores the original.** A document reaching the notary as a
+	 * `.docx` or a photograph beats refusing a file that is perfectly valid — and if it is a
+	 * `.doc`, the bucket refuses it with the same advice the client already gives.
+	 *
+	 * **Photographs go through the same door.** FR-DOC-02's first upload route is "photograph
+	 * paper pages" and the picker offers it first, but the image stayed an image and signing
+	 * refuses anything that is not a PDF — so the most prominent way into the app produced a
+	 * document that could not be notarised.
+	 */
+	/**
+	 * Refuses an image this pipeline can never turn into a PDF, at the moment it is offered.
+	 *
+	 * **The alternative is a failure three screens later.** An unconvertible image uploads
+	 * cleanly, sits in the list looking like a document, and only fails when signing starts
+	 * — `createProjectUuidFromPdfFile` refuses anything that is not a PDF. By then the user
+	 * is in a session with a notary waiting, and the thing to fix is back at the picker.
+	 *
+	 * **Only formats that will never convert.** A `jpeg` that is still a `jpeg` means the
+	 * converter was down, which is transient and already has an answer: store the original
+	 * and say so. A `heic` will not convert on the next attempt either, so retrying is not
+	 * the advice to give.
+	 */
+	private assertConvertibleImage(file: Express.Multer.File): void {
+		const mime = file.mimetype.toLowerCase()
+		if (!mime.startsWith("image/")) return
+		if (CONVERTIBLE_MIMES.has(mime)) return
+
+		// Named, because "unsupported file type" sends the user back to guess which part of
+		// the file was wrong.
+		const format = mime.slice("image/".length).toUpperCase()
+		throw new BadRequestException(
+			`${format} photos can't be turned into a document. ` +
+				`Use "Take a photo" to capture it with the app, ` +
+				`or save it as a JPEG or PNG and try again.`
+		)
+	}
+
+	private async asPdfIfConvertible(file: Express.Multer.File): Promise<Express.Multer.File> {
+		if (!CONVERTIBLE_MIMES.has(file.mimetype.toLowerCase())) return file
+
+		// **Read from `process.env`, not from `env`** — and that is not laziness. The
+		// validated config is `@t3-oss/env-core`, which ships ESM only; importing it here
+		// pulls it into this module's chain and Jest cannot parse it, taking
+		// `files.service.spec` down with it. The schema in `env.config.ts` still declares
+		// and validates this variable at boot, so a malformed URL fails fast; this is the
+		// same value, read where a unit test can still reach the file.
+		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) {
+			this.log.log(`Storing ${file.mimetype} unconverted: DOCUMENT_CONVERTER_URL is not set`)
+		}
+		if (!converter) return file
+
+		try {
+			const source = await readFile(file.path)
+			const started = Date.now()
+			const form = new FormData()
+			form.append(
+				"files",
+				new Blob([new Uint8Array(source)], { type: file.mimetype }),
+				file.originalname
+			)
+			const response = await fetch(`${converter.replace(/\/$/, "")}/forms/libreoffice/convert`, {
+				method: "POST",
+				body: form,
+				signal: AbortSignal.timeout(CONVERT_TIMEOUT_MS),
+			})
+			if (!response.ok) throw new Error(`converter answered ${response.status}`)
+
+			const pdf = Buffer.from(await response.arrayBuffer())
+			if (pdf.length === 0) throw new Error("converter returned an empty document")
+
+			const tmpPath = join(os.tmpdir(), `converted-${randomUUID()}.pdf`)
+			await writeFile(tmpPath, pdf)
+			// `uploadMultipart` unlinks the path it is given, which is now the PDF — so the
+			// source is removed here or it accumulates in the temp directory.
+			await unlink(file.path).catch(() => undefined)
+			// **Says so, both ways** (`WN-177`). A conversion that succeeds silently and one
+			// that fails silently look identical from outside, and "why is the notary
+			// looking at a .docx?" is then a question with no answer anywhere. The mime is
+			// the one fact that settles it.
+			this.log.log(
+				`Converted ${file.mimetype} to application/pdf in ${Date.now() - started}ms ` +
+					`(${source.length} -> ${pdf.length} bytes)`
+			)
+			return {
+				...file,
+				path: tmpPath,
+				mimetype: "application/pdf",
+				size: pdf.length,
+				// Any convertible extension, not just Word's: a photograph called
+				// `IMG_0421.jpg` must not be stored as `IMG_0421.jpg.pdf`.
+				originalname: file.originalname.replace(/\.(docx?|jpe?g|png|tiff?|bmp|gif)$/i, "") + ".pdf",
+			} as Express.Multer.File
+		} catch (error: unknown) {
+			// Still stored, still not fatal — but no longer invisible.
+			this.log.warn(
+				`Storing ${file.mimetype} unconverted: ` +
+					`${error instanceof Error ? error.message : String(error)}`
+			)
+			return file
+		}
 	}
 
 	/**
@@ -442,6 +732,52 @@ export class FilesService {
 			rawPurpose: "legal_template_upload",
 			allowLegalTemplateUpload: true,
 		})
+	}
+
+	/** Onboarding applicant uploads their commission status certificate for admin review. */
+	async uploadEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" }> {
+		const [enp] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				status: enpProfiles.commissionCertificateStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Start the ENP application before uploading a certificate")
+		}
+		if (enp.courseCompletedAt || enp.status === "approved") {
+			throw new BadRequestException("Your ENP application is already approved")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: fileObjectId,
+				commissionCertificateStatus: "pending",
+				commissionCertificateSubmittedAt: new Date(),
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, args.userId))
+
+		return { fileObjectId, status: "pending" }
 	}
 
 	async uploadIntakeTemplateForFirmAdmin(args: {
@@ -700,6 +1036,14 @@ export class FilesService {
 			if (enpCert) {
 				return row
 			}
+			const [onboardingCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.commissionCertificateFileObjectId, fileId))
+				.limit(1)
+			if (onboardingCert) {
+				return row
+			}
 			const [commissionCert] = await db
 				.select({ id: enpCommissions.id })
 				.from(enpCommissions)
@@ -818,7 +1162,14 @@ export class FilesService {
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, ctx.userId))
 					.limit(1)
-				if (enp?.certificateStatus === "certified") {
+				// **Certified is not enough; the pool has to match** (`WN-223`). An unclaimed
+				// upload from a firm's client belongs to that firm, and this branch handed its
+				// bytes to every certified ENP on the platform — a wider door than the request
+				// row itself, which `claim` and `assertAccessOrOpenPool` already scope.
+				if (
+					enp?.certificateStatus === "certified" &&
+					(await enpMayTakeOpenUpload(reviewLink.clientUserId, ctx.userId))
+				) {
 					return row
 				}
 			}
@@ -1001,7 +1352,7 @@ export class FilesService {
 		try {
 			return await this.copyStoredObjectForEnp(source, args)
 		} catch (error) {
-			this.logger.warn(
+			this.log.warn(
 				`Storage-side copy of ${source.id} failed, falling back to re-upload: ${
 					error instanceof Error ? error.message : "unknown"
 				}`

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { readFileSync } from "node:fs"
 import docusign from "docusign-esign"
 
+import { loadDocusignPrivateKeyPem } from "@/common/security/docusign-private-key"
 import { docusignConfigured, env } from "@/config/env.config"
 
 type CachedToken = {
@@ -15,6 +15,7 @@ type CachedToken = {
 export class DocusignAuthService {
 	private readonly log = new Logger(DocusignAuthService.name)
 	private cache: CachedToken | null = null
+	private privateKeyPem: string | null = null
 
 	isConfigured(): boolean {
 		return docusignConfigured()
@@ -28,10 +29,32 @@ export class DocusignAuthService {
 		return `https://${oauthHost}/oauth/auth?response_type=code&scope=${scopes}&client_id=${clientId}&redirect_uri=${redirectUri}`
 	}
 
+	/**
+	 * Token, base path and account for calls that must bypass the SDK.
+	 *
+	 * The SDK decodes some binary responses as text, which destroys them
+	 * irrecoverably (see lib/image-data-url.ts). Endpoints returning images are
+	 * fetched directly instead, and need these three values.
+	 *
+	 * The access token must never be logged.
+	 */
+	async getRestContext(): Promise<{ accessToken: string; basePath: string; accountId: string }> {
+		const session = await this.getSession()
+		return {
+			accessToken: session.accessToken,
+			basePath: session.basePath,
+			accountId: session.accountId,
+		}
+	}
+
 	async getApiClient(): Promise<{ apiClient: any; accountId: string }> {
 		const session = await this.getSession()
 		const apiClient = new docusign.ApiClient()
 		apiClient.setBasePath(session.basePath)
+		// **The SDK ships a 60s default and this never set it** — see DOCUSIGN_TIMEOUT_MS.
+		// An envelope create carries the whole PDF in one body, so the minute was spent on
+		// the upload rather than on DocuSign thinking.
+		apiClient.timeout = env.DOCUSIGN_TIMEOUT_MS
 		apiClient.addDefaultHeader("Authorization", `Bearer ${session.accessToken}`)
 		return { apiClient, accountId: session.accountId }
 	}
@@ -53,6 +76,9 @@ export class DocusignAuthService {
 
 		const apiClient = new docusign.ApiClient()
 		apiClient.setOAuthBasePath(oauthHost)
+		// The JWT grant is small, but it is on the same critical path: a token request that
+		// hangs strands every signing call behind it.
+		apiClient.timeout = env.DOCUSIGN_TIMEOUT_MS
 
 		const jwtLifeSec = 60 * 60
 		let tokenResponse: { body: { access_token: string; expires_in?: number } }
@@ -106,15 +132,18 @@ export class DocusignAuthService {
 		return this.cache
 	}
 
+	/**
+	 * Resolved once and held for the process lifetime — a token mint every hour
+	 * must not re-read the key file (CFG-1 technical notes). Resolution and
+	 * parsing are shared with the boot-time env validation so the two agree.
+	 */
 	private loadPrivateKey(): Buffer {
-		const keyPath = env.DOCUSIGN_PRIVATE_KEY_PATH?.trim()
-		if (keyPath) {
-			return readFileSync(keyPath)
+		if (!this.privateKeyPem) {
+			this.privateKeyPem = loadDocusignPrivateKeyPem({
+				privateKeyPath: env.DOCUSIGN_PRIVATE_KEY_PATH,
+				privateKey: env.DOCUSIGN_PRIVATE_KEY,
+			})
 		}
-		const pem = env.DOCUSIGN_PRIVATE_KEY?.trim()
-		if (!pem) {
-			throw new Error("DOCUSIGN_PRIVATE_KEY_PATH or DOCUSIGN_PRIVATE_KEY is required")
-		}
-		return Buffer.from(pem.replace(/\\n/g, "\n"), "utf8")
+		return Buffer.from(this.privateKeyPem, "utf8")
 	}
 }
