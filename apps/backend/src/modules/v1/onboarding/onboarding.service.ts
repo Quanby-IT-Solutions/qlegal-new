@@ -14,7 +14,6 @@ import {
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
-	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
@@ -261,7 +260,7 @@ export class OnboardingService {
 
 	async startHypervergeAttempt(
 		userId: string,
-		workflow: HypervergeWorkflowKind = "onboarding"
+		workflow: "onboarding" = "onboarding"
 	): Promise<StartAttemptDto> {
 		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
@@ -297,7 +296,7 @@ export class OnboardingService {
 		}
 	}
 
-	getHypervergeSdkConfig(workflow: HypervergeWorkflowKind = "onboarding"): HypervergeSdkConfigDto {
+	getHypervergeSdkConfig(workflow: "onboarding" = "onboarding"): HypervergeSdkConfigDto {
 		return this.hypervergeClient.workflowMetadata(workflow)
 	}
 
