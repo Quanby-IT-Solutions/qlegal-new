@@ -7,6 +7,7 @@ import type { EsnappedInvoiceSummary } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
+import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
 function formatPhp(amount: number): string {
@@ -108,7 +109,12 @@ export function EinvoicePaymentStatus({
 				>
 					Pay now · {formatPhp(amountPhp)}
 				</Button>
-			) : null}
+			) : (
+				<Button type="button" className="w-full" disabled aria-busy="true">
+					<Spinner />
+					Pay now · {formatPhp(amountPhp)}
+				</Button>
+			)}
 			{onCheckStatus ? (
 				<Button
 					type="button"
