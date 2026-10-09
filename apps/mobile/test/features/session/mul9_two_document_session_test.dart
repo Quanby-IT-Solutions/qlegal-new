@@ -384,57 +384,59 @@ void main() {
     );
   }
 
-  // SUSPECTED PRODUCTION BUG, reported and not fixed (MUL-9 is test-only).
-  // `_syncSelection` (notarial_session_route.dart:1071-1085) only moves off the held
-  // document when `held.isOutstanding` is false. `isOutstanding` is `!journey.isFinished`
-  // (signing_queue.dart:44) and `SigningStage.documentSigned` is not finished
-  // (signing_journey.dart, `isFinished`), so once document 1 is signed the card still
-  // reads "Document 1 of 2" and no sign control is offered until the signer taps row 2 by
-  // hand. MUL9-T02 pins that manual path. Remove `skip` here when the route advances.
+  // Found by this test: the route stayed on a document the signer had just signed,
+  // because `isOutstanding` did not count `documentSigned` as done. Fixed in
+  // `_syncSelection`; this is the advance the ticket asks to be asserted (AC1).
+  testWidgets('MUL9-T01: signing document 1 advances the session to document 2', (
+    WidgetTester tester,
+  ) async {
+    await pumpRoute(tester);
+
+    // Opening state: both plotted, both this signer's turn, so the first is offered.
+    expect(find.text(l10n.vidDocsQueueTitle(1, 2)), findsOneWidget);
+    expect(rowState(1, l10n.vidDocsStateYourTurn), findsOneWidget);
+    expect(rowState(2, l10n.vidDocsStateYourTurn), findsOneWidget);
+    expect(signLabel(tester), l10n.vidSignNow);
+
+    // Document 1 is signed. Nothing but the server's roster changes.
+    server.rosters['file-1'] = _roster(me: 'signed');
+    await signingChanged(tester);
+
+    await expectDocumentTwoIsOffered(tester);
+    await signDocumentTwoAndOpenBook(tester);
+    await tearDownRoute(tester);
+  });
+
   testWidgets(
-    'MUL9-T01: signing document 1 advances the session to document 2',
-    // Skipped because of the suspected production bug above.
-    skip: true,
+    'MUL9-T02: a signer who goes back to the signed document keeps it '
+    'through a refresh, and the book entry is still offered once',
     (WidgetTester tester) async {
       await pumpRoute(tester);
 
-      // Opening state: both plotted, both this signer's turn, so the first is offered.
-      expect(find.text(l10n.vidDocsQueueTitle(1, 2)), findsOneWidget);
-      expect(rowState(1, l10n.vidDocsStateYourTurn), findsOneWidget);
-      expect(rowState(2, l10n.vidDocsStateYourTurn), findsOneWidget);
-      expect(signLabel(tester), l10n.vidSignNow);
-
-      // Document 1 is signed. Nothing but the server's roster changes.
       server.rosters['file-1'] = _roster(me: 'signed');
       await signingChanged(tester);
 
+      // Signing moved the session on (MUL9-T01).
+      expect(find.text(l10n.vidDocsQueueTitle(2, 2)), findsOneWidget);
+      expect(rowState(1, l10n.vidDocsStateSigned), findsOneWidget);
+
+      // The signer opens the signed document again, on purpose.
+      await tester.tap(find.byKey(const Key('session-document-1')));
+      await settle(tester);
+      expect(find.text(l10n.vidDocsQueueTitle(1, 2)), findsOneWidget);
+
+      // A refresh that changes nothing for them does not take it back.
+      await signingChanged(tester);
+      expect(find.text(l10n.vidDocsQueueTitle(1, 2)), findsOneWidget);
+      expect(find.text(l10n.enbOpen), findsNothing);
+
+      await tester.tap(find.byKey(const Key('session-document-2')));
+      await settle(tester);
       await expectDocumentTwoIsOffered(tester);
       await signDocumentTwoAndOpenBook(tester);
       await tearDownRoute(tester);
     },
   );
-
-  testWidgets('MUL9-T02: two documents signed in sequence, the signer opening '
-      'document 2 by hand, offer the book entry once for both', (
-    WidgetTester tester,
-  ) async {
-    await pumpRoute(tester);
-
-    server.rosters['file-1'] = _roster(me: 'signed');
-    await signingChanged(tester);
-
-    // Today the session stays on document 1 (see MUL9-T01): the card marks it signed, but
-    // it is still the document on screen and, being signed, offers no control.
-    expect(rowState(1, l10n.vidDocsStateSigned), findsOneWidget);
-    expect(rowState(2, l10n.vidDocsStateYourTurn), findsOneWidget);
-    expect(find.text(l10n.enbOpen), findsNothing);
-
-    await tester.tap(find.byKey(const Key('session-document-2')));
-    await settle(tester);
-    await expectDocumentTwoIsOffered(tester);
-    await signDocumentTwoAndOpenBook(tester);
-    await tearDownRoute(tester);
-  });
 
   testWidgets(
     'MUL9-T03: a roster read that fails for document 2 keeps its last '

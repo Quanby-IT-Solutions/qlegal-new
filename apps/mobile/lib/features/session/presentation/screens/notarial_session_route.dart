@@ -649,6 +649,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// several is a selection rather than a fact (`WN-294`).
   String? _documentFileId;
 
+  /// Where the signer stood on [_documentFileId] at the last sync, null right after it
+  /// was selected (MUL-9). The selection leaves a document on the *change* into signed,
+  /// so a signer who goes back to look at a signed document keeps it.
+  SigningStage? _selectedStageAtLastSync;
+
   /// Every document booked on this appointment, oldest first (`WN-294`).
   List<SigningDocument> _documents = const <SigningDocument>[];
 
@@ -1076,7 +1081,21 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // Not one of the appointment's own documents: the ENP chose it from their panel,
       // which lists the meeting's documents rather than the client's attachments. The
       // queue does not get to take that choice back.
-      if (held == null || held.isOutstanding) return;
+      if (held == null) return;
+      // **Just signed is finished, for this signer and this document** (MUL-9). The
+      // queue already ranks `documentSigned` with the done stages, but `isOutstanding`
+      // reads only the journey's terminal stages, so the selection never left a document
+      // the signer had just signed: "Document 1 of 2", no Sign control, and the second
+      // document left for them to find. Only on the change into signed: a signer who
+      // opens a signed document again chose it, and a refresh must not take it back.
+      final SigningStage stage = held.journey.stage;
+      final SigningStage? before = _selectedStageAtLastSync;
+      _selectedStageAtLastSync = stage;
+      final bool justSigned =
+          stage == SigningStage.documentSigned &&
+          before != null &&
+          before != SigningStage.documentSigned;
+      if (held.isOutstanding && !justSigned) return;
     }
 
     final SigningQueueEntry? next = queue.current;
@@ -1118,6 +1137,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     if (!mounted || _documentFileId == fileObjectId) return;
     setState(() {
       _documentFileId = fileObjectId;
+      _selectedStageAtLastSync = null;
       _roster = _rosters[fileObjectId];
       _attestation =
           _attestations[fileObjectId] ?? const SignerAttestation.notRequired();
