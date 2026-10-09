@@ -141,7 +141,13 @@ describe("FilesService", () => {
 				} as Express.Multer.File,
 			})
 
-			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			// The stored mime travels with the id (`WN-222`): a Word document or photograph
+			// converted on the way in is a PDF by the time it is stored, and the client is
+			// told which — the mobile upload card has nothing else to name the file by.
+			expect(result).toEqual({
+				fileObjectId: "file-object-id",
+				mimeType: "application/pdf",
+			})
 			expect(mockResolveLabels).toHaveBeenCalledWith({
 				subOrgId: "enp-sub-org",
 				preferredUserId: "enp-user-id",
@@ -295,7 +301,10 @@ describe("FilesService", () => {
 				displayName: "contract.pdf",
 			})
 
-			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(result).toEqual({
+				fileObjectId: "file-object-id",
+				mimeType: "application/pdf",
+			})
 			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
 			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
 		})

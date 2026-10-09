@@ -58,6 +58,8 @@ import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
 export type FileUploadResult = {
 	fileObjectId: string
+	/** The mime actually stored, after conversion and compression (`WN-222`). */
+	mimeType: string
 	compression?: AiCompressionReport
 }
 
@@ -293,6 +295,11 @@ export class FilesService {
 
 			return {
 				fileObjectId: row!.id,
+				// The **stored** mime, not the declared one (`WN-222`): `asPdfIfConvertible` and the
+				// compression agent have both run by here, so a converted photo reports
+				// `application/pdf` and an unconverted one reports the image type it still is. The
+				// mobile upload card shows this and has nothing else to go on.
+				mimeType: uploadMime,
 				...(compressionReport ? { compression: compressionReport } : {}),
 			}
 		} finally {
@@ -383,7 +390,7 @@ export class FilesService {
 		userId: string
 		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string }> {
+	}): Promise<{ fileObjectId: string; mimeType: string }> {
 		this.assertConvertibleImage(args.file)
 		if (args.activeContext === "firm" && (await firmSubOrgIdForClientUser(args.userId))) {
 			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)

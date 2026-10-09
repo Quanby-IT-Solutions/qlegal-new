@@ -174,7 +174,7 @@ export class FilesController {
 	async uploadForOpenPool(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string }> {
+	): Promise<{ fileObjectId: string; mimeType: string }> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
