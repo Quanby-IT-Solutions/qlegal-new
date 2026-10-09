@@ -173,6 +173,11 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import {
+	approveEnpCommissionCertificate,
+	listEnpCommissionCertificates,
+	rejectEnpCommissionCertificate,
+} from "./lib/enp-commission-certificates"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
@@ -2073,6 +2078,34 @@ export class AdminService {
 			created: result.created,
 			actorId: actorUserId,
 		})
+		return result
+	}
+
+	listEnpCommissionCertificates(status: "pending" | "approved" | "rejected" | "all") {
+		return listEnpCommissionCertificates(status)
+	}
+
+	async approveEnpCommissionCertificate(userId: string, actorUserId: string) {
+		const result = await approveEnpCommissionCertificate(userId, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_enp_commission_certificate_approved",
+			"enp_profiles",
+			userId,
+			{ fileObjectId: result.fileObjectId, actorId: actorUserId }
+		)
+		return result
+	}
+
+	async rejectEnpCommissionCertificate(userId: string, reason: string, actorUserId: string) {
+		const result = await rejectEnpCommissionCertificate(userId, reason, actorUserId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_enp_commission_certificate_rejected",
+			"enp_profiles",
+			userId,
+			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
+		)
 		return result
 	}
 

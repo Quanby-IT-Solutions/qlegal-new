@@ -285,6 +285,31 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listEnpCommissionCertificates)
+	listEnpCommissionCertificates() {
+		return implement(v1.admin.listEnpCommissionCertificates).handler(async ({ input }) =>
+			this.service.listEnpCommissionCertificates(input.status)
+		)
+	}
+
+	@Implement(v1.admin.approveEnpCommissionCertificate)
+	approveEnpCommissionCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.approveEnpCommissionCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveEnpCommissionCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.rejectEnpCommissionCertificate)
+	rejectEnpCommissionCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.rejectEnpCommissionCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId)
+		})
+	}
+
 	@Implement(v1.admin.identityAudits)
 	async identityAudits(@Req() req: Request) {
 		return implement(v1.admin.identityAudits).handler(async () => {

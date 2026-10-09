@@ -49,4 +49,18 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 			/Only the ENP or an assigned secretary may manage signing for this meeting/
 		)
 	})
+	it("emits invitation:received only to signers new to the appointment, after reading the old rows", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		const method = source.slice(start, end)
+
+		const readPrevious = method.indexOf("previousSignerRows")
+		const deleteRows = method.indexOf(".delete(meetingSignatureRequests)")
+		expect(readPrevious).toBeGreaterThan(-1)
+		expect(readPrevious).toBeLessThan(deleteRows)
+		expect(method).toMatch(/selectNewlyInvitedSignerUserIds\(\{/)
+		expect(method).toMatch(/excludeUserIds: \[apt\.enpUserId\]/)
+		expect(method).toMatch(/emitInvitationReceived\(\s*this\.events/)
+	})
 })

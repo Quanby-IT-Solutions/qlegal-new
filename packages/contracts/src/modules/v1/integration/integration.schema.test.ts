@@ -23,7 +23,7 @@ describe("LmsTrainingCertificateSchema", () => {
 			certificateNumber: "QLRN-2026-ABC123",
 			issuedAt: "2026-08-09T00:00:00.000Z",
 			downloadUrl:
-				"http://localhost:3001/api/v1/integration/lms/training/certificate/download?download=1",
+				"http://localhost:3201/api/v1/integration/lms/training/certificate/download?download=1",
 			verifyUrl: "https://qlearns.com/student/certificates",
 			publicVerifyUrl: "/verify/QLRN-2026-ABC123",
 		})

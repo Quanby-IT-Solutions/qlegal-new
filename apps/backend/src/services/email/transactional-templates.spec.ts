@@ -1,9 +1,9 @@
 import { renderTransactionalEmail } from "./transactional-templates"
 
 jest.mock("@/config/env.config", () => ({
-	publicAppUrl: () => "http://localhost:3001",
-	privacyPolicyUrl: () => "http://localhost:3001/privacy",
-	termsUrl: () => "http://localhost:3001/terms",
+	publicAppUrl: () => "http://localhost:3201",
+	privacyPolicyUrl: () => "http://localhost:3201/privacy",
+	termsUrl: () => "http://localhost:3201/terms",
 }))
 
 describe("password_reset transactional email", () => {
@@ -54,9 +54,9 @@ describe("ticket status updated transactional email", () => {
 		expect(mail.text).toContain("Payment")
 		expect(mail.text).toContain("Received")
 		expect(mail.text).toContain("In progress")
-		expect(mail.text).toContain("http://localhost:3001/submit-ticket?ticketId=42")
+		expect(mail.text).toContain("http://localhost:3201/submit-ticket?ticketId=42")
 		expect(mail.html).toContain(">View ticket<")
-		expect(mail.html).toContain('href="http://localhost:3001/submit-ticket?ticketId=42"')
+		expect(mail.html).toContain('href="http://localhost:3201/submit-ticket?ticketId=42"')
 	})
 
 	it("escapes ticket values inserted into HTML", () => {

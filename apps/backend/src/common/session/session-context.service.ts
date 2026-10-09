@@ -96,6 +96,15 @@ export class SessionContextService {
 			return null
 		}
 		if (userRow.platformId !== requestPlatformId) {
+			// Platform isolation: a session belonging to another platform must not grant context
+			// here. Say so, though — dropping it silently surfaces to the client as a bare 401 on
+			// every authenticated route right after a *successful* sign-in, which reads as "the
+			// token is broken" and sends you looking anywhere but here.
+			console.warn("SessionContextService platform mismatch", {
+				userId,
+				userPlatformId: userRow.platformId,
+				requestPlatformId,
+			})
 			return null
 		}
 

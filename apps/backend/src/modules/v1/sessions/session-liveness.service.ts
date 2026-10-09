@@ -61,7 +61,7 @@ const REFERENCE_LOOKUP_FAILED_MESSAGE =
 	"We couldn't load your identity verification photo from our ID provider right now. Please try again in a minute."
 
 function webAppBaseUrl(): string {
-	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3001"
+	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3201"
 }
 
 function generateLivenessTransactionId(userId: string): string {

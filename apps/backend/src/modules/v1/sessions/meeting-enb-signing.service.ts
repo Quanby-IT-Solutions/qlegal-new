@@ -26,14 +26,16 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { DocumentSigningRegistry } from "@/services/document-signing/document-signing.registry"
+import type { DocumentSigningProvider } from "@/services/document-signing/document-signing.types"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
+import { isUsableImageDataUrl } from "@/common/media/image-data-url"
+import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -108,7 +110,7 @@ export class MeetingEnbSigningService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly dc: DoconchainAdapterService,
-		private readonly docusign: DocusignEsignService,
+		private readonly signing: DocumentSigningRegistry,
 		private readonly messages: MessagesService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
@@ -585,6 +587,70 @@ export class MeetingEnbSigningService {
 	 * Also safe to call after the appointment ended / ENB was marked completed, to backfill
 	 * signatures that a premature finalize previously skipped.
 	 */
+	/**
+	 * Re-capture notarial-book signatures whose stored image is unusable.
+	 *
+	 * Signatures captured before the DocuSign transport was fixed were written as
+	 * corrupted bytes: readable header, noise after it, undrawable. The main
+	 * capture loop only visits rows still marked pending, so those rows would show
+	 * a broken image in the notarial book forever. This repairs them in place —
+	 * only the image is rewritten, never the signature's time or acknowledgment,
+	 * because those record what the party actually did and are not ours to restate.
+	 */
+	private async repairUnusableEnbSignatureImages(
+		apt: typeof appointments.$inferSelect
+	): Promise<number> {
+		const rows = await db
+			.select()
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					eq(meetingEnbSignatureRequests.appointmentId, apt.id),
+					eq(meetingEnbSignatureRequests.status, "signed")
+				)
+			)
+
+		let repaired = 0
+		for (const row of rows) {
+			if (isUsableImageDataUrl(row.signatureImageData)) continue
+			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+
+			const [act] = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(eq(registryActs.id, row.registryActId))
+				.limit(1)
+			const fileId = parseFileObjectIdFromDescription(act?.description)
+			if (!fileId) continue
+
+			try {
+				const signatureImageData = await this.resolveEsignPrincipalSignatureDataUrl({
+					apt,
+					documentFileId: fileId,
+					signerUserId: row.signerUserId,
+				})
+				if (!isUsableImageDataUrl(signatureImageData)) continue
+				await db
+					.update(meetingEnbSignatureRequests)
+					.set({ signatureImageData, updatedAt: new Date() })
+					.where(eq(meetingEnbSignatureRequests.id, row.id))
+				repaired++
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`ENB signature repair skipped appointment=${apt.id} request=${row.id}: ${msg.slice(0, 160)}`
+				)
+			}
+		}
+
+		if (repaired > 0) {
+			this.log.log(
+				`ENB: repaired ${repaired} unreadable signature image(s) for appointment=${apt.id}`
+			)
+		}
+		return repaired
+	}
+
 	async autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void> {
 		const [apt] = await db
 			.select()
@@ -595,6 +661,9 @@ export class MeetingEnbSigningService {
 		if (apt.kind === "commission_hearing") return
 		if (apt.status !== "in_session" && apt.status !== "ended") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		// Heal anything already recorded but unreadable before considering new captures.
+		await this.repairUnusableEnbSignatureImages(apt)
 
 		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
 			includeNotary: true,
@@ -659,6 +728,34 @@ export class MeetingEnbSigningService {
 				.where(eq(appointments.id, apt.id))
 				.limit(1)
 			if (fresh) await this.maybeCompleteSigning(fresh)
+			return
+		}
+
+		// **A party who is present signs their own entry** (`WN-238`).
+		//
+		// What follows records a principal's or witness's notarial book entry for them:
+		// their e-sign signature is fetched from the provider and their acknowledgement is
+		// inferred from the attestation they gave before signing the document. During a
+		// live session that emptied `myPending` a second or two after the control appeared
+		// — reported from a device three times as "the Sign the notarial book button
+		// disappeared" — and the entry was filed under their name without them.
+		//
+		// Reusing the provider signature is right; it is the mark they already made, and
+		// asking for a second, different one would put two signatures behind one act. The
+		// acknowledgement is the part that is theirs to give, and the register is the last
+		// place to infer it.
+		//
+		// **Still a backstop once the meeting is over.** A session that ended with entries
+		// outstanding cannot be reconvened, and an act stranded there is worse than one
+		// recorded from what the party already signed. `assertReadyToEndSession` refuses to
+		// end a session with a pending entry, so reaching this with `ended` means the
+		// meeting was closed some other way — which is exactly when a backstop earns its
+		// keep.
+		if (apt.status === "in_session") {
+			this.log.debug(
+				`ENB auto-record held appointment=${appointmentId}: ${pending.length} entr` +
+					`${pending.length === 1 ? "y" : "ies"} belong to parties still in the session`
+			)
 			return
 		}
 
@@ -914,22 +1011,18 @@ export class MeetingEnbSigningService {
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
 				if (usesDoconchainEnb && docsCompleteIncludingNotary) {
-					// DocOnChain IEN/REN: parties already attested + signed the document; create ENB
-					// rows if missing, then publish the book. Signature images backfill if lagged.
+					// **Open the entry; do not sign it for them** (`WN-236`). This created the
+					// ENB rows and published the book in the same breath, so the control
+					// appeared for one poll and vanished — reported from a device as "it shows
+					// after all signers signed but disappears after a couple of seconds".
+					//
+					// Nothing about this path removes the principal from the act. It only means
+					// the signature is the one they already made with the provider rather than a
+					// second, different mark — which is what `ienLiveUsesDoconchainPrincipalSignature`
+					// tells the sheet, and why it drops the drawing pad and asks for a tick
+					// instead. The acknowledgement is still theirs to give, and the notarial
+					// register is the one place it cannot be given on their behalf.
 					await this.createSignatureRequests(apt.id, apt.clientUserId)
-					const now = new Date()
-					const [updated] = await db
-						.update(appointments)
-						.set({
-							enbSigningStatus: "completed",
-							enbSigningCompletedAt: now,
-							updatedAt: now,
-						})
-						.where(eq(appointments.id, apt.id))
-						.returning()
-					if (updated) {
-						await this.finalizeIenQuicksignIfReady(updated)
-					}
 					return
 				}
 				this.log.warn(
@@ -958,25 +1051,12 @@ export class MeetingEnbSigningService {
 		}
 
 		const allSigned = rows.every(r => r.status === "signed")
-		if (!allSigned) {
-			// DocOnChain IEN/REN: do not block notarial-book publish on signature-image fetch lag.
-			if (usesDoconchainEnb && docsCompleteIncludingNotary) {
-				const now = new Date()
-				const [updated] = await db
-					.update(appointments)
-					.set({
-						enbSigningStatus: "completed",
-						enbSigningCompletedAt: now,
-						updatedAt: now,
-					})
-					.where(eq(appointments.id, apt.id))
-					.returning()
-				if (updated) {
-					await this.finalizeIenQuicksignIfReady(updated)
-				}
-			}
-			return
-		}
+		// **A pending row is a person, not a lag** (`WN-236`). This published the book while
+		// entries were still outstanding, which closed the act over an acknowledgement
+		// nobody had given. The bypass it used belongs one step further down, where every
+		// row *is* signed and only the signature images are behind — that is the fetch lag
+		// the comment was written about, and it is still honoured there.
+		if (!allSigned) return
 
 		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
 		if (!fullyComplete && !(usesDoconchainEnb && docsCompleteIncludingNotary)) return
@@ -1250,7 +1330,23 @@ export class MeetingEnbSigningService {
 			currentUserId,
 			workingApt.enpUserId
 		)
-		if (!userDocComplete) {
+		// **The book opens only once the act is fully signed** (`WN-233`). This was gated on
+		// the signer's own signatures alone, so the control appeared the instant a party
+		// signed and while the notary still had the document open — read from a device as
+		// "the Sign the notarial book button shows already".
+		//
+		// The order it replaces was a deliberate one, and the trade is worth stating: a
+		// party now waits for the notary rather than the other way round, so a session
+		// abandoned before the notary seals leaves the book entry unsigned. That is
+		// acceptable here and was not before, because this is a live session — every party
+		// is present for the act, so "wait for the notary" is a wait of seconds with
+		// everyone still on the call.
+		const everyoneDocComplete = await this.isAllDocumentSigningComplete(
+			workingApt.id,
+			workingApt.enpUserId,
+			{ includeNotary: true, requireEveryDocumentRequested: true }
+		)
+		if (!userDocComplete || !everyoneDocComplete) {
 			myPending = []
 		}
 
@@ -1341,7 +1437,10 @@ export class MeetingEnbSigningService {
 		if (!fileObjectIds.length) return false
 
 		const rows = await db
-			.select({ status: meetingSignatureRequests.status })
+			.select({
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+			})
 			.from(meetingSignatureRequests)
 			.where(
 				and(
@@ -1352,7 +1451,24 @@ export class MeetingEnbSigningService {
 			)
 
 		if (!rows.length) return false
-		return rows.every(r => r.status === "signed")
+		if (!rows.every(r => r.status === "signed")) return false
+
+		// **A document nobody has been asked to sign yet is a document still to come**
+		// (`WN-228`). Signature rows exist only once a document's envelope has been sent, so
+		// "every row I have is signed" is not "I have signed everything" — in a session whose
+		// documents are plotted one at a time, finishing the first made this true while the
+		// second had not been sent. This answer opens the signer's notarial book entry, and a
+		// book entry opened against half an act is the wrong half.
+		const requested = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+		return requested.length === fileObjectIds.length
 	}
 
 	/**
@@ -1363,7 +1479,7 @@ export class MeetingEnbSigningService {
 	private async isAllDocumentSigningComplete(
 		appointmentId: string,
 		enpUserId: string,
-		opts?: { includeNotary?: boolean }
+		opts?: { includeNotary?: boolean; requireEveryDocumentRequested?: boolean }
 	): Promise<boolean> {
 		const includeNotary = opts?.includeNotary === true
 		const [apt] = await db
@@ -1391,7 +1507,30 @@ export class MeetingEnbSigningService {
 
 		const relevant = includeNotary ? rows : rows.filter(r => r.signerRole !== "notary")
 		if (!relevant.length) return false
-		return relevant.every(r => r.status === "signed")
+		if (!relevant.every(r => r.status === "signed")) return false
+		if (opts?.requireEveryDocumentRequested !== true) return true
+
+		// **A document nobody has been asked to sign yet is a document still to come**
+		// (`WN-228`, `WN-233`). The rule `hasUserCompletedAllDocumentSignatures` already
+		// applies to one signer, and it holds just as well for all of them: rows exist only
+		// once an envelope has been sent, so "every row is signed" is not "everyone has
+		// signed everything". In a session whose documents are plotted one at a time, the
+		// first finishing made this true while the second had not been sent.
+		//
+		// Off by default, and asked for only by the book-entry gate: the DocOnChain
+		// auto-completion callers read this predicate to decide the act is done, and a
+		// stricter answer there would change when the book publishes rather than when the
+		// button appears.
+		const requested = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(meetingSignatureRequests.documentFileObjectId, fileObjectIds)
+				)
+			)
+		return requested.length === fileObjectIds.length
 	}
 
 	private async countPrincipalProgress(
@@ -1886,50 +2025,9 @@ export class MeetingEnbSigningService {
 			})
 		}
 
-		if (usesDocusignForLiveSigning(qs?.signingMode)) {
-			const dataUrl = await this.docusign.getRecipientSignatureImageAsDataUrl({
-				envelopeId: projectUuid,
-				clientUserId: args.signerUserId,
-				email: signerEmail,
-			})
-			if (!dataUrl || dataUrl.length < 32) {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						"DocuSign has no signature image for this party yet. Ask them to finish signing the document, then try again.",
-				})
-			}
-			if (dataUrl.length > 600_000) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "DocuSign signature image is too large to store in the notarial book",
-				})
-			}
-			this.log.log(
-				`ENB: recorded DocuSign signature for ${args.signerUserId} appointment=${args.apt.id}`
-			)
-			return dataUrl
-		}
-
-		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
-	}
-
-	private async resolveDoconchainPrincipalSignatureDataUrl(args: {
-		apt: typeof appointments.$inferSelect
-		documentFileId: string
-		signerUserId: string
-	}): Promise<string> {
-		const qs = await this.loadMeetingDoconchainProject(
-			args.apt.enpUserId,
-			args.documentFileId,
-			args.apt.id
-		)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
-		if (!projectUuid) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain project is missing for this document — cannot record the ENB signature",
-			})
-		}
-
+		// DS-PRV-2: ask the active provider rather than branching on which vendor it is.
+		// The happy path costs exactly what it did before — one provider call — and the
+		// state read below happens only when there is already an error to explain.
 		const [enp] = await db
 			.select({ email: users.email })
 			.from(users)
@@ -1938,77 +2036,89 @@ export class MeetingEnbSigningService {
 		const enpEmail = enp?.email?.trim()
 		if (!enpEmail) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Notary account email is required to fetch the DocOnChain signature",
+				message: "Notary account email is required to fetch the e-sign signature",
 			})
 		}
 
-		const emails = await this.loadUserEmails([args.signerUserId])
-		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
-		if (!signerEmail) {
+		const provider = this.signing.resolve({ signingMode: qs?.signingMode })
+		const ctx = { enpUserId: args.apt.enpUserId, enpEmail }
+
+		if (!provider.capabilities.signatureImage) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Signer email is required to match their DocOnChain signature",
+				message:
+					"The configured e-sign provider cannot supply signature images, which the notarial book requires.",
 			})
 		}
 
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-		const details = await this.dc.getProjectDetails({
-			token,
-			projectUuid,
-			bypassCache: true,
+		const dataUrl = await provider.fetchSignatureImage({
+			ctx,
+			vendorDocumentId: projectUuid,
+			party: { email: signerEmail, qlegalUserId: args.signerUserId },
 		})
-		if (!details) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not load the DocOnChain project to record the ENB signature",
-			})
-		}
 
-		const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === signerEmail)
-		if (!dcSigner) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This party was not found among DocOnChain signers for this document. They must have a DocOnChain signature before confirming the notarial book.",
-			})
-		}
-
-		const signerStatus = (dcSigner.status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
-		const looksSigned =
-			Boolean(dcSigner.signedAt) ||
-			signerStatus === "SIGNED" ||
-			signerStatus === "COMPLETE" ||
-			signerStatus === "COMPLETED" ||
-			signerStatus === "DONE"
-		if (!looksSigned) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This party must finish signing the document in DocOnChain before confirming the notarial book",
-			})
-		}
-
-		const signatureUrl = dcSigner.signatureUrl?.trim()
-		if (!signatureUrl?.startsWith("http")) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"DocOnChain has no signature image for this party yet. Ask them to finish signing the document, then try again.",
-			})
-		}
-
-		const dataUrl = await this.dc.fetchSignatureImageAsDataUrl(signatureUrl)
 		if (!dataUrl || dataUrl.length < 32) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not download the principal’s DocOnChain signature image. Please try again.",
-			})
+			// Only now spend a read to say *why* — so the specific diagnostics the
+			// DocOnChain path gave are preserved, and DocuSign gains them.
+			throw await this.explainMissingSignature({ provider, ctx, projectUuid, signerEmail })
 		}
 		if (dataUrl.length > 600_000) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "DocOnChain signature image is too large to store in the notarial book",
+				message: "The signature image is too large to store in the notarial book",
 			})
 		}
 
 		this.log.log(
-			`ENB IEN: recorded DocOnChain signature for ${args.signerUserId} appointment=${args.apt.id} source=${dcSigner.signatureSource ?? "—"}`
+			`ENB: recorded ${provider.id} signature for ${args.signerUserId} appointment=${args.apt.id}`
 		)
 		return dataUrl
 	}
+
+	/**
+	 * Turn "no signature image" into the most specific message the provider's state
+	 * supports. Runs only on the failure path, so it adds no cost to a successful
+	 * notarial-book entry.
+	 */
+	private async explainMissingSignature(args: {
+		provider: DocumentSigningProvider
+		ctx: { enpUserId: string; enpEmail: string }
+		projectUuid: string
+		signerEmail: string
+	}): Promise<ORPCError<string, unknown>> {
+		const generic = new ORPCError("BAD_REQUEST", {
+			message:
+				"There is no signature image for this party yet. Ask them to finish signing the document, then try again.",
+		})
+		try {
+			const state = await args.provider.getState({
+				ctx: args.ctx,
+				vendorDocumentId: args.projectUuid,
+			})
+			const party = state.parties.find(p => p.email === args.signerEmail)
+			if (!party) {
+				return new ORPCError("BAD_REQUEST", {
+					message:
+						"This party was not found among the signers for this document. They must sign it before the notarial book can be confirmed.",
+				})
+			}
+			if (party.status !== "completed") {
+				return new ORPCError("BAD_REQUEST", {
+					message:
+						"This party must finish signing the document before confirming the notarial book",
+				})
+			}
+			return generic
+		} catch {
+			// The diagnostic read is best-effort; never let it mask the real failure.
+			return generic
+		}
+	}
+
+	/**
+	 * DS-PRV-2: the DocOnChain-specific signature fetch that lived here is now
+	 * DoconchainSigningAdapter.fetchSignatureImage — the provider path is preserved,
+	 * not deleted, and resolveEsignPrincipalSignatureDataUrl reaches it through the
+	 * interface like every other vendor.
+	 */
 
 	private async areMeetingSignaturesComplete(
 		appointmentId: string,

@@ -16,6 +16,28 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(guardedPruneCalls).toBeGreaterThanOrEqual(2)
 	})
 
+	it("lets a firm's client post an upload without naming a notary", () => {
+		// `WN-223`. The refusal was the mobile wizard's dead end: its document step has no
+		// notary picker, so a firm client could neither upload nor submit from the phone.
+		expect(source).not.toContain("FIRM_OPEN_POOL_MESSAGE")
+	})
+
+	it("scopes the open pool by firm everywhere it is exposed", () => {
+		const claim = source.slice(source.indexOf("async claim("), source.indexOf("async cancel("))
+		expect(claim).toContain("enpMayTakeOpenUpload")
+
+		const openAccess = source.slice(source.indexOf("private async assertAccessOrOpenPool"))
+		expect(openAccess).toContain("enpMayTakeOpenUpload")
+
+		// The listing is the one that was never filtered: a firm client's open request was
+		// returned to every independent ENP, even though opening it was already refused.
+		const list = source.slice(source.indexOf("async list("), source.indexOf("async getOne("))
+		expect(list).toContain("filterOpenPoolByFirm")
+
+		const notify = source.slice(source.indexOf("private async notifyCertifiedEnpsOfOpenUpload"))
+		expect(notify).toContain("evaluateFirmPairing")
+	})
+
 	it("requires attestation templates before approving a review for QuickSign", () => {
 		const approveForQuicksign = source.slice(source.indexOf("private async approveForQuicksign"))
 		expect(approveForQuicksign).toContain("assertSelectedTemplatesReady")
@@ -33,7 +55,6 @@ describe("DocumentReviewRequestsService source contract", () => {
 	it("scopes firm owned reviews exactly; personal owned skips viewer personal-id equality", () => {
 		const listFn = source.slice(source.indexOf("async list("), source.indexOf("async getOne("))
 		expect(listFn).toContain('ctx.activeContext === "firm"')
-		expect(listFn).toContain("inFirmContext")
 		expect(listFn).toContain("canBrowseOpenPool")
 		expect(listFn).toContain("ownedVisibility")
 		expect(listFn).toContain("clientOwned")
@@ -55,14 +76,16 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(listFn).toContain('eq(subOrgs.kind, "firm")')
 	})
 
-	it("gates marketplace claim on active firm context, not mere firm membership", () => {
+	it("gates marketplace claim on the firm pairing, not on context or mere membership", () => {
 		const claimFn = source.slice(
 			source.indexOf("async claim("),
 			source.indexOf("private async sendMarketplaceOffer")
 		)
-		expect(claimFn).toContain(
-			'if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId)))'
-		)
+		// `WN-223` replaced the active-firm-context gate with a pairing: a firm's notary may
+		// take that firm's client, an independent notary an independent client, neither may
+		// cross. The context a notary happens to be browsing in does not decide this.
+		expect(claimFn).toContain("enpMayTakeOpenUpload")
+		expect(claimFn).not.toContain('ctx.activeContext === "firm"')
 		expect(claimFn).toContain("enpAlreadyApprovedReview")
 		expect(claimFn).toContain("isEnpApproveLimitEnabled")
 		expect(claimFn).toContain("enpAtExclusiveUploadLimit")

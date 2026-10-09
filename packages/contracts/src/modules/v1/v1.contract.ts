@@ -34,6 +34,8 @@ import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
+import { privacyContract } from "./privacy/privacy.contract.js"
+import { pushContract } from "./push/push.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
@@ -119,6 +121,8 @@ export type V1Contract = {
 	livekitUsage: typeof livekitUsageContract
 	wallet: typeof walletContract
 	tokens: typeof tokensContract
+	privacy: typeof privacyContract
+	push: typeof pushContract
 	vouchers: typeof vouchersContract
 	esnappedAccount: typeof esnappedAccountContract
 }
@@ -139,6 +143,8 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		enpPartnerApplication: enpPartnerApplicationContract,
 		onboardingPartners: onboardingPartnersContract,
 		maintenance: maintenanceContract,
+		privacy: privacyContract,
+		push: pushContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,

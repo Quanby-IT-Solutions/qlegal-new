@@ -34,7 +34,19 @@ describe("effectiveFirmIdForWorkspace", () => {
 	})
 })
 
-describe("ensureClientPersonalSubOrgId platform scoping", () => {
+describe("ensureClientPersonalSubOrgId profile bootstrap", () => {
+	it("uses a conflict-safe insert when creating client profile rows", () => {
+		const source = readFileSync(join(__dirname, "resolve-user-workspace.ts"), "utf8")
+		const start = source.indexOf("export async function ensureClientPersonalSubOrgId(")
+		const end = source.indexOf("/**\n * Resolve Personal vs Firm workspace", start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*userId/)
+		expect(method).toMatch(/insert\(clientProfiles\)[\s\S]*platformId: profilePlatformId/)
+		expect(method).toContain("onConflictDoUpdate")
+		expect(method).toContain("target: clientProfiles.userId")
+	})
+
 	it("uses the user's platform when selecting and creating workspace rows", () => {
 		const source = readFileSync(join(__dirname, "resolve-user-workspace.ts"), "utf8")
 		const start = source.indexOf("export async function ensureClientPersonalSubOrgId(")

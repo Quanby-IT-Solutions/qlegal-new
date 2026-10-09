@@ -22,6 +22,7 @@ export type QlegalFilePurpose =
 	| "legal_template_upload"
 	| "org_logo"
 	| "void_request_attachment"
+	| "enp_commission_certificate"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -39,6 +40,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"legal_template_upload",
 		"org_logo",
 		"void_request_attachment",
+		"enp_commission_certificate",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -73,7 +75,35 @@ export function assertMeetingDocumentRequestTotalBytes(
 
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
+/**
+ * Cap for documents that will be sent to the signing provider.
+ *
+ * **The documents bucket allows 50 MB and DocuSign refuses anything over 25 MB**, so the
+ * platform accepted files it could never notarise. The refusal arrived at
+ * `createEnvelope` — mid-session, in front of a waiting client, as
+ * `Request failed with status code 413` — which is both the latest possible moment to
+ * learn it and the least useful way to be told.
+ *
+ * Checked at upload instead, where the ENP can still do something about it: swap the file,
+ * compress it, or split it before anyone is waiting.
+ *
+ * @see https://developers.docusign.com/docs/esign-rest-api/esign101/rules-and-limits/
+ */
+export const SIGNABLE_DOCUMENT_MAX_BYTES = 25 * 1024 * 1024
+
+/**
+ * Purposes whose files end up in a signing envelope.
+ *
+ * Deliberately narrow: the other purposes in this bucket — recordings' sibling exports,
+ * compliance dumps, AI analysis inputs — never reach a provider and keep the bucket's own
+ * 50 MB allowance. Capping the whole bucket at 25 MB to fix signing would shrink limits
+ * for uploads that have nothing to do with it.
+ */
+const SIGNABLE_PURPOSES: readonly QlegalFilePurpose[] = ["qs_original", "appointment_attachment"]
+
 export const VOID_REQUEST_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+export const ENP_COMMISSION_CERTIFICATE_MAX_BYTES = 10 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
 export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -157,6 +187,12 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		if (m === "application/pdf") return
 		throw new BadRequestException("Void request attachments must be PDF files")
 	}
+	if (purpose === "enp_commission_certificate") {
+		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
+			return
+		}
+		throw new BadRequestException("Commission certificates must be a PDF, PNG, JPG, or WEBP file")
+	}
 }
 
 export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: number): void {
@@ -169,10 +205,33 @@ export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: num
 }
 
 export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: number): void {
-	if (purpose === "org_logo" && sizeBytes > ORG_LOGO_MAX_BYTES) {
-		throw new PayloadTooLargeException(`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`)
+	if (purpose === "org_logo") {
+		if (sizeBytes > ORG_LOGO_MAX_BYTES) {
+			throw new PayloadTooLargeException(
+				`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`
+			)
+		}
+		return
+	}
+
+	if (SIGNABLE_PURPOSES.includes(purpose) && sizeBytes > SIGNABLE_DOCUMENT_MAX_BYTES) {
+		const mb = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MB`
+		// Says the size, the limit and the remedy. The message this replaces named a byte
+		// count and a bucket name, neither of which means anything to the person holding
+		// the document.
+		throw new PayloadTooLargeException(
+			`This document is ${mb(sizeBytes)}, over the ${mb(SIGNABLE_DOCUMENT_MAX_BYTES)} ` +
+				`limit for documents that will be signed. Compress the PDF, or split it into ` +
+				`separate documents, and upload it again.`
+		)
 	}
 	if (purpose === "void_request_attachment" && sizeBytes > VOID_REQUEST_ATTACHMENT_MAX_BYTES) {
 		throw new PayloadTooLargeException("Void request attachment exceeds the 10MB limit")
+	}
+	if (
+		purpose === "enp_commission_certificate" &&
+		sizeBytes > ENP_COMMISSION_CERTIFICATE_MAX_BYTES
+	) {
+		throw new PayloadTooLargeException("Commission certificate exceeds the 10MB limit")
 	}
 }

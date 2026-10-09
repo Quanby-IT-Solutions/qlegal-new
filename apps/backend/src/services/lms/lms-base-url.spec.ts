@@ -17,7 +17,7 @@ describe("validateLmsIntegrationBaseUrl", () => {
 	})
 
 	it("rejects docker internal backend alias", () => {
-		expect(() => validateLmsIntegrationBaseUrl("http://backend:3000/api/v1")).toThrow(
+		expect(() => validateLmsIntegrationBaseUrl("http://backend:3200/api/v1")).toThrow(
 			/core\.qlearns\.com/
 		)
 	})

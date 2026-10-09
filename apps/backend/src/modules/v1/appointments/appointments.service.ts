@@ -27,6 +27,7 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
+	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
@@ -36,7 +37,6 @@ import {
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
-	inferSessionSigningModeFromRoles,
 	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -186,6 +186,7 @@ import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
+import { buildAppointmentUpdatedPayload } from "./lib/appointment-updated-payload"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -195,6 +196,7 @@ import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-c
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
+import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectorySearchWhereClause,
@@ -219,6 +221,7 @@ import {
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
+import { resolveMeetingDocumentLinkActor } from "./lib/meeting-document-link-actor"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
 	computeCashMeetingPaymentBreakdown,
@@ -242,6 +245,7 @@ import {
 	renMeetingSessionDevSimulateEnabled,
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
+import { meetingPaymentReference } from "./lib/meeting-payment-reference"
 import { analyzeRenLiveReschedule } from "./lib/ren-live-reschedule"
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
@@ -267,6 +271,10 @@ const getSessionsService = () =>
 const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
 		.MeetingEnbSigningService as typeof MeetingEnbSigningService
+
+const getMeetingSignersService = () =>
+	require("../sessions/meeting-signers.service")
+		.MeetingSignersService as typeof import("../sessions/meeting-signers.service").MeetingSignersService
 
 const getRegistryService = () =>
 	require("../registry/registry.service").RegistryService as typeof RegistryService
@@ -371,6 +379,8 @@ export class AppointmentsService {
 		private readonly meetingEnbSigning: InstanceType<
 			ReturnType<typeof getMeetingEnbSigningService>
 		>,
+		@Inject(forwardRef(() => getMeetingSignersService()))
+		private readonly meetingSigners: InstanceType<ReturnType<typeof getMeetingSignersService>>,
 		private readonly messages: MessagesService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly googleCalendar: GoogleCalendarService,
@@ -456,6 +466,40 @@ export class AppointmentsService {
 			if (project.notarizedPdfEmailedAt) continue
 			this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(project.id)
 		}
+	}
+
+	/**
+	 * Pull each party's ink signature into the notarial book when a session ends.
+	 *
+	 * The parties already signed the document, and the provider holds the signature
+	 * image, so the notarial book can be filled from that rather than asking anyone
+	 * to sign a second time. `autoRecordDoconchainEnbSignaturesIfDocumentComplete`
+	 * does exactly that and accepts remote and hybrid sessions — but nothing invoked
+	 * it when a session simply ended, so remote acts landed in the registry with
+	 * "No electronic signatures recorded for this entry yet".
+	 *
+	 * Retried once like the registry populate below: the provider can take a few
+	 * seconds after the last signature before the image is fetchable.
+	 */
+	private recordEnbSignaturesOnMeetingEnd(appointmentId: string): void {
+		const run = async (label: string) => {
+			try {
+				await this.meetingEnbSigning.autoRecordDoconchainEnbSignaturesIfDocumentComplete(
+					appointmentId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB signature capture (${label}) after meeting ${appointmentId}: ${msg.slice(0, 400)}`
+				)
+			}
+		}
+
+		void run("immediate")
+		void (async () => {
+			await new Promise(resolve => setTimeout(resolve, 15_000))
+			await run("+15s")
+		})()
 	}
 
 	/** Populate notarial registry from DocOnChain project details (end session only). */
@@ -592,8 +636,16 @@ export class AppointmentsService {
 		if (!updated) return { ended: false, reason: "Could not update the appointment." }
 
 		await this.sessions.endRoomForAppointment(appointmentId)
+		// Pull the provider's latest signature state before deciding what completed.
+		// Nothing pushes signatures to us (F-10), so without this an ENP who ends the
+		// session promptly after the last party signs can beat the meeting screen's
+		// poll — leaving the project unfinished and no registry act written.
+		await this.meetingSigners.refreshMeetingSignaturesFromProvider(appointmentId, enpUserId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+		// Fill the notarial book from the signatures the parties already gave, rather
+		// than asking them to sign again after the session has ended.
+		this.recordEnbSignaturesOnMeetingEnd(appointmentId)
 		if (chargeDeferred) {
 			void this.tokens.chargeEnpTokensForCompletedSession(appointmentId, null).catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
@@ -1832,6 +1884,7 @@ export class AppointmentsService {
 				status: appointments.status,
 				durationMinutes: appointments.durationMinutes,
 				sessionSignerSlots: appointments.sessionSignerSlots,
+				// Read by `computeCanStart` below; selecting it is what makes that legal.
 				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(appointments)
@@ -2990,21 +3043,15 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		// Authorize by appointment ownership first — session role can be stale ("none") on oRPC
-		// when context hydration races, even for certified ENPs acting in a live meeting.
-		if (row.enpUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the ENP for this appointment may upload session documents",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Documents can only be uploaded while the meeting is in session",
-			})
-		}
+		// PAL-76: the ENP, or the booking client on their own in-session consultation.
+		const actor = resolveMeetingDocumentLinkActor(row, ctx.userId)
 		await this.assertMeetingDocumentUploadAllowed(appointmentId)
 
-		await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		if (actor === "client") {
+			await this.assertClientMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		} else {
+			await this.assertEnpMeetingDocumentFile(ctx.userId, input.fileObjectId)
+		}
 
 		const [file] = await db
 			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
@@ -3041,7 +3088,8 @@ export class AppointmentsService {
 			input.enpDocumentTypeId
 		)
 
-		const feePhp = Math.floor(input.feePhp)
+		// A client never sets a fee: their link carries 0 and leaves any fee the ENP set alone.
+		const feePhp = actor === "client" ? 0 : Math.floor(input.feePhp)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (!Number.isFinite(feePhp) || feePhp < 0 || (!isConsultation && feePhp <= 0)) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3068,7 +3116,7 @@ export class AppointmentsService {
 			displayName,
 			documentType,
 			notarizationType,
-			feePhp,
+			...(actor === "client" && existing.length ? {} : { feePhp }),
 			...(bookedType ? { enpDocumentTypeId: bookedType.enpDocumentTypeId } : {}),
 		}
 
@@ -3113,11 +3161,13 @@ export class AppointmentsService {
 			})
 		}
 
-		await this.invalidateMeetingPaymentAfterFeeChange(
-			appointmentId,
-			row.clientUserId,
-			row.enpUserId
-		)
+		if (actor === "enp") {
+			await this.invalidateMeetingPaymentAfterFeeChange(
+				appointmentId,
+				row.clientUserId,
+				row.enpUserId
+			)
+		}
 
 		return linked
 	}
@@ -4434,7 +4484,12 @@ export class AppointmentsService {
 				)
 		})
 
-		const payload = { appointmentId: appointment.id, status: "cancelled" as const }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: appointment.id,
+			status: "cancelled",
+			/** The ENP cancelled it (the query requires cancelledBy = "enp"); the secretary only closes it out. */
+			cancelledBy: "enp",
+		})
 		this.events.emitToUser(appointment.clientUserId, "appointments:updated", payload)
 		if (appointment.enpUserId !== appointment.clientUserId) {
 			this.events.emitToUser(appointment.enpUserId, "appointments:updated", payload)
@@ -4748,7 +4803,11 @@ export class AppointmentsService {
 			}
 		})
 
-		const payload = { appointmentId: result.appointment.id, status: result.appointment.status }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: result.appointment.id,
+			status: result.appointment.status,
+			cancelledBy: result.appointment.cancelledBy,
+		})
 		this.events.emitToUser(result.appointment.clientUserId, "appointments:updated", payload)
 		if (result.appointment.enpUserId !== result.appointment.clientUserId) {
 			this.events.emitToUser(result.appointment.enpUserId, "appointments:updated", payload)
@@ -4833,7 +4892,11 @@ export class AppointmentsService {
 			})
 			.where(eq(appointmentReassignmentProposals.id, proposal.id))
 
-		const payload = { appointmentId: row.id, status: row.status }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: row.id,
+			status: row.status,
+			cancelledBy: row.cancelledBy,
+		})
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
@@ -4947,7 +5010,11 @@ export class AppointmentsService {
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!
-		const payload = { appointmentId: row.id, status: "cancelled" as const }
+		const payload = buildAppointmentUpdatedPayload({
+			appointmentId: row.id,
+			status: "cancelled",
+			cancelledBy,
+		})
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 		if (row.enpUserId !== row.clientUserId) {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
@@ -5623,6 +5690,7 @@ export class AppointmentsService {
 			breakdown,
 			paid,
 			paymentIntentId: intent?.id ?? null,
+			referenceNumber: meetingPaymentReference(intent),
 			status,
 			qrCode: paid || qrStaleFinal ? null : meta.qrCode,
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
@@ -7634,7 +7702,12 @@ export class AppointmentsService {
 			status === "in_session" ||
 			status === "ended"
 		) {
-			const payload = { appointmentId: id, status }
+			const payload = buildAppointmentUpdatedPayload({
+				appointmentId: id,
+				status,
+				/** This endpoint only lets the ENP cancel. */
+				cancelledBy: "enp",
+			})
 			this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 			if (row.enpUserId !== row.clientUserId) {
 				this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
@@ -8229,10 +8302,10 @@ export class AppointmentsService {
 			})
 			return fileObjectId
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.error(`meeting DocOnChain project failed file=${fileObjectId}: ${msg}`)
+			const msg = describeSigningSetupFailure(e)
+			this.log.error(`meeting signing project failed file=${fileObjectId}: ${msg}`)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not create DocOnChain project: ${msg.slice(0, 280)}`,
+				message: `Could not create the signing project: ${msg.slice(0, 280)}`,
 			})
 		}
 	}
@@ -8269,6 +8342,27 @@ export class AppointmentsService {
 				and(
 					eq(fileObjects.id, fileId),
 					eq(fileObjects.ownerUserId, enpUserId),
+					eq(fileObjects.purpose, "appointment_attachment"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "File is missing, not owned by you, or not marked as an appointment attachment",
+			})
+		}
+	}
+
+	/** The file must be the client's own, uploaded as an appointment attachment, and not deleted. */
+	private async assertClientMeetingDocumentFile(clientUserId: string, fileId: string) {
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.ownerUserId, clientUserId),
 					eq(fileObjects.purpose, "appointment_attachment"),
 					isNull(fileObjects.deletedAt)
 				)

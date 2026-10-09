@@ -7,6 +7,10 @@ const mockEnv: {
 const selectQueue: unknown[][] = []
 const upserts: Array<Record<string, unknown>> = []
 
+// **A getter, not `{ env: mockEnv }`.** `jest.mock` is hoisted above the `const` above, so
+// the factory dereferenced `mockEnv` while it was still in its temporal dead zone and the
+// whole suite failed to run with "Cannot access 'mockEnv' before initialization". The
+// getter defers the read until a test touches `env`, by which time it is initialised.
 jest.mock("@/config/env.config", () => ({
 	get env() {
 		return mockEnv
