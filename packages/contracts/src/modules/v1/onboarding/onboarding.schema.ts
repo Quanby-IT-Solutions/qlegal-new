@@ -23,7 +23,7 @@ export const OnboardingStepResultSchema = z.object({
 	message: z.string().optional(),
 })
 
-export const HypervergeWorkflowKindSchema = z.enum(["onboarding", "liveness"])
+export const HypervergeWorkflowKindSchema = z.enum(["onboarding"])
 
 export const StartHypervergeAttemptInputSchema = z.object({
 	/** `onboarding` = full ID + selfie KYC; `liveness` = selfie-only session lobby check. */
