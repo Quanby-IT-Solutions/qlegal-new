@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -307,6 +309,31 @@ class RequestWizardRoute extends ConsumerWidget {
       if (!next.hasError || previous?.hasError == true) return;
       _sayRefused(context, ref, next.error!);
     });
+
+    // **And the transition into success says so** (CON-DEV-15). The sent screen replaces
+    // the review step, and TalkBack's focus landed on the floating Get help button, so a
+    // screen-reader user who pressed Send heard "Get help, button" and nothing about the
+    // request (CON-21 step 1, 2026-10-09).
+    ref.listen<AsyncValue<SubmittedRequest?>>(
+      requestSubmissionControllerProvider,
+      (
+        AsyncValue<SubmittedRequest?>? previous,
+        AsyncValue<SubmittedRequest?> next,
+      ) {
+        final SubmittedRequest? sent = next.value;
+        if (sent == null || previous?.value != null) return;
+        final AppL10n l10n = context.l10n;
+        final String message = QSemantics.spoken(<String>[
+          l10n.reqSentTitle,
+          sent.purpose == AppointmentPurpose.consultation
+              ? l10n.reqSentSubtitleConsultation
+              : l10n.reqSentSubtitle,
+        ]);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) unawaited(QSemantics.announce(context, message));
+        });
+      },
+    );
 
     final AsyncValue<UserProfile?> profile = ref.watch(currentProfileProvider);
 

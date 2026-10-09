@@ -203,23 +203,28 @@ class RequestReviewStep extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        l10n.reqConsultationLawyerFee,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      PhFormats.currency(
-                        ConsultationDuration.feePhpFor(
-                          draft.consultationDurationMinutes!,
+                // One stop, label and amount (CON-DEV-15): TalkBack read "Lawyer's fee" and
+                // "₱50.00" as two items, so the figure arrived without its name. The quote
+                // screen already reads its lines this way.
+                MergeSemantics(
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.reqConsultationLawyerFee,
+                          style: theme.textTheme.titleMedium,
                         ),
                       ),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ],
+                      Text(
+                        PhFormats.currency(
+                          ConsultationDuration.feePhpFor(
+                            draft.consultationDurationMinutes!,
+                          ),
+                        ),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(

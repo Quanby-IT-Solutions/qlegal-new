@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -141,6 +143,27 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     QuoteAction.decline => l10n.reqQuoteDeclining,
     QuoteAction.cancelBooking => l10n.reqQuoteCancelBookingWorking,
   };
+
+  /// Says the booking went through, at the moment it does (CON-DEV-15).
+  ///
+  /// The accepted card is a live region, but Android speaks a live region only when its
+  /// text changes, not when it first appears, so TalkBack said nothing when the card
+  /// arrived (CON-21 step 3, 2026-10-09). Only on the transition: reopening a quote that
+  /// was accepted earlier is not news.
+  @override
+  void didUpdateWidget(BookingQuoteScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final BookingQuote? value = widget.quote;
+    if (oldWidget.isAccepted || !widget.isAccepted || value == null) return;
+    final String message = bookingQuoteAcceptedMessage(
+      context.l10n,
+      value,
+      _slot,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(QSemantics.announce(context, message));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

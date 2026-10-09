@@ -636,6 +636,11 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String reqStepSpoken(int current, int total, String name) {
+    return 'Step $current of $total, $name';
+  }
+
+  @override
   String get onbYourNameReady => 'Required fields completed';
 
   @override
@@ -6471,6 +6476,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String onbAccountPhaseSpoken(int current, int total) {
     return '«Šţép $current ôf $total, çřéáţîñğ ÿôûř áççôûñţ ng ang mga sa»';
+  }
+
+  @override
+  String reqStepSpoken(int current, int total, String name) {
+    return '«Šţép $current ôf $total, $name ng ang»';
   }
 
   @override

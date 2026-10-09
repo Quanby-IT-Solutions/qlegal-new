@@ -185,6 +185,7 @@
   "onbYourNameBody": "«Ŵé'ļļ ûšé ÿôûř ñámé fôř ÿôûř ÑôţářîôPĤ áççôûñţ áñð ţô péřšôñáļîžé ÿôûř éxpéřîéñçé. ng ang mga sa ay at ito para ng ang»",
   "onbAccountPhase": "«Šţép {current} ôf {total} ng ang»",
   "onbAccountPhaseSpoken": "«Šţép {current} ôf {total}, çřéáţîñğ ÿôûř áççôûñţ ng ang mga sa»",
+  "reqStepSpoken": "«Šţép {current} ôf {total}, {name} ng ang»",
   "onbYourNameReady": "«Řéqûîřéð fîéļðš çômpļéţéð ng ang mga»",
   "onbYourNameIntro": "«Ļéţ'š šţářţ ŵîţĥ ţĥé bášîçš. ng ang mga sa»",
   "onbFirstNameLabel": "«Fîřšţ ñámé ng ang»",

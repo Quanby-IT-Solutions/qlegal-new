@@ -1200,6 +1200,12 @@ abstract class AppL10n {
   /// **'Step {current} of {total}, creating your account'**
   String onbAccountPhaseSpoken(int current, int total);
 
+  /// CON-DEV-15 — what the request wizard's step counter announces: the position and the step's own name. It read only the name ('Document'), so a screen-reader user never heard where they were in the four steps.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}, {name}'**
+  String reqStepSpoken(int current, int total, String name);
+
   /// Annex A screen 4 — confirms the form is ready to submit. Shown only once both required fields hold a usable name, so it reports rather than predicts.
   ///
   /// In en, this message translates to:

@@ -185,7 +185,11 @@ class BookingQuoteContent extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          _acceptedMessage(l10n, value, selectedSlot),
+                          bookingQuoteAcceptedMessage(
+                            l10n,
+                            value,
+                            selectedSlot,
+                          ),
                           style: theme.textTheme.bodyLarge,
                         ),
                         // The receipt reference (PAL-72): what the client quotes to support.
@@ -224,7 +228,11 @@ class BookingQuoteContent extends StatelessWidget {
 /// time is the quote's own, else the one picked, else the only one offered (the same
 /// order `_ConsultationSummary` reads); with none (an instant booking) the sentence
 /// states no time rather than inventing one.
-String _acceptedMessage(AppL10n l10n, BookingQuote value, DateTime? picked) {
+String bookingQuoteAcceptedMessage(
+  AppL10n l10n,
+  BookingQuote value,
+  DateTime? picked,
+) {
   if (value.isConsultation) {
     final DateTime? at = value.scheduledAt ?? picked ?? value.soleSlot;
     return at == null

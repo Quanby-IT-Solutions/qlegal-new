@@ -371,10 +371,20 @@ class SessionLiveView extends StatelessWidget {
         Positioned(
           right: AppSpacing.md,
           bottom: AppSpacing.md,
-          child: SizedBox(
-            width: AppSizing.iconLg * 3,
-            height: AppSizing.iconLg * 4,
-            child: selfView,
+          // Named the way the lobby names the same camera (`SessionLobbySelfView`). Bare,
+          // the video surface reached TalkBack as "Unlabelled, double-tap to activate"
+          // (CON-21 step 5, 2026-10-09).
+          child: Semantics(
+            label: isConsultation
+                ? l10n.vidSelfViewLabelConsultation
+                : l10n.vidSelfViewLabel,
+            image: true,
+            excludeSemantics: true,
+            child: SizedBox(
+              width: AppSizing.iconLg * 3,
+              height: AppSizing.iconLg * 4,
+              child: selfView,
+            ),
           ),
         ),
       if (isShowingScreenShare)

@@ -111,7 +111,13 @@ class RequestWizardScreen extends StatelessWidget {
                           step.position,
                           RequestStep.total,
                         ),
-                        semanticLabel: step.labelOf(l10n),
+                        // The position as well as the name (CON-DEV-15): this read
+                        // "Document" alone, the contract `QStepDots` documents.
+                        semanticLabel: l10n.reqStepSpoken(
+                          step.position,
+                          RequestStep.total,
+                          step.labelOf(l10n),
+                        ),
                       ),
                     ],
                   ),

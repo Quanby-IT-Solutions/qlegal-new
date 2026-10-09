@@ -837,6 +837,15 @@
       }
     }
   },
+  "reqStepSpoken": "Step {current} of {total}, {name}",
+  "@reqStepSpoken": {
+    "description": "CON-DEV-15 — what the request wizard's step counter announces: the position and the step's own name. It read only the name ('Document'), so a screen-reader user never heard where they were in the four steps.",
+    "placeholders": {
+      "current": {"type": "int", "example": "2"},
+      "total": {"type": "int", "example": "4"},
+      "name": {"type": "String", "example": "Document"}
+    }
+  },
   "onbYourNameReady": "Required fields completed",
   "@onbYourNameReady": {
     "description": "Annex A screen 4 — confirms the form is ready to submit. Shown only once both required fields hold a usable name, so it reports rather than predicts."
