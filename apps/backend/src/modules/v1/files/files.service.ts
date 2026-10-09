@@ -54,6 +54,7 @@ import {
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { combinePdfPages, UnreadablePdfPageError } from "./lib/combine-pdf-pages"
 import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
@@ -90,6 +91,14 @@ const COMPRESS_IMAGE_QUALITY = 80
 
 /** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
 const COMPRESS_TIMEOUT_MS = 120_000
+
+/** The most pages one combined document may be built from: `bookingDocuments` is 1..20. */
+export const COMBINE_MAX_PAGES = 20
+
+export type CombinedUploadResult = FileUploadResult & {
+	/** The page files it was built from, in order (MUL-2). */
+	sourceFileObjectIds: string[]
+}
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -442,6 +451,92 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * Combines a client's photographed pages into one stored PDF (MUL-2).
+	 *
+	 * **A photographed document is one instrument.** The phone sends each captured page as
+	 * its own upload, and every page used to become its own `appointmentDocuments` row: its
+	 * own QuickSign project, plot, signature round and fee. A two-page deed was booked and
+	 * billed as two notarisations. The pages are joined here, on the server, because the
+	 * client must not assemble a PDF it will later be asked to attest to.
+	 *
+	 * Only the caller's own, live, PDF uploads, in the order given: each page has already
+	 * been through `asPdfIfConvertible` on its own upload, so a photograph arrives here as a
+	 * one-page PDF. The result goes back through `uploadOpenDocumentForClient`, so it is
+	 * compressed, stored and scanned exactly like any other upload. The source pages are
+	 * kept, and named in the answer and the log; `file_objects` has no column for them.
+	 */
+	async combineOpenDocumentPagesForClient(args: {
+		userId: string
+		activeContext?: "personal" | "firm" | null
+		fileObjectIds: string[]
+		title?: string | null
+	}): Promise<CombinedUploadResult> {
+		const ids = args.fileObjectIds
+		if (ids.length < 2 || ids.length > COMBINE_MAX_PAGES) {
+			throw new BadRequestException(
+				`A document can be combined from 2 to ${COMBINE_MAX_PAGES} pages.`
+			)
+		}
+		if (new Set(ids).size !== ids.length) {
+			throw new BadRequestException("Each page can be used once.")
+		}
+
+		const rows = await db
+			.select()
+			.from(fileObjects)
+			.where(and(inArray(fileObjects.id, ids), isNull(fileObjects.deletedAt)))
+		const byId = new Map(rows.map(row => [row.id, row]))
+		for (const id of ids) {
+			const row = byId.get(id)
+			// One sentence for missing and for someone else's: which of the two it was is not
+			// the caller's to learn.
+			if (!row || row.ownerUserId !== args.userId) {
+				throw new NotFoundException("One of the pages could not be found.")
+			}
+			if (row.mime !== "application/pdf") {
+				throw new BadRequestException("Every page must be stored as a PDF before combining.")
+			}
+			if (row.virusScanStatus === "infected") {
+				throw new BadRequestException("One of the pages failed the security scan.")
+			}
+		}
+
+		const sources: Uint8Array[] = []
+		for (const id of ids) sources.push(await this.readStoredFileBuffer(id))
+		let bytes: Uint8Array
+		try {
+			bytes = await combinePdfPages(sources)
+		} catch (error: unknown) {
+			if (error instanceof UnreadablePdfPageError) {
+				throw new BadRequestException(`Page ${error.index + 1} could not be read as a PDF.`)
+			}
+			throw error
+		}
+
+		const name = (args.title ?? "").trim() || "Document"
+		const tmpPath = join(os.tmpdir(), `combined-${randomUUID()}.pdf`)
+		await writeFile(tmpPath, bytes)
+		const file = {
+			fieldname: "file",
+			originalname: `${safeOriginalFileName(name)}.pdf`,
+			encoding: "7bit",
+			mimetype: "application/pdf",
+			size: bytes.length,
+			destination: os.tmpdir(),
+			filename: basename(tmpPath),
+			path: tmpPath,
+		} as Express.Multer.File
+
+		const stored = await this.uploadOpenDocumentForClient({
+			userId: args.userId,
+			activeContext: args.activeContext,
+			file,
+		})
+		this.log.log(`Combined ${ids.length} pages into ${stored.fileObjectId}: ${ids.join(", ")}`)
+		return { ...stored, sourceFileObjectIds: ids }
 	}
 
 	/**
