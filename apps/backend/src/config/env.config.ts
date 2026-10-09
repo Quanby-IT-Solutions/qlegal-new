@@ -124,18 +124,18 @@ export const env = createEnv({
 		 */
 		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
 
-		/** ClamAV daemon used exclusively by the file-scan worker. */
 		/**
 		 * Gotenberg's base URL, e.g. `http://gotenberg:3202` (`WN-173`).
 		 *
 		 * **Optional, and its absence is a behaviour rather than a failure.** With it, Word
-		 * documents are converted to PDF by LibreOffice — faithfully, and including the
-		 * legacy `.doc` that nothing else in this stack can read. Without it the original
-		 * file is stored unchanged, which the bucket accepts. What must never happen is the
-		 * middle option: a text-only rendering that silently discards a legal document's
-		 * tables, signature blocks and layout.
+		 * documents and supported photographed pages are converted to PDF by LibreOffice —
+		 * faithfully, and including the legacy `.doc` that nothing else in this stack can
+		 * read. Without it the original file is stored unchanged, which the bucket accepts.
+		 * What must never happen is the middle option: a text-only rendering that silently
+		 * discards a legal document's tables, signature blocks and layout.
 		 */
 		DOCUMENT_CONVERTER_URL: z.string().url().optional(),
+		/** ClamAV daemon used exclusively by the file-scan worker. */
 		CLAMAV_HOST: z.string().min(1).default("clamav"),
 		CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
 		CLAMAV_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),

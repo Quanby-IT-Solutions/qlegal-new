@@ -26,6 +26,7 @@ services:
     restart: unless-stopped
     networks:
       - app-network
+
   # ----------------------------------------------------------
   # Gotenberg — LibreOffice document conversion (WN-173)
   #

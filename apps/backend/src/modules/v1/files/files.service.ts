@@ -58,11 +58,6 @@ import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
 /**
- * The Word formats LibreOffice converts. `.doc` is here and `.docx` is not enough: the
- * legacy format is what clients actually arrive with, and it is the one `mammoth` — and so
- * the browser's own converter — cannot read at all (`WN-173`).
- */
-/**
  * What the converter is asked to turn into a PDF.
  *
  * **Photographs belong here as much as Word documents do.** FR-DOC-02's first upload route

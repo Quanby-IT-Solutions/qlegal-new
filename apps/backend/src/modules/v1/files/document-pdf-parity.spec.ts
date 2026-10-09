@@ -88,10 +88,9 @@ describe("WIR-12 — a Word document is stored as a PDF, whichever client sent i
 			expect(service).toContain("AbortSignal.timeout(CONVERT_TIMEOUT_MS)")
 		})
 
-		it("images are left alone", () => {
-			// A photographed page is already what the user framed; re-wrapping it in a PDF
-			// changes nothing a notary reads. The formats that need conversion are the ones
-			// that are not images.
+		it("image conversion is explicit, not delegated to the compression image path", () => {
+			// The converter allow-list decides which images become PDFs. This keeps HEIC/HEIF
+			// out of the conversion path instead of handing every image MIME to Gotenberg.
 			expect(service).not.toContain("isImageMime(file.mimetype)")
 			expect(buckets).toContain("isImageMime")
 		})
