@@ -223,8 +223,9 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
   _entry(
     'request_wizard',
     '69-request-consultation-length-final.png',
+    // CON-22: a consultation asks its length on the time step.
     (_) => _consultationWizard(
-      RequestStep.mode,
+      RequestStep.time,
       const RequestDraft(
         purpose: AppointmentPurpose.consultation,
         consultationDurationMinutes: 60,

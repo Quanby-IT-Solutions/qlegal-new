@@ -85,9 +85,14 @@ class RequestReviewStep extends StatelessWidget {
         Text(l10n.reqReviewTitle, style: theme.textTheme.displaySmall),
         const SizedBox(height: AppSpacing.xxs),
         Text(
-          draft.effectivePurpose == AppointmentPurpose.consultation
-              ? l10n.reqReviewIntroConsultation
-              : l10n.reqReviewIntro,
+          // "Available lawyers" is the pool's promise only (CON-22).
+          !isConsultation
+              ? l10n.reqReviewIntro
+              : draft.hasChosenLawyer
+              ? l10n.reqReviewIntroConsultationChosen(
+                  l10n.reqLawyerName(draft.notaryName ?? ''),
+                )
+              : l10n.reqReviewIntroConsultation,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -131,7 +136,7 @@ class RequestReviewStep extends StatelessWidget {
               if (draft.effectivePurpose == AppointmentPurpose.consultation)
                 _ReviewRow(
                   label: l10n.reqConsultationLengthTitle,
-                  step: RequestStep.mode,
+                  step: RequestStep.time,
                   onEdit: onEdit,
                   value: draft.consultationDurationMinutes == null
                       ? null
@@ -143,7 +148,8 @@ class RequestReviewStep extends StatelessWidget {
                 ),
               _ReviewRow(
                 label: l10n.reqReviewMode,
-                step: RequestStep.mode,
+                // A consultation is remote only and has no mode step to go back to.
+                step: isConsultation ? null : RequestStep.mode,
                 onEdit: onEdit,
                 value: draft.mode?.labelOf(l10n),
                 icon: QIcons.videoSession,
@@ -152,12 +158,13 @@ class RequestReviewStep extends StatelessWidget {
                 label: isConsultation
                     ? l10n.reqReviewNotaryConsultation
                     : l10n.reqReviewNotary,
+                step: isConsultation ? RequestStep.lawyer : null,
                 onEdit: onEdit,
-                value:
-                    draft.notaryName ??
-                    (isConsultation
-                        ? l10n.reqLawyerAssignedTitle
-                        : l10n.reqNotaryAssignedTitle),
+                value: isConsultation
+                    ? (draft.hasChosenLawyer
+                          ? l10n.reqLawyerName(draft.notaryName ?? '')
+                          : l10n.reqLawyerAssignedTitle)
+                    : (draft.notaryName ?? l10n.reqNotaryAssignedTitle),
                 icon: QIcons.lawyer,
               ),
               _ReviewRow(
@@ -167,14 +174,26 @@ class RequestReviewStep extends StatelessWidget {
                 // time is the ENP's at quote time and an Edit link would lead nowhere —
                 // but the client picked this one on the mode step, and the row they are
                 // asked to check it on has to be able to take them back to it.
-                step: draft.effectivePurpose == AppointmentPurpose.consultation
-                    ? RequestStep.mode
-                    : null,
+                step: isConsultation ? RequestStep.time : null,
                 onEdit: onEdit,
                 value: draft.isOnDemand
                     ? l10n.reqScheduleOnDemand
                     : draft.scheduledAt == null
                     ? null
+                    // Start to end for a consultation, whose length is chosen (CON-22).
+                    : isConsultation &&
+                          draft.consultationDurationMinutes != null
+                    ? l10n.reqReviewWhenRange(
+                        PhFormats.date(draft.scheduledAt!),
+                        PhFormats.time(draft.scheduledAt!),
+                        PhFormats.time(
+                          draft.scheduledAt!.add(
+                            Duration(
+                              minutes: draft.consultationDurationMinutes!,
+                            ),
+                          ),
+                        ),
+                      )
                     : PhFormats.dateTime(draft.scheduledAt!),
                 icon: QIcons.calendar,
               ),

@@ -226,7 +226,7 @@ void main() {
         (WidgetTester tester) async {
           await pumpComponent(
             tester,
-            step(RequestStep.mode, consultation(30)),
+            step(RequestStep.time, consultation(30)),
             chrome: PumpChrome.page,
             theme: AppTheme.light(),
           );
@@ -263,21 +263,10 @@ void main() {
     testWidgets(
       'CON3-T01: the mode step asks about recording for a remote notarisation only',
       (WidgetTester tester) async {
-        await pumpComponent(
-          tester,
-          modeStep(
-            const RequestDraft(
-              purpose: AppointmentPurpose.consultation,
-              consultationDurationMinutes: 30,
-              mode: SessionMode.remote,
-            ),
-          ),
-          chrome: PumpChrome.page,
-          theme: AppTheme.light(),
-        );
+        // CON-22: a consultation has no mode step at all, so it is never asked.
         expect(
-          find.byKey(const Key('request-mode-recording')),
-          findsNothing,
+          RequestStep.sequenceFor(AppointmentPurpose.consultation),
+          isNot(contains(RequestStep.mode)),
           reason: 'the server never records a consultation',
         );
 

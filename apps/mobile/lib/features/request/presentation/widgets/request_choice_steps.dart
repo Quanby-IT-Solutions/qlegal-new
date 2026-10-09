@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
-import 'package:mobile/features/request/presentation/widgets/consultation_length_picker.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -131,10 +130,6 @@ class RequestModeStep extends StatelessWidget {
     this.selected,
     this.recordingRequested,
     this.purpose = AppointmentPurpose.notarization,
-    this.consultationDurationMinutes,
-    this.onConsultationDurationChanged,
-    this.consultationAt,
-    this.onConsultationAtChanged,
   });
 
   final void Function(SessionMode mode) onChosen;
@@ -163,22 +158,9 @@ class RequestModeStep extends StatelessWidget {
 
   final ValueChanged<bool> onRecordingChanged;
 
-  /// What is being booked (NPR-2). A consultation offers one mode and asks a question a
-  /// notarisation does not: how long.
+  /// What is being booked (NPR-2). A consultation no longer reaches this step: it is
+  /// remote only, and asks its length and time on the time step (CON-22).
   final AppointmentPurpose purpose;
-
-  /// The chosen length, or null until the picker writes one.
-  final int? consultationDurationMinutes;
-
-  /// Null for a notarisation, where the ENP sets the duration at quote time.
-  final ValueChanged<int>? onConsultationDurationChanged;
-
-  /// When the client would like the consultation, or null until they choose (`WN-288`).
-  final DateTime? consultationAt;
-
-  /// Null for a notarisation: the ENP proposes the time at quote time, and the create
-  /// contract asks for one only on a consultation.
-  final ValueChanged<DateTime>? onConsultationAtChanged;
 
   /// A second channel for each mode, never the only one (SF-07, DES-27).
   static String iconFor(SessionMode mode) => switch (mode) {
@@ -252,23 +234,6 @@ class RequestModeStep extends StatelessWidget {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              if (onConsultationDurationChanged
-                  case final ValueChanged<int> set) ...<Widget>[
-                const SizedBox(height: AppSpacing.sm),
-                ConsultationLengthPicker(
-                  key: const Key('request-consultation-length'),
-                  selectedMinutes:
-                      consultationDurationMinutes ??
-                      ConsultationDuration.defaultMinutes,
-                  onChanged: set,
-                ),
-              ],
-              // **When**, which the wizard never asked (`WN-288`). The create contract
-              // refuses a consultation without exactly one future requested time, so a
-              // booking made from the phone was a 400 the moment the client pressed Send.
-              if (onConsultationAtChanged
-                  case final ValueChanged<DateTime> pick)
-                _ConsultationTimeField(value: consultationAt, onChanged: pick),
             ],
             // Only where there is a video meeting to record, and never for a
             // consultation, which is not recorded (CON-3).
@@ -408,8 +373,12 @@ class _RecordingChoice extends StatelessWidget {
 /// states what has been chosen. A time already past is refused here rather than at the
 /// server, which answers "Choose a date and time for your consultation." in words about
 /// the field rather than about the moment.
-class _ConsultationTimeField extends StatelessWidget {
-  const _ConsultationTimeField({required this.value, required this.onChanged});
+class ConsultationTimeField extends StatelessWidget {
+  const ConsultationTimeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
   final DateTime? value;
   final ValueChanged<DateTime> onChanged;

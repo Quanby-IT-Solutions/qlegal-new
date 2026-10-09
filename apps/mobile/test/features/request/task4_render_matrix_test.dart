@@ -9,6 +9,7 @@ import 'package:mobile/features/request/data/booking_invite.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/booking_invite_screen.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
@@ -83,7 +84,14 @@ void main() {
         name: 'request-${step.name}',
         builder: (_) => RequestWizardScreen(
           step: step,
-          draft: step == RequestStep.document ? const RequestDraft() : _draft,
+          // The lawyer and time steps belong to a consultation (CON-22).
+          draft: switch (step) {
+            RequestStep.document => const RequestDraft(),
+            RequestStep.lawyer || RequestStep.time => _draft.withPurpose(
+              AppointmentPurpose.consultation,
+            ),
+            _ => _draft,
+          },
           fee: step == RequestStep.review ? _fee : null,
           onBack: () {},
           onDraftChanged: (_) {},

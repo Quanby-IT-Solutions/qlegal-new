@@ -5,14 +5,18 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/open_slots.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/widgets/request_choice_steps.dart';
 import 'package:mobile/features/request/presentation/widgets/request_document_step.dart';
+import 'package:mobile/features/request/presentation/widgets/request_lawyer_step.dart';
 import 'package:mobile/features/request/presentation/widgets/request_purpose_step.dart';
 import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
+import 'package:mobile/features/request/presentation/widgets/request_time_step.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 export 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
@@ -34,6 +38,11 @@ class RequestWizardScreen extends StatelessWidget {
     this.onEditStep,
     this.instrumentTypes = const <String>[],
     this.onDocumentTypeChosen,
+    this.lawyers,
+    this.openSlots,
+    this.onRetryLawyers,
+    this.onRetryOpenSlots,
+    this.now,
   });
 
   final RequestStep step;
@@ -55,14 +64,29 @@ class RequestWizardScreen extends StatelessWidget {
   /// Returns to a named step from the review summary. Null where the host cannot jump.
   final void Function(RequestStep step)? onEditStep;
 
+  /// Lawyers who take consultations, for the lawyer step (CON-22).
+  final AsyncValue<List<NotaryOption>>? lawyers;
+
+  /// The chosen lawyer's open times, for the time step; null for any available lawyer.
+  final AsyncValue<LawyerOpenSlots>? openSlots;
+  final VoidCallback? onRetryLawyers;
+  final VoidCallback? onRetryOpenSlots;
+
+  /// The time step's clock, for tests.
+  final DateTime? now;
+
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
+    // The counter reads the purpose's own list (CON-22): a consultation has five steps.
+    final AppointmentPurpose purpose = draft.effectivePurpose;
+    final int position = step.positionIn(purpose);
+    final int total = RequestStep.totalFor(purpose);
     return QAnalyticsStep(
       flow: 'request',
       step: step.name,
-      index: step.position,
-      count: RequestStep.total,
+      index: position,
+      count: total,
       child: Material(
         type: MaterialType.transparency,
         child: SafeArea(
@@ -105,17 +129,14 @@ class RequestWizardScreen extends StatelessWidget {
                         ],
                       ),
                       QStepDots(
-                        currentStep: step.position,
-                        totalSteps: RequestStep.total,
-                        label: l10n.onbAccountPhase(
-                          step.position,
-                          RequestStep.total,
-                        ),
+                        currentStep: position,
+                        totalSteps: total,
+                        label: l10n.onbAccountPhase(position, total),
                         // The position as well as the name (CON-DEV-15): this read
                         // "Document" alone, the contract `QStepDots` documents.
                         semanticLabel: l10n.reqStepSpoken(
-                          step.position,
-                          RequestStep.total,
+                          position,
+                          total,
                           step.labelOf(l10n),
                         ),
                       ),
@@ -148,21 +169,27 @@ class RequestWizardScreen extends StatelessWidget {
       instrumentTypes: instrumentTypes,
       onDocumentTypeChosen: onDocumentTypeChosen,
     ),
+    // Consultation only (CON-22): who, then when.
+    RequestStep.lawyer => RequestLawyerStep(
+      draft: draft,
+      lawyers: lawyers,
+      onAny: () => onDraftChanged(draft.withAnyLawyer()),
+      onLawyer: (NotaryOption lawyer) =>
+          onDraftChanged(draft.withLawyer(lawyer.id, lawyer.fullName)),
+      onRetry: onRetryLawyers ?? () {},
+      onContinue: onAdvance,
+    ),
+    RequestStep.time => RequestTimeStep(
+      draft: draft,
+      slots: draft.hasChosenLawyer ? openSlots : null,
+      onDraftChanged: onDraftChanged,
+      onRetry: onRetryOpenSlots ?? () {},
+      onContinue: onAdvance,
+      now: now,
+    ),
     RequestStep.mode => RequestModeStep(
       selected: draft.mode,
       purpose: draft.effectivePurpose,
-      consultationAt: draft.scheduledAt,
-      onConsultationAtChanged:
-          draft.effectivePurpose == AppointmentPurpose.consultation
-          ? (DateTime when) => onDraftChanged(draft.scheduledFor(when))
-          : null,
-      consultationDurationMinutes: draft.consultationDurationMinutes,
-      onConsultationDurationChanged:
-          draft.effectivePurpose == AppointmentPurpose.consultation
-          ? (int minutes) => onDraftChanged(
-              draft.copyWith(consultationDurationMinutes: minutes),
-            )
-          : null,
       recordingRequested: draft.clientRecordingRequested,
       // Records the choice and nothing else; Continue is what moves on. Same reasoning
       // as the act step above.

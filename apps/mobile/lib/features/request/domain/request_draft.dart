@@ -31,6 +31,12 @@ import 'package:mobile/features/request/domain/notarial_act.dart';
 ///
 /// `mode` stays: the web form still requires a session mode, because remote, in-person and
 /// hybrid are the client's own circumstance rather than a legal judgement.
+///
+/// **Each purpose has its own list** (CON-22). A consultation asks who and when, which a
+/// notarisation does not: Purpose, Lawyer, Time, Documents, Review. It has no mode step,
+/// because a consultation is remote only and that step was one forced tap. A notarisation
+/// keeps Purpose, Document, Mode, Review. [sequenceFor] is the definition, and the step
+/// counter, Back and Continue all read it.
 enum RequestStep {
   /// What is being booked — notarisation or consultation (NPR-2).
   ///
@@ -40,24 +46,65 @@ enum RequestStep {
   /// purpose cards pushed that step's own action under the sticky footer at 390×844,
   /// which `task4_request_integration_geometry_test` exists to catch.
   purpose,
+
+  /// Consultation only (CON-22): any available lawyer, or one the client chooses.
+  lawyer,
+
+  /// Consultation only (CON-22): how long, and when. For a chosen lawyer, only the starts
+  /// where the whole length is free.
+  time,
   document,
   mode,
   review;
 
-  int get position => index + 1;
+  static const List<RequestStep> _notarization = <RequestStep>[
+    purpose,
+    document,
+    mode,
+    review,
+  ];
 
-  static int get total => values.length;
+  static const List<RequestStep> _consultation = <RequestStep>[
+    purpose,
+    lawyer,
+    time,
+    document,
+    review,
+  ];
+
+  /// The steps [purpose] walks through, in order.
+  static List<RequestStep> sequenceFor(AppointmentPurpose purpose) =>
+      purpose == AppointmentPurpose.consultation
+      ? _consultation
+      : _notarization;
+
+  /// Where this step sits for [purpose], counting from 1; 0 when [purpose] skips it.
+  int positionIn(AppointmentPurpose purpose) =>
+      sequenceFor(purpose).indexOf(this) + 1;
+
+  static int totalFor(AppointmentPurpose purpose) =>
+      sequenceFor(purpose).length;
 
   String labelOf(AppL10n l10n) => switch (this) {
     RequestStep.purpose => l10n.reqStepPurpose,
+    RequestStep.lawyer => l10n.reqStepLawyer,
+    RequestStep.time => l10n.reqStepTime,
     RequestStep.document => l10n.reqStepDocument,
     RequestStep.mode => l10n.reqStepMode,
     RequestStep.review => l10n.reqStepReview,
   };
 
-  RequestStep? get next => index + 1 < values.length ? values[index + 1] : null;
+  RequestStep? nextIn(AppointmentPurpose purpose) {
+    final List<RequestStep> steps = sequenceFor(purpose);
+    final int at = steps.indexOf(this);
+    return at < 0 || at + 1 >= steps.length ? null : steps[at + 1];
+  }
 
-  RequestStep? get previous => index > 0 ? values[index - 1] : null;
+  RequestStep? previousIn(AppointmentPurpose purpose) {
+    final List<RequestStep> steps = sequenceFor(purpose);
+    final int at = steps.indexOf(this);
+    return at <= 0 ? null : steps[at - 1];
+  }
 }
 
 /// Someone else who must sign (FR-REQ-03).
@@ -416,6 +463,13 @@ class RequestDraft {
 
   bool isComplete(RequestStep step) => switch (step) {
     RequestStep.purpose => purpose != null,
+    // Any available lawyer is an answer as much as a named one (CON-22).
+    RequestStep.lawyer =>
+      effectivePurpose != AppointmentPurpose.consultation || notaryId != null,
+    RequestStep.time =>
+      effectivePurpose != AppointmentPurpose.consultation ||
+          (ConsultationDuration.isAllowed(consultationDurationMinutes ?? 0) &&
+              hasConsultationTime),
     // **A consultation may have nothing to read yet** (NPR-2). The create contract refuses
     // a notarisation with no documents and allows a consultation with none, so the step
     // that collects one is satisfied either by a document or by the purpose not needing it.
@@ -425,12 +479,7 @@ class RequestDraft {
       mode != null &&
           effectivePurpose.selectableModes.contains(mode) &&
           (!effectivePurpose.asksRecordingFor(mode) ||
-              clientRecordingRequested != null) &&
-          (effectivePurpose != AppointmentPurpose.consultation ||
-              (ConsultationDuration.isAllowed(
-                    consultationDurationMinutes ?? 0,
-                  ) &&
-                  hasConsultationTime)),
+              clientRecordingRequested != null),
     RequestStep.review => false,
   };
 
@@ -447,16 +496,27 @@ class RequestDraft {
 
   /// The first step still missing something — where a resumed wizard opens.
   RequestStep get firstIncomplete {
-    for (final RequestStep step in RequestStep.values) {
+    for (final RequestStep step in RequestStep.sequenceFor(effectivePurpose)) {
       if (step == RequestStep.review) break;
       if (!isComplete(step)) return step;
     }
     return RequestStep.review;
   }
 
-  bool get isReadyForReview => RequestStep.values
-      .where((RequestStep step) => step != RequestStep.review)
-      .every(isComplete);
+  bool get isReadyForReview => RequestStep.sequenceFor(
+    effectivePurpose,
+  ).where((RequestStep step) => step != RequestStep.review).every(isComplete);
+
+  /// The mode the server is sent. A consultation is remote, whatever an older draft held:
+  /// it no longer has a mode step to answer (CON-22).
+  SessionMode? get sessionModeToSend =>
+      effectivePurpose == AppointmentPurpose.consultation
+      ? SessionMode.remote
+      : mode;
+
+  /// Whether the client chose a lawyer by name, rather than any available one (CON-22).
+  bool get hasChosenLawyer =>
+      notaryId != null && notaryId != autoAssignedNotary;
 
   RequestDraft copyWith({
     AppointmentPurpose? purpose,
@@ -522,9 +582,17 @@ class RequestDraft {
         ? (consultationDurationMinutes ?? ConsultationDuration.defaultMinutes)
         : null,
     documents: documents,
-    mode: next.selectableModes.contains(mode) ? mode : null,
-    notaryId: notaryId,
-    notaryName: notaryName,
+    // A consultation is remote only and is no longer asked (CON-22).
+    mode: next == AppointmentPurpose.consultation
+        ? SessionMode.remote
+        : (next.selectableModes.contains(mode) ? mode : null),
+    // A lawyer chosen for a consultation is not who a notarisation goes to: that flow
+    // never asks, and would quietly send the request to them. An invitation's notary
+    // stays, because the invitation named them.
+    notaryId: next == purpose || bookingInviteToken != null ? notaryId : null,
+    notaryName: next == purpose || bookingInviteToken != null
+        ? notaryName
+        : null,
     signers: signers,
     scheduledAt: scheduledAt,
     isOnDemand: isOnDemand,
@@ -535,6 +603,52 @@ class RequestDraft {
     uploadLimitMb: next == AppointmentPurpose.consultation
         ? uploadLimitBaseMb
         : uploadLimitMb,
+    note: note,
+    documentTypeIds: documentTypeIds,
+    bookingInviteToken: bookingInviteToken,
+    idempotencyKey: idempotencyKey,
+    wasSubmitted: wasSubmitted,
+  );
+
+  /// Sends the consultation to [id] (CON-22). A time picked for anyone else is cleared:
+  /// it was chosen from someone else's calendar, or from none.
+  RequestDraft withLawyer(String id, String name) => _withWho(
+    notaryId: id,
+    notaryName: name,
+    scheduledAt: id == notaryId ? scheduledAt : null,
+  );
+
+  /// Sends the consultation to any available lawyer (CON-22). A time picked from one
+  /// lawyer's calendar is still a time the client asked for, so it stays.
+  RequestDraft withAnyLawyer() => _withWho(
+    notaryId: autoAssignedNotary,
+    notaryName: null,
+    scheduledAt: scheduledAt,
+  );
+
+  /// Clears the time, as when a new length no longer fits after the chosen start.
+  RequestDraft withoutTime() =>
+      _withWho(notaryId: notaryId, notaryName: notaryName, scheduledAt: null);
+
+  /// `copyWith` reads null as "unchanged", so the three fields a lawyer choice may clear
+  /// are set here explicitly.
+  RequestDraft _withWho({
+    required String? notaryId,
+    required String? notaryName,
+    required DateTime? scheduledAt,
+  }) => RequestDraft(
+    purpose: purpose,
+    consultationDurationMinutes: consultationDurationMinutes,
+    documents: documents,
+    mode: mode,
+    notaryId: notaryId,
+    notaryName: notaryName,
+    signers: signers,
+    scheduledAt: scheduledAt,
+    isOnDemand: isOnDemand,
+    documentType: documentType,
+    clientRecordingRequested: clientRecordingRequested,
+    uploadLimitMb: uploadLimitMb,
     note: note,
     documentTypeIds: documentTypeIds,
     bookingInviteToken: bookingInviteToken,

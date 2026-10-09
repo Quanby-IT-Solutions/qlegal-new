@@ -100,15 +100,15 @@ void main() {
 
     expect(find.textContaining('Nov 4, 2026'), findsOneWidget);
 
-    // The client chose this time on the mode step, so the row they are asked to check it
-    // on has to be able to take them back there.
+    // The client chose this time on the time step (CON-22), so the row they are asked to
+    // check it on has to be able to take them back there.
     await tester.ensureVisible(
-      find.byKey(const Key('request-review-edit-mode')).first,
+      find.byKey(const Key('request-review-edit-time')).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('request-review-edit-mode')).first);
+    await tester.tap(find.byKey(const Key('request-review-edit-time')).first);
     await tester.pumpAndSettle();
-    expect(edited, RequestStep.mode);
+    expect(edited, RequestStep.time);
   });
 }
 

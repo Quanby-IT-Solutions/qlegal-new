@@ -106,6 +106,7 @@ class NotaryOption {
     this.availableModes = const <String>[],
     this.rating,
     this.reviewCount,
+    this.legalSpecializations = const <String>[],
   });
 
   final String id;
@@ -118,6 +119,10 @@ class NotaryOption {
   final List<String> availableModes;
   final double? rating;
   final int? reviewCount;
+
+  /// The areas of law a lawyer practises, as the directory names them ("Corporate Law").
+  /// What a client choosing a lawyer for a consultation compares (CON-22).
+  final List<String> legalSpecializations;
 
   String get fullName => '$firstName $lastName'.trim();
 

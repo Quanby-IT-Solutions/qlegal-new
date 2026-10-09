@@ -1069,7 +1069,8 @@ class HttpRequestClient implements RequestClient {
     // draft without one, which made a marketplace client classify their own instrument
     // before the request could leave the phone. The create contract marks the field
     // optional and says the ENP sets it at quote time, so there is nothing to refuse.
-    final SessionMode? mode = draft.mode;
+    // A consultation is remote, whatever an older draft held (CON-22).
+    final SessionMode? mode = draft.sessionModeToSend;
     if (mode != null && !mode.isPrincipalSelectable) {
       // A restored draft from a build that offered Hybrid. Refused here rather than sent:
       // neither surface offers it as a booking choice today, and silently submitting one

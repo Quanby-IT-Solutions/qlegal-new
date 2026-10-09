@@ -78,6 +78,7 @@ class HttpNotaryDirectory implements NotaryDirectory {
       availableModes: _strings(json['availableModes']),
       rating: (json['rating'] as num?)?.toDouble(),
       reviewCount: (json['reviewCount'] as num?)?.toInt(),
+      legalSpecializations: _strings(json['legalSpecializations']),
     );
   }
 
@@ -170,6 +171,7 @@ class NotaryDirectoryCache {
     'availableModes': n.availableModes,
     if (n.rating != null) 'rating': n.rating,
     if (n.reviewCount != null) 'reviewCount': n.reviewCount,
+    'legalSpecializations': n.legalSpecializations,
   };
 }
 

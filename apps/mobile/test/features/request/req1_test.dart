@@ -120,19 +120,26 @@ void main() {
       // `purpose` joined them (NPR-2): notarisation or consultation decides whether the
       // document step may be skipped and which modes the one after it offers, so it is a
       // question the wizard has to ask first rather than a field on another step.
-      expect(RequestStep.values, hasLength(4));
-      expect(RequestStep.total, 4);
-      expect(RequestStep.purpose.position, 1);
-      expect(RequestStep.review.position, 4);
+      const AppointmentPurpose notarization = AppointmentPurpose.notarization;
+      expect(RequestStep.totalFor(notarization), 4);
+      expect(RequestStep.purpose.positionIn(notarization), 1);
+      expect(RequestStep.review.positionIn(notarization), 4);
       expect(
-        RequestStep.values.map((RequestStep s) => s.name),
+        RequestStep.sequenceFor(notarization).map((RequestStep s) => s.name),
         <String>['purpose', 'document', 'mode', 'review'],
         reason:
             'a client is never asked to choose a notary — nor the notarial act, which '
             'the ENP sets on the create contract when they send the quote',
       );
-      expect(RequestStep.purpose.previous, isNull);
-      expect(RequestStep.review.next, isNull);
+      expect(RequestStep.purpose.previousIn(notarization), isNull);
+      expect(RequestStep.review.nextIn(notarization), isNull);
+      // CON-22: a consultation asks who and when, and has no mode step.
+      expect(
+        RequestStep.sequenceFor(
+          AppointmentPurpose.consultation,
+        ).map((RequestStep s) => s.name),
+        <String>['purpose', 'lawyer', 'time', 'document', 'review'],
+      );
     });
 
     testWidgets('the indicator is FND-1\'s, and says where the user is', (
@@ -158,17 +165,24 @@ void main() {
     testWidgets('every step reports itself to the funnel', (
       WidgetTester tester,
     ) async {
-      for (final RequestStep step in RequestStep.values) {
-        sink.clear();
-        await tester.pumpWidget(wizard(step: step));
-        await tester.pump();
-        expect(
-          sink.payloads.firstWhere(
-            (Map<String, Object> p) => p['event'] == 'step_viewed',
-          ),
-          containsPair('step', step.name),
-          reason: step.name,
-        );
+      // Each purpose's own steps (CON-22), with a draft of that purpose.
+      for (final AppointmentPurpose purpose in AppointmentPurpose.values) {
+        for (final RequestStep step in RequestStep.sequenceFor(purpose)) {
+          sink.clear();
+          // A fresh mount per step: the same step appears under both purposes.
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            wizard(step: step, draft: filled.withPurpose(purpose)),
+          );
+          await tester.pump();
+          expect(
+            sink.payloads.firstWhere(
+              (Map<String, Object> p) => p['event'] == 'step_viewed',
+            ),
+            containsPair('step', step.name),
+            reason: '${purpose.name} ${step.name}',
+          );
+        }
       }
     });
   });
@@ -399,15 +413,24 @@ void main() {
     });
 
     testWidgets('Back is offered at every step', (WidgetTester tester) async {
-      for (final RequestStep step in RequestStep.values) {
-        int backs = 0;
-        await tester.pumpWidget(wizard(step: step, onBack: () => backs++));
-        await tester.pump();
-        // The header carries the control as a glyph now, as the onboarding steps do;
-        // its name is what a screen reader hears rather than what is drawn.
-        await tester.tap(find.bySemanticsLabel('Back'));
-        await tester.pumpAndSettle();
-        expect(backs, 1, reason: step.name);
+      for (final AppointmentPurpose purpose in AppointmentPurpose.values) {
+        for (final RequestStep step in RequestStep.sequenceFor(purpose)) {
+          int backs = 0;
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            wizard(
+              step: step,
+              draft: filled.withPurpose(purpose),
+              onBack: () => backs++,
+            ),
+          );
+          await tester.pump();
+          // The header carries the control as a glyph now, as the onboarding steps do;
+          // its name is what a screen reader hears rather than what is drawn.
+          await tester.tap(find.bySemanticsLabel('Back'));
+          await tester.pumpAndSettle();
+          expect(backs, 1, reason: '${purpose.name} ${step.name}');
+        }
       }
     });
   });

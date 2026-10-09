@@ -5898,6 +5898,136 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidEndSessionFailedConsultation =>
       'Could not end the consultation. Try again in a moment.';
+
+  @override
+  String get reqStepLawyer => 'Lawyer';
+
+  @override
+  String get reqStepTime => 'Time';
+
+  @override
+  String get reqLawyerTitle => 'Who would you like to talk to?';
+
+  @override
+  String get reqLawyerIntro =>
+      'Send your request to any available lawyer, or choose one yourself.';
+
+  @override
+  String get reqLawyerAny => 'Any available lawyer';
+
+  @override
+  String get reqLawyerAnyDetail =>
+      'We\'ll send your request to lawyers who are available, and one of them will send you a quote.';
+
+  @override
+  String get reqLawyerChoose => 'Choose a lawyer';
+
+  @override
+  String get reqLawyerChooseDetail =>
+      'Pick a lawyer, then one of their open times.';
+
+  @override
+  String get reqLawyerListTitle => 'Lawyers who take consultations';
+
+  @override
+  String get reqLawyerListFailed =>
+      'We couldn\'t load the lawyers. Check your connection and try again.';
+
+  @override
+  String get reqLawyerListEmpty =>
+      'No lawyers are taking consultations right now. You can still send your request to any available lawyer.';
+
+  @override
+  String reqLawyerName(String name) {
+    return 'Atty. $name';
+  }
+
+  @override
+  String reqLawyerRating(String rating, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reviews',
+      one: '1 review',
+    );
+    return '$rating rating from $_temp0';
+  }
+
+  @override
+  String get reqLawyerNeeded =>
+      'Choose any available lawyer, or pick one from the list.';
+
+  @override
+  String get reqTimeTitle => 'How long, and when?';
+
+  @override
+  String reqTimeIntroChosen(String name) {
+    return 'Only times when $name is free for the whole length are shown.';
+  }
+
+  @override
+  String get reqTimeIntroAny =>
+      'Choose how long you need and when you\'d like it. The lawyer who takes your request may suggest another time.';
+
+  @override
+  String get reqTimeSlotsFailed =>
+      'We couldn\'t load this lawyer\'s open times. Check your connection and try again.';
+
+  @override
+  String get reqTimeDaysLabel => 'Day';
+
+  @override
+  String reqTimeDaySpoken(String day, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count open times',
+      one: '1 open time',
+      zero: 'no open times',
+    );
+    return '$day, $_temp0';
+  }
+
+  @override
+  String reqTimeDayNone(String length) {
+    return 'No open times on this day for $length.';
+  }
+
+  @override
+  String reqTimeNextDay(String day) {
+    return 'Show $day';
+  }
+
+  @override
+  String reqTimeNoneInTwoWeeks(String length) {
+    return 'No open times in the next two weeks for $length. Choose a shorter length, or go back and send your request to any available lawyer.';
+  }
+
+  @override
+  String get reqTimeStartsLabel => 'Start time';
+
+  @override
+  String get reqTimeZoneNote => 'Times are in Philippine time.';
+
+  @override
+  String get reqTimeNeeded => 'Choose a start time.';
+
+  @override
+  String reqReviewWhenRange(String date, String start, String end) {
+    return '$date, $start to $end';
+  }
+
+  @override
+  String reqReviewIntroConsultationChosen(String name) {
+    return 'Confirm the details below. We\'ll send your request to $name, who will send you a quote.';
+  }
+
+  @override
+  String get reqTimeTakenTitle => 'That time is no longer free';
+
+  @override
+  String get reqTimeTakenBody =>
+      'It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.';
 }
 
 /// The translations for English (`en_XA`).
@@ -11993,4 +12123,135 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidEndSessionFailedConsultation =>
       '«Çôûļð ñôţ éñð ţĥé çôñšûļţáţîôñ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqStepLawyer => '«Ļáŵÿéř ng»';
+
+  @override
+  String get reqStepTime => '«Ţîmé ng»';
+
+  @override
+  String get reqLawyerTitle => '«Ŵĥô ŵôûļð ÿôû ļîķé ţô ţáļķ ţô? ng ang mga sa»';
+
+  @override
+  String get reqLawyerIntro =>
+      '«Šéñð ÿôûř řéqûéšţ ţô áñÿ áváîļábļé ļáŵÿéř, ôř çĥôôšé ôñé ÿôûřšéļf. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqLawyerAny => '«Áñÿ áváîļábļé ļáŵÿéř ng ang mga»';
+
+  @override
+  String get reqLawyerAnyDetail =>
+      '«Ŵé\'ļļ šéñð ÿôûř řéqûéšţ ţô ļáŵÿéřš ŵĥô ářé áváîļábļé, áñð ôñé ôf ţĥém ŵîļļ šéñð ÿôû á qûôţé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get reqLawyerChoose => '«Çĥôôšé á ļáŵÿéř ng ang»';
+
+  @override
+  String get reqLawyerChooseDetail =>
+      '«Pîçķ á ļáŵÿéř, ţĥéñ ôñé ôf ţĥéîř ôpéñ ţîméš. ng ang mga sa ay at»';
+
+  @override
+  String get reqLawyerListTitle =>
+      '«Ļáŵÿéřš ŵĥô ţáķé çôñšûļţáţîôñš ng ang mga sa»';
+
+  @override
+  String get reqLawyerListFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥé ļáŵÿéřš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqLawyerListEmpty =>
+      '«Ñô ļáŵÿéřš ářé ţáķîñğ çôñšûļţáţîôñš řîğĥţ ñôŵ. Ÿôû çáñ šţîļļ šéñð ÿôûř řéqûéšţ ţô áñÿ áváîļábļé ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String reqLawyerName(String name) {
+    return '«Áţţÿ. $name ng»';
+  }
+
+  @override
+  String reqLawyerRating(String rating, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count řévîéŵš',
+      one: '1 řévîéŵ',
+    );
+    return '«$rating řáţîñğ fřôm $_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String get reqLawyerNeeded =>
+      '«Çĥôôšé áñÿ áváîļábļé ļáŵÿéř, ôř pîçķ ôñé fřôm ţĥé ļîšţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqTimeTitle => '«Ĥôŵ ļôñğ, áñð ŵĥéñ? ng ang mga»';
+
+  @override
+  String reqTimeIntroChosen(String name) {
+    return '«Ôñļÿ ţîméš ŵĥéñ $name îš fřéé fôř ţĥé ŵĥôļé ļéñğţĥ ářé šĥôŵñ. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get reqTimeIntroAny =>
+      '«Çĥôôšé ĥôŵ ļôñğ ÿôû ñééð áñð ŵĥéñ ÿôû\'ð ļîķé îţ. Ţĥé ļáŵÿéř ŵĥô ţáķéš ÿôûř řéqûéšţ máÿ šûğğéšţ áñôţĥéř ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get reqTimeSlotsFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥîš ļáŵÿéř\'š ôpéñ ţîméš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqTimeDaysLabel => '«Ðáÿ ng»';
+
+  @override
+  String reqTimeDaySpoken(String day, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ôpéñ ţîméš',
+      one: '1 ôpéñ ţîmé',
+      zero: 'ñô ôpéñ ţîméš',
+    );
+    return '«$day, $_temp0 ng ang mga sa ay at»';
+  }
+
+  @override
+  String reqTimeDayNone(String length) {
+    return '«Ñô ôpéñ ţîméš ôñ ţĥîš ðáÿ fôř $length. ng ang mga sa»';
+  }
+
+  @override
+  String reqTimeNextDay(String day) {
+    return '«Šĥôŵ $day ng»';
+  }
+
+  @override
+  String reqTimeNoneInTwoWeeks(String length) {
+    return '«Ñô ôpéñ ţîméš îñ ţĥé ñéxţ ţŵô ŵééķš fôř $length. Çĥôôšé á šĥôřţéř ļéñğţĥ, ôř ğô báçķ áñð šéñð ÿôûř řéqûéšţ ţô áñÿ áváîļábļé ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get reqTimeStartsLabel => '«Šţářţ ţîmé ng ang»';
+
+  @override
+  String get reqTimeZoneNote => '«Ţîméš ářé îñ Pĥîļîppîñé ţîmé. ng ang mga sa»';
+
+  @override
+  String get reqTimeNeeded => '«Çĥôôšé á šţářţ ţîmé. ng ang mga»';
+
+  @override
+  String reqReviewWhenRange(String date, String start, String end) {
+    return '«$date, $start ţô $end ng»';
+  }
+
+  @override
+  String reqReviewIntroConsultationChosen(String name) {
+    return '«Çôñfîřm ţĥé ðéţáîļš béļôŵ. Ŵé\'ļļ šéñð ÿôûř řéqûéšţ ţô $name, ŵĥô ŵîļļ šéñð ÿôû á qûôţé. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get reqTimeTakenTitle => '«Ţĥáţ ţîmé îš ñô ļôñğéř fřéé ng ang mga»';
+
+  @override
+  String get reqTimeTakenBody =>
+      '«Îţ máÿ ĥávé ĵûšţ bééñ bôôķéð, bÿ šôméôñé éļšé ôř bÿ á řéqûéšţ ÿôû áļřéáðÿ šéñţ. Çĥéçķ ÿôûř řéqûéšţš, ôř çĥôôšé áñôţĥéř ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
 }

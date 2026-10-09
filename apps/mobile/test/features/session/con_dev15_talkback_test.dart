@@ -307,7 +307,8 @@ void main() {
       expect(
         find.bySemanticsLabel(
           RegExp(
-            '^Step ${RequestStep.review.position} of ${RequestStep.total}, .+',
+            '^Step ${RequestStep.review.positionIn(AppointmentPurpose.notarization)} '
+            'of ${RequestStep.totalFor(AppointmentPurpose.notarization)}, .+',
           ),
         ),
         findsOneWidget,

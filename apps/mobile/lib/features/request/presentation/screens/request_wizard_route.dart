@@ -15,6 +15,7 @@ import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:mobile/features/request/data/lawyer_booking.dart';
 import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -227,6 +228,26 @@ class RequestStepController extends _$RequestStepController {
   void goTo(RequestStep step) => state = step;
 }
 
+/// What the review step says when Send was refused.
+///
+/// The catalogue's words for the mapped failure, never the server's sentence (FR-GEN-05),
+/// with one exception: **a chosen time that is no longer free is not a duplicate**
+/// (CON-22). The server answers 409 when the lawyer's time was taken, and the catalogue's
+/// conflict copy says "This looks like it already went through", which would send the
+/// client away believing they were booked.
+({String title, String body}) requestSubmissionFailureCopy(
+  AppL10n l10n,
+  Object error, {
+  required bool chosenLawyer,
+}) {
+  final QFailure failure = FailureMapper.map(error);
+  if (failure.kind == FailureKind.conflict && chosenLawyer) {
+    return (title: l10n.reqTimeTakenTitle, body: l10n.reqTimeTakenBody);
+  }
+  final FailureCopy copy = FailureCopy.of(l10n, failure);
+  return (title: copy.title, body: copy.body);
+}
+
 /// REQ-1's route — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
 ///
 /// **The KYC gate lives here, not on the button that happened to open it** (NPR-1).
@@ -385,6 +406,16 @@ class RequestWizardRoute extends ConsumerWidget {
         );
         final SubmittedRequest? sent = submission.value;
 
+        // **Each purpose walks its own steps** (CON-22). A step the purpose skips (a mode
+        // step left over from before the client switched to a consultation) opens where
+        // the draft is unfinished instead.
+        final AppointmentPurpose purpose = value.effectivePurpose;
+        final RequestStep shown =
+            RequestStep.sequenceFor(purpose).contains(step)
+            ? step
+            : value.firstIncomplete;
+        final String? lawyerId = value.hasChosenLawyer ? value.notaryId : null;
+
         // The confirmation replaces the wizard rather than sitting on top of it: the draft
         // is gone by now, so a Back into step 7 would land on an empty review.
         if (sent != null) {
@@ -422,14 +453,24 @@ class RequestWizardRoute extends ConsumerWidget {
             // The catalogue's words for the mapped failure, like the quote screen's charge
             // failure above; never the server's own sentence (FR-GEN-05).
             submissionFailure: submission.hasError
-                ? () {
-                    final FailureCopy copy = FailureCopy.of(
-                      context.l10n,
-                      FailureMapper.map(submission.error!),
-                    );
-                    return (title: copy.title, body: copy.body);
-                  }()
+                ? requestSubmissionFailureCopy(
+                    context.l10n,
+                    submission.error!,
+                    chosenLawyer: lawyerId != null,
+                  )
                 : null,
+            // Read only on the step that shows them, and fresh each time it opens: another
+            // client may have taken a time since.
+            lawyers: shown == RequestStep.lawyer
+                ? ref.watch(consultationLawyersProvider)
+                : null,
+            onRetryLawyers: () => ref.invalidate(consultationLawyersProvider),
+            openSlots: shown == RequestStep.time && lawyerId != null
+                ? ref.watch(lawyerOpenSlotsProvider(lawyerId))
+                : null,
+            onRetryOpenSlots: lawyerId == null
+                ? null
+                : () => ref.invalidate(lawyerOpenSlotsProvider(lawyerId)),
             // **DOC-1 joined to REQ-1** (`WN-170`). The upload's `fileObjectId`s are what
             // `POST /appointments` carries as `bookingDocuments`, and until this existed
             // `bookingDocumentIds` was read by the submit guard and written by nothing — so
@@ -457,10 +498,10 @@ class RequestWizardRoute extends ConsumerWidget {
                     ),
                   );
             },
-            step: step,
+            step: shown,
             draft: value,
             onBack: () {
-              final RequestStep? previous = step.previous;
+              final RequestStep? previous = shown.previousIn(purpose);
               if (previous == null) {
                 context.go(AppRoutes.home);
                 return;
@@ -472,7 +513,7 @@ class RequestWizardRoute extends ConsumerWidget {
             onDraftChanged: (RequestDraft next) =>
                 ref.read(requestDraftControllerProvider.notifier).record(next),
             onAdvance: () {
-              final RequestStep? next = step.next;
+              final RequestStep? next = shown.nextIn(purpose);
               if (next != null) {
                 ref.read(requestStepControllerProvider.notifier).goTo(next);
               }

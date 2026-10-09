@@ -98,12 +98,12 @@ void main() {
         clientRecordingRequested: false,
         scheduledAt: DateTime.now().add(const Duration(days: 1)),
       );
-      expect(noLength.isComplete(RequestStep.mode), isFalse);
+      expect(noLength.isComplete(RequestStep.time), isFalse);
 
       expect(
         noLength
             .copyWith(consultationDurationMinutes: 60)
-            .isComplete(RequestStep.mode),
+            .isComplete(RequestStep.time),
         isTrue,
       );
 
@@ -116,14 +116,14 @@ void main() {
         clientRecordingRequested: false,
         consultationDurationMinutes: 60,
       );
-      expect(noTime.isComplete(RequestStep.mode), isFalse);
+      expect(noTime.isComplete(RequestStep.time), isFalse);
       expect(noTime.hasConsultationTime, isFalse);
 
       // A time that has passed while the wizard was open is no better than none.
       expect(
         noTime
             .copyWith(scheduledAt: DateTime(2020))
-            .isComplete(RequestStep.mode),
+            .isComplete(RequestStep.time),
         isFalse,
       );
     });
@@ -141,9 +141,11 @@ void main() {
       final RequestDraft consultation = notarisation.withPurpose(
         AppointmentPurpose.consultation,
       );
+      // CON-22: a consultation is remote and no longer asks, so it is set rather than
+      // cleared; In person still cannot survive into one.
       expect(
         consultation.mode,
-        isNull,
+        SessionMode.remote,
         reason: 'In person cannot survive into a consultation',
       );
       expect(
@@ -284,7 +286,8 @@ void main() {
       );
     });
 
-    testWidgets('the mode step prices the length for a consultation', (
+    // CON-22: the length moved to the time step with the time it goes with.
+    testWidgets('the time step prices the length for a consultation', (
       WidgetTester tester,
     ) async {
       RequestDraft current = const RequestDraft(
@@ -294,7 +297,7 @@ void main() {
       await pumpComponent(
         tester,
         wizard(
-          RequestStep.mode,
+          RequestStep.time,
           current,
           onChanged: (RequestDraft next) => current = next,
         ),
@@ -305,8 +308,7 @@ void main() {
         tester.element(find.byType(RequestWizardScreen)),
       );
 
-      // Remote alone — In person is not drawn for a consultation.
-      expect(find.text(l10n.reqModeRemoteLabel), findsOneWidget);
+      // No mode is asked for a consultation: it is remote only.
       expect(find.text(l10n.reqModeInPersonLabel), findsNothing);
 
       // Every option carries its own price, because the length is the price.

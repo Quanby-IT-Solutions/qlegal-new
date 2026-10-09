@@ -10055,6 +10055,186 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Could not end the consultation. Try again in a moment.'**
   String get vidEndSessionFailedConsultation;
+
+  /// CON-22 (PAL-75) — Request wizard step name: choosing who the consultation goes to.
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyer'**
+  String get reqStepLawyer;
+
+  /// CON-22 (PAL-75) — Request wizard step name: the consultation's length and start time.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get reqStepTime;
+
+  /// CON-22 (PAL-75) — Lawyer step title.
+  ///
+  /// In en, this message translates to:
+  /// **'Who would you like to talk to?'**
+  String get reqLawyerTitle;
+
+  /// CON-22 (PAL-75) — Lawyer step introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your request to any available lawyer, or choose one yourself.'**
+  String get reqLawyerIntro;
+
+  /// CON-22 (PAL-75) — Lawyer step option: the open pool, the default.
+  ///
+  /// In en, this message translates to:
+  /// **'Any available lawyer'**
+  String get reqLawyerAny;
+
+  /// CON-22 (PAL-75) — Detail under Any available lawyer. Says the pool path's promise; the chosen-lawyer path does not make it.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send your request to lawyers who are available, and one of them will send you a quote.'**
+  String get reqLawyerAnyDetail;
+
+  /// CON-22 (PAL-75) — Lawyer step option: pick a named lawyer, then one of their open times.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a lawyer'**
+  String get reqLawyerChoose;
+
+  /// CON-22 (PAL-75) — Detail under Choose a lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a lawyer, then one of their open times.'**
+  String get reqLawyerChooseDetail;
+
+  /// CON-22 (PAL-75) — Heading over the lawyer list (directory listing=lawyers).
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyers who take consultations'**
+  String get reqLawyerListTitle;
+
+  /// CON-22 (PAL-75) — The lawyer list could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load the lawyers. Check your connection and try again.'**
+  String get reqLawyerListFailed;
+
+  /// CON-22 (PAL-75) — The lawyer list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No lawyers are taking consultations right now. You can still send your request to any available lawyer.'**
+  String get reqLawyerListEmpty;
+
+  /// CON-22 (PAL-75) — A lawyer's name as the list and review show it.
+  ///
+  /// In en, this message translates to:
+  /// **'Atty. {name}'**
+  String reqLawyerName(String name);
+
+  /// CON-22 (PAL-75) — A lawyer's rating, shown only when they have reviews.
+  ///
+  /// In en, this message translates to:
+  /// **'{rating} rating from {count, plural, =1{1 review} other{{count} reviews}}'**
+  String reqLawyerRating(String rating, int count);
+
+  /// CON-22 (PAL-75) — Why Continue is unavailable on the lawyer step.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose any available lawyer, or pick one from the list.'**
+  String get reqLawyerNeeded;
+
+  /// CON-22 (PAL-75) — Time step title.
+  ///
+  /// In en, this message translates to:
+  /// **'How long, and when?'**
+  String get reqTimeTitle;
+
+  /// CON-22 (PAL-75) — Time step introduction for a chosen lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Only times when {name} is free for the whole length are shown.'**
+  String reqTimeIntroChosen(String name);
+
+  /// CON-22 (PAL-75) — Time step introduction for any available lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how long you need and when you\'d like it. The lawyer who takes your request may suggest another time.'**
+  String get reqTimeIntroAny;
+
+  /// CON-22 (PAL-75) — The chosen lawyer's open times could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load this lawyer\'s open times. Check your connection and try again.'**
+  String get reqTimeSlotsFailed;
+
+  /// CON-22 (PAL-75) — Label over the 14-day strip, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get reqTimeDaysLabel;
+
+  /// CON-22 (PAL-75) — What a day in the strip announces.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {count, plural, =0{no open times} =1{1 open time} other{{count} open times}}'**
+  String reqTimeDaySpoken(String day, int count);
+
+  /// CON-22 (PAL-75) — The selected day has no start where the whole length fits.
+  ///
+  /// In en, this message translates to:
+  /// **'No open times on this day for {length}.'**
+  String reqTimeDayNone(String length);
+
+  /// CON-22 (PAL-75) — Jumps to the next day that has open times.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {day}'**
+  String reqTimeNextDay(String day);
+
+  /// CON-22 (PAL-75) — No day in the next two weeks fits the chosen length.
+  ///
+  /// In en, this message translates to:
+  /// **'No open times in the next two weeks for {length}. Choose a shorter length, or go back and send your request to any available lawyer.'**
+  String reqTimeNoneInTwoWeeks(String length);
+
+  /// CON-22 (PAL-75) — Label over the start-time choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Start time'**
+  String get reqTimeStartsLabel;
+
+  /// CON-22 (PAL-75) — Under the start times.
+  ///
+  /// In en, this message translates to:
+  /// **'Times are in Philippine time.'**
+  String get reqTimeZoneNote;
+
+  /// CON-22 (PAL-75) — Why Continue is unavailable on the time step.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a start time.'**
+  String get reqTimeNeeded;
+
+  /// CON-22 (PAL-75) — Review: when a consultation starts and ends.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}, {start} to {end}'**
+  String reqReviewWhenRange(String date, String start, String end);
+
+  /// CON-22 (PAL-75) — Review introduction when the client chose a lawyer; the pool sentence stays on the pool path only.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the details below. We\'ll send your request to {name}, who will send you a quote.'**
+  String reqReviewIntroConsultationChosen(String name);
+
+  /// CON-22 (PAL-75) — The server refused the chosen time (409). Not the generic 'already went through' conflict copy, which would be wrong here.
+  ///
+  /// In en, this message translates to:
+  /// **'That time is no longer free'**
+  String get reqTimeTakenTitle;
+
+  /// CON-22 (PAL-75) — Body for reqTimeTakenTitle. Names both causes because the server cannot tell them apart.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.'**
+  String get reqTimeTakenBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

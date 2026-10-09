@@ -7494,5 +7494,182 @@
   "vidEndSessionFailedConsultation": "Could not end the consultation. Try again in a moment.",
   "@vidEndSessionFailedConsultation": {
     "description": "CON copy sweep (PAL-72 device pass, 2026-10-07) — the consultation counterpart of `vidEndSessionFailed`. A consultation has no signing to complete, so the notarization advice does not apply."
+  },
+  "reqStepLawyer": "Lawyer",
+  "@reqStepLawyer": {
+    "description": "CON-22 (PAL-75) — Request wizard step name: choosing who the consultation goes to."
+  },
+  "reqStepTime": "Time",
+  "@reqStepTime": {
+    "description": "CON-22 (PAL-75) — Request wizard step name: the consultation's length and start time."
+  },
+  "reqLawyerTitle": "Who would you like to talk to?",
+  "@reqLawyerTitle": {
+    "description": "CON-22 (PAL-75) — Lawyer step title."
+  },
+  "reqLawyerIntro": "Send your request to any available lawyer, or choose one yourself.",
+  "@reqLawyerIntro": {
+    "description": "CON-22 (PAL-75) — Lawyer step introduction."
+  },
+  "reqLawyerAny": "Any available lawyer",
+  "@reqLawyerAny": {
+    "description": "CON-22 (PAL-75) — Lawyer step option: the open pool, the default."
+  },
+  "reqLawyerAnyDetail": "We'll send your request to lawyers who are available, and one of them will send you a quote.",
+  "@reqLawyerAnyDetail": {
+    "description": "CON-22 (PAL-75) — Detail under Any available lawyer. Says the pool path's promise; the chosen-lawyer path does not make it."
+  },
+  "reqLawyerChoose": "Choose a lawyer",
+  "@reqLawyerChoose": {
+    "description": "CON-22 (PAL-75) — Lawyer step option: pick a named lawyer, then one of their open times."
+  },
+  "reqLawyerChooseDetail": "Pick a lawyer, then one of their open times.",
+  "@reqLawyerChooseDetail": {
+    "description": "CON-22 (PAL-75) — Detail under Choose a lawyer."
+  },
+  "reqLawyerListTitle": "Lawyers who take consultations",
+  "@reqLawyerListTitle": {
+    "description": "CON-22 (PAL-75) — Heading over the lawyer list (directory listing=lawyers)."
+  },
+  "reqLawyerListFailed": "We couldn't load the lawyers. Check your connection and try again.",
+  "@reqLawyerListFailed": {
+    "description": "CON-22 (PAL-75) — The lawyer list could not be read."
+  },
+  "reqLawyerListEmpty": "No lawyers are taking consultations right now. You can still send your request to any available lawyer.",
+  "@reqLawyerListEmpty": {
+    "description": "CON-22 (PAL-75) — The lawyer list is empty."
+  },
+  "reqLawyerName": "Atty. {name}",
+  "@reqLawyerName": {
+    "description": "CON-22 (PAL-75) — A lawyer's name as the list and review show it.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reqLawyerRating": "{rating} rating from {count, plural, =1{1 review} other{{count} reviews}}",
+  "@reqLawyerRating": {
+    "description": "CON-22 (PAL-75) — A lawyer's rating, shown only when they have reviews.",
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reqLawyerNeeded": "Choose any available lawyer, or pick one from the list.",
+  "@reqLawyerNeeded": {
+    "description": "CON-22 (PAL-75) — Why Continue is unavailable on the lawyer step."
+  },
+  "reqTimeTitle": "How long, and when?",
+  "@reqTimeTitle": {
+    "description": "CON-22 (PAL-75) — Time step title."
+  },
+  "reqTimeIntroChosen": "Only times when {name} is free for the whole length are shown.",
+  "@reqTimeIntroChosen": {
+    "description": "CON-22 (PAL-75) — Time step introduction for a chosen lawyer.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reqTimeIntroAny": "Choose how long you need and when you'd like it. The lawyer who takes your request may suggest another time.",
+  "@reqTimeIntroAny": {
+    "description": "CON-22 (PAL-75) — Time step introduction for any available lawyer."
+  },
+  "reqTimeSlotsFailed": "We couldn't load this lawyer's open times. Check your connection and try again.",
+  "@reqTimeSlotsFailed": {
+    "description": "CON-22 (PAL-75) — The chosen lawyer's open times could not be read."
+  },
+  "reqTimeDaysLabel": "Day",
+  "@reqTimeDaysLabel": {
+    "description": "CON-22 (PAL-75) — Label over the 14-day strip, for screen readers."
+  },
+  "reqTimeDaySpoken": "{day}, {count, plural, =0{no open times} =1{1 open time} other{{count} open times}}",
+  "@reqTimeDaySpoken": {
+    "description": "CON-22 (PAL-75) — What a day in the strip announces.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reqTimeDayNone": "No open times on this day for {length}.",
+  "@reqTimeDayNone": {
+    "description": "CON-22 (PAL-75) — The selected day has no start where the whole length fits.",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "reqTimeNextDay": "Show {day}",
+  "@reqTimeNextDay": {
+    "description": "CON-22 (PAL-75) — Jumps to the next day that has open times.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "reqTimeNoneInTwoWeeks": "No open times in the next two weeks for {length}. Choose a shorter length, or go back and send your request to any available lawyer.",
+  "@reqTimeNoneInTwoWeeks": {
+    "description": "CON-22 (PAL-75) — No day in the next two weeks fits the chosen length.",
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "reqTimeStartsLabel": "Start time",
+  "@reqTimeStartsLabel": {
+    "description": "CON-22 (PAL-75) — Label over the start-time choices."
+  },
+  "reqTimeZoneNote": "Times are in Philippine time.",
+  "@reqTimeZoneNote": {
+    "description": "CON-22 (PAL-75) — Under the start times."
+  },
+  "reqTimeNeeded": "Choose a start time.",
+  "@reqTimeNeeded": {
+    "description": "CON-22 (PAL-75) — Why Continue is unavailable on the time step."
+  },
+  "reqReviewWhenRange": "{date}, {start} to {end}",
+  "@reqReviewWhenRange": {
+    "description": "CON-22 (PAL-75) — Review: when a consultation starts and ends.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "reqReviewIntroConsultationChosen": "Confirm the details below. We'll send your request to {name}, who will send you a quote.",
+  "@reqReviewIntroConsultationChosen": {
+    "description": "CON-22 (PAL-75) — Review introduction when the client chose a lawyer; the pool sentence stays on the pool path only.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reqTimeTakenTitle": "That time is no longer free",
+  "@reqTimeTakenTitle": {
+    "description": "CON-22 (PAL-75) — The server refused the chosen time (409). Not the generic 'already went through' conflict copy, which would be wrong here."
+  },
+  "reqTimeTakenBody": "It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.",
+  "@reqTimeTakenBody": {
+    "description": "CON-22 (PAL-75) — Body for reqTimeTakenTitle. Names both causes because the server cannot tell them apart."
   }
 }
