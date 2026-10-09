@@ -346,17 +346,39 @@ void main() {
       expect(done.storedMimeType, 'application/pdf');
     });
 
-    test('pages stored as different types report no single type', () async {
-      // A capture that produced two formats has no one answer, and naming either would be
-      // wrong about half the pages.
-      final IntakeOutcome outcome =
-          await intakeWith(const _AlternatingUploader()).take(<ChosenDocument>[
-            chosen(path: '/tmp/p1.jpg', mime: 'image/jpeg'),
-            chosen(path: '/tmp/p2.jpg', mime: 'image/jpeg'),
-          ]);
+    test(
+      'pages stored as different non-image types report no single type',
+      () async {
+        // A capture that produced two formats has no one answer, and naming either would be
+        // wrong about half the pages.
+        final IntakeOutcome outcome =
+            await intakeWith(
+              const _AlternatingUploader(),
+            ).take(<ChosenDocument>[
+              chosen(path: '/tmp/p1.docx', mime: docxMime),
+              chosen(path: '/tmp/p2.docx', mime: docxMime),
+            ]);
 
-      expect((outcome as IntakeCompleted).storedMimeType, isNull);
-    });
+        expect((outcome as IntakeCompleted).storedMimeType, isNull);
+      },
+    );
+
+    test(
+      'captured images are named as stored PDFs even with an image reply',
+      () async {
+        // The step-2 request card is after upload. A captured JPEG may be echoed by an older
+        // or stale upload reply, but the merged backend stores photographed pages as PDFs.
+        final IntakeOutcome outcome =
+            await intakeWith(
+              const _AlternatingUploader(),
+            ).take(<ChosenDocument>[
+              chosen(path: '/tmp/p1.jpg', mime: 'image/jpeg'),
+              chosen(path: '/tmp/p2.jpg', mime: 'image/jpeg'),
+            ]);
+
+        expect((outcome as IntakeCompleted).storedMimeType, 'application/pdf');
+      },
+    );
 
     test('a server that reports no type falls back to what was sent', () async {
       // The case that made this invisible in the running app: the type line depended on a
