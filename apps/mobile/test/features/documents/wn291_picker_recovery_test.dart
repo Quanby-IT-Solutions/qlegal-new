@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
@@ -28,20 +27,6 @@ import 'package:mobile/services/api/api_client.dart';
 /// hanging and every control on the screen silently inert, with no message, for as long as
 /// the user stays there.
 void main() {
-  late AnalyticsService analytics;
-
-  setUp(() {
-    analytics = AnalyticsService(
-      sink: RecordingAnalyticsSink(),
-      consent: AnalyticsConsent.unknown,
-      releaseTag: const ReleaseTag(
-        version: '1.0.0',
-        build: '1',
-        environment: 'test',
-      ),
-    );
-  });
-
   Future<void> pump(WidgetTester tester, DocumentPicker picker) async {
     await tester.pumpWidget(
       ProviderScope(

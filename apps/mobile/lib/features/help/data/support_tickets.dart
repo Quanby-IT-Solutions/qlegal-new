@@ -131,8 +131,7 @@ class HttpSupportTickets implements SupportTickets {
   /// and address they had typed by hand; and a reply could not reach them, because
   /// `findLinkedSupportReply` matches a message in a conversation with the *author*, and
   /// there was none. Web's own dialog has always used this route.
-  static String get mineEndpoint =>
-      '${ApiConstants.versionedUrl}/tickets/mine';
+  static String get mineEndpoint => '${ApiConstants.versionedUrl}/tickets/mine';
 
   @override
   Future<SupportTicketReceipt> submit(

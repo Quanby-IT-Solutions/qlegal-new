@@ -96,9 +96,12 @@ void main() {
             'name the user can edit — and the default is still true of the document',
       );
       expect(
-        find.text("This is what the notary sees. Change it to something you'll recognise."),
+        find.text(
+          "This is what the notary sees. Change it to something you'll recognise.",
+        ),
         findsOneWidget,
-        reason: 'SF-30 — why the name is asked for, before there is anything to correct',
+        reason:
+            'SF-30 — why the name is asked for, before there is anything to correct',
       );
     });
 
@@ -107,7 +110,9 @@ void main() {
     ) async {
       final List<String> typed = <String>[];
       await tester.pumpWidget(
-        wrap(screen(documentName: 'Scanned document', onNameChanged: typed.add)),
+        wrap(
+          screen(documentName: 'Scanned document', onNameChanged: typed.add),
+        ),
       );
       await tester.pump();
 
@@ -241,17 +246,14 @@ void main() {
         ),
         constraints: const UploadConstraints.undecided(),
       );
-      final IntakeOutcome outcome = await intake.take(
-        <ChosenDocument>[
-          const ChosenDocument(
-            path: '/tmp/image_picker7351953293.jpg',
-            mimeType: 'image/jpeg',
-            sizeBytes: 1024,
-            displayName: 'image_picker7351953293.jpg',
-          ),
-        ],
-        title: title,
-      );
+      final IntakeOutcome outcome = await intake.take(<ChosenDocument>[
+        const ChosenDocument(
+          path: '/tmp/image_picker7351953293.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 1024,
+          displayName: 'image_picker7351953293.jpg',
+        ),
+      ], title: title);
       return outcome as IntakeCompleted;
     }
 
@@ -259,9 +261,15 @@ void main() {
       expect((await takeWith(title: 'Deed of Sale')).title, 'Deed of Sale');
     });
 
-    test('it is trimmed, because a leading space is not part of a name', () async {
-      expect((await takeWith(title: '  Deed of Sale  ')).title, 'Deed of Sale');
-    });
+    test(
+      'it is trimmed, because a leading space is not part of a name',
+      () async {
+        expect(
+          (await takeWith(title: '  Deed of Sale  ')).title,
+          'Deed of Sale',
+        );
+      },
+    );
 
     test('a cleared field falls back to the file, never to nothing', () async {
       expect(
@@ -273,9 +281,12 @@ void main() {
       );
     });
 
-    test('the file routes are untouched: no title, same behaviour as before', () async {
-      expect((await takeWith()).title, 'image_picker7351953293');
-    });
+    test(
+      'the file routes are untouched: no title, same behaviour as before',
+      () async {
+        expect((await takeWith()).title, 'image_picker7351953293');
+      },
+    );
   });
 }
 
@@ -297,10 +308,8 @@ class _Uploader implements DocumentUploader {
     required String mimeType,
     required void Function(int sent, int total) onProgress,
     int offsetBytes = 0,
-  }) async => const UploadReceipt(
-    fileObjectId: 'file_1',
-    mimeType: 'application/pdf',
-  );
+  }) async =>
+      const UploadReceipt(fileObjectId: 'file_1', mimeType: 'application/pdf');
 }
 
 class _Picker implements DocumentPicker {

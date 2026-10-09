@@ -16,6 +16,7 @@ import 'package:mobile/features/delivery/data/delivery_seams.dart';
 import 'package:mobile/features/delivery/data/http_notarized_downloader.dart';
 import 'package:mobile/features/delivery/data/delivery_store.dart';
 import 'package:mobile/features/delivery/data/document_verifier.dart';
+import 'package:mobile/features/delivery/data/enp_commission_verifier.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/domain/verification_outcome.dart';
 import 'package:mobile/features/delivery/presentation/screens/completion_screen.dart';
@@ -39,6 +40,12 @@ DeliveryStore deliveryStore(Ref ref) =>
 @Riverpod(keepAlive: true)
 DocumentVerifier documentVerifier(Ref ref) =>
     HttpDocumentVerifier(ref.watch(dioProvider));
+
+/// The commission check behind the seal's own QR. Anonymous for the same reason the
+/// document check is: the person holding a printed instrument is not signed in.
+@Riverpod(keepAlive: true)
+EnpCommissionVerifier enpCommissionVerifier(Ref ref) =>
+    HttpEnpCommissionVerifier(ref.watch(dioProvider));
 
 /// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
 ///

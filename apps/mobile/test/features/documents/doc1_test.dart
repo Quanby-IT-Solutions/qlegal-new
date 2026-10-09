@@ -83,7 +83,9 @@ void main() {
       );
     });
 
-    testWidgets('both, plainly labelled, together', (WidgetTester tester) async {
+    testWidgets('both, plainly labelled, together', (
+      WidgetTester tester,
+    ) async {
       final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
 
       await tester.pumpWidget(

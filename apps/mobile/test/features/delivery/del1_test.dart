@@ -178,7 +178,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('document-delivery-notice')), findsOneWidget);
-      expect(find.text('Your sealed copy is still being prepared'), findsOneWidget);
+      expect(
+        find.text('Your sealed copy is still being prepared'),
+        findsOneWidget,
+      );
       // Still a way forward, so the notice is never a dead end (SF-26).
       expect(find.byKey(const Key('document-view-action')), findsOneWidget);
     });

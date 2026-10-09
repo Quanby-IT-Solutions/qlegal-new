@@ -5,6 +5,7 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/domain/document_code_scan.dart';
+import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -29,10 +30,20 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     required this.onCode,
     required this.onTypeInstead,
     required this.onBack,
+    this.onCommission,
   });
 
   /// Called once, with the code read out of the QR.
   final ValueChanged<String> onCode;
+
+  /// Called once, when the QR was the seal's commission link rather than a document.
+  ///
+  /// **A sealed instrument carries both.** `build-doconchain-document-stamp.ts` stamps
+  /// `…/verify/enp-commission?commission=…&roll=…` into the seal, so a user aiming at the
+  /// page may well hit that square — and it is not a mis-scan, it is the other half of the
+  /// same verification. Null leaves such a QR unreadable, which is what callers that have
+  /// no commission destination should say.
+  final ValueChanged<EnpCommissionRef>? onCommission;
 
   /// Leaves for the keyboard. The SF-14 equivalent, offered from the start.
   final VoidCallback onTypeInstead;
@@ -70,6 +81,19 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
   void _onDetect(BarcodeCapture capture) {
     if (_handled) return;
     for (final Barcode barcode in capture.barcodes) {
+      // **The commission link first.** It is a verification URL, so the document reader
+      // would otherwise take its last path segment for a vault code — which is how
+      // scanning the seal on a genuine document used to produce "not verified".
+      final EnpCommissionRef? commission = enpCommissionFromScan(
+        barcode.rawValue,
+      );
+      final ValueChanged<EnpCommissionRef>? onCommission = widget.onCommission;
+      if (commission != null && onCommission != null) {
+        _handled = true;
+        onCommission(commission);
+        return;
+      }
+
       final String? code = documentCodeFromScan(barcode.rawValue);
       if (code == null) continue;
       _handled = true;

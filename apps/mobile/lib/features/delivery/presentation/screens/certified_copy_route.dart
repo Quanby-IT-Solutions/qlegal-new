@@ -13,11 +13,13 @@ import 'package:mobile/features/auth/data/models/user_model.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/delivery/data/certified_copy_client.dart';
 import 'package:mobile/features/delivery/domain/certified_copy.dart';
+import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/features/delivery/domain/verification_outcome.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/request_certified_copy_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/request_void_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
+import 'package:mobile/features/delivery/presentation/screens/verify_commission_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/verify_document_screen.dart';
 import 'package:mobile/features/delivery/presentation/widgets/notarized_document_actions.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -641,8 +643,28 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
       result: _result,
       onBack: () => Navigator.of(context).pop(),
       onCheck: (String reference) => unawaited(_check(reference)),
+      // The seal's other check, typed. Offered unconditionally: unlike the scanner, it
+      // needs no camera, so there is no device state that makes it a dead control.
+      onVerifyCommission: () =>
+          unawaited(_openCommission(Navigator.of(context), null)),
     );
   }
+
+  /// The commission verdict, on its own screen.
+  ///
+  /// Pushed rather than folded into this one: it answers a different question about a
+  /// different subject, and a verdict about a notary sitting under a verdict about a
+  /// document is two legal claims the user has to tell apart by reading carefully.
+  Future<void> _openCommission(
+    NavigatorState navigator,
+    EnpCommissionRef? initial, {
+    bool scanned = false,
+  }) => navigator.push<void>(
+    MaterialPageRoute<void>(
+      builder: (BuildContext _) =>
+          _CommissionRoute(initial: initial, wasScanned: scanned),
+    ),
+  );
 
   /// Opens the camera and answers with the code the QR carried.
   ///
@@ -651,10 +673,16 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
   /// a verdict — the check that follows is the same one a typed reference runs.
   Future<String?> _scan(BuildContext context) async {
     final NavigatorState navigator = Navigator.of(context);
-    return navigator.push<String>(
-      MaterialPageRoute<String>(
+    final Object? read = await navigator.push<Object>(
+      MaterialPageRoute<Object>(
         builder: (BuildContext context) => ScanDocumentCodeScreen(
           onCode: (String code) => Navigator.of(context).pop(code),
+          // **The seal carries a commission QR too**, and aiming at it is not a mis-scan:
+          // it is the page's other check, which this app had no destination for. It used
+          // to arrive here as the document "code" `enp-commission` and fail verification
+          // on a perfectly good instrument.
+          onCommission: (EnpCommissionRef ref) =>
+              Navigator.of(context).pop(ref),
           // Both leave with nothing and land back on the field, which already has focus
           // and a keyboard waiting.
           onTypeInstead: () => Navigator.of(context).pop(),
@@ -662,6 +690,15 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
         ),
       ),
     );
+
+    if (read is EnpCommissionRef) {
+      if (!mounted) return null;
+      await _openCommission(navigator, read, scanned: true);
+      // Null, not the pair: the reference field is for a document code, and the question
+      // the user asked has already been answered on the screen that just opened.
+      return null;
+    }
+    return read is String ? read : null;
   }
 
   Future<void> _check(String reference) async {
@@ -682,6 +719,73 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
     setState(() {
       _checking = false;
       _result = result;
+    });
+  }
+}
+
+/// The commission check, wired.
+///
+/// **Auto-checks a scanned pair, exactly as web does.** `verify-enp-commission-content.tsx`
+/// reads `commission` and `roll` from the URL and looks them up on arrival, so a QR there
+/// lands on an answer. A scan is the same arrival, and making the user press a button to
+/// ask the question they already asked by pointing the camera would be a worse version of
+/// the same flow.
+class _CommissionRoute extends ConsumerStatefulWidget {
+  const _CommissionRoute({this.initial, this.wasScanned = false});
+
+  final EnpCommissionRef? initial;
+  final bool wasScanned;
+
+  @override
+  ConsumerState<_CommissionRoute> createState() => _CommissionRouteState();
+}
+
+class _CommissionRouteState extends ConsumerState<_CommissionRoute> {
+  bool _checking = false;
+  EnpCommissionStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    final EnpCommissionRef? initial = widget.initial;
+    if (initial == null) return;
+    // After the first frame: the screen is on the tree and its busy state is visible, so
+    // the lookup is something the user watches rather than a gap before the page appears.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_check(initial)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => VerifyCommissionScreen(
+    initial: widget.initial,
+    wasScanned: widget.wasScanned,
+    isChecking: _checking,
+    status: _status,
+    onBack: () => Navigator.of(context).pop(),
+    onCheck: (EnpCommissionRef commission) => unawaited(_check(commission)),
+  );
+
+  /// The parameter is `commission`, not `ref`: `ref` is Riverpod's, and shadowing it here
+  /// would hide the only way to reach the verifier.
+  Future<void> _check(EnpCommissionRef commission) async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      // The previous verdict goes before the new request. Leaving "Commission on record"
+      // up while a different pair is being looked up would show an answer nobody is
+      // claiming any more.
+      _status = null;
+    });
+    // The verifier never throws: a request that did not arrive is `couldNotCheck`, never
+    // `notFound`. See `HttpEnpCommissionVerifier`.
+    final EnpCommissionStatus status = await ref
+        .read(enpCommissionVerifierProvider)
+        .lookup(commission);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _status = status;
     });
   }
 }

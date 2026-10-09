@@ -25,11 +25,14 @@ void main() {
     voidRequest: VoidRequest(stage: stage),
   );
 
-  test('a notarized document nobody asked a certified copy for is not voided', () {
-    // The condition the preview now uses. This is the ordinary document — the one the
-    // client just had notarised — and nothing about it is withheld.
-    expect(record().isVoided, isFalse);
-  });
+  test(
+    'a notarized document nobody asked a certified copy for is not voided',
+    () {
+      // The condition the preview now uses. This is the ordinary document — the one the
+      // client just had notarised — and nothing about it is withheld.
+      expect(record().isVoided, isFalse);
+    },
+  );
 
   test('...but the old gate would have withheld exactly that document', () {
     // `ctcStage` with no request is `available`; `allowsAccess` is `stage == granted`. So

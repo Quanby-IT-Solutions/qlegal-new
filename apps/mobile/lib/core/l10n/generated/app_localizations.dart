@@ -8754,6 +8754,138 @@ abstract class AppL10n {
   /// **'Scan the document\'s QR code'**
   String get verifyScanTitle;
 
+  /// The mobile half of web's /verify/enp-commission page. Reached by scanning the QR in a document's seal, or typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the notary\'s commission'**
+  String get verifyCommissionHeading;
+
+  /// FR-DEL-04's one-line "what this proves", for the person rather than the document.
+  ///
+  /// In en, this message translates to:
+  /// **'This shows whether the Electronic Notary Public who notarized a document holds a current commission.'**
+  String get verifyCommissionExplainer;
+
+  /// Shown when the two numbers came from a scan rather than the keyboard, so the user knows the app did not invent them.
+  ///
+  /// In en, this message translates to:
+  /// **'Read from the QR in the document\'s seal.'**
+  String get verifyCommissionScannedNotice;
+
+  /// The `commission` query parameter the registry reads.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission number'**
+  String get verifyCommissionNumberLabel;
+
+  /// Where to find it, said before there is anything to correct (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Printed in the seal on the notarized document.'**
+  String get verifyCommissionNumberHelper;
+
+  /// The `roll` query parameter. The registry refuses a lookup without both.
+  ///
+  /// In en, this message translates to:
+  /// **'Roll number'**
+  String get verifyCommissionRollLabel;
+
+  /// Where to find it.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary\'s roll of attorneys number, also in the seal.'**
+  String get verifyCommissionRollHelper;
+
+  /// Runs the registry lookup.
+  ///
+  /// In en, this message translates to:
+  /// **'Check commission'**
+  String get verifyCommissionCheckAction;
+
+  /// SF-08 — why the action is unavailable. The endpoint refuses either alone, so asking would spend a rate-limited request to be told so.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both the commission number and the roll number'**
+  String get verifyCommissionNeedBoth;
+
+  /// SF-30 — the busy control says what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the registry'**
+  String get verifyCommissionChecking;
+
+  /// The registry holds this commission. The badge beside it says whether it is current.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission on record'**
+  String get verifyCommissionFoundTitle;
+
+  /// The registry answered and has no such commission. Never shown for a failed request.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching commission'**
+  String get verifyCommissionNotFoundTitle;
+
+  /// Web's own sentence for this case, with the advice that follows it. Used when the server sends no message of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'No Electronic Notary Public matches that commission and roll number. Check both against the document.'**
+  String get verifyCommissionNotFoundBody;
+
+  /// WN-054 applied to the notary: a request that did not arrive is not a verdict. Must never read as a negative one.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check right now'**
+  String get verifyCommissionUncheckedTitle;
+
+  /// Says explicitly that no verdict was reached, because the alternative is a user concluding the worst about a professional.
+  ///
+  /// In en, this message translates to:
+  /// **'The registry didn\'t answer. This says nothing about the notary or the document — try again in a moment.'**
+  String get verifyCommissionUncheckedBody;
+
+  /// Row label for the name the registry returned.
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic Notary Public'**
+  String get verifyCommissionNameLabel;
+
+  /// Row label for `commissionValidUntil`, passed through as the server rendered it.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until'**
+  String get verifyCommissionValidUntilLabel;
+
+  /// Row label for `scCommissionStatus` — the Court's own wording, shown verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Supreme Court status'**
+  String get verifyCommissionScStatusLabel;
+
+  /// `commissionRecordStatus: active`.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get verifyCommissionStatusActive;
+
+  /// `commissionRecordStatus: expired`.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get verifyCommissionStatusExpired;
+
+  /// `commissionRecordStatus: suspended`.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspended'**
+  String get verifyCommissionStatusSuspended;
+
+  /// Leaves the document check for the commission check. The equal typed path for a user whose camera is refused (SF-14).
+  ///
+  /// In en, this message translates to:
+  /// **'Check the notary\'s commission'**
+  String get verifyCommissionOpenAction;
+
   /// WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one.
   ///
   /// In en, this message translates to:

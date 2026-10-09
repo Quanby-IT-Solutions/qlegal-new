@@ -26,6 +26,7 @@ class VerifyDocumentScreen extends StatefulWidget {
     this.result,
     this.isChecking = false,
     this.isOffline = false,
+    this.onVerifyCommission,
   });
 
   /// Runs the check. The parent owns the round trip and reports it back through
@@ -52,6 +53,17 @@ class VerifyDocumentScreen extends StatefulWidget {
 
   final bool isChecking;
   final bool isOffline;
+
+  /// Leaves for the notary's commission, the seal's *other* check.
+  ///
+  /// **Both squares are printed on the same page.** The document QR answers whether the
+  /// act is on record; the seal's `quanby_url` QR answers whether the person who performed
+  /// it is commissioned, which is the question web's `/verify/enp-commission` page exists
+  /// for. A user who means to ask the second should not have to find a QR to do it — this
+  /// is that path typed, and the one a refused camera leaves standing (SF-14).
+  ///
+  /// Null leaves the control off entirely rather than drawing one that goes nowhere.
+  final VoidCallback? onVerifyCommission;
 
   @override
   State<VerifyDocumentScreen> createState() => _VerifyDocumentScreenState();
@@ -130,6 +142,22 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                     onPressed: widget.isChecking ? null : _scan,
                     disabledReason: widget.isChecking ? l10n.delChecking : null,
                     analyticsAction: 'verify_open_scanner',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+
+                // Below the document's own check, because it answers a different
+                // question — and above the reference field, because a user who scanned
+                // the wrong square is looking here, not at the keyboard.
+                if (widget.onVerifyCommission
+                    case final VoidCallback open) ...<Widget>[
+                  QButton.secondary(
+                    key: const Key('verify-open-commission'),
+                    label: l10n.verifyCommissionOpenAction,
+                    icon: Icons.verified_user_outlined,
+                    onPressed: widget.isChecking ? null : open,
+                    disabledReason: widget.isChecking ? l10n.delChecking : null,
+                    analyticsAction: 'verify_open_commission',
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],

@@ -336,7 +336,9 @@ void main() {
       // Its neighbour used to be Rename; with that control gone it is Get help, and the
       // separation the rule is about is the one on the side a mis-tap comes from.
       final double gap =
-          tester.getTopLeft(find.widgetWithText(InkWell, 'Get help with this')).dx -
+          tester
+              .getTopLeft(find.widgetWithText(InkWell, 'Get help with this'))
+              .dx -
           tester.getBottomRight(find.widgetWithText(InkWell, 'Delete')).dx;
       expect(
         gap,
@@ -375,7 +377,10 @@ void main() {
       await tester.pump();
 
       expect(find.widgetWithText(InkWell, 'Delete'), findsOneWidget);
-      expect(find.widgetWithText(InkWell, 'Get help with this'), findsOneWidget);
+      expect(
+        find.widgetWithText(InkWell, 'Get help with this'),
+        findsOneWidget,
+      );
     });
   });
 

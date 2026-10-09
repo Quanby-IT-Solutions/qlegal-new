@@ -17,6 +17,51 @@
 /// controller reads (`code`, `qrCode`, `qr_code`), in that order.
 library;
 
+import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
+
+/// The path a commission-verification link ends on.
+///
+/// `build-doconchain-document-stamp.ts` builds the seal's `quanby_url` as
+/// `<public app url>/verify/enp-commission?commission=<no>&roll=<no>`, and
+/// `verify-enp-commission.http.controller.ts` reads exactly those two parameter names.
+const String kCommissionVerifyPath = 'verify/enp-commission';
+
+/// The commission a scanned payload refers to, or null when it refers to none.
+///
+/// **Both numbers or nothing.** The endpoint refuses either alone, so a link carrying one
+/// is not a commission reference — it is the verification page with nothing filled in, and
+/// the honest answer is to let the user type the pair rather than spend a rate-limited
+/// request proving the obvious.
+EnpCommissionRef? enpCommissionFromScan(String? payload) {
+  final String raw = (payload ?? '').trim();
+  if (raw.isEmpty || raw.length > kMaxScanPayloadLength) return null;
+
+  final Uri? uri = Uri.tryParse(raw);
+  if (uri == null) return null;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+  if (!_isCommissionLink(uri)) return null;
+
+  final String commission = (uri.queryParameters['commission'] ?? '').trim();
+  final String roll = (uri.queryParameters['roll'] ?? '').trim();
+  if (commission.isEmpty || roll.isEmpty) return null;
+  return EnpCommissionRef(commissionNo: commission, rollNo: roll);
+}
+
+/// Whether this link is the commission-verification page, whatever host it is on.
+///
+/// Matched on the path rather than the origin: the stamp's base comes from
+/// `DOCONCHAIN_COMMISSION_QR_PUBLIC_URL` or `PUBLIC_APP_URL`, which differ per deployment —
+/// a build that only recognised production would refuse every QR on a document sealed by
+/// staging, and the app has no business deciding a genuine seal is unreadable because of
+/// which host notarised it.
+bool _isCommissionLink(Uri uri) {
+  final String path = uri.path.toLowerCase();
+  return path == '/$kCommissionVerifyPath' ||
+      path == kCommissionVerifyPath ||
+      path.endsWith('/$kCommissionVerifyPath') ||
+      path.endsWith('/$kCommissionVerifyPath/');
+}
+
 /// The query parameters a verification link may carry the code in.
 ///
 /// Taken from `verify.http.controller.ts`, which reads
@@ -34,6 +79,9 @@ const List<String> kDocumentCodeQueryKeys = <String>[
 /// different QR entirely — and sending it would spend a round trip to be told it is not a
 /// document.
 const int kMaxDocumentCodeLength = 200;
+
+/// The same ceiling, named for the payload rather than the code it may hold.
+const int kMaxScanPayloadLength = kMaxDocumentCodeLength;
 
 /// Extracts the document code from a scanned payload, or null when there is none.
 ///
@@ -53,6 +101,15 @@ String? documentCodeFromScan(String? payload) {
   final bool isLink =
       uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
   if (!isLink) return raw;
+
+  // **A commission link is a different check, not a badly-formed document code.**
+  // The seal's QR is `…/verify/enp-commission?commission=…&roll=…`, which carries none of
+  // the keys above — so the last-path-segment fallback below read the literal string
+  // `enp-commission` and handed it to `POST /verify/document` as a vault code. A client who
+  // scanned the QR printed on a genuine instrument was told their document could not be
+  // verified, which is the precise harm the null-rather-than-guess rule above exists to
+  // prevent. `enpCommissionFromScan` is what reads these.
+  if (_isCommissionLink(uri)) return null;
 
   for (final String key in kDocumentCodeQueryKeys) {
     final String value = (uri.queryParameters[key] ?? '').trim();

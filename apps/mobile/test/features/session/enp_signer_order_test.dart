@@ -93,7 +93,10 @@ void main() {
       expect(find.text('1. Principal'), findsOneWidget);
       expect(find.text('2. Witness'), findsOneWidget);
       final principalControls = tester.widgetList<IconButton>(
-        find.descendant(of: row('principal'), matching: find.byType(IconButton)),
+        find.descendant(
+          of: row('principal'),
+          matching: find.byType(IconButton),
+        ),
       );
       expect(principalControls, hasLength(2));
       expect(principalControls.every((b) => b.onPressed == null), isTrue);

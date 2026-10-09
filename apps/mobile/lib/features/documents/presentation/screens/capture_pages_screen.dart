@@ -204,7 +204,8 @@ class CapturePagesScreen extends StatelessWidget {
                         // title is what the upload is filed under.
                         _DocumentNameField(
                           key: const Key('capture-pages-name'),
-                          initialValue: documentName ?? l10n.docCaptureNameDefault,
+                          initialValue:
+                              documentName ?? l10n.docCaptureNameDefault,
                           enabled: !isSending && onDocumentNameChanged != null,
                           onChanged: onDocumentNameChanged,
                         ),

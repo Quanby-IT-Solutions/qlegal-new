@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:mobile/core/shell/failure.dart';
-import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 

@@ -5114,6 +5114,79 @@ class AppL10nEn extends AppL10n {
   String get verifyScanTitle => 'Scan the document\'s QR code';
 
   @override
+  String get verifyCommissionHeading => 'Check the notary\'s commission';
+
+  @override
+  String get verifyCommissionExplainer =>
+      'This shows whether the Electronic Notary Public who notarized a document holds a current commission.';
+
+  @override
+  String get verifyCommissionScannedNotice =>
+      'Read from the QR in the document\'s seal.';
+
+  @override
+  String get verifyCommissionNumberLabel => 'Commission number';
+
+  @override
+  String get verifyCommissionNumberHelper =>
+      'Printed in the seal on the notarized document.';
+
+  @override
+  String get verifyCommissionRollLabel => 'Roll number';
+
+  @override
+  String get verifyCommissionRollHelper =>
+      'The notary\'s roll of attorneys number, also in the seal.';
+
+  @override
+  String get verifyCommissionCheckAction => 'Check commission';
+
+  @override
+  String get verifyCommissionNeedBoth =>
+      'Enter both the commission number and the roll number';
+
+  @override
+  String get verifyCommissionChecking => 'Checking the registry';
+
+  @override
+  String get verifyCommissionFoundTitle => 'Commission on record';
+
+  @override
+  String get verifyCommissionNotFoundTitle => 'No matching commission';
+
+  @override
+  String get verifyCommissionNotFoundBody =>
+      'No Electronic Notary Public matches that commission and roll number. Check both against the document.';
+
+  @override
+  String get verifyCommissionUncheckedTitle => 'Couldn\'t check right now';
+
+  @override
+  String get verifyCommissionUncheckedBody =>
+      'The registry didn\'t answer. This says nothing about the notary or the document — try again in a moment.';
+
+  @override
+  String get verifyCommissionNameLabel => 'Electronic Notary Public';
+
+  @override
+  String get verifyCommissionValidUntilLabel => 'Valid until';
+
+  @override
+  String get verifyCommissionScStatusLabel => 'Supreme Court status';
+
+  @override
+  String get verifyCommissionStatusActive => 'Active';
+
+  @override
+  String get verifyCommissionStatusExpired => 'Expired';
+
+  @override
+  String get verifyCommissionStatusSuspended => 'Suspended';
+
+  @override
+  String get verifyCommissionOpenAction => 'Check the notary\'s commission';
+
+  @override
   String get verifyScanTypeInstead => 'Type the reference instead';
 
   @override
@@ -10973,6 +11046,85 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyScanTitle => '«Šçáñ ţĥé ðôçûméñţ\'š QŘ çôðé ng ang mga»';
+
+  @override
+  String get verifyCommissionHeading =>
+      '«Çĥéçķ ţĥé ñôţářÿ\'š çômmîššîôñ ng ang mga sa»';
+
+  @override
+  String get verifyCommissionExplainer =>
+      '«Ţĥîš šĥôŵš ŵĥéţĥéř ţĥé Éļéçţřôñîç Ñôţářÿ Pûbļîç ŵĥô ñôţářîžéð á ðôçûméñţ ĥôļðš á çûřřéñţ çômmîššîôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get verifyCommissionScannedNotice =>
+      '«Řéáð fřôm ţĥé QŘ îñ ţĥé ðôçûméñţ\'š šéáļ. ng ang mga sa ay»';
+
+  @override
+  String get verifyCommissionNumberLabel => '«Çômmîššîôñ ñûmbéř ng ang»';
+
+  @override
+  String get verifyCommissionNumberHelper =>
+      '«Přîñţéð îñ ţĥé šéáļ ôñ ţĥé ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get verifyCommissionRollLabel => '«Řôļļ ñûmbéř ng ang»';
+
+  @override
+  String get verifyCommissionRollHelper =>
+      '«Ţĥé ñôţářÿ\'š řôļļ ôf áţţôřñéÿš ñûmbéř, áļšô îñ ţĥé šéáļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyCommissionCheckAction => '«Çĥéçķ çômmîššîôñ ng ang»';
+
+  @override
+  String get verifyCommissionNeedBoth =>
+      '«Éñţéř bôţĥ ţĥé çômmîššîôñ ñûmbéř áñð ţĥé řôļļ ñûmbéř ng ang mga sa ay at ito»';
+
+  @override
+  String get verifyCommissionChecking => '«Çĥéçķîñğ ţĥé řéğîšţřÿ ng ang mga»';
+
+  @override
+  String get verifyCommissionFoundTitle => '«Çômmîššîôñ ôñ řéçôřð ng ang mga»';
+
+  @override
+  String get verifyCommissionNotFoundTitle =>
+      '«Ñô máţçĥîñğ çômmîššîôñ ng ang mga»';
+
+  @override
+  String get verifyCommissionNotFoundBody =>
+      '«Ñô Éļéçţřôñîç Ñôţářÿ Pûbļîç máţçĥéš ţĥáţ çômmîššîôñ áñð řôļļ ñûmbéř. Çĥéçķ bôţĥ áğáîñšţ ţĥé ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get verifyCommissionUncheckedTitle =>
+      '«Çôûļðñ\'ţ çĥéçķ řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String get verifyCommissionUncheckedBody =>
+      '«Ţĥé řéğîšţřÿ ðîðñ\'ţ áñšŵéř. Ţĥîš šáÿš ñôţĥîñğ ábôûţ ţĥé ñôţářÿ ôř ţĥé ðôçûméñţ — ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get verifyCommissionNameLabel =>
+      '«Éļéçţřôñîç Ñôţářÿ Pûbļîç ng ang mga»';
+
+  @override
+  String get verifyCommissionValidUntilLabel => '«Váļîð ûñţîļ ng ang»';
+
+  @override
+  String get verifyCommissionScStatusLabel =>
+      '«Šûpřémé Çôûřţ šţáţûš ng ang mga»';
+
+  @override
+  String get verifyCommissionStatusActive => '«Áçţîvé ng»';
+
+  @override
+  String get verifyCommissionStatusExpired => '«Éxpîřéð ng»';
+
+  @override
+  String get verifyCommissionStatusSuspended => '«Šûšpéñðéð ng ang»';
+
+  @override
+  String get verifyCommissionOpenAction =>
+      '«Çĥéçķ ţĥé ñôţářÿ\'š çômmîššîôñ ng ang mga sa»';
 
   @override
   String get verifyScanTypeInstead => '«Ţÿpé ţĥé řéféřéñçé îñšţéáð ng ang mga»';

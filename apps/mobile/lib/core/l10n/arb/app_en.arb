@@ -6520,6 +6520,94 @@
   "@verifyScanTitle": {
     "description": "WN-254 — the scanner screen's heading."
   },
+  "verifyCommissionHeading": "Check the notary's commission",
+  "@verifyCommissionHeading": {
+    "description": "The mobile half of web's /verify/enp-commission page. Reached by scanning the QR in a document's seal, or typed."
+  },
+  "verifyCommissionExplainer": "This shows whether the Electronic Notary Public who notarized a document holds a current commission.",
+  "@verifyCommissionExplainer": {
+    "description": "FR-DEL-04's one-line \"what this proves\", for the person rather than the document."
+  },
+  "verifyCommissionScannedNotice": "Read from the QR in the document's seal.",
+  "@verifyCommissionScannedNotice": {
+    "description": "Shown when the two numbers came from a scan rather than the keyboard, so the user knows the app did not invent them."
+  },
+  "verifyCommissionNumberLabel": "Commission number",
+  "@verifyCommissionNumberLabel": {
+    "description": "The `commission` query parameter the registry reads."
+  },
+  "verifyCommissionNumberHelper": "Printed in the seal on the notarized document.",
+  "@verifyCommissionNumberHelper": {
+    "description": "Where to find it, said before there is anything to correct (SF-30)."
+  },
+  "verifyCommissionRollLabel": "Roll number",
+  "@verifyCommissionRollLabel": {
+    "description": "The `roll` query parameter. The registry refuses a lookup without both."
+  },
+  "verifyCommissionRollHelper": "The notary's roll of attorneys number, also in the seal.",
+  "@verifyCommissionRollHelper": {
+    "description": "Where to find it."
+  },
+  "verifyCommissionCheckAction": "Check commission",
+  "@verifyCommissionCheckAction": {
+    "description": "Runs the registry lookup."
+  },
+  "verifyCommissionNeedBoth": "Enter both the commission number and the roll number",
+  "@verifyCommissionNeedBoth": {
+    "description": "SF-08 — why the action is unavailable. The endpoint refuses either alone, so asking would spend a rate-limited request to be told so."
+  },
+  "verifyCommissionChecking": "Checking the registry",
+  "@verifyCommissionChecking": {
+    "description": "SF-30 — the busy control says what it is doing."
+  },
+  "verifyCommissionFoundTitle": "Commission on record",
+  "@verifyCommissionFoundTitle": {
+    "description": "The registry holds this commission. The badge beside it says whether it is current."
+  },
+  "verifyCommissionNotFoundTitle": "No matching commission",
+  "@verifyCommissionNotFoundTitle": {
+    "description": "The registry answered and has no such commission. Never shown for a failed request."
+  },
+  "verifyCommissionNotFoundBody": "No Electronic Notary Public matches that commission and roll number. Check both against the document.",
+  "@verifyCommissionNotFoundBody": {
+    "description": "Web's own sentence for this case, with the advice that follows it. Used when the server sends no message of its own."
+  },
+  "verifyCommissionUncheckedTitle": "Couldn't check right now",
+  "@verifyCommissionUncheckedTitle": {
+    "description": "WN-054 applied to the notary: a request that did not arrive is not a verdict. Must never read as a negative one."
+  },
+  "verifyCommissionUncheckedBody": "The registry didn't answer. This says nothing about the notary or the document — try again in a moment.",
+  "@verifyCommissionUncheckedBody": {
+    "description": "Says explicitly that no verdict was reached, because the alternative is a user concluding the worst about a professional."
+  },
+  "verifyCommissionNameLabel": "Electronic Notary Public",
+  "@verifyCommissionNameLabel": {
+    "description": "Row label for the name the registry returned."
+  },
+  "verifyCommissionValidUntilLabel": "Valid until",
+  "@verifyCommissionValidUntilLabel": {
+    "description": "Row label for `commissionValidUntil`, passed through as the server rendered it."
+  },
+  "verifyCommissionScStatusLabel": "Supreme Court status",
+  "@verifyCommissionScStatusLabel": {
+    "description": "Row label for `scCommissionStatus` — the Court's own wording, shown verbatim."
+  },
+  "verifyCommissionStatusActive": "Active",
+  "@verifyCommissionStatusActive": {
+    "description": "`commissionRecordStatus: active`."
+  },
+  "verifyCommissionStatusExpired": "Expired",
+  "@verifyCommissionStatusExpired": {
+    "description": "`commissionRecordStatus: expired`."
+  },
+  "verifyCommissionStatusSuspended": "Suspended",
+  "@verifyCommissionStatusSuspended": {
+    "description": "`commissionRecordStatus: suspended`."
+  },
+  "verifyCommissionOpenAction": "Check the notary's commission",
+  "@verifyCommissionOpenAction": {
+    "description": "Leaves the document check for the commission check. The equal typed path for a user whose camera is refused (SF-14)."
+  },
   "verifyScanTypeInstead": "Type the reference instead",
   "@verifyScanTypeInstead": {
     "description": "WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one."

@@ -155,6 +155,62 @@ final class DocumentVerifierProvider
 
 String _$documentVerifierHash() => r'88bd684c2d64a4154342f771efa27fec486792a0';
 
+/// The commission check behind the seal's own QR. Anonymous for the same reason the
+/// document check is: the person holding a printed instrument is not signed in.
+
+@ProviderFor(enpCommissionVerifier)
+const enpCommissionVerifierProvider = EnpCommissionVerifierProvider._();
+
+/// The commission check behind the seal's own QR. Anonymous for the same reason the
+/// document check is: the person holding a printed instrument is not signed in.
+
+final class EnpCommissionVerifierProvider
+    extends
+        $FunctionalProvider<
+          EnpCommissionVerifier,
+          EnpCommissionVerifier,
+          EnpCommissionVerifier
+        >
+    with $Provider<EnpCommissionVerifier> {
+  /// The commission check behind the seal's own QR. Anonymous for the same reason the
+  /// document check is: the person holding a printed instrument is not signed in.
+  const EnpCommissionVerifierProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'enpCommissionVerifierProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$enpCommissionVerifierHash();
+
+  @$internal
+  @override
+  $ProviderElement<EnpCommissionVerifier> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  EnpCommissionVerifier create(Ref ref) {
+    return enpCommissionVerifier(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(EnpCommissionVerifier value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<EnpCommissionVerifier>(value),
+    );
+  }
+}
+
+String _$enpCommissionVerifierHash() =>
+    r'4fb3c422f2851ce383cca9168f6fb79c87f865bb';
+
 /// Saving the sealed PDF (WIR-20). Reachable because of BEN-1.
 ///
 /// Writes into the **application support** directory rather than documents: on iOS the
