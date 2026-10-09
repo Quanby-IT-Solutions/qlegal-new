@@ -224,12 +224,32 @@ class QuotedDocument {
   const QuotedDocument({
     required this.label,
     required this.feePhp,
+    this.name,
     this.plan = const SigningPlan.unstated(),
   });
 
   /// The instrument the fee is for — the `documentType` the **ENP** set at quote time.
   final String label;
-  final int feePhp;
+
+  /// The document's own name, as the client gave it (MUL-7). Two documents of one
+  /// instrument read the same by [label] alone, so the name is what tells them apart.
+  final String? name;
+
+  /// The notary's fee for it, or null while it has not been priced (MUL-7). **Null, never
+  /// zero**: a document shown at ₱0 tells the client it is free.
+  final int? feePhp;
+
+  /// What the line is called on screen: the document's name, else its instrument.
+  String get title {
+    final String given = (name ?? '').trim();
+    return given.isEmpty ? label : given;
+  }
+
+  /// The instrument, when it says something [title] does not.
+  String? get subtitle {
+    final String given = (name ?? '').trim();
+    return given.isEmpty || given == label || label.isEmpty ? null : label;
+  }
 
   /// Who signs this instrument and when (NPR-2).
   ///
@@ -373,6 +393,17 @@ class BookingQuote {
   /// prevent.
   final List<QuotedDocument> documentLines;
 
+  /// The sum of the per-document fees the server returned, leaving out any not yet priced
+  /// (MUL-7).
+  int get documentFeesPhp => documentLines.fold<int>(
+    0,
+    (int sum, QuotedDocument line) => sum + (line.feePhp ?? 0),
+  );
+
+  /// How many documents the notary has not priced yet (MUL-7).
+  int get unpricedDocuments =>
+      documentLines.where((QuotedDocument line) => line.feePhp == null).length;
+
   final FeeBreakdown? breakdown;
 
   /// The review request's `status` (`DocumentReviewRequestStatusEnum`).
@@ -417,12 +448,12 @@ class BookingQuote {
     }
     // A per-document quote is itemised when its lines account for the whole price — the
     // ordinary ENP path, which carries no platform breakdown at all.
+    // A line not yet priced (MUL-7) means the lines cannot account for the price.
     if (documentLines.isNotEmpty) {
-      final int summed = documentLines.fold<int>(
-        0,
-        (int sum, QuotedDocument line) => sum + line.feePhp,
-      );
-      return summed == totalFeePhp;
+      if (documentLines.any((QuotedDocument line) => line.feePhp == null)) {
+        return false;
+      }
+      return documentFeesPhp == totalFeePhp;
     }
     return false;
   }
@@ -750,23 +781,26 @@ class HttpRequestClient implements RequestClient {
       documentLines: <QuotedDocument>[
         if (body['files'] case final List<Object?> files)
           for (final Object? file in files)
+            // **Every document, priced or not** (MUL-7). A file without a fee used to be
+            // dropped, so a two-document request quoted on one showed a single line and
+            // the client could not tell the other was still to come.
             if (file is Map<String, Object?>)
-              if (file['feePhp'] case final num fee)
-                QuotedDocument(
-                  // The instrument, falling back to the file's own name: a line with no
-                  // words is a number the user cannot check.
-                  label:
-                      (file['documentType'] as String?)?.trim().isNotEmpty ??
-                          false
-                      ? (file['documentType']! as String).trim()
-                      : ((file['displayName'] as String?) ?? '').trim(),
-                  feePhp: fee.toInt(),
-                  // NPR-2 — who signs, in what order, and when. The ENP sets all of it on
-                  // the file when it sends the quote, and a quote that hides it leaves a
-                  // principal unaware that two other people are expected, or that their own
-                  // slot is an hour after everyone else's.
-                  plan: SigningPlan.fromJson(file),
-                ),
+              QuotedDocument(
+                // The instrument, falling back to the file's own name: a line with no
+                // words is a number the user cannot check.
+                label:
+                    (file['documentType'] as String?)?.trim().isNotEmpty ??
+                        false
+                    ? (file['documentType']! as String).trim()
+                    : ((file['displayName'] as String?) ?? '').trim(),
+                feePhp: (file['feePhp'] as num?)?.toInt(),
+                name: file['displayName'] as String?,
+                // NPR-2 — who signs, in what order, and when. The ENP sets all of it on
+                // the file when it sends the quote, and a quote that hides it leaves a
+                // principal unaware that two other people are expected, or that their own
+                // slot is an hour after everyone else's.
+                plan: SigningPlan.fromJson(file),
+              ),
       ],
       // PAL-16 — where the real charge lives, when there is one. Null on a free quote:
       // `ensureQuoteAppointmentForRow` only runs (server-side) when the ENP's own fee

@@ -3480,6 +3480,24 @@ abstract class AppL10n {
   /// **'What you\'re paying for'**
   String get reqQuotePerDocumentTitle;
 
+  /// MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0.
+  ///
+  /// In en, this message translates to:
+  /// **'Not priced yet'**
+  String get reqQuoteFeePending;
+
+  /// MUL-7 — the total of the per-document fees on a quote carrying two or more documents. Not the amount charged, which the fee card above states.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary\'s fees'**
+  String get reqQuoteDocumentsTotal;
+
+  /// MUL-7 — under the per-document total when some documents have no fee yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 document is not priced yet, so this may still go up.} other{{count} documents are not priced yet, so this may still go up.}}'**
+  String reqQuoteDocumentsPendingNote(int count);
+
   /// CON-6 — heads the block on a consultation quote that states what was bought: how long and when.
   ///
   /// In en, this message translates to:

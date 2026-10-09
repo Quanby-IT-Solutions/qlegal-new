@@ -75,29 +75,83 @@ class BookingQuoteContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxs),
           QCard(
+            key: const Key('booking-quote-documents'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                for (final QuotedDocument line in value.documentLines)
+                // **Each document by its own name, with its fee or "Not priced yet"**
+                // (MUL-7). One stop per line for a screen reader, so a figure is never
+                // heard without the document it is for.
+                for (final (int i, QuotedDocument line)
+                    in value.documentLines.indexed)
                   Padding(
+                    key: Key('booking-quote-document-$i'),
                     padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                    child: MergeSemantics(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  line.title,
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                                if (line.subtitle case final String type)
+                                  Text(
+                                    type,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(switch (line.feePhp) {
+                            final int fee => PhFormats.currency(fee),
+                            null => l10n.reqQuoteFeePending,
+                          }, style: theme.textTheme.bodyLarge),
+                        ],
+                      ),
+                    ),
+                  ),
+                // **The documents' total, when there is more than one** (MUL-7): the sum
+                // of the fees the server returned, never counting an unpriced one as zero.
+                if (value.documentLines.length > 1) ...<Widget>[
+                  const Divider(height: AppSpacing.md),
+                  MergeSemantics(
+                    key: const Key('booking-quote-documents-total'),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
                         Expanded(
                           child: Text(
-                            line.label,
-                            style: theme.textTheme.bodyLarge,
+                            l10n.reqQuoteDocumentsTotal,
+                            style: theme.textTheme.titleMedium,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Text(
-                          PhFormats.currency(line.feePhp),
-                          style: theme.textTheme.bodyLarge,
+                          PhFormats.currency(value.documentFeesPhp),
+                          style: theme.textTheme.titleMedium,
                         ),
                       ],
                     ),
                   ),
+                  if (value.unpricedDocuments > 0) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      l10n.reqQuoteDocumentsPendingNote(
+                        value.unpricedDocuments,
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),

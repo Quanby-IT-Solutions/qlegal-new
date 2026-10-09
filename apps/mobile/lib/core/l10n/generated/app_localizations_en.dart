@@ -1984,6 +1984,23 @@ class AppL10nEn extends AppL10n {
   String get reqQuotePerDocumentTitle => 'What you\'re paying for';
 
   @override
+  String get reqQuoteFeePending => 'Not priced yet';
+
+  @override
+  String get reqQuoteDocumentsTotal => 'Notary\'s fees';
+
+  @override
+  String reqQuoteDocumentsPendingNote(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count documents are not priced yet, so this may still go up.',
+      one: '1 document is not priced yet, so this may still go up.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get reqQuoteConsultationTitle => 'Your consultation';
 
   @override
@@ -7936,6 +7953,23 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
+
+  @override
+  String get reqQuoteFeePending => '«Ñôţ přîçéð ÿéţ ng ang»';
+
+  @override
+  String get reqQuoteDocumentsTotal => '«Ñôţářÿ\'š fééš ng ang»';
+
+  @override
+  String reqQuoteDocumentsPendingNote(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ðôçûméñţš ářé ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.',
+      one: '1 ðôçûméñţ îš ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa ay»';
+  }
 
   @override
   String get reqQuoteConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';

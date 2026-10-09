@@ -2541,7 +2541,24 @@
   "reqQuotePerDocumentTitle": "What you're paying for",
   "@reqQuotePerDocumentTitle": {
     "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced."
+  },  "reqQuoteFeePending": "Not priced yet",
+  "@reqQuoteFeePending": {
+    "description": "MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0."
   },
+  "reqQuoteDocumentsTotal": "Notary's fees",
+  "@reqQuoteDocumentsTotal": {
+    "description": "MUL-7 — the total of the per-document fees on a quote carrying two or more documents. Not the amount charged, which the fee card above states."
+  },
+  "reqQuoteDocumentsPendingNote": "{count, plural, =1{1 document is not priced yet, so this may still go up.} other{{count} documents are not priced yet, so this may still go up.}}",
+  "@reqQuoteDocumentsPendingNote": {
+    "description": "MUL-7 — under the per-document total when some documents have no fee yet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
   "reqQuoteConsultationTitle": "Your consultation",
   "@reqQuoteConsultationTitle": {
     "description": "CON-6 — heads the block on a consultation quote that states what was bought: how long and when."
