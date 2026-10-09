@@ -97,6 +97,9 @@ class HomeRoute extends ConsumerWidget {
       onRefresh: () async => ref.invalidate(currentProfileProvider),
       onStartRequest: () => _startRequest(context, ref, data),
       onSeeAllDocuments: () => context.go(AppRoutes.documents),
+      // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
+      // is not a tab.
+      onScanQr: () => context.push(AppRoutes.scan),
       onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
       // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
       // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,

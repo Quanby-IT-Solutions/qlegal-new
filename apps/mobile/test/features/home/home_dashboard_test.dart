@@ -60,6 +60,7 @@ void main() {
     VoidCallback? onSettings,
     VoidCallback? onSeeAll,
     VoidCallback? onHelp,
+    VoidCallback? onScan,
     DateTime? at,
     ThemeData? theme,
   }) => MaterialApp(
@@ -76,6 +77,7 @@ void main() {
           onStartRequest: onStart ?? () {},
           onOpenSettings: onSettings ?? () {},
           onSeeAllDocuments: onSeeAll ?? () {},
+          onScanQr: onScan,
           onOpenDocument: (HomeDocument _) {},
         ),
       ),
@@ -624,4 +626,38 @@ void main() {
       expect(opened, 1);
     },
   );
+
+  /// **The scanner had no door.** `ScanDocumentCodeScreen` shipped with `WN-254` behind
+  /// the verify action on a notarized document the user already held — so the one thing a
+  /// QR is for, reading a code off something in front of you, was unreachable until the
+  /// app already knew about the document. A notary handing a client their invite QR had
+  /// nowhere to send them.
+  group('the way into the scanner', () {
+    testWidgets('home offers it, below the primary action', (
+      WidgetTester tester,
+    ) async {
+      int scans = 0;
+      await tester.pumpWidget(home(onScan: () => scans++));
+      await tester.pumpAndSettle();
+
+      final Finder action = find.byKey(const Key('home-scan-action'));
+      expect(action, findsOneWidget);
+      expect(find.text('Scan a QR code'), findsOneWidget);
+
+      await tester.tap(action);
+      await tester.pump();
+      expect(scans, 1);
+    });
+
+    testWidgets('no handler draws no control', (WidgetTester tester) async {
+      await tester.pumpWidget(home());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('home-scan-action')),
+        findsNothing,
+        reason: 'a control that goes nowhere is worse than one that is absent',
+      );
+    });
+  });
 }

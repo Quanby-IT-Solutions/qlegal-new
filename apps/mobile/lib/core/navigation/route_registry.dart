@@ -344,6 +344,29 @@ class RouteRegistry {
       isFullScreen: true,
     ),
 
+    // An independent ENP's client-invite QR, at web's own `/join/enp/<token>` address so
+    // one printed QR works in both places. Open for the same reason the booking link is:
+    // the person scanning a notary's QR may have no account yet, and that is exactly who
+    // the QR is for.
+    AppRoute(
+      name: 'enpClientInvite',
+      path: AppRoutes.enpClientInvite,
+      gate: RouteGate.open,
+      helpTopic: 'notarization_request',
+      isFullScreen: true,
+    ),
+
+    // The camera, for any QLegal QR. A session, not verification: reading a notary's
+    // invite is how a browse-only user starts, and bouncing them to identity checks first
+    // would answer a scan with a form.
+    AppRoute(
+      name: 'scan',
+      path: AppRoutes.scan,
+      gate: RouteGate.session,
+      helpTopic: 'documents',
+      isFullScreen: true,
+    ),
+
     // SET-1 — Settings and the three screens it leads to. Full-screen for the same
     // reason as DEL-1's document view: the registry cannot say "inside a tab but not its
     // root" (`WN-056`), and Annex A-2's binding four-tab bar has no Profile destination

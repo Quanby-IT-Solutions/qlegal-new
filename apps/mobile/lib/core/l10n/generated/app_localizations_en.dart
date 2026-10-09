@@ -5114,6 +5114,49 @@ class AppL10nEn extends AppL10n {
   String get verifyScanTitle => 'Scan the document\'s QR code';
 
   @override
+  String get homeScanAction => 'Scan a QR code';
+
+  @override
+  String get scanTitle => 'Scan a QR code';
+
+  @override
+  String get scanInstruction =>
+      'Point the camera at a QLegal QR code — a notary\'s invite, or the seal on a notarized document.';
+
+  @override
+  String get enpInviteEyebrow => 'Invite from a notary';
+
+  @override
+  String get enpInviteReadyTitle => 'Send your documents to this notary';
+
+  @override
+  String get enpInviteNotaryLabel => 'Electronic Notary Public';
+
+  @override
+  String get enpInviteContinue => 'Continue with this notary';
+
+  @override
+  String get enpInviteFindNotary => 'Find another notary';
+
+  @override
+  String get enpInviteDeadTitle => 'This invite isn\'t active';
+
+  @override
+  String get enpInviteDeadBody =>
+      'This QR is no longer valid, or it was never one of ours.';
+
+  @override
+  String get enpInviteAskNotary =>
+      'Ask the notary for a new QR, or choose a notary below.';
+
+  @override
+  String get enpInviteUncheckedTitle => 'Couldn\'t check this invite';
+
+  @override
+  String get enpInviteUncheckedBody =>
+      'We couldn\'t reach the server to look this invite up. The QR may be fine — try again in a moment.';
+
+  @override
   String get verifyCommissionHeading => 'Check the notary\'s commission';
 
   @override
@@ -11046,6 +11089,51 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyScanTitle => '«Šçáñ ţĥé ðôçûméñţ\'š QŘ çôðé ng ang mga»';
+
+  @override
+  String get homeScanAction => '«Šçáñ á QŘ çôðé ng ang»';
+
+  @override
+  String get scanTitle => '«Šçáñ á QŘ çôðé ng ang»';
+
+  @override
+  String get scanInstruction =>
+      '«Pôîñţ ţĥé çáméřá áţ á QĻéğáļ QŘ çôðé — á ñôţářÿ\'š îñvîţé, ôř ţĥé šéáļ ôñ á ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get enpInviteEyebrow => '«Îñvîţé fřôm á ñôţářÿ ng ang mga»';
+
+  @override
+  String get enpInviteReadyTitle =>
+      '«Šéñð ÿôûř ðôçûméñţš ţô ţĥîš ñôţářÿ ng ang mga sa»';
+
+  @override
+  String get enpInviteNotaryLabel => '«Éļéçţřôñîç Ñôţářÿ Pûbļîç ng ang mga»';
+
+  @override
+  String get enpInviteContinue => '«Çôñţîñûé ŵîţĥ ţĥîš ñôţářÿ ng ang mga»';
+
+  @override
+  String get enpInviteFindNotary => '«Fîñð áñôţĥéř ñôţářÿ ng ang mga»';
+
+  @override
+  String get enpInviteDeadTitle => '«Ţĥîš îñvîţé îšñ\'ţ áçţîvé ng ang mga»';
+
+  @override
+  String get enpInviteDeadBody =>
+      '«Ţĥîš QŘ îš ñô ļôñğéř váļîð, ôř îţ ŵáš ñévéř ôñé ôf ôûřš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpInviteAskNotary =>
+      '«Ášķ ţĥé ñôţářÿ fôř á ñéŵ QŘ, ôř çĥôôšé á ñôţářÿ béļôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpInviteUncheckedTitle =>
+      '«Çôûļðñ\'ţ çĥéçķ ţĥîš îñvîţé ng ang mga»';
+
+  @override
+  String get enpInviteUncheckedBody =>
+      '«Ŵé çôûļðñ\'ţ řéáçĥ ţĥé šéřvéř ţô ļôôķ ţĥîš îñvîţé ûp. Ţĥé QŘ máÿ bé fîñé — ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get verifyCommissionHeading =>

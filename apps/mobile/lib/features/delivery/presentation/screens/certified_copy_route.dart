@@ -474,7 +474,7 @@ class _NotarizedDocumentSectionState
   void _openVerify() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (BuildContext _) => const _VerifyRoute(),
+        builder: (BuildContext _) => const VerifyDocumentRoute(),
       ),
     );
   }
@@ -620,16 +620,35 @@ class _RequestVoidRouteState extends ConsumerState<_RequestVoidRoute> {
 }
 
 /// The registry check, wired. Reuses DEL-1's verifier, which is anonymous.
-class _VerifyRoute extends ConsumerStatefulWidget {
-  const _VerifyRoute();
+///
+/// **Public, because the scanner needs somewhere to send a document code.** It used to be
+/// reachable from exactly one place — the actions on a notarized document the user already
+/// had — so a code read off a page the app had never seen had nowhere to go.
+class VerifyDocumentRoute extends ConsumerStatefulWidget {
+  const VerifyDocumentRoute({super.key, this.initialCode});
+
+  /// A code read from a QR, checked on arrival rather than typed in again.
+  final String? initialCode;
 
   @override
-  ConsumerState<_VerifyRoute> createState() => _VerifyRouteState();
+  ConsumerState<VerifyDocumentRoute> createState() => _VerifyRouteState();
 }
 
-class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
+class _VerifyRouteState extends ConsumerState<VerifyDocumentRoute> {
   bool _checking = false;
   VerificationResult? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    final String? code = widget.initialCode?.trim();
+    if (code == null || code.isEmpty) return;
+    // After the first frame, so the screen is on the tree and its busy state is something
+    // the user watches rather than a gap before the page appears.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_check(code)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -637,6 +656,7 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
       connectivityMonitorProvider,
     );
     return VerifyDocumentScreen(
+      initialReference: widget.initialCode,
       isOffline: connectivity.isOffline,
       onScan: () => _scan(context),
       isChecking: _checking,
@@ -662,7 +682,7 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
   }) => navigator.push<void>(
     MaterialPageRoute<void>(
       builder: (BuildContext _) =>
-          _CommissionRoute(initial: initial, wasScanned: scanned),
+          VerifyCommissionRoute(initial: initial, wasScanned: scanned),
     ),
   );
 
@@ -730,17 +750,21 @@ class _VerifyRouteState extends ConsumerState<_VerifyRoute> {
 /// lands on an answer. A scan is the same arrival, and making the user press a button to
 /// ask the question they already asked by pointing the camera would be a worse version of
 /// the same flow.
-class _CommissionRoute extends ConsumerStatefulWidget {
-  const _CommissionRoute({this.initial, this.wasScanned = false});
+class VerifyCommissionRoute extends ConsumerStatefulWidget {
+  const VerifyCommissionRoute({
+    super.key,
+    this.initial,
+    this.wasScanned = false,
+  });
 
   final EnpCommissionRef? initial;
   final bool wasScanned;
 
   @override
-  ConsumerState<_CommissionRoute> createState() => _CommissionRouteState();
+  ConsumerState<VerifyCommissionRoute> createState() => _CommissionRouteState();
 }
 
-class _CommissionRouteState extends ConsumerState<_CommissionRoute> {
+class _CommissionRouteState extends ConsumerState<VerifyCommissionRoute> {
   bool _checking = false;
   EnpCommissionStatus? _status;
 

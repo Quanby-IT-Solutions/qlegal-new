@@ -27,6 +27,7 @@ class VerifyDocumentScreen extends StatefulWidget {
     this.isChecking = false,
     this.isOffline = false,
     this.onVerifyCommission,
+    this.initialReference,
   });
 
   /// Runs the check. The parent owns the round trip and reports it back through
@@ -65,12 +66,20 @@ class VerifyDocumentScreen extends StatefulWidget {
   /// Null leaves the control off entirely rather than drawing one that goes nowhere.
   final VoidCallback? onVerifyCommission;
 
+  /// A reference the screen opens with — a code read from a QR before this screen was on
+  /// the stack. The parent runs the check; this only puts the code where the user can see
+  /// which one was read, so a wrong square is obvious from the field rather than from the
+  /// verdict.
+  final String? initialReference;
+
   @override
   State<VerifyDocumentScreen> createState() => _VerifyDocumentScreenState();
 }
 
 class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
-  final TextEditingController _reference = TextEditingController();
+  late final TextEditingController _reference = TextEditingController(
+    text: widget.initialReference ?? '',
+  );
 
   @override
   void dispose() {

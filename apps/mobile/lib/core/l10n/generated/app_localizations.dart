@@ -8754,6 +8754,84 @@ abstract class AppL10n {
   /// **'Scan the document\'s QR code'**
   String get verifyScanTitle;
 
+  /// Opens the camera for any QLegal QR — a notary's invite, the seal on a notarized document, or the commission in that seal. Until now the scanner existed but was reachable only from inside a finished document.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a QR code'**
+  String get homeScanAction;
+
+  /// Heading of the general scanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a QR code'**
+  String get scanTitle;
+
+  /// What the camera is for, said before it is aimed.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at a QLegal QR code — a notary\'s invite, or the seal on a notarized document.'**
+  String get scanInstruction;
+
+  /// Web's /join/enp/<token>, scanned. The QR an independent ENP hands out so clients can send documents straight to them.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite from a notary'**
+  String get enpInviteEyebrow;
+
+  /// Web's own promise for this link — "upload to your notary" — in a sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'Send your documents to this notary'**
+  String get enpInviteReadyTitle;
+
+  /// Labels whose invite this is, so the name is never a bare string on a card.
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic Notary Public'**
+  String get enpInviteNotaryLabel;
+
+  /// Starts a request already pointed at them — the same draft field the directory writes.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with this notary'**
+  String get enpInviteContinue;
+
+  /// SF-26 — a dead link must never be a dead end, and the directory needs no QR at all.
+  ///
+  /// In en, this message translates to:
+  /// **'Find another notary'**
+  String get enpInviteFindNotary;
+
+  /// The server collapses "no such token" and "revoked" into one NOT_FOUND, so the copy claims neither.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite isn\'t active'**
+  String get enpInviteDeadTitle;
+
+  /// States both possibilities, because the server does not distinguish them.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR is no longer valid, or it was never one of ours.'**
+  String get enpInviteDeadBody;
+
+  /// Both ways forward: the sender can issue another, and the directory needs no link.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the notary for a new QR, or choose a notary below.'**
+  String get enpInviteAskNotary;
+
+  /// Never rendered as a dead link: the QR may be perfectly good and the request never arrived.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check this invite'**
+  String get enpInviteUncheckedTitle;
+
+  /// Says explicitly that no verdict was reached, so nobody goes back to a notary for a replacement QR that was never the problem.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t reach the server to look this invite up. The QR may be fine — try again in a moment.'**
+  String get enpInviteUncheckedBody;
+
   /// The mobile half of web's /verify/enp-commission page. Reached by scanning the QR in a document's seal, or typed.
   ///
   /// In en, this message translates to:

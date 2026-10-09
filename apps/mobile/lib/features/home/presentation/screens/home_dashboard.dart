@@ -24,6 +24,7 @@ class HomeDashboard extends StatelessWidget {
     required this.onSeeAllDocuments,
     required this.onOpenDocument,
     required this.onOpenSettings,
+    this.onScanQr,
     this.initials,
     this.onRefresh,
     this.now,
@@ -34,6 +35,15 @@ class HomeDashboard extends StatelessWidget {
   /// The one primary action. Gated by FR-NAV-05 for a browse-only user — the caller
   /// decides, because the explanation and the resume belong to the shell, not here.
   final VoidCallback onStartRequest;
+
+  /// Opens the camera for any QLegal QR.
+  ///
+  /// **The door the scanner never had.** `ScanDocumentCodeScreen` shipped behind the
+  /// verify action on a notarized document the user already held, so the one thing a QR
+  /// is for — reading a code off something in front of you, like the invite an independent
+  /// notary hands out — had no entry point anywhere in the app. Null leaves the control
+  /// off rather than drawing one that goes nowhere.
+  final VoidCallback? onScanQr;
 
   final VoidCallback onSeeAllDocuments;
   final void Function(HomeDocument document) onOpenDocument;
@@ -146,7 +156,10 @@ class HomeDashboard extends StatelessWidget {
                       const SizedBox(height: AppSpacing.md),
                       const _Assurances(),
                     ] else ...<Widget>[
-                      _PrimaryCard(onPressed: onStartRequest),
+                      _PrimaryCard(
+                        onPressed: onStartRequest,
+                        onScanQr: onScanQr,
+                      ),
                       const SizedBox(height: AppSpacing.md),
                       // **Grouped by state, as the reference draws it.** One undifferentiated
                       // list made the user read every row to find the one still waiting on
@@ -257,9 +270,12 @@ class _Section extends StatelessWidget {
 /// heading, the body and the button are read against a known surface rather than against
 /// whatever the sky happens to be that day.
 class _PrimaryCard extends StatelessWidget {
-  const _PrimaryCard({required this.onPressed});
+  const _PrimaryCard({required this.onPressed, this.onScanQr});
 
   final VoidCallback onPressed;
+
+  /// The scanner, when the shell has one to offer.
+  final VoidCallback? onScanQr;
 
   /// Above this the copy takes the whole card and the scrim covers it.
   ///
@@ -366,6 +382,20 @@ class _PrimaryCard extends StatelessWidget {
                       fullWidth: true,
                       analyticsAction: 'start_request',
                     ),
+                    // **Secondary, and below the primary.** Starting a request is still
+                    // the one thing this card is for; scanning is how a user who was
+                    // handed a QR gets to the same place without typing a notary's name.
+                    if (onScanQr case final VoidCallback scan) ...<Widget>[
+                      const SizedBox(height: AppSpacing.sm),
+                      QButton.secondary(
+                        key: const Key('home-scan-action'),
+                        label: l10n.homeScanAction,
+                        icon: Icons.qr_code_scanner_outlined,
+                        fullWidth: true,
+                        onPressed: scan,
+                        analyticsAction: 'scan_qr',
+                      ),
+                    ],
                   ],
                 ),
               ),

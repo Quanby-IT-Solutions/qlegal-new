@@ -6520,6 +6520,58 @@
   "@verifyScanTitle": {
     "description": "WN-254 — the scanner screen's heading."
   },
+  "homeScanAction": "Scan a QR code",
+  "@homeScanAction": {
+    "description": "Opens the camera for any QLegal QR — a notary's invite, the seal on a notarized document, or the commission in that seal. Until now the scanner existed but was reachable only from inside a finished document."
+  },
+  "scanTitle": "Scan a QR code",
+  "@scanTitle": {
+    "description": "Heading of the general scanner."
+  },
+  "scanInstruction": "Point the camera at a QLegal QR code — a notary's invite, or the seal on a notarized document.",
+  "@scanInstruction": {
+    "description": "What the camera is for, said before it is aimed."
+  },
+  "enpInviteEyebrow": "Invite from a notary",
+  "@enpInviteEyebrow": {
+    "description": "Web's /join/enp/<token>, scanned. The QR an independent ENP hands out so clients can send documents straight to them."
+  },
+  "enpInviteReadyTitle": "Send your documents to this notary",
+  "@enpInviteReadyTitle": {
+    "description": "Web's own promise for this link — \"upload to your notary\" — in a sentence."
+  },
+  "enpInviteNotaryLabel": "Electronic Notary Public",
+  "@enpInviteNotaryLabel": {
+    "description": "Labels whose invite this is, so the name is never a bare string on a card."
+  },
+  "enpInviteContinue": "Continue with this notary",
+  "@enpInviteContinue": {
+    "description": "Starts a request already pointed at them — the same draft field the directory writes."
+  },
+  "enpInviteFindNotary": "Find another notary",
+  "@enpInviteFindNotary": {
+    "description": "SF-26 — a dead link must never be a dead end, and the directory needs no QR at all."
+  },
+  "enpInviteDeadTitle": "This invite isn't active",
+  "@enpInviteDeadTitle": {
+    "description": "The server collapses \"no such token\" and \"revoked\" into one NOT_FOUND, so the copy claims neither."
+  },
+  "enpInviteDeadBody": "This QR is no longer valid, or it was never one of ours.",
+  "@enpInviteDeadBody": {
+    "description": "States both possibilities, because the server does not distinguish them."
+  },
+  "enpInviteAskNotary": "Ask the notary for a new QR, or choose a notary below.",
+  "@enpInviteAskNotary": {
+    "description": "Both ways forward: the sender can issue another, and the directory needs no link."
+  },
+  "enpInviteUncheckedTitle": "Couldn't check this invite",
+  "@enpInviteUncheckedTitle": {
+    "description": "Never rendered as a dead link: the QR may be perfectly good and the request never arrived."
+  },
+  "enpInviteUncheckedBody": "We couldn't reach the server to look this invite up. The QR may be fine — try again in a moment.",
+  "@enpInviteUncheckedBody": {
+    "description": "Says explicitly that no verdict was reached, so nobody goes back to a notary for a replacement QR that was never the problem."
+  },
   "verifyCommissionHeading": "Check the notary's commission",
   "@verifyCommissionHeading": {
     "description": "The mobile half of web's /verify/enp-commission page. Reached by scanning the QR in a document's seal, or typed."

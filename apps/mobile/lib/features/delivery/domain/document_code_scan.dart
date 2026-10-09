@@ -62,6 +62,45 @@ bool _isCommissionLink(Uri uri) {
       path.endsWith('/$kCommissionVerifyPath/');
 }
 
+/// The path an independent ENP's client-invite link ends on.
+///
+/// The ENP generates this QR from their own dashboard — web's
+/// `enp-client-invite-sidebar-qr.tsx` — and a client scans it to send documents straight to
+/// that notary. Web answers it at `/join/enp/<token>`, which resolves through
+/// `GET /enp-client-invite/{token}`.
+const String kEnpClientInvitePath = 'join/enp';
+
+/// The invite token in a scanned payload, or null when there is none.
+///
+/// **The same trap as the commission link, one route over.** `/join/enp/<token>` carries no
+/// `code` parameter either, so the document reader's last-path-segment fallback took the
+/// *token* for a vault code and sent it to `POST /verify/document` — answering an invite
+/// from a notary with "this document could not be verified".
+String? enpClientInviteTokenFromScan(String? payload) {
+  final String raw = (payload ?? '').trim();
+  if (raw.isEmpty || raw.length > kMaxScanPayloadLength) return null;
+
+  final Uri? uri = Uri.tryParse(raw);
+  if (uri == null) return null;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+
+  final List<String> segments = uri.pathSegments
+      .where((String s) => s.trim().isNotEmpty)
+      .toList();
+  if (segments.length < 3) return null;
+  // The last three, so a deployment serving the app under a path prefix still resolves.
+  final List<String> tail = segments.sublist(segments.length - 3);
+  if (tail[0].toLowerCase() != 'join' || tail[1].toLowerCase() != 'enp') {
+    return null;
+  }
+
+  final String token = tail[2].trim();
+  // `EnpClientInviteTokenParamSchema` is `min(8).max(200)`. Checked here so an obviously
+  // malformed link never becomes a request, and never becomes a rate-limit strike.
+  if (token.length < 8 || token.length > 200) return null;
+  return token;
+}
+
 /// The query parameters a verification link may carry the code in.
 ///
 /// Taken from `verify.http.controller.ts`, which reads
@@ -110,6 +149,11 @@ String? documentCodeFromScan(String? payload) {
   // verified, which is the precise harm the null-rather-than-guess rule above exists to
   // prevent. `enpCommissionFromScan` is what reads these.
   if (_isCommissionLink(uri)) return null;
+
+  // **And an invite from a notary is not a document either.** Same shape, same fallback,
+  // same wrong answer: the token became the "code", and a client who scanned a notary's
+  // invite was told the document behind it could not be verified.
+  if (enpClientInviteTokenFromScan(raw) != null) return null;
 
   for (final String key in kDocumentCodeQueryKeys) {
     final String value = (uri.queryParameters[key] ?? '').trim();

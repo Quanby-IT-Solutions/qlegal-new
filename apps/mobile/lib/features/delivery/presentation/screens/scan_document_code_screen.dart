@@ -31,6 +31,8 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     required this.onTypeInstead,
     required this.onBack,
     this.onCommission,
+    this.onEnpClientInvite,
+    this.previewBuilder,
   });
 
   /// Called once, with the code read out of the QR.
@@ -45,6 +47,22 @@ class ScanDocumentCodeScreen extends StatefulWidget {
   /// no commission destination should say.
   final ValueChanged<EnpCommissionRef>? onCommission;
 
+  /// Called once, when the QR was an independent notary's client invite.
+  ///
+  /// Web's `/join/enp/<token>`, which an ENP generates from their dashboard so clients can
+  /// send documents straight to them. Null where the caller has no invite destination —
+  /// the document check, for instance, which cannot act on one.
+  final ValueChanged<String>? onEnpClientInvite;
+
+  /// Builds the live camera, or stands in for it.
+  ///
+  /// **The screen owns everything around the camera**, which is how `IdCaptureScreen`
+  /// already treats its provider's SDK. `MobileScanner` needs platform channels, and the
+  /// design pack renders every published route in a widget test where there are none — so
+  /// a route with a camera in it could not be drawn at all. Null builds the real scanner;
+  /// nothing else in the app passes this.
+  final WidgetBuilder? previewBuilder;
+
   /// Leaves for the keyboard. The SF-14 equivalent, offered from the start.
   final VoidCallback onTypeInstead;
 
@@ -55,12 +73,18 @@ class ScanDocumentCodeScreen extends StatefulWidget {
 }
 
 class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
-  final MobileScannerController _controller = MobileScannerController(
-    // One format, because one is what is on the document. Narrowing it keeps the detector
-    // off barcodes the user did not mean to scan.
-    formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
-  );
+  /// Null when a [ScanDocumentCodeScreen.previewBuilder] stands in for the camera:
+  /// constructing a controller there would reach for the same absent platform channels
+  /// the stand-in exists to avoid.
+  late final MobileScannerController? _controller =
+      widget.previewBuilder != null
+      ? null
+      : MobileScannerController(
+          // One format, because one is what is on the document. Narrowing it keeps the
+          // detector off barcodes the user did not mean to scan.
+          formats: const <BarcodeFormat>[BarcodeFormat.qrCode],
+          detectionSpeed: DetectionSpeed.noDuplicates,
+        );
 
   /// Set once a code has been handed over.
   ///
@@ -74,7 +98,8 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
 
   @override
   void dispose() {
-    unawaited(_controller.dispose());
+    final MobileScannerController? controller = _controller;
+    if (controller != null) unawaited(controller.dispose());
     super.dispose();
   }
 
@@ -91,6 +116,17 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
       if (commission != null && onCommission != null) {
         _handled = true;
         onCommission(commission);
+        return;
+      }
+
+      // Same reason the commission link goes first: this is a verification-shaped URL
+      // whose last path segment is a *token*, and the document reader would hand that
+      // token to `POST /verify/document` as a vault code.
+      final String? invite = enpClientInviteTokenFromScan(barcode.rawValue);
+      final ValueChanged<String>? onInvite = widget.onEnpClientInvite;
+      if (invite != null && onInvite != null) {
+        _handled = true;
+        onInvite(invite);
         return;
       }
 
@@ -129,13 +165,19 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
                 Semantics(
                   header: true,
                   child: Text(
-                    l10n.verifyScanTitle,
+                    widget.onEnpClientInvite == null
+                        ? l10n.verifyScanTitle
+                        : l10n.scanTitle,
                     style: theme.textTheme.headlineMedium,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  l10n.verifyScanInstruction,
+                  // The general entry reads any QLegal QR, so it says so; opened from the
+                  // document check it is still about a document.
+                  widget.onEnpClientInvite == null
+                      ? l10n.verifyScanInstruction
+                      : l10n.scanInstruction,
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -149,26 +191,28 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
                       // screen-reader user is the control below it.
                       image: true,
                       label: l10n.verifyScanInstruction,
-                      child: MobileScanner(
-                        controller: _controller,
-                        onDetect: _onDetect,
-                        // The plugin's own failure surface would be an untranslated
-                        // sentence over a black rectangle (FR-GEN-05).
-                        errorBuilder:
-                            (
-                              BuildContext context,
-                              MobileScannerException error,
-                            ) => Center(
-                              child: Padding(
-                                padding: AppLayout.pagePadding,
-                                child: Text(
-                                  l10n.verifyScanNoCamera,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyLarge,
+                      child:
+                          widget.previewBuilder?.call(context) ??
+                          MobileScanner(
+                            controller: _controller!,
+                            onDetect: _onDetect,
+                            // The plugin's own failure surface would be an untranslated
+                            // sentence over a black rectangle (FR-GEN-05).
+                            errorBuilder:
+                                (
+                                  BuildContext context,
+                                  MobileScannerException error,
+                                ) => Center(
+                                  child: Padding(
+                                    padding: AppLayout.pagePadding,
+                                    child: Text(
+                                      l10n.verifyScanNoCamera,
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyLarge,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                      ),
+                          ),
                     ),
                   ),
                 ),

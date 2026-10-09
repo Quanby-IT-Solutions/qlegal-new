@@ -1,3 +1,6 @@
+import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
+import 'package:mobile/features/request/data/enp_client_invite.dart';
+import 'package:mobile/features/request/presentation/screens/enp_client_invite_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -230,7 +233,40 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       ),
     ),
   ),
+  // The camera, and where a notary's invite QR lands once it is read. Appended rather
+  // than filed beside the request frames for the reason recorded above: the pack's
+  // filenames are position-numbered.
+  _entry(
+    'scan',
+    '70-scan-qr-final.png',
+    (_) => ScanDocumentCodeScreen(
+      onCode: _ignoreString,
+      onEnpClientInvite: _ignoreString,
+      onTypeInstead: _noop,
+      onBack: _noop,
+      // A still frame where the viewfinder goes. The real `MobileScanner` needs platform
+      // channels this pack has none of, and the frame is what the layout is judged on.
+      previewBuilder: (BuildContext context) =>
+          const ColoredBox(color: Color(0xFF1B1B1F), child: SizedBox.expand()),
+    ),
+  ),
+  _entry(
+    'enpClientInvite',
+    '71-enp-client-invite-final.png',
+    (_) => EnpClientInviteScreen(
+      invite: const ResolvedEnpClientInvite(
+        outcome: EnpClientInviteOutcome.ready,
+        enpId: 'enp-1',
+        enpDisplayName: 'Atty. Maria Santos',
+      ),
+      onContinue: _ignoreEnpClientInvite,
+      onFindNotary: _noop,
+      onRetry: _noop,
+    ),
+  ),
 ];
+
+void _ignoreEnpClientInvite(ResolvedEnpClientInvite _) {}
 
 RequestWizardScreen _consultationWizard(RequestStep step, RequestDraft draft) =>
     RequestWizardScreen(

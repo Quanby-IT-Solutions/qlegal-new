@@ -54,6 +54,10 @@ import 'package:mobile/features/onboarding/presentation/screens/verify_email_rou
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.dart';
+import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
+import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
+import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
+import 'package:mobile/features/request/presentation/screens/enp_client_invite_route.dart';
 
 part 'app_router.g.dart';
 
@@ -161,6 +165,21 @@ class AppRoutes {
   /// WIR-5 — a notary's booking link. **Not INV-1's signer invitation**: this is a link a
   /// notary shares so clients can book with them, which is the opposite direction (`WN-048`).
   static const bookingInvite = '/book/:token';
+
+  /// An independent ENP's client-invite QR, at web's own address so one printed QR works
+  /// in both places. Web serves `/join/enp/<token>`; this is where a scan of it lands.
+  static const enpClientInvite = '/join/enp/:token';
+
+  static String enpClientInviteFor(String token) =>
+      '/join/enp/${Uri.encodeComponent(token)}';
+
+  /// The camera, for any QLegal QR.
+  ///
+  /// **The scanner existed and had no door.** `ScanDocumentCodeScreen` shipped with
+  /// `WN-254` behind the verify action on a notarized document the user already had — so
+  /// the one thing a QR is for, reading a code off something you are holding, was
+  /// reachable only after the app already knew about it.
+  static const scan = '/scan';
 
   /// SET-1 — Settings, and the three screens it leads to.
   static const settings = '/settings';
@@ -664,6 +683,63 @@ GoRouter appRouter(Ref ref) {
             flag: FeatureFlag.payments,
             onGetHelp: () => context.go(AppRoutes.help),
             child: const PaymentRoute(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.enpClientInvite,
+        name: AppRoutes.enpClientInvite,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: EnpClientInviteRoute(
+            token: state.pathParameters['token'],
+            // Continuing and giving up land in the same place: the wizard, which is
+            // either carrying the notary the QR named or waiting for one to be chosen.
+            onFindNotary: () => context.go(AppRoutes.requestWizard),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.scan,
+        name: AppRoutes.scan,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          // **Dispatch lives here, with the router.** A QLegal QR can be three different
+          // things — a notary's invite, the code for a sealed document, or the commission
+          // in that document's seal — and each belongs to a different feature. This is the
+          // one place that already knows every destination.
+          child: ScanDocumentCodeScreen(
+            onEnpClientInvite: (String token) =>
+                context.go(AppRoutes.enpClientInviteFor(token)),
+            onCommission: (EnpCommissionRef commission) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (BuildContext _) => VerifyCommissionRoute(
+                    initial: commission,
+                    wasScanned: true,
+                  ),
+                ),
+              );
+            },
+            onCode: (String code) {
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute<void>(
+                  builder: (BuildContext _) =>
+                      VerifyDocumentRoute(initialCode: code),
+                ),
+              );
+            },
+            // No keyboard equivalent for "any QR": what the user would type depends on
+            // which of the three they are holding, so this leaves for the document check,
+            // which is the one with a typed reference and a way on to the other.
+            onTypeInstead: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (BuildContext _) => const VerifyDocumentRoute(),
+              ),
+            ),
+            onBack: () => context.go(AppRoutes.home),
           ),
         ),
       ),
