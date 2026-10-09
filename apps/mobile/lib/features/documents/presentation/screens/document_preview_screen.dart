@@ -436,10 +436,14 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
                 label: _downloaded
                     ? l10n.docPreviewDownloaded
                     : l10n.delDownload,
-                onPressed: _downloading || _downloaded || blocked != null
-                    ? null
-                    : _download,
-                disabledReason: _downloaded ? null : blocked,
+                // Not nulled while downloading: QButton treats a loading control as
+                // disabled, and a null handler with no reason fails SF-08's assertion.
+                onPressed: _downloaded || blocked != null ? null : _download,
+                // Saved is a reason too (SF-08): with none, the control was disabled and
+                // silent, and QButton's assertion failed the moment a download finished.
+                disabledReason: _downloaded
+                    ? l10n.docPreviewDownloadedReason
+                    : blocked,
                 isLoading: _downloading,
                 loadingLabel: l10n.docPreviewDownloading,
                 analyticsAction: 'preview_download_document',

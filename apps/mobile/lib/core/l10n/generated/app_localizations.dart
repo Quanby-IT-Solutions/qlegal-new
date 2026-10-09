@@ -8556,6 +8556,12 @@ abstract class AppL10n {
   /// **'Saved to this phone'**
   String get docPreviewDownloaded;
 
+  /// Why the download control is unavailable once the file is saved (SF-08: a disabled control says why). Found by MUL-5's test: the saved state had no reason and failed QButton's assertion.
+  ///
+  /// In en, this message translates to:
+  /// **'Already saved. You can read it here any time, even without a connection.'**
+  String get docPreviewDownloadedReason;
+
   /// DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere.
   ///
   /// In en, this message translates to:

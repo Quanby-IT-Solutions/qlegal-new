@@ -4983,6 +4983,10 @@ class AppL10nEn extends AppL10n {
   String get docPreviewDownloaded => 'Saved to this phone';
 
   @override
+  String get docPreviewDownloadedReason =>
+      'Already saved. You can read it here any time, even without a connection.';
+
+  @override
   String get docPreviewDownloading => 'Saving…';
 
   @override
@@ -10979,6 +10983,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docPreviewDownloaded => '«Šávéð ţô ţĥîš pĥôñé ng ang mga»';
+
+  @override
+  String get docPreviewDownloadedReason =>
+      '«Áļřéáðÿ šávéð. Ÿôû çáñ řéáð îţ ĥéřé áñÿ ţîmé, évéñ ŵîţĥôûţ á çôññéçţîôñ. ng ang mga sa ay at ito para»';
 
   @override
   String get docPreviewDownloading => '«Šávîñğ… ng»';

@@ -6349,6 +6349,10 @@
   "@docPreviewDownloaded": {
     "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. The copy is app-private and readable with no connection; `delDownloadedAt` says the same thing with a date on the delivery screen."
   },
+  "docPreviewDownloadedReason": "Already saved. You can read it here any time, even without a connection.",
+  "@docPreviewDownloadedReason": {
+    "description": "Why the download control is unavailable once the file is saved (SF-08: a disabled control says why). Found by MUL-5's test: the saved state had no reason and failed QButton's assertion."
+  },
   "docPreviewDownloading": "Saving…",
   "@docPreviewDownloading": {
     "description": "DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere."
