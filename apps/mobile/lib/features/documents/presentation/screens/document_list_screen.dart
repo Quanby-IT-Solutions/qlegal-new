@@ -353,6 +353,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       // between, which is the same rule it always kept.
                       if (counts.length > 1) ...<Widget>[
                         _StatusFilterRow(
+                          isConsultation:
+                              tab == AppointmentPurpose.consultation,
                           counts: counts,
                           selected: filter,
                           total: searched.documents.length,
@@ -644,11 +646,16 @@ class _ProductTab extends StatelessWidget {
 /// and its count, which on a filter row means losing the number that is half the point.
 class _StatusFilterRow extends StatelessWidget {
   const _StatusFilterRow({
+    required this.isConsultation,
     required this.counts,
     required this.selected,
     required this.total,
     required this.onSelect,
   });
+
+  /// The Consultations tab (CON-DEV-16): the chips' spoken names and the filter
+  /// announcement said "Waiting for notary" there. The visible chip was already neutral.
+  final bool isConsultation;
 
   final Map<PlainStatus, int> counts;
   final PlainStatus? selected;
@@ -665,7 +672,7 @@ class _StatusFilterRow extends StatelessWidget {
       label: selected == null
           ? null
           : l10n.docListFilterSelected(
-              selected!.labelOf(l10n),
+              selected!.labelOf(l10n, isConsultation: isConsultation),
               l10n.docListFilterCount(counts[selected] ?? 0),
             ),
       child: LayoutBuilder(
@@ -683,7 +690,10 @@ class _StatusFilterRow extends StatelessWidget {
             for (final MapEntry<PlainStatus, int> entry in counts.entries)
               _FilterChip(
                 label: entry.key.chipLabelOf(l10n),
-                spokenLabel: entry.key.labelOf(l10n),
+                spokenLabel: entry.key.labelOf(
+                  l10n,
+                  isConsultation: isConsultation,
+                ),
                 count: entry.value,
                 isSelected: selected == entry.key,
                 maxWidth: constraints.maxWidth,
@@ -1028,7 +1038,7 @@ class _DocumentRow extends StatelessWidget {
 
     // One node per row: title, reference, status, and — when it cannot be opened — why.
     // Five fragments read separately is how a screen-reader user loses the row they are on.
-    final String announcement = <String>[
+    final String announcement = QSemantics.spoken(<String?>[
       // The product first, where it is not the default one: a listener meets the row as a
       // sentence, and "Consultation" after the title is a correction rather than a label.
       // Not when the title is that word already (PAL-87): a consultation booked without a
@@ -1045,7 +1055,9 @@ class _DocumentRow extends StatelessWidget {
       ?detail,
       ?date,
       if (!status.isActionable) l10n.docListNotActionable,
-    ].join('. ');
+      // `spoken`, not `join('. ')` (CON-DEV-16): a detail that ends in a full stop was
+      // read "...until you agree.. Oct 9".
+    ]);
 
     // A `Material` of its own rather than relying on an ambient `Scaffold`. In the app
     // this row sits inside `QAppShell`, but a row that only renders when someone else

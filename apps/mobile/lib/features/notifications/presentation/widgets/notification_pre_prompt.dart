@@ -20,6 +20,7 @@ class NotificationPrePrompt extends StatelessWidget {
     required this.onAllow,
     required this.onDecline,
     this.rationale,
+    this.isConsultation = false,
   });
 
   final PermissionMoment moment;
@@ -29,6 +30,10 @@ class NotificationPrePrompt extends StatelessWidget {
   final NotificationCategory? rationale;
 
   /// Proceeds to the **system** dialog. Only this path may reach it.
+  /// Asked after a consultation request (CON-DEV-16): the category and body name the
+  /// lawyer, where the default promises a notary and a document.
+  final bool isConsultation;
+
   final VoidCallback onAllow;
 
   /// "Not now" — never reaches the OS, so the one system prompt is not spent.
@@ -49,7 +54,9 @@ class NotificationPrePrompt extends StatelessWidget {
           // **Above the title, as a label** (`NPH-UI-5`): set small and grey between the
           // sentence and the buttons, "Your documents" read as a stray leftover.
           Text(
-            (rationale ?? moment.rationale).labelOf(l10n),
+            isConsultation
+                ? l10n.notCategoryConsultation
+                : (rationale ?? moment.rationale).labelOf(l10n),
             style: theme.textTheme.labelLarge?.copyWith(
               color: theme.colorScheme.primary,
             ),
@@ -63,7 +70,12 @@ class NotificationPrePrompt extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(l10n.notPrePromptBody, style: theme.textTheme.bodyMedium),
+          Text(
+            isConsultation
+                ? l10n.notPrePromptBodyConsultation
+                : l10n.notPrePromptBody,
+            style: theme.textTheme.bodyMedium,
+          ),
           const SizedBox(height: AppSpacing.md),
           // Decline first in the source, second on screen: both are ordinary buttons of
           // equal weight. A pre-prompt whose "no" is a grey link is a dark pattern, and

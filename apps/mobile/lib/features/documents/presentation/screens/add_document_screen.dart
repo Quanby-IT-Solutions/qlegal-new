@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/analytics/analytics.dart';
@@ -101,11 +102,17 @@ class AddDocumentScreen extends StatelessWidget {
         DocumentSource.deviceFile => l10n.docSourceFileTitle,
       };
 
-  static String subtitleFor(AppL10n l10n, DocumentSource source) =>
-      switch (source) {
-        DocumentSource.photos => l10n.docSourcePhotosSubtitle,
-        DocumentSource.deviceFile => l10n.docSourceFileSubtitle,
-      };
+  static String subtitleFor(
+    AppL10n l10n,
+    DocumentSource source,
+  ) => switch (source) {
+    DocumentSource.photos => l10n.docSourcePhotosSubtitle,
+    // iCloud is an iPhone source; on Android the line named it anyway (CON-DEV-16).
+    DocumentSource.deviceFile =>
+      defaultTargetPlatform == TargetPlatform.android
+          ? l10n.docSourceFileSubtitleAndroid
+          : l10n.docSourceFileSubtitle,
+  };
 
   static IconData iconFor(DocumentSource source) => switch (source) {
     DocumentSource.photos => Icons.photo_camera_outlined,

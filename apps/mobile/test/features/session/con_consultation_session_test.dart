@@ -274,7 +274,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          "Photo of title can't be opened here. You'll find it in My documents.",
+          "Photo of title can't be opened here. You'll find it in My requests.",
         ),
         findsOneWidget,
       );
@@ -522,7 +522,7 @@ void main() {
         expect(
           find.text(
             "Your receipt and the session details stay available. You'll find "
-            'this consultation in My documents.',
+            'this consultation in My requests.',
           ),
           findsOneWidget,
         );

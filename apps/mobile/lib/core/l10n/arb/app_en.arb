@@ -2127,6 +2127,10 @@
   "@docSourceFileSubtitle": {
     "description": "Subtitle of the only file route. It read \"PDF, Word, or images\" while a second tile, \"Browse cloud files\", sat beside it opening the identical system picker. The tile is gone; this names where the route can reach so the cloud is still advertised, and the accepted types are stated in docLimitsTypesOnly directly below the tiles."
   },
+  "docSourceFileSubtitleAndroid": "On this phone or Google Drive",
+  "@docSourceFileSubtitleAndroid": {
+    "description": "CON-DEV-16 — the Choose from files subtitle on Android, where iCloud is not a source."
+  },
   "docFactsFormatsTitle": "Supported formats",
   "@docFactsFormatsTitle": {
     "description": "DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference."
@@ -2265,6 +2269,10 @@
   "docCaptureRetake": "Retake",
   "@docCaptureRetake": {
     "description": "DOC-1 / FR-DOC-02 — per-page retake. The page keeps its position, so retaking page 3 of a deed does not reorder the document."
+  },
+  "reqDocumentReplace": "Choose a different document",
+  "@reqDocumentReplace": {
+    "description": "CON-DEV-16 — the request wizard's control once a document is attached. It said 'Retake', which is a camera word, for a file picked from storage too."
   },
   "docCaptureRemove": "Remove",
   "@docCaptureRemove": {
@@ -3077,6 +3085,10 @@
   "reqModeIntro": "Select how you want the notarization to happen. Availability may depend on your document type and the notary's schedule.",
   "@reqModeIntro": {
     "description": "REQ-1 / FR-REQ-01 — the line beneath the session-mode heading, verbatim from the approved reference. Says availability is not guaranteed before the user picks, rather than after."
+  },
+  "reqModeNeededConsultation": "Choose how you'll meet to continue.",
+  "@reqModeNeededConsultation": {
+    "description": "CON-DEV-16 — why Continue is unavailable on the meeting step of a consultation. The notarisation reason ('how you want the notarization to happen') was shown on consultations."
   },
   "reqModeNextStep": "You can review notary schedule availability in the next step.",
   "@reqModeNextStep": {
@@ -4793,7 +4805,7 @@
       }
     }
   },
-  "vidConsultationDocumentNotViewable": "{name} can't be opened here. You'll find it in My documents.",
+  "vidConsultationDocumentNotViewable": "{name} can't be opened here. You'll find it in My requests.",
   "@vidConsultationDocumentNotViewable": {
     "description": "CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.",
     "placeholders": {
@@ -4830,7 +4842,7 @@
   "@vidEndedConsultationTitle": {
     "description": "CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent."
   },
-  "vidEndedConsultationBody": "Your receipt and the session details stay available. You'll find this consultation in My documents.",
+  "vidEndedConsultationBody": "Your receipt and the session details stay available. You'll find this consultation in My requests.",
   "@vidEndedConsultationBody": {
     "description": "CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is."
   },
@@ -4915,6 +4927,14 @@
   "notPrePromptBody": "We'll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn't ask for.",
   "@notPrePromptBody": {
     "description": "NOT-1 / FR-NOT-02 — says what will be sent AND what will not, because the reason people decline notifications is the fear of the second. Developer-authored pending the Copy Deck."
+  },
+  "notPrePromptBodyConsultation": "We'll send you a message when your lawyer is ready. Nothing else, no offers, no reminders you didn't ask for.",
+  "@notPrePromptBodyConsultation": {
+    "description": "CON-DEV-16 — the notification pre-prompt body after a consultation request is sent. The notarisation body promised a notary and a document."
+  },
+  "notCategoryConsultation": "Your consultation",
+  "@notCategoryConsultation": {
+    "description": "CON-DEV-16 — the pre-prompt's category label after a consultation request ('Your notary session' was shown)."
   },
   "notPrePromptAllow": "Yes, tell me",
   "@notPrePromptAllow": {

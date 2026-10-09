@@ -315,7 +315,13 @@ class RequestModeStep extends StatelessWidget {
               onPressed: selected == null ? null : onContinue,
               // SF-08: unavailable until there is something to continue with, and it
               // says which.
-              disabledReason: selected == null ? l10n.reqModeIntro : null,
+              // A consultation's reason names its own step (CON-DEV-16): this said
+              // "how you want the notarization to happen" on a consultation.
+              disabledReason: selected == null
+                  ? (purpose == AppointmentPurpose.consultation
+                        ? l10n.reqModeNeededConsultation
+                        : l10n.reqModeIntro)
+                  : null,
               analyticsAction: 'request_mode_chosen',
             ),
           ],

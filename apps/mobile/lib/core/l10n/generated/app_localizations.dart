@@ -2964,6 +2964,12 @@ abstract class AppL10n {
   /// **'On this phone, Drive or iCloud'**
   String get docSourceFileSubtitle;
 
+  /// CON-DEV-16 — the Choose from files subtitle on Android, where iCloud is not a source.
+  ///
+  /// In en, this message translates to:
+  /// **'On this phone or Google Drive'**
+  String get docSourceFileSubtitleAndroid;
+
   /// DOC-1 / FR-DOC-03 — heads the accepted types on the facts card, verbatim from the approved reference. The list itself is docFactsFormatsDetail, transcribed from the server rather than from the reference.
   ///
   /// In en, this message translates to:
@@ -3137,6 +3143,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Retake'**
   String get docCaptureRetake;
+
+  /// CON-DEV-16 — the request wizard's control once a document is attached. It said 'Retake', which is a camera word, for a file picked from storage too.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different document'**
+  String get reqDocumentReplace;
 
   /// DOC-1 / FR-DOC-02 — removes one page.
   ///
@@ -4133,6 +4145,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.'**
   String get reqModeIntro;
+
+  /// CON-DEV-16 — why Continue is unavailable on the meeting step of a consultation. The notarisation reason ('how you want the notarization to happen') was shown on consultations.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you\'ll meet to continue.'**
+  String get reqModeNeededConsultation;
 
   /// REQ-1 — the notice directly above the continuing action, verbatim from the approved reference.
   ///
@@ -6399,7 +6417,7 @@ abstract class AppL10n {
   /// CON-9 — an attached file that is not a PDF; the in-app reader opens PDFs only.
   ///
   /// In en, this message translates to:
-  /// **'{name} can\'t be opened here. You\'ll find it in My documents.'**
+  /// **'{name} can\'t be opened here. You\'ll find it in My requests.'**
   String vidConsultationDocumentNotViewable(String name);
 
   /// CON-9 — the live session's header for a consultation; vidSessionTitle says Notary Session.
@@ -6447,7 +6465,7 @@ abstract class AppL10n {
   /// CON-12 / FR-VID-10 — what is left after a consultation and where it is; Continue goes to My documents. No document is being prepared, so nothing here may say one is.
   ///
   /// In en, this message translates to:
-  /// **'Your receipt and the session details stay available. You\'ll find this consultation in My documents.'**
+  /// **'Your receipt and the session details stay available. You\'ll find this consultation in My requests.'**
   String get vidEndedConsultationBody;
 
   /// VID-2 / FR-VID-10 — states what happens next and where the document arrives. Developer-authored pending the Copy Deck.
@@ -6563,6 +6581,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn\'t ask for.'**
   String get notPrePromptBody;
+
+  /// CON-DEV-16 — the notification pre-prompt body after a consultation request is sent. The notarisation body promised a notary and a document.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send you a message when your lawyer is ready. Nothing else, no offers, no reminders you didn\'t ask for.'**
+  String get notPrePromptBodyConsultation;
+
+  /// CON-DEV-16 — the pre-prompt's category label after a consultation request ('Your notary session' was shown).
+  ///
+  /// In en, this message translates to:
+  /// **'Your consultation'**
+  String get notCategoryConsultation;
 
   /// NOT-1 / FR-NOT-02 — proceeds to the OS prompt. Named as the answer to the question rather than as 'Allow', which is the OS dialog's word.
   ///

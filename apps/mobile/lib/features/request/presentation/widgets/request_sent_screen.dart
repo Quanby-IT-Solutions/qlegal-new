@@ -149,6 +149,7 @@ class RequestSentScreen extends StatelessWidget {
                     NotificationPrePrompt(
                       key: const Key('request-sent-pre-prompt'),
                       moment: PermissionMoment.requestSubmitted,
+                      isConsultation: consultation,
                       onAllow: onAllowNotifications ?? () {},
                       onDecline: onDeclineNotifications ?? () {},
                     ),

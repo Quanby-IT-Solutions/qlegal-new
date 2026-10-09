@@ -1651,6 +1651,9 @@ class AppL10nEn extends AppL10n {
   String get docSourceFileSubtitle => 'On this phone, Drive or iCloud';
 
   @override
+  String get docSourceFileSubtitleAndroid => 'On this phone or Google Drive';
+
+  @override
   String get docFactsFormatsTitle => 'Supported formats';
 
   @override
@@ -1769,6 +1772,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get docCaptureRetake => 'Retake';
+
+  @override
+  String get reqDocumentReplace => 'Choose a different document';
 
   @override
   String get docCaptureRemove => 'Remove';
@@ -2407,6 +2413,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqModeIntro =>
       'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.';
+
+  @override
+  String get reqModeNeededConsultation =>
+      'Choose how you\'ll meet to continue.';
 
   @override
   String get reqModeNextStep =>
@@ -3744,7 +3754,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String vidConsultationDocumentNotViewable(String name) {
-    return '$name can\'t be opened here. You\'ll find it in My documents.';
+    return '$name can\'t be opened here. You\'ll find it in My requests.';
   }
 
   @override
@@ -3774,7 +3784,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidEndedConsultationBody =>
-      'Your receipt and the session details stay available. You\'ll find this consultation in My documents.';
+      'Your receipt and the session details stay available. You\'ll find this consultation in My requests.';
 
   @override
   String get vidEndedBody =>
@@ -3841,6 +3851,13 @@ class AppL10nEn extends AppL10n {
   @override
   String get notPrePromptBody =>
       'We\'ll send you a message when your notary is ready and when your document arrives. Nothing else, no offers, no reminders you didn\'t ask for.';
+
+  @override
+  String get notPrePromptBodyConsultation =>
+      'We\'ll send you a message when your lawyer is ready. Nothing else, no offers, no reminders you didn\'t ask for.';
+
+  @override
+  String get notCategoryConsultation => 'Your consultation';
 
   @override
   String get notPrePromptAllow => 'Yes, tell me';
@@ -7530,6 +7547,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ôñ ţĥîš pĥôñé, Ðřîvé ôř îÇļôûð ng ang mga sa»';
 
   @override
+  String get docSourceFileSubtitleAndroid =>
+      '«Ôñ ţĥîš pĥôñé ôř Ğôôğļé Ðřîvé ng ang mga sa»';
+
+  @override
   String get docFactsFormatsTitle => '«Šûppôřţéð fôřmáţš ng ang»';
 
   @override
@@ -7651,6 +7672,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docCaptureRetake => '«Řéţáķé ng»';
+
+  @override
+  String get reqDocumentReplace => '«Çĥôôšé á ðîfféřéñţ ðôçûméñţ ng ang mga»';
 
   @override
   String get docCaptureRemove => '«Řémôvé ng»';
@@ -8298,6 +8322,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqModeIntro =>
       '«Šéļéçţ ĥôŵ ÿôû ŵáñţ ţĥé ñôţářîžáţîôñ ţô ĥáppéñ. Áváîļábîļîţÿ máÿ ðépéñð ôñ ÿôûř ðôçûméñţ ţÿpé áñð ţĥé ñôţářÿ\'š šçĥéðûļé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get reqModeNeededConsultation =>
+      '«Çĥôôšé ĥôŵ ÿôû\'ļļ mééţ ţô çôñţîñûé. ng ang mga sa»';
 
   @override
   String get reqModeNextStep =>
@@ -9677,7 +9705,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String vidConsultationDocumentNotViewable(String name) {
-    return '«$name çáñ\'ţ bé ôpéñéð ĥéřé. Ÿôû\'ļļ fîñð îţ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito»';
+    return '«$name çáñ\'ţ bé ôpéñéð ĥéřé. Ÿôû\'ļļ fîñð îţ îñ Mÿ řéqûéšţš. ng ang mga sa ay at ito»';
   }
 
   @override
@@ -9709,7 +9737,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidEndedConsultationBody =>
-      '«Ÿôûř řéçéîpţ áñð ţĥé šéššîôñ ðéţáîļš šţáÿ áváîļábļé. Ÿôû\'ļļ fîñð ţĥîš çôñšûļţáţîôñ îñ Mÿ ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga»';
+      '«Ÿôûř řéçéîpţ áñð ţĥé šéššîôñ ðéţáîļš šţáÿ áváîļábļé. Ÿôû\'ļļ fîñð ţĥîš çôñšûļţáţîôñ îñ Mÿ řéqûéšţš. ng ang mga sa ay at ito para ng ang mga»';
 
   @override
   String get vidEndedBody =>
@@ -9777,6 +9805,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notPrePromptBody =>
       '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ áñð ŵĥéñ ÿôûř ðôçûméñţ ářřîvéš. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get notPrePromptBodyConsultation =>
+      '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ļáŵÿéř îš řéáðÿ. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get notCategoryConsultation => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
 
   @override
   String get notPrePromptAllow => '«Ÿéš, ţéļļ mé ng ang»';

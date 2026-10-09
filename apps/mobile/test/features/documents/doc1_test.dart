@@ -105,7 +105,9 @@ void main() {
       );
       // The capability the removed tile named is still offered, on the route that
       // actually reaches it.
-      expect(find.text(l10n.docSourceFileSubtitle), findsOneWidget);
+      // Tests run as Android, where the line drops iCloud (CON-DEV-16); iOS keeps it.
+      expect(find.text(l10n.docSourceFileSubtitleAndroid), findsOneWidget);
+      expect(l10n.docSourceFileSubtitleAndroid, contains('Drive'));
       expect(l10n.docSourceFileSubtitle, contains('Drive'));
     });
 

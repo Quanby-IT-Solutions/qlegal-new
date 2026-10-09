@@ -90,7 +90,9 @@ class RequestDocumentStep extends StatelessWidget {
             key: const Key('request-document-add-action'),
             label: draft.documentTitle == null
                 ? l10n.docAddTitle
-                : l10n.docCaptureRetake,
+                // Not "Retake" (CON-DEV-16): the attached document may be a file picked
+                // from storage, and a camera word is wrong for it.
+                : l10n.reqDocumentReplace,
             onPressed: onAddDocument,
             analyticsAction: 'request_document_add',
           ),
