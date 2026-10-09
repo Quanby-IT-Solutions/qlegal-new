@@ -143,9 +143,11 @@ export class BillerooService {
 		if (!billerooConfigured()) {
 			return this.localCompanyForQuote(enpUserId, buyer, firmSubOrgId)
 		}
+		// Quote e-invoices are issued by e-Snapped; the Billeroo company code is only a reference,
+		// so a failed Billeroo upsert must not block sending the quote.
 		const company = firmSubOrgId
-			? await this.ensureFirmCompany(enpUserId, firmSubOrgId, buyer)
-			: await this.ensureEnpCompany(enpUserId, buyer)
+			? await this.ensureFirmCompany(enpUserId, firmSubOrgId, buyer, { tolerateUpsertFailure: true })
+			: await this.ensureEnpCompany(enpUserId, buyer, { tolerateUpsertFailure: true })
 		const isFirm =
 			Boolean(firmSubOrgId) &&
 			company.companyCode === allocateBillerooFirmCompanyCode(firmSubOrgId!)
@@ -309,7 +311,8 @@ export class BillerooService {
 
 	private async ensureEnpCompany(
 		userId: string,
-		buyer: BuyerProfile
+		buyer: BuyerProfile,
+		opts: { tolerateUpsertFailure?: boolean } = {}
 	): Promise<EnsuredBillerooCompany> {
 		const expectedCode = allocateBillerooCompanyCode(userId)
 		let companyCode = buyer.enpBillerooCompanyCode
@@ -353,7 +356,10 @@ export class BillerooService {
 			])
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			if (isAllocatedEnpBillerooCompanyCode(buyer.enpBillerooCompanyCode) && !needsAllocate) {
+			if (
+				opts.tolerateUpsertFailure ||
+				(isAllocatedEnpBillerooCompanyCode(buyer.enpBillerooCompanyCode) && !needsAllocate)
+			) {
 				this.log.warn(
 					`Billeroo company upsert failed for ENP ${userId} code=${companyCode}; continuing with local company: ${msg}`
 				)
@@ -376,7 +382,8 @@ export class BillerooService {
 	private async ensureFirmCompany(
 		userId: string,
 		firmSubOrgId: string,
-		buyer: BuyerProfile
+		buyer: BuyerProfile,
+		opts: { tolerateUpsertFailure?: boolean } = {}
 	): Promise<EnsuredBillerooCompany> {
 		const [firm] = await db
 			.select({
@@ -394,7 +401,7 @@ export class BillerooService {
 			this.log.warn(
 				`Billeroo firm company fallback to ENP for user=${userId}: firm ${firmSubOrgId} missing or not firm`
 			)
-			return this.ensureEnpCompany(userId, buyer)
+			return this.ensureEnpCompany(userId, buyer, opts)
 		}
 
 		const expectedCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
@@ -437,7 +444,10 @@ export class BillerooService {
 			])
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			if (isAllocatedFirmBillerooCompanyCode(firm.billerooCompanyCode) && !needsAllocate) {
+			if (
+				opts.tolerateUpsertFailure ||
+				(isAllocatedFirmBillerooCompanyCode(firm.billerooCompanyCode) && !needsAllocate)
+			) {
 				this.log.warn(
 					`Billeroo company upsert failed for firm ${firmSubOrgId} code=${companyCode}; continuing with local company: ${msg}`
 				)
