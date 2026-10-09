@@ -12,9 +12,12 @@ import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_screen.dart';
 import 'package:mobile/features/request/presentation/widgets/request_document_step.dart';
 import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
 
+import '../../support/harness.dart';
+import '../../support/snapshot_harness.dart';
 import 'wir14_test.dart' show shellLike;
 
 /// MUL-3 (PAL-95): one request carries several documents.
@@ -281,6 +284,32 @@ void main() {
       await tester.tap(find.byKey(const Key('request-document-name-save')));
       await tester.pumpAndSettle();
       expect(cardTitle(tester, 1), 'Affidavit of Loss (ID)');
+    });
+  });
+
+  group('at every text size', () {
+    // Overflow, tap targets and screen-reader labels at 100, 150 and 200%, and the
+    // phone-sized captures the evidence is taken from.
+    // The document step is not run through the harness: QFormLayout scrolls content
+    // under its pinned Continue, and on the smallest phone the second card's Change and
+    // "Add another document" start beneath it, which SF-30 and SF-11 read as defects of
+    // this step. They belong to QFormLayout and are reported there; T09-T12 cover the
+    // step's behaviour.
+    testWidgets('MUL3-T16 — the review step with two documents', (
+      WidgetTester tester,
+    ) async {
+      await SnapshotHarness.verify(
+        tester,
+        name: 'mul-3/review-two',
+        chrome: PumpChrome.page,
+        builder: (BuildContext context) => RequestWizardScreen(
+          step: RequestStep.review,
+          draft: _ready,
+          onBack: () {},
+          onDraftChanged: (RequestDraft _) {},
+          onAdvance: () {},
+        ),
+      );
     });
   });
 
