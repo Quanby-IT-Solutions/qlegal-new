@@ -231,25 +231,32 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       builder: (_) => EnpSessionDocumentsPanel(
         api: EnpSessionDocuments(ref.read(dioProvider)),
         meetingId: id,
-        onSelectDocument: (doc) => setState(() {
-          _documentFileId = doc;
-          _roster = null;
-          // Dropped rather than kept: a roster read for this document a while ago would
-          // let the queue draw a state the ENP's own panel has just moved past.
-          _rosters.remove(doc);
-          _attestations.remove(doc);
-          _attestation = const SignerAttestation(
-            required_: true,
-            role: 'enp',
-            text: null,
-            acknowledged: false,
-          );
-          _signingNotice = null;
-          _forgetSeal(doc);
-        }),
+        // The ENP's choice, held against the queue's own preference (MUL-10).
+        onSelectDocument: (doc) => _selectDocument(doc, chosenByEnp: true),
+        // One store of per-document signer state: the panel reads and draws the same
+        // rosters the queue does, so it never has to be thrown away to keep them agreeing.
+        rosterOf: (doc) => _rosters[doc],
+        readRoster: _readRosterForPanel,
       ),
     );
     if (mounted) await _refreshSigning(awaitProviderSync: true);
+  }
+
+  /// Re-reads one document's roster into the session's store, for the ENP's panel.
+  ///
+  /// Reconciled with the signing provider, as the panel always read it: the ENP opens it to
+  /// see where preparation and signing stand, and a cached answer there is the stale one.
+  Future<void> _readRosterForPanel(String doc) async {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    final MeetingDocumentSigners roster = await ref
+        .read(ienSigningClientProvider)
+        .signers(meetingId: id, documentId: doc, awaitProviderSync: true);
+    if (!mounted) return;
+    setState(() {
+      _rosters[doc] = roster;
+      if (_documentFileId == doc) _roster = roster;
+    });
   }
 
   Future<void> _retryMedia() async {
@@ -764,15 +771,6 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _sealStateOf(_documentFileId);
   QFailure? get _notarizedFetchFailure => _sealFailure[_documentFileId];
 
-  /// Forgets everything held about one document's sealed copy.
-  void _forgetSeal(String doc) {
-    _sealFetch.remove(doc);
-    _sealFailure.remove(doc);
-    _sealedFiles.remove(doc);
-    _downloadedDocs.remove(doc);
-    _passwordCopiedDocs.remove(doc);
-  }
-
   /// The immediate read when the room empties (PAL-83). The checking line stays up only
   /// for this one read: if the server says the session is over, `_readState` moves to
   /// ended; otherwise, or if the read fails, the screen falls back to the dropped notice
@@ -1169,9 +1167,6 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     final SessionSigningQueue queue = _queue;
     if (_documentFileId != null) {
       final SigningQueueEntry? held = queue.entryFor(_documentFileId);
-      // Not one of the appointment's own documents: the ENP chose it from their panel,
-      // which lists the meeting's documents rather than the client's attachments. The
-      // queue does not get to take that choice back.
       if (held == null) return;
       // **Just signed is finished, for this signer and this document** (MUL-9). The
       // queue already ranks `documentSigned` with the done stages, but `isOutstanding`
@@ -1186,6 +1181,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
           stage == SigningStage.documentSigned &&
           before != null &&
           before != SigningStage.documentSigned;
+      // **The ENP chose this one from their panel** (MUL-10): to watch it, finished or
+      // not, and the queue does not get to take that choice back on the next refresh.
+      // Signing it is the exception, the same as for any signer (MUL-9).
+      if (_selectionChosenByEnp && !justSigned) return;
       if (held.isOutstanding && !justSigned) return;
     }
 
@@ -1224,8 +1223,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// signing link, the refusal, the notice and the fetched seal all belong to a document,
   /// and showing one document's refusal over another's name is how a signer is told the
   /// wrong thing about the right file.
-  void _selectDocument(String fileObjectId) {
-    if (!mounted || _documentFileId == fileObjectId) return;
+  void _selectDocument(String fileObjectId, {bool chosenByEnp = false}) {
+    if (!mounted) return;
+    _selectionChosenByEnp = chosenByEnp;
+    if (_documentFileId == fileObjectId) return;
     setState(() {
       _documentFileId = fileObjectId;
       _selectedStageAtLastSync = null;
@@ -1240,6 +1241,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       // selecting another one shows that one's without discarding this one's.
     });
   }
+
+  /// Whether the document on screen was chosen in the ENP's panel (MUL-10), which keeps it
+  /// there through refreshes. Any other selection clears it.
+  bool _selectionChosenByEnp = false;
 
   /// The stage the last log line named, so a poll that changes nothing stays quiet.
   SigningStage? _loggedStage;

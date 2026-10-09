@@ -5,6 +5,7 @@ import 'package:mobile/features/session/presentation/widgets/enp_session_documen
 import '../../support/harness.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 
 void main() {
@@ -108,12 +109,18 @@ void main() {
             },
           ),
         );
+      // The session's roster store, as the route holds it (MUL-10).
+      final rosters = <String, MeetingDocumentSigners>{};
       await pumpComponentRaw(
         tester,
         EnpSessionDocumentsPanel(
           api: EnpSessionDocuments(dio),
           meetingId: 'apt',
           onSelectDocument: (_) {},
+          rosterOf: (doc) => rosters[doc],
+          readRoster: (doc) async => rosters[doc] = await HttpIenSigningClient(
+            dio,
+          ).signers(meetingId: 'apt', documentId: doc, awaitProviderSync: true),
         ),
       );
       await tester.pumpAndSettle();

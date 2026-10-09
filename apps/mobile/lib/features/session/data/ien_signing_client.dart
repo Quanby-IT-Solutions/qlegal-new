@@ -136,6 +136,7 @@ class MeetingDocumentSigners {
     this.notarizedDocumentUrl,
     this.plotCompletedAt,
     this.documentPassword,
+    this.signingProjectId,
   });
 
   const MeetingDocumentSigners.empty()
@@ -147,7 +148,8 @@ class MeetingDocumentSigners {
       notarizedPdfReady = false,
       notarizedDocumentUrl = null,
       plotCompletedAt = null,
-      documentPassword = null;
+      documentPassword = null,
+      signingProjectId = null;
 
   final List<DocumentSigner> signers;
   final int signedCount;
@@ -175,6 +177,11 @@ class MeetingDocumentSigners {
   /// that asks for one — and the only place it appeared was the notary's registry on the
   /// web, which a client cannot reach. A sealed document nobody can open is not delivered.
   final String? documentPassword;
+
+  /// The signing provider's project for this document, once the notary has created one
+  /// (`doconchainProjectUuid`). The ENP's panel offers "Create signing project" until it
+  /// exists (MUL-10).
+  final String? signingProjectId;
 
   /// The sealed PDF is locked and we know the key.
   bool get isPasswordProtected => (documentPassword ?? '').trim().isNotEmpty;
@@ -211,6 +218,7 @@ class MeetingDocumentSigners {
       notarizedDocumentUrl: json['notarizedDocumentUrl'] as String?,
       plotCompletedAt: json['plotCompletedAt'] as String?,
       documentPassword: json['documentPassword'] as String?,
+      signingProjectId: json['doconchainProjectUuid'] as String?,
     );
   }
 }

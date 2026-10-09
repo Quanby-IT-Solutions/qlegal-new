@@ -19,12 +19,6 @@ class EnpSessionDocuments {
       '${ApiConstants.versionedUrl}/sessions/meetings/$id/signer-participants',
     )).data,
   );
-  Future<Map<String, dynamic>> signers(String id, String doc) async => _map(
-    (await dio.get<Object?>(
-      '${_document(id, doc)}/signers',
-      queryParameters: {'awaitDoconchainSync': true},
-    )).data,
-  );
   Future<List<Map<String, dynamic>>> assignments(String id, String doc) async =>
       _list(
         _map(

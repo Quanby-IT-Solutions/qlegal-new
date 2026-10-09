@@ -3,19 +3,34 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
 /// Document preparation stays over the meeting so the media room stays connected.
+///
+/// **The rosters are the session's, not the panel's** (MUL-10). The panel used to read and
+/// keep its own copy of every document's signers, beside the copy the signer's queue reads
+/// on the same screen, and the session had to throw its copy away whenever the ENP chose a
+/// document here so the two would not disagree. Now [readRoster] asks the session to read
+/// one, and [rosterOf] reads what the session holds, so both lists draw one answer.
 class EnpSessionDocumentsPanel extends StatefulWidget {
   const EnpSessionDocumentsPanel({
     super.key,
     required this.api,
     required this.meetingId,
     required this.onSelectDocument,
+    required this.rosterOf,
+    required this.readRoster,
   });
   final EnpSessionDocuments api;
   final String meetingId;
   final ValueChanged<String> onSelectDocument;
+
+  /// The session's roster for a document, or null before it has been read.
+  final MeetingDocumentSigners? Function(String documentId) rosterOf;
+
+  /// Has the session re-read a document's roster, reconciled with the signing provider.
+  final Future<void> Function(String documentId) readRoster;
 
   @override
   State<EnpSessionDocumentsPanel> createState() =>
@@ -24,7 +39,6 @@ class EnpSessionDocumentsPanel extends StatefulWidget {
 
 class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
   List<Map<String, dynamic>> _documents = [];
-  final Map<String, Map<String, dynamic>> _rosters = {};
   bool _busy = true;
   bool _editing = false;
   String? _error;
@@ -38,18 +52,10 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
   Future<void> _load() async {
     await _run(() async {
       final docs = await widget.api.documents(widget.meetingId);
-      final rosters = <String, Map<String, dynamic>>{};
       for (final doc in docs) {
-        final id = doc['fileObjectId'] as String;
-        rosters[id] = await widget.api.signers(widget.meetingId, id);
+        await widget.readRoster(doc['fileObjectId'] as String);
       }
-      if (mounted) {
-        setState(() {
-          _documents = docs;
-          _rosters.clear();
-          _rosters.addAll(rosters);
-        });
-      }
+      if (mounted) setState(() => _documents = docs);
     });
   }
 
@@ -210,15 +216,15 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
 
   Widget _card(Map<String, dynamic> doc) {
     final id = doc['fileObjectId'] as String;
-    final roster = _rosters[id] ?? {};
+    final roster = widget.rosterOf(id) ?? const MeetingDocumentSigners.empty();
     final hasProject =
-        (roster['doconchainProjectUuid'] ??
+        (roster.signingProjectId ??
             doc['doconchainProjectUuid'] ??
             doc['quicksignProjectId']) !=
         null;
-    final signers = (roster['signers'] as List?) ?? [];
-    final plotted = roster['plotCompletedAt'] != null;
-    final complete = roster['completed'] == true;
+    final signers = roster.signers;
+    final plotted = roster.plotCompletedAt != null;
+    final complete = roster.completed;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -237,11 +243,11 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                   ? 'Signature fields saved'
                   : 'Prepare signature fields for this document.',
             ),
-            for (final raw in signers)
+            for (final signer in signers)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '${raw['displayName']} · ${raw['role']} · ${raw['status']}',
+                  '${signer.displayName} · ${signer.role} · ${_statusWord(signer.turn)}',
                 ),
               ),
             const SizedBox(height: 12),
@@ -292,6 +298,13 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
     );
   }
 }
+
+/// The server's own word for a signer's place, as this panel has always shown it.
+String _statusWord(SignerTurn turn) => switch (turn) {
+  SignerTurn.signed => 'signed',
+  SignerTurn.current => 'current',
+  SignerTurn.waiting => 'pending',
+};
 
 class _SignerPicker extends StatefulWidget {
   const _SignerPicker({required this.participants, required this.saved});
