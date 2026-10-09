@@ -120,6 +120,14 @@ export const env = createEnv({
 		 */
 		LOCAL_FILE_STORAGE_DIR: z.string().optional(),
 
+		/**
+		 * Gotenberg's base URL, e.g. `http://gotenberg:3202`.
+		 *
+		 * Optional by design. With it, Word documents and supported images can be converted
+		 * to PDF by LibreOffice before storage. Without it, uploads are stored unchanged.
+		 */
+		DOCUMENT_CONVERTER_URL: z.string().url().optional(),
+
 		/** ClamAV daemon used exclusively by the file-scan worker. */
 		CLAMAV_HOST: z.string().min(1).default("clamav"),
 		CLAMAV_PORT: z.coerce.number().int().positive().default(3310),

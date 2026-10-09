@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
-import { stat, unlink, writeFile } from "node:fs/promises"
+import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
@@ -121,6 +121,23 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
 	return mime.startsWith("video/")
 }
+
+/**
+ * What Gotenberg's LibreOffice route can turn into a PDF for mobile/web upload parity.
+ * The legacy Word MIME is included because clients still arrive with `.doc` documents.
+ */
+const CONVERTIBLE_MIMES = new Set<string>([
+	"application/msword",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"image/jpeg",
+	"image/png",
+	"image/tiff",
+	"image/bmp",
+	"image/gif",
+])
+
+/** A conversion that has not answered by now is not going to save this upload. */
+const CONVERT_TIMEOUT_MS = 30_000
 
 @Injectable()
 export class FilesService {
@@ -367,6 +384,7 @@ export class FilesService {
 		activeContext?: "personal" | "firm" | null
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
+		this.assertConvertibleImage(args.file)
 		if (args.activeContext === "firm" && (await firmSubOrgIdForClientUser(args.userId))) {
 			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
 		}
@@ -374,10 +392,74 @@ export class FilesService {
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
-			file: args.file,
+			file: await this.asPdfIfConvertible(args.file),
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	private assertConvertibleImage(file: Express.Multer.File): void {
+		const mime = file.mimetype.toLowerCase()
+		if (!mime.startsWith("image/")) return
+		if (CONVERTIBLE_MIMES.has(mime)) return
+
+		const format = mime.slice("image/".length).toUpperCase()
+		throw new BadRequestException(
+			`${format} photos can't be turned into a document. Use "Take a photo" to capture it with the app, or save it as a JPEG or PNG and try again.`
+		)
+	}
+
+	private async asPdfIfConvertible(file: Express.Multer.File): Promise<Express.Multer.File> {
+		if (!CONVERTIBLE_MIMES.has(file.mimetype.toLowerCase())) return file
+
+		// env.config.ts validates this at boot. Read process.env here so unit tests can
+		// import FilesService without pulling the ESM env package into Jest.
+		const converter = process.env["DOCUMENT_CONVERTER_URL"]
+		if (!converter) {
+			this.logger.log(`Storing ${file.mimetype} unconverted: DOCUMENT_CONVERTER_URL is not set`)
+			return file
+		}
+
+		try {
+			const source = await readFile(file.path)
+			const started = Date.now()
+			const form = new FormData()
+			form.append(
+				"files",
+				new Blob([new Uint8Array(source)], { type: file.mimetype }),
+				file.originalname
+			)
+			const response = await fetch(`${converter.replace(/\/$/, "")}/forms/libreoffice/convert`, {
+				method: "POST",
+				body: form,
+				signal: AbortSignal.timeout(CONVERT_TIMEOUT_MS),
+			})
+			if (!response.ok) throw new Error(`converter answered ${response.status}`)
+
+			const pdf = Buffer.from(await response.arrayBuffer())
+			if (pdf.length === 0) throw new Error("converter returned an empty document")
+
+			const tmpPath = join(os.tmpdir(), `converted-${randomUUID()}.pdf`)
+			await writeFile(tmpPath, pdf)
+			await unlink(file.path).catch(() => undefined)
+			this.logger.log(
+				`Converted ${file.mimetype} to application/pdf in ${Date.now() - started}ms (${source.length} -> ${pdf.length} bytes)`
+			)
+			return {
+				...file,
+				path: tmpPath,
+				mimetype: "application/pdf",
+				size: pdf.length,
+				originalname: file.originalname.replace(/\.(docx?|jpe?g|png|tiff?|bmp|gif)$/i, "") + ".pdf",
+			} as Express.Multer.File
+		} catch (error: unknown) {
+			this.logger.warn(
+				`Storing ${file.mimetype} unconverted: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+			return file
+		}
 	}
 
 	/**

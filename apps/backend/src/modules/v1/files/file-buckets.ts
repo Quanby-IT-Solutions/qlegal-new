@@ -116,6 +116,7 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 	if (bucket === "qlegal-documents") {
 		if (
 			m === "application/pdf" ||
+			m === "application/msword" ||
 			m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
 			isImageMime(m)
 		) {
