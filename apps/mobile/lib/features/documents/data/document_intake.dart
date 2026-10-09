@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/data/page_combiner.dart';
 import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
@@ -79,13 +81,18 @@ class DocumentIntake {
     required DocumentPicker picker,
     required UploadManager uploads,
     required UploadConstraints constraints,
+    PageCombiner? combiner,
   }) : _picker = picker,
        _uploads = uploads,
-       _constraints = constraints;
+       _constraints = constraints,
+       _combiner = combiner;
 
   final DocumentPicker _picker;
   final UploadManager _uploads;
   final UploadConstraints _constraints;
+
+  /// Joins a capture's pages into one document (MUL-2). Null leaves the pages as they are.
+  final PageCombiner? _combiner;
 
   /// Checks a chosen file, then queues it and waits for the server's id.
   ///
@@ -151,6 +158,34 @@ class DocumentIntake {
       // images but stored as PDFs by the backend converter. Keeping `image/jpeg` here is
       // how the request card ended up saying "Photo" next to a PDF.
       storedTypes.add(_storedMimeType(file, sent));
+    }
+    // **One document, not one per page** (MUL-2). Every page used to become its own
+    // `appointmentDocuments` row, so a two-page deed was quoted, plotted, signed and billed
+    // as two notarisations.
+    final PageCombiner? combiner = _combiner;
+    if (ids.length > 1 && combiner != null) {
+      final CombinedPages? combined;
+      try {
+        combined = await combiner.combine(ids, title: name);
+      } on Object catch (error) {
+        // Never fall back to the pages here: booking them as separate documents is the
+        // defect this exists to remove, and the client can try again.
+        QDiagnostics.debugPrint(
+          '[intake] the pages could not be combined: $error',
+        );
+        return const IntakeFailed();
+      }
+      if (combined != null) {
+        return IntakeCompleted(
+          fileObjectIds: <String>[combined.fileObjectId],
+          title: name,
+          storedMimeType: combined.mimeType ?? 'application/pdf',
+          sizeBytes: total,
+        );
+      }
+      QDiagnostics.debugPrint(
+        '[intake] this server cannot combine pages yet; kept ${ids.length} pages',
+      );
     }
     return IntakeCompleted(
       fileObjectIds: ids,

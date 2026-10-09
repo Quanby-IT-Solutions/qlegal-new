@@ -7,6 +7,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/data/page_combiner.dart';
 import 'package:mobile/features/documents/domain/capture_session.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/documents/domain/upload_constraints.dart';
@@ -20,6 +21,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 
 part 'add_document_route.g.dart';
@@ -43,6 +45,7 @@ DocumentPicker documentPicker(Ref ref) => const PlatformDocumentPicker();
 DocumentIntake documentIntake(Ref ref) => DocumentIntake(
   picker: ref.watch(documentPickerProvider),
   uploads: ref.watch(uploadManagerProvider),
+  combiner: HttpPageCombiner(ref.watch(dioProvider)),
   constraints: UploadConstraints(
     // **Null until the draft has actually been read, never the base cap.** The two differ
     // exactly where it matters: a client who chose 50 MB and whose draft has not loaded yet
