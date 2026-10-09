@@ -1,7 +1,7 @@
 /** Fixed open-slot length for firm offline scheduling. */
 export const ENP_OPEN_SLOT_DURATION_MINUTES = 30 as const
 
-/** Weekday business hours in the ENP calendar timezone. */
+/** Starter weekday hours used only for ENPs who have not saved a schedule (saved schedules may span 24h). */
 export const ENP_BUSINESS_HOUR_START = 9 as const
 export const ENP_BUSINESS_HOUR_END = 17 as const
 
