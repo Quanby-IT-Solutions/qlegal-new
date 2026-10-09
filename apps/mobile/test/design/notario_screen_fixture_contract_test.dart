@@ -142,7 +142,12 @@ void main() {
       'Remote notary video. Atty. Maria Reyes. Connected.',
     );
     expect(remoteSemantics.flagsCollection.isImage, isTrue);
-    expect(selfSemantics.label, 'Self-view video preview. You.');
+    // The room's own label since CON-DEV-15, which replaced an unlabelled self-view;
+    // the fixture's label beneath it is no longer what a screen reader hears.
+    expect(
+      selfSemantics.label,
+      'Your camera — this is how your notary will see you.',
+    );
     expect(selfSemantics.flagsCollection.isImage, isTrue);
     final Rect stage = tester.getRect(
       find.byKey(const Key('session-video-region')),
