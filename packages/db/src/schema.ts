@@ -1540,6 +1540,9 @@ export const hypervergeTransactions = createTable(
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		ocrJson: t.jsonb("ocr_json"),
 		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
+		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
+		hvResultsJson: t.jsonb("hv_results_json"),
+		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -3556,7 +3559,7 @@ export const appointmentReassignmentProposals = createTable(
 	]
 )
 
-/** Per-appointment HyperVerge hosted liveness (`workflow_liveness`) — quanby-legal parity. */
+/** Per-appointment HyperVerge hosted liveness face auth (`workflow_liveness_faceauth`). */
 export const livenessValidations = createTable(
 	"liveness_validations",
 	t => ({
