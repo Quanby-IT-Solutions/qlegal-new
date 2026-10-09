@@ -3168,6 +3168,42 @@ abstract class AppL10n {
   /// **'Use these pages'**
   String get docCaptureDone;
 
+  /// Names the photographed document before it is sent. A capture has no filename of its own — the camera's temporary name reached the request as its title — so the user gives it one here.
+  ///
+  /// In en, this message translates to:
+  /// **'Document name'**
+  String get docCaptureNameLabel;
+
+  /// Example content for the document name. Supplementary to the label, never a replacement for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Sale'**
+  String get docCaptureNameHint;
+
+  /// Why the name is asked for, said before there is anything to correct.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what the notary sees. Change it to something you\'ll recognise.'**
+  String get docCaptureNameHelper;
+
+  /// The name a capture carries until the user changes it. Prefilled rather than required: a blank field blocking the one action on the screen is worse than a plain name the user can edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned document'**
+  String get docCaptureNameDefault;
+
+  /// SF-08 — why the name field is held while the pages send. Its own sentence rather than the action's: two identical lines on one screen read as one line drawn twice.
+  ///
+  /// In en, this message translates to:
+  /// **'The name is on its way up with the first page, so it can\'t be changed now.'**
+  String get docCaptureNameLocked;
+
+  /// Announced on the finishing action while the pages upload (SF-30). A spinner alone says nothing about what is happening.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your pages…'**
+  String get docCaptureSending;
+
   /// DOC-1 — the capture provider is held with ONB-8's (INT-03, R-04). Says what is true rather than drawing a shutter that does nothing.
   ///
   /// In en, this message translates to:

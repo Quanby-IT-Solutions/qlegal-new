@@ -1787,6 +1787,26 @@ class AppL10nEn extends AppL10n {
   String get docCaptureDone => 'Use these pages';
 
   @override
+  String get docCaptureNameLabel => 'Document name';
+
+  @override
+  String get docCaptureNameHint => 'Deed of Sale';
+
+  @override
+  String get docCaptureNameHelper =>
+      'This is what the notary sees. Change it to something you\'ll recognise.';
+
+  @override
+  String get docCaptureNameDefault => 'Scanned document';
+
+  @override
+  String get docCaptureNameLocked =>
+      'The name is on its way up with the first page, so it can\'t be changed now.';
+
+  @override
+  String get docCaptureSending => 'Sending your pages…';
+
+  @override
   String get docCaptureUnavailable =>
       'The camera isn\'t switched on in the app yet';
 
@@ -7526,6 +7546,26 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docCaptureDone => '«Ûšé ţĥéšé páğéš ng ang»';
+
+  @override
+  String get docCaptureNameLabel => '«Ðôçûméñţ ñámé ng ang»';
+
+  @override
+  String get docCaptureNameHint => '«Ðééð ôf Šáļé ng ang»';
+
+  @override
+  String get docCaptureNameHelper =>
+      '«Ţĥîš îš ŵĥáţ ţĥé ñôţářÿ šééš. Çĥáñğé îţ ţô šôméţĥîñğ ÿôû\'ļļ řéçôğñîšé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docCaptureNameDefault => '«Šçáññéð ðôçûméñţ ng ang»';
+
+  @override
+  String get docCaptureNameLocked =>
+      '«Ţĥé ñámé îš ôñ îţš ŵáÿ ûp ŵîţĥ ţĥé fîřšţ páğé, šô îţ çáñ\'ţ bé çĥáñğéð ñôŵ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get docCaptureSending => '«Šéñðîñğ ÿôûř páğéš… ng ang mga»';
 
   @override
   String get docCaptureUnavailable =>

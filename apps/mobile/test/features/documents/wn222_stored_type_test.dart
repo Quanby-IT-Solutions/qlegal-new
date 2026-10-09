@@ -528,7 +528,10 @@ class _AlternatingUploader implements DocumentUploader {
     onProgress(1024, 1024);
     return UploadReceipt(
       fileObjectId: 'file-$path',
-      mimeType: path.endsWith('p1.jpg') ? 'application/pdf' : 'image/jpeg',
+      // Keyed on the page, not on its extension. The non-image case sends `p1.docx` and
+      // `p2.docx`, so `endsWith('p1.jpg')` answered `image/jpeg` for *both* pages — one
+      // type, where the test exists to prove two produce none.
+      mimeType: path.contains('p1.') ? 'application/pdf' : 'image/jpeg',
     );
   }
 }

@@ -188,6 +188,15 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
   /// Non-null once the user is photographing pages.
   CaptureSession? _session;
 
+  /// What the user has called the document they are photographing.
+  ///
+  /// **Held here rather than in the capture screen**, because it outlives the screen by
+  /// one step: `_finish` reads it after the last page is taken, and a value owned by a
+  /// widget that is being rebuilt on every keystroke is one that cannot be read at the
+  /// end. Seeded with the default when a capture starts so the field is never empty and
+  /// `IntakeCompleted.title` always has something true to carry.
+  String? _documentName;
+
   /// The chosen file behind each captured page, keyed by page id.
   ///
   /// [CapturedPage] carries a path and nothing else, and the constraints need a type and a
@@ -214,6 +223,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
         _notice = null;
         _cameraDenied = false;
         _session = const CaptureSession.empty();
+        _documentName = context.l10n.docCaptureNameDefault;
       });
       await _addPage();
       return;
@@ -289,9 +299,13 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
     }
   }
 
-  Future<void> _finish(List<ChosenDocument> files) async {
+  /// Sends the chosen files and reports what came back.
+  ///
+  /// [title] is what the user named a capture. Null for the file routes, where the name
+  /// the user gave the file in some other app is the better one and the intake keeps it.
+  Future<void> _finish(List<ChosenDocument> files, {String? title}) async {
     setState(() => _busy = true);
-    final IntakeOutcome outcome = await _intake.take(files);
+    final IntakeOutcome outcome = await _intake.take(files, title: title);
     if (!mounted) return;
     setState(() => _busy = false);
 
@@ -308,6 +322,7 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
           );
           _session = null;
           _pageFiles.clear();
+          _documentName = null;
         });
       case IntakeCancelled():
         break;
@@ -388,8 +403,13 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
     if (session != null) {
       return CapturePagesScreen(
         session: session,
+        // **Every control that edits the set is held while the set is being sent.** Not
+        // only "add another", which is all `_busy` used to reach: a page removed or
+        // reordered mid-upload changes nothing about what is already on its way, so the
+        // screen would be showing one document and sending another.
         onAddPage: _busy ? () {} : () => _addPage(),
         onRetake: (String id) async {
+          if (_busy) return;
           final DocumentChoice choice = await _intake.choose(
             DocumentSource.photos,
           );
@@ -402,20 +422,39 @@ class _AddDocumentRouteState extends ConsumerState<AddDocumentRoute>
             );
           });
         },
-        onRemove: (String id) => setState(() {
-          _pageFiles.remove(id);
-          _session = session.remove(id);
-        }),
-        onMoveUp: (String id) => setState(() => _session = session.moveUp(id)),
-        onMoveDown: (String id) =>
-            setState(() => _session = session.moveDown(id)),
-        onDone: () => _finish(<ChosenDocument>[
-          for (final CapturedPage page in session.pages)
-            if (_pageFiles[page.id] case final ChosenDocument file) file,
-        ]),
+        onRemove: (String id) {
+          if (_busy) return;
+          setState(() {
+            _pageFiles.remove(id);
+            _session = session.remove(id);
+          });
+        },
+        onMoveUp: (String id) {
+          if (_busy) return;
+          setState(() => _session = session.moveUp(id));
+        },
+        onMoveDown: (String id) {
+          if (_busy) return;
+          setState(() => _session = session.moveDown(id));
+        },
+        documentName: _documentName,
+        onDocumentNameChanged: (String value) =>
+            setState(() => _documentName = value),
+        // What the screen draws its progress from: the flag says a send is running, the
+        // task says how far it has got.
+        isSending: _busy,
+        upload: _upload,
+        onDone: () {
+          if (_busy) return;
+          _finish(<ChosenDocument>[
+            for (final CapturedPage page in session.pages)
+              if (_pageFiles[page.id] case final ChosenDocument file) file,
+          ], title: _documentName);
+        },
         onBack: () => setState(() {
           _session = null;
           _pageFiles.clear();
+          _documentName = null;
         }),
       );
     }

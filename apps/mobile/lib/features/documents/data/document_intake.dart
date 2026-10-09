@@ -26,7 +26,11 @@ final class IntakeCompleted extends IntakeOutcome {
 
   final List<String> fileObjectIds;
 
-  /// What the request will be called. The first file's own name, never generated.
+  /// What the request will be called.
+  ///
+  /// The name the user typed on the capture screen, or the first file's own name for the
+  /// file routes — never generated. A photograph has no name of its own worth carrying,
+  /// which is why the field asking for one exists.
   final String title;
 
   /// The type the server **stored** these files as (`WN-222`).
@@ -80,7 +84,17 @@ class DocumentIntake {
   final UploadConstraints _constraints;
 
   /// Checks a chosen file, then queues it and waits for the server's id.
-  Future<IntakeOutcome> take(List<ChosenDocument> chosen) async {
+  ///
+  /// [title] is a name the user typed — the capture screen's field. It wins over the
+  /// filename, because for a photographed document there is no filename worth having:
+  /// `image_picker` writes `image_picker7351953293.jpg` to the cache, and that string is
+  /// what reached [IntakeCompleted.title], the request's document step, the review screen
+  /// and the notary. Blank or whitespace falls back to the file's own name, so a cleared
+  /// field cannot produce an untitled document.
+  Future<IntakeOutcome> take(
+    List<ChosenDocument> chosen, {
+    String? title,
+  }) async {
     if (chosen.isEmpty) return const IntakeCancelled();
 
     // **Every page is checked before any page is sent.** Uploading three of four and then
@@ -105,10 +119,22 @@ class DocumentIntake {
     final UploadRejection? overTotal = _constraints.rejectTotal(total);
     if (overTotal != null) return IntakeRejected(overTotal);
 
+    final String? given = title?.trim();
+    final String name = (given == null || given.isEmpty)
+        ? _withoutExtension(chosen.first.displayName)
+        : given;
+
     final List<String> ids = <String>[];
     final Set<String?> storedTypes = <String?>{};
     for (final ChosenDocument file in chosen) {
-      final UploadTask? sent = await _upload(file, pages: chosen.length);
+      final UploadTask? sent = await _upload(
+        file,
+        pages: chosen.length,
+        // The progress card reads this. A user who has just typed "Deed of Sale" and is
+        // then shown `image_picker7351953293.jpg` sending has been told the app is busy
+        // with some other document.
+        label: given == null || given.isEmpty ? null : name,
+      );
       // CON-21 — the server refused this document itself: said as a refusal, with its
       // remedy, rather than as a send that might work next time.
       final UploadRejection? refused = sent?.refusal;
@@ -124,7 +150,7 @@ class DocumentIntake {
     }
     return IntakeCompleted(
       fileObjectIds: ids,
-      title: _withoutExtension(chosen.first.displayName),
+      title: name,
       // One answer only when every file agrees. A capture that produced a JPEG and a PDF
       // has no single type, and picking either would name a format half the pages are not.
       storedMimeType: storedTypes.length == 1 ? storedTypes.first : null,
@@ -171,7 +197,11 @@ class DocumentIntake {
   /// Goes through [UploadManager] rather than calling the uploader directly, so the queue's
   /// retry, its attempt ceiling and its offline pause all still apply — an upload started
   /// on a dropping connection waits rather than failing (NFR-OFF-02).
-  Future<UploadTask?> _upload(ChosenDocument file, {required int pages}) async {
+  Future<UploadTask?> _upload(
+    ChosenDocument file, {
+    required int pages,
+    String? label,
+  }) async {
     final String id = '${file.path}#${file.sizeBytes}';
     final Completer<UploadTask?> done = Completer<UploadTask?>();
 
@@ -196,7 +226,7 @@ class DocumentIntake {
     await _uploads.enqueue(
       UploadTask(
         id: id,
-        displayName: file.displayName,
+        displayName: label ?? file.displayName,
         totalBytes: file.sizeBytes,
         capturePageCount: pages > 1 ? pages : null,
       ),

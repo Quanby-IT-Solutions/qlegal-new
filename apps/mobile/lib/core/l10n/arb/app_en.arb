@@ -2289,6 +2289,30 @@
   "@docCaptureDone": {
     "description": "DOC-1 — finishes the capture."
   },
+  "docCaptureNameLabel": "Document name",
+  "@docCaptureNameLabel": {
+    "description": "Names the photographed document before it is sent. A capture has no filename of its own — the camera's temporary name reached the request as its title — so the user gives it one here."
+  },
+  "docCaptureNameHint": "Deed of Sale",
+  "@docCaptureNameHint": {
+    "description": "Example content for the document name. Supplementary to the label, never a replacement for it."
+  },
+  "docCaptureNameHelper": "This is what the notary sees. Change it to something you'll recognise.",
+  "@docCaptureNameHelper": {
+    "description": "Why the name is asked for, said before there is anything to correct."
+  },
+  "docCaptureNameDefault": "Scanned document",
+  "@docCaptureNameDefault": {
+    "description": "The name a capture carries until the user changes it. Prefilled rather than required: a blank field blocking the one action on the screen is worse than a plain name the user can edit."
+  },
+  "docCaptureNameLocked": "The name is on its way up with the first page, so it can't be changed now.",
+  "@docCaptureNameLocked": {
+    "description": "SF-08 — why the name field is held while the pages send. Its own sentence rather than the action's: two identical lines on one screen read as one line drawn twice."
+  },
+  "docCaptureSending": "Sending your pages\u2026",
+  "@docCaptureSending": {
+    "description": "Announced on the finishing action while the pages upload (SF-30). A spinner alone says nothing about what is happening."
+  },
   "docCaptureUnavailable": "The camera isn't switched on in the app yet",
   "@docCaptureUnavailable": {
     "description": "DOC-1 — the capture provider is held with ONB-8's (INT-03, R-04). Says what is true rather than drawing a shutter that does nothing."
