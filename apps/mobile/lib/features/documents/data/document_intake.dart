@@ -116,11 +116,9 @@ class DocumentIntake {
       final String? id = sent?.remoteId;
       if (id == null) return const IntakeFailed();
       ids.add(id);
-      // The server's answer when there is one, the sent type when there is not — with one
-      // exception the app knows before the reply: photographed pages are accepted as
-      // images but stored as PDFs by the backend converter. Keeping `image/jpeg` here is
-      // how the request card ended up saying "Photo" next to a PDF.
-      storedTypes.add(_storedMimeType(file, sent));
+      // The server's answer when there is one, the sent type when there is not — the wizard
+      // must be able to name the document either way.
+      storedTypes.add(sent?.effectiveMimeType);
     }
     return IntakeCompleted(
       fileObjectIds: ids,
@@ -150,17 +148,6 @@ class DocumentIntake {
   /// Opens the picker for one route and reports what came back.
   Future<DocumentChoice> choose(DocumentSource source) =>
       _picker.choose(source);
-
-  static String? _storedMimeType(ChosenDocument file, UploadTask? sent) {
-    final String? reported = sent?.effectiveMimeType;
-    final String chosen = file.mimeType.trim().toLowerCase();
-    final String? stored = reported?.trim().toLowerCase();
-    if (chosen.startsWith('image/') &&
-        (stored == null || stored.isEmpty || stored.startsWith('image/'))) {
-      return 'application/pdf';
-    }
-    return reported;
-  }
 
   /// Queues one file and resolves when the server has answered.
   ///
