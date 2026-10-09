@@ -245,11 +245,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
             acknowledged: false,
           );
           _signingNotice = null;
-          _notarizedFile = null;
-          _notarizedFetchState = _NotarizedFetchState.idle;
-          _notarizedFetchFailure = null;
-          _documentDownloaded = false;
-          _passwordCopied = false;
+          _forgetSeal(doc);
         }),
       ),
     );
@@ -708,11 +704,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   String? _signingNotice;
   bool _signingNoticeIsError = false;
 
-  /// Whether the sealed PDF's password is already on the clipboard (`WN-244`).
-  bool _passwordCopied = false;
+  /// The documents whose sealed PDF's password is already on the clipboard (`WN-244`).
+  final Set<String> _passwordCopiedDocs = <String>{};
 
-  /// Whether the sealed PDF is already saved on this phone.
-  bool _documentDownloaded = false;
+  /// The documents whose sealed PDF is already saved on this phone.
+  final Set<String> _downloadedDocs = <String>{};
+
+  /// The selected document's two flags, as the live view and a one-document session
+  /// read them.
+  bool get _passwordCopied => _passwordCopiedDocs.contains(_documentFileId);
+  bool get _documentDownloaded => _downloadedDocs.contains(_documentFileId);
 
   /// True between the signing page closing and the server confirming.
   bool _reconciling = false;
@@ -730,15 +731,37 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// still refuses the fetch to a client after the session ends unless session fees are
   /// settled (`WN-232`), so the completion screen has three real states beyond "the act is
   /// done": still asking, has it, or was refused — and this is which.
-  _NotarizedFetchState _notarizedFetchState = _NotarizedFetchState.idle;
+  ///
+  /// **Per document** (MUL-6): a session carrying several can have one sealed and one
+  /// still sealing, or one fetched and one refused, and neither may hide the other.
+  final Map<String, _NotarizedFetchState> _sealFetch =
+      <String, _NotarizedFetchState>{};
 
-  /// Why the fetch failed, when it did. Read for its copy (`FailureCopy.of`) and its
-  /// [FailureRecovery] (whether a retry is worth offering).
-  QFailure? _notarizedFetchFailure;
+  /// Why a document's fetch failed, when it did. Read for its copy (`FailureCopy.of`) and
+  /// its [FailureRecovery] (whether a retry is worth offering).
+  final Map<String, QFailure> _sealFailure = <String, QFailure>{};
 
-  /// The sealed PDF, once fetched and written — cached so View, Download and Share never
-  /// ask the server twice for the same bytes (`PAL-20`).
-  File? _notarizedFile;
+  /// Each sealed PDF, once fetched and written — cached so View and Download never ask
+  /// the server twice for the same bytes (`PAL-20`).
+  final Map<String, File> _sealedFiles = <String, File>{};
+
+  _NotarizedFetchState _sealStateOf(String? doc) => doc == null
+      ? _NotarizedFetchState.idle
+      : (_sealFetch[doc] ?? _NotarizedFetchState.idle);
+
+  /// The selected document's fetch, as a one-document session reads it.
+  _NotarizedFetchState get _notarizedFetchState =>
+      _sealStateOf(_documentFileId);
+  QFailure? get _notarizedFetchFailure => _sealFailure[_documentFileId];
+
+  /// Forgets everything held about one document's sealed copy.
+  void _forgetSeal(String doc) {
+    _sealFetch.remove(doc);
+    _sealFailure.remove(doc);
+    _sealedFiles.remove(doc);
+    _downloadedDocs.remove(doc);
+    _passwordCopiedDocs.remove(doc);
+  }
 
   /// The immediate read when the room empties (PAL-83). The checking line stays up only
   /// for this one read: if the server says the session is over, `_readState` moves to
@@ -782,8 +805,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// and the screen's own gate can never read it differently.
   bool get _showsCompletion =>
       _state.phase == ConnectionPhase.ended &&
-      _journey.stage == SigningStage.complete &&
-      _journey.notarizedPdfReady;
+      ((_journey.stage == SigningStage.complete &&
+              _journey.notarizedPdfReady) ||
+          // MUL-6: in a session of several, any sealed document is a delivery.
+          (_documents.length > 1 && _sealedDocumentIds.isNotEmpty));
 
   /// Starts the one-time fetch the moment [_showsCompletion] would first be true
   /// (`PAL-20`).
@@ -795,33 +820,55 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// what lets the seal arriving *after* the session already reads as ended still trigger
   /// the fetch, through the same `signingChanged` listener `_refreshSigning` already runs
   /// on.
+  ///
+  /// **Every sealed document, not only the selected one** (MUL-6). The completion screen
+  /// hands over each document in the act; prefetching only the selection left the others
+  /// with no file behind their controls.
   void _maybePrefetchNotarizedDocument() {
     if (!_showsCompletion) return;
-    if (_notarizedFetchState != _NotarizedFetchState.idle) return;
-    unawaited(_fetchNotarizedDocumentForCompletion());
+    for (final String doc in _sealedDocumentIds) {
+      if (_sealStateOf(doc) != _NotarizedFetchState.idle) continue;
+      unawaited(_fetchNotarizedDocumentForCompletion(doc));
+    }
   }
 
-  Future<void> _fetchNotarizedDocumentForCompletion() async {
-    setState(() => _notarizedFetchState = _NotarizedFetchState.fetching);
+  /// The documents whose seal exists for this signer: complete, with the sealed PDF
+  /// ready. The selected one alone when the session's documents are not known.
+  Iterable<String> get _sealedDocumentIds {
+    if (_documents.isEmpty) {
+      return <String>[?_documentFileId];
+    }
+    return <String>[
+      for (final SigningQueueEntry entry in _queue.entries)
+        if (entry.journey.stage == SigningStage.complete &&
+            entry.journey.notarizedPdfReady)
+          entry.fileObjectId,
+    ];
+  }
+
+  Future<void> _fetchNotarizedDocumentForCompletion(String doc) async {
+    setState(() => _sealFetch[doc] = _NotarizedFetchState.fetching);
     try {
-      await _fetchNotarizedFile();
+      await _fetchNotarizedFile(doc);
       if (!mounted) return;
-      setState(() => _notarizedFetchState = _NotarizedFetchState.ready);
+      setState(() => _sealFetch[doc] = _NotarizedFetchState.ready);
     } on Object catch (error) {
       if (!mounted) return;
+      // **One refusal is one document's** (MUL-6): the other document's state is left as
+      // it is (the `WN-232` gate applies per document).
       setState(() {
-        _notarizedFetchFailure = FailureMapper.map(error);
-        _notarizedFetchState = _NotarizedFetchState.failed;
+        _sealFailure[doc] = FailureMapper.map(error);
+        _sealFetch[doc] = _NotarizedFetchState.failed;
       });
     }
   }
 
-  /// Tries the fetch again (`PAL-20`). Offered only when the refusal is one retrying can
-  /// fix — see the route's `onRetryDocument` wiring below.
-  void _retryNotarizedDocument() {
+  /// Tries one document's fetch again (`PAL-20`). Offered only when the refusal is one
+  /// retrying can fix — see the route's `onRetryDocument` wiring below.
+  void _retryNotarizedDocument(String doc) {
     setState(() {
-      _notarizedFetchState = _NotarizedFetchState.idle;
-      _notarizedFetchFailure = null;
+      _sealFetch.remove(doc);
+      _sealFailure.remove(doc);
     });
     _maybePrefetchNotarizedDocument();
   }
@@ -1145,11 +1192,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signRefusal = null;
       _signingNotice = null;
       _signingNoticeIsError = false;
-      _notarizedFile = null;
-      _notarizedFetchState = _NotarizedFetchState.idle;
-      _notarizedFetchFailure = null;
-      _documentDownloaded = false;
-      _passwordCopied = false;
+      // The sealed copy, its fetch and its two flags are held per document (MUL-6), so
+      // selecting another one shows that one's without discarding this one's.
     });
   }
 
@@ -1327,8 +1371,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// A local [Navigator] push, not the router: the session's route stays mounted beneath
   /// this one, so the socket is untouched — which is what went wrong the first time. The
   /// password is supplied, so nothing is asked for.
-  Future<void> _readNotarizedDocument() async {
-    await _withNotarizedDocument((File file, AppL10n l10n) async {
+  Future<void> _readNotarizedDocument({String? doc, String? title}) async {
+    final String? target = doc ?? _documentFileId;
+    await _withNotarizedDocument(doc: target, (File file, AppL10n l10n) async {
       if (mounted) {
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -1337,10 +1382,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               // One document per session, so its own name is not needed to tell it apart
               // from another — unlike the documents list, where the viewer is reached from
               // a row among several.
-              title: l10n.delDocumentTitle,
-              password: _roster?.isPasswordProtected == true
-                  ? _roster!.documentPassword!.trim()
-                  : null,
+              title: title ?? l10n.delDocumentTitle,
+              password: _passwordOf(target),
               onBack: () => Navigator.of(context).pop(),
             ),
           ),
@@ -1355,9 +1398,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// **Download is not Share.** DEL-1's own copy calls it saving to the phone, so the file
   /// is written to the same app-private folder and left there — readable afterwards with
   /// no connection (NFR-OFF-04), which a sheet handing it to another app does not give.
-  Future<void> _downloadNotarizedDocument() async {
-    await _withNotarizedDocument((File _, AppL10n l10n) async {
-      if (mounted) setState(() => _documentDownloaded = true);
+  Future<void> _downloadNotarizedDocument({String? doc}) async {
+    final String? target = doc ?? _documentFileId;
+    await _withNotarizedDocument(doc: target, (File _, AppL10n l10n) async {
+      if (mounted && target != null) {
+        setState(() => _downloadedDocs.add(target));
+      }
       return l10n.docPreviewDownloaded;
     });
   }
@@ -1370,10 +1416,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// one place that asks the server, so whichever of the three runs first is the only one
   /// that does.
   Future<void> _withNotarizedDocument(
-    Future<String> Function(File file, AppL10n l10n) then,
-  ) async {
+    Future<String> Function(File file, AppL10n l10n) then, {
+    String? doc,
+  }) async {
     final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
+    doc ??= _documentFileId;
     if (id == null || doc == null) return;
     final AppL10n l10n = context.l10n;
 
@@ -1382,16 +1429,14 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signingNoticeIsError = false;
     });
     try {
-      final File file = await _fetchNotarizedFile();
+      final File file = await _fetchNotarizedFile(doc);
       if (!mounted) return;
       // Before anything opens, so the viewer's password prompt can be pasted into rather
       // than sending the signer back here to read it off the panel.
-      final String? password = _roster?.isPasswordProtected == true
-          ? _roster!.documentPassword!.trim()
-          : null;
+      final String? password = _passwordOf(doc);
       if (password != null) {
         await ref.read(clipboardWriterProvider).copy(password);
-        if (mounted) setState(() => _passwordCopied = true);
+        if (mounted) setState(() => _passwordCopiedDocs.add(doc!));
       }
 
       final String notice = await then(file, l10n);
@@ -1418,12 +1463,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   /// **The cache, not a second door to the network.** `_notarizedFile` is set only after a
   /// successful write, so a failed attempt leaves it null and the next call — a retry, a
   /// different button — tries again rather than replaying a refusal.
-  Future<File> _fetchNotarizedFile() async {
-    final File? cached = _notarizedFile;
-    if (cached != null) return cached;
+  Future<File> _fetchNotarizedFile([String? document]) async {
     final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
+    final String? doc = document ?? _documentFileId;
     if (id == null || doc == null) throw FailureMapper.of(FailureKind.unknown);
+    final File? cached = _sealedFiles[doc];
+    if (cached != null) return cached;
 
     final List<int> bytes = await ref
         .read(ienSigningClientProvider)
@@ -1437,8 +1482,80 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     if (!folder.existsSync()) folder.createSync(recursive: true);
     final File file = File('${folder.path}/$doc.pdf');
     await file.writeAsBytes(bytes, flush: true);
-    if (_documentFileId == doc) _notarizedFile = file;
+    _sealedFiles[doc] = file;
     return file;
+  }
+
+  /// Every document of a several-document act, as the completion screen hands it over
+  /// (MUL-6). Empty for one document, which keeps its own layout.
+  ///
+  /// A document not yet sealed is listed as preparing rather than left out: the signer
+  /// signed it, and its absence would read as lost.
+  List<SessionSealedDocument> _sealedDocumentRows(AppL10n l10n) {
+    if (_documents.length < 2) return const <SessionSealedDocument>[];
+    return <SessionSealedDocument>[
+      for (final SigningQueueEntry entry in _queue.entries)
+        _sealedDocumentRow(l10n, entry),
+    ];
+  }
+
+  SessionSealedDocument _sealedDocumentRow(
+    AppL10n l10n,
+    SigningQueueEntry entry,
+  ) {
+    final String doc = entry.fileObjectId;
+    final String? named = entry.document.name?.trim();
+    final String name = named == null || named.isEmpty
+        ? l10n.vidDocsUnnamed(entry.position)
+        : named;
+    final bool sealed =
+        entry.journey.stage == SigningStage.complete &&
+        entry.journey.notarizedPdfReady;
+    final _NotarizedFetchState state = _sealStateOf(doc);
+    final QFailure? failure = _sealFailure[doc];
+    return SessionSealedDocument(
+      fileObjectId: doc,
+      name: name,
+      isReady: sealed && state == _NotarizedFetchState.ready,
+      unavailableReason: !sealed
+          ? l10n.vidDocumentPreparing
+          : switch (state) {
+              _NotarizedFetchState.idle ||
+              _NotarizedFetchState.fetching => l10n.vidDocumentPreparing,
+              _NotarizedFetchState.ready => null,
+              _NotarizedFetchState.failed => FailureCopy.of(
+                l10n,
+                failure!,
+              ).body,
+            },
+      onRetry:
+          sealed &&
+              state == _NotarizedFetchState.failed &&
+              failure!.recovery != FailureRecovery.contactSupport
+          ? () => _retryNotarizedDocument(doc)
+          : null,
+      onView: sealed
+          ? () => unawaited(_readNotarizedDocument(doc: doc, title: name))
+          : null,
+      onDownload: sealed
+          ? () => unawaited(_downloadNotarizedDocument(doc: doc))
+          : null,
+      downloaded: _downloadedDocs.contains(doc),
+      password: sealed ? _passwordOf(doc) : null,
+      passwordCopied: _passwordCopiedDocs.contains(doc),
+      onCopyPassword: (String password) async {
+        await ref.read(clipboardWriterProvider).copy(password);
+        if (mounted) setState(() => _passwordCopiedDocs.add(doc));
+      },
+    );
+  }
+
+  /// A document's sealed-PDF password, from its own roster (`WN-244`), or null.
+  String? _passwordOf(String? doc) {
+    final MeetingDocumentSigners? roster = doc == null ? null : _rosters[doc];
+    return roster?.isPasswordProtected == true
+        ? roster!.documentPassword!.trim()
+        : null;
   }
 
   /// against the account anyway — it is a check, not a choice.
@@ -1907,8 +2024,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       onRetryDocument:
           _notarizedFetchState == _NotarizedFetchState.failed &&
               _notarizedFetchFailure!.recovery != FailureRecovery.contactSupport
-          ? _retryNotarizedDocument
+          ? () => _retryNotarizedDocument(_documentFileId!)
           : null,
+      // **Every document of the act, where there is more than one** (MUL-6).
+      sealedDocuments: _sealedDocumentRows(context.l10n),
       // **Whichever signature is actually owed** (`WN-218`). The act has two, and the
       // server says which one is next: the document while it is this signer's turn, then
       // the notarial book entry once it has one waiting. Nothing is offered while the
@@ -1951,7 +2070,10 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       documentPasswordCopied: _passwordCopied,
       onCopyDocumentPassword: (String password) async {
         await ref.read(clipboardWriterProvider).copy(password);
-        if (mounted) setState(() => _passwordCopied = true);
+        final String? doc = _documentFileId;
+        if (mounted && doc != null) {
+          setState(() => _passwordCopiedDocs.add(doc));
+        }
       },
       signingStatus: _signingStatusLine(context.l10n).text,
       signingStatusIsError: _signingStatusLine(context.l10n).isError,

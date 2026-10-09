@@ -61,6 +61,7 @@ class NotarialSessionScreen extends StatelessWidget {
     this.isDocumentReady = true,
     this.documentUnavailableReason,
     this.onRetryDocument,
+    this.sealedDocuments = const <SessionSealedDocument>[],
     this.isConsultation = false,
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
   });
@@ -150,6 +151,10 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// Asks for the document again after a failure. Null while there is nothing to retry.
   final VoidCallback? onRetryDocument;
+
+  /// Every document of a several-document act, each with its own file and password
+  /// (MUL-6). Empty for one document, which keeps the single layout above.
+  final List<SessionSealedDocument> sealedDocuments;
 
   String get _stepName => switch (state.phase) {
     ConnectionPhase.connected => 'session_live',
@@ -253,62 +258,60 @@ class NotarialSessionScreen extends StatelessWidget {
       //
       // Nothing is drawn until the notarized PDF actually exists — offering to download
       // a file the server has not sealed yet is a control that would fail.
-      if (notarizedPdfReady) ...<Widget>[
-        const SizedBox(height: AppSpacing.sm),
-        if (!isDocumentReady) ...<Widget>[
-          // A fetch that could not run says why and offers another go, rather than
-          // leaving a dead button and an unexplained absence.
-          Text(
-            documentUnavailableReason ?? l10n.vidDocumentPreparing,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (onRetryDocument != null) ...<Widget>[
-            const SizedBox(height: AppSpacing.xs),
-            QButton.secondary(
-              label: l10n.shellRetryAction,
-              onPressed: onRetryDocument,
-              analyticsAction: 'session_retry_document',
-            ),
-          ],
-        ] else ...<Widget>[
-          // **Reading it was the one thing this panel could not do** (`WN-265`). The
-          // ended state offered Download and showed the password, and the only control
-          // that opened the document at all lived on the live view above — where it handed
-          // the file to another app. The reader is here now, beside the file it reads.
-          if (onViewDocument != null) ...<Widget>[
-            QButton.primary(
-              key: const Key('session-read-document'),
-              label: l10n.delViewDocument,
-              onPressed: onViewDocument,
-              analyticsAction: 'session_read_document',
-            ),
-            if (onDownloadDocument != null)
-              const SizedBox(height: AppSpacing.xs),
-          ],
-          if (onDownloadDocument != null)
-            QButton.secondary(
-              label: documentDownloaded
-                  ? l10n.docPreviewDownloaded
-                  : l10n.delDownload,
-              // SF-08 — a disabled control says why. Already-downloaded is the only reason
-              // this one goes quiet, and the label alone does not carry it to a screen
-              // reader.
-              onPressed: documentDownloaded ? null : onDownloadDocument,
-              disabledReason: documentDownloaded
-                  ? l10n.docPreviewDownloaded
-                  : null,
-              analyticsAction: 'session_download_document',
-            ),
-        ],
-        // The password the sealed PDF will ask for, beside the file rather than after it.
-        if (documentPassword case final String password?) ...<Widget>[
+      if (sealedDocuments.length > 1)
+        // **Every sealed document in the act** (MUL-6). One per card, each with its own
+        // state: a document still sealing says so without holding back the one that is
+        // ready, and a refusal on one leaves the other offered.
+        for (final SessionSealedDocument document
+            in sealedDocuments) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
-          QDocumentPasswordPanel(
-            password: password,
-            copied: documentPasswordCopied,
-            onCopy: () async => onCopyDocumentPassword?.call(password),
+          QCard(
+            key: Key('session-sealed-${document.fileObjectId}'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    document.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                ..._documentControls(
+                  context,
+                  l10n,
+                  keySuffix: '-${document.fileObjectId}',
+                  isReady: document.isReady,
+                  unavailableReason: document.unavailableReason,
+                  onRetry: document.onRetry,
+                  onView: document.onView,
+                  onDownload: document.onDownload,
+                  downloaded: document.downloaded,
+                  password: document.password,
+                  passwordCopied: document.passwordCopied,
+                  onCopyPassword: document.onCopyPassword,
+                ),
+              ],
+            ),
           ),
-        ],
+        ]
+      else if (notarizedPdfReady) ...<Widget>[
+        const SizedBox(height: AppSpacing.sm),
+        ..._documentControls(
+          context,
+          l10n,
+          keySuffix: '',
+          isReady: isDocumentReady,
+          unavailableReason: documentUnavailableReason,
+          onRetry: onRetryDocument,
+          onView: onViewDocument,
+          onDownload: onDownloadDocument,
+          downloaded: documentDownloaded,
+          password: documentPassword,
+          passwordCopied: documentPasswordCopied,
+          onCopyPassword: onCopyDocumentPassword,
+        ),
       ],
       if (documentReadyWindow != null) ...<Widget>[
         const SizedBox(height: AppSpacing.sm),
@@ -319,6 +322,74 @@ class NotarialSessionScreen extends StatelessWidget {
       ],
     ],
   );
+
+  /// One document's controls on the ended panel: why it is not here yet (and a retry
+  /// when one can help), or Read and Download, then its password. Shared by the single
+  /// layout and each card of a several-document act (MUL-6), so the two cannot drift.
+  List<Widget> _documentControls(
+    BuildContext context,
+    AppL10n l10n, {
+    required String keySuffix,
+    required bool isReady,
+    required String? unavailableReason,
+    required VoidCallback? onRetry,
+    required VoidCallback? onView,
+    required VoidCallback? onDownload,
+    required bool downloaded,
+    required String? password,
+    required bool passwordCopied,
+    required Future<void> Function(String password)? onCopyPassword,
+  }) => <Widget>[
+    if (!isReady) ...<Widget>[
+      // A fetch that could not run says why and offers another go, rather than
+      // leaving a dead button and an unexplained absence.
+      Text(
+        unavailableReason ?? l10n.vidDocumentPreparing,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      if (onRetry != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.xs),
+        QButton.secondary(
+          key: Key('session-retry-document$keySuffix'),
+          label: l10n.shellRetryAction,
+          onPressed: onRetry,
+          analyticsAction: 'session_retry_document',
+        ),
+      ],
+    ] else ...<Widget>[
+      // **Reading it was the one thing this panel could not do** (`WN-265`). The
+      // reader is here, beside the file it reads.
+      if (onView != null) ...<Widget>[
+        QButton.primary(
+          key: Key('session-read-document$keySuffix'),
+          label: l10n.delViewDocument,
+          onPressed: onView,
+          analyticsAction: 'session_read_document',
+        ),
+        if (onDownload != null) const SizedBox(height: AppSpacing.xs),
+      ],
+      if (onDownload != null)
+        QButton.secondary(
+          key: Key('session-download-document$keySuffix'),
+          label: downloaded ? l10n.docPreviewDownloaded : l10n.delDownload,
+          // SF-08 — a disabled control says why. Already-downloaded is the only reason
+          // this one goes quiet, and the label alone does not carry it to a screen
+          // reader.
+          onPressed: downloaded ? null : onDownload,
+          disabledReason: downloaded ? l10n.docPreviewDownloaded : null,
+          analyticsAction: 'session_download_document',
+        ),
+    ],
+    // The password the sealed PDF will ask for, beside the file rather than after it.
+    if (password != null) ...<Widget>[
+      const SizedBox(height: AppSpacing.sm),
+      QDocumentPasswordPanel(
+        password: password,
+        copied: passwordCopied,
+        onCopy: () async => onCopyPassword?.call(password),
+      ),
+    ],
+  ];
 
   Widget _live() {
     final Widget session = SessionLiveView(
@@ -369,4 +440,39 @@ class NotarialSessionScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// One document of a several-document act on the ended panel (MUL-6).
+class SessionSealedDocument {
+  const SessionSealedDocument({
+    required this.fileObjectId,
+    required this.name,
+    required this.isReady,
+    this.unavailableReason,
+    this.onRetry,
+    this.onView,
+    this.onDownload,
+    this.downloaded = false,
+    this.password,
+    this.passwordCopied = false,
+    this.onCopyPassword,
+  });
+
+  final String fileObjectId;
+
+  /// Its own name, or "Document N" when the server gave none.
+  final String name;
+
+  /// Whether the phone holds the sealed bytes, so Read and Download can be offered.
+  final bool isReady;
+
+  /// Why it is not offered yet: still sealing, still fetching, or refused.
+  final String? unavailableReason;
+  final VoidCallback? onRetry;
+  final VoidCallback? onView;
+  final VoidCallback? onDownload;
+  final bool downloaded;
+  final String? password;
+  final bool passwordCopied;
+  final Future<void> Function(String password)? onCopyPassword;
 }
