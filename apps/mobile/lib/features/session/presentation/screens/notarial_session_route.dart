@@ -662,6 +662,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       <String, MeetingDocumentSigners>{};
   final Map<String, SignerAttestation> _attestations =
       <String, SignerAttestation>{};
+
+  /// The refresh in flight, and what has been asked of the next one (`MUL-8`).
+  ///
+  /// **One refresh at a time.** The server sends several signing events for one signature,
+  /// and each used to start its own pass over every document, two requests apiece. Events
+  /// that land during a pass now collapse into one more pass after it, which still runs,
+  /// so a change is never missed; a provider sync asked for meanwhile rides on that pass.
+  Future<void>? _refreshing;
+  bool _refreshWanted = false;
+  bool _refreshWantsSync = false;
   String? _signUrl;
   String? _signRefusal;
   bool _signingOpen = false;
@@ -1029,7 +1039,40 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   ///
   /// [awaitProviderSync] is passed straight through: worth the extra round trip to the
   /// signing provider exactly once, straight after a signing view closes.
-  Future<void> _refreshSigning({bool awaitProviderSync = false}) async {
+  ///
+  /// The returned future completes once a pass that started after this call has finished,
+  /// so a caller that reads `_roster` afterwards reads an answer at least as new as its
+  /// request (`MUL-8`).
+  Future<void> _refreshSigning({bool awaitProviderSync = false}) {
+    _refreshWanted = true;
+    _refreshWantsSync = _refreshWantsSync || awaitProviderSync;
+    return _refreshing ??= _drainRefreshes().whenComplete(
+      () => _refreshing = null,
+    );
+  }
+
+  Future<void> _drainRefreshes() async {
+    while (_refreshWanted && mounted) {
+      final bool sync = _refreshWantsSync;
+      _refreshWanted = false;
+      _refreshWantsSync = false;
+      await _refreshSigningOnce(awaitProviderSync: sync);
+    }
+  }
+
+  /// Whether nothing on [doc] can change any more, so re-reading it buys nothing (`MUL-8`).
+  ///
+  /// **Declined, or completed with the seal ready.** Completed alone is not enough: the
+  /// notarised PDF and its password arrive on the roster after the last signature, and the
+  /// completion screen waits on them. Not-assigned is not final either, since the notary
+  /// can still add this signer to the document.
+  bool _isSettled(String doc) {
+    final MeetingDocumentSigners? roster = _rosters[doc];
+    if (roster == null) return false;
+    return roster.declined || (roster.completed && roster.notarizedPdfReady);
+  }
+
+  Future<void> _refreshSigningOnce({bool awaitProviderSync = false}) async {
     final String? id = widget.appointmentId;
     if (id == null) return;
 
@@ -1044,6 +1087,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     // carries a handful of documents, not a page of them.
     for (final SigningDocument document in _documents) {
       final String doc = document.fileObjectId;
+      if (_isSettled(doc)) continue;
       try {
         final MeetingDocumentSigners roster = await ref
             .read(ienSigningClientProvider)
