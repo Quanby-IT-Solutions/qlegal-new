@@ -99,8 +99,22 @@ const PURPOSES = [
 	"legal_template_upload",
 	"org_logo",
 	"void_request_attachment",
+	"enp_commission_certificate",
+	"profile_photo",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
+
+/** Same-origin path stored on `users.image`; the web edge routes `/api` to Nest. */
+export function profilePhotoUrl(fileObjectId: string): string {
+	return `/api/v1/profile-photos/${fileObjectId}`
+}
+
+const PROFILE_PHOTO_URL_PATTERN = /\/v1\/profile-photos\/([0-9a-f-]{36})(?:[/?#]|$)/i
+
+function profilePhotoIdFromUrl(url: string | null | undefined): string | null {
+	if (!url) return null
+	return PROFILE_PHOTO_URL_PATTERN.exec(url)?.[1] ?? null
+}
 
 function parseBucket(v: unknown): QlegalFileBucket {
 	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
@@ -444,6 +458,52 @@ export class FilesService {
 		})
 	}
 
+	/** Onboarding applicant uploads their commission status certificate for admin review. */
+	async uploadEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" }> {
+		const [enp] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				status: enpProfiles.commissionCertificateStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Start the ENP application before uploading a certificate")
+		}
+		if (enp.courseCompletedAt || enp.status === "approved") {
+			throw new BadRequestException("Your ENP application is already approved")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: fileObjectId,
+				commissionCertificateStatus: "pending",
+				commissionCertificateSubmittedAt: new Date(),
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, args.userId))
+
+		return { fileObjectId, status: "pending" }
+	}
+
 	async uploadIntakeTemplateForFirmAdmin(args: {
 		userId: string
 		subOrgId: string
@@ -468,6 +528,127 @@ export class FilesService {
 			rawPurpose: "legal_template_upload",
 			allowLegalTemplateUpload: true,
 		})
+	}
+
+	async uploadProfilePhoto(args: {
+		userId: string
+		role: QlegalSessionContext["role"]
+		subOrgIds: string[]
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; avatarUrl: string }> {
+		const subOrgId = await this.resolveProfilePhotoSubOrgId(args)
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "profile_photo",
+		})
+		const avatarUrl = profilePhotoUrl(fileObjectId)
+		await this.replaceUserProfilePhoto(args.userId, avatarUrl)
+		return { fileObjectId, avatarUrl }
+	}
+
+	async removeProfilePhoto(userId: string): Promise<void> {
+		await this.replaceUserProfilePhoto(userId, null)
+	}
+
+	/** Public read for avatars shown to other users (directory, chat, cards). */
+	async openProfilePhotoStream(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.purpose, "profile_photo"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		const contentType = row.mime?.trim() || opened.contentType
+		return { ...opened, contentType }
+	}
+
+	private async replaceUserProfilePhoto(userId: string, nextImage: string | null): Promise<void> {
+		const [current] = await db
+			.select({ image: users.image })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const now = new Date()
+		await db.update(users).set({ image: nextImage, updatedAt: now }).where(eq(users.id, userId))
+
+		const previousId = profilePhotoIdFromUrl(current?.image)
+		if (previousId && previousId !== profilePhotoIdFromUrl(nextImage)) {
+			await db
+				.update(fileObjects)
+				.set({ deletedAt: now })
+				.where(
+					and(
+						eq(fileObjects.id, previousId),
+						eq(fileObjects.ownerUserId, userId),
+						eq(fileObjects.purpose, "profile_photo")
+					)
+				)
+		}
+	}
+
+	private async resolveProfilePhotoSubOrgId(args: {
+		userId: string
+		role: QlegalSessionContext["role"]
+		subOrgIds: string[]
+	}): Promise<string> {
+		if (args.role === "client") return this.ensureClientPersonalSubOrgId(args.userId)
+		if (args.role === "admin" || args.role === "super_admin") {
+			return this.ensureOwnedPersonalSubOrgId(args.userId)
+		}
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+		if (enp?.subOrgId) return enp.subOrgId
+		const first = args.subOrgIds[0]
+		if (first) return first
+		return this.ensureOwnedPersonalSubOrgId(args.userId)
+	}
+
+	/** Storage-only personal workspace for staff accounts that have no client/ENP profile. */
+	private async ensureOwnedPersonalSubOrgId(userId: string): Promise<string> {
+		const [existing] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(
+				and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt))
+			)
+			.limit(1)
+		if (existing) return existing.id
+
+		const [user] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const now = new Date()
+		const [created] = await db
+			.insert(subOrgs)
+			.values({
+				ownerId: userId,
+				name: `${user?.name?.trim() || "User"} documents`,
+				kind: "personal",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: subOrgs.id })
+		if (!created?.id) {
+			throw new BadRequestException("Could not create storage for your profile photo")
+		}
+		return created.id
 	}
 
 	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
@@ -698,6 +879,14 @@ export class FilesService {
 				.where(eq(enpProfiles.certificateFileObjectId, fileId))
 				.limit(1)
 			if (enpCert) {
+				return row
+			}
+			const [onboardingCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.commissionCertificateFileObjectId, fileId))
+				.limit(1)
+			if (onboardingCert) {
 				return row
 			}
 			const [commissionCert] = await db

@@ -110,10 +110,15 @@ import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.j
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	billerooRedeemLedgerMetadata,
+	TokensService,
+} from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
@@ -509,7 +514,8 @@ export class RegistryService {
 		private readonly enbBackup: EnbBackupService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly events: EventsService,
-		private readonly quoteEinvoice: QuoteEinvoiceService
+		private readonly quoteEinvoice: QuoteEinvoiceService,
+		private readonly tokens: TokensService
 	) {}
 
 	private scheduleEnbBackup(actId: string): void {
@@ -2469,6 +2475,24 @@ export class RegistryService {
 	async upgradeStorage(enpUserId: string, actId: string): Promise<RegistryAct> {
 		const insufficientMsg = `Buy at least ${STORAGE_UPGRADE_TOKENS} token (₱${TOKEN_PHP_PER_TOKEN}) to upgrade storage by 1 year.`
 
+		const [current] = await db
+			.select()
+			.from(registryActs)
+			.where(and(eq(registryActs.id, actId), eq(registryActs.enpUserId, enpUserId)))
+			.limit(1)
+		if (!current) throw new NotFoundException("Registry act not found")
+		await this.assertActVisibleInNotarialBookAsync(current)
+		const { ensureClientPersonalSubOrgId: ensurePersonalWorkspace } =
+			await import("@/common/session/resolve-user-workspace")
+		const walletWorkspaceSubOrgId = await ensurePersonalWorkspace(enpUserId)
+		const { redeem, fromBonus } = await this.tokens.redeemNonBonusQreditsOnBilleroo({
+			userId: enpUserId,
+			workspaceSubOrgId: walletWorkspaceSubOrgId,
+			tokens: STORAGE_UPGRADE_TOKENS,
+			referenceId: `${actId}:${current.storageExpiresAt?.toISOString() ?? "none"}`,
+			entryType: "storage_upgrade",
+		})
+
 		const result = await db.transaction(async tx => {
 			const [row] = await tx
 				.select()
@@ -2513,7 +2537,12 @@ export class RegistryService {
 				amountTokens: -STORAGE_UPGRADE_TOKENS,
 				balanceAfterTokens: debited.availableTokens,
 				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
-				metadata: { registryActId: actId, years: 1 },
+				metadata: {
+					registryActId: actId,
+					years: 1,
+					bonusTokensUsed: fromBonus,
+					...billerooRedeemLedgerMetadata(redeem),
+				},
 				createdAt: now,
 			})
 
@@ -2536,6 +2565,9 @@ export class RegistryService {
 			tokenDebt: result.tokenDebt,
 			registryActId: actId,
 		})
+		if (redeem) {
+			void this.tokens.syncWalletWithBilleroo(enpUserId, walletWorkspaceSubOrgId, { fresh: true })
+		}
 		this.scheduleEnbBackup(result.row.id)
 
 		const sessionMode = await this.loadSessionModeForAct(result.row.appointmentId)
@@ -5628,11 +5660,13 @@ export class RegistryService {
 		await this.quoteEinvoice.assertCanInvoiceCtcQuote(existing.enpUserId, existing.appointmentId)
 
 		const now = new Date()
+		const quoteVatApplied = await resolveEnpQuoteVatApplied(existing.enpUserId)
 		const [row] = await db
 			.update(enbAccessRequests)
 			.set({
 				quotedFeePhp: feePhp,
 				quoteSentAt: now,
+				quoteVatApplied,
 				updatedAt: now,
 			})
 			.where(eq(enbAccessRequests.id, input.id))

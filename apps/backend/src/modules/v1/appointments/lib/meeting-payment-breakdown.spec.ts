@@ -115,6 +115,28 @@ describe("computeMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeePhp).toBe(23)
 		expect(formatAltPayNetMdrHint("GCash")).toBe("GCash · 2.25%")
 	})
+
+	it("omits VAT for a Non-VAT ENP quote but keeps the processing fee", () => {
+		const breakdown = computeMeetingPaymentBreakdown(300, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+		})
+		// base 400 → card 3% = 12 → no VAT → total 412
+		expect(breakdown.processingFeePhp).toBe(12)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(412)
+	})
+
+	it("adds no MDR when no payment method is chosen yet (e-invoice)", () => {
+		const breakdown = computeMeetingPaymentBreakdown(330, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+			includeProcessingFee: false,
+		})
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.processingFeeLabel).toBeUndefined()
+		expect(breakdown.totalPhp).toBe(430)
+	})
 })
 
 describe("computeCashMeetingPaymentBreakdown", () => {
@@ -162,6 +184,12 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(48)
 		expect(breakdown.totalPhp).toBe(448)
+	})
+
+	it("omits VAT for a Non-VAT ENP quote (300 + 100 = 400)", () => {
+		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2, false)
+		expect(breakdown.vatPhp).toBe(0)
+		expect(breakdown.totalPhp).toBe(400)
 	})
 })
 

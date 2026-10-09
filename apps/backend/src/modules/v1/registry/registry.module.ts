@@ -9,6 +9,7 @@ import { EnbAccessPaymentModule } from "@/modules/v1/enb-access/enb-access-payme
 import { EventsModule } from "@/modules/v1/events/events.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 import { QuoteEinvoiceModule } from "@/modules/v1/quote-einvoice/quote-einvoice.module"
+import { TokensModule } from "@/modules/v1/tokens/tokens.module"
 
 import { RegistryActNotarizedController } from "./registry-act-notarized.controller"
 import { RegistryScAutoSyncCron } from "./registry-sc-auto-sync.cron"
@@ -24,6 +25,7 @@ import { RegistryService } from "./registry.service"
 		EnbAccessPaymentModule,
 		EventsModule,
 		QuoteEinvoiceModule,
+		TokensModule,
 		forwardRef(() => AppointmentsModule),
 	],
 	controllers: [RegistryController, RegistryActNotarizedController],

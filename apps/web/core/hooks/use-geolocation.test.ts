@@ -63,17 +63,18 @@ describe("useGeolocation", () => {
 		vi.unstubAllGlobals()
 	})
 
-	it("starts watchPosition only after getCurrentPosition succeeds", async () => {
+	it("starts watchPosition immediately", async () => {
 		let onSuccess: SuccessCallback | undefined
-		getCurrentPosition.mockImplementation((success: SuccessCallback) => {
+		watchPosition.mockImplementation((success: SuccessCallback) => {
 			onSuccess = success
+			return 42
 		})
 
 		const { result } = renderHook(() => useGeolocation(STABLE_OPTIONS))
 
 		await flushMicrotasks()
-		expect(getCurrentPosition).toHaveBeenCalledTimes(1)
-		expect(watchPosition).not.toHaveBeenCalled()
+		expect(getCurrentPosition).not.toHaveBeenCalled()
+		expect(watchPosition).toHaveBeenCalledTimes(1)
 		expect(result.current.isLoading).toBe(true)
 
 		await act(async () => {
@@ -82,13 +83,15 @@ describe("useGeolocation", () => {
 
 		expect(result.current.position?.coords.latitude).toBe(14.6)
 		expect(result.current.error).toBeNull()
-		expect(watchPosition).toHaveBeenCalledTimes(1)
 	})
 
 	it("does not clear a successful position when a later error arrives", async () => {
 		let onSuccess: SuccessCallback | undefined
-		getCurrentPosition.mockImplementation((success: SuccessCallback) => {
+		let onError: ErrorCallback | undefined
+		watchPosition.mockImplementation((success: SuccessCallback, error: ErrorCallback) => {
 			onSuccess = success
+			onError = error
+			return 42
 		})
 
 		const { result } = renderHook(() => useGeolocation(STABLE_OPTIONS))
@@ -100,7 +103,6 @@ describe("useGeolocation", () => {
 
 		expect(result.current.position).not.toBeNull()
 
-		const onError = getCurrentPosition.mock.calls[0]?.[1] as ErrorCallback | undefined
 		await act(async () => {
 			onError?.(mockError(2, "POSITION_UNAVAILABLE"))
 		})
@@ -111,8 +113,9 @@ describe("useGeolocation", () => {
 
 	it("surfaces getCurrentPosition errors when no fix exists yet", async () => {
 		let onError: ErrorCallback | undefined
-		getCurrentPosition.mockImplementation((_success: SuccessCallback, error: ErrorCallback) => {
+		watchPosition.mockImplementation((_success: SuccessCallback, error: ErrorCallback) => {
 			onError = error
+			return 42
 		})
 
 		const { result } = renderHook(() => useGeolocation(STABLE_OPTIONS))
@@ -124,6 +127,106 @@ describe("useGeolocation", () => {
 
 		expect(result.current.position).toBeNull()
 		expect(result.current.error?.code).toBe(2)
-		expect(watchPosition).not.toHaveBeenCalled()
+		expect(watchPosition).toHaveBeenCalledTimes(1)
+	})
+
+	it("starts watchPosition immediately and keeps the most accurate fix", async () => {
+		let onSuccess: SuccessCallback | undefined
+		watchPosition.mockImplementation((success: SuccessCallback) => {
+			onSuccess = success
+			return 42
+		})
+
+		const { result } = renderHook(() =>
+			useGeolocation({
+				enableHighAccuracy: true,
+				maximumAge: 0,
+				timeout: 45_000,
+				targetAccuracyMeters: 200,
+			})
+		)
+
+		await flushMicrotasks()
+		expect(getCurrentPosition).not.toHaveBeenCalled()
+		expect(watchPosition).toHaveBeenCalledTimes(1)
+
+		await act(async () => {
+			onSuccess?.(mockPosition(900))
+		})
+		expect(result.current.position?.coords.accuracy).toBe(900)
+		expect(result.current.bestPosition?.coords.accuracy).toBe(900)
+
+		await act(async () => {
+			onSuccess?.(mockPosition(120))
+		})
+		expect(result.current.position?.coords.accuracy).toBe(120)
+		expect(result.current.bestPosition?.coords.accuracy).toBe(120)
+	})
+
+	it("marks acquisition timed out while retaining the best observed position", async () => {
+		vi.useFakeTimers()
+		try {
+			let onSuccess: SuccessCallback | undefined
+			watchPosition.mockImplementation((success: SuccessCallback) => {
+				onSuccess = success
+				return 42
+			})
+
+			const { result } = renderHook(() =>
+				useGeolocation({ acquisitionTimeoutMs: 10_000, targetAccuracyMeters: 200 })
+			)
+
+			await flushMicrotasks()
+			await act(async () => {
+				onSuccess?.(mockPosition(750))
+			})
+			await act(async () => {
+				vi.advanceTimersByTime(10_000)
+			})
+
+			expect(result.current.isTimedOut).toBe(true)
+			expect(result.current.bestPosition?.coords.accuracy).toBe(750)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("does not time out after reaching the target accuracy", async () => {
+		vi.useFakeTimers()
+		try {
+			let onSuccess: SuccessCallback | undefined
+			watchPosition.mockImplementation((success: SuccessCallback) => {
+				onSuccess = success
+				return 42
+			})
+
+			const { result } = renderHook(() =>
+				useGeolocation({ acquisitionTimeoutMs: 10_000, targetAccuracyMeters: 200 })
+			)
+
+			await flushMicrotasks()
+			await act(async () => {
+				onSuccess?.(mockPosition(120))
+			})
+			await act(async () => {
+				vi.advanceTimersByTime(10_000)
+			})
+
+			expect(result.current.isTimedOut).toBe(false)
+			expect(result.current.bestPosition?.coords.accuracy).toBe(120)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("clears the previous watch when cycle changes", async () => {
+		const { rerender } = renderHook(({ cycle }) => useGeolocation({ cycle }), {
+			initialProps: { cycle: 0 },
+		})
+
+		rerender({ cycle: 1 })
+
+		expect(clearWatch).toHaveBeenCalledWith(42)
+		expect(watchPosition).toHaveBeenCalledTimes(2)
 	})
 })
