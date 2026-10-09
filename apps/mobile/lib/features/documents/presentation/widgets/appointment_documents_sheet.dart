@@ -44,40 +44,43 @@ class AppointmentDocumentsSheet extends StatelessWidget {
     return SafeArea(
       child: SingleChildScrollView(
         padding: AppLayout.pagePadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.docAppointmentDocumentsTitle(documents.length),
-                style: theme.textTheme.titleLarge,
+        // The column cap (WN-242): a sheet on a tablet is as wide as the glass.
+        child: QReadableWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.docAppointmentDocumentsTitle(documents.length),
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.docAppointmentDocumentsBody,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                l10n.docAppointmentDocumentsBody,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            for (int i = 0; i < documents.length; i++) ...<Widget>[
-              if (i > 0) const SizedBox(height: AppSpacing.xs),
-              QButton.secondary(
-                key: Key('appointment-document-${documents[i].fileObjectId}'),
-                label: titleOf(l10n, documents[i], i + 1),
-                icon: Icons.description_outlined,
-                fullWidth: true,
-                onPressed: () => Navigator.of(context).pop((
-                  document: documents[i],
-                  title: titleOf(l10n, documents[i], i + 1),
-                )),
-                analyticsAction: 'appointment_document_chosen',
-              ),
+              const SizedBox(height: AppSpacing.md),
+              for (int i = 0; i < documents.length; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: AppSpacing.xs),
+                QButton.secondary(
+                  key: Key('appointment-document-${documents[i].fileObjectId}'),
+                  label: titleOf(l10n, documents[i], i + 1),
+                  icon: Icons.description_outlined,
+                  fullWidth: true,
+                  onPressed: () => Navigator.of(context).pop((
+                    document: documents[i],
+                    title: titleOf(l10n, documents[i], i + 1),
+                  )),
+                  analyticsAction: 'appointment_document_chosen',
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
