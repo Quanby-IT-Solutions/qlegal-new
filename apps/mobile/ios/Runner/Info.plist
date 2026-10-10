@@ -59,13 +59,13 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>QLegal uses the camera to photograph your government ID and your face, so a notary can confirm who you are.</string>
+	<string>Your camera is used to photograph your government ID and your face, so a notary can confirm who you are.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>QLegal uses Face ID to unlock the app, so you do not have to type your password each time.</string>
+	<string>Face ID is used to unlock the app, so you do not have to type your password each time.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>QLegal uses the microphone so you can speak with your notary during a notarization session.</string>
+	<string>Your microphone is used so you can speak with your notary during a notarization session.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>QLegal checks where you are when you join a notarization session, because a Philippine notary may only act while you are in the Philippines. It is checked at that moment and never in the background.</string>
+	<string>Your location is checked when you join a notarization session, because a Philippine notary may only act while you are in the Philippines. It is checked at that moment and never in the background.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
