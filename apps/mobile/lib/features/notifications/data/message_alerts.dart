@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
 import 'package:mobile/features/notifications/domain/record_alerts.dart';
 
@@ -42,6 +43,7 @@ class MessageAlerts {
     buildRecordPayload,
     LockScreenPreview Function()? recordPreview,
     void Function(String event)? onRecordUpdated,
+    void Function(PushPayload payload)? announceSession,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
   }) : _delivery = delivery,
@@ -53,6 +55,7 @@ class MessageAlerts {
        _buildRecordPayload = buildRecordPayload,
        _recordPreview = recordPreview,
        _onRecordUpdated = onRecordUpdated,
+       _announceSession = announceSession,
        _connect = connect ?? io.io,
        _now = now ?? DateTime.now;
 
@@ -103,6 +106,16 @@ class MessageAlerts {
   /// row (found on the device, 2026-10-06). Given the event, so a caller can re-read only
   /// what that event changed: `identity:updated` is the profile, not the documents.
   final void Function(String event)? _onRecordUpdated;
+
+  /// Speaks a Session alert inside the app (CON-DEV-17 item 2).
+  ///
+  /// The banner is the device's notification, which the platform drops without a word when
+  /// notification permission is off, and which TalkBack did not read while the client sat
+  /// on the accepted quote. A session moment (the lawyer opened the room, the session
+  /// ended) is the one a client must not miss, so it is also announced to the screen
+  /// reader wherever they are in the app. Not ruled by the banner switches: those decide
+  /// what interrupts from outside the app, and this is said only to someone already in it.
+  final void Function(PushPayload payload)? _announceSession;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
 
@@ -218,6 +231,9 @@ class MessageAlerts {
           '[alerts] $event is not news here; none raised',
         );
         return;
+      }
+      if (payload.category == NotificationCategory.session) {
+        _announceSession?.call(payload);
       }
       // The gateway writes the card, then rules on the banner: switch, quiet hours, and
       // the session category's consented override. Nothing is decided here.

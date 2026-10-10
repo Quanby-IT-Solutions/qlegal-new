@@ -277,6 +277,7 @@ void main() {
     late MessageAlerts alerts;
     int refreshed = 0;
     final List<String> updatedEvents = <String>[];
+    final List<PushPayload> announced = <PushPayload>[];
     const LockScreenPreview update = LockScreenPreview(
       title: 'NotarioPH',
       body: 'You have an update.',
@@ -305,6 +306,7 @@ void main() {
             )
           : null,
       recordPreview: () => update,
+      announceSession: announced.add,
       onRecordUpdated: (String event) {
         refreshed++;
         updatedEvents.add(event);
@@ -324,8 +326,35 @@ void main() {
       store = NotificationStore(InMemorySecureStore());
       refreshed = 0;
       updatedEvents.clear();
+      announced.clear();
       alerts = build();
       await alerts.start();
+    });
+
+    test('CONDEV17-T02 the lawyer opening the room is said in the app, '
+        'not only raised as a banner (CON-DEV-17 item 2)', () async {
+      await emit(RecordAlertEvents.appointmentUpdated, apptAt('in_session'));
+
+      expect(announced, hasLength(1));
+      expect(announced.single.title, l10n.notAlertRoomOpenTitle);
+      expect(announced.single.body, l10n.notAlertRoomOpenBody);
+      expect(presenter.shown, hasLength(1), reason: 'the banner still rises');
+    });
+
+    test('CONDEV17-T03 it is said even with the Session banner switched off, '
+        'and a quote is never said', () async {
+      await store.savePreferences(
+        const NotificationPreferences().toggle(
+          NotificationCategory.session,
+          false,
+        ),
+      );
+      await emit(RecordAlertEvents.reviewUpdated, review('quote_sent'));
+      await emit(RecordAlertEvents.appointmentUpdated, apptAt('in_session'));
+
+      expect(announced.map((PushPayload p) => p.title), <String>[
+        l10n.notAlertRoomOpenTitle,
+      ]);
     });
 
     test('a quote raises a banner with the update preview and a card in '

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -18,6 +20,7 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -185,6 +188,21 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
   // **Which side the user is on comes from the profile**, because the events carry no
   // actor; a profile that cannot be read is no alert rather than a guess, since the
   // wrong guess tells a lawyer about their own quote.
+  // Said to the screen reader in the app as well as raised as a banner (CON-DEV-17
+  // item 2). No `BuildContext` here, so the app's own view is used; both app languages
+  // read left to right.
+  announceSession: (PushPayload payload) {
+    final ui.FlutterView? view =
+        WidgetsBinding.instance.platformDispatcher.implicitView;
+    if (view == null) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        view,
+        QSemantics.spoken(<String?>[payload.title, payload.body]),
+        TextDirection.ltr,
+      ),
+    );
+  },
   buildRecordPayload: (String event, Object? data, DateTime at) async {
     final UserProfile? profile = await ref
         .read(currentProfileProvider.future)
