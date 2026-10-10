@@ -310,6 +310,62 @@ void main() {
     );
 
     testWidgets(
+      'CON22-M18 with a long list, Continue stays on screen after a pick '
+      'near the top (pinned, Miguel 2026-10-10)',
+      (WidgetTester tester) async {
+        // The smallest phone the app targets, and a directory far taller than it.
+        await tester.binding.setSurfaceSize(const Size(375, 667));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final List<NotaryOption> many = <NotaryOption>[
+          for (int i = 0; i < 30; i++)
+            NotaryOption(
+              id: 'enp-$i',
+              firstName: 'Lawyer',
+              lastName: 'Number $i',
+              city: 'Makati',
+              province: 'Metro Manila',
+              baseFeePhp: 0,
+            ),
+        ];
+        int continued = 0;
+        await pumpComponentRaw(
+          tester,
+          RequestLawyerStep(
+            draft: const RequestDraft(
+              purpose: AppointmentPurpose.consultation,
+              notaryId: 'enp-0',
+            ),
+            lawyers: AsyncData<List<NotaryOption>>(many),
+            onAny: () {},
+            onLawyer: (_) {},
+            onRetry: () {},
+            onContinue: () => continued++,
+          ),
+        );
+
+        final Finder button = find.byKey(const Key('request-lawyer-continue'));
+        final Rect at = tester.getRect(button);
+        // On screen without scrolling, while the list runs past the bottom.
+        expect(at.bottom, lessThanOrEqualTo(667));
+        expect(at.top, greaterThanOrEqualTo(0));
+        expect(
+          tester
+              .getRect(
+                find.byKey(
+                  const Key('request-lawyer-enp-29'),
+                  skipOffstage: false,
+                ),
+              )
+              .top,
+          greaterThan(667),
+        );
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(continued, 1);
+      },
+    );
+
+    testWidgets(
       'CON22-M13 the time step draws only the starts the whole length '
       'fits, and picking one records it',
       (WidgetTester tester) async {

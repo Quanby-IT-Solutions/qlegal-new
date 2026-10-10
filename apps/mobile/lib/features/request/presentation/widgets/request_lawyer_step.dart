@@ -51,76 +51,74 @@ class _RequestLawyerStepState extends State<RequestLawyerStep> {
         ? draft.isComplete(RequestStep.lawyer)
         : draft.hasChosenLawyer;
 
-    return SingleChildScrollView(
+    // **Continue is pinned** (Miguel, 2026-10-10). It sat after the last lawyer card, so
+    // a client who picked a lawyer near the top of a list of dozens had to scroll to the
+    // bottom to find it. QFormLayout pins it and reserves its height, as every other step
+    // does (SF-13).
+    return QFormLayout(
       key: const Key('request-lawyer-scroll'),
       padding: AppLayout.pagePadding.copyWith(
         bottom: AppSpacing.xxl + MediaQuery.paddingOf(context).bottom,
       ),
-      child: QReadableWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              l10n.reqEyebrowNeutral,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(l10n.reqLawyerTitle, style: theme.textTheme.displaySmall),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.reqLawyerIntro,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            QJourneyRow(
-              key: const Key('request-lawyer-any'),
-              icon: QIcons.lawyer,
-              title: l10n.reqLawyerAny,
-              detail: l10n.reqLawyerAnyDetail,
-              selected: isAny,
-              onTap: () {
-                setState(() => _choosing = false);
-                widget.onAny();
-              },
-            ),
-            const SizedBox(height: AppSizing.minNeighbourSpacing),
-            QJourneyRow(
-              key: const Key('request-lawyer-choose'),
-              icon: QIcons.search,
-              title: l10n.reqLawyerChoose,
-              detail: l10n.reqLawyerChooseDetail,
-              selected: _choosing,
-              onTap: () => setState(() => _choosing = true),
-            ),
-            if (_choosing) ...<Widget>[
-              const SizedBox(height: AppSpacing.md),
-              Text(l10n.reqLawyerListTitle, style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              _LawyerList(
-                lawyers: widget.lawyers,
-                chosenId: draft.notaryId,
-                onLawyer: widget.onLawyer,
-                onRetry: widget.onRetry,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            QButton.primary(
-              key: const Key('request-lawyer-continue'),
-              label: l10n.commonContinue,
-              icon: Icons.arrow_forward,
-              iconAlignment: IconAlignment.end,
-              fullWidth: true,
-              onPressed: complete ? widget.onContinue : null,
-              disabledReason: complete ? null : l10n.reqLawyerNeeded,
-              analyticsAction: 'request_lawyer_chosen',
-            ),
-          ],
-        ),
+      primaryAction: QButton.primary(
+        key: const Key('request-lawyer-continue'),
+        label: l10n.commonContinue,
+        icon: Icons.arrow_forward,
+        iconAlignment: IconAlignment.end,
+        fullWidth: true,
+        onPressed: complete ? widget.onContinue : null,
+        disabledReason: complete ? null : l10n.reqLawyerNeeded,
+        analyticsAction: 'request_lawyer_chosen',
       ),
+      children: <Widget>[
+        Text(
+          l10n.reqEyebrowNeutral,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(l10n.reqLawyerTitle, style: theme.textTheme.displaySmall),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.reqLawyerIntro,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        QJourneyRow(
+          key: const Key('request-lawyer-any'),
+          icon: QIcons.lawyer,
+          title: l10n.reqLawyerAny,
+          detail: l10n.reqLawyerAnyDetail,
+          selected: isAny,
+          onTap: () {
+            setState(() => _choosing = false);
+            widget.onAny();
+          },
+        ),
+        const SizedBox(height: AppSizing.minNeighbourSpacing),
+        QJourneyRow(
+          key: const Key('request-lawyer-choose'),
+          icon: QIcons.search,
+          title: l10n.reqLawyerChoose,
+          detail: l10n.reqLawyerChooseDetail,
+          selected: _choosing,
+          onTap: () => setState(() => _choosing = true),
+        ),
+        if (_choosing) ...<Widget>[
+          const SizedBox(height: AppSpacing.md),
+          Text(l10n.reqLawyerListTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          _LawyerList(
+            lawyers: widget.lawyers,
+            chosenId: draft.notaryId,
+            onLawyer: widget.onLawyer,
+            onRetry: widget.onRetry,
+          ),
+        ],
+      ],
     );
   }
 }
