@@ -4029,6 +4029,10 @@
       }
     }
   },
+  "vidLobbyConsultationStarted": "Your lawyer is waiting for you.",
+  "@vidLobbyConsultationStarted": {
+    "description": "CON-DEV-17 item 3 — the lobby line for a consultation the lawyer has already opened (lobbyCheck admits only in_session). Replaces vidLobbyConsultationOpen, which said the lawyer \"can start it\" after they had. Same words as docStatusSessionLiveDetailConsultation."
+  },
   "vidLobbyConsultationLength": "Booked for {length}.",
   "@vidLobbyConsultationLength": {
     "description": "CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.",

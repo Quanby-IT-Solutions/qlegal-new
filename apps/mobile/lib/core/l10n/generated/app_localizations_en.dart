@@ -3155,6 +3155,9 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get vidLobbyConsultationStarted => 'Your lawyer is waiting for you.';
+
+  @override
   String vidLobbyConsultationLength(String length) {
     return 'Booked for $length.';
   }
@@ -9313,6 +9316,10 @@ class AppL10nEnXa extends AppL10nEn {
   String vidLobbyConsultationOpen(String time) {
     return '«Ÿôûř ļáŵÿéř çáñ šţářţ îţ áñÿ ţîmé ûñţîļ $time. ng ang mga sa ay»';
   }
+
+  @override
+  String get vidLobbyConsultationStarted =>
+      '«Ÿôûř ļáŵÿéř îš ŵáîţîñğ fôř ÿôû. ng ang mga sa»';
 
   @override
   String vidLobbyConsultationLength(String length) {

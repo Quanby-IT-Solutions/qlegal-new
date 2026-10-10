@@ -207,6 +207,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       // states the refusal (vidLobbyConsultationClosedEnp).
       isClosed:
           !_isHost && appointment.consultationWindowClosed(DateTime.now()),
+      // `lobbyCheck` admits only an `in_session` appointment, so an admitted gate is the
+      // lawyer having opened the room (CON-DEV-17 item 3).
+      hasStarted: _decision?.gate.isAdmitted == true,
     );
   }
 

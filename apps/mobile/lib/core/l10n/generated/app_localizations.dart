@@ -5346,6 +5346,12 @@ abstract class AppL10n {
   /// **'Your lawyer can start it any time until {time}.'**
   String vidLobbyConsultationOpen(String time);
 
+  /// CON-DEV-17 item 3 — the lobby line for a consultation the lawyer has already opened (lobbyCheck admits only in_session). Replaces vidLobbyConsultationOpen, which said the lawyer "can start it" after they had. Same words as docStatusSessionLiveDetailConsultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer is waiting for you.'**
+  String get vidLobbyConsultationStarted;
+
   /// CON-11 — replaces vidLobbyDuration (a notarisation estimate) with the consultation's own booked length. {length} is a whole phrase from ConsultationDuration.labelOf.
   ///
   /// In en, this message translates to:

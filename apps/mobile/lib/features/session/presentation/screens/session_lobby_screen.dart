@@ -396,7 +396,7 @@ class SessionLobbyScreen extends StatelessWidget {
           label: consultation == null
               ? '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
               : '${l10n.vidLobbyConsultationTitle} '
-                    '${l10n.vidLobbyConsultationOpen(PhFormats.dateTime(consultation!.closesAt))}',
+                    '${consultation!.headline(l10n)}',
           excludeSemantics: true,
           child: QCard(
             key: const Key('lobby-session-summary'),
@@ -416,9 +416,7 @@ class SessionLobbyScreen extends StatelessWidget {
                 Text(
                   switch (consultation) {
                     null => l10n.vidLobbySubtitle,
-                    final LobbyConsultation c => l10n.vidLobbyConsultationOpen(
-                      PhFormats.dateTime(c.closesAt),
-                    ),
+                    final LobbyConsultation c => c.headline(l10n),
                   },
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -591,9 +589,19 @@ class LobbyConsultation {
     required this.closesAt,
     this.minutes,
     this.isClosed = false,
+    this.hasStarted = false,
   });
 
   final DateTime closesAt;
   final int? minutes;
   final bool isClosed;
+
+  /// The lawyer has opened the room (CON-DEV-17 item 3). The header then says they are
+  /// waiting, not that they "can start it any time".
+  final bool hasStarted;
+
+  /// The line under the lobby heading.
+  String headline(AppL10n l10n) => hasStarted
+      ? l10n.vidLobbyConsultationStarted
+      : l10n.vidLobbyConsultationOpen(PhFormats.dateTime(closesAt));
 }

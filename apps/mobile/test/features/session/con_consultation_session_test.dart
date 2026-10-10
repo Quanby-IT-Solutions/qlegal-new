@@ -444,6 +444,25 @@ void main() {
         expect(find.text('Book a new consultation'), findsOneWidget);
       });
 
+      testWidgets('CONDEV17-T01 started: the lawyer is waiting, never "can '
+          'start it" (CON-DEV-17 item 3)', (WidgetTester tester) async {
+        final SemanticsHandle semantics = tester.ensureSemantics();
+        final DateTime closes = now.add(const Duration(hours: 1));
+        await pumpLobby(
+          tester,
+          LobbyConsultation(closesAt: closes, minutes: 60, hasStarted: true),
+        );
+        expect(find.text('Your lawyer is waiting for you.'), findsOneWidget);
+        expect(find.textContaining('can start it'), findsNothing);
+        // A screen reader hears the same line the card shows.
+        expect(
+          find.bySemanticsLabel(RegExp('Your lawyer is waiting for you')),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel(RegExp('can start it')), findsNothing);
+        semantics.dispose();
+      });
+
       testWidgets('closed: what the client can do, never "Reschedule to '
           'continue"', (WidgetTester tester) async {
         final DateTime closed = now.subtract(const Duration(minutes: 5));
