@@ -4,6 +4,8 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/security/diagnostics.dart';
+import 'package:mobile/features/messages/data/dm_events.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 import 'package:mobile/features/notifications/domain/push_payload.dart';
@@ -30,7 +32,10 @@ import 'package:mobile/features/notifications/domain/record_alerts.dart';
 /// (FR-NOT-06) — and a preview that only appears when unlocked would still have been sent
 /// to the OS, where the app no longer controls it. The notification says a message arrived;
 /// the message is in the app.
-class MessageAlerts {
+///
+/// **It is also QChat's live channel** (QC-2): an open thread hears its messages through
+/// [messagesIn] on this same connection.
+class MessageAlerts implements DmEvents {
   MessageAlerts({
     required PushDelivery delivery,
     required Future<String?> Function() readToken,
@@ -121,6 +126,17 @@ class MessageAlerts {
 
   io.Socket? _socket;
 
+  /// The conversations an open thread is listening to, and how many listeners each has.
+  ///
+  /// Kept across a dropped or restarted connection: these are what the app wants to hear,
+  /// and each new connection joins them again ([DmEvents.messagesIn]).
+  final Map<String, int> _rooms = <String, int>{};
+
+  final StreamController<Map<Object?, Object?>> _directMessages =
+      StreamController<Map<Object?, Object?>>.broadcast();
+  final StreamController<String> _conversationUpdates =
+      StreamController<String>.broadcast();
+
   /// The realtime namespace, built from the API **origin** rather than its base URL.
   ///
   /// **`baseUrl` ends in `/api`, and Socket.IO reads a URI's path as the namespace**
@@ -136,6 +152,13 @@ class MessageAlerts {
 
   /// The server's own event name, emitted per participant rather than per conversation.
   static const String conversationUpdated = 'dm:conversation-updated';
+
+  /// A message, emitted to the conversation's room only (QC-2).
+  static const String directMessage = 'dm:message';
+
+  /// What a socket sends to enter and leave a conversation's room (`events.gateway.ts`).
+  static const String joinDm = 'join-dm';
+  static const String leaveDm = 'leave-dm';
 
   /// Opens the channel. Safe to call twice.
   ///
@@ -159,6 +182,7 @@ class MessageAlerts {
     _socket = socket;
 
     socket.on(conversationUpdated, _onConversationUpdated);
+    socket.on(directMessage, _onDirectMessage);
     if (_buildRecordPayload != null) {
       for (final String event in RecordAlertEvents.all) {
         socket.on(event, (Object? data) => _onRecordEvent(event, data));
@@ -168,9 +192,14 @@ class MessageAlerts {
       // **Legible on a device, because nothing else here is** (`WN-129`'s lesson). A
       // channel that silently fails to connect looks identical to one with nothing to say,
       // and `WN-151` was exactly that for two epics. Debug-only, through the SEC-03 seam.
-      ..onConnect(
-        (Object? _) => QDiagnostics.debugPrint('[messages] channel open'),
-      )
+      ..onConnect((Object? _) {
+        QDiagnostics.debugPrint('[messages] channel open');
+        // Every connect, not only the first: a reconnect is a new socket server-side,
+        // in no room at all, and an open thread would go quiet without a word.
+        for (final String id in _rooms.keys) {
+          socket.emit(joinDm, <String, String>{'conversationId': id});
+        }
+      })
       ..onConnectError(
         (Object? e) => QDiagnostics.debugPrint('[messages] cannot open: $e'),
       )
@@ -212,7 +241,61 @@ class MessageAlerts {
       '[messages] update for conversation $conversationId',
     );
     _onUpdated?.call(conversationId);
+    _conversationUpdates.add(conversationId);
     unawaited(_raise(conversationId));
+  }
+
+  void _onDirectMessage(Object? data) {
+    if (data is Map<Object?, Object?>) _directMessages.add(data);
+  }
+
+  @override
+  Stream<String> get conversationUpdates => _conversationUpdates.stream;
+
+  @override
+  Stream<DirectMessage> messagesIn(String conversationId) {
+    StreamSubscription<Map<Object?, Object?>>? source;
+    late final StreamController<DirectMessage> out;
+    out = StreamController<DirectMessage>(
+      onListen: () {
+        source = _directMessages.stream.listen((Map<Object?, Object?> data) {
+          if (data['conversationId'] != conversationId) return;
+          final DirectMessage? message = DirectMessage.fromJson(
+            Map<String, Object?>.from(data),
+          );
+          if (message != null) out.add(message);
+        });
+        _join(conversationId);
+      },
+      onCancel: () async {
+        await source?.cancel();
+        _leave(conversationId);
+      },
+    );
+    return out.stream;
+  }
+
+  void _join(String conversationId) {
+    final int listeners = (_rooms[conversationId] ?? 0) + 1;
+    _rooms[conversationId] = listeners;
+    // Sent now only on a live connection; otherwise the next connect joins it.
+    final io.Socket? socket = _socket;
+    if (listeners == 1 && socket != null && socket.connected) {
+      socket.emit(joinDm, <String, String>{'conversationId': conversationId});
+    }
+  }
+
+  void _leave(String conversationId) {
+    final int listeners = (_rooms[conversationId] ?? 0) - 1;
+    if (listeners > 0) {
+      _rooms[conversationId] = listeners;
+      return;
+    }
+    _rooms.remove(conversationId);
+    final io.Socket? socket = _socket;
+    if (socket != null && socket.connected) {
+      socket.emit(leaveDm, <String, String>{'conversationId': conversationId});
+    }
   }
 
   void _onRecordEvent(String event, Object? data) {

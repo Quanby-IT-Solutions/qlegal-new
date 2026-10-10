@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,7 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/messages/data/dm_events.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -40,12 +43,17 @@ class FakeQChat implements QChat {
         const <String, List<DirectMessage>>{},
     this.openAnswer,
   }) : _supportPeers = supportPeers,
-       _conversations = conversations,
+       conversationList = conversations,
        _threads = threads;
 
   final List<DmPeer> _supportPeers;
   bool supportPeersFail;
-  final List<DmConversation> _conversations;
+
+  /// What `conversations` answers; a test may replace it between calls.
+  List<DmConversation> conversationList;
+
+  /// When set, `messages` waits for it: a thread fetch held in flight.
+  Completer<void>? holdThreads;
   final Map<String, List<DirectMessage>> _threads;
 
   /// What `open` answers. Null answers a conversation named `opened-<peerId>`.
@@ -74,6 +82,7 @@ class FakeQChat implements QChat {
   @override
   Future<List<DirectMessage>> messages(String conversationId) async {
     threadsRead.add(conversationId);
+    await holdThreads?.future;
     return _threads[conversationId] ?? const <DirectMessage>[];
   }
 
@@ -94,11 +103,61 @@ class FakeQChat implements QChat {
       markedRead.add(conversationId);
 
   @override
-  Future<List<DmConversation>> conversations() async => _conversations;
+  Future<List<DmConversation>> conversations() async => conversationList;
 
   @override
   Future<List<DmConversation>> unread() async =>
-      _conversations.where((DmConversation c) => c.hasUnread).toList();
+      conversationList.where((DmConversation c) => c.hasUnread).toList();
+}
+
+/// A QChat event source the test drives by hand (QC-2), recording who listens.
+class FakeDmEvents implements DmEvents {
+  final List<(String, StreamController<DirectMessage>)> _open =
+      <(String, StreamController<DirectMessage>)>[];
+  final StreamController<String> _updates =
+      StreamController<String>.broadcast();
+
+  /// Every `messagesIn` listen and cancel, in order.
+  final List<String> joined = <String>[];
+  final List<String> left = <String>[];
+
+  /// How many listeners [conversationId] has right now.
+  int listeners(String conversationId) => _open
+      .where(
+        ((String, StreamController<DirectMessage>) e) => e.$1 == conversationId,
+      )
+      .length;
+
+  /// The server emitting `dm:message` for [conversationId].
+  void deliver(String conversationId, DirectMessage message) {
+    for (final (String id, StreamController<DirectMessage> c) in _open) {
+      if (id == conversationId) c.add(message);
+    }
+  }
+
+  /// The server emitting `dm:conversation-updated`.
+  void update(String conversationId) => _updates.add(conversationId);
+
+  @override
+  Stream<String> get conversationUpdates => _updates.stream;
+
+  @override
+  Stream<DirectMessage> messagesIn(String conversationId) {
+    late final StreamController<DirectMessage> c;
+    late final (String, StreamController<DirectMessage>) entry;
+    c = StreamController<DirectMessage>(
+      onListen: () {
+        joined.add(conversationId);
+        entry = (conversationId, c);
+        _open.add(entry);
+      },
+      onCancel: () {
+        left.add(conversationId);
+        _open.remove(entry);
+      },
+    );
+    return c.stream;
+  }
 }
 
 /// The signed-in user every QChat test reads as.
@@ -129,6 +188,7 @@ DirectMessage dm(
 Future<void> pumpMessages(
   WidgetTester tester, {
   required FakeQChat qchat,
+  FakeDmEvents? events,
   List<DocumentSummary> documents = const <DocumentSummary>[],
   String? conversationId,
   List overrides = const [],
@@ -139,6 +199,7 @@ Future<void> pumpMessages(
     ProviderScope(
       overrides: [
         qChatProvider.overrideWithValue(qchat),
+        dmEventsProvider.overrideWithValue(events ?? FakeDmEvents()),
         documentListControllerProvider.overrideWith(
           () => _FixedDocuments(documents),
         ),

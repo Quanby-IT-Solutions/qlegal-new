@@ -10,6 +10,7 @@ import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/messages/data/dm_events.dart';
 import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
@@ -19,6 +20,12 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+
+/// QChat's live events (QC-2): the app's one realtime connection, which `MessageAlerts`
+/// already holds for banners.
+final Provider<DmEvents> dmEventsProvider = Provider<DmEvents>(
+  (Ref ref) => ref.watch(messageAlertsProvider),
+);
 
 /// The Messages surface, wired (`WN-260`).
 ///
@@ -73,9 +80,26 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// A conversation with a picked person is being opened.
   bool _opening = false;
 
+  /// The open thread's live messages (QC-2). Cancelled when the thread closes, which is
+  /// also what takes the socket out of the conversation's room.
+  StreamSubscription<DirectMessage>? _live;
+
+  /// The conversation [_live] is for. Set **before** the thread is fetched, so a message
+  /// arriving while the fetch is in flight is held in [_arrivedEarly] and merged, rather
+  /// than lost between the fetch and the subscription.
+  String? _liveFor;
+  List<DirectMessage> _arrivedEarly = <DirectMessage>[];
+
+  /// Conversation updates, so the list re-reads its rows while it is on screen (QC-2).
+  StreamSubscription<String>? _updates;
+
   @override
   void initState() {
     super.initState();
+    _updates = ref
+        .read(dmEventsProvider)
+        .conversationUpdates
+        .listen((String _) => unawaited(_loadList(quiet: true, inPlace: true)));
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isNotEmpty) {
       unawaited(_openThread(DmConversation(id: id)));
@@ -88,6 +112,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     } else {
       unawaited(_loadList());
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_live?.cancel());
+    unawaited(_updates?.cancel());
+    super.dispose();
   }
 
   /// A second notification followed while this screen is open changes the query without
@@ -106,14 +137,18 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// [quiet] is for the parallel fetch behind an already-open thread: its only job is to
   /// name the peer, and a failure there must not replace a thread the user is reading
   /// with an error about a list they never asked for.
-  Future<void> _loadList({bool quiet = false}) async {
+  ///
+  /// [inPlace] keeps the rows where they are (QC-2). A conversation update arrives
+  /// without the user asking, and a list that re-sorts itself then moves the row under
+  /// their finger; a row new to the list goes on top, where a new conversation belongs.
+  Future<void> _loadList({bool quiet = false, bool inPlace = false}) async {
     try {
       final List<DmConversation> rows = await ref
           .read(qChatProvider)
           .conversations();
       if (!mounted) return;
       setState(() {
-        _conversations = rows;
+        _conversations = inPlace ? _keepingOrder(rows) : rows;
         if (!quiet) _failure = null;
         // Fill in the participants behind the open thread, if this is the one.
         final DmConversation? open = _open;
@@ -135,7 +170,69 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
+  List<DmConversation> _keepingOrder(List<DmConversation> fresh) {
+    final List<DmConversation>? shown = _conversations;
+    if (shown == null) return fresh;
+    final Map<String, DmConversation> byId = <String, DmConversation>{
+      for (final DmConversation c in fresh) c.id: c,
+    };
+    final Set<String> shownIds = <String>{
+      for (final DmConversation c in shown) c.id,
+    };
+    return <DmConversation>[
+      for (final DmConversation c in fresh)
+        if (!shownIds.contains(c.id)) c,
+      for (final DmConversation c in shown)
+        if (byId[c.id] case final DmConversation row) row,
+    ];
+  }
+
+  /// Hears [conversationId]'s messages from now until the thread closes (QC-2).
+  void _listen(String conversationId) {
+    if (_liveFor == conversationId) return;
+    _stopListening();
+    _liveFor = conversationId;
+    _live = ref
+        .read(dmEventsProvider)
+        .messagesIn(conversationId)
+        .listen(_onLive);
+  }
+
+  void _stopListening() {
+    unawaited(_live?.cancel());
+    _live = null;
+    _liveFor = null;
+    _arrivedEarly = <DirectMessage>[];
+  }
+
+  void _onLive(DirectMessage message) {
+    if (!mounted) return;
+    // Still fetching this thread: hold it, and merge it when the fetch lands.
+    if (_open?.id != _liveFor) {
+      _arrivedEarly = withMessage(_arrivedEarly, message);
+      return;
+    }
+    setState(() => _thread = withMessage(_thread, message));
+    final String selfId = ref.read(currentProfileProvider).value?.id ?? '';
+    if (message.senderId == selfId) return;
+    // Read as it lands: the reader is looking at it. Without this the conversation stays
+    // unread on the server, and the list shows a badge for a message already read.
+    unawaited(_markRead(_liveFor!));
+  }
+
+  Future<void> _markRead(String conversationId) async {
+    try {
+      await ref.read(qChatProvider).markRead(conversationId);
+      // NTF-23: the conversation's card in the centre is its unread state, and it just
+      // changed.
+      ref.invalidate(notificationCentreProvider);
+    } on Object {
+      // A read receipt that did not land is not worth interrupting a conversation for.
+    }
+  }
+
   Future<void> _openThread(DmConversation conversation) async {
+    _listen(conversation.id);
     // **Guarded, because this is the path with nothing behind it** (`WN-261`). Arriving
     // from a notification opens the thread and never loads the list, so an unread throw
     // here left `_open` and `_conversations` both null — and `build` answers that with the
@@ -146,6 +243,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       thread = await ref.read(qChatProvider).messages(conversation.id);
     } on Object catch (error) {
       if (!mounted) return;
+      _stopListening();
       final QFailure failure = FailureMapper.map(error);
       // **A conversation the server says is gone takes its notification with it**
       // (`WN-263`). The card was stored when the message arrived and nothing else would
@@ -171,7 +269,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     if (!mounted) return;
     setState(() {
       _open = conversation;
-      _thread = thread;
+      _thread = _arrivedEarly.fold(thread, withMessage);
+      _arrivedEarly = <DirectMessage>[];
       _failure = null;
       // A send that failed in a thread the user has now left is not this thread's state.
       _failed = false;
@@ -185,14 +284,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           .read(notificationPresenterProvider)
           .dismiss(supportConversationNotificationId(conversation.id)),
     );
-    try {
-      await ref.read(qChatProvider).markRead(conversation.id);
-      // NTF-23: the conversation's card in the centre is its unread state, and it just
-      // changed.
-      ref.invalidate(notificationCentreProvider);
-    } on Object {
-      // A read receipt that did not land is not worth interrupting a conversation for.
-    }
+    await _markRead(conversation.id);
   }
 
   Future<void> _send(String conversationId, String body) async {
@@ -205,7 +297,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           .read(qChatProvider)
           .send(conversationId, body);
       if (!mounted) return;
-      setState(() => _thread = <DirectMessage>[..._thread, sent]);
+      // Once: the socket may already have delivered it to the room.
+      setState(() => _thread = withMessage(_thread, sent));
     } on Object {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -354,6 +447,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
             widget.onBack();
             return;
           }
+          _stopListening();
           setState(() {
             _open = null;
             _thread = const <DirectMessage>[];
@@ -404,4 +498,22 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       onNewMessage: _startPicking,
     );
   }
+}
+
+/// [thread] with [message] in it exactly once, in time order (QC-2).
+///
+/// **One message, however many ways it arrives.** The socket delivers to the room, the
+/// sender's own `send` returns it, and a refetch lists it; an id seen before is the same
+/// message, never a second bubble. A later arrival goes after every message at or before
+/// its time, so equal times keep the order they came in.
+List<DirectMessage> withMessage(
+  List<DirectMessage> thread,
+  DirectMessage message,
+) {
+  if (thread.any((DirectMessage m) => m.id == message.id)) return thread;
+  int at = thread.length;
+  while (at > 0 && thread[at - 1].sentAt.isAfter(message.sentAt)) {
+    at--;
+  }
+  return <DirectMessage>[...thread]..insert(at, message);
 }
