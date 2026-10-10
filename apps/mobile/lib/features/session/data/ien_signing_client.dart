@@ -349,11 +349,13 @@ class HttpIenSigningClient implements IenSigningClient {
       },
     );
     final Object? body = response.data;
+    final Object? inner = body is Map<String, Object?> ? body['data'] : null;
+    final Object? row = inner is Map<String, Object?> ? inner : body;
     // A 2xx that is not an object tells us nothing. `SigningStep.unavailable()` reads as
     // "acknowledgement outstanding, no link", which is the safe direction: it withholds a
     // signing page rather than inventing one.
-    return body is Map<String, Object?>
-        ? SigningStep.fromJson(body)
+    return row is Map<String, Object?>
+        ? SigningStep.fromJson(row)
         : const SigningStep.unavailable();
   }
 
