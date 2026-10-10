@@ -4,10 +4,11 @@ import { type Reflector } from "@nestjs/core"
 import { QlegalSessionGuard } from "./qlegal-session.guard"
 
 describe("QlegalSessionGuard", () => {
-	function makeContext(req: Record<string, unknown>) {
+	function makeContext(req: Record<string, unknown>, res: Record<string, unknown> = {}) {
 		return {
 			switchToHttp: () => ({
 				getRequest: () => req,
+				getResponse: () => res,
 			}),
 			getHandler: () => Function.prototype,
 			getClass: () => Function,
@@ -28,6 +29,37 @@ describe("QlegalSessionGuard", () => {
 	it("denies protected routes without session context", () => {
 		const guard = makeGuard()
 		expect(() => guard.canActivate(makeContext({}))).toThrow(UnauthorizedException)
+	})
+
+	it("clears stale auth cookies for a protected route with a platform mismatch", () => {
+		const guard = makeGuard()
+		const res = {
+			setHeader: jest.fn(),
+			clearCookie: jest.fn(),
+		}
+
+		expect(() =>
+			guard.canActivate(
+				makeContext(
+					{
+						qlegalSessionPlatformMismatch: {
+							userId: "qlegal-user-1",
+							userPlatformId: "qlegal",
+							requestPlatformId: "notarioph",
+						},
+					},
+					res
+				)
+			)
+		).toThrow(UnauthorizedException)
+		expect(res.setHeader).toHaveBeenCalledWith(
+			"x-qlegal-auth-recovery",
+			"platform-session-mismatch"
+		)
+		expect(res.clearCookie).toHaveBeenCalledWith(
+			"__Secure-better-auth.session_token",
+			expect.objectContaining({ path: "/" })
+		)
 	})
 
 	it("allows @AllowAnonymous routes without session context", () => {

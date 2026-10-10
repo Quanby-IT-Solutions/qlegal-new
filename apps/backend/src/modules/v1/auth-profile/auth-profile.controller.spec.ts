@@ -16,6 +16,8 @@ describe("AuthProfileController platform session guard", () => {
 		const helper = source.slice(helperStart, listStart)
 		const bootstrapMethod = source.slice(bootstrapStart, ensureClientStart)
 
+		expect(helper).toContain("clearAuthSessionCookies(response)")
+		expect(helper).toContain("Session belongs to another platform. Please sign in again.")
 		expect(helper).toContain("Authentication required for this platform")
 		expect(helper).toContain("Session context does not match authenticated user")
 		expect(bootstrapMethod).toContain("const qlegal = this.requirePlatformSession(context, userId)")

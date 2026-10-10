@@ -5,7 +5,9 @@ import {
 	type ExecutionContext,
 } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
-import type { Request } from "express"
+import type { Request, Response } from "express"
+
+import { clearAuthSessionCookies } from "@/common/session/auth-cookie-cleanup"
 
 /** Metadata keys set by `@thallesp/nestjs-better-auth` `@AllowAnonymous()` / `@OptionalAuth()`. */
 const BETTER_AUTH_PUBLIC_KEY = "PUBLIC"
@@ -26,6 +28,9 @@ export class QlegalSessionGuard implements CanActivate {
 
 		const req = context.switchToHttp().getRequest<Request>()
 		if (!req.qlegalSessionContext?.userId) {
+			if (req.qlegalSessionPlatformMismatch) {
+				clearAuthSessionCookies(context.switchToHttp().getResponse<Response>())
+			}
 			throw new UnauthorizedException("Authentication required")
 		}
 		return true
