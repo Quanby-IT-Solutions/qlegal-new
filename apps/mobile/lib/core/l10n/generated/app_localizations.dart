@@ -10247,6 +10247,48 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.'**
   String get reqTimeTakenBody;
+
+  /// QC-1 (PAL-112): the control on the Messages list that starts a conversation, and the heading of the screen it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get msgNewMessage;
+
+  /// QC-1 (PAL-112): the section of support contacts on the New message screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get msgPickerSupportHeading;
+
+  /// QC-1 (PAL-112): the section listing the notaries and lawyers on the user's own requests. Not a directory: D-1 ruled out searching for people.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notaries and lawyers'**
+  String get msgPickerNotariesHeading;
+
+  /// QC-1 (PAL-112): the user has no request with a notary or lawyer on it yet. A real state, worded so it does not read as a fault.
+  ///
+  /// In en, this message translates to:
+  /// **'No one yet. A notary or lawyer appears here once they take on one of your requests.'**
+  String get msgPickerNotariesEmpty;
+
+  /// QC-1 (PAL-112): the server answered with no support contacts. Distinct from msgPickerSupportFailed, which is a failed request.
+  ///
+  /// In en, this message translates to:
+  /// **'No support contact is available right now. The hotline on the Help screen still works.'**
+  String get msgPickerSupportEmpty;
+
+  /// QC-1 (PAL-112): the request for support contacts failed. Must not read the same as msgPickerSupportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load the support contacts. Check your connection and try again.'**
+  String get msgPickerSupportFailed;
+
+  /// QC-1 (PAL-112): said while a conversation with the chosen person is being opened (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the conversation'**
+  String get msgPickerOpening;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

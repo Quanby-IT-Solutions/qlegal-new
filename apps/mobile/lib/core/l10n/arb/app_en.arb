@@ -7696,5 +7696,33 @@
   "reqTimeTakenBody": "It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.",
   "@reqTimeTakenBody": {
     "description": "CON-22 (PAL-75) — Body for reqTimeTakenTitle. Names both causes because the server cannot tell them apart."
+  },
+  "msgNewMessage": "New message",
+  "@msgNewMessage": {
+    "description": "QC-1 (PAL-112): the control on the Messages list that starts a conversation, and the heading of the screen it opens."
+  },
+  "msgPickerSupportHeading": "Support",
+  "@msgPickerSupportHeading": {
+    "description": "QC-1 (PAL-112): the section of support contacts on the New message screen."
+  },
+  "msgPickerNotariesHeading": "Your notaries and lawyers",
+  "@msgPickerNotariesHeading": {
+    "description": "QC-1 (PAL-112): the section listing the notaries and lawyers on the user's own requests. Not a directory: D-1 ruled out searching for people."
+  },
+  "msgPickerNotariesEmpty": "No one yet. A notary or lawyer appears here once they take on one of your requests.",
+  "@msgPickerNotariesEmpty": {
+    "description": "QC-1 (PAL-112): the user has no request with a notary or lawyer on it yet. A real state, worded so it does not read as a fault."
+  },
+  "msgPickerSupportEmpty": "No support contact is available right now. The hotline on the Help screen still works.",
+  "@msgPickerSupportEmpty": {
+    "description": "QC-1 (PAL-112): the server answered with no support contacts. Distinct from msgPickerSupportFailed, which is a failed request."
+  },
+  "msgPickerSupportFailed": "We could not load the support contacts. Check your connection and try again.",
+  "@msgPickerSupportFailed": {
+    "description": "QC-1 (PAL-112): the request for support contacts failed. Must not read the same as msgPickerSupportEmpty."
+  },
+  "msgPickerOpening": "Opening the conversation",
+  "@msgPickerOpening": {
+    "description": "QC-1 (PAL-112): said while a conversation with the chosen person is being opened (SF-30)."
   }
 }

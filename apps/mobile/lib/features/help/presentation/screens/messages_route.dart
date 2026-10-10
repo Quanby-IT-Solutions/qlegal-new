@@ -8,7 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
+import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -58,6 +62,16 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// button that retried the wrong thing.
   QFailure? _failure;
   Future<void> Function()? _retry;
+
+  /// The New message picker is showing (QC-1).
+  bool _picking = false;
+
+  /// The picker's support contacts. Null while they load.
+  List<DmPeer>? _supportPeers;
+  bool _supportFailed = false;
+
+  /// A conversation with a picked person is being opened.
+  bool _opening = false;
 
   @override
   void initState() {
@@ -129,9 +143,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     // screen that said "Just a moment" for as long as the user was willing to wait.
     final List<DirectMessage> thread;
     try {
-      thread = await ref
-          .read(qChatProvider)
-          .messages(conversation.id);
+      thread = await ref.read(qChatProvider).messages(conversation.id);
     } on Object catch (error) {
       if (!mounted) return;
       final QFailure failure = FailureMapper.map(error);
@@ -199,6 +211,69 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  void _startPicking() {
+    setState(() => _picking = true);
+    unawaited(_loadSupportPeers());
+  }
+
+  Future<void> _loadSupportPeers() async {
+    setState(() {
+      _supportPeers = null;
+      _supportFailed = false;
+    });
+    try {
+      final List<DmPeer> peers = await ref.read(qChatProvider).supportPeers();
+      if (!mounted) return;
+      setState(() => _supportPeers = peers);
+    } on Object {
+      if (mounted) setState(() => _supportFailed = true);
+    }
+  }
+
+  /// Opens the conversation with [peer] (QC-1).
+  ///
+  /// **An existing conversation is reopened, never duplicated.** The server's `open` gets
+  /// or creates, so asking it would be safe too; not asking is one request fewer and is the
+  /// same rule `PlatformSupportChat.start` follows (`WN-269`). The peer's name is carried
+  /// in, so the thread is headed with who it is with before the list catches up.
+  Future<void> _startWith(DmPeer peer) async {
+    final String existing = peer.existingConversationId?.trim() ?? '';
+    DmConversation conversation = DmConversation(
+      id: existing,
+      participantIds: <String>[peer.id],
+      participantNames: <String>[peer.name],
+    );
+    if (existing.isEmpty) {
+      setState(() => _opening = true);
+      try {
+        final DmConversation opened = await ref
+            .read(qChatProvider)
+            .open(peer.id);
+        conversation = opened.participantNames.isEmpty
+            ? DmConversation(
+                id: opened.id,
+                participantIds: <String>[peer.id],
+                participantNames: <String>[peer.name],
+              )
+            : opened;
+      } on Object catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _opening = false;
+          _failure = FailureMapper.map(error);
+          _retry = () => _startWith(peer);
+        });
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _opening = false;
+      _picking = false;
+    });
+    await _openThread(conversation);
   }
 
   /// The name the server put on the first message that is not the reader's own.
@@ -284,6 +359,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
             _thread = const <DirectMessage>[];
             _failed = false;
           });
+          // A conversation started from the picker is not in the list yet.
+          unawaited(_loadList(quiet: true));
         },
       );
     }
@@ -298,6 +375,23 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       );
     }
 
+    if (_picking) {
+      return NewMessageScreen(
+        supportPeers: _supportPeers,
+        supportFailed: _supportFailed,
+        notaries: workedWithPeers(
+          ref.watch(documentListControllerProvider).value?.documents ??
+              const <DocumentSummary>[],
+          selfId: ref.watch(currentProfileProvider).value?.id,
+          conversations: _conversations ?? const <DmConversation>[],
+        ),
+        isOpening: _opening,
+        onPick: (DmPeer peer) => unawaited(_startWith(peer)),
+        onRetrySupport: () => unawaited(_loadSupportPeers()),
+        onBack: () => setState(() => _picking = false),
+      );
+    }
+
     final List<DmConversation>? rows = _conversations;
     if (rows == null) return QLoadingView.standard(context);
 
@@ -307,6 +401,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       onOpen: (DmConversation c) => unawaited(_openThread(c)),
       onBack: widget.onBack,
       onRefresh: _loadList,
+      onNewMessage: _startPicking,
     );
   }
 }

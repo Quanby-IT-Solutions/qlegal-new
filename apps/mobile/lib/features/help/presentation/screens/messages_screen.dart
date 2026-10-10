@@ -27,6 +27,7 @@ class MessagesScreen extends StatelessWidget {
     required this.onOpen,
     required this.onBack,
     this.onRefresh,
+    this.onNewMessage,
   });
 
   /// Newest activity first, as the client sorts them.
@@ -40,6 +41,9 @@ class MessagesScreen extends StatelessWidget {
 
   /// Pull to refresh. Null where the caller has nothing to re-read.
   final Future<void> Function()? onRefresh;
+
+  /// Starts a conversation with someone new (QC-1). Null draws no control.
+  final VoidCallback? onNewMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +88,15 @@ class MessagesScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
+                      if (onNewMessage != null) ...<Widget>[
+                        QButton.secondary(
+                          label: l10n.msgNewMessage,
+                          icon: Icons.edit_outlined,
+                          onPressed: onNewMessage,
+                          analyticsAction: 'new_message_opened',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
 
                       if (conversations.isEmpty)
                         QGuidanceSlot(
@@ -91,8 +104,7 @@ class MessagesScreen extends StatelessWidget {
                           message: l10n.msgEmptyBody,
                         )
                       else
-                        for (final DmConversation conversation
-                            in conversations)
+                        for (final DmConversation conversation in conversations)
                           Padding(
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.xs,

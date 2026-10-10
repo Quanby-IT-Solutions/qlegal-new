@@ -1692,5 +1692,12 @@
   "reqReviewWhenRange": "«{date}, {start} ţô {end} ng»",
   "reqReviewIntroConsultationChosen": "«Çôñfîřm ţĥé ðéţáîļš béļôŵ. Ŵé'ļļ šéñð ÿôûř řéqûéšţ ţô {name}, ŵĥô ŵîļļ šéñð ÿôû á qûôţé. ng ang mga sa ay at ito para ng ang»",
   "reqTimeTakenTitle": "«Ţĥáţ ţîmé îš ñô ļôñğéř fřéé ng ang mga»",
-  "reqTimeTakenBody": "«Îţ máÿ ĥávé ĵûšţ bééñ bôôķéð, bÿ šôméôñé éļšé ôř bÿ á řéqûéšţ ÿôû áļřéáðÿ šéñţ. Çĥéçķ ÿôûř řéqûéšţš, ôř çĥôôšé áñôţĥéř ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»"
+  "reqTimeTakenBody": "«Îţ máÿ ĥávé ĵûšţ bééñ bôôķéð, bÿ šôméôñé éļšé ôř bÿ á řéqûéšţ ÿôû áļřéáðÿ šéñţ. Çĥéçķ ÿôûř řéqûéšţš, ôř çĥôôšé áñôţĥéř ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
+  "msgNewMessage": "«Ñéŵ méššáğé ng ang»",
+  "msgPickerSupportHeading": "«Šûppôřţ ng»",
+  "msgPickerNotariesHeading": "«Ÿôûř ñôţářîéš áñð ļáŵÿéřš ng ang mga»",
+  "msgPickerNotariesEmpty": "«Ñô ôñé ÿéţ. Á ñôţářÿ ôř ļáŵÿéř áppéářš ĥéřé ôñçé ţĥéÿ ţáķé ôñ ôñé ôf ÿôûř řéqûéšţš. ng ang mga sa ay at ito para ng ang»",
+  "msgPickerSupportEmpty": "«Ñô šûppôřţ çôñţáçţ îš áváîļábļé řîğĥţ ñôŵ. Ţĥé ĥôţļîñé ôñ ţĥé Ĥéļp šçřééñ šţîļļ ŵôřķš. ng ang mga sa ay at ito para ng ang»",
+  "msgPickerSupportFailed": "«Ŵé çôûļð ñôţ ļôáð ţĥé šûppôřţ çôñţáçţš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»",
+  "msgPickerOpening": "«Ôpéñîñğ ţĥé çôñvéřšáţîôñ ng ang mga»"
 }

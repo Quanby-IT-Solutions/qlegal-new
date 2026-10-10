@@ -267,6 +267,7 @@ class HttpDocumentSource implements DocumentSource {
       ),
       // CON-15 — what makes a consultation legible on the row: who, when, how long.
       purpose: purpose,
+      enpId: _nonEmpty(json['enpId']),
       enpName: json['enpName'] as String?,
       scheduledAt: _time(json['scheduledAt']),
       durationMinutes: minutes is num ? minutes.toInt() : null,
@@ -349,6 +350,10 @@ class HttpDocumentSource implements DocumentSource {
       offerCount: offers,
       // CON-15 — a consultation in the pool waits for a lawyer, not a notary.
       purpose: purpose,
+      // QC-1 — the notary already reviewing it is someone the client may message. Null
+      // in the pool, where nobody has taken it on.
+      enpId: _nonEmpty(json['enpId']),
+      enpName: json['enpName'] as String?,
     );
   }
 
@@ -374,6 +379,9 @@ class HttpDocumentSource implements DocumentSource {
 
   static DateTime? _time(Object? raw) =>
       raw is String ? DateTime.tryParse(raw)?.toUtc() : null;
+
+  static String? _nonEmpty(Object? raw) =>
+      raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
 }
 
 /// Used where documents must not be fetched.

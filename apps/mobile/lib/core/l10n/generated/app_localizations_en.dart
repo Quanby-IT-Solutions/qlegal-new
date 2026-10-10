@@ -6060,6 +6060,30 @@ class AppL10nEn extends AppL10n {
   @override
   String get reqTimeTakenBody =>
       'It may have just been booked, by someone else or by a request you already sent. Check your requests, or choose another time.';
+
+  @override
+  String get msgNewMessage => 'New message';
+
+  @override
+  String get msgPickerSupportHeading => 'Support';
+
+  @override
+  String get msgPickerNotariesHeading => 'Your notaries and lawyers';
+
+  @override
+  String get msgPickerNotariesEmpty =>
+      'No one yet. A notary or lawyer appears here once they take on one of your requests.';
+
+  @override
+  String get msgPickerSupportEmpty =>
+      'No support contact is available right now. The hotline on the Help screen still works.';
+
+  @override
+  String get msgPickerSupportFailed =>
+      'We could not load the support contacts. Check your connection and try again.';
+
+  @override
+  String get msgPickerOpening => 'Opening the conversation';
 }
 
 /// The translations for English (`en_XA`).
@@ -12319,4 +12343,29 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqTimeTakenBody =>
       '«Îţ máÿ ĥávé ĵûšţ bééñ bôôķéð, bÿ šôméôñé éļšé ôř bÿ á řéqûéšţ ÿôû áļřéáðÿ šéñţ. Çĥéçķ ÿôûř řéqûéšţš, ôř çĥôôšé áñôţĥéř ţîmé. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get msgNewMessage => '«Ñéŵ méššáğé ng ang»';
+
+  @override
+  String get msgPickerSupportHeading => '«Šûppôřţ ng»';
+
+  @override
+  String get msgPickerNotariesHeading =>
+      '«Ÿôûř ñôţářîéš áñð ļáŵÿéřš ng ang mga»';
+
+  @override
+  String get msgPickerNotariesEmpty =>
+      '«Ñô ôñé ÿéţ. Á ñôţářÿ ôř ļáŵÿéř áppéářš ĥéřé ôñçé ţĥéÿ ţáķé ôñ ôñé ôf ÿôûř řéqûéšţš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get msgPickerSupportEmpty =>
+      '«Ñô šûppôřţ çôñţáçţ îš áváîļábļé řîğĥţ ñôŵ. Ţĥé ĥôţļîñé ôñ ţĥé Ĥéļp šçřééñ šţîļļ ŵôřķš. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get msgPickerSupportFailed =>
+      '«Ŵé çôûļð ñôţ ļôáð ţĥé šûppôřţ çôñţáçţš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get msgPickerOpening => '«Ôpéñîñğ ţĥé çôñvéřšáţîôñ ng ang mga»';
 }

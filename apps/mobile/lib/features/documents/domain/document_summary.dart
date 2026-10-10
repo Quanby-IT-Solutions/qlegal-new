@@ -43,6 +43,7 @@ class DocumentSummary {
     this.cancelReasonCode,
     this.cancelledBy,
     this.purpose = AppointmentPurpose.notarization,
+    this.enpId,
     this.enpName,
     this.scheduledAt,
     this.durationMinutes,
@@ -123,6 +124,12 @@ class DocumentSummary {
   /// The lawyer or notary on the booking, as the server names them. Null in the pool.
   final String? enpName;
 
+  /// That lawyer or notary's user id (`enpId`). Null in the pool.
+  ///
+  /// **What QChat starts a conversation with** (QC-1). The people a client may message are
+  /// the ones on their own requests (D-1), and this is the id `conversations/open` takes.
+  final String? enpId;
+
   /// When the session is booked for.
   final DateTime? scheduledAt;
 
@@ -191,6 +198,7 @@ class DocumentSummary {
     // CON-15 — cached so a cold start still words a consultation as one and keeps its
     // lawyer, time and length.
     'purpose': purpose.wireName,
+    'enpId': enpId,
     'enpName': enpName,
     'scheduledAt': scheduledAt?.toUtc().toIso8601String(),
     'durationMinutes': durationMinutes,
@@ -221,6 +229,7 @@ class DocumentSummary {
       // Absent in anything cached before CON-15, which reads as a notarisation: the words
       // it was cached with.
       purpose: AppointmentPurpose.fromWire(json['purpose'] as String?),
+      enpId: json['enpId'] as String?,
       enpName: json['enpName'] as String?,
       scheduledAt: DateTime.tryParse(json['scheduledAt'] as String? ?? ''),
       durationMinutes: json['durationMinutes'] is int
@@ -238,6 +247,7 @@ class DocumentSummary {
       other.reference == reference &&
       other.offerCount == offerCount &&
       other.purpose == purpose &&
+      other.enpId == enpId &&
       other.enpName == enpName &&
       other.scheduledAt == scheduledAt &&
       other.durationMinutes == durationMinutes;
@@ -250,6 +260,7 @@ class DocumentSummary {
     reference,
     offerCount,
     purpose,
+    enpId,
     enpName,
     scheduledAt,
     durationMinutes,

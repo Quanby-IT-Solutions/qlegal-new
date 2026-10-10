@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:mobile/core/analytics/analytics_scope.dart';
+import 'package:mobile/core/analytics/analytics_service.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
+import 'package:mobile/features/help/presentation/screens/help_route.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
+import 'package:mobile/features/notifications/data/notification_presenter.dart';
+import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
+import 'package:mobile/features/notifications/domain/push_payload.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+
+import '../../../core/shell/in_memory_secure_store.dart';
+
+/// The shared QChat test harness (QC-11, PAL-122).
+///
+/// Every QChat ticket's tests go through here: one fake client that records what it was
+/// asked, one pump that builds the Messages route the way the app does (theme, string
+/// catalogue, analytics scope, the providers the route reads), so no ticket grows its own
+/// slightly different rig.
+
+/// A QChat client that answers from memory and records every call.
+class FakeQChat implements QChat {
+  FakeQChat({
+    List<DmPeer> supportPeers = const <DmPeer>[],
+    this.supportPeersFail = false,
+    List<DmConversation> conversations = const <DmConversation>[],
+    Map<String, List<DirectMessage>> threads =
+        const <String, List<DirectMessage>>{},
+    this.openAnswer,
+  }) : _supportPeers = supportPeers,
+       _conversations = conversations,
+       _threads = threads;
+
+  final List<DmPeer> _supportPeers;
+  bool supportPeersFail;
+  final List<DmConversation> _conversations;
+  final Map<String, List<DirectMessage>> _threads;
+
+  /// What `open` answers. Null answers a conversation named `opened-<peerId>`.
+  DmConversation? Function(String peerId)? openAnswer;
+
+  int supportPeersCalls = 0;
+  final List<String> opened = <String>[];
+  final List<String> threadsRead = <String>[];
+  final List<(String, String)> sent = <(String, String)>[];
+  final List<String> markedRead = <String>[];
+
+  @override
+  Future<List<DmPeer>> supportPeers() async {
+    supportPeersCalls++;
+    if (supportPeersFail) throw FailureMapper.of(FailureKind.offline);
+    return _supportPeers;
+  }
+
+  @override
+  Future<DmConversation> open(String peerId) async {
+    opened.add(peerId);
+    return openAnswer?.call(peerId) ??
+        DmConversation(id: 'opened-$peerId', participantIds: <String>[peerId]);
+  }
+
+  @override
+  Future<List<DirectMessage>> messages(String conversationId) async {
+    threadsRead.add(conversationId);
+    return _threads[conversationId] ?? const <DirectMessage>[];
+  }
+
+  @override
+  Future<DirectMessage> send(String conversationId, String body) async {
+    sent.add((conversationId, body));
+    return DirectMessage(
+      id: 'sent-${sent.length}',
+      senderId: 'me',
+      senderName: 'Me',
+      content: body,
+      sentAt: DateTime.utc(2026, 10, 10, 12),
+    );
+  }
+
+  @override
+  Future<void> markRead(String conversationId) async =>
+      markedRead.add(conversationId);
+
+  @override
+  Future<List<DmConversation>> conversations() async => _conversations;
+
+  @override
+  Future<List<DmConversation>> unread() async =>
+      _conversations.where((DmConversation c) => c.hasUnread).toList();
+}
+
+/// The signed-in user every QChat test reads as.
+const UserProfile qchatSelf = UserProfile(
+  id: 'me',
+  name: 'Maria Client',
+  email: 'maria@example.com',
+);
+
+/// One message, with only what a test usually cares about.
+DirectMessage dm(
+  String id, {
+  String senderId = 'peer',
+  String content = 'hello',
+  DateTime? at,
+}) => DirectMessage(
+  id: id,
+  senderId: senderId,
+  senderName: senderId == 'me' ? 'Me' : 'Atty. Reyes',
+  content: content,
+  sentAt: at ?? DateTime.utc(2026, 10, 10, 9),
+);
+
+/// Pumps the Messages route as the app builds it.
+///
+/// [documents] is the user's documents list, which is where QC-1's "your notaries" come
+/// from. [conversationId] opens a thread directly, as a notification does.
+Future<void> pumpMessages(
+  WidgetTester tester, {
+  required FakeQChat qchat,
+  List<DocumentSummary> documents = const <DocumentSummary>[],
+  String? conversationId,
+  List overrides = const [],
+}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  final SharedPreferences prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        qChatProvider.overrideWithValue(qchat),
+        documentListControllerProvider.overrideWith(
+          () => _FixedDocuments(documents),
+        ),
+        currentProfileProvider.overrideWith((Ref ref) async => qchatSelf),
+        notificationPresenterProvider.overrideWithValue(_SilentPresenter()),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        notificationStorageProvider.overrideWithValue(InMemorySecureStore()),
+        ...overrides,
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        locale: AppLocale.english,
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppLocale.supported,
+        home: AnalyticsScope(
+          service: AnalyticsService.disabled(),
+          child: MessagesRoute(onBack: () {}, conversationId: conversationId),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _FixedDocuments extends DocumentListController {
+  _FixedDocuments(this.rows);
+  final List<DocumentSummary> rows;
+
+  @override
+  Future<DocumentList> build() async => DocumentList(documents: rows);
+}
+
+class _SilentPresenter implements NotificationPresenter {
+  @override
+  Future<void> dismissAll() async {}
+
+  @override
+  Future<void> dismiss(String payloadId) async {}
+
+  @override
+  Future<void> show(PushPayload payload, LockScreenPreview preview) async {}
+
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+
+  @override
+  Future<String?> takeLaunchTap() async => null;
+}
