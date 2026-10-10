@@ -7,6 +7,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 
@@ -273,6 +274,9 @@ abstract interface class QChat {
   /// An attachment's bytes, by its file id.
   Future<Uint8List> attachment(String fileObjectId);
 
+  /// The content filter's terms, for warning about a draft before it is sent (QC-5).
+  Future<List<DmFilterTerm>> filterTerms();
+
   Future<void> markRead(String conversationId);
 
   /// Every conversation this user is in, newest activity first (`WN-260`).
@@ -304,6 +308,8 @@ class HttpQChat implements QChat {
   static String messagesEndpoint(String id) => '$conversationsEndpoint/$id';
   static String get attachmentUploadEndpoint =>
       '${ApiConstants.versionedUrl}/files/dm-attachment';
+  static String get filterTermsEndpoint =>
+      '${ApiConstants.versionedUrl}/messages/filter-terms';
   static String fileEndpoint(String fileObjectId) =>
       '${ApiConstants.versionedUrl}/files/${Uri.encodeComponent(fileObjectId)}';
   static String readEndpoint(String id) => '$conversationsEndpoint/$id/read';
@@ -394,16 +400,24 @@ class HttpQChat implements QChat {
     if (trimmed.isEmpty || trimmed.length > messageMaxLength) {
       throw FailureMapper.of(FailureKind.validation);
     }
-    final Response<Object?> response = await _dio.post<Object?>(
-      sendEndpoint,
-      data: <String, Object?>{
-        'conversationId': conversationId,
-        'content': trimmed,
-        // The server's own coercion, said rather than left to it (QC-3).
-        'type': fileUrl == null ? 'text' : 'file',
-        'fileUrl': ?fileUrl,
-      },
-    );
+    final Response<Object?> response;
+    try {
+      response = await _dio.post<Object?>(
+        sendEndpoint,
+        data: <String, Object?>{
+          'conversationId': conversationId,
+          'content': trimmed,
+          // The server's own coercion, said rather than left to it (QC-3).
+          'type': fileUrl == null ? 'text' : 'file',
+          'fileUrl': ?fileUrl,
+        },
+      );
+    } on DioException catch (error) {
+      // **A refusal that names its reason is not a generic failure** (QC-5).
+      final MessageBlocked? blocked = MessageBlocked.from(error.response?.data);
+      if (blocked != null) throw blocked;
+      rethrow;
+    }
     final Object? data = response.data;
     final DirectMessage? sent = data is Map<String, Object?>
         ? DirectMessage.fromJson(data)
@@ -445,6 +459,21 @@ class HttpQChat implements QChat {
     if (id is! String || id.isEmpty) throw FailureMapper.of(FailureKind.server);
     // Web's address for it (`dmFileUrlFromObjectId`), so either side can open it.
     return fileEndpoint(id);
+  }
+
+  @override
+  Future<List<DmFilterTerm>> filterTerms() async {
+    final Response<Object?> response = await _dio.get<Object?>(
+      filterTermsEndpoint,
+    );
+    final Object? body = response.data;
+    final Object? rows = body is Map<String, Object?> ? body['data'] : body;
+    if (rows is! List) return const <DmFilterTerm>[];
+    return rows
+        .whereType<Map<String, Object?>>()
+        .map(DmFilterTerm.fromJson)
+        .nonNulls
+        .toList();
   }
 
   @override
@@ -528,6 +557,10 @@ class UnavailableQChat implements QChat {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
+  Future<List<DmFilterTerm>> filterTerms() async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
   Future<void> markRead(String conversationId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
@@ -538,6 +571,37 @@ class UnavailableQChat implements QChat {
   @override
   Future<List<DmConversation>> unread() async =>
       throw FailureMapper.of(FailureKind.unknown);
+}
+
+/// The server refused a message for its content (`MESSAGE_BLOCKED`, QC-5).
+class MessageBlocked implements Exception {
+  const MessageBlocked(this.terms);
+
+  /// The terms that blocked it, as the server named them. May be empty.
+  final List<String> terms;
+
+  /// The refusal in a response body, or null when it is some other error.
+  ///
+  /// Looked for where web looks (`isMessageBlockedError`): the oRPC error's `data`, the
+  /// top level, and a nested `error`, so a change of envelope does not turn it back into
+  /// "something went wrong".
+  static MessageBlocked? from(Object? body) {
+    if (body is! Map) return null;
+    for (final Object? place in <Object?>[body['data'], body, body['error']]) {
+      if (place is Map && place['code'] == code) {
+        final Object? blocked = place['blocked'];
+        return MessageBlocked(<String>[
+          if (blocked is List)
+            for (final Object? term in blocked)
+              if (term is String && term.trim().isNotEmpty) term.trim(),
+        ]);
+      }
+    }
+    return null;
+  }
+
+  /// `MESSAGE_BLOCKED_ERROR_CODE` in `messages.service.ts`.
+  static const String code = 'MESSAGE_BLOCKED';
 }
 
 /// Why an attachment was refused before upload (QC-3).

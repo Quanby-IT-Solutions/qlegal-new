@@ -18,6 +18,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/messages/data/dm_events.dart';
+import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/notifications/data/notification_presenter.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -135,6 +136,8 @@ class FakeQChat implements QChat {
     String body, {
     String? fileUrl,
   }) async {
+    final MessageBlocked? refusal = refuseWith;
+    if (refusal != null) throw refusal;
     sent.add((conversationId, body));
     sentFileUrls.add(fileUrl);
     return DirectMessage(
@@ -156,6 +159,19 @@ class FakeQChat implements QChat {
     uploaded.add(file.displayName);
     if (uploadFails) throw FailureMapper.of(FailureKind.offline);
     return 'https://api.example/api/v1/files/up-${uploaded.length}';
+  }
+
+  /// What `filterTerms` answers; [termsFail] makes it fail instead.
+  List<DmFilterTerm> terms = const <DmFilterTerm>[];
+  bool termsFail = false;
+
+  /// When set, `send` refuses with it, as the server refuses a blocked message.
+  MessageBlocked? refuseWith;
+
+  @override
+  Future<List<DmFilterTerm>> filterTerms() async {
+    if (termsFail) throw FailureMapper.of(FailureKind.offline);
+    return terms;
   }
 
   @override

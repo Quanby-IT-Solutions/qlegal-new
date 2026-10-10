@@ -6122,6 +6122,20 @@ class AppL10nEn extends AppL10n {
   @override
   String get msgOlderFailed =>
       'We couldn\'t load earlier messages. The ones below are still here.';
+
+  @override
+  String msgBlockedDraft(String terms) {
+    return 'Your message contains $terms, which can\'t be used in messages. Edit it to send.';
+  }
+
+  @override
+  String msgBlockedSent(String terms) {
+    return 'This message wasn\'t sent because it contains $terms, which can\'t be used in messages. Your text is still here to edit.';
+  }
+
+  @override
+  String get msgBlockedSentUnnamed =>
+      'This message wasn\'t sent because it contains words that can\'t be used in messages. Your text is still here to edit.';
 }
 
 /// The translations for English (`en_XA`).
@@ -12444,4 +12458,18 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get msgOlderFailed =>
       '«Ŵé çôûļðñ\'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String msgBlockedDraft(String terms) {
+    return '«Ÿôûř méššáğé çôñţáîñš $terms, ŵĥîçĥ çáñ\'ţ bé ûšéð îñ méššáğéš. Éðîţ îţ ţô šéñð. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String msgBlockedSent(String terms) {
+    return '«Ţĥîš méššáğé ŵášñ\'ţ šéñţ béçáûšé îţ çôñţáîñš $terms, ŵĥîçĥ çáñ\'ţ bé ûšéð îñ méššáğéš. Ÿôûř ţéxţ îš šţîļļ ĥéřé ţô éðîţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+  }
+
+  @override
+  String get msgBlockedSentUnnamed =>
+      '«Ţĥîš méššáğé ŵášñ\'ţ šéñţ béçáûšé îţ çôñţáîñš ŵôřðš ţĥáţ çáñ\'ţ bé ûšéð îñ méššáğéš. Ÿôûř ţéxţ îš šţîļļ ĥéřé ţô éðîţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
 }

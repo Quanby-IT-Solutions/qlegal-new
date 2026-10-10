@@ -20,6 +20,7 @@ import 'package:mobile/features/documents/presentation/screens/add_document_rout
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/messages/data/dm_events.dart';
+import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
@@ -30,6 +31,15 @@ import 'package:mobile/features/help/presentation/screens/support_chat_screen.da
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+
+/// The content filter's terms, fetched once and kept (QC-5).
+///
+/// A failed fetch is an error here, read as no terms by the screen, so it never holds a
+/// message back; it is asked again the next time a thread opens.
+final FutureProvider<List<DmFilterTerm>> dmFilterTermsProvider =
+    FutureProvider<List<DmFilterTerm>>(
+      (Ref ref) => ref.watch(qChatProvider).filterTerms(),
+    );
 
 /// QChat's live events (QC-2): the app's one realtime connection, which `MessageAlerts`
 /// already holds for banners.
@@ -309,23 +319,45 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           .read(notificationPresenterProvider)
           .dismiss(supportConversationNotificationId(conversation.id)),
     );
+    // A word list that failed to load is asked for again with the next thread. After the
+    // fetch, never before: this runs from `initState` on a deep link, where touching
+    // the provider scope is an error (found by NTF11-T01).
+    if (ref.read(dmFilterTermsProvider).hasError) {
+      ref.invalidate(dmFilterTermsProvider);
+    }
     await _markRead(conversation.id);
   }
 
-  Future<void> _send(String conversationId, String body) async {
+  /// Sends [body]; answers whether it went, so the composer keeps a message that did
+  /// not (QC-5).
+  Future<bool> _send(String conversationId, String body) async {
+    final AppL10n l10n = context.l10n;
     setState(() {
       _sending = true;
       _failed = false;
+      _notice = null;
     });
     try {
       final DirectMessage sent = await ref
           .read(qChatProvider)
           .send(conversationId, body);
-      if (!mounted) return;
+      if (!mounted) return true;
       // Once: the socket may already have delivered it to the room.
       setState(() => _thread = withMessage(_thread, sent));
+      return true;
+    } on MessageBlocked catch (blocked) {
+      // Named, not "something went wrong": the user can fix this one (QC-5).
+      if (mounted) {
+        setState(
+          () => _notice = blocked.terms.isEmpty
+              ? l10n.msgBlockedSentUnnamed
+              : l10n.msgBlockedSent(quotedTerms(blocked.terms)),
+        );
+      }
+      return false;
     } on Object {
       if (mounted) setState(() => _failed = true);
+      return false;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -429,6 +461,22 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       if (mounted) setState(() => _loadingOlder = false);
     }
   }
+
+  /// The draft check for the screen, built once per set of terms so the screen can tell
+  /// when the terms changed (QC-5). Null while there are none: nothing to warn about.
+  List<String> Function(String draft)? _blockedTermsIn(
+    List<DmFilterTerm> terms,
+  ) {
+    if (terms.isEmpty) return null;
+    if (!identical(terms, _checkedTerms)) {
+      _checkedTerms = terms;
+      _check = (String draft) => blockedTermsIn(draft, terms);
+    }
+    return _check;
+  }
+
+  List<DmFilterTerm>? _checkedTerms;
+  List<String> Function(String draft)? _check;
 
   /// Attaches a photo or a file and sends it as its own message (QC-3).
   ///
@@ -624,6 +672,9 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         isSending: _sending,
         hasFailed: _failed,
         onAttach: () => unawaited(_attach(context, open.id)),
+        blockedTermsIn: _blockedTermsIn(
+          ref.watch(dmFilterTermsProvider).value ?? const <DmFilterTerm>[],
+        ),
         hasOlder: _hasOlder,
         isLoadingOlder: _loadingOlder,
         olderFailed: _olderFailed,

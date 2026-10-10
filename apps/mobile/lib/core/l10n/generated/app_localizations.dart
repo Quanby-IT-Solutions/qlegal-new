@@ -10349,6 +10349,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We couldn\'t load earlier messages. The ones below are still here.'**
   String get msgOlderFailed;
+
+  /// QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message contains {terms}, which can\'t be used in messages. Edit it to send.'**
+  String msgBlockedDraft(String terms);
+
+  /// QC-5 (PAL-116): the server refused the message for its content. The typed text is kept.
+  ///
+  /// In en, this message translates to:
+  /// **'This message wasn\'t sent because it contains {terms}, which can\'t be used in messages. Your text is still here to edit.'**
+  String msgBlockedSent(String terms);
+
+  /// QC-5 (PAL-116): the server refused the message for its content without naming the terms.
+  ///
+  /// In en, this message translates to:
+  /// **'This message wasn\'t sent because it contains words that can\'t be used in messages. Your text is still here to edit.'**
+  String get msgBlockedSentUnnamed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

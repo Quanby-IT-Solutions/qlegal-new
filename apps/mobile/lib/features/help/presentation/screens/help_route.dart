@@ -335,7 +335,8 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   /// Read is recorded on **opening**, not on sending: a user who reads a reply and does
   /// not answer has still read it, and leaving it unread would keep telling them about a
   /// message they have seen.
-  Future<void> _send(String conversationId, String body) async {
+  /// Answers whether the message went; the composer keeps it when it did not.
+  Future<bool> _send(String conversationId, String body) async {
     setState(() {
       _chatSending = true;
       _chatFailed = false;
@@ -344,19 +345,23 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       final DirectMessage sent = await ref
           .read(qChatProvider)
           .send(conversationId, body);
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _chatSending = false;
         _thread = <DirectMessage>[..._thread, sent];
       });
+      return true;
     } on Object {
       // The text is still in the field, which is what the copy promises. Retry is the
       // user's tap: a support message sent twice is two conversations to answer.
-      if (!mounted) return;
+      // (Until QC-5 the screen cleared the field on tap, before this answer existed,
+      // so the promise did not hold; it now clears only when this answers true.)
+      if (!mounted) return false;
       setState(() {
         _chatSending = false;
         _chatFailed = true;
       });
+      return false;
     }
   }
 

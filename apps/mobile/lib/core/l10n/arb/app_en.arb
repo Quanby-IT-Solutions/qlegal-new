@@ -7776,5 +7776,29 @@
   "msgOlderFailed": "We couldn't load earlier messages. The ones below are still here.",
   "@msgOlderFailed": {
     "description": "QC-4 (PAL-115): an older page failed to load. Shown at the top of the thread with a retry; nothing already shown is removed."
+  },
+  "msgBlockedDraft": "Your message contains {terms}, which can't be used in messages. Edit it to send.",
+  "@msgBlockedDraft": {
+    "description": "QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.",
+    "placeholders": {
+      "terms": {
+        "type": "String",
+        "example": "\"examplebrand\""
+      }
+    }
+  },
+  "msgBlockedSent": "This message wasn't sent because it contains {terms}, which can't be used in messages. Your text is still here to edit.",
+  "@msgBlockedSent": {
+    "description": "QC-5 (PAL-116): the server refused the message for its content. The typed text is kept.",
+    "placeholders": {
+      "terms": {
+        "type": "String",
+        "example": "\"examplebrand\""
+      }
+    }
+  },
+  "msgBlockedSentUnnamed": "This message wasn't sent because it contains words that can't be used in messages. Your text is still here to edit.",
+  "@msgBlockedSentUnnamed": {
+    "description": "QC-5 (PAL-116): the server refused the message for its content without naming the terms."
   }
 }

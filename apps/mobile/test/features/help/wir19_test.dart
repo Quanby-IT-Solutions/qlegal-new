@@ -486,7 +486,7 @@ void main() {
         builder: (BuildContext context) => SupportChatScreen(
           messages: thread,
           selfId: 'me',
-          onSend: (String _) {},
+          onSend: (String _) async => true,
           onBack: () {},
         ),
       );
@@ -504,7 +504,7 @@ void main() {
           messages: const <DirectMessage>[],
           selfId: '',
           hasFailed: true,
-          onSend: (String _) {},
+          onSend: (String _) async => true,
           onBack: () {},
         ),
       );
@@ -526,7 +526,7 @@ void main() {
     Widget chat(List<DirectMessage> thread) => SupportChatScreen(
       messages: thread,
       selfId: 'me',
-      onSend: (String _) {},
+      onSend: (String _) async => true,
       onBack: () {},
     );
 

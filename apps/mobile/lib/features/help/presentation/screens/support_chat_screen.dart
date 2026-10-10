@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ class SupportChatScreen extends StatefulWidget {
     this.onOpenAttachment,
     this.onReachTop,
     this.onRetryOlder,
+    this.blockedTermsIn,
     this.hasOlder = false,
     this.isLoadingOlder = false,
     this.olderFailed = false,
@@ -41,7 +43,9 @@ class SupportChatScreen extends StatefulWidget {
   /// words is worse than your own words mistaken for a reply.
   final String selfId;
 
-  final void Function(String body) onSend;
+  /// Sends [body]; answers whether it went. The composer is cleared only when it did, so
+  /// a refused or failed message keeps its text (QC-5).
+  final Future<bool> Function(String body) onSend;
   final VoidCallback onBack;
   final bool isSending;
   final bool hasFailed;
@@ -76,6 +80,10 @@ class SupportChatScreen extends StatefulWidget {
   /// Asks again after a failed older page. Null draws no retry.
   final VoidCallback? onRetryOlder;
 
+  /// The terms a draft would be refused for (QC-5). Null, or an empty answer, never
+  /// holds a message back: the server's refusal is the fallback.
+  final List<String> Function(String draft)? blockedTermsIn;
+
   /// Whether an older page exists. False draws nothing at the top and asks for nothing.
   final bool hasOlder;
   final bool isLoadingOlder;
@@ -89,6 +97,37 @@ class SupportChatScreen extends StatefulWidget {
 
 class _SupportChatScreenState extends State<SupportChatScreen> {
   final TextEditingController _controller = TextEditingController();
+
+  /// What the draft would be refused for, as the user types it (QC-5).
+  List<String> _blocked = const <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_checkDraft);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeListener(_checkDraft)
+      ..dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _checkDraft() {
+    final List<String> blocked =
+        widget.blockedTermsIn?.call(_controller.text) ?? const <String>[];
+    if (blocked.join('\u0000') == _blocked.join('\u0000')) return;
+    setState(() => _blocked = blocked);
+  }
+
+  Future<void> _submit() async {
+    final String body = _controller.text.trim();
+    if (body.isEmpty) return;
+    if (await widget.onSend(body) && mounted) _controller.clear();
+  }
 
   /// The thread's own scroll position, because a conversation does not open at the top.
   final ScrollController _scroll = ScrollController();
@@ -127,6 +166,11 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   @override
   void didUpdateWidget(SupportChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The terms may arrive after the user has started typing.
+    if (oldWidget.blockedTermsIn != widget.blockedTermsIn) {
+      _blocked =
+          widget.blockedTermsIn?.call(_controller.text) ?? const <String>[];
+    }
     // **The message under the reader's eye does not move when an older page goes in**
     // (QC-4). The page lands above what is on screen and nothing below it changes, so
     // holding the distance from the bottom holds the view. Only the insert is held: the
@@ -360,13 +404,17 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                     label: l10n.supChatSend,
                                     isLoading: widget.isSending,
                                     loadingLabel: l10n.supChatSending,
-                                    onPressed: () {
-                                      final String body = _controller.text
-                                          .trim();
-                                      if (body.isEmpty) return;
-                                      widget.onSend(body);
-                                      _controller.clear();
-                                    },
+                                    // SF-08: unavailable with its reason, never a
+                                    // silent grey button. `QButton` shows the reason on
+                                    // screen as well as saying it, so it is the warning.
+                                    onPressed: _blocked.isEmpty
+                                        ? () => unawaited(_submit())
+                                        : null,
+                                    disabledReason: _blocked.isEmpty
+                                        ? null
+                                        : l10n.msgBlockedDraft(
+                                            quotedTerms(_blocked),
+                                          ),
                                     analyticsAction: 'support_message_sent',
                                   ),
                                 ),
@@ -684,3 +732,7 @@ class _AttachmentState extends State<_Attachment> {
     );
   }
 }
+
+/// Terms as the user reads them in a sentence: each in quotes, comma-separated (QC-5).
+String quotedTerms(List<String> terms) =>
+    terms.map((String t) => '"$t"').join(', ');

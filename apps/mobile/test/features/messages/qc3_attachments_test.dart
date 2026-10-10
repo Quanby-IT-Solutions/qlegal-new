@@ -216,7 +216,7 @@ void main() {
         SupportChatScreen(
           messages: <DirectMessage>[webPdf],
           selfId: 'me',
-          onSend: (String _) {},
+          onSend: (String _) async => true,
           onBack: () {},
           onOpenAttachment: (DirectMessage m) => opened = m,
         ),

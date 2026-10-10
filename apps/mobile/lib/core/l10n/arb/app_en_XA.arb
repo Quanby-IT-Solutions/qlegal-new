@@ -1709,5 +1709,8 @@
   "msgAttachmentLabel": "«Áţţáçĥméñţ: {name} ng ang»",
   "msgAttachmentOpenFailed": "«Ŵé çôûļðñ'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»",
   "msgOlderLoading": "«Ļôáðîñğ éářļîéř méššáğéš ng ang mga»",
-  "msgOlderFailed": "«Ŵé çôûļðñ'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»"
+  "msgOlderFailed": "«Ŵé çôûļðñ'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»",
+  "msgBlockedDraft": "«Ÿôûř méššáğé çôñţáîñš {terms}, ŵĥîçĥ çáñ'ţ bé ûšéð îñ méššáğéš. Éðîţ îţ ţô šéñð. ng ang mga sa ay at ito para ng»",
+  "msgBlockedSent": "«Ţĥîš méššáğé ŵášñ'ţ šéñţ béçáûšé îţ çôñţáîñš {terms}, ŵĥîçĥ çáñ'ţ bé ûšéð îñ méššáğéš. Ÿôûř ţéxţ îš šţîļļ ĥéřé ţô éðîţ. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "msgBlockedSentUnnamed": "«Ţĥîš méššáğé ŵášñ'ţ šéñţ béçáûšé îţ çôñţáîñš ŵôřðš ţĥáţ çáñ'ţ bé ûšéð îñ méššáğéš. Ÿôûř ţéxţ îš šţîļļ ĥéřé ţô éðîţ. ng ang mga sa ay at ito para ng ang mga sa ay»"
 }

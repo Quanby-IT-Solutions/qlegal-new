@@ -259,7 +259,7 @@ Widget _help() => HelpScreen(
 );
 
 void _noop() {}
-void _ignoreString(String _) {}
+Future<bool> _ignoreString(String _) async => true;
 void _ignoreConversation(DmConversation _) {}
 void _ignoreDocument(DocumentSummary _) {}
 void _ignoreHomeDocument(HomeDocument _) {}
