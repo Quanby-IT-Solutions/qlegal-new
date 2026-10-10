@@ -181,6 +181,16 @@ export const DocumentReviewRequestSchema = z.object({
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** IEN QuickSign: active document's signing session once the ENP sent sign links. */
+	activeIenSigning: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+			linksSentAt: z.string(),
+		})
+		.nullable()
+		.optional()
+		.default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */
