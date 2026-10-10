@@ -6,6 +6,11 @@ declare global {
 	namespace Express {
 		interface Request {
 			qlegalSessionContext?: QlegalSessionContext | null
+			qlegalSessionPlatformMismatch?: {
+				userId: string
+				userPlatformId: string | null
+				requestPlatformId: string
+			}
 			/** Populated by express.json verify — required for webhook HMAC over exact request bytes */
 			rawBody?: Buffer
 			/** Set by IntegrationApiKeyGuard for `/external/*` machine clients */

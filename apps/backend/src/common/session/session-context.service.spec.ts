@@ -1,6 +1,6 @@
-import type { Request } from "express"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import type { Request } from "express"
 
 import { getAuth, resolvePlatformIdFromHeaders } from "@repo/auth"
 
@@ -8,10 +8,14 @@ import { db } from "../database/database.client"
 import { resolveUserWorkspace } from "./resolve-user-workspace"
 import { SessionContextService } from "./session-context.service"
 
-jest.mock("@repo/auth", () => ({
-	getAuth: jest.fn(),
-	resolvePlatformIdFromHeaders: jest.fn(() => "qlegal"),
-}), { virtual: true })
+jest.mock(
+	"@repo/auth",
+	() => ({
+		getAuth: jest.fn(),
+		resolvePlatformIdFromHeaders: jest.fn(() => "qlegal"),
+	}),
+	{ virtual: true }
+)
 
 jest.mock("better-auth/node", () => ({
 	fromNodeHeaders: jest.fn(),
@@ -192,11 +196,17 @@ describe("SessionContextService", () => {
 			])
 		)
 
-		const context = await new SessionContextService().resolveForRequest({
+		const req = {
 			headers: { host: "app.notario.ph" },
-		} as Request)
+		} as Request
+		const context = await new SessionContextService().resolveForRequest(req)
 
 		expect(context).toBeNull()
+		expect(req.qlegalSessionPlatformMismatch).toEqual({
+			userId: "qlegal-user-1",
+			userPlatformId: "qlegal",
+			requestPlatformId: "notarioph",
+		})
 		expect(mockResolveUserWorkspace).not.toHaveBeenCalled()
 	})
 
@@ -244,8 +254,11 @@ describe("SessionContextService", () => {
 
 	it("filters secretary memberships through same-platform sub-orgs", () => {
 		const source = readFileSync(join(__dirname, "session-context.service.ts"), "utf8")
-		const secretaryQueryStart = source.indexOf("userRow.platformRole === \"secretary\"")
-		const secretaryQuery = source.slice(secretaryQueryStart, source.indexOf(": Promise.resolve([])", secretaryQueryStart))
+		const secretaryQueryStart = source.indexOf('userRow.platformRole === "secretary"')
+		const secretaryQuery = source.slice(
+			secretaryQueryStart,
+			source.indexOf(": Promise.resolve([])", secretaryQueryStart)
+		)
 
 		expect(secretaryQuery).toContain(".innerJoin(subOrgs")
 		expect(secretaryQuery).toContain("eq(subOrgs.platformId, requestPlatformId)")

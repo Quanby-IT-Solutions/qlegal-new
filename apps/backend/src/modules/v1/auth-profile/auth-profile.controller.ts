@@ -2,9 +2,10 @@ import { Controller, Logger, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
-import type { Request } from "express"
+import type { Request, Response } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import { clearAuthSessionCookies } from "@/common/session/auth-cookie-cleanup"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
@@ -20,8 +21,15 @@ export class AuthProfileController {
 	private requirePlatformSession(context: unknown, userId: string): QlegalSessionContext {
 		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
 		if (!qlegal) {
+			const response = (context as { response?: Response }).response
+			const request = (context as { request?: Request }).request
+			if (request?.qlegalSessionPlatformMismatch) {
+				clearAuthSessionCookies(response)
+			}
 			throw new ORPCError("UNAUTHORIZED", {
-				message: "Authentication required for this platform",
+				message: request?.qlegalSessionPlatformMismatch
+					? "Session belongs to another platform. Please sign in again."
+					: "Authentication required for this platform",
 			})
 		}
 		if (qlegal.userId !== userId) {

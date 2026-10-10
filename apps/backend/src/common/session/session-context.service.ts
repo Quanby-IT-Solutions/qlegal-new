@@ -105,6 +105,11 @@ export class SessionContextService {
 				userPlatformId: userRow.platformId,
 				requestPlatformId,
 			})
+			req.qlegalSessionPlatformMismatch = {
+				userId,
+				userPlatformId: userRow.platformId,
+				requestPlatformId,
+			}
 			return null
 		}
 
