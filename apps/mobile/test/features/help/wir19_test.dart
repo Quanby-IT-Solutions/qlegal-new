@@ -264,7 +264,7 @@ void main() {
   group('WIR19-T03 — the thread', () {
     test('messages read oldest first, whatever order they arrive in', () async {
       // The route pages newest-first, which is right for fetching and wrong for reading.
-      final List<DirectMessage> thread = await HttpQChat(
+      final List<DirectMessage> thread = (await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{
@@ -279,7 +279,7 @@ void main() {
             },
           ),
         ),
-      ).messages('conv-1');
+      ).messages('conv-1')).items;
       expect(thread.map((DirectMessage m) => m.content), <String>[
         'First',
         'Second',
@@ -289,7 +289,7 @@ void main() {
     test('a platform notice is marked as one', () async {
       // A notice presented as something a person typed is a message the user replies to
       // and gets no answer.
-      final List<DirectMessage> thread = await HttpQChat(
+      final List<DirectMessage> thread = (await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{
@@ -299,7 +299,7 @@ void main() {
             },
           ),
         ),
-      ).messages('conv-1');
+      ).messages('conv-1')).items;
       expect(
         <String, bool>{for (final DirectMessage m in thread) m.id: m.isSystem},
         <String, bool>{'m1': true, 'm2': false},

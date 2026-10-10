@@ -44,8 +44,10 @@ class _RecordingPresenter implements NotificationPresenter {
 /// A thread that loads, with nothing else to say.
 class _Support implements QChat {
   @override
-  Future<List<DirectMessage>> messages(String conversationId) async =>
-      const <DirectMessage>[];
+  Future<DmMessagePage> messages(
+    String conversationId, {
+    String? before,
+  }) async => const DmMessagePage(items: <DirectMessage>[]);
 
   @override
   Future<List<DmConversation>> conversations() async =>

@@ -93,11 +93,40 @@ class FakeQChat implements QChat {
         DmConversation(id: 'opened-$peerId', participantIds: <String>[peerId]);
   }
 
+  /// Every `before` cursor a thread read was asked with, in order (null: newest page).
+  final List<String?> pagesAsked = <String?>[];
+
+  /// Older pages by the cursor that asks for them (QC-4): the items, and the next cursor
+  /// (null: that page is the oldest). A cursor with no entry fails, as a dropped
+  /// connection would.
+  Map<String, (List<DirectMessage>, String?)> olderPages =
+      <String, (List<DirectMessage>, String?)>{};
+
+  /// The newest page's next cursor; null means the thread has no older page.
+  String? firstCursor;
+
   @override
-  Future<List<DirectMessage>> messages(String conversationId) async {
+  Future<DmMessagePage> messages(
+    String conversationId, {
+    String? before,
+  }) async {
     threadsRead.add(conversationId);
+    pagesAsked.add(before);
     await holdThreads?.future;
-    return _threads[conversationId] ?? const <DirectMessage>[];
+    if (before == null) {
+      return DmMessagePage(
+        items: _threads[conversationId] ?? const <DirectMessage>[],
+        hasMore: firstCursor != null,
+        nextCursor: firstCursor,
+      );
+    }
+    final (List<DirectMessage>, String?)? page = olderPages[before];
+    if (page == null) throw FailureMapper.of(FailureKind.offline);
+    return DmMessagePage(
+      items: page.$1,
+      hasMore: page.$2 != null,
+      nextCursor: page.$2,
+    );
   }
 
   @override

@@ -6115,6 +6115,13 @@ class AppL10nEn extends AppL10n {
   @override
   String get msgAttachmentOpenFailed =>
       'We couldn\'t open that attachment. Try again in a moment.';
+
+  @override
+  String get msgOlderLoading => 'Loading earlier messages';
+
+  @override
+  String get msgOlderFailed =>
+      'We couldn\'t load earlier messages. The ones below are still here.';
 }
 
 /// The translations for English (`en_XA`).
@@ -12430,4 +12437,11 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get msgAttachmentOpenFailed =>
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get msgOlderLoading => '«Ļôáðîñğ éářļîéř méššáğéš ng ang mga»';
+
+  @override
+  String get msgOlderFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»';
 }

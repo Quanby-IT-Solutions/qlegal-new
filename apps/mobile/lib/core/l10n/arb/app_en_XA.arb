@@ -1707,5 +1707,7 @@
   "msgAttachTooLarge": "«Ţĥáţ fîļé îš bîğğéř ţĥáñ {limit}, ţĥé môšţ á méššáğé çáñ çářřÿ. ng ang mga sa ay at ito»",
   "msgAttachmentUnnamed": "«Áţţáçĥméñţ ng ang»",
   "msgAttachmentLabel": "«Áţţáçĥméñţ: {name} ng ang»",
-  "msgAttachmentOpenFailed": "«Ŵé çôûļðñ'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»"
+  "msgAttachmentOpenFailed": "«Ŵé çôûļðñ'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»",
+  "msgOlderLoading": "«Ļôáðîñğ éářļîéř méššáğéš ng ang mga»",
+  "msgOlderFailed": "«Ŵé çôûļðñ'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»"
 }

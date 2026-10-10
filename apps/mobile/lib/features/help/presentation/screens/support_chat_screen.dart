@@ -27,6 +27,11 @@ class SupportChatScreen extends StatefulWidget {
     this.notice,
     this.loadAttachment,
     this.onOpenAttachment,
+    this.onReachTop,
+    this.onRetryOlder,
+    this.hasOlder = false,
+    this.isLoadingOlder = false,
+    this.olderFailed = false,
   });
 
   final List<DirectMessage> messages;
@@ -64,6 +69,19 @@ class SupportChatScreen extends StatefulWidget {
 
   /// Opens a message's attachment in full.
   final void Function(DirectMessage message)? onOpenAttachment;
+
+  /// Asks for the next older page when the reader reaches the top (QC-4).
+  final VoidCallback? onReachTop;
+
+  /// Asks again after a failed older page. Null draws no retry.
+  final VoidCallback? onRetryOlder;
+
+  /// Whether an older page exists. False draws nothing at the top and asks for nothing.
+  final bool hasOlder;
+  final bool isLoadingOlder;
+
+  /// The last older page failed; a retry is offered at the top.
+  final bool olderFailed;
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -106,6 +124,38 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     });
   }
 
+  @override
+  void didUpdateWidget(SupportChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // **The message under the reader's eye does not move when an older page goes in**
+    // (QC-4). The page lands above what is on screen and nothing below it changes, so
+    // holding the distance from the bottom holds the view. Only the insert is held: the
+    // spinner and the retry are meant to be seen, and holding them too put them above
+    // the top of the screen for a reader already there. Following the end needs no
+    // help: `_follow` already keeps it there.
+    final bool topChanged =
+        oldWidget.messages.isNotEmpty &&
+        widget.messages.isNotEmpty &&
+        oldWidget.messages.first.id != widget.messages.first.id;
+    if (!topChanged || _atEnd || !_scroll.hasClients) return;
+    final ScrollPosition before = _scroll.position;
+    if (!before.hasContentDimensions) return;
+    final double fromBottom = before.maxScrollExtent - before.pixels;
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted || !_scroll.hasClients) return;
+      final ScrollPosition after = _scroll.position;
+      after.jumpTo(
+        (after.maxScrollExtent - fromBottom).clamp(
+          after.minScrollExtent,
+          after.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
+  /// How close to the top counts as reaching it.
+  static const double _topSlack = 200;
+
   /// The reader's own scrolling is the only thing that decides whether the end is still
   /// being followed. A programmatic jump ends at the bottom and leaves it true, which is
   /// the same answer this arrives at.
@@ -115,6 +165,14 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             notification.dragDetails != null)) {
       final ScrollMetrics metrics = notification.metrics;
       _atEnd = metrics.maxScrollExtent - metrics.pixels <= _followSlack;
+      // Near the top: the next older page, once. Not while one is loading or has just
+      // failed, and never when there is none (QC-4).
+      if (widget.hasOlder &&
+          !widget.isLoadingOlder &&
+          !widget.olderFailed &&
+          metrics.pixels - metrics.minScrollExtent <= _topSlack) {
+        widget.onReachTop?.call();
+      }
     }
     return false;
   }
@@ -332,6 +390,29 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        if (widget.isLoadingOlder)
+                          Semantics(
+                            liveRegion: true,
+                            label: l10n.msgOlderLoading,
+                            child: const Padding(
+                              padding: EdgeInsets.only(bottom: AppSpacing.md),
+                              child: Center(child: CircularProgressIndicator()),
+                            ),
+                          )
+                        else if (widget.olderFailed &&
+                            widget.onRetryOlder != null)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.md,
+                            ),
+                            child: QGuidanceSlot(
+                              message: l10n.msgOlderFailed,
+                              action: QButton.secondary(
+                                label: l10n.shellRetryAction,
+                                onPressed: widget.onRetryOlder,
+                              ),
+                            ),
+                          ),
 
                         if (widget.messages.isEmpty)
                           // Never an unexplained blank (FR-GEN-09): an empty thread invites the

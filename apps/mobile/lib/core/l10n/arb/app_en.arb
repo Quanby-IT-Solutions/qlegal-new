@@ -7768,5 +7768,13 @@
   "msgAttachmentOpenFailed": "We couldn't open that attachment. Try again in a moment.",
   "@msgAttachmentOpenFailed": {
     "description": "QC-3 (PAL-114): fetching an attachment to view it failed."
+  },
+  "msgOlderLoading": "Loading earlier messages",
+  "@msgOlderLoading": {
+    "description": "QC-4 (PAL-115): said while an older page of the conversation loads at the top of the thread (SF-30)."
+  },
+  "msgOlderFailed": "We couldn't load earlier messages. The ones below are still here.",
+  "@msgOlderFailed": {
+    "description": "QC-4 (PAL-115): an older page failed to load. Shown at the top of the thread with a retry; nothing already shown is removed."
   }
 }

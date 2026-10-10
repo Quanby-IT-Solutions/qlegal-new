@@ -100,6 +100,12 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   String? _liveFor;
   List<DirectMessage> _arrivedEarly = <DirectMessage>[];
 
+  /// Paging back through the open thread (QC-4).
+  bool _hasOlder = false;
+  String? _olderCursor;
+  bool _loadingOlder = false;
+  bool _olderFailed = false;
+
   /// An attachment is uploading, and what there is to say about the last one (QC-3).
   bool _uploading = false;
   String? _notice;
@@ -252,9 +258,9 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     // here left `_open` and `_conversations` both null — and `build` answers that with the
     // loading view. A stale conversation id, a dropped connection or a refusal produced a
     // screen that said "Just a moment" for as long as the user was willing to wait.
-    final List<DirectMessage> thread;
+    final DmMessagePage page;
     try {
-      thread = await ref.read(qChatProvider).messages(conversation.id);
+      page = await ref.read(qChatProvider).messages(conversation.id);
     } on Object catch (error) {
       if (!mounted) return;
       _stopListening();
@@ -283,7 +289,11 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     if (!mounted) return;
     setState(() {
       _open = conversation;
-      _thread = _arrivedEarly.fold(thread, withMessage);
+      _thread = _arrivedEarly.fold(page.items, withMessage);
+      _hasOlder = page.hasMore;
+      _olderCursor = page.nextCursor;
+      _loadingOlder = false;
+      _olderFailed = false;
       _arrivedEarly = <DirectMessage>[];
       _failure = null;
       // A send that failed in a thread the user has now left is not this thread's state.
@@ -382,6 +392,42 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       _picking = false;
     });
     await _openThread(conversation);
+  }
+
+  /// The next older page of the open thread (QC-4), asked with the oldest id held.
+  ///
+  /// A failure keeps everything already on screen and offers a retry; it never empties
+  /// the thread or sends the reader back to the end.
+  ///
+  /// After a failure only [retry] asks again: the drag that reached the top keeps
+  /// reporting it until the screen redraws, and each report would be another request
+  /// for a page that just failed.
+  Future<void> _loadOlder({bool retry = false}) async {
+    final String? conversationId = _open?.id;
+    final String? cursor = _olderCursor;
+    if (conversationId == null || cursor == null || !_hasOlder) return;
+    if (_loadingOlder || (_olderFailed && !retry)) return;
+    setState(() {
+      _loadingOlder = true;
+      _olderFailed = false;
+    });
+    try {
+      final DmMessagePage page = await ref
+          .read(qChatProvider)
+          .messages(conversationId, before: cursor);
+      if (!mounted || _open?.id != conversationId) return;
+      setState(() {
+        _thread = page.items.fold(_thread, withMessage);
+        _hasOlder = page.hasMore;
+        _olderCursor = page.nextCursor;
+      });
+    } on Object {
+      if (mounted && _open?.id == conversationId) {
+        setState(() => _olderFailed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
   }
 
   /// Attaches a photo or a file and sends it as its own message (QC-3).
@@ -578,6 +624,11 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         isSending: _sending,
         hasFailed: _failed,
         onAttach: () => unawaited(_attach(context, open.id)),
+        hasOlder: _hasOlder,
+        isLoadingOlder: _loadingOlder,
+        olderFailed: _olderFailed,
+        onReachTop: () => unawaited(_loadOlder()),
+        onRetryOlder: () => unawaited(_loadOlder(retry: true)),
         isUploading: _uploading,
         notice: _notice,
         loadAttachment: (String id) => ref.read(qChatProvider).attachment(id),

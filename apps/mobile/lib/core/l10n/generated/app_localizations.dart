@@ -10337,6 +10337,18 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'We couldn\'t open that attachment. Try again in a moment.'**
   String get msgAttachmentOpenFailed;
+
+  /// QC-4 (PAL-115): said while an older page of the conversation loads at the top of the thread (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Loading earlier messages'**
+  String get msgOlderLoading;
+
+  /// QC-4 (PAL-115): an older page failed to load. Shown at the top of the thread with a retry; nothing already shown is removed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load earlier messages. The ones below are still here.'**
+  String get msgOlderFailed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

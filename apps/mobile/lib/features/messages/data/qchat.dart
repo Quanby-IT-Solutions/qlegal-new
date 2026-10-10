@@ -222,6 +222,21 @@ class DirectMessage {
   }
 }
 
+/// One page of a thread (QC-4): oldest first, and whether an older page exists.
+class DmMessagePage {
+  const DmMessagePage({
+    required this.items,
+    this.hasMore = false,
+    this.nextCursor,
+  });
+
+  final List<DirectMessage> items;
+  final bool hasMore;
+
+  /// The oldest message id on this page: what the next, older page is asked with.
+  final String? nextCursor;
+}
+
 /// QChat, the platform's direct messaging (WIR-19, FR-SUP-01..03, INT-09; QC-1).
 ///
 /// **Named for the product, not for one of its sources** (QC-1). This began as support
@@ -235,7 +250,9 @@ abstract interface class QChat {
   /// Gets or creates the conversation with [peerId].
   Future<DmConversation> open(String peerId);
 
-  Future<List<DirectMessage>> messages(String conversationId);
+  /// One page of [conversationId], oldest first: the newest page, or with [before] the
+  /// page of messages older than that message id (QC-4).
+  Future<DmMessagePage> messages(String conversationId, {String? before});
 
   /// Sends [body]; with [fileUrl], as a file message (QC-3).
   Future<DirectMessage> send(
@@ -323,25 +340,48 @@ class HttpQChat implements QChat {
     return conversation;
   }
 
+  /// How many messages a page asks for: the contract's default, said explicitly.
+  static const int pageSize = 50;
+
   @override
-  Future<List<DirectMessage>> messages(String conversationId) async {
+  Future<DmMessagePage> messages(
+    String conversationId, {
+    String? before,
+  }) async {
     final Response<Object?> response = await _dio.get<Object?>(
       messagesEndpoint(conversationId),
+      // **Both of the contract's paging inputs** (QC-4). Neither was sent, so every
+      // thread was its newest fifty messages and nothing said there were more.
+      queryParameters: <String, Object?>{'limit': pageSize, 'before': ?before},
     );
     final Object? body = response.data;
     // The route returns `{ items, hasMore, nextCursor }` — newest page first.
-    final Object? rows = body is Map<String, Object?> ? body['items'] : body;
-    if (rows is! List) return const <DirectMessage>[];
-    return rows
-        .whereType<Map<String, Object?>>()
-        .map(DirectMessage.fromJson)
-        .nonNulls
-        .toList()
-      // Oldest first for reading. The server pages newest-first, which is right for
-      // fetching and wrong for display.
-      ..sort(
-        (DirectMessage a, DirectMessage b) => a.sentAt.compareTo(b.sentAt),
-      );
+    final Map<String, Object?>? page = body is Map<String, Object?>
+        ? body
+        : null;
+    final Object? rows = page != null ? page['items'] : body;
+    final List<DirectMessage> items = rows is! List
+        ? <DirectMessage>[]
+        : (rows
+              .whereType<Map<String, Object?>>()
+              .map(DirectMessage.fromJson)
+              .nonNulls
+              .toList()
+            // Oldest first for reading. The server pages newest-first, which is right
+            // for fetching and wrong for display.
+            ..sort(
+              (DirectMessage a, DirectMessage b) =>
+                  a.sentAt.compareTo(b.sentAt),
+            ));
+    final Object? cursor = page?['nextCursor'];
+    return DmMessagePage(
+      items: items,
+      // No cursor is no further page, whatever `hasMore` says: there would be nothing
+      // to ask for it with.
+      hasMore:
+          page?['hasMore'] == true && cursor is String && cursor.isNotEmpty,
+      nextCursor: cursor is String && cursor.isNotEmpty ? cursor : null,
+    );
   }
 
   @override
@@ -464,8 +504,10 @@ class UnavailableQChat implements QChat {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<List<DirectMessage>> messages(String conversationId) async =>
-      throw FailureMapper.of(FailureKind.unknown);
+  Future<DmMessagePage> messages(
+    String conversationId, {
+    String? before,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<DirectMessage> send(
