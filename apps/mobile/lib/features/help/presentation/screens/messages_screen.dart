@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -30,12 +30,12 @@ class MessagesScreen extends StatelessWidget {
   });
 
   /// Newest activity first, as the client sorts them.
-  final List<SupportConversation> conversations;
+  final List<DmConversation> conversations;
 
   /// Whose view this is, so the row names the *other* party (web's `getPeerName`).
   final String? selfId;
 
-  final void Function(SupportConversation conversation) onOpen;
+  final void Function(DmConversation conversation) onOpen;
   final VoidCallback onBack;
 
   /// Pull to refresh. Null where the caller has nothing to re-read.
@@ -91,7 +91,7 @@ class MessagesScreen extends StatelessWidget {
                           message: l10n.msgEmptyBody,
                         )
                       else
-                        for (final SupportConversation conversation
+                        for (final DmConversation conversation
                             in conversations)
                           Padding(
                             padding: const EdgeInsets.only(
@@ -123,7 +123,7 @@ class _ConversationRow extends StatelessWidget {
     required this.onOpen,
   });
 
-  final SupportConversation conversation;
+  final DmConversation conversation;
   final String? selfId;
   final VoidCallback onOpen;
 

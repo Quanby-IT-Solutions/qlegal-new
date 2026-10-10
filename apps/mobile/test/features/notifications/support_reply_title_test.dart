@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -12,10 +12,10 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 
 import '../../core/shell/in_memory_secure_store.dart';
 
-class _Support implements SupportMessages {
+class _Support implements QChat {
   @override
-  Future<List<SupportConversation>> unread() async => <SupportConversation>[
-    SupportConversation(
+  Future<List<DmConversation>> unread() async => <DmConversation>[
+    DmConversation(
       id: 'c1',
       unreadCount: 1,
       lastMessageAt: DateTime(2026, 10, 2, 9),
@@ -45,7 +45,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         notificationStorageProvider.overrideWithValue(InMemorySecureStore()),
-        supportMessagesProvider.overrideWithValue(_Support()),
+        qChatProvider.overrideWithValue(_Support()),
         currentProfileProvider.overrideWith((Ref ref) async => null),
         localeControllerProvider.overrideWith(_TestLocale.new),
       ],

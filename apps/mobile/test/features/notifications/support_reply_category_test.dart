@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
@@ -21,12 +21,12 @@ import 'package:mobile/shared/widgets/widgets.dart';
 import '../../core/shell/in_memory_secure_store.dart';
 
 /// Answers `unread()` with a fixed list; everything else is unused here.
-class _Support implements SupportMessages {
+class _Support implements QChat {
   _Support(this.unreadConversations);
-  final List<SupportConversation> unreadConversations;
+  final List<DmConversation> unreadConversations;
 
   @override
-  Future<List<SupportConversation>> unread() async => unreadConversations;
+  Future<List<DmConversation>> unread() async => unreadConversations;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -45,7 +45,7 @@ void main() {
   final AppL10n l10n = lookupAppL10n(AppLocale.english);
   final DateTime at = DateTime.utc(2026, 10, 1, 4);
   const LockScreenPreview redacted = LockScreenPreview(title: '', body: '');
-  final SupportConversation conversation = SupportConversation(
+  final DmConversation conversation = DmConversation(
     id: 'c1',
     unreadCount: 1,
     lastMessageAt: at,
@@ -67,8 +67,8 @@ void main() {
       overrides: [
         notificationStorageProvider.overrideWithValue(vault),
         sharedPreferencesProvider.overrideWithValue(_prefs),
-        supportMessagesProvider.overrideWithValue(
-          _Support(<SupportConversation>[conversation]),
+        qChatProvider.overrideWithValue(
+          _Support(<DmConversation>[conversation]),
         ),
         currentProfileProvider.overrideWith((Ref ref) async => null),
       ],

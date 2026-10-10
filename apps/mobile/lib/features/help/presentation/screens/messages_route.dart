@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -41,14 +41,14 @@ class MessagesRoute extends ConsumerStatefulWidget {
 
 class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// The open thread, or null while the list is showing.
-  SupportConversation? _open;
+  DmConversation? _open;
   List<DirectMessage> _thread = const <DirectMessage>[];
   bool _sending = false;
   bool _failed = false;
 
   /// The list, once asked for. Null until then — distinct from an empty list, which is a
   /// real answer and renders the empty state.
-  List<SupportConversation>? _conversations;
+  List<DmConversation>? _conversations;
 
   /// What went wrong, and what trying again would mean (`WN-261`).
   ///
@@ -64,7 +64,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     super.initState();
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isNotEmpty) {
-      unawaited(_openThread(SupportConversation(id: id)));
+      unawaited(_openThread(DmConversation(id: id)));
       // **In parallel, and only for the name** (`WN-266`). A deep link carries an id and
       // nothing else, so the thread would open headed "Message us" with no indication of
       // who is at the other end. The list is what knows the participants; it is fetched
@@ -84,7 +84,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isEmpty || id == oldWidget.conversationId?.trim()) return;
     if (_open?.id == id) return;
-    unawaited(_openThread(SupportConversation(id: id)));
+    unawaited(_openThread(DmConversation(id: id)));
   }
 
   /// Fetches the conversation list.
@@ -94,17 +94,17 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// with an error about a list they never asked for.
   Future<void> _loadList({bool quiet = false}) async {
     try {
-      final List<SupportConversation> rows = await ref
-          .read(supportMessagesProvider)
+      final List<DmConversation> rows = await ref
+          .read(qChatProvider)
           .conversations();
       if (!mounted) return;
       setState(() {
         _conversations = rows;
         if (!quiet) _failure = null;
         // Fill in the participants behind the open thread, if this is the one.
-        final SupportConversation? open = _open;
+        final DmConversation? open = _open;
         if (open != null && open.participantNames.isEmpty) {
-          for (final SupportConversation row in rows) {
+          for (final DmConversation row in rows) {
             if (row.id == open.id) {
               _open = row;
               break;
@@ -121,7 +121,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     }
   }
 
-  Future<void> _openThread(SupportConversation conversation) async {
+  Future<void> _openThread(DmConversation conversation) async {
     // **Guarded, because this is the path with nothing behind it** (`WN-261`). Arriving
     // from a notification opens the thread and never loads the list, so an unread throw
     // here left `_open` and `_conversations` both null — and `build` answers that with the
@@ -130,7 +130,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final List<DirectMessage> thread;
     try {
       thread = await ref
-          .read(supportMessagesProvider)
+          .read(qChatProvider)
           .messages(conversation.id);
     } on Object catch (error) {
       if (!mounted) return;
@@ -174,7 +174,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           .dismiss(supportConversationNotificationId(conversation.id)),
     );
     try {
-      await ref.read(supportMessagesProvider).markRead(conversation.id);
+      await ref.read(qChatProvider).markRead(conversation.id);
       // NTF-23: the conversation's card in the centre is its unread state, and it just
       // changed.
       ref.invalidate(notificationCentreProvider);
@@ -190,7 +190,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     });
     try {
       final DirectMessage sent = await ref
-          .read(supportMessagesProvider)
+          .read(qChatProvider)
           .send(conversationId, body);
       if (!mounted) return;
       setState(() => _thread = <DirectMessage>[..._thread, sent]);
@@ -230,7 +230,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   );
 
   Widget _body(BuildContext context) {
-    final SupportConversation? open = _open;
+    final DmConversation? open = _open;
     if (open != null) {
       return SupportChatScreen(
         // Who this is, in order of how much the app can trust it: the conversation's own
@@ -298,13 +298,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       );
     }
 
-    final List<SupportConversation>? rows = _conversations;
+    final List<DmConversation>? rows = _conversations;
     if (rows == null) return QLoadingView.standard(context);
 
     return MessagesScreen(
       conversations: rows,
       selfId: ref.watch(currentProfileProvider).value?.id,
-      onOpen: (SupportConversation c) => unawaited(_openThread(c)),
+      onOpen: (DmConversation c) => unawaited(_openThread(c)),
       onBack: widget.onBack,
       onRefresh: _loadList,
     );

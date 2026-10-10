@@ -5,7 +5,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A conversation with a person at QLegal (WIR-19, FR-SUP-01, FR-SUP-02).

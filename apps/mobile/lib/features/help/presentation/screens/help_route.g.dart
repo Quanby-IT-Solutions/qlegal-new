@@ -62,50 +62,48 @@ String _$supportTicketsHash() => r'40601b9022d7410c8364e7ecaf5c47eef6bfbedf';
 
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 
-@ProviderFor(supportMessages)
-const supportMessagesProvider = SupportMessagesProvider._();
+@ProviderFor(qChat)
+const qChatProvider = QChatProvider._();
 
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 
-final class SupportMessagesProvider
-    extends
-        $FunctionalProvider<SupportMessages, SupportMessages, SupportMessages>
-    with $Provider<SupportMessages> {
+final class QChatProvider extends $FunctionalProvider<QChat, QChat, QChat>
+    with $Provider<QChat> {
   /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
-  const SupportMessagesProvider._()
+  const QChatProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'supportMessagesProvider',
+        name: r'qChatProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$supportMessagesHash();
+  String debugGetCreateSourceHash() => _$qChatHash();
 
   @$internal
   @override
-  $ProviderElement<SupportMessages> $createElement($ProviderPointer pointer) =>
+  $ProviderElement<QChat> $createElement($ProviderPointer pointer) =>
       $ProviderElement(pointer);
 
   @override
-  SupportMessages create(Ref ref) {
-    return supportMessages(ref);
+  QChat create(Ref ref) {
+    return qChat(ref);
   }
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(SupportMessages value) {
+  Override overrideWithValue(QChat value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<SupportMessages>(value),
+      providerOverride: $SyncValueProvider<QChat>(value),
     );
   }
 }
 
-String _$supportMessagesHash() => r'71949b92ae439bb137b6195dfe343f27c82e67e6';
+String _$qChatHash() => r'948861f0e1a0064ef64fadd98ddb4ed27f34bea8';
 
 /// Who is available to message right now.
 ///
@@ -127,13 +125,11 @@ const supportPeersProvider = SupportPeersProvider._();
 final class SupportPeersProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<SupportPeer>>,
-          List<SupportPeer>,
-          FutureOr<List<SupportPeer>>
+          AsyncValue<List<DmPeer>>,
+          List<DmPeer>,
+          FutureOr<List<DmPeer>>
         >
-    with
-        $FutureModifier<List<SupportPeer>>,
-        $FutureProvider<List<SupportPeer>> {
+    with $FutureModifier<List<DmPeer>>, $FutureProvider<List<DmPeer>> {
   /// Who is available to message right now.
   ///
   /// **Asked, never assumed.** FR-SUP-01's criterion is that the chat control is never drawn
@@ -156,14 +152,14 @@ final class SupportPeersProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<SupportPeer>> $createElement(
+  $FutureProviderElement<List<DmPeer>> $createElement(
     $ProviderPointer pointer,
   ) => $FutureProviderElement(pointer);
 
   @override
-  FutureOr<List<SupportPeer>> create(Ref ref) {
+  FutureOr<List<DmPeer>> create(Ref ref) {
     return supportPeers(ref);
   }
 }
 
-String _$supportPeersHash() => r'f05259df458718d4217b4ee08e70a025141537b9';
+String _$supportPeersHash() => r'2b3c61ee02eccc7e61ee4e6a98b0820adc29e7ab';

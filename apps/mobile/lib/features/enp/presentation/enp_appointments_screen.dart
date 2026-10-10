@@ -261,7 +261,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   });
   Future<void> _message(EnpRecord row) => _act(row.id, () async {
     final conversation = await ref
-        .read(supportMessagesProvider)
+        .read(qChatProvider)
         .open(row.text('clientId'));
     if (mounted) {
       await context.push(

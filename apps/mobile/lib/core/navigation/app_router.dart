@@ -12,7 +12,7 @@ import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/sign_in_code_route.dart';
 import 'package:mobile/features/ops/domain/operational_state.dart';
 import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';

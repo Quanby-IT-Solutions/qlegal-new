@@ -473,7 +473,7 @@ final class MessageAlertsProvider
   }
 }
 
-String _$messageAlertsHash() => r'ffcb08c55e28f8abf72815742d38f90caba9e327';
+String _$messageAlertsHash() => r'6b7f48255b35c0febf3b6b1f19c6520128e20b47';
 
 @ProviderFor(pushDelivery)
 const pushDeliveryProvider = PushDeliveryProvider._();
@@ -830,7 +830,7 @@ final class NotificationCentreProvider
 }
 
 String _$notificationCentreHash() =>
-    r'4766891192b8c810c079c0c9620befc87e2e87a0';
+    r'dc07ccfba315c6b39bca28448d03ed80e6dfe7f6';
 
 /// The notification centre's contents (FR-NOT-04).
 

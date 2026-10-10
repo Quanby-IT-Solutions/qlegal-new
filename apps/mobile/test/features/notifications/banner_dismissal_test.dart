@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/notifications/data/device_notification_presenter.dart';
@@ -42,18 +42,17 @@ class _RecordingPresenter implements NotificationPresenter {
 }
 
 /// A thread that loads, with nothing else to say.
-class _Support implements SupportMessages {
+class _Support implements QChat {
   @override
   Future<List<DirectMessage>> messages(String conversationId) async =>
       const <DirectMessage>[];
 
   @override
-  Future<List<SupportConversation>> conversations() async =>
-      const <SupportConversation>[];
+  Future<List<DmConversation>> conversations() async =>
+      const <DmConversation>[];
 
   @override
-  Future<List<SupportConversation>> unread() async =>
-      const <SupportConversation>[];
+  Future<List<DmConversation>> unread() async => const <DmConversation>[];
 
   @override
   Future<void> markRead(String conversationId) async {}
@@ -96,7 +95,7 @@ void main() {
           overrides: [
             notificationPresenterProvider.overrideWithValue(presenter),
             sharedPreferencesProvider.overrideWithValue(_prefs),
-            supportMessagesProvider.overrideWithValue(_Support()),
+            qChatProvider.overrideWithValue(_Support()),
             notificationStorageProvider.overrideWithValue(
               InMemorySecureStore(),
             ),
@@ -177,7 +176,7 @@ void main() {
           notificationPresenterProvider.overrideWithValue(presenter),
           notificationStorageProvider.overrideWithValue(vault),
           sharedPreferencesProvider.overrideWithValue(_prefs),
-          supportMessagesProvider.overrideWithValue(_Support()),
+          qChatProvider.overrideWithValue(_Support()),
           currentProfileProvider.overrideWith((Ref ref) async => null),
         ],
       );

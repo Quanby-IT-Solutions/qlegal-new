@@ -7,7 +7,7 @@ import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
@@ -90,8 +90,8 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
     'messages',
     '24-messages-final.png',
     (_) => MessagesScreen(
-      conversations: <SupportConversation>[
-        SupportConversation(
+      conversations: <DmConversation>[
+        DmConversation(
           id: 'conversation-1',
           unreadCount: 2,
           lastMessageAt: DateTime.utc(2026, 9, 1, 6),
@@ -260,7 +260,7 @@ Widget _help() => HelpScreen(
 
 void _noop() {}
 void _ignoreString(String _) {}
-void _ignoreConversation(SupportConversation _) {}
+void _ignoreConversation(DmConversation _) {}
 void _ignoreDocument(DocumentSummary _) {}
 void _ignoreHomeDocument(HomeDocument _) {}
 void _ignoreNotification(AppNotification _) {}

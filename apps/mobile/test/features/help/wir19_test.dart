@@ -8,7 +8,7 @@ import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
@@ -119,27 +119,21 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────────────────
   group('WIR19-T01 — INT-09 without a vendor', () {
     test('the routes are the platform\'s own DM system', () {
+      expect(HttpQChat.peersEndpoint, endsWith('/messages/peers/support'));
+      expect(HttpQChat.openEndpoint, endsWith('/messages/conversations/open'));
+      expect(HttpQChat.sendEndpoint, endsWith('/messages'));
       expect(
-        HttpSupportMessages.peersEndpoint,
-        endsWith('/messages/peers/support'),
-      );
-      expect(
-        HttpSupportMessages.openEndpoint,
-        endsWith('/messages/conversations/open'),
-      );
-      expect(HttpSupportMessages.sendEndpoint, endsWith('/messages'));
-      expect(
-        HttpSupportMessages.readEndpoint('conv-1'),
+        HttpQChat.readEndpoint('conv-1'),
         endsWith('/messages/conversations/conv-1/read'),
       );
     });
 
     test('a peer is read with the platform\'s own issue label', () async {
-      final List<SupportPeer> peers = await HttpSupportMessages(
+      final List<DmPeer> peers = await HttpQChat(
         shellLike(
           _Router(answers: <String, String>{'peers/support': peerBody}),
         ),
-      ).peers();
+      ).supportPeers();
       // Shown as it arrives: two vocabularies for the same team is how a user picks the
       // wrong one.
       expect(peers.single.supportTag, 'Tech issues');
@@ -154,8 +148,8 @@ void main() {
           '/messages': conversationBody,
         },
       );
-      final SupportConversation? conversation = await PlatformSupportChat(
-        HttpSupportMessages(shellLike(r)),
+      final DmConversation? conversation = await PlatformSupportChat(
+        HttpQChat(shellLike(r)),
       ).start(const SupportContext(routeName: '/request/new'));
 
       expect(conversation!.id, 'conv-1');
@@ -167,8 +161,8 @@ void main() {
     test('nobody available is a state, not an error', () async {
       // A Sunday evening, a team offline. FND-4's hotline is on the same screen and still
       // works, so this is a missing option rather than a dead end.
-      final SupportConversation? conversation = await PlatformSupportChat(
-        HttpSupportMessages(
+      final DmConversation? conversation = await PlatformSupportChat(
+        HttpQChat(
           shellLike(_Router(answers: <String, String>{'peers/support': '[]'})),
         ),
       ).start(const SupportContext(routeName: '/help'));
@@ -176,13 +170,13 @@ void main() {
     });
 
     test('an unnamed contact is still someone who can help', () async {
-      final List<SupportPeer> peers = await HttpSupportMessages(
+      final List<DmPeer> peers = await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{'peers/support': '[{"id":"ena-2"}]'},
           ),
         ),
-      ).peers();
+      ).supportPeers();
       expect(peers.single.name, 'ena-2');
     });
 
@@ -257,8 +251,8 @@ void main() {
           // `/messages` is left unanswered, so the note POST fails with a 500.
         },
       );
-      final SupportConversation? conversation = await PlatformSupportChat(
-        HttpSupportMessages(shellLike(r)),
+      final DmConversation? conversation = await PlatformSupportChat(
+        HttpQChat(shellLike(r)),
       ).start(const SupportContext(routeName: '/help'));
       expect(conversation!.id, 'conv-1');
     });
@@ -270,7 +264,7 @@ void main() {
   group('WIR19-T03 — the thread', () {
     test('messages read oldest first, whatever order they arrive in', () async {
       // The route pages newest-first, which is right for fetching and wrong for reading.
-      final List<DirectMessage> thread = await HttpSupportMessages(
+      final List<DirectMessage> thread = await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{
@@ -295,7 +289,7 @@ void main() {
     test('a platform notice is marked as one', () async {
       // A notice presented as something a person typed is a message the user replies to
       // and gets no answer.
-      final List<DirectMessage> thread = await HttpSupportMessages(
+      final List<DirectMessage> thread = await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{
@@ -314,11 +308,11 @@ void main() {
 
     test('an empty or over-long message never reaches the network', () async {
       final _Router r = _Router();
-      final HttpSupportMessages messages = HttpSupportMessages(shellLike(r));
+      final HttpQChat messages = HttpQChat(shellLike(r));
       for (final String body in <String>[
         '',
         '   ',
-        'x' * (HttpSupportMessages.messageMaxLength + 1),
+        'x' * (HttpQChat.messageMaxLength + 1),
       ]) {
         await expectLater(
           messages.send('conv-1', body),
@@ -326,7 +320,7 @@ void main() {
         );
       }
       expect(r.sent, isEmpty);
-      expect(HttpSupportMessages.messageMaxLength, 4000);
+      expect(HttpQChat.messageMaxLength, 4000);
     });
 
     test('a sent message is trimmed and typed', () async {
@@ -338,7 +332,7 @@ void main() {
               '"isRead":false,"createdAt":"2026-08-28T10:06:00Z"}',
         },
       );
-      final DirectMessage sent = await HttpSupportMessages(
+      final DirectMessage sent = await HttpQChat(
         shellLike(r),
       ).send('conv-1', '  Hello  ');
       expect(r.sent.single.data, <String, Object?>{
@@ -351,7 +345,7 @@ void main() {
 
     test('a message the app cannot read fails rather than vanishing', () async {
       await expectLater(
-        HttpSupportMessages(
+        HttpQChat(
           shellLike(
             _Router(answers: <String, String>{'/messages': '{"id":"m3"}'}),
           ),
@@ -362,7 +356,7 @@ void main() {
 
     test('a conversation with no id is refused', () async {
       await expectLater(
-        HttpSupportMessages(
+        HttpQChat(
           shellLike(
             _Router(answers: <String, String>{'conversations/open': '{}'}),
           ),
@@ -377,7 +371,7 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────────────────
   group('WIR19-T04 — FR-SUP-02: the one place the user already looks', () {
     test('only conversations with unread replies are returned', () async {
-      final List<SupportConversation> unread = await HttpSupportMessages(
+      final List<DmConversation> unread = await HttpQChat(
         shellLike(
           _Router(
             answers: <String, String>{
@@ -399,7 +393,7 @@ void main() {
       () {
         // Push and the in-app list are two deliveries of one event; the id is what keeps
         // them one entry.
-        const SupportConversation conversation = SupportConversation(
+        const DmConversation conversation = DmConversation(
           id: 'c1',
           unreadCount: 1,
           lastMessagePreview: 'We looked into it',
@@ -424,7 +418,7 @@ void main() {
 
     test('it goes to an existing category, and links to the thread', () {
       final AppNotification entry = supportReplyNotification(
-        const SupportConversation(id: 'c1', unreadCount: 1),
+        const DmConversation(id: 'c1', unreadCount: 1),
         title: 'Support replied',
       );
       // **Messages, the switch the banner for the same reply obeys** (NTF-5). This was
@@ -445,7 +439,7 @@ void main() {
       // Never an invented summary of a message the app has not read.
       expect(
         supportReplyNotification(
-          const SupportConversation(id: 'c1', unreadCount: 1),
+          const DmConversation(id: 'c1', unreadCount: 1),
           title: 'Support replied',
         ).body,
         '',
@@ -455,8 +449,8 @@ void main() {
 
   group('WIR19-T05 — the refusing implementation still refuses', () {
     test('every direction throws', () async {
-      const UnavailableSupportMessages client = UnavailableSupportMessages();
-      await expectLater(client.peers(), throwsA(isA<Object>()));
+      const UnavailableQChat client = UnavailableQChat();
+      await expectLater(client.supportPeers(), throwsA(isA<Object>()));
       await expectLater(client.open('p'), throwsA(isA<Object>()));
       await expectLater(client.messages('c'), throwsA(isA<Object>()));
       await expectLater(client.send('c', 'hi'), throwsA(isA<Object>()));

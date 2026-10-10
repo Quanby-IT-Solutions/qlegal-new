@@ -9,7 +9,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/notifications/data/notification_permission.dart';
 import 'package:mobile/features/notifications/data/push_registrar.dart';
@@ -35,10 +35,9 @@ class _Granted implements NotificationPermission {
   Future<bool> openSettings() async => true;
 }
 
-class _NoSupport implements SupportMessages {
+class _NoSupport implements QChat {
   @override
-  Future<List<SupportConversation>> unread() async =>
-      const <SupportConversation>[];
+  Future<List<DmConversation>> unread() async => const <DmConversation>[];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -114,7 +113,7 @@ void main() {
               const UnavailablePushRegistrar(),
             ),
             notificationCentreProvider.overrideWith(_OneNotification.new),
-            supportMessagesProvider.overrideWithValue(_NoSupport()),
+            qChatProvider.overrideWithValue(_NoSupport()),
             currentProfileProvider.overrideWith((Ref ref) async => null),
           ],
           child: MaterialApp.router(

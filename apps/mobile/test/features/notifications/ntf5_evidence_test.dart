@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_screen.dart';
 
 import '../../support/evidence.dart';
@@ -22,7 +22,7 @@ void main() {
   Widget centre(BuildContext _) => NotificationCentreScreen(
     inbox: NotificationInbox(<AppNotification>[
       supportReplyNotification(
-        SupportConversation(
+        DmConversation(
           id: 'c1',
           unreadCount: 1,
           lastMessageAt: DateTime(2026, 10, 1, 9, 30),

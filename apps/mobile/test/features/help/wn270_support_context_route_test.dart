@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/core/support/support_controller.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 
 /// `WN-270` — the support note says where the user actually was.
 ///

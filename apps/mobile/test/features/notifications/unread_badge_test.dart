@@ -9,7 +9,7 @@ import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/core/navigation/app_shell.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/notifications/data/notification_store.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -32,10 +32,9 @@ class _CountingStore extends InMemorySecureStore {
   }
 }
 
-class _NoSupport implements SupportMessages {
+class _NoSupport implements QChat {
   @override
-  Future<List<SupportConversation>> unread() async =>
-      const <SupportConversation>[];
+  Future<List<DmConversation>> unread() async => const <DmConversation>[];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -124,7 +123,7 @@ void main() {
           overrides: [
             notificationStorageProvider.overrideWithValue(vault),
             sharedPreferencesProvider.overrideWithValue(_prefs),
-            supportMessagesProvider.overrideWithValue(_NoSupport()),
+            qChatProvider.overrideWithValue(_NoSupport()),
             currentProfileProvider.overrideWith((Ref ref) async => null),
           ],
           child: MaterialApp.router(

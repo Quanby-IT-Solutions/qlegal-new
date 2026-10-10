@@ -13,7 +13,7 @@ import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/data/published_faq_content.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
@@ -39,8 +39,7 @@ SupportTickets supportTickets(Ref ref) =>
 
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
-SupportMessages supportMessages(Ref ref) =>
-    HttpSupportMessages(ref.watch(dioProvider));
+QChat qChat(Ref ref) => HttpQChat(ref.watch(dioProvider));
 
 /// Who is available to message right now.
 ///
@@ -49,11 +48,11 @@ SupportMessages supportMessages(Ref ref) =>
 /// evening, a team offline. Failing to ask is treated the same as nobody being there: the
 /// hotline still works and is on the same screen.
 @Riverpod(keepAlive: true)
-Future<List<SupportPeer>> supportPeers(Ref ref) async {
+Future<List<DmPeer>> supportPeers(Ref ref) async {
   try {
-    return await ref.read(supportMessagesProvider).peers();
+    return await ref.read(qChatProvider).supportPeers();
   } on Object {
-    return const <SupportPeer>[];
+    return const <DmPeer>[];
   }
 }
 
@@ -103,7 +102,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   bool _validate = false;
 
   /// WIR-19 — the open conversation, and what is in it.
-  SupportConversation? _conversation;
+  DmConversation? _conversation;
   List<DirectMessage> _thread = const <DirectMessage>[];
   bool _chatSending = false;
   bool _chatFailed = false;
@@ -122,10 +121,10 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       // Nobody available is a real answer and not an error: the conversation does not
       // open, and the hotline on this same screen is the channel that still works.
       final PlatformSupportChat platform = PlatformSupportChat(
-        ref.read(supportMessagesProvider),
+        ref.read(qChatProvider),
       );
       try {
-        final SupportConversation? conversation = await platform.start(
+        final DmConversation? conversation = await platform.start(
           ref.read(supportContextControllerProvider),
         );
         if (conversation == null) {
@@ -205,7 +204,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       );
     }
 
-    final SupportConversation? conversation = _conversation;
+    final DmConversation? conversation = _conversation;
     if (conversation != null) {
       return SupportChatScreen(
         messages: _thread,
@@ -343,7 +342,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     });
     try {
       final DirectMessage sent = await ref
-          .read(supportMessagesProvider)
+          .read(qChatProvider)
           .send(conversationId, body);
       if (!mounted) return;
       setState(() {

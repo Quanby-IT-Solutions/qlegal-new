@@ -25,7 +25,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
-import 'package:mobile/features/help/data/support_messages.dart';
+import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
@@ -164,10 +164,10 @@ MessageAlerts messageAlerts(Ref ref) => MessageAlerts(
   // their own context note. A message you sent leaves nothing unread for you.
   isUnread: (String conversationId) async {
     try {
-      final List<SupportConversation> unread = await ref
-          .read(supportMessagesProvider)
+      final List<DmConversation> unread = await ref
+          .read(qChatProvider)
           .unread();
-      return unread.any((SupportConversation c) => c.id == conversationId);
+      return unread.any((DmConversation c) => c.id == conversationId);
     } on Object {
       // Unreachable server: raise it. A missed message is worse than one extra banner,
       // and this is the only branch where the app cannot tell.
@@ -483,12 +483,12 @@ class NotificationCentre extends _$NotificationCentre {
   /// way, because a chat outage must not blank the list of everything else.
   Future<List<AppNotification>> _supportReplies(AppL10n l10n) async {
     try {
-      final List<SupportConversation> unread = await ref
-          .read(supportMessagesProvider)
+      final List<DmConversation> unread = await ref
+          .read(qChatProvider)
           .unread();
       final String? selfId = ref.read(currentProfileProvider).value?.id;
       return <AppNotification>[
-        for (final SupportConversation conversation in unread)
+        for (final DmConversation conversation in unread)
           supportReplyNotification(
             conversation,
             title: supportReplyLine(

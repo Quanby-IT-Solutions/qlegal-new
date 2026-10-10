@@ -7,9 +7,9 @@ import 'package:mobile/core/support/support_context.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 
-/// Somebody at QLegal who can be messaged (`DmPeerSchema`).
-class SupportPeer {
-  const SupportPeer({
+/// Somebody the user can message (`DmPeerSchema`): a support contact or a notary.
+class DmPeer {
+  const DmPeer({
     required this.id,
     required this.name,
     this.supportTag,
@@ -27,11 +27,11 @@ class SupportPeer {
   /// A conversation already open with this person, if there is one.
   final String? existingConversationId;
 
-  static SupportPeer? fromJson(Map<String, Object?> json) {
+  static DmPeer? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
     if (id is! String || id.isEmpty) return null;
     final Object? name = json['name'];
-    return SupportPeer(
+    return DmPeer(
       id: id,
       // A contact with no name is still someone who can help; hiding them would leave the
       // user with no chat at all.
@@ -42,9 +42,9 @@ class SupportPeer {
   }
 }
 
-/// A conversation with support (`ConversationSchema`).
-class SupportConversation {
-  const SupportConversation({
+/// One QChat conversation (`ConversationSchema`), with support or with a person.
+class DmConversation {
+  const DmConversation({
     required this.id,
     this.unreadCount = 0,
     this.lastMessageAt,
@@ -97,11 +97,11 @@ class SupportConversation {
     return preview.length > 120 ? '${preview.substring(0, 117)}…' : preview;
   }
 
-  static SupportConversation? fromJson(Map<String, Object?> json) {
+  static DmConversation? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
     if (id is! String || id.isEmpty) return null;
     final Object? unread = json['unreadCount'];
-    return SupportConversation(
+    return DmConversation(
       id: id,
       unreadCount: unread is int
           ? unread
@@ -123,7 +123,7 @@ class SupportConversation {
   }
 }
 
-/// One message in a support thread (`MessageSchema`).
+/// One message in a QChat thread (`MessageSchema`).
 class DirectMessage {
   const DirectMessage({
     required this.id,
@@ -168,13 +168,18 @@ class DirectMessage {
   }
 }
 
-/// Messaging a person at QLegal (WIR-19, FR-SUP-01..03, INT-09).
-abstract interface class SupportMessages {
-  /// Who is available to message. Empty is a real answer — see [PlatformSupportChat].
-  Future<List<SupportPeer>> peers();
+/// QChat, the platform's direct messaging (WIR-19, FR-SUP-01..03, INT-09; QC-1).
+///
+/// **Named for the product, not for one of its sources** (QC-1). This began as support
+/// messaging and was called `SupportMessages`; the same routes carry a client's
+/// conversation with their notary, and support contacts are one source of peers within it.
+abstract interface class QChat {
+  /// The support contacts available to message. Empty is a real answer — see
+  /// [PlatformSupportChat].
+  Future<List<DmPeer>> supportPeers();
 
   /// Gets or creates the conversation with [peerId].
-  Future<SupportConversation> open(String peerId);
+  Future<DmConversation> open(String peerId);
 
   Future<List<DirectMessage>> messages(String conversationId);
 
@@ -186,18 +191,18 @@ abstract interface class SupportMessages {
   ///
   /// The list web's Messages page is built from. [unread] is a filter over it rather than
   /// a second request, because they are the same endpoint and the same payload.
-  Future<List<SupportConversation>> conversations();
+  Future<List<DmConversation>> conversations();
 
   /// Conversations with unread replies, for NOT-1's notification centre.
-  Future<List<SupportConversation>> unread();
+  Future<List<DmConversation>> unread();
 }
 
 /// The shipped implementation (WIR-19). Reachable because of BEN-1.
 ///
 /// **The platform's own DM system, not a chat vendor.** `INT-09` is recorded as "chat
 /// vendor unselected"; these routes make that selection unnecessary rather than pending.
-class HttpSupportMessages implements SupportMessages {
-  const HttpSupportMessages(this._dio);
+class HttpQChat implements QChat {
+  const HttpQChat(this._dio);
 
   final Dio _dio;
 
@@ -216,27 +221,27 @@ class HttpSupportMessages implements SupportMessages {
   static const int messageMaxLength = 4000;
 
   @override
-  Future<List<SupportPeer>> peers() async {
+  Future<List<DmPeer>> supportPeers() async {
     final Response<Object?> response = await _dio.get<Object?>(peersEndpoint);
     final Object? body = response.data;
     final Object? rows = body is Map<String, Object?> ? body['data'] : body;
-    if (rows is! List) return const <SupportPeer>[];
+    if (rows is! List) return const <DmPeer>[];
     return rows
         .whereType<Map<String, Object?>>()
-        .map(SupportPeer.fromJson)
+        .map(DmPeer.fromJson)
         .nonNulls
         .toList();
   }
 
   @override
-  Future<SupportConversation> open(String peerId) async {
+  Future<DmConversation> open(String peerId) async {
     final Response<Object?> response = await _dio.post<Object?>(
       openEndpoint,
       data: <String, Object?>{'peerUserId': peerId},
     );
     final Object? body = response.data;
-    final SupportConversation? conversation = body is Map<String, Object?>
-        ? SupportConversation.fromJson(body)
+    final DmConversation? conversation = body is Map<String, Object?>
+        ? DmConversation.fromJson(body)
         : null;
     // A conversation with no id is one the user could never return to.
     if (conversation == null) throw FailureMapper.of(FailureKind.server);
@@ -293,21 +298,21 @@ class HttpSupportMessages implements SupportMessages {
   }
 
   @override
-  Future<List<SupportConversation>> conversations() async {
+  Future<List<DmConversation>> conversations() async {
     final Response<Object?> response = await _dio.get<Object?>(
       conversationsEndpoint,
     );
     final Object? body = response.data;
     final Object? rows = body is Map<String, Object?> ? body['data'] : body;
-    if (rows is! List) return const <SupportConversation>[];
-    final List<SupportConversation> all = rows
+    if (rows is! List) return const <DmConversation>[];
+    final List<DmConversation> all = rows
         .whereType<Map<String, Object?>>()
-        .map(SupportConversation.fromJson)
+        .map(DmConversation.fromJson)
         .nonNulls
         .toList();
     // Newest activity first, the order web sorts its own list by. A conversation with no
     // timestamp sorts last rather than jumping the queue.
-    all.sort((SupportConversation a, SupportConversation b) {
+    all.sort((DmConversation a, DmConversation b) {
       final int at = a.lastMessageAt?.millisecondsSinceEpoch ?? 0;
       final int bt = b.lastMessageAt?.millisecondsSinceEpoch ?? 0;
       return bt.compareTo(at);
@@ -316,21 +321,20 @@ class HttpSupportMessages implements SupportMessages {
   }
 
   @override
-  Future<List<SupportConversation>> unread() async => (await conversations())
-      .where((SupportConversation c) => c.hasUnread)
-      .toList();
+  Future<List<DmConversation>> unread() async =>
+      (await conversations()).where((DmConversation c) => c.hasUnread).toList();
 }
 
 /// Used where support cannot be messaged. Refuses.
-class UnavailableSupportMessages implements SupportMessages {
-  const UnavailableSupportMessages();
+class UnavailableQChat implements QChat {
+  const UnavailableQChat();
 
   @override
-  Future<List<SupportPeer>> peers() async =>
+  Future<List<DmPeer>> supportPeers() async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<SupportConversation> open(String peerId) async =>
+  Future<DmConversation> open(String peerId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -346,11 +350,11 @@ class UnavailableSupportMessages implements SupportMessages {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<List<SupportConversation>> conversations() async =>
+  Future<List<DmConversation>> conversations() async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<List<SupportConversation>> unread() async =>
+  Future<List<DmConversation>> unread() async =>
       throw FailureMapper.of(FailureKind.unknown);
 }
 
@@ -363,17 +367,17 @@ class UnavailableSupportMessages implements SupportMessages {
 class PlatformSupportChat {
   const PlatformSupportChat(this._messages);
 
-  final SupportMessages _messages;
+  final QChat _messages;
 
   /// Opens a conversation with the first available peer, and posts the context note.
   ///
   /// Returns null when nobody is available. **Not an exception**: an empty support roster
   /// is a real state, and FND-4's hotline is the channel that still works.
-  Future<SupportConversation?> start(SupportContext context) async {
-    final List<SupportPeer> available = await _messages.peers();
+  Future<DmConversation?> start(SupportContext context) async {
+    final List<DmPeer> available = await _messages.supportPeers();
     if (available.isEmpty) return null;
 
-    final SupportPeer peer = available.first;
+    final DmPeer peer = available.first;
 
     // **An existing thread is reopened, not reintroduced** (`WN-269`). `open` gets *or
     // creates*, and the note was posted every time — so pressing "Chat with us" three
@@ -382,10 +386,10 @@ class PlatformSupportChat {
     // thread exists; the field was parsed and never read.
     final String? existing = peer.existingConversationId?.trim();
     if (existing != null && existing.isNotEmpty) {
-      return SupportConversation(id: existing);
+      return DmConversation(id: existing);
     }
 
-    final SupportConversation conversation = await _messages.open(peer.id);
+    final DmConversation conversation = await _messages.open(peer.id);
     try {
       // Once, on the conversation this call created. It is the agent's "where are you",
       // and a first line — not a running commentary on every visit to the Help screen.
@@ -419,7 +423,7 @@ class PlatformSupportChat {
 /// see. The id is the conversation's, so the same unread reply cannot appear twice — which
 /// is the same de-duplication rule push and the in-app list already share.
 AppNotification supportReplyNotification(
-  SupportConversation conversation, {
+  DmConversation conversation, {
   required String title,
 }) => AppNotification(
   id: supportConversationNotificationId(conversation.id),
