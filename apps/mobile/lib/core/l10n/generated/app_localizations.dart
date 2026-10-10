@@ -3216,11 +3216,17 @@ abstract class AppL10n {
   /// **'Documents'**
   String get reqReviewDocuments;
 
-  /// MUL-3 — the review step's fee line for a notarisation carrying several documents, before any notary has quoted. The fee is per document.
+  /// MUL-2 AC3 / MUL-3 — the review step's fee line for a notarisation that books more than one document, before any notary has quoted. The count is the number of documents the server will create, one per stored file, so it is the number of fees the quote will carry. Only shown for two or more.
   ///
   /// In en, this message translates to:
-  /// **'Your notary sets a fee for each document. You\'ll see each fee and the total before you pay.'**
-  String get reqReviewFeePerDocument;
+  /// **'{count, plural, other{This books {count} documents, and your notary sets a fee for each. You\'ll see each fee and the total before you pay.}}'**
+  String reqReviewFeeBooks(num count);
+
+  /// MUL-2 AC3 — beside a document's name on the review step when it is sent as several files, each of which the server books as its own document with its own fee. Only shown for two or more.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, other{{count} files, each booked separately}}'**
+  String reqReviewDocumentFiles(num count);
 
   /// DOC-1 / FR-DOC-02 — removes one page.
   ///

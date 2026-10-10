@@ -288,6 +288,17 @@ class RequestDraft {
   /// length, and holds a fee per document.
   final List<RequestDocument> documents;
 
+  /// How many documents this request books: one per stored file, because the server
+  /// makes an `appointmentDocuments` row, with its own fee, for each `documents[]` entry
+  /// the submit sends (MUL-2). A photographed capture is one file once the server joins
+  /// its pages; on a server without that route each page is still its own document, and
+  /// the review step says so before Send rather than the quote saying it after.
+  int get bookedDocumentCount => documents.fold<int>(
+    0,
+    (int count, RequestDocument document) =>
+        count + document.fileObjectIds.length,
+  );
+
   /// The first document's first file, or null with none attached.
   String? get documentId =>
       documents.isEmpty ? null : documents.first.fileObjectIds.first;

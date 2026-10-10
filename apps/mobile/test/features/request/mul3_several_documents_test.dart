@@ -342,7 +342,12 @@ void main() {
       expect(find.text(l10n.reqReviewDocuments), findsOneWidget);
       expect(find.textContaining('Deed of Sale'), findsWidgets);
       expect(find.textContaining('Affidavit of Loss'), findsWidgets);
-      expect(find.text(l10n.reqReviewFeePerDocument), findsOneWidget);
+      // The affidavit is two files, so the request books three (MUL-2 AC3).
+      expect(find.text(l10n.reqReviewFeeBooks(3)), findsOneWidget);
+      expect(
+        find.textContaining(l10n.reqReviewDocumentFiles(2)),
+        findsOneWidget,
+      );
       expect(find.text(l10n.reqReviewFeeUnavailable), findsNothing);
     });
 

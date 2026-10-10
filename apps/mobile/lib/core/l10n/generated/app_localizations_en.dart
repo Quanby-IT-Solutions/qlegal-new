@@ -1814,8 +1814,35 @@ class AppL10nEn extends AppL10n {
   String get reqReviewDocuments => 'Documents';
 
   @override
-  String get reqReviewFeePerDocument =>
-      'Your notary sets a fee for each document. You\'ll see each fee and the total before you pay.';
+  String reqReviewFeeBooks(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'This books $countString documents, and your notary sets a fee for each. You\'ll see each fee and the total before you pay.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reqReviewDocumentFiles(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString files, each booked separately',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get docCaptureRemove => 'Remove';
@@ -7916,8 +7943,35 @@ class AppL10nEnXa extends AppL10nEn {
   String get reqReviewDocuments => '«Ðôçûméñţš ng ang»';
 
   @override
-  String get reqReviewFeePerDocument =>
-      '«Ÿôûř ñôţářÿ šéţš á féé fôř éáçĥ ðôçûméñţ. Ÿôû\'ļļ šéé éáçĥ féé áñð ţĥé ţôţáļ béfôřé ÿôû páÿ. ng ang mga sa ay at ito para ng ang mga»';
+  String reqReviewFeeBooks(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Ţĥîš bôôķš $countString ðôçûméñţš, áñð ÿôûř ñôţářÿ šéţš á féé fôř éáçĥ. Ÿôû\'ļļ šéé éáçĥ féé áñð ţĥé ţôţáļ béfôřé ÿôû páÿ.',
+    );
+    return '«$_temp0 ng ang mga sa ay at ito para ng ang mga sa ay»';
+  }
+
+  @override
+  String reqReviewDocumentFiles(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$countString fîļéš, éáçĥ bôôķéð šépářáţéļÿ',
+    );
+    return '«$_temp0 ng ang mga sa»';
+  }
 
   @override
   String get docCaptureRemove => '«Řémôvé ng»';

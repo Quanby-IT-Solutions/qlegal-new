@@ -127,9 +127,17 @@ class RequestReviewStep extends StatelessWidget {
                     : <String>[
                         for (final (int i, RequestDocument d)
                             in draft.documents.indexed)
-                          d.title.trim().isEmpty
-                              ? l10n.vidDocsUnnamed(i + 1)
-                              : d.title,
+                          <String>[
+                            d.title.trim().isEmpty
+                                ? l10n.vidDocsUnnamed(i + 1)
+                                : d.title,
+                            // A document sent as several files books several (MUL-2):
+                            // said on its own line, so the count below adds up.
+                            if (d.fileObjectIds.length > 1)
+                              l10n.reqReviewDocumentFiles(
+                                d.fileObjectIds.length,
+                              ),
+                          ].join(' · '),
                       ].join('\n'),
                 icon: QIcons.file,
               ),
@@ -271,11 +279,11 @@ class RequestReviewStep extends StatelessWidget {
             key: const Key('request-review-fee-pending'),
             tone: QCardTone.tinted,
             child: Text(
-              // **Per document, said before the quote** (MUL-3). The notary prices each
-              // document, so a client attaching two is told the fee multiplies here rather
-              // than finding out from the quote.
-              draft.documents.length > 1
-                  ? l10n.reqReviewFeePerDocument
+              // **Per document, said before the quote** (MUL-3), and **counted the way
+              // the server will count it** (MUL-2): one fee per stored file, so the
+              // number here is the number of fees the quote will carry.
+              draft.bookedDocumentCount > 1
+                  ? l10n.reqReviewFeeBooks(draft.bookedDocumentCount)
                   : l10n.reqReviewFeeUnavailable,
               style: theme.textTheme.bodyLarge,
             ),

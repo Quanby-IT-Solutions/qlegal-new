@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/connectivity.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_intake.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -14,6 +17,7 @@ import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/widgets/request_review_step.dart';
 
 import '../request/wir14_test.dart' show shellLike;
 
@@ -114,6 +118,96 @@ void main() {
       using: combiner,
     ).take(threePages);
     expect(outcome, isA<IntakeFailed>());
+  });
+
+  group('AC3: the review counts what will be booked', () {
+    late AppL10n l10n;
+    setUpAll(() async => l10n = await AppL10n.delegate.load(AppLocale.english));
+
+    RequestDraft draftWith(List<RequestDocument> documents) => RequestDraft(
+      purpose: AppointmentPurpose.notarization,
+      documents: documents,
+      mode: SessionMode.remote,
+      clientRecordingRequested: false,
+    );
+
+    const RequestDocument combined = RequestDocument(
+      fileObjectIds: <String>['combined'],
+      title: 'Deed of Sale',
+    );
+    const RequestDocument keptPages = RequestDocument(
+      fileObjectIds: <String>['file_1', 'file_2', 'file_3'],
+      title: 'Deed of Sale',
+    );
+    const RequestDocument affidavit = RequestDocument(
+      fileObjectIds: <String>['file_aff'],
+      title: 'Affidavit of Loss',
+    );
+
+    Future<void> pumpReview(WidgetTester tester, RequestDraft draft) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          locale: AppLocale.english,
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppLocale.supported,
+          home: Scaffold(
+            body: SizedBox(
+              height: 2000,
+              child: RequestReviewStep(
+                draft: draft,
+                fee: null,
+                onConfirm: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    test('MUL2-T08 — the count the review shows is the number of documents '
+        'the submit books', () async {
+      for (final RequestDraft draft in <RequestDraft>[
+        draftWith(<RequestDocument>[combined]),
+        draftWith(<RequestDocument>[keptPages]),
+        draftWith(<RequestDocument>[keptPages, affidavit]),
+      ]) {
+        final _Captured captured = _Captured();
+        await HttpRequestClient(shellLike(captured)).submit(draft);
+        final Map<String, Object?> body =
+            captured.options.single.data! as Map<String, Object?>;
+        expect(
+          (body['documents']! as List<Object?>).length,
+          draft.bookedDocumentCount,
+        );
+      }
+      expect(draftWith(<RequestDocument>[combined]).bookedDocumentCount, 1);
+      expect(draftWith(<RequestDocument>[keptPages]).bookedDocumentCount, 3);
+      expect(
+        draftWith(<RequestDocument>[keptPages, affidavit]).bookedDocumentCount,
+        4,
+      );
+    });
+
+    testWidgets('MUL2-T09 — pages the server could not join are said, with '
+        'their fee count, before Send', (WidgetTester tester) async {
+      await pumpReview(tester, draftWith(<RequestDocument>[keptPages]));
+      expect(find.text(l10n.reqReviewFeeBooks(3)), findsOneWidget);
+      expect(
+        find.textContaining(l10n.reqReviewDocumentFiles(3)),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.reqReviewFeeUnavailable), findsNothing);
+    });
+
+    testWidgets('MUL2-T10 — a joined capture reads as one document with one '
+        'fee', (WidgetTester tester) async {
+      await pumpReview(tester, draftWith(<RequestDocument>[combined]));
+      expect(find.text(l10n.reqReviewFeeUnavailable), findsOneWidget);
+      expect(find.textContaining('each booked separately'), findsNothing);
+      expect(find.textContaining('This books'), findsNothing);
+    });
   });
 
   group('HttpPageCombiner', () {
