@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm"
 
 import {
 	clampPreSignedSessionSignerCount,
@@ -75,6 +75,7 @@ import { resolveEnpSubOrgKind } from "@/modules/v1/sub-orgs/lib/resolve-enp-sub-
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
+import { findProposedSlotClash } from "../appointments/lib/enp-held-periods"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
@@ -714,9 +715,13 @@ export class DocumentReviewRequestsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await db
-			.insert(documentReviewRequests)
-			.values({
+		const [inserted] = await this.insertHoldingProposedSlots(
+			{
+				enpId: targetEnpId,
+				proposedSlots,
+				durationMinutes: consultationQuote?.durationMinutes ?? null,
+			},
+			{
 				platformId,
 				clientUserId: ctx.userId,
 				enpUserId: targetEnpId,
@@ -744,8 +749,8 @@ export class DocumentReviewRequestsService {
 				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
-			})
-			.returning()
+			}
+		)
 
 		if (!inserted) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
@@ -795,6 +800,37 @@ export class DocumentReviewRequestsService {
 		}
 
 		return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	/**
+	 * Inserts a request. When it names one lawyer and proposes times, it first takes that
+	 * lawyer's booking lock and refuses a time whose whole length overlaps a booking or
+	 * another pending request (CON-22), so two clients choosing the same time cannot both
+	 * get it.
+	 */
+	private async insertHoldingProposedSlots(
+		hold: { enpId: string | null; proposedSlots: string[]; durationMinutes: number | null },
+		values: typeof documentReviewRequests.$inferInsert
+	): Promise<DocumentReviewRequestRow[]> {
+		return db.transaction(async tx => {
+			if (hold.enpId && hold.proposedSlots.length > 0) {
+				await tx.execute(
+					sql`SELECT pg_advisory_xact_lock(hashtext(${`enp_booking:${hold.enpId}`}))`
+				)
+				const clash = await findProposedSlotClash(
+					tx,
+					hold.enpId,
+					hold.proposedSlots,
+					hold.durationMinutes
+				)
+				if (clash) {
+					throw new ORPCError("CONFLICT", {
+						message: "That time is no longer free. Choose another time.",
+					})
+				}
+			}
+			return tx.insert(documentReviewRequests).values(values).returning()
+		})
 	}
 
 	/**
@@ -906,9 +942,13 @@ export class DocumentReviewRequestsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await db
-			.insert(documentReviewRequests)
-			.values({
+		const [inserted] = await this.insertHoldingProposedSlots(
+			{
+				enpId,
+				proposedSlots,
+				durationMinutes: consultationQuote?.durationMinutes ?? null,
+			},
+			{
 				platformId,
 				clientUserId,
 				enpUserId: enpId,
@@ -933,8 +973,8 @@ export class DocumentReviewRequestsService {
 				signerAdmissionMode,
 				createdAt: now,
 				updatedAt: now,
-			})
-			.returning()
+			}
+		)
 
 		if (!inserted) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
