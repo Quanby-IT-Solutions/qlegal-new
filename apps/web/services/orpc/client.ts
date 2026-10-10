@@ -8,6 +8,8 @@ import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
 import { applyPlatformHeader } from "@/core/lib/platform-id"
 import { env } from "@/env"
 
+import { handlePlatformSessionRecoveryResponse } from "./platform-session-recovery"
+
 export function createOrpcLink(options?: {
 	getCookieHeader?: () => string | undefined | Promise<string | undefined>
 }) {
@@ -22,7 +24,9 @@ export function createOrpcLink(options?: {
 			const mock = getMockScenarioHeader()
 			if (mock) headers.set("X-Mock-Scenario", mock)
 			// Cross-origin (e.g. web :3001 → API :3000): session cookies only flow when credentials are included.
-			return fetch(url, { ...base, headers, credentials: "include" })
+			const response = await fetch(url, { ...base, headers, credentials: "include" })
+			handlePlatformSessionRecoveryResponse(response)
+			return response
 		},
 	})
 }
