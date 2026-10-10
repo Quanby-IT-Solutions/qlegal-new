@@ -302,6 +302,44 @@ void main() {
         expect(verifier.submitCalls, 0);
       });
 
+      testWidgets('CONDEV10-T02 no code sent yet is not "expired" (PAL-89)', (
+        WidgetTester tester,
+      ) async {
+        // A fresh account: the server has no active code, which it reports as no expiry,
+        // exactly as it reports a lapsed one.
+        verifier.expiresAt = null;
+        await tester.pumpWidget(screen());
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('That code has expired'), findsNothing);
+        expect(find.text('Resend email'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
+      testWidgets('CONDEV10-T03 a code this screen sent that then lapses is '
+          '"expired"', (WidgetTester tester) async {
+        verifier.expiresAt = null;
+        await tester.pumpWidget(screen());
+        await tester.pump();
+        await tester.pump();
+        await tester.ensureVisible(find.text('Resend email'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Resend email'));
+        await tester.pumpAndSettle();
+        expect(find.text('That code has expired'), findsNothing);
+
+        // The code lapses: the server's answer goes back to no expiry.
+        verifier.expiresAt = null;
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pump();
+
+        expect(find.text('That code has expired'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+
       testWidgets('an expired code offers a new one in one tap (AC 5, SF-26)', (
         WidgetTester tester,
       ) async {

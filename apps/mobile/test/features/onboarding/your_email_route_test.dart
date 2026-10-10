@@ -9,6 +9,8 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
+import 'package:mobile/services/storage/theme_storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/shell/in_memory_secure_store.dart';
 
@@ -17,7 +19,12 @@ void main() {
   late InMemorySecureStore vault;
   late List<String> navigated;
 
-  setUp(() {
+  // The hand-off after sign-up reads the saved onboarding state (CON-DEV-10).
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    prefs = await SharedPreferences.getInstance();
     vault = InMemorySecureStore();
     navigated = <String>[];
   });
@@ -38,11 +45,19 @@ void main() {
           },
         ),
         GoRoute(
-          // ONB-5 advances to ONB-6.
-          path: '/onboarding/verify-email',
+          // ONB-5 advances past ONB-6 to the identity intro: sign-up has no email step
+          // (CON-DEV-10, PAL-89), the same hand-off Google sign-up takes.
+          path: '/onboarding/identity',
           builder: (BuildContext context, GoRouterState state) {
             navigated.add(state.uri.toString());
             return const Scaffold(body: Text('next step'));
+          },
+        ),
+        GoRoute(
+          path: '/onboarding/verify-email',
+          builder: (BuildContext context, GoRouterState state) {
+            navigated.add(state.uri.toString());
+            return const Scaffold(body: Text('verify email'));
           },
         ),
       ],
@@ -51,6 +66,7 @@ void main() {
 
     return ProviderScope(
       overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
         draftSecureStorageProvider.overrideWithValue(vault),
         if (registrar != null)
           emailRegistrarProvider.overrideWithValue(registrar),
@@ -110,6 +126,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('next step'), findsOneWidget);
+      // CONDEV10-T01: never "Verify your email" after sign-up.
+      expect(navigated, isNot(contains('/onboarding/verify-email')));
+      expect(find.text('verify email'), findsNothing);
     });
 
     testWidgets('already registered → sign-in, with the address in the URL', (

@@ -90,9 +90,11 @@ void main() {
               const LivenessRoute(),
         ),
         GoRoute(
-          path: AppRoutes.verifyEmail,
+          // Screen 5: what is under screen 7 now that sign-up skips "Verify your
+          // email" (CON-DEV-10).
+          path: AppRoutes.yourEmail,
           builder: (BuildContext context, GoRouterState state) =>
-              const Scaffold(body: Text('screen 6')),
+              const Scaffold(body: Text('screen 5')),
         ),
       ],
     );
@@ -203,7 +205,7 @@ void main() {
       );
     });
 
-    testWidgets('back from screen 7 returns to screen 6', (
+    testWidgets('back from screen 7 returns to screen 5', (
       WidgetTester tester,
     ) async {
       await pumpAt(tester, AppRoutes.identityIntro);
@@ -213,7 +215,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Back'));
       await tester.pumpAndSettle();
 
-      expect(find.text('screen 6'), findsOneWidget);
+      expect(find.text('screen 5'), findsOneWidget);
     });
   });
 }

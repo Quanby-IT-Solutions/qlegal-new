@@ -90,7 +90,6 @@ void main() {
 
     for (final (String file, String forward) in <(String, String)>[
       ('your_name_route.dart', 'context.push(AppRoutes.yourEmail)'),
-      ('your_email_route.dart', 'context.push(AppRoutes.verifyEmail)'),
     ]) {
       final String source = File(
         'lib/features/onboarding/presentation/screens/$file',
@@ -101,6 +100,21 @@ void main() {
         reason: '$file strands the backs after it',
       );
     }
+
+    // **Screen 5 hands off the way screen 6 did** (CON-DEV-10): sign-up no longer stops at
+    // "Verify your email", so the same destination rule and the same push-or-replace
+    // choice now live in `your_email_route.dart` too.
+    final String yourEmail = File(
+      'lib/features/onboarding/presentation/screens/your_email_route.dart',
+    ).readAsStringSync();
+    expect(yourEmail, contains('destination == AppRoutes.identityIntro'));
+    expect(
+      yourEmail,
+      contains('context.push(destination)'),
+      reason: 'your_email_route.dart strands the backs after it',
+    );
+    expect(yourEmail, isNot(contains('context.push(AppRoutes.verifyEmail)')));
+    expect(yourEmail, isNot(contains('context.go(AppRoutes.identityIntro)')));
 
     // **Screen 6's destination is computed now, so the literal moved** (`QA-ONB-2` AC 2).
     // "Just exploring" defers identity verification, so this screen leads either to screen

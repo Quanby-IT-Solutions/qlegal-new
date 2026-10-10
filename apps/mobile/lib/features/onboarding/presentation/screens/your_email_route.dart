@@ -11,6 +11,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
 import 'package:mobile/features/onboarding/data/http_email_registrar.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
+import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -66,6 +67,31 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
     if (mounted) setState(() => _draft = values);
   }
 
+  /// **Straight on to identity verification, with no email step** (CON-DEV-10, PAL-89).
+  ///
+  /// This pushed "Verify your email" after every email sign-up, but the server marks a
+  /// new account's address verified when it creates it and sends no code, so the screen
+  /// had nothing to verify and, with no code ever requested, opened on "That code has
+  /// expired". Email verification at sign-up is not part of this product (Miguel,
+  /// 2026-10-10).
+  ///
+  /// The destination and the push-or-replace choice are the ones "Verify your email" made
+  /// (`verify_email_route.dart` `_handOff`): the way on to screen 7 pushes, so the signup
+  /// screens stay under it and Back walks them; the way out of Annex A replaces, so Back
+  /// cannot walk into a signup form for an account that already exists.
+  Future<void> _handOff() async {
+    final String destination = await resolveSignUpHandOff(
+      ref,
+      isIdentityVerified: false,
+    );
+    if (!mounted) return;
+    if (destination == AppRoutes.identityIntro) {
+      context.push(destination);
+      return;
+    }
+    context.go(destination);
+  }
+
   @override
   Widget build(BuildContext context) {
     final Map<String, String>? draft = _draft;
@@ -102,7 +128,7 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
               password,
             );
       },
-      onAdvance: () => context.push(AppRoutes.verifyEmail),
+      onAdvance: _handOff,
       // AC 3: the address travels with the user. Retyping what you just typed, to be
       // told you had typed it before, is the part that makes a duplicate feel like a
       // telling-off.

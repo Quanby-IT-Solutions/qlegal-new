@@ -79,6 +79,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _busy = false;
   bool _expired = false;
 
+  /// Whether a code is known to exist: this screen sent one, or the server reported an
+  /// expiry. The server answers "no expiry" both before any code and after one lapses
+  /// (`EmailVerificationStatus.expiresAt`), so without this a fresh screen read "That code
+  /// has expired" before anything had been sent (CON-DEV-10).
+  bool _codeSent = false;
+
   DateTime get _now => (widget.clock ?? DateTime.now)();
 
   @override
@@ -108,7 +114,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       if (!mounted) return;
       setState(() {
         _status = status;
-        _expired = status.isExpiredAt(_now);
+        if (status.expiresAt != null) _codeSent = true;
+        _expired = _codeSent && status.isExpiredAt(_now);
       });
       if (status.isVerified) {
         _poll?.cancel();
@@ -132,6 +139,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       if (!mounted) return;
       setState(() {
         _status = status;
+        _codeSent = true;
         _expired = false;
       });
       QSemantics.announce(context, context.l10n.onbVerifyResendAnnouncement);
