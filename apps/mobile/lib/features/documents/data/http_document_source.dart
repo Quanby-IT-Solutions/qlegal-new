@@ -247,8 +247,10 @@ class HttpDocumentSource implements DocumentSource {
       title: title is String && title.trim().isNotEmpty
           ? title.trim()
           // A row with no title is still the user's document; hiding it would lose it.
-          // DOC-2's empty-title fallback is the reference number.
-          : (json['referenceNumber'] as String? ?? id),
+          // DOC-2's empty-title fallback is the reference number, and never the id
+          // (CON-DEV-20).
+          : (json['referenceNumber'] as String? ??
+                untitledRequestTitle(purpose)),
       status: DocumentStatusMapper.map(
         // Appointments carry no file scan state of their own. `clean` rather than null,
         // because null means "unrecognised" and would render every appointment as
@@ -332,17 +334,21 @@ class HttpDocumentSource implements DocumentSource {
     };
 
     final Object? title = json['title'];
+    final AppointmentPurpose purpose = AppointmentPurpose.fromWire(
+      json['appointmentPurpose'] as String?,
+    );
     return DocumentSummary(
       kind: DocumentRowKind.reviewRequest,
       id: id,
-      title: title is String && title.trim().isNotEmpty ? title.trim() : id,
+      // Never the id (CON-DEV-20): a row named "2727e59c..." is one nobody recognises.
+      title: title is String && title.trim().isNotEmpty
+          ? title.trim()
+          : untitledRequestTitle(purpose),
       status: plain,
       updatedAt: _time(json['updatedAt']) ?? _time(json['createdAt']),
       offerCount: offers,
       // CON-15 — a consultation in the pool waits for a lawyer, not a notary.
-      purpose: AppointmentPurpose.fromWire(
-        json['appointmentPurpose'] as String?,
-      ),
+      purpose: purpose,
     );
   }
 

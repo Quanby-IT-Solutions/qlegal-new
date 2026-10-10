@@ -71,6 +71,20 @@ enum AppointmentPurpose {
 /// name the other cannot search for. What the *user* reads is localised everywhere else.
 const String consultationRequestTitle = 'Consultation';
 
+/// The title a request is filed under when its document has no name (CON-DEV-20).
+///
+/// Web's `resolveUploadRequestTitle` word for word, and English for the same reason as
+/// [consultationRequestTitle]. The phone used to send the document's file id instead,
+/// which the lawyer's queue and the client's Requests list then showed as the name.
+const String unnamedDocumentRequestTitle = 'Document upload';
+
+/// What a request or appointment is called when the server holds no usable title: the
+/// purpose's filing name, never a raw id (CON-DEV-20).
+String untitledRequestTitle(AppointmentPurpose purpose) =>
+    purpose == AppointmentPurpose.consultation
+    ? consultationRequestTitle
+    : unnamedDocumentRequestTitle;
+
 /// How long a consultation runs, and what it costs (NPR-2).
 ///
 /// **Transcribed from `consultation-duration.ts`**, the shared contract both clients price

@@ -8,6 +8,7 @@ import 'package:mobile/core/shell/network_policy.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 
 /// Answers each path with its own body, so the two halves can be failed independently.
 class _Router implements HttpClientAdapter {
@@ -425,7 +426,8 @@ void main() {
   });
 
   group('WIR13-T03 — a row is never lost', () {
-    test('a titleless row falls back to its reference, then its id', () async {
+    test('a titleless row falls back to its reference, then its filing name '
+        '(never its id, CON-DEV-20)', () async {
       final DocumentList list = await HttpDocumentSource(
         shellLike(
           _Router(
@@ -440,7 +442,8 @@ void main() {
       };
       // Hiding a row because it has no title would lose the user's document.
       expect(titles['a1'], 'APT-9');
-      expect(titles['a2'], 'a2');
+      // Still listed, under a name the user can read rather than "a2" (CON-DEV-20).
+      expect(titles['a2'], unnamedDocumentRequestTitle);
     });
 
     test('a row with no id is dropped — there is nothing to open', () async {

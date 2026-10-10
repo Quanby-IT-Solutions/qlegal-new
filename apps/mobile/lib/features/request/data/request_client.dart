@@ -1095,10 +1095,10 @@ class HttpRequestClient implements RequestClient {
     final Response<Object?> response = await _dio.post<Object?>(
       reviewRequestsEndpoint,
       data: <String, Object?>{
-        // `title` is required and bounded 1..255. The document's own name is the only
-        // thing left to use now that no instrument is collected; a nameless upload falls
-        // back to its file id rather than to a classification nobody made.
-        'title': title.isEmpty ? (draft.documentId ?? '') : title,
+        // `title` is required and bounded 1..255. It is never an id (CON-DEV-20): a
+        // file id sent here became the request's name in the lawyer's queue and the
+        // client's Requests list.
+        'title': title.isEmpty ? unnamedDocumentRequestTitle : title,
         if ((draft.note ?? '').trim().isNotEmpty) 'note': draft.note!.trim(),
         if (mode != null) 'sessionMode': mode.wireName,
         'appointmentPurpose': draft.effectivePurpose.wireName,

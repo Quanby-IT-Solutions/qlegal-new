@@ -151,12 +151,15 @@ class AdditionalSigner {
 /// **Web's `resolveUploadRequestTitle`, word for word**: one document is its own name, and
 /// several are the first one's name and how many more ("Deed of Sale + 1 more"). English
 /// by design, like [consultationRequestTitle]: the title is what the notary reads in their
-/// queue on either client, so it is wire data rather than display copy. Empty with no
-/// documents, or one without a name, which the caller resolves.
+/// queue on either client, so it is wire data rather than display copy. One document
+/// without a name is [unnamedDocumentRequestTitle], as on web (CON-DEV-20). Empty with no
+/// documents, which the caller resolves.
 String requestTitleFor(List<RequestDocument> documents) {
   if (documents.isEmpty) return '';
   final String first = documents.first.title.trim();
-  if (documents.length == 1) return first;
+  if (documents.length == 1) {
+    return first.isEmpty ? unnamedDocumentRequestTitle : first;
+  }
   return '${first.isEmpty ? 'Document' : first} + ${documents.length - 1} more';
 }
 
