@@ -269,7 +269,13 @@ class _SupportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
+    // **Its own node** (CON-DEV-17 item 1). Without `container`, these properties merged
+    // into the nearest ancestor node, which is the full-screen node this Stack sits in:
+    // TalkBack then reported "Get help" with the whole screen's bounds, first in the
+    // order, and landed on it after every route change. As a container it is the pill's
+    // own size, at the bottom right, so it is read after the screen it floats over.
     return Semantics(
+      container: true,
       button: true,
       label: context.l10n.supportOpenLabel,
       excludeSemantics: true,
