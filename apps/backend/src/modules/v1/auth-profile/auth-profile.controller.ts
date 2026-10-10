@@ -18,18 +18,39 @@ export class AuthProfileController {
 
 	constructor(private readonly service: AuthProfileService) {}
 
+	private rejectPlatformMismatchIfPresent(context: unknown): void {
+		const response = (context as { response?: Response }).response
+		const request = (context as { request?: Request }).request
+		if (!request?.qlegalSessionPlatformMismatch) return
+		clearAuthSessionCookies(response)
+		throw new ORPCError("UNAUTHORIZED", {
+			message: "Session belongs to another platform. Please sign in again.",
+		})
+	}
+
+	private resolveProfileReadSession(
+		context: unknown,
+		userId: string
+	): QlegalSessionContext | null {
+		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
+		if (!qlegal) {
+			this.rejectPlatformMismatchIfPresent(context)
+			return null
+		}
+		if (qlegal.userId !== userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
+		}
+		return qlegal
+	}
+
 	private requirePlatformSession(context: unknown, userId: string): QlegalSessionContext {
 		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
 		if (!qlegal) {
-			const response = (context as { response?: Response }).response
-			const request = (context as { request?: Request }).request
-			if (request?.qlegalSessionPlatformMismatch) {
-				clearAuthSessionCookies(response)
-			}
+			this.rejectPlatformMismatchIfPresent(context)
 			throw new ORPCError("UNAUTHORIZED", {
-				message: request?.qlegalSessionPlatformMismatch
-					? "Session belongs to another platform. Please sign in again."
-					: "Authentication required for this platform",
+				message: "Authentication required for this platform",
 			})
 		}
 		if (qlegal.userId !== userId) {
@@ -58,7 +79,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = this.requirePlatformSession(context, userId)
+			const qlegal = this.resolveProfileReadSession(context, userId)
 			return runOrpcHandler(() =>
 				this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
 			)
@@ -75,7 +96,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = this.requirePlatformSession(context, userId)
+			const qlegal = this.resolveProfileReadSession(context, userId)
 			return runOrpcHandler(() => this.service.getBootstrap(userId, qlegal?.activeContext ?? null))
 		})
 	}
