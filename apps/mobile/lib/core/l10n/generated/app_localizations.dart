@@ -10289,6 +10289,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Opening the conversation'**
   String get msgPickerOpening;
+
+  /// QC-3 (PAL-114): the control beside Send that attaches a photo or a file to the conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a file'**
+  String get msgAttach;
+
+  /// QC-3 (PAL-114): said while an attachment uploads (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your file'**
+  String get msgAttachSending;
+
+  /// QC-3 (PAL-114): the upload or the send of an attachment failed. The typed text is never cleared by an attachment.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t send the file. Check your connection and try again. Anything you typed is still here.'**
+  String get msgAttachFailed;
+
+  /// QC-3 (PAL-114): refused before upload; the file is outside the chat's types (web's list). Worded like docRejectUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t send that kind of file in a message. Try a PDF, a Word document, or a JPG or PNG photo.'**
+  String get msgAttachUnsupported;
+
+  /// QC-3 (PAL-114): refused before upload; over the chat's size limit. Worded like docRejectTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'That file is bigger than {limit}, the most a message can carry.'**
+  String msgAttachTooLarge(String limit);
+
+  /// QC-3 (PAL-114): the name shown for an attachment that arrived without one (the server's 'Shared a file'). Web's word.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment'**
+  String get msgAttachmentUnnamed;
+
+  /// QC-3 (PAL-114): what a screen reader says for an attachment in a message.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment: {name}'**
+  String msgAttachmentLabel(String name);
+
+  /// QC-3 (PAL-114): fetching an attachment to view it failed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open that attachment. Try again in a moment.'**
+  String get msgAttachmentOpenFailed;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

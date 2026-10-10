@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
@@ -20,6 +22,11 @@ class SupportChatScreen extends StatefulWidget {
     this.hasFailed = false,
     this.peerName,
     this.onOpenLink,
+    this.onAttach,
+    this.isUploading = false,
+    this.notice,
+    this.loadAttachment,
+    this.onOpenAttachment,
   });
 
   final List<DirectMessage> messages;
@@ -41,6 +48,22 @@ class SupportChatScreen extends StatefulWidget {
   /// Opens a link found in a message. Answers whether it could be opened, so a link that
   /// goes nowhere says so instead of appearing to work. Null leaves links as plain text.
   final Future<bool> Function(Uri link)? onOpenLink;
+
+  /// Attaches a photo or a file (QC-3). Null draws no control.
+  final VoidCallback? onAttach;
+
+  /// An attachment is uploading.
+  final bool isUploading;
+
+  /// Something to say about an attachment: refused, or failed to send. Shown where a
+  /// failed send is, and never clears what the user has typed.
+  final String? notice;
+
+  /// Fetches an attachment's bytes, to draw a picture inline.
+  final Future<Uint8List> Function(String fileObjectId)? loadAttachment;
+
+  /// Opens a message's attachment in full.
+  final void Function(DirectMessage message)? onOpenAttachment;
 
   @override
   State<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -203,6 +226,43 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                               ),
                               const SizedBox(height: AppSpacing.sm),
                             ],
+                            if (widget.notice
+                                case final String notice) ...<Widget>[
+                              Semantics(
+                                liveRegion: true,
+                                child: QCard(
+                                  tone: QCardTone.tinted,
+                                  child: Text(
+                                    notice,
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            if (widget.isUploading) ...<Widget>[
+                              Semantics(
+                                liveRegion: true,
+                                child: Row(
+                                  children: <Widget>[
+                                    const SizedBox.square(
+                                      dimension: AppSizing.iconMd,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.msgAttachSending,
+                                        style: theme.textTheme.bodyMedium,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
                             QTextField(
                               label: l10n.supChatField,
                               controller: _controller,
@@ -218,17 +278,41 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             // The busy state exists for this: `_enabled` is false while it is set, so
                             // the double-submit this guarded against is still guarded, and the spinner
                             // and `loadingLabel` say so in words rather than by going grey.
-                            QButton.primary(
-                              label: l10n.supChatSend,
-                              isLoading: widget.isSending,
-                              loadingLabel: l10n.supChatSending,
-                              onPressed: () {
-                                final String body = _controller.text.trim();
-                                if (body.isEmpty) return;
-                                widget.onSend(body);
-                                _controller.clear();
-                              },
-                              analyticsAction: 'support_message_sent',
+                            Row(
+                              children: <Widget>[
+                                if (widget.onAttach != null) ...<Widget>[
+                                  IconButton(
+                                    tooltip: l10n.msgAttach,
+                                    iconSize: AppSizing.iconMd,
+                                    constraints: const BoxConstraints(
+                                      minWidth: AppSizing.minTouchTarget,
+                                      minHeight: AppSizing.minTouchTarget,
+                                    ),
+                                    // Not while one is already on its way: the second
+                                    // would race the first into the thread.
+                                    onPressed: widget.isUploading
+                                        ? null
+                                        : widget.onAttach,
+                                    icon: const Icon(Icons.attach_file),
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                ],
+                                Expanded(
+                                  child: QButton.primary(
+                                    label: l10n.supChatSend,
+                                    isLoading: widget.isSending,
+                                    loadingLabel: l10n.supChatSending,
+                                    onPressed: () {
+                                      final String body = _controller.text
+                                          .trim();
+                                      if (body.isEmpty) return;
+                                      widget.onSend(body);
+                                      _controller.clear();
+                                    },
+                                    analyticsAction: 'support_message_sent',
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -260,6 +344,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                           for (final DirectMessage message in widget.messages)
                             _Bubble(
                               message: message,
+                              loadAttachment: widget.loadAttachment,
+                              onOpenAttachment: widget.onOpenAttachment,
                               now: DateTime.now(),
                               isMine:
                                   widget.selfId.isNotEmpty &&
@@ -290,9 +376,13 @@ class _Bubble extends StatelessWidget {
     required this.message,
     required this.isMine,
     required this.now,
+    this.loadAttachment,
+    this.onOpenAttachment,
   });
 
   final DirectMessage message;
+  final Future<Uint8List> Function(String fileObjectId)? loadAttachment;
+  final void Function(DirectMessage message)? onOpenAttachment;
   final bool isMine;
   final DateTime now;
 
@@ -308,10 +398,35 @@ class _Bubble extends StatelessWidget {
         ? l10n.supChatNoteFrom
         : (isMine ? l10n.reqReviewYou : message.senderName);
 
+    final String? caption = message.caption;
+    final String attachmentName =
+        message.attachmentName ?? l10n.msgAttachmentUnnamed;
+    final Widget? attachment = message.hasAttachment
+        ? _Attachment(
+            message: message,
+            name: attachmentName,
+            load: loadAttachment,
+            onOpen: onOpenAttachment == null
+                ? null
+                : () => onOpenAttachment!(message),
+          )
+        : null;
+
     final Widget bubble = Semantics(
       // One node per message: who said it, what they said, and when.
-      label: '$who. ${message.content}. ${PhFormats.time(message.sentAt)}',
+      label: <String>[
+        who,
+        if (caption != null && caption.trim().isNotEmpty) caption,
+        if (attachment != null) l10n.msgAttachmentLabel(attachmentName),
+        PhFormats.time(message.sentAt),
+      ].join('. '),
       excludeSemantics: true,
+      // One node still, so the attachment is opened from it rather than from a second
+      // node that would read the file name twice.
+      button: attachment != null && onOpenAttachment != null,
+      onTap: attachment != null && onOpenAttachment != null
+          ? () => onOpenAttachment!(message)
+          : null,
       child: QCard(
         tone: isMine ? QCardTone.tinted : QCardTone.surface,
         child: Column(
@@ -324,7 +439,13 @@ class _Bubble extends StatelessWidget {
               Text(who, style: theme.textTheme.labelMedium),
               const SizedBox(height: AppSpacing.xxs),
             ],
-            Text(message.content, style: theme.textTheme.bodyLarge),
+            if (caption != null && caption.trim().isNotEmpty)
+              Text(caption, style: theme.textTheme.bodyLarge),
+            if (attachment != null) ...<Widget>[
+              if (caption != null && caption.trim().isNotEmpty)
+                const SizedBox(height: AppSpacing.xs),
+              attachment,
+            ],
           ],
         ),
       ),
@@ -371,6 +492,110 @@ class _Bubble extends StatelessWidget {
                   child: bubble,
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A message's attachment (QC-3): a picture drawn inline, anything else a named row.
+///
+/// **Fetched with the session, not by address.** The file route needs the user's
+/// token, so a plain network image would be refused; the bytes come through the same
+/// client as every other request. Fetched once per bubble, not on every rebuild.
+class _Attachment extends StatefulWidget {
+  const _Attachment({
+    required this.message,
+    required this.name,
+    required this.load,
+    required this.onOpen,
+  });
+
+  final DirectMessage message;
+  final String name;
+  final Future<Uint8List> Function(String fileObjectId)? load;
+  final VoidCallback? onOpen;
+
+  @override
+  State<_Attachment> createState() => _AttachmentState();
+}
+
+class _AttachmentState extends State<_Attachment> {
+  Future<Uint8List>? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    final String? id = widget.message.fileObjectId;
+    if (widget.message.isImageAttachment && id != null && widget.load != null) {
+      _image = widget.load!(id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Future<Uint8List>? image = _image;
+    final Widget content = image == null
+        ? _row(context)
+        : FutureBuilder<Uint8List>(
+            future: image,
+            builder: (BuildContext context, AsyncSnapshot<Uint8List> shot) {
+              final Uint8List? bytes = shot.data;
+              if (bytes != null) {
+                return ClipRRect(
+                  borderRadius: AppRadius.mdAll,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                      // A file that is not the picture its name says is still a file.
+                      errorBuilder: (BuildContext context, Object _, _) =>
+                          _row(context),
+                    ),
+                  ),
+                );
+              }
+              if (shot.hasError) return _row(context);
+              return const SizedBox(
+                height: 120,
+                child: Center(child: CircularProgressIndicator()),
+              );
+            },
+          );
+    if (widget.onOpen == null) return content;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: widget.onOpen,
+        borderRadius: AppRadius.mdAll,
+        child: content,
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: AppSizing.minTouchTarget),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            widget.message.isImageAttachment
+                ? Icons.image_outlined
+                : Icons.insert_drive_file_outlined,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              widget.name,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                decoration: TextDecoration.underline,
+              ),
             ),
           ),
         ],

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
@@ -63,6 +65,18 @@ class FakeQChat implements QChat {
   final List<String> opened = <String>[];
   final List<String> threadsRead = <String>[];
   final List<(String, String)> sent = <(String, String)>[];
+
+  /// The `fileUrl` each send carried, parallel to [sent].
+  final List<String?> sentFileUrls = <String?>[];
+
+  /// Every upload asked for, by display name.
+  final List<String> uploaded = <String>[];
+
+  /// When true, an upload fails as a dropped connection would.
+  bool uploadFails = false;
+
+  /// What `attachment` answers, by file id. A missing id fails.
+  Map<String, Uint8List> files = <String, Uint8List>{};
   final List<String> markedRead = <String>[];
 
   @override
@@ -87,15 +101,39 @@ class FakeQChat implements QChat {
   }
 
   @override
-  Future<DirectMessage> send(String conversationId, String body) async {
+  Future<DirectMessage> send(
+    String conversationId,
+    String body, {
+    String? fileUrl,
+  }) async {
     sent.add((conversationId, body));
+    sentFileUrls.add(fileUrl);
     return DirectMessage(
       id: 'sent-${sent.length}',
       senderId: 'me',
       senderName: 'Me',
       content: body,
       sentAt: DateTime.utc(2026, 10, 10, 12),
+      fileUrl: fileUrl,
     );
+  }
+
+  @override
+  Future<String> uploadAttachment(
+    String conversationId,
+    ChosenDocument file, {
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    uploaded.add(file.displayName);
+    if (uploadFails) throw FailureMapper.of(FailureKind.offline);
+    return 'https://api.example/api/v1/files/up-${uploaded.length}';
+  }
+
+  @override
+  Future<Uint8List> attachment(String fileObjectId) async {
+    final Uint8List? bytes = files[fileObjectId];
+    if (bytes == null) throw FailureMapper.of(FailureKind.notFound);
+    return bytes;
   }
 
   @override

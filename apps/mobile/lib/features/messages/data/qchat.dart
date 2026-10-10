@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/core/support/support_context.dart';
+import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
 import 'package:mobile/features/notifications/domain/notification_category.dart';
 
@@ -133,6 +136,7 @@ class DirectMessage {
     required this.sentAt,
     this.isRead = false,
     this.isSystem = false,
+    this.fileUrl,
   });
 
   final String id;
@@ -141,6 +145,52 @@ class DirectMessage {
   final String content;
   final DateTime sentAt;
   final bool isRead;
+
+  /// The attachment's address (`/v1/files/{id}`), when the message carries one (QC-3).
+  ///
+  /// **Read, because web sends them.** This field was dropped, so a file sent from web
+  /// arrived on the phone as its name in plain text, with nothing to open.
+  final String? fileUrl;
+
+  /// The file id inside [fileUrl], which is what the app fetches it by.
+  String? get fileObjectId {
+    final String? url = fileUrl;
+    if (url == null) return null;
+    final RegExpMatch? match = RegExp(r'/v1/files/([^/?#]+)').firstMatch(url);
+    final String? id = match?.group(1);
+    return id == null || id.isEmpty ? null : Uri.decodeComponent(id);
+  }
+
+  bool get hasAttachment => fileObjectId != null;
+
+  /// What the attachment is called, as web names it: the message text, which is the file
+  /// name web sends, unless it is the server's own stand-in ("Shared a file"). Null then,
+  /// and the screen says "Attachment".
+  String? get attachmentName {
+    if (!hasAttachment) return null;
+    final String text = content.trim();
+    return text.isEmpty || text == sharedFilePlaceholder ? null : text;
+  }
+
+  /// Whether to draw the attachment as a picture. Decided by the name, as web decides it
+  /// (`isDmImageAttachment`): the message carries no media type.
+  bool get isImageAttachment => RegExp(
+    r'\.(png|jpe?g|gif|webp|bmp)$',
+    caseSensitive: false,
+  ).hasMatch(attachmentName ?? '');
+
+  /// Text to show beside the attachment, if any: never the file name (it is already on
+  /// the attachment) and never the server's stand-in. Web's rule (`showCaption`).
+  String? get caption {
+    if (!hasAttachment) return content;
+    final String text = content.trim();
+    if (text.isEmpty || text == sharedFilePlaceholder) return null;
+    if (RegExp(r'^[\w.\- ()\[\]]+\.\w{2,8}$').hasMatch(text)) return null;
+    return text;
+  }
+
+  /// What the server stores as the text of a file sent with none (`messages.service.ts`).
+  static const String sharedFilePlaceholder = 'Shared a file';
 
   /// `system` and `notification` types. Rendered differently: a platform notice presented
   /// as something a person typed is a message the user will reply to and get no answer.
@@ -164,6 +214,10 @@ class DirectMessage {
           DateTime.fromMillisecondsSinceEpoch(0),
       isRead: json['isRead'] == true,
       isSystem: type == 'system' || type == 'notification',
+      fileUrl: switch (json['fileUrl']) {
+        final String url when url.trim().isNotEmpty => url.trim(),
+        _ => null,
+      },
     );
   }
 }
@@ -183,7 +237,24 @@ abstract interface class QChat {
 
   Future<List<DirectMessage>> messages(String conversationId);
 
-  Future<DirectMessage> send(String conversationId, String body);
+  /// Sends [body]; with [fileUrl], as a file message (QC-3).
+  Future<DirectMessage> send(
+    String conversationId,
+    String body, {
+    String? fileUrl,
+  });
+
+  /// Uploads [file] to [conversationId] and answers its `fileUrl` (QC-3).
+  ///
+  /// Checks [DmAttachmentRules] first, so a refused file never leaves the device.
+  Future<String> uploadAttachment(
+    String conversationId,
+    ChosenDocument file, {
+    void Function(int sent, int total)? onProgress,
+  });
+
+  /// An attachment's bytes, by its file id.
+  Future<Uint8List> attachment(String fileObjectId);
 
   Future<void> markRead(String conversationId);
 
@@ -214,6 +285,10 @@ class HttpQChat implements QChat {
   static String get conversationsEndpoint =>
       '${ApiConstants.versionedUrl}/messages/conversations';
   static String messagesEndpoint(String id) => '$conversationsEndpoint/$id';
+  static String get attachmentUploadEndpoint =>
+      '${ApiConstants.versionedUrl}/files/dm-attachment';
+  static String fileEndpoint(String fileObjectId) =>
+      '${ApiConstants.versionedUrl}/files/${Uri.encodeComponent(fileObjectId)}';
   static String readEndpoint(String id) => '$conversationsEndpoint/$id/read';
 
   /// `DM_MESSAGE_MAX_LENGTH`, checked here so an over-long message is a disabled control
@@ -270,7 +345,11 @@ class HttpQChat implements QChat {
   }
 
   @override
-  Future<DirectMessage> send(String conversationId, String body) async {
+  Future<DirectMessage> send(
+    String conversationId,
+    String body, {
+    String? fileUrl,
+  }) async {
     final String trimmed = body.trim();
     if (trimmed.isEmpty || trimmed.length > messageMaxLength) {
       throw FailureMapper.of(FailureKind.validation);
@@ -280,7 +359,9 @@ class HttpQChat implements QChat {
       data: <String, Object?>{
         'conversationId': conversationId,
         'content': trimmed,
-        'type': 'text',
+        // The server's own coercion, said rather than left to it (QC-3).
+        'type': fileUrl == null ? 'text' : 'file',
+        'fileUrl': ?fileUrl,
       },
     );
     final Object? data = response.data;
@@ -290,6 +371,51 @@ class HttpQChat implements QChat {
     // A message the server took but the app cannot read would vanish from the thread.
     if (sent == null) throw FailureMapper.of(FailureKind.server);
     return sent;
+  }
+
+  @override
+  Future<String> uploadAttachment(
+    String conversationId,
+    ChosenDocument file, {
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    if (DmAttachmentRules.check(file) != null) {
+      throw FailureMapper.of(FailureKind.validation);
+    }
+    final FormData form = FormData.fromMap(<String, Object?>{
+      'file': await MultipartFile.fromFile(
+        file.path,
+        filename: file.displayName,
+        contentType: DioMediaType.parse(file.mimeType),
+      ),
+      // Required by the route, and not in the ticket: the server checks the uploader is
+      // in this conversation (`files.controller.ts` `uploadDmAttachment`).
+      'conversation_id': conversationId,
+    });
+    final Response<Object?> response = await _dio.post<Object?>(
+      attachmentUploadEndpoint,
+      data: form,
+      onSendProgress: onProgress,
+    );
+    final Object? body = response.data;
+    final Object? id = body is Map<String, Object?>
+        ? body['fileObjectId']
+        : null;
+    // A 2xx with no id is a file the message could never point at.
+    if (id is! String || id.isEmpty) throw FailureMapper.of(FailureKind.server);
+    // Web's address for it (`dmFileUrlFromObjectId`), so either side can open it.
+    return fileEndpoint(id);
+  }
+
+  @override
+  Future<Uint8List> attachment(String fileObjectId) async {
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      fileEndpoint(fileObjectId),
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? bytes = response.data;
+    if (bytes == null) throw FailureMapper.of(FailureKind.server);
+    return Uint8List.fromList(bytes);
   }
 
   @override
@@ -342,7 +468,21 @@ class UnavailableQChat implements QChat {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<DirectMessage> send(String conversationId, String body) async =>
+  Future<DirectMessage> send(
+    String conversationId,
+    String body, {
+    String? fileUrl,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<String> uploadAttachment(
+    String conversationId,
+    ChosenDocument file, {
+    void Function(int sent, int total)? onProgress,
+  }) async => throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<Uint8List> attachment(String fileObjectId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
@@ -356,6 +496,43 @@ class UnavailableQChat implements QChat {
   @override
   Future<List<DmConversation>> unread() async =>
       throw FailureMapper.of(FailureKind.unknown);
+}
+
+/// Why an attachment was refused before upload (QC-3).
+enum DmAttachmentRefusal { unsupported, tooLarge }
+
+/// QChat's own attachment limits (QC-3, decision D-2).
+///
+/// **The chat's, not the document picker's.** Miguel's ruling (2026-10-10): reuse the
+/// picker (camera and files) but judge the file by what web accepts in a chat
+/// (`upload-dm-attachment.ts`): 10 MB, PDF, Word and five image types. The documents
+/// flow takes any image, so a HEIC photo it would accept is refused here, as web refuses
+/// it. Checked before upload, so a refused file never leaves the device.
+abstract final class DmAttachmentRules {
+  /// `DM_ATTACHMENT_MAX_BYTES`, the server's own limit.
+  static const int maxBytes = 10 * 1024 * 1024;
+
+  static const Set<String> mimeTypes = <String>{
+    'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'image/bmp',
+  };
+
+  /// Null when [file] may be sent.
+  static DmAttachmentRefusal? check(ChosenDocument file) {
+    if (!mimeTypes.contains(file.mimeType.toLowerCase())) {
+      return DmAttachmentRefusal.unsupported;
+    }
+    if (file.sizeBytes <= 0 || file.sizeBytes > maxBytes) {
+      return DmAttachmentRefusal.tooLarge;
+    }
+    return null;
+  }
 }
 
 /// Opens a support conversation, with the user's context attached (FR-SUP-03).

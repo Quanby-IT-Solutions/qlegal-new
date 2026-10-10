@@ -7724,5 +7724,49 @@
   "msgPickerOpening": "Opening the conversation",
   "@msgPickerOpening": {
     "description": "QC-1 (PAL-112): said while a conversation with the chosen person is being opened (SF-30)."
+  },
+  "msgAttach": "Attach a file",
+  "@msgAttach": {
+    "description": "QC-3 (PAL-114): the control beside Send that attaches a photo or a file to the conversation."
+  },
+  "msgAttachSending": "Sending your file",
+  "@msgAttachSending": {
+    "description": "QC-3 (PAL-114): said while an attachment uploads (SF-30)."
+  },
+  "msgAttachFailed": "We couldn't send the file. Check your connection and try again. Anything you typed is still here.",
+  "@msgAttachFailed": {
+    "description": "QC-3 (PAL-114): the upload or the send of an attachment failed. The typed text is never cleared by an attachment."
+  },
+  "msgAttachUnsupported": "We can't send that kind of file in a message. Try a PDF, a Word document, or a JPG or PNG photo.",
+  "@msgAttachUnsupported": {
+    "description": "QC-3 (PAL-114): refused before upload; the file is outside the chat's types (web's list). Worded like docRejectUnsupported."
+  },
+  "msgAttachTooLarge": "That file is bigger than {limit}, the most a message can carry.",
+  "@msgAttachTooLarge": {
+    "description": "QC-3 (PAL-114): refused before upload; over the chat's size limit. Worded like docRejectTooLarge.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "example": "10 MB"
+      }
+    }
+  },
+  "msgAttachmentUnnamed": "Attachment",
+  "@msgAttachmentUnnamed": {
+    "description": "QC-3 (PAL-114): the name shown for an attachment that arrived without one (the server's 'Shared a file'). Web's word."
+  },
+  "msgAttachmentLabel": "Attachment: {name}",
+  "@msgAttachmentLabel": {
+    "description": "QC-3 (PAL-114): what a screen reader says for an attachment in a message.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Valid ID.jpg"
+      }
+    }
+  },
+  "msgAttachmentOpenFailed": "We couldn't open that attachment. Try again in a moment.",
+  "@msgAttachmentOpenFailed": {
+    "description": "QC-3 (PAL-114): fetching an attachment to view it failed."
   }
 }

@@ -6084,6 +6084,37 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get msgPickerOpening => 'Opening the conversation';
+
+  @override
+  String get msgAttach => 'Attach a file';
+
+  @override
+  String get msgAttachSending => 'Sending your file';
+
+  @override
+  String get msgAttachFailed =>
+      'We couldn\'t send the file. Check your connection and try again. Anything you typed is still here.';
+
+  @override
+  String get msgAttachUnsupported =>
+      'We can\'t send that kind of file in a message. Try a PDF, a Word document, or a JPG or PNG photo.';
+
+  @override
+  String msgAttachTooLarge(String limit) {
+    return 'That file is bigger than $limit, the most a message can carry.';
+  }
+
+  @override
+  String get msgAttachmentUnnamed => 'Attachment';
+
+  @override
+  String msgAttachmentLabel(String name) {
+    return 'Attachment: $name';
+  }
+
+  @override
+  String get msgAttachmentOpenFailed =>
+      'We couldn\'t open that attachment. Try again in a moment.';
 }
 
 /// The translations for English (`en_XA`).
@@ -12368,4 +12399,35 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgPickerOpening => '«Ôpéñîñğ ţĥé çôñvéřšáţîôñ ng ang mga»';
+
+  @override
+  String get msgAttach => '«Áţţáçĥ á fîļé ng ang»';
+
+  @override
+  String get msgAttachSending => '«Šéñðîñğ ÿôûř fîļé ng ang»';
+
+  @override
+  String get msgAttachFailed =>
+      '«Ŵé çôûļðñ\'ţ šéñð ţĥé fîļé. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. Áñÿţĥîñğ ÿôû ţÿpéð îš šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get msgAttachUnsupported =>
+      '«Ŵé çáñ\'ţ šéñð ţĥáţ ķîñð ôf fîļé îñ á méššáğé. Ţřÿ á PÐF, á Ŵôřð ðôçûméñţ, ôř á ĴPĞ ôř PÑĞ pĥôţô. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String msgAttachTooLarge(String limit) {
+    return '«Ţĥáţ fîļé îš bîğğéř ţĥáñ $limit, ţĥé môšţ á méššáğé çáñ çářřÿ. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get msgAttachmentUnnamed => '«Áţţáçĥméñţ ng ang»';
+
+  @override
+  String msgAttachmentLabel(String name) {
+    return '«Áţţáçĥméñţ: $name ng ang»';
+  }
+
+  @override
+  String get msgAttachmentOpenFailed =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»';
 }

@@ -1699,5 +1699,13 @@
   "msgPickerNotariesEmpty": "«Ñô ôñé ÿéţ. Á ñôţářÿ ôř ļáŵÿéř áppéářš ĥéřé ôñçé ţĥéÿ ţáķé ôñ ôñé ôf ÿôûř řéqûéšţš. ng ang mga sa ay at ito para ng ang»",
   "msgPickerSupportEmpty": "«Ñô šûppôřţ çôñţáçţ îš áváîļábļé řîğĥţ ñôŵ. Ţĥé ĥôţļîñé ôñ ţĥé Ĥéļp šçřééñ šţîļļ ŵôřķš. ng ang mga sa ay at ito para ng ang»",
   "msgPickerSupportFailed": "«Ŵé çôûļð ñôţ ļôáð ţĥé šûppôřţ çôñţáçţš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»",
-  "msgPickerOpening": "«Ôpéñîñğ ţĥé çôñvéřšáţîôñ ng ang mga»"
+  "msgPickerOpening": "«Ôpéñîñğ ţĥé çôñvéřšáţîôñ ng ang mga»",
+  "msgAttach": "«Áţţáçĥ á fîļé ng ang»",
+  "msgAttachSending": "«Šéñðîñğ ÿôûř fîļé ng ang»",
+  "msgAttachFailed": "«Ŵé çôûļðñ'ţ šéñð ţĥé fîļé. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. Áñÿţĥîñğ ÿôû ţÿpéð îš šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang mga»",
+  "msgAttachUnsupported": "«Ŵé çáñ'ţ šéñð ţĥáţ ķîñð ôf fîļé îñ á méššáğé. Ţřÿ á PÐF, á Ŵôřð ðôçûméñţ, ôř á ĴPĞ ôř PÑĞ pĥôţô. ng ang mga sa ay at ito para ng ang mga»",
+  "msgAttachTooLarge": "«Ţĥáţ fîļé îš bîğğéř ţĥáñ {limit}, ţĥé môšţ á méššáğé çáñ çářřÿ. ng ang mga sa ay at ito»",
+  "msgAttachmentUnnamed": "«Áţţáçĥméñţ ng ang»",
+  "msgAttachmentLabel": "«Áţţáçĥméñţ: {name} ng ang»",
+  "msgAttachmentOpenFailed": "«Ŵé çôûļðñ'ţ ôpéñ ţĥáţ áţţáçĥméñţ. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito»"
 }

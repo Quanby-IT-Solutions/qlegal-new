@@ -1,13 +1,22 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/shell/shell.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
+import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/messages/data/dm_events.dart';
@@ -20,6 +29,7 @@ import 'package:mobile/features/notifications/presentation/screens/notification_
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
 
 /// QChat's live events (QC-2): the app's one realtime connection, which `MessageAlerts`
 /// already holds for banners.
@@ -89,6 +99,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// than lost between the fetch and the subscription.
   String? _liveFor;
   List<DirectMessage> _arrivedEarly = <DirectMessage>[];
+
+  /// An attachment is uploading, and what there is to say about the last one (QC-3).
+  bool _uploading = false;
+  String? _notice;
 
   /// Conversation updates, so the list re-reads its rows while it is on screen (QC-2).
   StreamSubscription<String>? _updates;
@@ -274,6 +288,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       _failure = null;
       // A send that failed in a thread the user has now left is not this thread's state.
       _failed = false;
+      _notice = null;
     });
     // NTF-11: the thread is on screen, so a banner for it on the lock screen is stale.
     // Every way into a conversation ends here (the list, a centre card, a banner tap), so
@@ -369,6 +384,155 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     await _openThread(conversation);
   }
 
+  /// Attaches a photo or a file and sends it as its own message (QC-3).
+  ///
+  /// **Sent the way web sends one**: a message whose text is the file's name, carrying
+  /// the file, and nothing else. Whatever the user has typed stays in the composer for
+  /// its own Send, so a refused or failed attachment cannot take it with it.
+  Future<void> _attach(BuildContext context, String conversationId) async {
+    final AppL10n l10n = context.l10n;
+    final DocumentSource? source = await showModalBottomSheet<DocumentSource>(
+      context: context,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(l10n.docSourcePhotosTitle),
+              onTap: () => Navigator.of(sheet).pop(DocumentSource.photos),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_open_outlined),
+              title: Text(l10n.docSourceFileTitle),
+              onTap: () => Navigator.of(sheet).pop(DocumentSource.deviceFile),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    setState(() => _notice = null);
+
+    final DocumentChoice choice = await ref
+        .read(documentPickerProvider)
+        .choose(source);
+    if (!mounted) return;
+    final ChosenDocument file;
+    switch (choice) {
+      case DocumentChoiceCancelled():
+        return;
+      case DocumentChoiceUnavailable():
+        setState(() => _notice = l10n.docSourceUnavailable);
+        return;
+      case final ChosenDocument chosen:
+        file = chosen;
+    }
+
+    // Judged here, before a byte leaves the phone.
+    switch (DmAttachmentRules.check(file)) {
+      case DmAttachmentRefusal.unsupported:
+        setState(() => _notice = l10n.msgAttachUnsupported);
+        return;
+      case DmAttachmentRefusal.tooLarge:
+        setState(
+          () => _notice = l10n.msgAttachTooLarge(
+            '${DmAttachmentRules.maxBytes ~/ (1024 * 1024)} MB',
+          ),
+        );
+        return;
+      case null:
+        break;
+    }
+
+    setState(() => _uploading = true);
+    try {
+      final QChat chat = ref.read(qChatProvider);
+      final String fileUrl = await chat.uploadAttachment(conversationId, file);
+      final DirectMessage sent = await chat.send(
+        conversationId,
+        file.displayName,
+        fileUrl: fileUrl,
+      );
+      if (!mounted) return;
+      setState(() => _thread = withMessage(_thread, sent));
+    } on Object {
+      if (mounted) setState(() => _notice = l10n.msgAttachFailed);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  /// Opens an attachment in full (QC-3): a PDF in the app's own viewer, a picture on
+  /// its own screen, and anything else (a Word document) handed to the share sheet,
+  /// since the app has no viewer for it.
+  Future<void> _openAttachment(
+    BuildContext context,
+    DirectMessage message,
+  ) async {
+    final String? id = message.fileObjectId;
+    if (id == null) return;
+    final AppL10n l10n = context.l10n;
+    final String name = message.attachmentName ?? l10n.msgAttachmentUnnamed;
+    final NavigatorState navigator = Navigator.of(context);
+    final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(
+      context,
+    );
+    final Uint8List bytes;
+    try {
+      bytes = await ref.read(qChatProvider).attachment(id);
+    } on Object {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.msgAttachmentOpenFailed)),
+      );
+      return;
+    }
+    if (!mounted) return;
+
+    if (message.isImageAttachment) {
+      await navigator.push(
+        MaterialPageRoute<void>(
+          builder: (BuildContext page) => _AttachmentImagePage(
+            bytes: bytes,
+            name: name,
+            onBack: () => Navigator.of(page).pop(),
+          ),
+        ),
+      );
+      return;
+    }
+    if (name.toLowerCase().endsWith('.pdf')) {
+      final Directory dir = await (await getTemporaryDirectory()).createTemp(
+        'qchat-',
+      );
+      try {
+        final File local = File('${dir.path}/attachment.pdf');
+        await local.writeAsBytes(bytes, flush: true);
+        if (!mounted) return;
+        await navigator.push(
+          MaterialPageRoute<void>(
+            builder: (BuildContext page) => Scaffold(
+              body: NotarizedPdfViewerScreen(
+                path: local.path,
+                title: name,
+                onBack: () => Navigator.of(page).pop(),
+              ),
+            ),
+          ),
+        );
+      } finally {
+        await dir.delete(recursive: true);
+      }
+      return;
+    }
+    await SharePlus.instance.share(
+      ShareParams(
+        files: <XFile>[XFile.fromData(bytes)],
+        fileNameOverrides: <String>[name.replaceAll(RegExp(r'[/\\]'), '_')],
+      ),
+    );
+  }
+
   /// The name the server put on the first message that is not the reader's own.
   ///
   /// A fallback for the moment a deep link has opened a thread and the list has not
@@ -413,6 +577,12 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         selfId: ref.watch(currentProfileProvider).value?.id ?? '',
         isSending: _sending,
         hasFailed: _failed,
+        onAttach: () => unawaited(_attach(context, open.id)),
+        isUploading: _uploading,
+        notice: _notice,
+        loadAttachment: (String id) => ref.read(qChatProvider).attachment(id),
+        onOpenAttachment: (DirectMessage message) =>
+            unawaited(_openAttachment(context, message)),
         // **A signing link goes through the app, not the browser** (`WN-272`). The URL
         // names an appointment — `…/ien/{appointmentId}/…` — and the app already has it,
         // so following one runs the same entry the documents list runs: the
@@ -498,6 +668,42 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       onNewMessage: _startPicking,
     );
   }
+}
+
+/// A picture attachment, on its own screen (QC-3).
+class _AttachmentImagePage extends StatelessWidget {
+  const _AttachmentImagePage({
+    required this.bytes,
+    required this.name,
+    required this.onBack,
+  });
+
+  final Uint8List bytes;
+  final String name;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.all(AppLayout.pageGutter),
+            child: QBackControl(
+              label: context.l10n.commonBack,
+              onPressed: onBack,
+            ),
+          ),
+          Expanded(
+            child: InteractiveViewer(
+              child: Center(child: Image.memory(bytes, semanticLabel: name)),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// [thread] with [message] in it exactly once, in time order (QC-2).
