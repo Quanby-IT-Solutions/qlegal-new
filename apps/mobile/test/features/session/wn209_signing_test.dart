@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -167,5 +169,57 @@ void main() {
         endsWith('/sessions/meetings/apt-1/documents/doc-1/initiate-signing'),
       );
     });
+
+    test(
+      'the appointment sign-url response may be bare or oRPC-enveloped',
+      () async {
+        // `/appointments/{id}/ien-sign-url` is an oRPC route. Other session clients already
+        // accept both shapes; this one did not, so a successful acknowledge could still
+        // leave mobile thinking no signing URL existed.
+        Future<SigningStep> read(Object body) => HttpIenSigningClient(
+          Dio()..httpClientAdapter = _JsonAdapter(body),
+        ).appointmentSignUrl(appointmentId: 'apt-1', documentFileId: 'doc-1');
+
+        final SigningStep bare = await read(const <String, Object?>{
+          'signDocumentUrl': 'https://sign.example/doc',
+          'attestationRequired': false,
+          'attestationComplete': true,
+        });
+        expect(bare.signUrl, 'https://sign.example/doc');
+        expect(bare.needsAcknowledgement, isFalse);
+
+        final SigningStep enveloped = await read(const <String, Object?>{
+          'data': <String, Object?>{
+            'signDocumentUrl': 'https://sign.example/doc',
+            'attestationRequired': false,
+            'attestationComplete': true,
+          },
+        });
+        expect(enveloped.signUrl, 'https://sign.example/doc');
+        expect(enveloped.needsAcknowledgement, isFalse);
+      },
+    );
   });
+}
+
+class _JsonAdapter implements HttpClientAdapter {
+  const _JsonAdapter(this.body);
+
+  final Object body;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => ResponseBody.fromString(
+    jsonEncode(body),
+    200,
+    headers: <String, List<String>>{
+      Headers.contentTypeHeader: <String>['application/json'],
+    },
+  );
 }
