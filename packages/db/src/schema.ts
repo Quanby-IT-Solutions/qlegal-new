@@ -4634,6 +4634,8 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The client's `Idempotency-Key` for the create, so a resend returns this row (CON-DEV-18). */
+		idempotencyKey: t.text("idempotency_key"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -4748,6 +4750,9 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+		uniqueIndex("document_review_requests_client_idempotency_key_uidx")
+			.on(t.clientUserId, t.idempotencyKey)
+			.where(sql`${t.idempotencyKey} is not null`),
 	]
 )
 
