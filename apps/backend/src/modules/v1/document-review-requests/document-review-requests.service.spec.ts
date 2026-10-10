@@ -171,6 +171,39 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(guard.slice(0, insert)).toContain('new ORPCError("CONFLICT"')
 	})
 
+	it("CONDEV18-T01 answers a replayed create with the original, before any work and before the slot guard", () => {
+		const createFn = source.slice(source.indexOf("async create("), source.indexOf("async createOnBehalfOfClient("))
+		const replay = createFn.indexOf("findReplayedRequest(db, ctx.userId, idempotencyKey)")
+		expect(replay).toBeGreaterThan(-1)
+		// Before the KYC checks, the uploads, and the insert through the slot guard.
+		expect(replay).toBeLessThan(createFn.indexOf("assertProfileKycVerified("))
+		expect(replay).toBeLessThan(createFn.indexOf("this.insertHoldingProposedSlots("))
+		// The key is stored with the row, and a replay that lost the race returns before the
+		// files and the notifications are written a second time.
+		expect(createFn).toMatch(/clientUserId: ctx\.userId,\s*idempotencyKey,/)
+		const replayedReturn = createFn.indexOf("if (replayed) {")
+		expect(replayedReturn).toBeGreaterThan(-1)
+		expect(replayedReturn).toBeLessThan(createFn.indexOf("documentReviewRequestFiles"))
+		expect(replayedReturn).toBeLessThan(createFn.indexOf('"document-review:pending"'))
+	})
+
+	it("CONDEV18-T02 checks for a replay under the lawyer's lock, before the clash check, and turns a key conflict into the original", () => {
+		const guard = source.slice(source.indexOf("private async insertHoldingProposedSlots("))
+		const lock = guard.indexOf("pg_advisory_xact_lock")
+		const replay = guard.indexOf("findReplayedRequest(tx, values.clientUserId, key)")
+		const check = guard.indexOf("findProposedSlotClash(")
+		expect(replay).toBeGreaterThan(lock)
+		expect(check).toBeGreaterThan(replay)
+		const recover = guard.indexOf("isIdempotencyKeyConflict(error)")
+		expect(recover).toBeGreaterThan(guard.indexOf("} catch (error) {"))
+		expect(guard.slice(recover)).toContain("findReplayedRequest(db, values.clientUserId, key)")
+	})
+
+	it("CONDEV18-T03 reads the Idempotency-Key header on create", () => {
+		const controller = readFileSync(join(__dirname, "document-review-requests.controller.ts"), "utf8")
+		expect(controller).toContain("normalizeIdempotencyKey(req.headers[IDEMPOTENCY_HEADER])")
+	})
+
 	it("scopes direct review lookups by platform", () => {
 		expect(source).toContain("private reviewPlatformFilter(")
 		expect(source).toContain("eq(documentReviewRequests.platformId, ctx.platformId)")
