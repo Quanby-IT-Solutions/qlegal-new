@@ -7841,6 +7841,22 @@
   "@msgRoleOther": {
     "description": "QC-7 (PAL-118): any other server role."
   },
+  "msgPendingSending": "Sending…",
+  "@msgPendingSending": {
+    "description": "QC-10 (PAL-121): under a message of the user's that is on its way."
+  },
+  "msgPendingWaiting": "Waiting for a connection. It will send when you're back online.",
+  "@msgPendingWaiting": {
+    "description": "QC-10 (PAL-121): under a message written while offline. It is held, not failed, and goes by itself when the connection returns."
+  },
+  "msgPendingFailed": "Not sent.",
+  "@msgPendingFailed": {
+    "description": "QC-10 (PAL-121): under a message whose send failed with a connection. The text stays in the thread, with Try again beside this."
+  },
+  "msgPendingRetry": "Try again",
+  "@msgPendingRetry": {
+    "description": "QC-10 (PAL-121): sends a failed message again, once."
+  },
   "homeMessagesBody": "Chat with your notary or our support team.",
   "@homeMessagesBody": {
     "description": "QC-9 (PAL-120): under \"Messages\" on the Home entry that opens QChat. D-4 (Miguel, 2026-10-11): QChat's home is this entry, not a fifth tab, so the binding Annex A-2 bar is unchanged."

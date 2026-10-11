@@ -10,8 +10,10 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:mobile/core/analytics/analytics_scope.dart';
 import 'package:mobile/core/analytics/analytics_service.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/core/shell/shell_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/documents/data/document_picker.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
@@ -143,6 +145,15 @@ class FakeQChat implements QChat {
     );
   }
 
+  /// When set, `send` fails with it (after recording the attempt in [sendAttempts]).
+  FailureKind? sendFailsWith;
+
+  /// When set, `send` waits for it before answering.
+  Completer<void>? holdSend;
+
+  /// Every send asked for, failed or not.
+  int sendAttempts = 0;
+
   @override
   Future<DirectMessage> send(
     String conversationId,
@@ -151,6 +162,10 @@ class FakeQChat implements QChat {
   }) async {
     final MessageBlocked? refusal = refuseWith;
     if (refusal != null) throw refusal;
+    sendAttempts++;
+    await holdSend?.future;
+    final FailureKind? failure = sendFailsWith;
+    if (failure != null) throw FailureMapper.of(failure);
     sent.add((conversationId, body));
     sentFileUrls.add(fileUrl);
     return DirectMessage(
@@ -270,6 +285,21 @@ class FakeDmEvents implements DmEvents {
   }
 }
 
+/// A reachability probe a test sets by hand (QC-10).
+class FakeProbe implements ConnectivityProbe {
+  Reachability answer = Reachability.reachable;
+
+  @override
+  Future<Reachability> probe() async => answer;
+
+  @override
+  Future<bool> isReachable() async => answer == Reachability.reachable;
+}
+
+/// A connectivity monitor that starts online and checks a [FakeProbe].
+ConnectivityMonitor fakeConnectivity([FakeProbe? probe]) =>
+    ConnectivityMonitor(probe: probe ?? FakeProbe());
+
 /// The signed-in user every QChat test reads as.
 const UserProfile qchatSelf = UserProfile(
   id: 'me',
@@ -303,6 +333,7 @@ Future<void> pumpMessages(
   FakeDmEvents? events,
   List<DocumentSummary> documents = const <DocumentSummary>[],
   String? conversationId,
+  ConnectivityMonitor? connectivity,
   List overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -318,6 +349,9 @@ Future<void> pumpMessages(
         currentProfileProvider.overrideWith((Ref ref) async => qchatSelf),
         notificationPresenterProvider.overrideWithValue(_SilentPresenter()),
         sharedPreferencesProvider.overrideWithValue(prefs),
+        connectivityMonitorProvider.overrideWithValue(
+          connectivity ?? fakeConnectivity(),
+        ),
         notificationStorageProvider.overrideWithValue(InMemorySecureStore()),
         ...overrides,
       ],

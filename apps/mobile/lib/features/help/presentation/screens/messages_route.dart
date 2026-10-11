@@ -20,6 +20,7 @@ import 'package:mobile/features/documents/presentation/screens/add_document_rout
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/messages/data/dm_events.dart';
+import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
@@ -47,6 +48,18 @@ final FutureProvider<List<DmFilterTerm>> dmFilterTermsProvider =
 final Provider<DmEvents> dmEventsProvider = Provider<DmEvents>(
   (Ref ref) => ref.watch(messageAlertsProvider),
 );
+
+/// Messages the user wrote that the server does not have yet (QC-10). App-wide, so a
+/// message held while offline still goes when its thread is closed.
+final Provider<DmOutbox> dmOutboxProvider = Provider<DmOutbox>((Ref ref) {
+  final DmOutbox outbox = DmOutbox(
+    send: (String conversationId, String body) =>
+        ref.read(qChatProvider).send(conversationId, body),
+    connectivity: ref.watch(connectivityMonitorProvider),
+  );
+  ref.onDispose(outbox.dispose);
+  return outbox;
+});
 
 /// How many messages are unread across every conversation (QC-9, PAL-120).
 ///
@@ -101,7 +114,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   DmConversation? _open;
   List<DirectMessage> _thread = const <DirectMessage>[];
   bool _sending = false;
-  bool _failed = false;
+
+  /// The outbox this screen draws held messages from, and its sent messages (QC-10).
+  late final DmOutbox _outbox = ref.read(dmOutboxProvider);
+  StreamSubscription<(String, DirectMessage)>? _outboxSent;
 
   /// The list, once asked for. Null until then — distinct from an empty list, which is a
   /// real answer and renders the empty state.
@@ -164,6 +180,11 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         .conversationUpdates
         .listen((String _) => unawaited(_loadList(quiet: true, inPlace: true)));
     _reads = ref.read(dmEventsProvider).reads.listen(_onRead);
+    _outbox.addListener(_onOutboxChanged);
+    _outboxSent = _outbox.sent.listen(((String, DirectMessage) e) {
+      if (!mounted || e.$1 != _open?.id) return;
+      setState(() => _thread = withMessage(_thread, e.$2));
+    });
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isNotEmpty) {
       unawaited(_openThread(DmConversation(id: id)));
@@ -183,6 +204,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     unawaited(_live?.cancel());
     unawaited(_updates?.cancel());
     unawaited(_reads?.cancel());
+    unawaited(_outboxSent?.cancel());
+    _outbox.removeListener(_onOutboxChanged);
     super.dispose();
   }
 
@@ -271,6 +294,18 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     _readEarly = null;
   }
 
+  void _onOutboxChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// [message] is on the server: a held copy of it is not a second message (QC-10).
+  void _reconcile(String conversationId, DirectMessage message) =>
+      _outbox.reconcile(
+        message,
+        conversationId: conversationId,
+        selfId: ref.read(currentProfileProvider).value?.id ?? '',
+      );
+
   void _onRead(DmRead read) {
     if (!mounted || read.conversationId != _liveFor) return;
     final String selfId = ref.read(currentProfileProvider).value?.id ?? '';
@@ -298,6 +333,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       return;
     }
     setState(() => _thread = withMessage(_thread, message));
+    _reconcile(_liveFor!, message);
     final String selfId = ref.read(currentProfileProvider).value?.id ?? '';
     if (message.senderId == selfId) return;
     // Read as it lands: the reader is looking at it. Without this the conversation stays
@@ -357,6 +393,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     setState(() {
       _open = conversation;
       _thread = _arrivedEarly.fold(page.items, withMessage);
+      // A message held as failed may have reached the server after all (QC-10).
+      for (final DirectMessage m in _thread) {
+        _reconcile(conversation.id, m);
+      }
       if (_readEarly case final DmRead read) {
         _thread = withPeerRead(
           _thread,
@@ -371,8 +411,6 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       _olderFailed = false;
       _arrivedEarly = <DirectMessage>[];
       _failure = null;
-      // A send that failed in a thread the user has now left is not this thread's state.
-      _failed = false;
       _notice = null;
     });
     // NTF-11: the thread is on screen, so a banner for it on the lock screen is stale.
@@ -399,16 +437,16 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     final AppL10n l10n = context.l10n;
     setState(() {
       _sending = true;
-      _failed = false;
       _notice = null;
     });
     try {
-      final DirectMessage sent = await ref
-          .read(qChatProvider)
-          .send(conversationId, body);
+      // **Through the outbox, so a failed send is never lost** (QC-10). Sent, it comes
+      // back and goes into the thread; held (offline, or failed with a connection), it
+      // is drawn in the thread with its state and the composer is free again.
+      final DirectMessage? sent = await _outbox.submit(conversationId, body);
       if (!mounted) return true;
       // Once: the socket may already have delivered it to the room.
-      setState(() => _thread = withMessage(_thread, sent));
+      if (sent != null) setState(() => _thread = withMessage(_thread, sent));
       return true;
     } on MessageBlocked catch (blocked) {
       // Named, not "something went wrong": the user can fix this one (QC-5).
@@ -419,9 +457,6 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
               : l10n.msgBlockedSent(quotedTerms(blocked.terms)),
         );
       }
-      return false;
-    } on Object {
-      if (mounted) setState(() => _failed = true);
       return false;
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -748,12 +783,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           ref.watch(currentProfileProvider).value?.id,
         ),
         onOpenProfile: _profileOpener(context, open),
+        pending: _outbox.pendingFor(open.id),
+        onRetryPending: (String localId) => unawaited(_outbox.retry(localId)),
         messages: _thread,
         // WIR-11's profile, the only place the app knows its own user id. Empty while it
         // loads: everything then reads as incoming, which is the safer way to be wrong.
         selfId: ref.watch(currentProfileProvider).value?.id ?? '',
         isSending: _sending,
-        hasFailed: _failed,
         onAttach: () => unawaited(_attach(context, open.id)),
         blockedTermsIn: _blockedTermsIn(
           ref.watch(dmFilterTermsProvider).value ?? const <DmFilterTerm>[],
@@ -806,7 +842,6 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           setState(() {
             _open = null;
             _thread = const <DirectMessage>[];
-            _failed = false;
           });
           // A conversation started from the picker is not in the list yet.
           unawaited(_loadList(quiet: true));

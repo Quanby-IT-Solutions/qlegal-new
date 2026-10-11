@@ -6173,6 +6173,19 @@ class AppL10nEn extends AppL10n {
   String get msgRoleOther => 'Member';
 
   @override
+  String get msgPendingSending => 'Sending…';
+
+  @override
+  String get msgPendingWaiting =>
+      'Waiting for a connection. It will send when you\'re back online.';
+
+  @override
+  String get msgPendingFailed => 'Not sent.';
+
+  @override
+  String get msgPendingRetry => 'Try again';
+
+  @override
   String get homeMessagesBody => 'Chat with your notary or our support team.';
 
   @override
@@ -12565,6 +12578,19 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgRoleOther => '«Mémbéř ng»';
+
+  @override
+  String get msgPendingSending => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get msgPendingWaiting =>
+      '«Ŵáîţîñğ fôř á çôññéçţîôñ. Îţ ŵîļļ šéñð ŵĥéñ ÿôû\'řé báçķ ôñļîñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get msgPendingFailed => '«Ñôţ šéñţ. ng ang»';
+
+  @override
+  String get msgPendingRetry => '«Ţřÿ áğáîñ ng ang»';
 
   @override
   String get homeMessagesBody =>

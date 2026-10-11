@@ -10446,6 +10446,30 @@ abstract class AppL10n {
   /// **'Member'**
   String get msgRoleOther;
 
+  /// QC-10 (PAL-121): under a message of the user's that is on its way.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get msgPendingSending;
+
+  /// QC-10 (PAL-121): under a message written while offline. It is held, not failed, and goes by itself when the connection returns.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a connection. It will send when you\'re back online.'**
+  String get msgPendingWaiting;
+
+  /// QC-10 (PAL-121): under a message whose send failed with a connection. The text stays in the thread, with Try again beside this.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent.'**
+  String get msgPendingFailed;
+
+  /// QC-10 (PAL-121): sends a failed message again, once.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get msgPendingRetry;
+
   /// QC-9 (PAL-120): under "Messages" on the Home entry that opens QChat. D-4 (Miguel, 2026-10-11): QChat's home is this entry, not a fifth tab, so the binding Annex A-2 bar is unchanged.
   ///
   /// In en, this message translates to:

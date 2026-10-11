@@ -8,6 +8,7 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -25,6 +26,8 @@ class SupportChatScreen extends StatefulWidget {
     this.peerName,
     this.peerVerified = false,
     this.onOpenProfile,
+    this.pending = const <OutgoingMessage>[],
+    this.onRetryPending,
     this.onOpenLink,
     this.onAttach,
     this.isUploading = false,
@@ -64,6 +67,11 @@ class SupportChatScreen extends StatefulWidget {
   /// Opens the other person's profile (QC-7). Null hides the control, as on a thread
   /// whose participants are not known yet.
   final VoidCallback? onOpenProfile;
+
+  /// The user's messages the server does not have yet, drawn after the thread with their
+  /// state (QC-10): sending, waiting for a connection, or not sent with Try again.
+  final List<OutgoingMessage> pending;
+  final void Function(String localId)? onRetryPending;
 
   /// Opens a link found in a message. Answers whether it could be opened, so a link that
   /// goes nowhere says so instead of appearing to work. Null leaves links as plain text.
@@ -494,7 +502,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             ),
                           ),
 
-                        if (widget.messages.isEmpty)
+                        if (widget.messages.isEmpty && widget.pending.isEmpty)
                           // Never an unexplained blank (FR-GEN-09): an empty thread invites the
                           // first message rather than looking broken.
                           Text(
@@ -513,6 +521,13 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                                   widget.selfId.isNotEmpty &&
                                   message.senderId == widget.selfId,
                             ),
+                        for (final OutgoingMessage held in widget.pending)
+                          _PendingBubble(
+                            message: held,
+                            onRetry: widget.onRetryPending == null
+                                ? null
+                                : () => widget.onRetryPending!(held.localId),
+                          ),
                       ],
                     ),
                   ),
@@ -688,6 +703,85 @@ class _Bubble extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A message of the user's the server does not have yet (QC-10).
+///
+/// **Drawn as theirs, with its state in words under it**, so text that did not send is
+/// still on screen to be sent again rather than gone. Spoken as one node: who, what, and
+/// where it stands; Try again is its own control.
+class _PendingBubble extends StatelessWidget {
+  const _PendingBubble({required this.message, this.onRetry});
+
+  final OutgoingMessage message;
+  final VoidCallback? onRetry;
+
+  static const double _share = 0.82;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String status = switch (message.state) {
+      OutgoingState.sending => l10n.msgPendingSending,
+      OutgoingState.waiting => l10n.msgPendingWaiting,
+      OutgoingState.failed => l10n.msgPendingFailed,
+    };
+    final bool failed = message.state == OutgoingState.failed;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) =>
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * _share,
+                    ),
+                    child: Semantics(
+                      label: <String>[
+                        l10n.reqReviewYou,
+                        message.body,
+                        status,
+                      ].join('. '),
+                      excludeSemantics: true,
+                      child: QCard(
+                        tone: QCardTone.tinted,
+                        child: Text(
+                          message.body,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          ExcludeSemantics(
+            child: Text(
+              status,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: failed
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (failed && onRetry != null)
+            QButton.tertiary(
+              label: l10n.msgPendingRetry,
+              icon: Icons.refresh,
+              onPressed: onRetry,
+              analyticsAction: 'message_retry',
+            ),
         ],
       ),
     );
