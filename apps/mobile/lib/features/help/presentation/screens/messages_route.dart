@@ -493,11 +493,16 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   /// in, so the thread is headed with who it is with before the list catches up.
   Future<void> _startWith(DmPeer peer) async {
     final String existing = peer.existingConversationId?.trim() ?? '';
-    DmConversation conversation = DmConversation(
-      id: existing,
-      participantIds: <String>[peer.id],
-      participantNames: <String>[peer.name],
-    );
+    // The list's own copy when it holds one, so the chat says everything the server said
+    // about it, the person's verified state among it (QC-DEV-3). A copy built from the
+    // picker row only knows a name, and QC-7 reads a missing answer as "not verified".
+    DmConversation conversation =
+        _held(existing) ??
+        DmConversation(
+          id: existing,
+          participantIds: <String>[peer.id],
+          participantNames: <String>[peer.name],
+        );
     if (existing.isEmpty) {
       setState(() => _opening = true);
       try {
@@ -527,6 +532,15 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
       _picking = false;
     });
     await _openThread(conversation);
+  }
+
+  /// The conversation the list holds under [id], or null when it holds none.
+  DmConversation? _held(String id) {
+    if (id.isEmpty) return null;
+    for (final DmConversation c in _conversations ?? const <DmConversation>[]) {
+      if (c.id == id) return c;
+    }
+    return null;
   }
 
   /// The next older page of the open thread (QC-4), asked with the oldest id held.
