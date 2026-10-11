@@ -107,4 +107,19 @@ describe("MessagesController", () => {
 
 		await expect(handler({ input })).rejects.toMatchObject({ code: "FORBIDDEN" })
 	})
+
+	// oRPC hands @Implement handlers a context without `qlegal`; the middleware's copy is on the request.
+	it("scopes a call to the platform the session middleware resolved", async () => {
+		const service = { openConversation: jest.fn().mockResolvedValue({ id: "conv-1" }) }
+		const controller = new MessagesController(service as never)
+		const req = { qlegalSessionContext: { platformId: "notarioph" } }
+
+		const handler = (await controller.openConversation(
+			req as never,
+			{ user: { id: "client-1" } } as never
+		)) as unknown as (args: { input: { peerUserId: string }; context: unknown }) => Promise<unknown>
+		await handler({ input: { peerUserId: "enp-1" }, context: {} })
+
+		expect(service.openConversation).toHaveBeenCalledWith("client-1", "enp-1", "notarioph")
+	})
 })
