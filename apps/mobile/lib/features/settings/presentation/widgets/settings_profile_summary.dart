@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -56,7 +57,7 @@ class SettingsProfileSummary extends StatelessWidget {
 
     return QCard(
       padding: const EdgeInsets.all(AppSpacing.md),
-      semanticLabel: <String?>[name, email, state].nonNulls.join('. '),
+      semanticLabel: QSemantics.spoken(<String?>[name, email, state]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

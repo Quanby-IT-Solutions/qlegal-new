@@ -254,11 +254,11 @@ class _MessagesEntry extends StatelessWidget {
       key: const Key('home-messages'),
       tone: count > 0 ? QCardTone.tinted : QCardTone.surface,
       onTap: onOpen,
-      semanticLabel: <String>[
+      semanticLabel: QSemantics.spoken(<String>[
         l10n.msgTitle,
         ?badge,
         l10n.homeMessagesBody,
-      ].join('. '),
+      ]),
       child: Row(
         children: <Widget>[
           ExcludeSemantics(
@@ -539,7 +539,11 @@ class _DocumentRow extends StatelessWidget {
     // the label rather than an enclosing `Semantics`, because the card *is* the control.
     return QCard(
       onTap: onTap,
-      semanticLabel: <String>[document.title, status, ?detail].join('. '),
+      semanticLabel: QSemantics.spoken(<String>[
+        document.title,
+        status,
+        ?detail,
+      ]),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

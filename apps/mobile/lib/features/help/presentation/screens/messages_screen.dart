@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -156,13 +157,13 @@ class _ConversationRow extends StatelessWidget {
 
     // One node per row, the unread state **in words**: a count drawn as a badge is a
     // second visual channel and reaches no screen reader (SF-07, SF-30).
-    final String announcement = <String>[
+    final String announcement = QSemantics.spoken(<String>[
       peer,
       if (verified) l10n.msgPeerVerified,
       if (unread) l10n.msgUnreadBadge(conversation.unreadCount),
       preview,
       ?stamp,
-    ].join('. ');
+    ]);
 
     // At large text the badge cannot share the row with the name and preview without
     // squeezing them to a few letters a line, so it moves under them and the text

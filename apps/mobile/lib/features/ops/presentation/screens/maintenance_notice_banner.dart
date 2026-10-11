@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/ops/data/maintenance_windows.dart';
@@ -39,11 +40,11 @@ class MaintenanceNoticeBanner extends StatelessWidget {
       liveRegion: true,
       // One node: what is happening, when, and the operator's own words. Three fragments
       // read separately is how a screen-reader user hears a time with no subject.
-      label: <String>[
+      label: QSemantics.spoken(<String>[
         l10n.opsPlannedTitle,
         when,
         if (window.message.isNotEmpty) window.message,
-      ].join('. '),
+      ]),
       excludeSemantics: true,
       child: QCard(
         tone: QCardTone.tinted,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -76,7 +77,7 @@ class SessionLobbyCheckRow extends StatelessWidget {
         ),
       ),
       child: Semantics(
-        label: <String>[name, state, ?fix].join('. '),
+        label: QSemantics.spoken(<String>[name, state, ?fix]),
         excludeSemantics: true,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),

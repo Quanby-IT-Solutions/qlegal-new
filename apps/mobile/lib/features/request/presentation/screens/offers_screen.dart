@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -210,14 +211,14 @@ class _OfferCard extends StatelessWidget {
 
     // One node for the whole card. A notary's name, their price and their times read as
     // three unrelated fragments otherwise, and the price is the one number being compared.
-    final String announcement = <String>[
+    final String announcement = QSemantics.spoken(<String>[
       offer.enpName,
       price,
       for (final DateTime slot in offer.proposedSlots)
         '${PhFormats.date(slot)} ${PhFormats.time(slot)}',
       if (offer.proposedSlots.isEmpty) l10n.reqOffersTimeToBeConfirmed,
       ?offer.notes,
-    ].join('. ');
+    ]);
 
     return QCard(
       semanticLabel: announcement,

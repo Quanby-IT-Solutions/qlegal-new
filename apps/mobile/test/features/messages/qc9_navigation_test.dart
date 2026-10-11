@@ -67,8 +67,9 @@ void main() {
         findsOneWidget,
       );
       expect(
+        // One stop between parts, and none doubled at the end (QC-DEV-2).
         find.bySemanticsLabel(
-          '${l10n.msgTitle}. ${l10n.msgUnreadBadge(3)}. ${l10n.homeMessagesBody}',
+          'Messages. 3 unread. Chat with your notary or our support team',
         ),
         findsOneWidget,
       );

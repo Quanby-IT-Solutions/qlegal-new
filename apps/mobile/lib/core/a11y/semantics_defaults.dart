@@ -44,7 +44,8 @@ class QSemantics {
   /// "Button"), so a label must not end in a full stop: "finishes." was heard as
   /// "finishes.. Switch". Parts are trimmed, empty ones skipped (an empty body read as
   /// ". ." on the support card), a part's own closing full stop is dropped, and parts are
-  /// joined with ". ", or a space after a part that ends in "?" or "!".
+  /// joined with ". ", or a space after a part that ends in "?", "!" or "…" (QC-DEV-2: a
+  /// "Sending…" status was otherwise followed by ". ").
   static String spoken(Iterable<String?> parts) {
     final StringBuffer out = StringBuffer();
     for (final String? raw in parts) {
@@ -55,7 +56,11 @@ class QSemantics {
       if (part.isEmpty) continue;
       if (out.isNotEmpty) {
         final String sofar = out.toString();
-        out.write(sofar.endsWith('?') || sofar.endsWith('!') ? ' ' : '. ');
+        out.write(
+          sofar.endsWith('?') || sofar.endsWith('!') || sofar.endsWith('…')
+              ? ' '
+              : '. ',
+        );
       }
       out.write(part);
     }

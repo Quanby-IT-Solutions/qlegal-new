@@ -472,7 +472,7 @@ class _StatusPanel extends StatelessWidget {
 
     return Semantics(
       liveRegion: true,
-      label: <String>[title, body, ...extra].join('. '),
+      label: QSemantics.spoken(<String>[title, body, ...extra]),
       excludeSemantics: true,
       child: QCard(
         tone: QCardTone.neutral,

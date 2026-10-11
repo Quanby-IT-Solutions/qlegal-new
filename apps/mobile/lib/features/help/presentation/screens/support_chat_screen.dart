@@ -599,14 +599,14 @@ class _Bubble extends StatelessWidget {
 
     final Widget bubble = Semantics(
       // One node per message: who said it, what they said, and when.
-      label: <String>[
+      label: QSemantics.spoken(<String>[
         who,
         if (caption != null && caption.trim().isNotEmpty) caption,
         if (attachment != null) l10n.msgAttachmentLabel(attachmentName),
         ?ticket,
         PhFormats.time(message.sentAt),
         if (seen) l10n.msgSeen,
-      ].join('. '),
+      ]),
       excludeSemantics: true,
       // One node still, so the attachment is opened from it rather than from a second
       // node that would read the file name twice.
@@ -746,11 +746,11 @@ class _PendingBubble extends StatelessWidget {
                       maxWidth: constraints.maxWidth * _share,
                     ),
                     child: Semantics(
-                      label: <String>[
+                      label: QSemantics.spoken(<String>[
                         l10n.reqReviewYou,
                         message.body,
                         status,
-                      ].join('. '),
+                      ]),
                       excludeSemantics: true,
                       child: QCard(
                         tone: QCardTone.tinted,
