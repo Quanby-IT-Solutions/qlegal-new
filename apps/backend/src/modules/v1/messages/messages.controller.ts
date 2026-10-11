@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
@@ -50,14 +51,16 @@ export class MessagesController {
 				if (scenario === "empty") return { items: [], hasMore: false, nextCursor: null }
 				applyCommonScenario(scenario, "Messages")
 				const qlegal = readQlegal(context)
-				return this.service.getMessages(
-					userId,
-					input.id,
-					{
-						limit: input.limit,
-						before: input.before,
-					},
-					qlegal?.platformId
+				return runOrpcHandler(() =>
+					this.service.getMessages(
+						userId,
+						input.id,
+						{
+							limit: input.limit,
+							before: input.before,
+						},
+						qlegal?.platformId
+					)
 				)
 			}
 		)
@@ -78,7 +81,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Message")
 				const qlegal = readQlegal(context)
-				return this.service.sendMessage(userId, input, qlegal?.platformId)
+				return runOrpcHandler(() => this.service.sendMessage(userId, input, qlegal?.platformId))
 			}
 		)
 	}
@@ -101,7 +104,9 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
 				const qlegal = readQlegal(context)
-				return this.service.openConversation(userId, input.peerUserId, qlegal?.platformId)
+				return runOrpcHandler(() =>
+					this.service.openConversation(userId, input.peerUserId, qlegal?.platformId)
+				)
 			}
 		)
 	}
@@ -172,7 +177,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
 				const qlegal = readQlegal(context)
-				return this.service.markRead(userId, input.id, qlegal?.platformId)
+				return runOrpcHandler(() => this.service.markRead(userId, input.id, qlegal?.platformId))
 			}
 		)
 	}
