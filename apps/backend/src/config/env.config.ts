@@ -129,8 +129,6 @@ export const env = createEnv({
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
-		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
-		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		/** Liveness + Face Authentication against the dedupe-enrolled onboarding record (e.g. workflow_liveness_faceauth). */
 		HYPERVERGE_FACEAUTH_WORKFLOW_ID: z.string().optional(),
 		/** Workflow input key carrying the enrolled UID for face authentication. */

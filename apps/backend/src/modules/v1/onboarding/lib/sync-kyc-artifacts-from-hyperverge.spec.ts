@@ -116,6 +116,10 @@ describe("syncKycArtifactsFromHyperverge", () => {
 
 		expect(result.synced).toBe(true)
 		expect(result.frontFileId).toBe("file-front")
+		expect(kycLogs.getKycLogs).toHaveBeenCalledWith("hv-1", {
+			fresh: false,
+			needsImageUrls: true,
+		})
 		expect(files.uploadKycImageBuffer).toHaveBeenCalledWith(
 			expect.objectContaining({
 				subOrgId: "org-1",
