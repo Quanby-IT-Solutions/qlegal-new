@@ -98,3 +98,12 @@ test("old-account repair projects shared notarial and e-Snapped credentials to s
 	assert.doesNotMatch(source, /client_join_token = targets/)
 	assert.doesNotMatch(source, /billeroo_company_code = targets/)
 })
+
+test("wallet backfill retains only one local bonus while merging paid spendable Qredits", () => {
+	const source = readFileSync(join(import.meta.dirname, "backfill-global-capabilities.ts"), "utf8")
+	assert.match(source, /greatest\(w\.available_tokens - w\.bonus_tokens, 0\) as paid_available_tokens/)
+	assert.match(source, /partition by u\.global_profile_id/)
+	assert.match(source, /retained_bonus_tokens/)
+	assert.match(source, /sum\(paid_available_tokens \+ retained_bonus_tokens\)::int/)
+	assert.match(source, /'retainedBonusTokens', retained_bonus_tokens/)
+})

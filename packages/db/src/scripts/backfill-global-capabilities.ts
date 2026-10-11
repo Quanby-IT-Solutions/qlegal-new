@@ -1041,6 +1041,17 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 					w.workspace_sub_org_id,
 					w.available_tokens,
 					w.token_debt,
+					w.bonus_tokens,
+					w.purchased_tokens,
+					greatest(w.available_tokens - w.bonus_tokens, 0) as paid_available_tokens,
+					case
+						when row_number() over (
+							partition by u.global_profile_id
+							order by w.bonus_tokens desc, w.updated_at desc nulls last
+						) = 1
+						then greatest(w.bonus_tokens, 0)
+						else 0
+					end as retained_bonus_tokens,
 					w.updated_at
 				from client_token_wallets w
 				join users u on u.id = w.user_id
@@ -1059,7 +1070,7 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 			wallet_sums as (
 				select
 					global_profile_id,
-					sum(available_tokens)::int as available_tokens,
+					sum(paid_available_tokens + retained_bonus_tokens)::int as available_tokens,
 					sum(token_debt)::int as token_debt
 				from wallet_candidates
 				group by global_profile_id
@@ -1088,6 +1099,17 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 					w.workspace_sub_org_id,
 					w.available_tokens,
 					w.token_debt,
+					w.bonus_tokens,
+					w.purchased_tokens,
+					greatest(w.available_tokens - w.bonus_tokens, 0) as paid_available_tokens,
+					case
+						when row_number() over (
+							partition by u.global_profile_id
+							order by w.bonus_tokens desc, w.updated_at desc nulls last
+						) = 1
+						then greatest(w.bonus_tokens, 0)
+						else 0
+					end as retained_bonus_tokens,
 					w.updated_at
 				from client_token_wallets w
 				join users u on u.id = w.user_id
@@ -1116,14 +1138,18 @@ async function applyGlobalCapabilitiesBackfill(client: pg.Client): Promise<void>
 				global_profile_id,
 				platform_id,
 				user_id,
-				available_tokens,
+				paid_available_tokens + retained_bonus_tokens,
 				'wallet_migration',
 				jsonb_build_object(
 					'sourceTable', 'client_token_wallets',
 					'sourceUserId', user_id,
 					'sourceWorkspaceSubOrgId', workspace_sub_org_id,
 					'availableTokens', available_tokens,
-					'tokenDebt', token_debt
+					'tokenDebt', token_debt,
+					'bonusTokens', bonus_tokens,
+					'purchasedTokens', purchased_tokens,
+					'paidAvailableTokens', paid_available_tokens,
+					'retainedBonusTokens', retained_bonus_tokens
 				),
 				coalesce(updated_at, now())
 			from wallet_candidates
