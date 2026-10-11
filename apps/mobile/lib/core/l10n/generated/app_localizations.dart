@@ -10350,6 +10350,12 @@ abstract class AppL10n {
   /// **'We couldn\'t load earlier messages. The ones below are still here.'**
   String get msgOlderFailed;
 
+  /// QC-6 (PAL-117): under the newest of the user's own messages that the other person has read. One per thread, never on an incoming message.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen'**
+  String get msgSeen;
+
   /// QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.
   ///
   /// In en, this message translates to:

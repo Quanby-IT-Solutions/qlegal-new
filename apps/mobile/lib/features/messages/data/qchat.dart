@@ -197,6 +197,18 @@ class DirectMessage {
   /// as something a person typed is a message the user will reply to and get no answer.
   final bool isSystem;
 
+  /// This message, read by its recipient (QC-6).
+  DirectMessage asRead() => DirectMessage(
+    id: id,
+    senderId: senderId,
+    senderName: senderName,
+    content: content,
+    sentAt: sentAt,
+    isRead: true,
+    isSystem: isSystem,
+    fileUrl: fileUrl,
+  );
+
   static DirectMessage? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
     final Object? content = json['content'];

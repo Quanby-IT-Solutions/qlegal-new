@@ -7777,6 +7777,10 @@
   "@msgOlderFailed": {
     "description": "QC-4 (PAL-115): an older page failed to load. Shown at the top of the thread with a retry; nothing already shown is removed."
   },
+  "msgSeen": "Seen",
+  "@msgSeen": {
+    "description": "QC-6 (PAL-117): under the newest of the user's own messages that the other person has read. One per thread, never on an incoming message."
+  },
   "msgBlockedDraft": "Your message contains {terms}, which can't be used in messages. Edit it to send.",
   "@msgBlockedDraft": {
     "description": "QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.",

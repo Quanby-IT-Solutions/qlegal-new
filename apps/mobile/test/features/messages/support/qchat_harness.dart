@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:mobile/core/analytics/analytics_scope.dart';
 import 'package:mobile/core/analytics/analytics_service.dart';
@@ -199,6 +200,7 @@ class FakeDmEvents implements DmEvents {
       <(String, StreamController<DirectMessage>)>[];
   final StreamController<String> _updates =
       StreamController<String>.broadcast();
+  final StreamController<DmRead> _reads = StreamController<DmRead>.broadcast();
 
   /// Every `messagesIn` listen and cancel, in order.
   final List<String> joined = <String>[];
@@ -221,8 +223,21 @@ class FakeDmEvents implements DmEvents {
   /// The server emitting `dm:conversation-updated`.
   void update(String conversationId) => _updates.add(conversationId);
 
+  /// The server emitting `dm:read`: [readerUserId] read [conversationId] up to [at].
+  void read(String conversationId, String readerUserId, DateTime at) =>
+      _reads.add(
+        DmRead(
+          conversationId: conversationId,
+          readerUserId: readerUserId,
+          readAt: at,
+        ),
+      );
+
   @override
   Stream<String> get conversationUpdates => _updates.stream;
+
+  @override
+  Stream<DmRead> get reads => _reads.stream;
 
   @override
   Stream<DirectMessage> messagesIn(String conversationId) {
@@ -256,12 +271,14 @@ DirectMessage dm(
   String senderId = 'peer',
   String content = 'hello',
   DateTime? at,
+  bool isRead = false,
 }) => DirectMessage(
   id: id,
   senderId: senderId,
   senderName: senderId == 'me' ? 'Me' : 'Atty. Reyes',
   content: content,
   sentAt: at ?? DateTime.utc(2026, 10, 10, 9),
+  isRead: isRead,
 );
 
 /// Pumps the Messages route as the app builds it.
@@ -330,4 +347,61 @@ class _SilentPresenter implements NotificationPresenter {
 
   @override
   Future<String?> takeLaunchTap() async => null;
+}
+
+/// A presenter that shows nothing, for a `MessageAlerts` under test.
+class NoPresenter implements NotificationPresenter {
+  @override
+  Future<void> dismissAll() async {}
+  @override
+  Future<void> dismiss(String payloadId) async {}
+  @override
+  Future<void> show(PushPayload payload, LockScreenPreview preview) async {}
+  @override
+  Stream<String> get taps => const Stream<String>.empty();
+  @override
+  Future<String?> takeLaunchTap() async => null;
+}
+
+/// A socket that records what was emitted and delivers events on demand. A delivered
+/// `connect` marks it connected, as the real one is when the handler runs.
+class FakeSocket implements io.Socket {
+  final Map<String, void Function(Object?)> handlers =
+      <String, void Function(Object?)>{};
+  final List<(String, Object?)> emitted = <(String, Object?)>[];
+
+  /// What was emitted, as `event conversationId`.
+  List<String> get log => <String>[
+    for (final (String event, Object? data) in emitted)
+      '$event ${(data as Map<Object?, Object?>?)?['conversationId']}',
+  ];
+
+  @override
+  bool connected = false;
+
+  void deliver(String event, Object? data) {
+    if (event == 'connect') connected = true;
+    handlers[event]?.call(data);
+  }
+
+  @override
+  Function() on(String event, dynamic Function(dynamic) handler) {
+    handlers[event] = (Object? data) => handler(data);
+    return () => handlers.remove(event);
+  }
+
+  @override
+  void emit(String event, [dynamic data]) => emitted.add((event, data));
+
+  @override
+  io.Socket connect() => this;
+
+  @override
+  void dispose() {}
+
+  @override
+  void clearListeners() => handlers.clear();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

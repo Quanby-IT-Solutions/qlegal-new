@@ -110,6 +110,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   String? _liveFor;
   List<DirectMessage> _arrivedEarly = <DirectMessage>[];
 
+  /// The other person's latest read of [_liveFor] heard while its fetch was in flight
+  /// (QC-6), applied when the fetch lands, as [_arrivedEarly] is.
+  DmRead? _readEarly;
+
+  /// Reads, so the open thread can say which of the user's messages were seen (QC-6).
+  StreamSubscription<DmRead>? _reads;
+
   /// Paging back through the open thread (QC-4).
   bool _hasOlder = false;
   String? _olderCursor;
@@ -130,6 +137,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         .read(dmEventsProvider)
         .conversationUpdates
         .listen((String _) => unawaited(_loadList(quiet: true, inPlace: true)));
+    _reads = ref.read(dmEventsProvider).reads.listen(_onRead);
     final String id = widget.conversationId?.trim() ?? '';
     if (id.isNotEmpty) {
       unawaited(_openThread(DmConversation(id: id)));
@@ -148,6 +156,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
   void dispose() {
     unawaited(_live?.cancel());
     unawaited(_updates?.cancel());
+    unawaited(_reads?.cancel());
     super.dispose();
   }
 
@@ -233,6 +242,26 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     _live = null;
     _liveFor = null;
     _arrivedEarly = <DirectMessage>[];
+    _readEarly = null;
+  }
+
+  void _onRead(DmRead read) {
+    if (!mounted || read.conversationId != _liveFor) return;
+    final String selfId = ref.read(currentProfileProvider).value?.id ?? '';
+    if (read.readerUserId == selfId) return;
+    // Still fetching this thread: keep the latest, and apply it when the fetch lands.
+    if (_open?.id != _liveFor) {
+      if (_readEarly == null || read.readAt.isAfter(_readEarly!.readAt)) {
+        _readEarly = read;
+      }
+      return;
+    }
+    final List<DirectMessage> next = withPeerRead(
+      _thread,
+      read,
+      selfId: selfId,
+    );
+    if (!identical(next, _thread)) setState(() => _thread = next);
   }
 
   void _onLive(DirectMessage message) {
@@ -300,6 +329,14 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     setState(() {
       _open = conversation;
       _thread = _arrivedEarly.fold(page.items, withMessage);
+      if (_readEarly case final DmRead read) {
+        _thread = withPeerRead(
+          _thread,
+          read,
+          selfId: ref.read(currentProfileProvider).value?.id ?? '',
+        );
+      }
+      _readEarly = null;
       _hasOlder = page.hasMore;
       _olderCursor = page.nextCursor;
       _loadingOlder = false;
@@ -824,4 +861,30 @@ List<DirectMessage> withMessage(
     at--;
   }
   return <DirectMessage>[...thread]..insert(at, message);
+}
+
+/// [thread] after [read] (QC-6): the reader of [selfId]'s messages has seen every one sent
+/// at or before [DmRead.readAt].
+///
+/// **Only the other person's read marks anything.** The user's own read arrives too (they
+/// are in the conversation's room), and it says nothing about whether their messages were
+/// seen. Incoming messages and platform notes are never marked: "seen" is a statement
+/// about what the user sent. The same list comes back when nothing changes, so a second
+/// delivery of the same read does not rebuild the thread.
+List<DirectMessage> withPeerRead(
+  List<DirectMessage> thread,
+  DmRead read, {
+  required String selfId,
+}) {
+  if (selfId.isEmpty || read.readerUserId == selfId) return thread;
+  bool changed = false;
+  final List<DirectMessage> next = List<DirectMessage>.of(thread);
+  for (int i = 0; i < next.length; i++) {
+    final DirectMessage m = next[i];
+    if (m.isRead || m.isSystem || m.senderId != selfId) continue;
+    if (m.sentAt.isAfter(read.readAt)) continue;
+    next[i] = m.asRead();
+    changed = true;
+  }
+  return changed ? next : thread;
 }

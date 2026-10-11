@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
@@ -298,15 +297,15 @@ void main() {
   });
 
   group('QC2 — the socket', () {
-    late _FakeSocket socket;
+    late FakeSocket socket;
     late MessageAlerts alerts;
 
     setUp(() {
-      socket = _FakeSocket();
+      socket = FakeSocket();
       alerts = MessageAlerts(
         delivery: PushDelivery(
           gateway: PushGateway(NotificationStore(InMemorySecureStore())),
-          presenter: _NoPresenter(),
+          presenter: NoPresenter(),
         ),
         readToken: () async => 'tok',
         isUnread: (String _) async => false,
@@ -400,59 +399,3 @@ void main() {
 
 double _top(String text, WidgetTester tester) =>
     tester.getTopLeft(find.text(text)).dy;
-
-class _NoPresenter implements NotificationPresenter {
-  @override
-  Future<void> dismissAll() async {}
-  @override
-  Future<void> dismiss(String payloadId) async {}
-  @override
-  Future<void> show(PushPayload payload, LockScreenPreview preview) async {}
-  @override
-  Stream<String> get taps => const Stream<String>.empty();
-  @override
-  Future<String?> takeLaunchTap() async => null;
-}
-
-/// A socket that records what was emitted and delivers events on demand. A delivered
-/// `connect` marks it connected, as the real one is when the handler runs.
-class _FakeSocket implements io.Socket {
-  final Map<String, void Function(Object?)> handlers =
-      <String, void Function(Object?)>{};
-  final List<(String, Object?)> emitted = <(String, Object?)>[];
-
-  /// What was emitted, as `event conversationId`.
-  List<String> get log => <String>[
-    for (final (String event, Object? data) in emitted)
-      '$event ${(data as Map<Object?, Object?>?)?['conversationId']}',
-  ];
-
-  @override
-  bool connected = false;
-
-  void deliver(String event, Object? data) {
-    if (event == 'connect') connected = true;
-    handlers[event]?.call(data);
-  }
-
-  @override
-  Function() on(String event, dynamic Function(dynamic) handler) {
-    handlers[event] = (Object? data) => handler(data);
-    return () => handlers.remove(event);
-  }
-
-  @override
-  void emit(String event, [dynamic data]) => emitted.add((event, data));
-
-  @override
-  io.Socket connect() => this;
-
-  @override
-  void dispose() {}
-
-  @override
-  void clearListeners() => handlers.clear();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}

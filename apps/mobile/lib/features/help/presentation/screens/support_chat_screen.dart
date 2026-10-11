@@ -228,6 +228,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final String? seenId = seenMarkerId(widget.messages, widget.selfId);
 
     return QAnalyticsStep(
       flow: 'help',
@@ -472,6 +473,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         else
                           for (final DirectMessage message in widget.messages)
                             _Bubble(
+                              seen: message.id == seenId,
                               message: message,
                               loadAttachment: widget.loadAttachment,
                               onOpenAttachment: widget.onOpenAttachment,
@@ -505,6 +507,7 @@ class _Bubble extends StatelessWidget {
     required this.message,
     required this.isMine,
     required this.now,
+    this.seen = false,
     this.loadAttachment,
     this.onOpenAttachment,
   });
@@ -514,6 +517,10 @@ class _Bubble extends StatelessWidget {
   final void Function(DirectMessage message)? onOpenAttachment;
   final bool isMine;
   final DateTime now;
+
+  /// Draws "Seen" under this message: it is the newest of the user's own that the other
+  /// person has read (QC-6, [seenMarkerId]).
+  final bool seen;
 
   /// The widest a bubble may get, so a reply never runs the full width and stops reading
   /// as one side of a conversation.
@@ -548,6 +555,7 @@ class _Bubble extends StatelessWidget {
         if (caption != null && caption.trim().isNotEmpty) caption,
         if (attachment != null) l10n.msgAttachmentLabel(attachmentName),
         PhFormats.time(message.sentAt),
+        if (seen) l10n.msgSeen,
       ].join('. '),
       excludeSemantics: true,
       // One node still, so the attachment is opened from it rather than from a second
@@ -623,6 +631,18 @@ class _Bubble extends StatelessWidget {
               ],
             ),
           ),
+          if (seen) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            // Already spoken as part of the message's own label.
+            ExcludeSemantics(
+              child: Text(
+                l10n.msgSeen,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -736,3 +756,18 @@ class _AttachmentState extends State<_Attachment> {
 /// Terms as the user reads them in a sentence: each in quotes, comma-separated (QC-5).
 String quotedTerms(List<String> terms) =>
     terms.map((String t) => '"$t"').join(', ');
+
+/// The one message that carries "Seen" (QC-6): the newest of [selfId]'s own messages the
+/// other person has read, or null when none has been.
+///
+/// **One marker, not one per message.** Every message before a read one was read too, so
+/// marking each would repeat the same fact down the whole thread. A newer message of the
+/// user's that is not read yet keeps the marker where it is, which is the answer to "how
+/// far have they got".
+String? seenMarkerId(List<DirectMessage> messages, String selfId) {
+  if (selfId.isEmpty) return null;
+  for (final DirectMessage m in messages.reversed) {
+    if (m.isRead && !m.isSystem && m.senderId == selfId) return m.id;
+  }
+  return null;
+}

@@ -6124,6 +6124,9 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t load earlier messages. The ones below are still here.';
 
   @override
+  String get msgSeen => 'Seen';
+
+  @override
   String msgBlockedDraft(String terms) {
     return 'Your message contains $terms, which can\'t be used in messages. Edit it to send.';
   }
@@ -12458,6 +12461,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get msgOlderFailed =>
       '«Ŵé çôûļðñ\'ţ ļôáð éářļîéř méššáğéš. Ţĥé ôñéš béļôŵ ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get msgSeen => '«Šééñ ng»';
 
   @override
   String msgBlockedDraft(String terms) {

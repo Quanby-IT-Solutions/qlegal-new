@@ -136,6 +136,7 @@ class MessageAlerts implements DmEvents {
       StreamController<Map<Object?, Object?>>.broadcast();
   final StreamController<String> _conversationUpdates =
       StreamController<String>.broadcast();
+  final StreamController<DmRead> _reads = StreamController<DmRead>.broadcast();
 
   /// The realtime namespace, built from the API **origin** rather than its base URL.
   ///
@@ -155,6 +156,9 @@ class MessageAlerts implements DmEvents {
 
   /// A message, emitted to the conversation's room only (QC-2).
   static const String directMessage = 'dm:message';
+
+  /// Someone read a conversation (QC-6), emitted to its room and to the other participant.
+  static const String dmRead = 'dm:read';
 
   /// What a socket sends to enter and leave a conversation's room (`events.gateway.ts`).
   static const String joinDm = 'join-dm';
@@ -183,6 +187,7 @@ class MessageAlerts implements DmEvents {
 
     socket.on(conversationUpdated, _onConversationUpdated);
     socket.on(directMessage, _onDirectMessage);
+    socket.on(dmRead, _onRead);
     if (_buildRecordPayload != null) {
       for (final String event in RecordAlertEvents.all) {
         socket.on(event, (Object? data) => _onRecordEvent(event, data));
@@ -249,8 +254,17 @@ class MessageAlerts implements DmEvents {
     if (data is Map<Object?, Object?>) _directMessages.add(data);
   }
 
+  void _onRead(Object? data) {
+    if (data is! Map<Object?, Object?>) return;
+    final DmRead? read = DmRead.fromJson(data);
+    if (read != null) _reads.add(read);
+  }
+
   @override
   Stream<String> get conversationUpdates => _conversationUpdates.stream;
+
+  @override
+  Stream<DmRead> get reads => _reads.stream;
 
   @override
   Stream<DirectMessage> messagesIn(String conversationId) {
