@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import 'package:mobile/core/constants/api_constants.dart';
@@ -51,7 +52,9 @@ class MessageAlerts implements DmEvents {
     void Function(PushPayload payload)? announceSession,
     io.Socket Function(String uri, Map<String, Object?> options)? connect,
     DateTime Function()? now,
+    bool Function()? isForeground,
   }) : _delivery = delivery,
+       _isForeground = isForeground ?? _bindingSaysForeground,
        _isUnread = isUnread,
        _onUpdated = onConversationUpdated,
        _readToken = readToken,
@@ -123,6 +126,20 @@ class MessageAlerts implements DmEvents {
   final void Function(PushPayload payload)? _announceSession;
   final io.Socket Function(String uri, Map<String, Object?> options) _connect;
   final DateTime Function() _now;
+
+  /// Whether the app is on screen now (QC-DEV-1). Injected for tests.
+  final bool Function() _isForeground;
+
+  /// The binding's own answer. **Only a known "resumed" counts**: no binding, or a state
+  /// not reported yet, is not on screen, so the banner goes as it always did.
+  static bool _bindingSaysForeground() {
+    try {
+      return WidgetsBinding.instance.lifecycleState ==
+          AppLifecycleState.resumed;
+    } on Object {
+      return false;
+    }
+  }
 
   io.Socket? _socket;
 
@@ -352,6 +369,17 @@ class MessageAlerts implements DmEvents {
   }
 
   Future<void> _raise(String conversationId) async {
+    // **The thread on screen is not news** (QC-DEV-1, PAL-123). An open thread listens to
+    // its conversation ([messagesIn]) and marks each arrival read, but the unread check
+    // below can reach the server before that mark does, and the answer was then "unread"
+    // for a message the user was looking at. Only while the app is on screen: a thread
+    // left open behind the home screen is not being read.
+    if (_rooms.containsKey(conversationId) && _isForeground()) {
+      QDiagnostics.debugPrint(
+        '[messages] $conversationId is open on screen; no alert raised',
+      );
+      return;
+    }
     try {
       // **Your own message is not news** (`WN-268`). Asked before anything is built, so a
       // send costs one question and no banner.
