@@ -55,6 +55,7 @@ class DmConversation {
     this.lastMessagePreview,
     this.participantNames = const <String>[],
     this.participantIds = const <String>[],
+    this.participantVerified = const <bool>[],
   });
 
   final String id;
@@ -65,6 +66,9 @@ class DmConversation {
 
   /// Parallel to [participantNames], and what decides which of them is *not* you.
   final List<String> participantIds;
+
+  /// Parallel to [participantIds]: whether each has a verified identity (QC-7).
+  final List<bool> participantVerified;
 
   bool get hasUnread => unreadCount > 0;
 
@@ -77,9 +81,26 @@ class DmConversation {
   /// whoever had actually written.
   String? peerNameFor(String? selfId) {
     if (participantNames.isEmpty) return null;
-    final int found = participantIds.indexWhere((String id) => id != selfId);
-    final int index = found >= 0 ? found : 0;
+    final int index = _peerIndex(selfId);
     return index < participantNames.length ? participantNames[index] : null;
+  }
+
+  /// The other party's id, by the same rule as [peerNameFor] (QC-7).
+  String? peerIdFor(String? selfId) {
+    final int index = _peerIndex(selfId);
+    return index < participantIds.length ? participantIds[index] : null;
+  }
+
+  /// Whether the other party's identity is verified (QC-7). False when the server did not
+  /// say: a missing answer is never shown as a verification.
+  bool peerVerifiedFor(String? selfId) {
+    final int index = _peerIndex(selfId);
+    return index < participantVerified.length && participantVerified[index];
+  }
+
+  int _peerIndex(String? selfId) {
+    final int found = participantIds.indexWhere((String id) => id != selfId);
+    return found >= 0 ? found : 0;
   }
 
   /// Whether the preview is a commission-hearing notice, which web shows verbatim.
@@ -123,6 +144,66 @@ class DmConversation {
             in (json['participantIds'] as List<Object?>?) ?? const <Object?>[])
           if (id is String && id.trim().isNotEmpty) id.trim(),
       ],
+      // Kept positional, never filtered: it is read by the index of a participant id.
+      participantVerified: <bool>[
+        for (final Object? v
+            in (json['participantVerified'] as List<Object?>?) ??
+                const <Object?>[])
+          v == true,
+      ],
+    );
+  }
+}
+
+/// The other party's public profile (`DmPeerProfileSchema`, QC-7).
+///
+/// **Identity, a bio and a join date; nothing else** (D-3, Miguel, 2026-10-11). Web's
+/// details panel also lists shared documents and prefilled forms, which are secretary and
+/// accounting workflows with no mobile counterpart. The email the server also returns is
+/// deliberately not kept: the sheet is for "who is this", and an address shown here is one
+/// more place a client's or notary's contact detail is put on screen.
+class DmPeerProfile {
+  const DmPeerProfile({
+    required this.id,
+    required this.name,
+    required this.role,
+    this.supportTag,
+    this.isVerified = false,
+    this.bio,
+    this.joinedAt,
+  });
+
+  final String id;
+  final String name;
+
+  /// The server's role: `ENP`, `Client`, `Admin`, `Sales`, `Accounting`, `Warehouse`,
+  /// `User` or `System`.
+  final String role;
+
+  /// The support team's own label ("Tech issues"), set for support contacts only.
+  final String? supportTag;
+  final bool isVerified;
+  final String? bio;
+  final DateTime? joinedAt;
+
+  /// The system account's join date is the epoch, which is a placeholder, not a date.
+  bool get hasJoinDate =>
+      joinedAt != null && joinedAt!.millisecondsSinceEpoch > 0;
+
+  static DmPeerProfile? fromJson(Map<String, Object?> json) {
+    final Object? id = json['id'];
+    if (id is! String || id.isEmpty) return null;
+    final Object? name = json['name'];
+    final Object? bio = json['bio'];
+    final Object? tag = json['supportTag'];
+    return DmPeerProfile(
+      id: id,
+      name: name is String && name.trim().isNotEmpty ? name.trim() : id,
+      role: json['role'] as String? ?? 'User',
+      supportTag: tag is String && tag.trim().isNotEmpty ? tag.trim() : null,
+      isVerified: json['isVerified'] == true,
+      bio: bio is String && bio.trim().isNotEmpty ? bio.trim() : null,
+      joinedAt: DateTime.tryParse(json['joinedAt'] as String? ?? ''),
     );
   }
 }
@@ -263,6 +344,10 @@ abstract interface class QChat {
   /// Gets or creates the conversation with [peerId].
   Future<DmConversation> open(String peerId);
 
+  /// [peerUserId]'s public profile (QC-7), or null when the server will not show it (no
+  /// such person, or one this user may not message).
+  Future<DmPeerProfile?> peerProfile(String peerUserId);
+
   /// One page of [conversationId], oldest first: the newest page, or with [before] the
   /// page of messages older than that message id (QC-4).
   Future<DmMessagePage> messages(String conversationId, {String? before});
@@ -314,6 +399,8 @@ class HttpQChat implements QChat {
       '${ApiConstants.versionedUrl}/messages/peers/support';
   static String get openEndpoint =>
       '${ApiConstants.versionedUrl}/messages/conversations/open';
+  static String get peerProfileEndpoint =>
+      '${ApiConstants.versionedUrl}/messages/peers/profile';
   static String get sendEndpoint => '${ApiConstants.versionedUrl}/messages';
   static String get conversationsEndpoint =>
       '${ApiConstants.versionedUrl}/messages/conversations';
@@ -356,6 +443,16 @@ class HttpQChat implements QChat {
     // A conversation with no id is one the user could never return to.
     if (conversation == null) throw FailureMapper.of(FailureKind.server);
     return conversation;
+  }
+
+  @override
+  Future<DmPeerProfile?> peerProfile(String peerUserId) async {
+    final Response<Object?> response = await _dio.post<Object?>(
+      peerProfileEndpoint,
+      data: <String, Object?>{'peerUserId': peerUserId},
+    );
+    final Object? body = response.data;
+    return body is Map<String, Object?> ? DmPeerProfile.fromJson(body) : null;
   }
 
   /// How many messages a page asks for: the contract's default, said explicitly.
@@ -542,6 +639,10 @@ class UnavailableQChat implements QChat {
 
   @override
   Future<DmConversation> open(String peerId) async =>
+      throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<DmPeerProfile?> peerProfile(String peerUserId) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

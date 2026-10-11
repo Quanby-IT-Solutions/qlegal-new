@@ -6127,6 +6127,52 @@ class AppL10nEn extends AppL10n {
   String get msgSeen => 'Seen';
 
   @override
+  String get msgPeerVerified => 'Verified';
+
+  @override
+  String get msgProfileOpen => 'See profile';
+
+  @override
+  String get msgProfileLoading => 'Loading their profile';
+
+  @override
+  String get msgProfileFailed =>
+      'We couldn\'t load this profile. Check your connection and try again.';
+
+  @override
+  String get msgProfileUnavailable => 'This profile isn\'t available.';
+
+  @override
+  String get msgProfileRole => 'Role';
+
+  @override
+  String get msgProfileJoined => 'Joined';
+
+  @override
+  String get msgProfileAbout => 'About';
+
+  @override
+  String get msgProfileClose => 'Close';
+
+  @override
+  String get msgRoleNotary => 'Electronic Notary Public';
+
+  @override
+  String get msgRoleClient => 'Client';
+
+  @override
+  String get msgRoleAdmin => 'Notarial admin';
+
+  @override
+  String get msgRoleSupport => 'Support';
+
+  @override
+  String get msgRoleSystem => 'Platform notices';
+
+  @override
+  String get msgRoleOther => 'Member';
+
+  @override
   String msgBlockedDraft(String terms) {
     return 'Your message contains $terms, which can\'t be used in messages. Edit it to send.';
   }
@@ -12464,6 +12510,53 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgSeen => '«Šééñ ng»';
+
+  @override
+  String get msgPeerVerified => '«Véřîfîéð ng ang»';
+
+  @override
+  String get msgProfileOpen => '«Šéé přôfîļé ng ang»';
+
+  @override
+  String get msgProfileLoading => '«Ļôáðîñğ ţĥéîř přôfîļé ng ang mga»';
+
+  @override
+  String get msgProfileFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ţĥîš přôfîļé. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get msgProfileUnavailable =>
+      '«Ţĥîš přôfîļé îšñ\'ţ áváîļábļé. ng ang mga sa»';
+
+  @override
+  String get msgProfileRole => '«Řôļé ng»';
+
+  @override
+  String get msgProfileJoined => '«Ĵôîñéð ng»';
+
+  @override
+  String get msgProfileAbout => '«Ábôûţ ng»';
+
+  @override
+  String get msgProfileClose => '«Çļôšé ng»';
+
+  @override
+  String get msgRoleNotary => '«Éļéçţřôñîç Ñôţářÿ Pûbļîç ng ang mga»';
+
+  @override
+  String get msgRoleClient => '«Çļîéñţ ng»';
+
+  @override
+  String get msgRoleAdmin => '«Ñôţářîáļ áðmîñ ng ang»';
+
+  @override
+  String get msgRoleSupport => '«Šûppôřţ ng»';
+
+  @override
+  String get msgRoleSystem => '«Pļáţfôřm ñôţîçéš ng ang»';
+
+  @override
+  String get msgRoleOther => '«Mémbéř ng»';
 
   @override
   String msgBlockedDraft(String terms) {

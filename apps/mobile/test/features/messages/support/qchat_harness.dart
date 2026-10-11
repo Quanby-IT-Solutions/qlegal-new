@@ -95,6 +95,18 @@ class FakeQChat implements QChat {
         DmConversation(id: 'opened-$peerId', participantIds: <String>[peerId]);
   }
 
+  /// What `peerProfile` answers, by peer id; [profileFails] makes it fail instead.
+  Map<String, DmPeerProfile> profiles = <String, DmPeerProfile>{};
+  bool profileFails = false;
+  final List<String> profilesAsked = <String>[];
+
+  @override
+  Future<DmPeerProfile?> peerProfile(String peerUserId) async {
+    profilesAsked.add(peerUserId);
+    if (profileFails) throw FailureMapper.of(FailureKind.offline);
+    return profiles[peerUserId];
+  }
+
   /// Every `before` cursor a thread read was asked with, in order (null: newest page).
   final List<String?> pagesAsked = <String?>[];
 

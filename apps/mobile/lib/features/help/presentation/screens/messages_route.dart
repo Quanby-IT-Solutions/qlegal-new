@@ -24,6 +24,7 @@ import 'package:mobile/features/messages/data/message_filter.dart';
 import 'package:mobile/features/messages/data/new_message_peers.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/messages/presentation/screens/new_message_screen.dart';
+import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_screen.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
@@ -664,6 +665,20 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     );
   }
 
+  /// Opens [open]'s other participant's profile (QC-7), or null while the thread does not
+  /// know who that is yet (a deep link, before the list arrives).
+  VoidCallback? _profileOpener(BuildContext context, DmConversation open) {
+    final String selfId = ref.watch(currentProfileProvider).value?.id ?? '';
+    final String? peerId = open.peerIdFor(selfId);
+    if (selfId.isEmpty || peerId == null || peerId == selfId) return null;
+    return () => unawaited(
+      PeerProfileSheet.show(
+        context,
+        load: () => ref.read(qChatProvider).peerProfile(peerId),
+      ),
+    );
+  }
+
   /// The name the server put on the first message that is not the reader's own.
   ///
   /// A fallback for the moment a deep link has opened a thread and the list has not
@@ -702,6 +717,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         peerName:
             open.peerNameFor(ref.watch(currentProfileProvider).value?.id) ??
             _senderOfFirstIncoming(),
+        peerVerified: open.peerVerifiedFor(
+          ref.watch(currentProfileProvider).value?.id,
+        ),
+        onOpenProfile: _profileOpener(context, open),
         messages: _thread,
         // WIR-11's profile, the only place the app knows its own user id. Empty while it
         // loads: everything then reads as incoming, which is the safer way to be wrong.

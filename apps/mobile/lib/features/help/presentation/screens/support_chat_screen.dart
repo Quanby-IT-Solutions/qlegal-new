@@ -9,6 +9,7 @@ import 'package:mobile/core/brand/brand_assets.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
+import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A conversation with a person at QLegal (WIR-19, FR-SUP-01, FR-SUP-02).
@@ -22,6 +23,8 @@ class SupportChatScreen extends StatefulWidget {
     this.isSending = false,
     this.hasFailed = false,
     this.peerName,
+    this.peerVerified = false,
+    this.onOpenProfile,
     this.onOpenLink,
     this.onAttach,
     this.isUploading = false,
@@ -53,6 +56,14 @@ class SupportChatScreen extends StatefulWidget {
   /// Who is on the other end, when the conversation has a named counterpart rather than
   /// the support desk. Null draws no name.
   final String? peerName;
+
+  /// The other person's identity is verified (QC-7): a badge under the heading. False
+  /// draws nothing, never an "unverified" mark.
+  final bool peerVerified;
+
+  /// Opens the other person's profile (QC-7). Null hides the control, as on a thread
+  /// whose participants are not known yet.
+  final VoidCallback? onOpenProfile;
 
   /// Opens a link found in a message. Answers whether it could be opened, so a link that
   /// goes nowhere says so instead of appearing to work. Null leaves links as plain text.
@@ -438,6 +449,26 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                             style: theme.textTheme.displaySmall,
                           ),
                         ),
+                        if (widget.peerVerified ||
+                            widget.onOpenProfile != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.xs),
+                          Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              if (widget.peerVerified)
+                                const PeerVerifiedBadge(),
+                              if (widget.onOpenProfile != null)
+                                QButton.tertiary(
+                                  label: l10n.msgProfileOpen,
+                                  icon: Icons.person_outline,
+                                  onPressed: widget.onOpenProfile,
+                                  analyticsAction: 'peer_profile_opened',
+                                ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: AppSpacing.md),
                         if (widget.isLoadingOlder)
                           Semantics(

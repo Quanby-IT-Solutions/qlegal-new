@@ -10356,6 +10356,96 @@ abstract class AppL10n {
   /// **'Seen'**
   String get msgSeen;
 
+  /// QC-7 (PAL-118): beside the other person's name in the conversation list, the thread heading and the profile sheet, when their identity is verified. Shown with an icon, never colour alone. An unverified person gets no badge at all, never an 'unverified' one.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get msgPeerVerified;
+
+  /// QC-7 (PAL-118): under the other person's name at the top of a thread. Opens their profile sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'See profile'**
+  String get msgProfileOpen;
+
+  /// QC-7 (PAL-118): spoken while the profile sheet fetches.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading their profile'**
+  String get msgProfileLoading;
+
+  /// QC-7 (PAL-118): the profile fetch failed. Shown in the sheet with a retry, never a blank sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load this profile. Check your connection and try again.'**
+  String get msgProfileFailed;
+
+  /// QC-7 (PAL-118): the server answered with no profile (the person no longer exists, or is not someone this user may message).
+  ///
+  /// In en, this message translates to:
+  /// **'This profile isn\'t available.'**
+  String get msgProfileUnavailable;
+
+  /// QC-7 (PAL-118): label in the profile sheet. The value is the support team's label for support contacts, otherwise the person's role.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get msgProfileRole;
+
+  /// QC-7 (PAL-118): label in the profile sheet; the value is a date.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined'**
+  String get msgProfileJoined;
+
+  /// QC-7 (PAL-118): label in the profile sheet for the person's bio. Left out when there is none.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get msgProfileAbout;
+
+  /// QC-7 (PAL-118): closes the profile sheet. The sheet can also be swiped away; this is the visible way out (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get msgProfileClose;
+
+  /// QC-7 (PAL-118): the server role ENP, as the profile sheet names it. Same words as enpInviteNotaryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic Notary Public'**
+  String get msgRoleNotary;
+
+  /// QC-7 (PAL-118): the server role Client.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get msgRoleClient;
+
+  /// QC-7 (PAL-118): the server role Admin, when the person carries no support team label.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial admin'**
+  String get msgRoleAdmin;
+
+  /// QC-7 (PAL-118): the server roles Sales, Accounting and Warehouse, when the person carries no support team label.
+  ///
+  /// In en, this message translates to:
+  /// **'Support'**
+  String get msgRoleSupport;
+
+  /// QC-7 (PAL-118): the platform's own system account, which sends document passwords and notices.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform notices'**
+  String get msgRoleSystem;
+
+  /// QC-7 (PAL-118): any other server role.
+  ///
+  /// In en, this message translates to:
+  /// **'Member'**
+  String get msgRoleOther;
+
   /// QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.
   ///
   /// In en, this message translates to:

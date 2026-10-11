@@ -7781,6 +7781,66 @@
   "@msgSeen": {
     "description": "QC-6 (PAL-117): under the newest of the user's own messages that the other person has read. One per thread, never on an incoming message."
   },
+  "msgPeerVerified": "Verified",
+  "@msgPeerVerified": {
+    "description": "QC-7 (PAL-118): beside the other person's name in the conversation list, the thread heading and the profile sheet, when their identity is verified. Shown with an icon, never colour alone. An unverified person gets no badge at all, never an 'unverified' one."
+  },
+  "msgProfileOpen": "See profile",
+  "@msgProfileOpen": {
+    "description": "QC-7 (PAL-118): under the other person's name at the top of a thread. Opens their profile sheet."
+  },
+  "msgProfileLoading": "Loading their profile",
+  "@msgProfileLoading": {
+    "description": "QC-7 (PAL-118): spoken while the profile sheet fetches."
+  },
+  "msgProfileFailed": "We couldn't load this profile. Check your connection and try again.",
+  "@msgProfileFailed": {
+    "description": "QC-7 (PAL-118): the profile fetch failed. Shown in the sheet with a retry, never a blank sheet."
+  },
+  "msgProfileUnavailable": "This profile isn't available.",
+  "@msgProfileUnavailable": {
+    "description": "QC-7 (PAL-118): the server answered with no profile (the person no longer exists, or is not someone this user may message)."
+  },
+  "msgProfileRole": "Role",
+  "@msgProfileRole": {
+    "description": "QC-7 (PAL-118): label in the profile sheet. The value is the support team's label for support contacts, otherwise the person's role."
+  },
+  "msgProfileJoined": "Joined",
+  "@msgProfileJoined": {
+    "description": "QC-7 (PAL-118): label in the profile sheet; the value is a date."
+  },
+  "msgProfileAbout": "About",
+  "@msgProfileAbout": {
+    "description": "QC-7 (PAL-118): label in the profile sheet for the person's bio. Left out when there is none."
+  },
+  "msgProfileClose": "Close",
+  "@msgProfileClose": {
+    "description": "QC-7 (PAL-118): closes the profile sheet. The sheet can also be swiped away; this is the visible way out (SF-26)."
+  },
+  "msgRoleNotary": "Electronic Notary Public",
+  "@msgRoleNotary": {
+    "description": "QC-7 (PAL-118): the server role ENP, as the profile sheet names it. Same words as enpInviteNotaryLabel."
+  },
+  "msgRoleClient": "Client",
+  "@msgRoleClient": {
+    "description": "QC-7 (PAL-118): the server role Client."
+  },
+  "msgRoleAdmin": "Notarial admin",
+  "@msgRoleAdmin": {
+    "description": "QC-7 (PAL-118): the server role Admin, when the person carries no support team label."
+  },
+  "msgRoleSupport": "Support",
+  "@msgRoleSupport": {
+    "description": "QC-7 (PAL-118): the server roles Sales, Accounting and Warehouse, when the person carries no support team label."
+  },
+  "msgRoleSystem": "Platform notices",
+  "@msgRoleSystem": {
+    "description": "QC-7 (PAL-118): the platform's own system account, which sends document passwords and notices."
+  },
+  "msgRoleOther": "Member",
+  "@msgRoleOther": {
+    "description": "QC-7 (PAL-118): any other server role."
+  },
   "msgBlockedDraft": "Your message contains {terms}, which can't be used in messages. Edit it to send.",
   "@msgBlockedDraft": {
     "description": "QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.",

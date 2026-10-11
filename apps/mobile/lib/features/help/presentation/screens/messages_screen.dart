@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/features/messages/presentation/widgets/peer_profile_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// Mobile's Messages surface (`WN-260`) — web's `/messages`, on a phone.
@@ -144,6 +145,7 @@ class _ConversationRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool unread = conversation.hasUnread;
+    final bool verified = conversation.peerVerifiedFor(selfId);
     final String peer =
         conversation.peerNameFor(selfId) ?? l10n.notMessageFromUnknown;
     final String preview =
@@ -156,6 +158,7 @@ class _ConversationRow extends StatelessWidget {
     // second visual channel and reaches no screen reader (SF-07, SF-30).
     final String announcement = <String>[
       peer,
+      if (verified) l10n.msgPeerVerified,
       if (unread) l10n.msgUnreadBadge(conversation.unreadCount),
       preview,
       ?stamp,
@@ -206,6 +209,10 @@ class _ConversationRow extends StatelessWidget {
                     fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
+                if (verified) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xxs),
+                  const PeerVerifiedBadge(),
+                ],
                 const SizedBox(height: AppSpacing.xxs),
                 // **The preview belongs here and not in a notification.** On this screen
                 // the reader has already opened Messages; on a lock screen they have not,
