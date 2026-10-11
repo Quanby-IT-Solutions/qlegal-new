@@ -48,6 +48,31 @@ final Provider<DmEvents> dmEventsProvider = Provider<DmEvents>(
   (Ref ref) => ref.watch(messageAlertsProvider),
 );
 
+/// How many messages are unread across every conversation (QC-9, PAL-120).
+///
+/// **The server's count, summed; never counted here.** Each conversation carries its own
+/// `unreadCount`, which is what web's badge reads. Asked again whenever a conversation
+/// changes or a read is reported on the live connection, and by a thread that has just
+/// marked itself read.
+final FutureProvider<int> unreadMessagesProvider = FutureProvider<int>((
+  Ref ref,
+) async {
+  final DmEvents events = ref.watch(dmEventsProvider);
+  final List<StreamSubscription<Object>> subs = <StreamSubscription<Object>>[
+    events.conversationUpdates.listen((String _) => ref.invalidateSelf()),
+    events.reads.listen((DmRead _) => ref.invalidateSelf()),
+  ];
+  ref.onDispose(() {
+    for (final StreamSubscription<Object> sub in subs) {
+      unawaited(sub.cancel());
+    }
+  });
+  final List<DmConversation> rows = await ref
+      .watch(qChatProvider)
+      .conversations();
+  return rows.fold<int>(0, (int n, DmConversation c) => n + c.unreadCount);
+});
+
 /// The Messages surface, wired (`WN-260`).
 ///
 /// **One screen with two states, the way web's page has two.** With no conversation named
@@ -284,8 +309,10 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     try {
       await ref.read(qChatProvider).markRead(conversationId);
       // NTF-23: the conversation's card in the centre is its unread state, and it just
-      // changed.
-      ref.invalidate(notificationCentreProvider);
+      // changed. So did Home's count (QC-9).
+      ref
+        ..invalidate(notificationCentreProvider)
+        ..invalidate(unreadMessagesProvider);
     } on Object {
       // A read receipt that did not land is not worth interrupting a conversation for.
     }

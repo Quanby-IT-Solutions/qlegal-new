@@ -28,6 +28,8 @@ class HomeDashboard extends StatelessWidget {
     this.initials,
     this.onRefresh,
     this.now,
+    this.onOpenMessages,
+    this.unreadMessages,
   });
 
   final HomeSummary summary;
@@ -57,6 +59,14 @@ class HomeDashboard extends StatelessWidget {
 
   /// Fetches the dashboard again (`WN-183`).
   final Future<void> Function()? onRefresh;
+
+  /// Opens QChat (QC-9). Null leaves the entry off: a visitor with no session has no
+  /// conversations, and the route is gated on one.
+  final VoidCallback? onOpenMessages;
+
+  /// The server's unread count across conversations, or null while it is not known. Null
+  /// draws no badge rather than a zero nobody reported.
+  final int? unreadMessages;
 
   /// Injected so the greeting is testable. `DateTime.now()` in a build method is a widget
   /// that renders differently depending on when the test runs.
@@ -151,6 +161,13 @@ class HomeDashboard extends StatelessWidget {
                       // never been through the flow. This one names all four steps.
                       _FirstNotarizationCard(onPressed: onStartRequest),
                       const SizedBox(height: AppSpacing.md),
+                      if (onOpenMessages != null) ...<Widget>[
+                        _MessagesEntry(
+                          unread: unreadMessages,
+                          onOpen: onOpenMessages!,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       // FR-NAV-06 / FR-GEN-09 — never a blank area.
                       _EmptyActivity(key: const Key('home-recent-list')),
                       const SizedBox(height: AppSpacing.md),
@@ -161,6 +178,13 @@ class HomeDashboard extends StatelessWidget {
                         onScanQr: onScanQr,
                       ),
                       const SizedBox(height: AppSpacing.md),
+                      if (onOpenMessages != null) ...<Widget>[
+                        _MessagesEntry(
+                          unread: unreadMessages,
+                          onOpen: onOpenMessages!,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       // **Grouped by state, as the reference draws it.** One undifferentiated
                       // list made the user read every row to find the one still waiting on
                       // them; the two headings answer "what needs me" and "what is done"
@@ -209,6 +233,93 @@ class HomeDashboard extends StatelessWidget {
 }
 
 /// One heading, its "View all", and the documents under it.
+/// QChat's door on Home (QC-9, D-4): one tap from Home, with the unread count on it.
+///
+/// **Under the main card, in both Home layouts**, so it is on the first screen without
+/// competing with the one primary action. The count is spoken with the title, in words
+/// (SF-07), and a badge is drawn only for a count above zero.
+class _MessagesEntry extends StatelessWidget {
+  const _MessagesEntry({required this.unread, required this.onOpen});
+
+  final int? unread;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final int count = unread ?? 0;
+    final String? badge = count > 0 ? l10n.msgUnreadBadge(count) : null;
+    return QCard(
+      key: const Key('home-messages'),
+      tone: count > 0 ? QCardTone.tinted : QCardTone.surface,
+      onTap: onOpen,
+      semanticLabel: <String>[
+        l10n.msgTitle,
+        ?badge,
+        l10n.homeMessagesBody,
+      ].join('. '),
+      child: Row(
+        children: <Widget>[
+          ExcludeSemantics(
+            child: Container(
+              width: AppSizing.minTouchTarget,
+              height: AppSizing.minTouchTarget,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer,
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Icon(
+                Icons.chat_bubble_outline,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    QWordSafeText(
+                      l10n.msgTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    if (badge != null)
+                      QStatusBadge(
+                        label: badge,
+                        tone: QStatusTone.inProgress,
+                        wordSafe: true,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                QWordSafeText(
+                  l10n.homeMessagesBody,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ExcludeSemantics(
+            child: Icon(
+              Icons.chevron_right,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Section extends StatelessWidget {
   const _Section({
     super.key,

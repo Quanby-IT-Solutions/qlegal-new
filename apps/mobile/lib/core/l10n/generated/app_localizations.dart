@@ -10446,6 +10446,12 @@ abstract class AppL10n {
   /// **'Member'**
   String get msgRoleOther;
 
+  /// QC-9 (PAL-120): under "Messages" on the Home entry that opens QChat. D-4 (Miguel, 2026-10-11): QChat's home is this entry, not a fifth tab, so the binding Annex A-2 bar is unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat with your notary or our support team.'**
+  String get homeMessagesBody;
+
   /// QC-8 (PAL-119): on a message the support team linked to a ticket. {code} is the server's ticket code, shown as it arrives (for example TECH-0012). Never shown when the server sent no code.
   ///
   /// In en, this message translates to:

@@ -13,6 +13,7 @@ import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
@@ -108,6 +109,15 @@ class HomeRoute extends ConsumerWidget {
       initials: QScreenHeader.initialsFrom(
         ref.watch(currentProfileProvider).value?.name,
       ),
+      // QC-9 (D-4): QChat's home. Only with a signed-in profile, since Messages is gated
+      // on a session. Pushed, as Settings is: a thread is somewhere the user comes back
+      // from, not a tab.
+      onOpenMessages: profile.value == null
+          ? null
+          : () => context.push(AppRoutes.messages),
+      unreadMessages: profile.value == null
+          ? null
+          : ref.watch(unreadMessagesProvider).value,
     );
   }
 

@@ -6173,6 +6173,9 @@ class AppL10nEn extends AppL10n {
   String get msgRoleOther => 'Member';
 
   @override
+  String get homeMessagesBody => 'Chat with your notary or our support team.';
+
+  @override
   String msgTicketReference(String code) {
     return 'Ticket $code';
   }
@@ -12562,6 +12565,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgRoleOther => '«Mémbéř ng»';
+
+  @override
+  String get homeMessagesBody =>
+      '«Çĥáţ ŵîţĥ ÿôûř ñôţářÿ ôř ôûř šûppôřţ ţéám. ng ang mga sa ay»';
 
   @override
   String msgTicketReference(String code) {
