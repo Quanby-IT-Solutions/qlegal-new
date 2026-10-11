@@ -7841,6 +7841,15 @@
   "@msgRoleOther": {
     "description": "QC-7 (PAL-118): any other server role."
   },
+  "msgTicketReference": "Ticket {code}",
+  "@msgTicketReference": {
+    "description": "QC-8 (PAL-119): on a message the support team linked to a ticket. {code} is the server's ticket code, shown as it arrives (for example TECH-0012). Never shown when the server sent no code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "msgBlockedDraft": "Your message contains {terms}, which can't be used in messages. Edit it to send.",
   "@msgBlockedDraft": {
     "description": "QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.",

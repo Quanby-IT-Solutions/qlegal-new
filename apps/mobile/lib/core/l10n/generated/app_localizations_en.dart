@@ -6173,6 +6173,11 @@ class AppL10nEn extends AppL10n {
   String get msgRoleOther => 'Member';
 
   @override
+  String msgTicketReference(String code) {
+    return 'Ticket $code';
+  }
+
+  @override
   String msgBlockedDraft(String terms) {
     return 'Your message contains $terms, which can\'t be used in messages. Edit it to send.';
   }
@@ -12557,6 +12562,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgRoleOther => '«Mémbéř ng»';
+
+  @override
+  String msgTicketReference(String code) {
+    return '«Ţîçķéţ $code ng»';
+  }
 
   @override
   String msgBlockedDraft(String terms) {

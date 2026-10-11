@@ -566,6 +566,9 @@ class _Bubble extends StatelessWidget {
         : (isMine ? l10n.reqReviewYou : message.senderName);
 
     final String? caption = message.caption;
+    final String? ticket = message.ticketReference == null
+        ? null
+        : l10n.msgTicketReference(message.ticketReference!);
     final String attachmentName =
         message.attachmentName ?? l10n.msgAttachmentUnnamed;
     final Widget? attachment = message.hasAttachment
@@ -585,6 +588,7 @@ class _Bubble extends StatelessWidget {
         who,
         if (caption != null && caption.trim().isNotEmpty) caption,
         if (attachment != null) l10n.msgAttachmentLabel(attachmentName),
+        ?ticket,
         PhFormats.time(message.sentAt),
         if (seen) l10n.msgSeen,
       ].join('. '),
@@ -613,6 +617,16 @@ class _Bubble extends StatelessWidget {
               if (caption != null && caption.trim().isNotEmpty)
                 const SizedBox(height: AppSpacing.xs),
               attachment,
+            ],
+            // QC-8: the one reference that lets either side find the ticket again. Not a
+            // link: the app has a form for raising a ticket, and no screen that shows one.
+            if (ticket != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              QStatusBadge(
+                label: ticket,
+                tone: QStatusTone.neutral,
+                wordSafe: true,
+              ),
             ],
           ],
         ),

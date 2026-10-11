@@ -219,6 +219,8 @@ class DirectMessage {
     this.isRead = false,
     this.isSystem = false,
     this.fileUrl,
+    this.ticketId,
+    this.ticketCode,
   });
 
   final String id;
@@ -244,6 +246,18 @@ class DirectMessage {
   }
 
   bool get hasAttachment => fileObjectId != null;
+
+  /// The support ticket this message is about, as the server linked it (QC-8).
+  final int? ticketId;
+  final String? ticketCode;
+
+  /// The code to show, or null. **Only the server's own pair**: a code with no ticket id,
+  /// or an id with no code, shows nothing, as on web, and a code is never made up from the
+  /// conversation or the id.
+  String? get ticketReference {
+    final String code = ticketCode?.trim() ?? '';
+    return ticketId != null && code.isNotEmpty ? code : null;
+  }
 
   /// What the attachment is called, as web names it: the message text, which is the file
   /// name web sends, unless it is the server's own stand-in ("Shared a file"). Null then,
@@ -288,6 +302,8 @@ class DirectMessage {
     isRead: true,
     isSystem: isSystem,
     fileUrl: fileUrl,
+    ticketId: ticketId,
+    ticketCode: ticketCode,
   );
 
   static DirectMessage? fromJson(Map<String, Object?> json) {
@@ -312,6 +328,12 @@ class DirectMessage {
         final String url when url.trim().isNotEmpty => url.trim(),
         _ => null,
       },
+      ticketId: switch (json['ticketId']) {
+        final int id => id,
+        final num id => id.toInt(),
+        _ => null,
+      },
+      ticketCode: json['ticketCode'] as String?,
     );
   }
 }

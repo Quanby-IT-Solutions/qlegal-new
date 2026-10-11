@@ -10446,6 +10446,12 @@ abstract class AppL10n {
   /// **'Member'**
   String get msgRoleOther;
 
+  /// QC-8 (PAL-119): on a message the support team linked to a ticket. {code} is the server's ticket code, shown as it arrives (for example TECH-0012). Never shown when the server sent no code.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket {code}'**
+  String msgTicketReference(String code);
+
   /// QC-5 (PAL-116): warned while typing, before Send, and given as Send's reason for being unavailable (SF-08). The terms are listed in quotes.
   ///
   /// In en, this message translates to:
