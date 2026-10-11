@@ -59,14 +59,20 @@ class OutgoingMessage {
 /// the server (a timeout after the server stored it). The server's copy then arrives on the
 /// live connection or in the next fetch, carrying no trace of this attempt, so [reconcile]
 /// matches it by sender, conversation and text, sent no earlier than the attempt began, and
-/// drops the held copy. Retry is ignored while an attempt is in flight.
+/// drops the held copy. Retry is ignored while an attempt is in flight, and **asks the
+/// server first**: a tap on Try again before the server's copy has arrived would otherwise
+/// post the same words twice.
 class DmOutbox extends ChangeNotifier {
   DmOutbox({
     required Future<DirectMessage> Function(String conversationId, String body)
     send,
     required ConnectivityMonitor connectivity,
+    Future<List<DirectMessage>> Function(String conversationId)? recent,
+    String Function()? selfId,
     DateTime Function()? now,
   }) : _send = send,
+       _recent = recent,
+       _selfId = selfId,
        _connectivity = connectivity,
        _now = now ?? DateTime.now {
     _connectivity.addListener(_onConnectivityChanged);
@@ -76,6 +82,12 @@ class DmOutbox extends ChangeNotifier {
   _send;
   final ConnectivityMonitor _connectivity;
   final DateTime Function() _now;
+
+  /// The newest messages of a conversation, read before a retry (see the class comment).
+  final Future<List<DirectMessage>> Function(String conversationId)? _recent;
+
+  /// The signed-in user, whose messages a held copy can be matched against.
+  final String Function()? _selfId;
 
   final List<OutgoingMessage> _items = <OutgoingMessage>[];
   final StreamController<(String, DirectMessage)> _sent =
@@ -118,9 +130,28 @@ class DmOutbox extends ChangeNotifier {
   }
 
   /// Sends a failed message again. Ignored for one already on its way.
+  ///
+  /// **The server is asked first.** A send that failed on the phone may have landed, and
+  /// its copy may not have come back yet; if the thread's newest page has it, the held
+  /// copy is dropped and nothing is sent. A failed check is not a reason to withhold the
+  /// retry the user asked for.
   Future<void> retry(String localId) async {
     final int at = _indexOf(localId);
     if (at < 0 || _items[at].state == OutgoingState.sending) return;
+    final OutgoingMessage item = _items[at];
+    _replace(localId, OutgoingState.sending);
+    final Future<List<DirectMessage>> Function(String)? recent = _recent;
+    final String self = _selfId?.call() ?? '';
+    if (recent != null && self.isNotEmpty) {
+      try {
+        for (final DirectMessage m in await recent(item.conversationId)) {
+          reconcile(m, conversationId: item.conversationId, selfId: self);
+        }
+      } on Object {
+        // Unknown is not "already there": send it.
+      }
+      if (_indexOf(localId) < 0) return;
+    }
     await _attempt(localId);
   }
 

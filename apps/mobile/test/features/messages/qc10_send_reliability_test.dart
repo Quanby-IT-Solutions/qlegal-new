@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/core/shell/failure.dart';
+import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/messages/data/dm_outbox.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 
@@ -170,6 +171,62 @@ void main() {
         outbox.submit('c1', 'try rivalsign'),
         throwsA(isA<MessageBlocked>()),
       );
+      expect(outbox.pendingFor('c1'), isEmpty);
+    });
+  });
+
+  group('QC10 — Try again asks the server first', () {
+    late FakeQChat qchat;
+    late ConnectivityMonitor connectivity;
+    List<DirectMessage> onServer = <DirectMessage>[];
+    bool checkFails = false;
+    late DmOutbox outbox;
+
+    setUp(() {
+      qchat = FakeQChat();
+      connectivity = fakeConnectivity();
+      onServer = <DirectMessage>[];
+      checkFails = false;
+      outbox = DmOutbox(
+        send: (String c, String b) => qchat.send(c, b),
+        connectivity: connectivity,
+        recent: (String c) async {
+          if (checkFails) throw FailureMapper.of(FailureKind.offline);
+          return onServer;
+        },
+        selfId: () => 'me',
+        now: () => t0,
+      );
+    });
+
+    tearDown(() {
+      outbox.dispose();
+      connectivity.dispose();
+    });
+
+    test('QC10-T10 — a timed-out send that landed is not posted again', () async {
+      qchat.sendFailsWith = FailureKind.timeout;
+      await outbox.submit('c1', 'did it land');
+      expect(qchat.sendAttempts, 1);
+
+      // The server stored it; its copy has not come back on the connection yet.
+      onServer = <DirectMessage>[serverCopy('did it land')];
+      qchat.sendFailsWith = null;
+      await outbox.retry(outbox.pendingFor('c1').single.localId);
+
+      expect(qchat.sendAttempts, 1);
+      expect(qchat.sent, isEmpty);
+      expect(outbox.pendingFor('c1'), isEmpty);
+    });
+
+    test('QC10-T11 — when the server cannot be asked, Try again still sends, '
+        'once', () async {
+      qchat.sendFailsWith = FailureKind.server;
+      await outbox.submit('c1', 'second try');
+      checkFails = true;
+      qchat.sendFailsWith = null;
+      await outbox.retry(outbox.pendingFor('c1').single.localId);
+      expect(qchat.sent, <(String, String)>[('c1', 'second try')]);
       expect(outbox.pendingFor('c1'), isEmpty);
     });
   });

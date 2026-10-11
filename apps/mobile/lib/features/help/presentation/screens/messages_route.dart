@@ -56,6 +56,9 @@ final Provider<DmOutbox> dmOutboxProvider = Provider<DmOutbox>((Ref ref) {
     send: (String conversationId, String body) =>
         ref.read(qChatProvider).send(conversationId, body),
     connectivity: ref.watch(connectivityMonitorProvider),
+    recent: (String conversationId) async =>
+        (await ref.read(qChatProvider).messages(conversationId)).items,
+    selfId: () => ref.read(currentProfileProvider).value?.id ?? '',
   );
   ref.onDispose(outbox.dispose);
   return outbox;
