@@ -34,7 +34,10 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 	}
 	type Internals = {
 		createOrAdoptInvoice(creds: unknown, req: unknown, key: string): Promise<unknown>
-		sendOrConfirmSent(creds: unknown, id: string): Promise<string>
+		sendOrConfirmSent(
+			creds: unknown,
+			id: string
+		): Promise<{ status: string; paymentUrl: string | null }>
 	}
 	let service: Internals
 
@@ -90,10 +93,28 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
-	it("returns the status e-Snapped reports after sending", async () => {
-		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT" })
+	it("returns the status and pay link e-Snapped reports after sending", async () => {
+		const paymentUrl =
+			"https://test-app.e-snapped.com/nosession/pay-invoice?requestToken=t&invoiceUuid=inv-1"
+		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT", paymentUrl })
 
-		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "EMAIL_SENT",
+			paymentUrl,
+		})
+	})
+
+	it("drops a pay link that is not an https e-snapped.com URL", async () => {
+		esnapped.sendInvoice.mockResolvedValue({
+			id: "inv-1",
+			status: "EMAIL_SENT",
+			paymentUrl: "https://e-snapped.com.evil.example/pay",
+		})
+
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "EMAIL_SENT",
+			paymentUrl: null,
+		})
 	})
 
 	it("rethrows the 409 when no invoice carries our merchantReference", async () => {
@@ -119,7 +140,10 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
 		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
 
-		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "EMAIL_SENT",
+			paymentUrl: null,
+		})
 	})
 
 	it("rethrows a 409 on send when the invoice was cancelled", async () => {

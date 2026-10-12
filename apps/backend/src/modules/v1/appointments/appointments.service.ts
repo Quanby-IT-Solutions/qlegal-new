@@ -5408,7 +5408,8 @@ export class AppointmentsService {
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
 		bookingPaymentMethod?: "cash" | "online" | null,
-		feeMode: "card" | "tokens" = "card"
+		feeMode: "card" | "tokens" = "card",
+		includeProcessingFee = true
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
@@ -5438,6 +5439,7 @@ export class AppointmentsService {
 			paymentBrandLabel,
 			qreditsConsumed,
 			vatApplicable,
+			includeProcessingFee,
 		})
 		return { notarialFeePhp, breakdown }
 	}
@@ -7511,7 +7513,14 @@ export class AppointmentsService {
 						const coveredByTokens = walletApplied >= tokensDuePhp
 						let coveredByCard = false
 						if (!coveredByTokens && paidOnline > 0) {
-							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(id)
+							// e-Snapped invoices are issued before a payment method is chosen, so they carry no MDR.
+							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
+								id,
+								undefined,
+								undefined,
+								"card",
+								succeeded?.provider !== "esnapped"
+							)
 							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
 							coveredByCard = walletApplied + paidOnline >= cardDuePhp
 						}

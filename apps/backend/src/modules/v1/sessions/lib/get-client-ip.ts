@@ -7,7 +7,11 @@ export interface EffectiveClientIpResult {
 	ip: string | null
 	headerIp: string | null
 	browserIp: string | null
-	/** Both header and browser public IPs are known and differ (VPN/proxy split path). */
+	/**
+	 * Both header and browser public IPs are known and differ. Not proof of a VPN:
+	 * multi-WAN / load-balanced networks (offices, malls, hotels) egress per-connection
+	 * through different ISPs, so callers must check both IPs instead of blocking.
+	 */
 	ipPathMismatch: boolean
 }
 
@@ -71,7 +75,7 @@ export function resolveEffectiveClientIp(
 	const browserIp = browserRaw && resolvePublicClientIpv4([browserRaw]) ? browserRaw : null
 
 	const ipPathMismatch = Boolean(headerPublic && browserIp && headerPublic !== browserIp)
-	const ip = ipPathMismatch ? browserIp : (headerPublic ?? browserIp ?? headerIp)
+	const ip = headerPublic ?? browserIp ?? headerIp
 
 	return { ip, headerIp: headerPublic ?? headerIp, browserIp, ipPathMismatch }
 }

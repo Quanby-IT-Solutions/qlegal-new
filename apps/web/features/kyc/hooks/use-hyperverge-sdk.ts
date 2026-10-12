@@ -54,14 +54,14 @@ declare global {
 
 export interface UseHyperVergeSdkOptions {
 	initialProfile?: UserProfile | null
-	/** `onboarding` = full KYC; `liveness` = selfie-only (session lobby). Default onboarding. */
+	/** Only `onboarding` (full KYC); liveness runs on HyperVerge's hosted face-auth page. */
 	workflow?: HypervergeWorkflowKind
 	/** When true, clears post-expiry notice before launching (quanby profile / dialog parity). Default true. */
 	skipExpiryGate?: boolean
 	onComplete?: (rawStatus: string) => void
 }
 
-const DEFAULT_SDK_VERSION = "10.3.0"
+const DEFAULT_SDK_VERSION = "11.5.0"
 
 /** Shared per src so a launch during an in-flight prefetch waits for the same script load. */
 const scriptLoads = new Map<string, Promise<void>>()
@@ -170,7 +170,6 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
 
-		// Full KYC only — session lobby liveness (`workflow: "liveness"`) stays available.
 		if (KYC_VERIFICATION_TEMPORARILY_DISABLED && workflow === "onboarding") {
 			toast.message("Coming soon", { description: KYC_VERIFICATION_COMING_SOON_MESSAGE })
 			setError(KYC_VERIFICATION_COMING_SOON_MESSAGE)

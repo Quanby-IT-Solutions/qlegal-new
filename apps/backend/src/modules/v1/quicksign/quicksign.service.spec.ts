@@ -133,6 +133,7 @@ jest.mock("@repo/db/schema", () => {
 		]),
 		documentReviewRequests: table("documentReviewRequests", [
 			"id",
+			"clientUserId",
 			"enpUserId",
 			"status",
 			"approvedPath",
@@ -446,6 +447,8 @@ function createService() {
 		meetingSigners,
 		ienAttestation,
 		enpDocumentTypes,
+		events,
+		messages,
 	}
 }
 
@@ -951,6 +954,118 @@ describe("QuicksignService", () => {
 			)
 
 			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("sendIenSigningLinkDm", () => {
+		it("notifies the recipient in realtime after sending the signing link DM", async () => {
+			const { service, events, messages } = createService()
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "client-1",
+				signDocumentUrl: " https://app.test/sign ",
+				documentTitle: "Secretary Certificate",
+				role: "principal",
+				documentIndex: 1,
+				documentCount: 2,
+			})
+
+			expect(messages.sendDirectTextMessage).toHaveBeenCalled()
+			expect(events.emitToUser).toHaveBeenCalledWith("client-1", "quicksign:signing-link-sent", {
+				documentTitle: "Secretary Certificate",
+				role: "principal",
+				signDocumentUrl: "https://app.test/sign",
+				documentIndex: 1,
+				documentCount: 2,
+				reviewRequestId: null,
+			})
+		})
+
+		it("links the booking client to their upload details page", async () => {
+			const { service, events } = createService()
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ reviewRequestId: "review-1", clientUserId: "client-1" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ innerJoin }) })
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "client-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "principal",
+				projectId: "qs-1",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				"client-1",
+				"quicksign:signing-link-sent",
+				expect.objectContaining({ reviewRequestId: "review-1" })
+			)
+		})
+
+		it("does not link other signers to the client's upload details page", async () => {
+			const { service, events } = createService()
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ reviewRequestId: "review-1", clientUserId: "client-1" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ innerJoin }) })
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "witness-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "witness",
+				projectId: "qs-1",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				"witness-1",
+				"quicksign:signing-link-sent",
+				expect.objectContaining({ reviewRequestId: null })
+			)
+		})
+
+		it("still notifies the recipient when the DM fails", async () => {
+			const { service, events, messages } = createService()
+			messages.sendDirectTextMessage.mockRejectedValueOnce(new Error("dm down"))
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "witness-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "",
+				role: "witness",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith("witness-1", "quicksign:signing-link-sent", {
+				documentTitle: "Untitled document",
+				role: "witness",
+				signDocumentUrl: "https://app.test/sign",
+				documentIndex: null,
+				documentCount: null,
+				reviewRequestId: null,
+			})
+		})
+
+		it("does not notify the ENP about their own signing link", async () => {
+			const { service, events } = createService()
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "enp-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "enp",
+			})
+
+			expect(events.emitToUser).not.toHaveBeenCalled()
 		})
 	})
 })

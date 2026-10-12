@@ -224,6 +224,9 @@ export class HypervergeWebhookService implements OnModuleInit {
 					status: dbStatus,
 					webhookReceivedAt: now,
 					rawResponseJson: mergedRaw,
+					// A new decision (e.g. reviewer override) makes the stored Results payload stale.
+					hvResultsJson: null,
+					hvResultsFetchedAt: null,
 					updatedAt: now,
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))

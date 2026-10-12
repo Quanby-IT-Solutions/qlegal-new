@@ -18,7 +18,13 @@ import {
 	useUpdateMyEnpAvailabilityMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { buildDaySlotTemplate, formatTimeAmPm } from "@/features/profile/lib/enp-sample-schedule"
+import {
+	ALL_DAY_TIMES,
+	defaultBusinessHourTimes,
+	formatTimeAmPm,
+	minutesToTimeLabel,
+	SLOT_STEP_MINUTES,
+} from "@/features/profile/lib/enp-sample-schedule"
 
 type WeekdayKey = keyof EnpWeeklyAvailability
 
@@ -35,7 +41,15 @@ const WEEKDAYS: { key: WeekdayKey; label: string; short: string }[] = [
 	{ key: "0", label: "Sunday", short: "Sun" },
 ]
 
-const DAY_TIMES = buildDaySlotTemplate().map(slot => slot.time)
+const BUSINESS_HOURS = defaultBusinessHourTimes()
+
+/** Six-hour views so a 24-hour day stays scannable (12 slots each). */
+const DAY_PERIODS = [
+	{ label: "Overnight", range: "12 AM – 6 AM" },
+	{ label: "Morning", range: "6 AM – 12 PM" },
+	{ label: "Afternoon", range: "12 PM – 6 PM" },
+	{ label: "Evening", range: "6 PM – 12 AM" },
+].map((period, index) => ({ ...period, times: ALL_DAY_TIMES.slice(index * 12, index * 12 + 12) }))
 
 function emptyWeek(): EnpWeeklyAvailability {
 	return { "0": [], "1": [], "2": [], "3": [], "4": [], "5": [], "6": [] }
@@ -43,6 +57,44 @@ function emptyWeek(): EnpWeeklyAvailability {
 
 function sortTimes(times: Iterable<string>): string[] {
 	return [...new Set(times)].toSorted()
+}
+
+function timeToMinutes(time: string): number {
+	const [hours, minutes] = time.split(":").map(Number)
+	return (hours ?? 0) * 60 + (minutes ?? 0)
+}
+
+function formatRangeEnd(endMinutes: number): string {
+	return formatTimeAmPm(minutesToTimeLabel(endMinutes % (24 * 60)))
+}
+
+/** "9:00 AM – 5:00 PM, 8:00 PM – 10:00 PM" from a day's open start times. */
+function summarizeDayHours(times: readonly string[]): string {
+	if (times.length === 0) return "Closed"
+	if (times.length === ALL_DAY_TIMES.length) return "Open 24 hours"
+	const ranges: Array<[number, number]> = []
+	for (const time of times) {
+		const start = timeToMinutes(time)
+		const last = ranges.at(-1)
+		if (last && last[1] === start) last[1] = start + SLOT_STEP_MINUTES
+		else ranges.push([start, start + SLOT_STEP_MINUTES])
+	}
+	const labels = ranges.map(
+		([start, end]) => `${formatTimeAmPm(minutesToTimeLabel(start))} – ${formatRangeEnd(end)}`
+	)
+	return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} +${labels.length - 2} more` : labels.join(", ")
+}
+
+function busiestPeriodIndex(week: EnpWeeklyAvailability): number {
+	const counts = DAY_PERIODS.map(period => {
+		const periodTimes = new Set(period.times)
+		return Object.values(week).reduce(
+			(sum, times) => sum + times.filter(time => periodTimes.has(time)).length,
+			0
+		)
+	})
+	const max = Math.max(...counts)
+	return max > 0 ? counts.indexOf(max) : 1
 }
 
 export function EnpAvailabilityCalendarCard({
@@ -64,6 +116,16 @@ export function EnpAvailabilityCalendarCard({
 	const dirty = draft !== null
 	const timeZoneLabel = (availabilityQ.data?.timeZone ?? DEFAULT_TIME_ZONE).replaceAll("_", " ")
 	const weeklyOpenCount = WEEKDAYS.reduce((sum, day) => sum + week[day.key].length, 0)
+	const [selectedPeriod, setSelectedPeriod] = React.useState<number | null>(null)
+	const periodIndex = selectedPeriod ?? (saved ? busiestPeriodIndex(saved) : 1)
+	const period = DAY_PERIODS[periodIndex]!
+	const periodOpenCounts = DAY_PERIODS.map(p => {
+		const periodTimes = new Set(p.times)
+		return WEEKDAYS.reduce(
+			(sum, day) => sum + week[day.key].filter(time => periodTimes.has(time)).length,
+			0
+		)
+	})
 
 	function updateDay(key: WeekdayKey, next: (times: string[]) => string[]) {
 		setDraft(current => {
@@ -79,7 +141,11 @@ export function EnpAvailabilityCalendarCard({
 	}
 
 	function setDayOpen(key: WeekdayKey, open: boolean) {
-		updateDay(key, () => (open ? DAY_TIMES : []))
+		updateDay(key, () => (open ? BUSINESS_HOURS : []))
+	}
+
+	function toggleAllDay(key: WeekdayKey) {
+		updateDay(key, times => (times.length === ALL_DAY_TIMES.length ? BUSINESS_HOURS : [...ALL_DAY_TIMES]))
 	}
 
 	async function handleSave() {
@@ -131,9 +197,46 @@ export function EnpAvailabilityCalendarCard({
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<p className="text-muted-foreground text-xs">
-					Your weekly hours repeat every week. Turn a day off to close it, or tap a time to
-					block it on that weekday. 30-minute slots · {timeZoneLabel}
+					Your weekly hours repeat every week and can cover any time of day. Turn a day on, pick a
+					part of the day below, then tap times to open or block them. 30-minute slots ·{" "}
+					{timeZoneLabel}
 				</p>
+
+				<div
+					role="tablist"
+					aria-label="Part of the day"
+					className="bg-muted/60 grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4"
+				>
+					{DAY_PERIODS.map((p, index) => {
+						const active = index === periodIndex
+						const openCount = periodOpenCounts[index] ?? 0
+						return (
+							<button
+								key={p.label}
+								type="button"
+								role="tab"
+								aria-selected={active}
+								onClick={() => setSelectedPeriod(index)}
+								className={cn(
+									"focus-visible:ring-ring flex flex-col items-start rounded-lg px-3 py-1.5 text-left transition-colors outline-none focus-visible:ring-2",
+									active
+										? "bg-background text-foreground shadow-sm"
+										: "text-muted-foreground hover:text-foreground"
+								)}
+							>
+								<span className="flex w-full items-center justify-between gap-2 text-xs font-semibold">
+									{p.label}
+									{openCount > 0 ? (
+										<span className="rounded-full bg-emerald-100 px-1.5 text-[0.6rem] font-semibold text-emerald-800 tabular-nums dark:bg-emerald-500/20 dark:text-emerald-100">
+											{openCount}
+										</span>
+									) : null}
+								</span>
+								<span className="text-[0.65rem] tabular-nums">{p.range}</span>
+							</button>
+						)
+					})}
+				</div>
 
 				{availabilityQ.isPending ? (
 					<div className="space-y-2">
@@ -144,30 +247,49 @@ export function EnpAvailabilityCalendarCard({
 				) : (
 					<ul className="divide-border/70 border-border/70 divide-y rounded-xl border">
 						{WEEKDAYS.map(day => {
-							const openTimes = new Set(week[day.key])
+							const dayTimes = week[day.key]
+							const openTimes = new Set(dayTimes)
 							const isOpen = openTimes.size > 0
+							const isAllDay = openTimes.size === ALL_DAY_TIMES.length
 							return (
-								<li
-									key={day.key}
-									className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-start sm:gap-4"
-								>
-									<div className="flex shrink-0 items-center justify-between gap-3 sm:w-36 sm:pt-0.5">
-										<div className="flex items-center gap-2">
+								<li key={day.key} className="space-y-2 px-3 py-2.5">
+									<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+										<div className="flex min-w-0 items-center gap-2">
 											<Switch
 												checked={isOpen}
 												onCheckedChange={checked => setDayOpen(day.key, checked)}
 												aria-label={`${day.label} ${isOpen ? "open" : "closed"}`}
 											/>
-											<span className="text-foreground text-sm font-medium">{day.label}</span>
+											<span className="text-foreground w-24 text-sm font-medium">{day.label}</span>
+											<span
+												className={cn(
+													"truncate text-xs tabular-nums",
+													isOpen ? "text-foreground/80" : "text-muted-foreground"
+												)}
+											>
+												{summarizeDayHours(dayTimes)}
+											</span>
 										</div>
-										<span className="text-muted-foreground text-[0.7rem] tabular-nums sm:hidden">
-											{isOpen ? `${openTimes.size} open` : "Closed"}
-										</span>
+										{isOpen ? (
+											<button
+												type="button"
+												aria-pressed={isAllDay}
+												onClick={() => toggleAllDay(day.key)}
+												className={cn(
+													"focus-visible:ring-ring rounded-full border px-2.5 py-0.5 text-[0.7rem] font-medium transition-colors outline-none focus-visible:ring-2",
+													isAllDay
+														? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-100"
+														: "border-border text-muted-foreground hover:text-foreground"
+												)}
+											>
+												24 hours
+											</button>
+										) : null}
 									</div>
 
 									{isOpen ? (
-										<div className="grid flex-1 grid-cols-4 gap-1 sm:grid-cols-8">
-											{DAY_TIMES.map(time => {
+										<div className="grid grid-cols-6 gap-1 md:grid-cols-12">
+											{period.times.map(time => {
 												const open = openTimes.has(time)
 												return (
 													<button
@@ -189,11 +311,7 @@ export function EnpAvailabilityCalendarCard({
 												)
 											})}
 										</div>
-									) : (
-										<p className="text-muted-foreground flex-1 text-xs sm:pt-1">
-											Closed every {day.label}
-										</p>
-									)}
+									) : null}
 								</li>
 							)
 						})}

@@ -64,6 +64,8 @@ export interface MeetingPaymentBreakdownInput {
 	qreditsConsumed?: number
 	/** False when the quoting ENP is Non-VAT; defaults to true (platform-issued charges). */
 	vatApplicable?: boolean
+	/** False when no payment method is chosen yet (e-invoices): no AltPayNet MDR is added. */
+	includeProcessingFee?: boolean
 }
 
 /** Notarial fee → AltPayNet MDR pass-through, VAT, and client total (PHP integers). */
@@ -78,8 +80,11 @@ export function computeMeetingPaymentBreakdown(
 	const feeBase = notarial
 	/** Legacy field retained in the contract; convenience fee is no longer charged. */
 	const convenienceFeePhp = 0
+	const includeProcessingFee = input.includeProcessingFee !== false
 	const processingFeePhp =
-		feeBase > 0 ? computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel) : 0
+		feeBase > 0 && includeProcessingFee
+			? computeAltPayNetProcessingFeePhp(feeBase, input.paymentBrandLabel)
+			: 0
 	const vatBase = feeBase + processingFeePhp
 	const vatPhp = input.vatApplicable === false ? 0 : feeFromBps(vatBase, env.MEETING_VAT_BPS)
 	const totalPhp = vatBase + vatPhp
@@ -92,7 +97,9 @@ export function computeMeetingPaymentBreakdown(
 		processingFeePhp,
 		vatPhp,
 		totalPhp,
-		processingFeeLabel: formatAltPayNetMdrHint(input.paymentBrandLabel),
+		...(includeProcessingFee
+			? { processingFeeLabel: formatAltPayNetMdrHint(input.paymentBrandLabel) }
+			: {}),
 	}
 }
 
