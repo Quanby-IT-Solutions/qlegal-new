@@ -951,7 +951,13 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
+export type {
+	AccountRoleBadge,
+	AccountTier,
+	IdentityStatus,
+	UserRole,
+} from "./modules/v1/shared/enums.js"
+export { AccountTierEnum } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeSdkConfigResponse,

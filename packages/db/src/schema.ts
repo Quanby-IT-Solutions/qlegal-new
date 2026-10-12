@@ -43,6 +43,15 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
+	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
+	 * "Book a consultation" and may take consultation bookings.
+	 */
+	accountTier: t
+		.text("account_tier")
+		.notNull()
+		.default("normal")
+		.$type<"normal" | "enterprise">(),
+	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
 	 */
