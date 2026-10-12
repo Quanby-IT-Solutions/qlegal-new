@@ -875,12 +875,15 @@ export class DocumentReviewRequestsService {
 			return d.toISOString()
 		})
 
+		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
 				clientUserId,
 				enpUserId: enpId,
+				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
