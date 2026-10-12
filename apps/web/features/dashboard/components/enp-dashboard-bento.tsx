@@ -274,7 +274,7 @@ export function QuickActionRow({
  * The client dashboard opened with this section while the ENP jumped straight into statistics,
  * so the two roles read as different products. Same heading, same grid and the same tile
  * primitives; the content is the ENP's own work rather than a copy of the client's, and it
- * deliberately avoids repeating the counts already shown under Activity statistics.
+ * deliberately avoids repeating the counts already shown under Activities.
  */
 export function EnpWorkspaceBento({
 	appointmentsLoading,
@@ -558,7 +558,7 @@ export function EnpActivityBento({
 
 	return (
 		<section className="space-y-3">
-			<BentoSectionTitle icon={icons.notarialActs}>Activity statistics</BentoSectionTitle>
+			<BentoSectionTitle icon={icons.notarialActs}>Activities</BentoSectionTitle>
 			<div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
 				<BentoTile
 					fillHeight

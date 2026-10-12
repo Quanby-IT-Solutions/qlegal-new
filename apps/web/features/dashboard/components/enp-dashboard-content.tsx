@@ -517,7 +517,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
-			{/* My workspace, then activity statistics + account status */}
+			{/* My workspace, then activities + account status */}
 			<div className="space-y-8">
 				<EnpWorkspaceBento
 					appointmentsLoading={apptQ.isPending}
