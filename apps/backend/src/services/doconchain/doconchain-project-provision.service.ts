@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
@@ -62,7 +63,8 @@ export class DoconchainProjectProvisionService {
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
-		private readonly files: FilesService
+		private readonly files: FilesService,
+		private readonly kycLogs: HypervergeKycLogsService
 	) {}
 
 	private async loadEnpForDoconchain(enpUserId: string) {
@@ -82,9 +84,12 @@ export class DoconchainProjectProvisionService {
 				ptrDate: enpProfiles.ptrDate,
 				ibpNo: enpProfiles.ibpNo,
 				ibpDate: enpProfiles.ibpDate,
+				ibpChapter: enpProfiles.ibpChapter,
+				mcleStatus: enpProfiles.mcleStatus,
 				mcleNo: enpProfiles.mcleNo,
 				mclePeriod: enpProfiles.mclePeriod,
 				mcleDate: enpProfiles.mcleDate,
+				ulasCompliance: enpProfiles.ulasCompliance,
 				notaryAddress: enpProfiles.notaryAddress,
 			})
 			.from(enpProfiles)
@@ -183,6 +188,7 @@ export class DoconchainProjectProvisionService {
 			appointmentId: args.appointmentId,
 			documentName: args.documentName,
 			pendingAffiants: args.pendingAffiants,
+			kycLogs: this.kycLogs,
 		}).catch((err: unknown) => {
 			this.log.warn(
 				`DC jurat stamp context failed ${args.logContext} enpUserId=${args.enpUserId}: ${

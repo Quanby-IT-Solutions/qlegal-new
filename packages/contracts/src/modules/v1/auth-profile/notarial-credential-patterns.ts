@@ -12,8 +12,15 @@ export const PTR_NUMBER_REGEX = /^\d{6,8}$/
 /** IBP membership number (e.g. `583375`). */
 export const IBP_NUMBER_REGEX = /^\d{5,7}$/
 
-/** MCLE compliance number (e.g. `1234567`). */
-export const MCLE_NUMBER_REGEX = /^\d{5,8}$/
+/** MCLE compliance number — Roman-numeral compliance period + number (e.g. `VIII-0012345`). */
+export const MCLE_NUMBER_REGEX =
+	/^(?=[MDCLXVI])M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})-\d{4,10}$/
+
+export const MCLE_STATUSES = ["newly_admitted", "practicing"] as const
+export type McleStatus = (typeof MCLE_STATUSES)[number]
+
+/** ULAS compliance value printed when the lawyer has no ULAS compliance yet. */
+export const ULAS_NOT_APPLICABLE = "N/A"
 
 const MONTH_TO_INDEX: Record<string, number> = {
 	january: 0,
@@ -113,11 +120,14 @@ export const NOTARIAL_CREDENTIAL_FIELDS = [
 	"ptrDate",
 	"ibpNumber",
 	"ibpDate",
+	"ibpChapter",
+	"mcleStatus",
 	"mclePeriod",
 	"mcleNumber",
 	"mcleDate",
 	"officeAddress",
 	"commissionArea",
+	"ulasCompliance",
 ] as const
 
 export type NotarialCredentialField = (typeof NOTARIAL_CREDENTIAL_FIELDS)[number]
@@ -224,6 +234,22 @@ export function collectNotarialCredentialIssues(
 		})
 	}
 
+	const ibpChapter = trimOptional(input.ibpChapter)
+	if (ibpChapter && ibpChapter.length < 2) {
+		issues.push({
+			field: "ibpChapter",
+			message: "IBP chapter is too short (e.g. Albay Chapter).",
+		})
+	}
+
+	const mcleStatus = trimOptional(input.mcleStatus)
+	if (mcleStatus && !(MCLE_STATUSES as readonly string[]).includes(mcleStatus)) {
+		issues.push({
+			field: "mcleStatus",
+			message: "Choose Newly Admitted or Practicing Lawyer.",
+		})
+	}
+
 	const mclePeriod = trimOptional(input.mclePeriod)
 	if (mclePeriod && !isValidMcleComplianceNote(mclePeriod)) {
 		issues.push({
@@ -237,12 +263,18 @@ export function collectNotarialCredentialIssues(
 	if (mcleNumber && !MCLE_NUMBER_REGEX.test(mcleNumber)) {
 		issues.push({
 			field: "mcleNumber",
-			message: "Enter a valid MCLE compliance number (5–8 digits, e.g. 1234567).",
+			message:
+				"Enter the MCLE compliance no. with its Roman-numeral compliance period (e.g. VIII-0012345).",
 		})
 	}
 
 	const mcleDate = trimOptional(input.mcleDate)
-	pushCalendarDateIssue(issues, "mcleDate", "MCLE date", mcleDate)
+	pushCalendarDateIssue(
+		issues,
+		"mcleDate",
+		mcleStatus === "newly_admitted" ? "Date of admission" : "Date of MCLE compliance",
+		mcleDate
+	)
 
 	const officeAddress = trimOptional(input.officeAddress)
 	if (officeAddress && officeAddress.length < 5) {
@@ -257,6 +289,14 @@ export function collectNotarialCredentialIssues(
 		issues.push({
 			field: "commissionArea",
 			message: "Commission area is too short (e.g. Legazpi Albay).",
+		})
+	}
+
+	const ulasCompliance = trimOptional(input.ulasCompliance)
+	if (ulasCompliance && ulasCompliance.length < 2) {
+		issues.push({
+			field: "ulasCompliance",
+			message: "Enter your ULAS compliance, or N/A if you have none yet.",
 		})
 	}
 

@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
 
 import { EDST_ATC_CODE, EDST_HEADER, edstInclusiveFeePhp, normalizeEdstCount } from "@repo/contracts"
@@ -19,15 +20,25 @@ import {
 } from "@repo/db/schema"
 
 import {
+	formatGovernmentIdTypeLabel,
+	governmentIdIssuingAuthority,
+	readHypervergeTransactionDocumentType,
+} from "@/services/hyperverge/government-id-type-label"
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
 	extractIdIssueDateFromOcr,
 	extractIdNumberFromOcr,
 	extractIdPlaceOfIssueFromOcr,
+	extractIdTypeFromLogs,
+	extractIdTypeFromOcr,
+	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 import type {
 	DoconchainEdstStampFields,
 	DoconchainElectronicNotaryFields,
@@ -35,6 +46,8 @@ import type {
 } from "@/utils/build-doconchain-document-stamp"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
+
+const log = new Logger("DoconchainJuratStamp")
 
 export type DoconchainJuratStampContext = {
 	signers: DoconchainStampSigner[]
@@ -240,7 +253,10 @@ async function loadSignerCandidates(args: {
 	return []
 }
 
-async function loadSignerIdentity(candidates: SignerCandidate[]): Promise<DoconchainStampSigner[]> {
+async function loadSignerIdentity(
+	candidates: SignerCandidate[],
+	kycLogs: HypervergeKycLogsService | undefined
+): Promise<DoconchainStampSigner[]> {
 	const userIds = [...new Set(candidates.map(c => c.userId).filter((id): id is string => !!id))]
 
 	const [clientRows, enpRows, txns] = userIds.length
@@ -268,6 +284,7 @@ async function loadSignerIdentity(candidates: SignerCandidate[]): Promise<Doconc
 					.select({
 						id: hypervergeTransactions.id,
 						userId: hypervergeTransactions.userId,
+						hvTransactionId: hypervergeTransactions.hvTransactionId,
 						rawResponseJson: hypervergeTransactions.rawResponseJson,
 						ocrJson: hypervergeTransactions.ocrJson,
 					})
@@ -275,51 +292,124 @@ async function loadSignerIdentity(candidates: SignerCandidate[]): Promise<Doconc
 					.where(
 						and(
 							inArray(hypervergeTransactions.userId, userIds),
-							eq(hypervergeTransactions.status, "success"),
-							isNotNull(hypervergeTransactions.ocrJson)
+							eq(hypervergeTransactions.status, "success")
 						)
 					)
 					.orderBy(desc(hypervergeTransactions.updatedAt)),
 			])
 		: [[], [], []]
 
+	type KycTxn = (typeof txns)[number]
 	const clientByUser = new Map(clientRows.map(row => [row.userId, row]))
 	const enpByUser = new Map(enpRows.map(row => [row.userId, row]))
-	const txnById = new Map(txns.map(txn => [txn.id, txn]))
-	const latestOcrTxnByUser = new Map<string, (typeof txns)[number]>()
-	for (const txn of txns) {
-		if (latestOcrTxnByUser.has(txn.userId)) continue
-		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
-		latestOcrTxnByUser.set(txn.userId, txn)
+	const idTxns = txns.filter(
+		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
+	)
+	const txnById = new Map(idTxns.map(txn => [txn.id, txn]))
+	/** Latest ID-verification txn per user, preferring one with persisted OCR. */
+	const latestTxnByUser = new Map<string, KycTxn>()
+	for (const txn of idTxns) {
+		const current = latestTxnByUser.get(txn.userId)
+		if (!current || (!current.ocrJson && txn.ocrJson)) latestTxnByUser.set(txn.userId, txn)
 	}
 
-	return candidates.map(candidate => {
-		const client = candidate.userId ? clientByUser.get(candidate.userId) : undefined
-		const enp = candidate.userId ? enpByUser.get(candidate.userId) : undefined
-		const profileTxnId = client?.txnId ?? enp?.txnId ?? null
-		const txn =
-			(profileTxnId ? txnById.get(profileTxnId) : undefined) ??
-			(candidate.userId ? latestOcrTxnByUser.get(candidate.userId) : undefined)
-		const ocr = flattenKycOcrJson(txn?.ocrJson)
-		const issueYmd = ocr ? extractIdIssueDateFromOcr(ocr) : null
+	return Promise.all(
+		candidates.map(async candidate => {
+			const client = candidate.userId ? clientByUser.get(candidate.userId) : undefined
+			const enp = candidate.userId ? enpByUser.get(candidate.userId) : undefined
+			const profileTxnId = client?.txnId ?? enp?.txnId ?? null
+			const txn =
+				(profileTxnId ? txnById.get(profileTxnId) : undefined) ??
+				(candidate.userId ? latestTxnByUser.get(candidate.userId) : undefined)
 
-		const profileName = client
-			? formatSignerName(
-					trimmed(client.firstName),
-					trimmed(client.middleName),
-					trimmed(client.lastName)
-				)
-			: ""
+			const evidence = await resolveIdEvidence(txn, kycLogs)
+			const validIdType =
+				trimmed(client?.governmentIdType ?? enp?.governmentIdType) || evidence.idType
+			const placeOfIssue =
+				(evidence.ocr ? extractIdPlaceOfIssueFromOcr(evidence.ocr) : null) ??
+				governmentIdIssuingAuthority(validIdType)
 
-		return {
-			name: profileName || candidate.name || candidate.email,
-			email: candidate.email,
-			validIdType: trimmed(client?.governmentIdType ?? enp?.governmentIdType) || null,
-			validIdNumber: ocr ? extractIdNumberFromOcr(ocr) : null,
-			idDateOfIssuance: issueYmd ? new Date(`${issueYmd}T12:00:00.000Z`) : null,
-			idPlaceOfIssuance: ocr ? extractIdPlaceOfIssueFromOcr(ocr) : null,
+			const profileName = client
+				? formatSignerName(
+						trimmed(client.firstName),
+						trimmed(client.middleName),
+						trimmed(client.lastName)
+					)
+				: ""
+
+			return {
+				name: titleCaseIfLower(profileName || candidate.name || candidate.email),
+				email: candidate.email,
+				validIdType,
+				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,
+				idDateOfIssuance: evidence.issueYmd
+					? new Date(`${evidence.issueYmd}T12:00:00.000Z`)
+					: null,
+				idPlaceOfIssuance: placeOfIssue,
+			}
+		})
+	)
+}
+
+const KYC_LOGS_TIMEOUT_MS = 8_000
+
+/**
+ * Persisted `ocr_json` first; when it is missing or has no ID number, read the same
+ * transaction from the HyperVerge logs API (verified accounts whose OCR was never synced).
+ */
+async function resolveIdEvidence(
+	txn:
+		| {
+				hvTransactionId: string | null
+				rawResponseJson: unknown
+				ocrJson: unknown
+		  }
+		| undefined,
+	kycLogs: HypervergeKycLogsService | undefined
+): Promise<{ ocr: Record<string, unknown> | null; idType: string | null; issueYmd: string | null }> {
+	const stored = flattenKycOcrJson(txn?.ocrJson)
+	let ocr = stored
+	let idType = formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson))
+
+	const hvTransactionId = trimmed(txn?.hvTransactionId)
+	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType
+	if (
+		needsLogs &&
+		kycLogs &&
+		hvTransactionId &&
+		!isHypervergeTxnPermanentlySkipped(txn?.rawResponseJson)
+	) {
+		try {
+			const logs = await Promise.race([
+				kycLogs.getKycLogs(hvTransactionId),
+				new Promise<never>((_, reject) =>
+					setTimeout(() => reject(new Error("HyperVerge logs timeout")), KYC_LOGS_TIMEOUT_MS)
+				),
+			])
+			const fromLogs = pickOcrFieldsFromLogs(logs)
+			if (fromLogs) ocr = { ...fromLogs, ...(stored ?? {}) }
+			idType ??= formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs))
+		} catch (err) {
+			log.warn(
+				`HyperVerge logs lookup failed for jurat signer txn=${hvTransactionId}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
 		}
-	})
+	}
+
+	if (!idType && ocr) idType = formatGovernmentIdTypeLabel(extractIdTypeFromOcr(ocr))
+
+	return {
+		ocr,
+		idType,
+		issueYmd: ocr ? extractIdIssueDateFromOcr(ocr) : null,
+	}
+}
+
+function titleCaseIfLower(name: string): string {
+	if (name !== name.toLowerCase() || name.includes("@")) return name
+	return name.replace(/\b\p{L}/gu, ch => ch.toUpperCase())
 }
 
 async function loadEnpSessionLocation(
@@ -385,6 +475,8 @@ export async function resolveDoconchainJuratStampContext(args: {
 	appointmentId?: string | null
 	documentName: string
 	pendingAffiants?: readonly DoconchainPendingAffiant[]
+	/** Live HyperVerge fallback when a verified signer's OCR was never persisted. */
+	kycLogs?: HypervergeKycLogsService
 	signedAt?: Date
 }): Promise<DoconchainJuratStampContext> {
 	const doc = await loadDocumentContext({
@@ -404,7 +496,7 @@ export async function resolveDoconchainJuratStampContext(args: {
 		doc.edstCount > 0 ? loadSessionPaidAt(doc.appointmentId) : Promise.resolve(null),
 	])
 
-	const signers = await loadSignerIdentity(candidates)
+	const signers = await loadSignerIdentity(candidates, args.kycLogs)
 
 	return {
 		signers,
