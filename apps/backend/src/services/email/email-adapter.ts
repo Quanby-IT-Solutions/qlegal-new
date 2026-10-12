@@ -20,11 +20,19 @@ export type TransactionalEmailTemplate =
 	| "enp_token_grant_rejected"
 	| "ticket_status_updated"
 
+/** File attached to a transactional email, e.g. an appointment .ics. */
+export interface EmailAttachment {
+	filename: string
+	content: Buffer
+	contentType?: string
+}
+
 export interface EmailAdapter {
 	sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[] }
 	): Promise<void>
 
 	/** HTML invite for QuickSign hybrid sessions (join lobby + direct signing link). */

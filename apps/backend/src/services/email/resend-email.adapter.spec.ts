@@ -64,4 +64,46 @@ describe("ResendEmailAdapter sender resolution", () => {
 		expect(body.to).toEqual(["someone@yahoo.com"])
 		expect(body.subject).toBeTruthy()
 	})
+	it("sends attachments as base64 with an explicit content type", async () => {
+		mutableEnv.RESEND_FROM_EMAIL = "Quanby Legal <noreply@quanbyit.com>"
+
+		await adapter.sendTransactional(
+			"someone@outlook.com",
+			"appointment_confirmed",
+			{ appointmentTitle: "Notarization", scheduledAt: "2026-10-20T06:30:00.000Z" },
+			{
+				attachments: [
+					{
+						filename: "appointment.ics",
+						content: Buffer.from("BEGIN:VCALENDAR\r\n", "utf8"),
+						contentType: "text/calendar; charset=utf-8; method=PUBLISH",
+					},
+				],
+			}
+		)
+
+		const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as {
+			attachments: Array<{ filename: string; content: string; content_type: string }>
+		}
+		expect(body.attachments).toHaveLength(1)
+		expect(body.attachments[0]!.filename).toBe("appointment.ics")
+		// Resend expects snake_case `content_type`; a camelCase key is silently ignored and the
+		// file arrives as application/octet-stream, which clients will not offer to add.
+		expect(body.attachments[0]!.content_type).toBe("text/calendar; charset=utf-8; method=PUBLISH")
+		expect(Buffer.from(body.attachments[0]!.content, "base64").toString("utf8")).toBe(
+			"BEGIN:VCALENDAR\r\n"
+		)
+	})
+
+	it("omits the attachments key entirely when there are none", async () => {
+		mutableEnv.RESEND_FROM_EMAIL = "Quanby Legal <noreply@quanbyit.com>"
+
+		await adapter.sendTransactional("someone@outlook.com", "appointment_declined", {})
+
+		const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as Record<
+			string,
+			unknown
+		>
+		expect(body).not.toHaveProperty("attachments")
+	})
 })
