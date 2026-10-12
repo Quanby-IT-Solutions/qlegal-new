@@ -12,7 +12,9 @@ const enpDashboardContentSource = readFileSync(
 
 describe("ENP dashboard responsive layout", () => {
 	it("lets visual bento cards grow instead of clipping content in square cells", () => {
-		expect(enpBentoSource.match(/min-h-\[360px\]/g)).toHaveLength(3)
+		// A floor, not an exact count: the guarantee is that tall tiles use a min-height rather
+		// than a fixed aspect ratio, so adding another growing tile must not fail this.
+		expect(enpBentoSource.match(/min-h-\[360px\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
 		expect(enpBentoSource).not.toContain("xl:aspect-[4/3]")
 		expect(enpDashboardContentSource).toContain("min-h-[360px]")
 		expect(enpDashboardContentSource).not.toContain("min-h-[320px] xl:aspect-[4/3]")
