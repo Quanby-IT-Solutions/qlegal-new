@@ -32,6 +32,7 @@ export type CreateRenChildMeetingsArgs = {
 		| "quoteDurationMinutes"
 		| "quoteNotes"
 		| "sessionMode"
+		| "clientAppearanceMode"
 		| "appointmentPurpose"
 		| "clientRecordingRequested"
 		| "enpRecordingRequested"

@@ -2958,6 +2958,65 @@ export class MeetingSignersService {
 		return { ok: true }
 	}
 
+	/**
+	 * DocOnChain webhook for a QuickSign project: pull signer status, and on completion start the
+	 * S3 archive. The meeting room is notified now and again once the sealed PDF is stored.
+	 */
+	async handleDoconchainProjectWebhook(
+		quicksignProjectId: string,
+		opts: { completed: boolean }
+	): Promise<void> {
+		const [qs] = await db
+			.select({
+				id: quicksignProjects.id,
+				enpUserId: quicksignProjects.enpUserId,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, quicksignProjectId))
+			.limit(1)
+		if (!qs) return
+
+		const appointmentId = qs.appointmentId
+		const documentId = qs.documentFileObjectId
+		const projectUuid = qs.doconchainProjectUuid?.trim()
+
+		if (appointmentId && documentId && projectUuid) {
+			const enp = await this.loadEnpRow(qs.enpUserId)
+			if (enp?.email) {
+				this.markDcSignerSyncRan(appointmentId, documentId)
+				await this.syncMeetingSignaturesFromDoconchain(
+					appointmentId,
+					documentId,
+					projectUuid,
+					enp.email,
+					qs.enpUserId
+				)
+			}
+		}
+
+		if (opts.completed) {
+			if (!qs.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			}
+			this.completedBackgroundJobsScheduled.add(qs.id)
+			this.notarizedArchive.scheduleArchiveToS3(qs.id, {
+				force: true,
+				onArchived:
+					appointmentId && documentId
+						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
+						: undefined,
+			})
+		}
+
+		if (appointmentId && documentId) {
+			await this.emitMeetingSigningUpdated(appointmentId, documentId)
+		}
+	}
+
 	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
 		const payload = {
 			appointmentId,

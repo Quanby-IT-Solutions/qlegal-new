@@ -49,6 +49,17 @@ interface SessionLocationAuditPayload {
 	details?: VerifyLocationResult["details"]
 }
 
+async function checkIpReputation(ip: string) {
+	const [ipApiData, vpnCheck] = await Promise.all([checkIpApi(ip), checkVpnStatus(ip)])
+	return {
+		ipApiData,
+		vpnCheck,
+		ipData: vpnCheck.ipData,
+		isVpn: isVpnOrProxyActive(ipApiData, vpnCheck),
+		countryCode: resolveIpCountryCode(ipApiData, vpnCheck.ipData),
+	}
+}
+
 /**
  * Map the q-legal session context role to the role union used by the location
  * rules. `none` and unknown roles fall through to PRINCIPAL semantics so we
@@ -157,33 +168,41 @@ export class LocationVerificationService {
 			const effective = resolveEffectiveClientIp(req, input.browserPublicIp)
 			clientIp = effective.ip
 
-			if (effective.ipPathMismatch) {
+			let browserIpCountryCode: string | null = null
+			if (effective.ipPathMismatch && effective.browserIp) {
 				this.log.warn(
 					`VPN_IP_PATH_MISMATCH userId=${userId} appointmentId=${appointmentId} headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
 				)
-				const result: VerifyLocationResult = {
-					allowed: false,
-					reason: "vpn_detected",
-					clientIp: effective.browserIp ?? undefined,
-					debugInfo: {
-						errorCode: "VPN_IP_PATH_MISMATCH",
-						errorMessage: `Server saw ${effective.headerIp} but browser egress is ${effective.browserIp}`,
-						userMessage: "Turn off your VPN or proxy before verifying location.",
-						suggestedAction:
-							"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
-						timestamp,
+				const browserCheck = await checkIpReputation(effective.browserIp)
+				browserIpCountryCode = browserCheck.countryCode
+
+				if (browserCheck.isVpn) {
+					const result: VerifyLocationResult = {
+						allowed: false,
+						reason: "vpn_detected",
+						vpnDetails: browserCheck.ipData,
+						ipApiDetails: browserCheck.ipApiData,
+						clientIp: effective.browserIp,
+						debugInfo: {
+							errorCode: "VPN_IP_PATH_MISMATCH",
+							errorMessage: `Server saw ${effective.headerIp} but browser egress ${effective.browserIp} is a VPN/proxy`,
+							userMessage: "Turn off your VPN or proxy before verifying location.",
+							suggestedAction:
+								"Disconnect VPN or proxy services and browser proxy extensions, then tap Try again.",
+							timestamp,
+							requestId,
+						},
+					}
+					await this.emitAudit(ctx, result, {
+						appointmentId,
+						clientIp: effective.browserIp,
+						ipApiData: browserCheck.ipApiData,
+						ipData: browserCheck.ipData,
 						requestId,
-					},
+						accuracyMeters,
+					})
+					return result
 				}
-				await this.emitAudit(ctx, result, {
-					appointmentId,
-					clientIp,
-					ipApiData: null,
-					ipData: null,
-					requestId,
-					accuracyMeters,
-				})
-				return result
 			}
 
 			if (!clientIp) {
@@ -253,9 +272,12 @@ export class LocationVerificationService {
 				return result
 			}
 
-			const ipCountryCode = resolveIpCountryCode(ipApiData, ipData)
+			const gpsCountryCode = countryCode.toUpperCase()
+			const ipCountryCode = [resolveIpCountryCode(ipApiData, ipData), browserIpCountryCode].find(
+				code => code && code !== gpsCountryCode
+			)
 
-			if (ipCountryCode && ipCountryCode !== countryCode.toUpperCase()) {
+			if (ipCountryCode) {
 				this.log.warn(
 					`VPN_COUNTRY_MISMATCH userId=${userId} appointmentId=${appointmentId} ipCountry=${ipCountryCode} geoCountry=${countryCode} clientIp=${clientIp ?? "unknown"}`
 				)
@@ -404,17 +426,17 @@ export class LocationVerificationService {
 		const effective = resolveEffectiveClientIp(req, browserPublicIp)
 		const clientIp = effective.ip
 
-		if (effective.ipPathMismatch) {
+		if (effective.ipPathMismatch && effective.browserIp) {
 			this.log.warn(
 				`VPN_IP_PATH_MISMATCH checkVpn headerIp=${effective.headerIp} browserIp=${effective.browserIp}`
 			)
-			return {
-				checked: true,
-				isVpn: true,
-				ipInfo: {
-					org: "Network path mismatch",
-					country: effective.browserIp ?? undefined,
-				},
+			const browserCheck = await checkIpReputation(effective.browserIp)
+			if (browserCheck.isVpn) {
+				return {
+					checked: true,
+					isVpn: true,
+					ipInfo: vpnDetectionIpInfo(browserCheck.ipApiData, browserCheck.vpnCheck),
+				}
 			}
 		}
 

@@ -109,6 +109,7 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
@@ -262,7 +263,7 @@ export class DocumentReviewRequestsService {
 	) {}
 
 	private reviewPlatformFilter(ctx: QlegalSessionContext): SQL {
-		return eq(documentReviewRequests.platformId, ctx.platformId)
+		return eq(documentReviewRequests.platformId, ctx.platformId ?? "qlegal")
 	}
 
 	private enqueueCalendarSync(
@@ -4873,6 +4874,7 @@ export class DocumentReviewRequestsService {
 			rows,
 			rawFilesByRequest
 		)
+		const activeIenSigningById = await loadActiveIenSigningByReviewId(rows)
 
 		const approvedParentIds = [
 			...new Set(
@@ -5004,6 +5006,7 @@ export class DocumentReviewRequestsService {
 				approvedPath: row.approvedPath ?? null,
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
+				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),

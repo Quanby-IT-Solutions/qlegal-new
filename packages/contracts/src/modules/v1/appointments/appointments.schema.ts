@@ -432,6 +432,8 @@ export const EsnappedInvoiceSummarySchema = z.object({
 	/** True while the invoice has not been emailed yet (created/sending or retrying). */
 	issuing: z.boolean(),
 	lastError: z.string().nullable(),
+	/** e-Snapped hosted pay page for this invoice; null once paid/closed or when unknown. */
+	paymentUrl: z.string().nullable(),
 })
 
 export const MeetingPaymentStatusSchema = z.object({
@@ -928,7 +930,8 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	/**
 	 * Available times for each date in the requested window.
 	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 * Any 30-minute start from 00:00 to 23:30 is valid; unsaved dates fall back
+	 * to the Mon–Fri 09:00–17:00 starter template.
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**

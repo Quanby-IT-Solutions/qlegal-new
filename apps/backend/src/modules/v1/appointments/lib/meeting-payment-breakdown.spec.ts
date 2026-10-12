@@ -58,7 +58,7 @@ describe("resolveAltPayNetMdr", () => {
 })
 
 describe("estimateAppointmentQreditsConsumed", () => {
-	it("counts the 50 MB upload limit as 1 Qredit, charged to the ENP and never to the client", () => {
+	it("counts the 50 MB upload limit as 1 Qredit and includes it in the client Platform fee", () => {
 		const base = { expectedSessionSignerCount: 2, sessionMode: "remote" as const }
 		expect(estimateAppointmentQreditsConsumed(base)).toBe(2)
 		expect(estimateAppointmentQreditsConsumed({ ...base, uploadLimitMb: 25 })).toBe(2)
@@ -67,10 +67,10 @@ describe("estimateAppointmentQreditsConsumed", () => {
 		expect(qreditsConsumed).toBe(3)
 		const breakdown = computeTokensMeetingPaymentBreakdown(500, qreditsConsumed)
 		expect(breakdown.qreditsConsumed).toBe(3)
-		expect(breakdown.qreditsFeePhp).toBe(0)
-		// client pays 500 + 12% VAT (60) only
-		expect(breakdown.vatPhp).toBe(60)
-		expect(breakdown.totalPhp).toBe(560)
+		expect(breakdown.qreditsFeePhp).toBe(150)
+		// client pays 500 + 150 platform fee + 12% VAT (78)
+		expect(breakdown.vatPhp).toBe(78)
+		expect(breakdown.totalPhp).toBe(728)
 	})
 })
 
@@ -87,17 +87,20 @@ describe("computeMeetingPaymentBreakdown", () => {
 		expect(breakdown.totalPhp).toBe(1_154)
 	})
 
-	it("keeps Qredits out of the MDR / VAT base (client pays fee + processing + VAT)", () => {
+	it("includes Qredits as the client Platform fee in the MDR / VAT base", () => {
 		const breakdown = computeMeetingPaymentBreakdown(300, { qreditsConsumed: 2 })
 		expect(breakdown.qreditsConsumed).toBe(2)
-		expect(breakdown.qreditsFeePhp).toBe(0)
-		// base 300 → card 3% = 9 → vat base 309 → VAT 37 → total 346
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		// base 300 + 100 platform fee → card 3% = 12 → vat base 412 → VAT 49 → total 461
 		expect(breakdown.convenienceFeePhp).toBe(0)
-		expect(breakdown.processingFeePhp).toBe(9)
-		expect(breakdown.vatPhp).toBe(37)
-		expect(breakdown.totalPhp).toBe(346)
+		expect(breakdown.processingFeePhp).toBe(12)
+		expect(breakdown.vatPhp).toBe(49)
+		expect(breakdown.totalPhp).toBe(461)
 		expect(breakdown.totalPhp).toBe(
-			breakdown.notarialFeePhp + breakdown.processingFeePhp + breakdown.vatPhp
+			breakdown.notarialFeePhp +
+				breakdown.qreditsFeePhp +
+				breakdown.processingFeePhp +
+				breakdown.vatPhp
 		)
 		expect(computeMeetingPaymentBreakdown(300, { qreditsConsumed: 0 }).totalPhp).toBe(346)
 	})
@@ -127,10 +130,23 @@ describe("computeMeetingPaymentBreakdown", () => {
 			qreditsConsumed: 2,
 			vatApplicable: false,
 		})
-		// base 300 (Qredits are the ENP's cost, PAL-73) → card 3% = 9 → no VAT → total 309
-		expect(breakdown.processingFeePhp).toBe(9)
+		// base 300 + 100 platform fee → card 3% = 12 → no VAT → total 412
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		expect(breakdown.processingFeePhp).toBe(12)
 		expect(breakdown.vatPhp).toBe(0)
-		expect(breakdown.totalPhp).toBe(309)
+		expect(breakdown.totalPhp).toBe(412)
+	})
+
+	it("adds no MDR when no payment method is chosen yet (e-invoice)", () => {
+		const breakdown = computeMeetingPaymentBreakdown(330, {
+			qreditsConsumed: 2,
+			vatApplicable: false,
+			includeProcessingFee: false,
+		})
+		expect(breakdown.qreditsFeePhp).toBe(100)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.processingFeeLabel).toBeUndefined()
+		expect(breakdown.totalPhp).toBe(430)
 	})
 })
 
@@ -149,17 +165,17 @@ describe("computeCashMeetingPaymentBreakdown", () => {
 		})
 	})
 
-	it("does not add Qredit ₱ to the client total", () => {
+	it("adds Qredit ₱ to the client total", () => {
 		const breakdown = computeCashMeetingPaymentBreakdown(300, 2)
 		expect(breakdown.qreditsConsumed).toBe(2)
-		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.qreditsFeePhp).toBe(100)
 		expect(breakdown.vatPhp).toBe(0)
-		expect(breakdown.totalPhp).toBe(300)
+		expect(breakdown.totalPhp).toBe(400)
 	})
 })
 
 describe("computeTokensMeetingPaymentBreakdown", () => {
-	it("skips processing fee and applies VAT on the notarial fee only", () => {
+	it("skips processing fee and applies VAT on the client subtotal", () => {
 		const breakdown = computeTokensMeetingPaymentBreakdown(60)
 		expect(breakdown.notarialFeePhp).toBe(60)
 		expect(breakdown.qreditsConsumed).toBe(0)
@@ -171,22 +187,22 @@ describe("computeTokensMeetingPaymentBreakdown", () => {
 		expect(breakdown.processingFeeLabel).toBe("Tokens")
 	})
 
-	it("keeps Qredit ₱ out of the VAT base (300 + 36 = 336)", () => {
+	it("includes Qredit ₱ in the VAT base (300 + 100 + 48 = 448)", () => {
 		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2)
 		expect(breakdown.notarialFeePhp).toBe(300)
 		expect(breakdown.qreditsConsumed).toBe(2)
-		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.qreditsFeePhp).toBe(100)
 		expect(breakdown.convenienceFeePhp).toBe(0)
 		expect(breakdown.processingFeePhp).toBe(0)
-		expect(breakdown.vatPhp).toBe(36)
-		expect(breakdown.totalPhp).toBe(336)
+		expect(breakdown.vatPhp).toBe(48)
+		expect(breakdown.totalPhp).toBe(448)
 	})
 
-	it("omits VAT for a Non-VAT ENP quote (300, no Qredit charge)", () => {
+	it("omits VAT for a Non-VAT ENP quote but keeps the Platform fee", () => {
 		const breakdown = computeTokensMeetingPaymentBreakdown(300, 2, false)
-		expect(breakdown.qreditsFeePhp).toBe(0)
+		expect(breakdown.qreditsFeePhp).toBe(100)
 		expect(breakdown.vatPhp).toBe(0)
-		expect(breakdown.totalPhp).toBe(300)
+		expect(breakdown.totalPhp).toBe(400)
 	})
 })
 
