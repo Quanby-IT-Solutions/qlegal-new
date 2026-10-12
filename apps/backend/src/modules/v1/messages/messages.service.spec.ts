@@ -50,6 +50,11 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("@/utils/quanby-legal-system-user", () => ({
+	...jest.requireActual("@/utils/quanby-legal-system-user"),
+	getOrCreateQuanbyLegalSystemUserId: jest.fn(async () => "system-user"),
+}))
+
 jest.mock("./lib/assert-client-ena-dm-allowed", () => ({
 	assertClientEnaDmAllowed: jest.fn(async () => undefined),
 	isClientEnaDmPair: jest.fn(() => false),
@@ -472,5 +477,106 @@ describe("MessagesService ticket-linked messages", () => {
 			expect.objectContaining({ id: "msg-1", ticketId: null, ticketCode: null }),
 			expect.objectContaining({ id: "msg-2", ticketId: 41, ticketCode: null }),
 		])
+	})
+})
+
+// Callers of these name two users and no platform. The conversation must sit on the recipient's
+// platform, or a NotarioPH user never sees it (their list reads only their own platform).
+describe("MessagesService messages a caller does not scope to a platform", () => {
+	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const contentFilter = {
+		scan: jest.fn(),
+		getActiveTerms: jest.fn(),
+	} as unknown as jest.Mocked<ContentFilterService>
+
+	let service: MessagesService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new MessagesService(events as never, contentFilter)
+	})
+
+	const conversation = (platformId: string) => ({
+		id: "conv-1",
+		platformId,
+		convKey: "a:b",
+		lowUserId: "enp-1",
+		highUserId: "client-1",
+		lastMessagePreview: null,
+		lastMessageAt: null,
+		lowUserLastReadAt: null,
+		highUserLastReadAt: null,
+		createdAt: new Date("2026-10-11T00:00:00.000Z"),
+		updatedAt: new Date("2026-10-11T00:00:00.000Z"),
+	})
+
+	it("sends an ENP's automated DM on the recipient's platform", async () => {
+		mockSelectLimitOnce([{ platformId: "notarioph" }])
+		mockSelectLimitOnce([conversation("notarioph")])
+		const send = jest.spyOn(service, "sendMessage").mockResolvedValue({} as never)
+
+		const sent = await service.sendDirectTextMessage({
+			senderUserId: "enp-1",
+			recipientUserId: "client-1",
+			content: "Your signing link",
+		})
+
+		expect(sent).toBe(true)
+		expect(send).toHaveBeenCalledWith(
+			"enp-1",
+			expect.objectContaining({ conversationId: "conv-1" }),
+			"notarioph"
+		)
+	})
+
+	it("refuses an explicit platform the recipient is not on", async () => {
+		mockSelectLimitOnce([{ platformId: "notarioph" }])
+		const send = jest.spyOn(service, "sendMessage").mockResolvedValue({} as never)
+
+		const sent = await service.sendDirectTextMessage({
+			senderUserId: "enp-1",
+			recipientUserId: "client-1",
+			content: "Your signing link",
+			platformId: "qlegal",
+		})
+
+		expect(sent).toBe(false)
+		expect(send).not.toHaveBeenCalled()
+	})
+
+	it("does not send to a recipient that does not exist", async () => {
+		mockSelectLimitOnce([])
+		const send = jest.spyOn(service, "sendMessage").mockResolvedValue({} as never)
+
+		await expect(
+			service.sendDirectTextMessage({
+				senderUserId: "enp-1",
+				recipientUserId: "gone",
+				content: "hi",
+			})
+		).resolves.toBe(false)
+		expect(send).not.toHaveBeenCalled()
+	})
+
+	it("opens a system notice's conversation on the recipient's platform", async () => {
+		mockSelectLimitOnce([{ platformId: "notarioph" }])
+		mockSelectLimitOnce([])
+		const insertConversation = mockInsertReturningOnce([conversation("notarioph")])
+		mockSelectLimitOnce([])
+		mockInsertReturningOnce([
+			{
+				id: "msg-1",
+				type: "notification",
+				content: "Welcome",
+				createdAt: new Date("2026-10-11T00:00:00.000Z"),
+			},
+		])
+		mockUpdateOnce()
+
+		await expect(service.postWelcomeSystemMessage("client-1")).resolves.toBe(true)
+
+		expect(insertConversation.values).toHaveBeenCalledWith(
+			expect.objectContaining({ platformId: "notarioph" })
+		)
 	})
 })

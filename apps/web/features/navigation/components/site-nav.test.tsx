@@ -79,6 +79,10 @@ vi.mock("@/features/navigation/components/principal-document-approved-notifier",
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/signing-link-sent-notifier", () => ({
+	SigningLinkSentNotifier: () => null,
+}))
+
 vi.mock("motion/react", async () => {
 	const React = await import("react")
 	const createMotion = (tag: "button" | "div") => {

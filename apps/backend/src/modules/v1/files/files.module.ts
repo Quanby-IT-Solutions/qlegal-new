@@ -9,10 +9,11 @@ import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { createFileStorageAdapter, FILE_STORAGE_ADAPTER } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
+import { ProfilePhotosController } from "./profile-photos.controller"
 import { ResumableUploadsService } from "./resumable-uploads.service"
 
 @Module({
-	controllers: [FilesController],
+	controllers: [FilesController, ProfilePhotosController],
 	exports: [FilesService, ResumableUploadsService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,

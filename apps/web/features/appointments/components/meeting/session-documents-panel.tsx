@@ -73,7 +73,7 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
-import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
+import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
@@ -326,7 +326,7 @@ function MeetingDocumentsPosTotal({
 					aria-label="Toggle session charges"
 				>
 					<div className="min-w-0 flex-1">
-						<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
+						<p className="text-[10px] font-semibold uppercase tracking-[0.2em]">Session charges</p>
 						<p className="mt-0.5 text-sm font-semibold tabular-nums">
 							{formatFeePhp(headerTotalPhp)}
 							{paymentStatus?.paid ? (
@@ -337,7 +337,7 @@ function MeetingDocumentsPosTotal({
 					<HugeiconsIcon
 						icon={ArrowDown01Icon}
 						strokeWidth={2}
-						className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+						className="text-muted-foreground group-data-panel-open:rotate-180 size-4 shrink-0 transition-transform duration-200"
 					/>
 				</CollapsibleTrigger>
 				{canDownloadSessionChargesReceipt(paymentStatus) ? (
@@ -372,7 +372,7 @@ function MeetingDocumentsPosTotal({
 									key={att.id}
 									className="border-border/80 flex items-start justify-between gap-3 border-b border-dashed pb-2 last:border-0 last:pb-0"
 								>
-									<span className="text-foreground line-clamp-2 min-w-0 flex-1 font-sans leading-snug break-words">
+									<span className="text-foreground line-clamp-2 min-w-0 flex-1 break-words font-sans leading-snug">
 										{name}
 									</span>
 									<span
@@ -411,7 +411,7 @@ function MeetingDocumentsPosTotal({
 						</div>
 					) : (
 						<div className="border-foreground/15 mt-2 flex items-baseline justify-between gap-3 border-t pt-2.5">
-							<span className="text-muted-foreground font-sans text-xs font-semibold tracking-wide uppercase">
+							<span className="text-muted-foreground font-sans text-xs font-semibold uppercase tracking-wide">
 								Notarial subtotal
 							</span>
 							<span className="text-base font-semibold tabular-nums">
@@ -539,12 +539,9 @@ function DocumentInstrumentCard({
 			(signersResult?.totalCount !== undefined &&
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
-	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
-	const waitForSealedPdf =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfReady
-	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
-	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
+	const notarizedPdfFetchable =
+		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -562,6 +559,12 @@ function DocumentInstrumentCard({
 		}
 	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
 
+	const { isReady: notarizedPdfViewable } = useNotarizedPdfPrefetch(
+		notarizedPdfBase,
+		notarizedPdfFetchable,
+		signersQ.dataUpdatedAt
+	)
+	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
@@ -746,7 +749,7 @@ function DocumentInstrumentCard({
 		}
 		setNotarizedPdfOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -758,9 +761,7 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
-				bypassCache: true,
-			})
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -784,7 +785,7 @@ function DocumentInstrumentCard({
 				<CardHeader className="gap-1 px-3 pb-0">
 					<div className="flex items-start justify-between gap-2">
 						<div className="min-w-0 flex-1">
-							<CardTitle className="text-sm leading-snug font-semibold break-words">
+							<CardTitle className="break-words text-sm font-semibold leading-snug">
 								{docName}
 							</CardTitle>
 							<CardDescription className="text-xs leading-relaxed">{metaLine}</CardDescription>
@@ -808,7 +809,7 @@ function DocumentInstrumentCard({
 						) : null}
 					</div>
 				</CardHeader>
-				<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
+				<CardContent className="flex flex-1 flex-col gap-3 px-3 pb-4 pt-0">
 					{isConsultationViewOnly ? (
 						<div className="flex flex-wrap items-center gap-2">
 							{useInAppOriginalPreview ? (
@@ -1617,7 +1618,7 @@ export function SessionDocumentsPanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
+			<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-2 [scrollbar-gutter:stable]">
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">

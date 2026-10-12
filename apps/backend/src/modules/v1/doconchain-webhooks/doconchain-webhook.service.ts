@@ -12,6 +12,7 @@ import { doconchainWebhookEvents, quicksignProjects } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import {
 	mapDoconchainEventToQuicksignStatus,
 	parseDoconchainWebhookPayload,
@@ -24,6 +25,8 @@ import {
 @Injectable()
 export class DoconchainWebhookService implements OnModuleInit {
 	private readonly log = new Logger(DoconchainWebhookService.name)
+
+	constructor(private readonly meetingSigners: MeetingSignersService) {}
 
 	onModuleInit(): void {
 		if (!env.DOCONCHAIN_WEBHOOK_SECRET?.trim()) {
@@ -169,5 +172,15 @@ export class DoconchainWebhookService implements OnModuleInit {
 		this.log.log(
 			`DocOnChain webhook applied event=${eventId} type=${parsed.eventType} project=${parsed.projectUuid} remoteStatus=${remoteStatus} localStatus=${nextLocal ?? "unchanged"}`
 		)
+
+		const completed =
+			parsed.eventType.toLowerCase() === "project.completed" ||
+			remoteStatus.toLowerCase() === "completed"
+		void this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed }).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`DocOnChain webhook follow-up failed event=${eventId} project=${project.id}: ${msg.slice(0, 200)}`
+			)
+		})
 	}
 }

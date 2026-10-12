@@ -12,6 +12,7 @@ import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // Contract Agent is temporarily disabled on the public branch.
 // import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
 import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
+import { DoconchainWebhooksModule } from "./doconchain-webhooks/doconchain-webhooks.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
@@ -104,6 +105,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ChatbotModule,
 		AdminModule,
 		DoconchainInviteModule,
+		DoconchainWebhooksModule,
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
 		EnpClientInviteModule,

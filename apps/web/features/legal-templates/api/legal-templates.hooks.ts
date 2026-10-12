@@ -25,9 +25,13 @@ type LegalTemplateUploadInput = {
 	fileName: string
 	contentType: string
 	sizeBytes: number
+	activateAfterValidation?: boolean
 }
 
-type CustomLegalTemplateFormInput = Omit<LegalTemplateUploadInput, "templateId">
+type CustomLegalTemplateFormInput = Omit<
+	LegalTemplateUploadInput,
+	"templateId" | "activateAfterValidation"
+>
 
 type DeleteLegalTemplateUploadInput = {
 	formId: string

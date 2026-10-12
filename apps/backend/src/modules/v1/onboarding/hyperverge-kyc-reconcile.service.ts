@@ -375,6 +375,7 @@ export class HypervergeKycReconcileService {
 			.select({
 				id: hypervergeTransactions.id,
 				userId: hypervergeTransactions.userId,
+				platformId: hypervergeTransactions.platformId,
 				hvTransactionId: hypervergeTransactions.hvTransactionId,
 				status: hypervergeTransactions.status,
 				rawResponseJson: hypervergeTransactions.rawResponseJson,
@@ -385,6 +386,8 @@ export class HypervergeKycReconcileService {
 				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
 				ocrJson: hypervergeTransactions.ocrJson,
 				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
+				hvResultsJson: hypervergeTransactions.hvResultsJson,
+				hvResultsFetchedAt: hypervergeTransactions.hvResultsFetchedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,
