@@ -370,6 +370,18 @@ export const env = createEnv({
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+		/**
+		 * Shared secret for verifying inbound DocOnChain webhooks (`X-Doconchain-Signature`).
+		 * Required for `POST /api/v1/doconchain/webhook`; unset rejects every delivery.
+		 */
+		DOCONCHAIN_WEBHOOK_SECRET: z.string().optional(),
+		/** How `X-Doconchain-Signature` is computed: `body` | `timestamp_dot_body` | `auto` (try both). */
+		DOCONCHAIN_WEBHOOK_SIGNING_MODE: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.enum(["body", "timestamp_dot_body", "auto"]).optional()
+		),
+		/** Override signature header name (default `x-doconchain-signature`). */
+		DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 		/** Optional password for completed signed PDFs on `POST /api/v2/projects` (`document_password`). */
 		DOCONCHAIN_DOCUMENT_PASSWORD: z.string().optional(),
 		/**

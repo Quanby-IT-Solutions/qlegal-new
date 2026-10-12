@@ -3733,6 +3733,12 @@ export const quicksignProjects = createTable(
 			>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/** Last DocOnChain webhook project status (`completed` | `signed` | `validated` | raw status). */
+		doconchainRemoteStatus: t.text("doconchain_remote_status"),
+		/** When we last applied a DocOnChain project webhook for this row. */
+		doconchainWebhookReceivedAt: t.timestamp("doconchain_webhook_received_at"),
+		/** Last processed DocOnChain event id for this project. */
+		doconchainLastEventId: t.text("doconchain_last_event_id"),
 		/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
 		documentPassword: t.text("document_password"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
@@ -3761,6 +3767,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
+		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
 	]
 )
 
@@ -5239,6 +5246,32 @@ export const livekitWebhookEvents = createTable(
 	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
 )
 
+/**
+ * DocOnChain outbound webhook deliveries (`project.completed` / `signed` / `validated`).
+ * Primary key is DocOnChain `id` / `X-Doconchain-Event-Id` for idempotent ingestion.
+ */
+export const doconchainWebhookEvents = createTable(
+	"doconchain_webhook_events",
+	t => ({
+		eventId: t.text("event_id").primaryKey(),
+		eventType: t.text("event_type").notNull(),
+		deliveryId: t.text("delivery_id"),
+		projectUuid: t.text("project_uuid"),
+		projectStatus: t.text("project_status"),
+		apiVersion: t.text("api_version"),
+		payloadJson: t.jsonb("payload_json").$type<Record<string, unknown>>(),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_webhook_events_received_at_idx").on(t.receivedAt),
+		index("doconchain_webhook_events_project_uuid_idx").on(t.projectUuid),
+		index("doconchain_webhook_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
 /** Per-participant join→leave billing span for a session room. */
 export const livekitParticipantSessions = createTable(
 	"livekit_participant_sessions",
@@ -5680,6 +5713,7 @@ export const relations = defineRelations(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,
@@ -7058,6 +7092,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,

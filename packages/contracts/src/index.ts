@@ -873,6 +873,7 @@ export type {
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
+	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"

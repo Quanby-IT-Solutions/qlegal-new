@@ -17,6 +17,7 @@ import {
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
+	ReplaceDocumentReviewFileSchema,
 	SelectDocumentReviewOfferSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
@@ -155,6 +156,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(DocumentReviewRequestIdSchema)
+		.output(DocumentReviewRequestSchema),
+
+	replaceFile: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/replace-file",
+			summary:
+				"Client replaces one uploaded document before a quote is sent (waiting for a notary, or approved but not yet quoted)",
+			tags: ["Document Review Requests"],
+		})
+		.input(ReplaceDocumentReviewFileSchema)
 		.output(DocumentReviewRequestSchema),
 
 	claim: oc
