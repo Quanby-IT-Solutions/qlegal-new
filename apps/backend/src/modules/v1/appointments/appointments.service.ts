@@ -2067,6 +2067,15 @@ export class AppointmentsService {
 					`REN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)}`
 				)
 			}
+			const firstChanged = changedNonEnp[0]
+			if (firstChanged) {
+				await this.emailSignerScheduleChange({
+					userId: args.clientUserId,
+					documentTitle: args.documentTitle,
+					scheduledAt: firstChanged.scheduledAt,
+					url: `${publicAppUrl()}/appointments/${encodeURIComponent(args.appointmentId)}`,
+				})
+			}
 		} catch (error) {
 			this.log.warn(
 				`Failed REN schedule-update DM: ${error instanceof Error ? error.message : String(error)}`
@@ -2157,6 +2166,12 @@ export class AppointmentsService {
 							`IEN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)} role=${slot.role}`
 						)
 					}
+					await this.emailSignerScheduleChange({
+						userId: match.signerUserId,
+						documentTitle: title,
+						scheduledAt: slot.scheduledAt,
+						url: signDocumentUrl,
+					})
 				} catch (error) {
 					this.log.warn(
 						`Failed IEN schedule-update DM: ${
@@ -3924,6 +3939,13 @@ export class AppointmentsService {
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
 
+		// Booking acknowledgement: previously nothing was sent until the ENP confirmed or
+		// declined, so a client had no record that the request had gone through.
+		await this.notifyAppointmentLifecycle(inserted, "appointment_requested", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
+
 		this.events.emitToUser(input.enpId, "appointments:pending", {
 			appointmentId: inserted.id,
 			clientId: ctx.userId,
@@ -4157,6 +4179,98 @@ export class AppointmentsService {
 		]
 	}
 
+	/**
+	 * Email the appointment lifecycle notice to the client and, optionally, the notary.
+	 *
+	 * Centralised so every lifecycle event sends the same fields. Failures are logged and
+	 * swallowed: a notification must never roll back a booking, a cancellation or a decline that
+	 * has already been committed.
+	 */
+	/**
+	 * Email one participant that their signing window moved.
+	 *
+	 * Complements the existing in-app DM: a DM is only seen on next sign-in, which is no use when
+	 * the point of the message is that a time has changed. Failures are logged and swallowed so a
+	 * mail problem cannot fail the reschedule itself.
+	 */
+	private async emailSignerScheduleChange(args: {
+		userId: string
+		documentTitle: string
+		scheduledAt: string
+		url?: string
+	}): Promise<void> {
+		try {
+			const [recipient] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, args.userId))
+				.limit(1)
+			if (!recipient?.email) return
+			await this.email.sendTransactional(recipient.email, "appointment_signing_slot_rescheduled", {
+				appointmentTitle: args.documentTitle,
+				scheduledAt: args.scheduledAt,
+				appointmentUrl: args.url ?? "",
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed signing-schedule email for user ${args.userId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
+	private async notifyAppointmentLifecycle(
+		row: typeof appointments.$inferSelect,
+		template:
+			| "appointment_requested"
+			| "appointment_confirmed"
+			| "appointment_declined"
+			| "appointment_cancelled",
+		opts: { enpName?: string | null; reason?: string; notifyEnp?: boolean } = {}
+	): Promise<void> {
+		try {
+			const recipientIds = [row.clientUserId, ...(opts.notifyEnp ? [row.enpUserId] : [])].filter(
+				(id, i, all) => all.indexOf(id) === i
+			)
+			const recipients = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(inArray(users.id, recipientIds))
+
+			const vars: Record<string, string> = {
+				appointmentTitle: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				enpName: opts.enpName ?? "",
+				location: row.location ?? "",
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				reason: opts.reason ?? "",
+				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
+			}
+			// Only a confirmed appointment is worth adding to a calendar.
+			const attachments =
+				template === "appointment_confirmed"
+					? this.confirmedAppointmentIcs(row, opts.enpName)
+					: undefined
+
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				await this.email.sendTransactional(
+					recipient.email,
+					template,
+					vars,
+					attachments ? { attachments } : undefined
+				)
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send ${template} email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
 		bookingPaymentMethod: "cash" | "online" | null
@@ -4196,24 +4310,10 @@ export class AppointmentsService {
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-		if (clientUser?.email) {
-			await this.email.sendTransactional(
-				clientUser.email,
-				"appointment_confirmed",
-				{
-					appointmentTitle: row.title,
-					scheduledAt: row.scheduledAt.toISOString(),
-					enpName: shaped.enpName,
-					declineReason: "",
-				},
-				{ attachments: this.confirmedAppointmentIcs(row, shaped.enpName) }
-			)
-		}
+		await this.notifyAppointmentLifecycle(row, "appointment_confirmed", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
 
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			row.id,
@@ -7661,29 +7761,20 @@ export class AppointmentsService {
 			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		}
 
-		if (status === "confirmed" || status === "declined") {
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			if (clientUser?.email) {
-				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
-				await this.email.sendTransactional(
-					clientUser.email,
-					template,
-					{
-						appointmentTitle: row.title,
-						scheduledAt: row.scheduledAt.toISOString(),
-						enpName: shaped.enpName,
-						declineReason: status === "declined" ? (declineReason ?? "") : "",
-					},
-					// Nothing to add to a calendar when the request was declined.
-					status === "confirmed"
-						? { attachments: this.confirmedAppointmentIcs(row, shaped.enpName) }
-						: undefined
-				)
-			}
+		// Cancellation used to emit only a websocket event, so a client whose appointment was
+		// cancelled while offline was never told.
+		if (status === "confirmed" || status === "declined" || status === "cancelled") {
+			const template =
+				status === "confirmed"
+					? "appointment_confirmed"
+					: status === "declined"
+						? "appointment_declined"
+						: "appointment_cancelled"
+			await this.notifyAppointmentLifecycle(row, template, {
+				enpName: shaped.enpName,
+				reason: status === "confirmed" ? "" : (declineReason ?? reasonCode ?? ""),
+				notifyEnp: true,
+			})
 		}
 
 		return shaped
