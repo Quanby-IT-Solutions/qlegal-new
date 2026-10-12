@@ -98,12 +98,9 @@ export function QuicksignNotarizedPdfActions({
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const notarizedPdfFetchable = canAccessNotarized && !isPreSigned
-	const { isReady: notarizedPdfViewable } = useNotarizedPdfPrefetch(
-		notarizedPdfBase,
-		notarizedPdfFetchable,
-		meetingSignersQ.dataUpdatedAt
-	)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable
+	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
+		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
+	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 
@@ -151,7 +148,9 @@ export function QuicksignNotarizedPdfActions({
 						? "Pre-signed document is ready — use View or Download."
 						: viewPreparing
 							? "Preparing notarial seal on the PDF…"
-							: "Sealed notarized PDF is ready — use View or Download."}
+							: notarizedPdfPrefetchError
+								? "Sealed notarized PDF could not be loaded — try View again."
+								: "Sealed notarized PDF is ready — use View or Download."}
 			</p>
 
 			{canAccessNotarized ? (
@@ -204,6 +203,9 @@ export function QuicksignNotarizedPdfActions({
 							</Link>
 						) : null}
 					</div>
+					{notarizedPdfPrefetchError ? (
+						<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
+					) : null}
 				</>
 			) : null}
 		</div>

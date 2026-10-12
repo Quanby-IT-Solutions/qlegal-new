@@ -15,7 +15,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { AdminListUsersInput, AdminUser, AdminUserSummary, UserRole } from "@repo/contracts"
+import type {
+	AccountTier,
+	AdminListUsersInput,
+	AdminUser,
+	AdminUserSummary,
+	UserRole,
+} from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -69,6 +75,7 @@ import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	usePromoteUserToEnpMutation,
+	useSetUserAccountTierMutation,
 	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
@@ -685,6 +692,11 @@ export function AdminUsersContent() {
 															KYC bypass
 														</Badge>
 													) : null}
+													{user.accountTier === "enterprise" ? (
+														<Badge variant="default" className="font-normal">
+															Enterprise
+														</Badge>
+													) : null}
 												</div>
 											</TableCell>
 											<TableCell className="text-center">
@@ -1170,7 +1182,21 @@ type PendingDialog =
 	| "editScStatus"
 	| "promoteEnp"
 	| "kycBypass"
+	| "accountTier"
 	| null
+
+const ACCOUNT_TIER_OPTIONS: { value: AccountTier; label: string; description: string }[] = [
+	{
+		value: "normal",
+		label: "Normal account",
+		description: "Not listed under Book a consultation and cannot take consultations.",
+	},
+	{
+		value: "enterprise",
+		label: "Enterprise account",
+		description: "Listed under Book a consultation on the landing page and can take consultations.",
+	},
+]
 
 function AdminUserActionsMenu({
 	user,
@@ -1206,15 +1232,19 @@ function AdminUserActionsMenu({
 
 	const promoteEnp = usePromoteUserToEnpMutation()
 	const kycBypass = useSetUserKycBypassMutation()
+	const accountTier = useSetUserAccountTierMutation()
+	const [accountTierDraft, setAccountTierDraft] = React.useState<AccountTier>(user.accountTier)
 	const isEnp = user.role === "enp"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
 	const canPromoteEnp =
 		isSuperAdmin && user.isActive && (user.role === "client" || user.role === "enp")
+	const canSetAccountTier = canMutateUsers && user.isActive
 	const kycBypassed = user.kycBypass === true
 	const isBusy =
 		promoteEnp.isPending ||
 		kycBypass.isPending ||
+		accountTier.isPending ||
 		softDeleteUser.isPending ||
 		restoreUser.isPending ||
 		revokeCert.isPending ||
@@ -1223,11 +1253,16 @@ function AdminUserActionsMenu({
 		syncScCommission.isPending
 
 	const hasEnpActions = canMutateUsers && isEnp && user.isActive
-	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions || canPromoteEnp)
+	const hasAnyAction =
+		canMutateUsers && (manageAccess || hasEnpActions || canPromoteEnp || canSetAccountTier)
 
 	React.useEffect(() => {
 		setScStatusDraft((user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active")
 	}, [user.scCommissionStatus, pendingDialog])
+
+	React.useEffect(() => {
+		setAccountTierDraft(user.accountTier)
+	}, [user.accountTier, pendingDialog])
 
 	const closeDialog = () => setPendingDialog(null)
 
@@ -1305,6 +1340,14 @@ function AdminUserActionsMenu({
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
+							</DropdownMenuItem>
+						</>
+					) : null}
+					{canSetAccountTier ? (
+						<>
+							{manageAccess || hasEnpActions || canPromoteEnp ? <DropdownMenuSeparator /> : null}
+							<DropdownMenuItem onClick={() => openDialog("accountTier")}>
+								Change account type
 							</DropdownMenuItem>
 						</>
 					) : null}
@@ -1568,6 +1611,69 @@ function AdminUserActionsMenu({
 							}}
 						>
 							{setScCommissionStatus.isPending ? "Saving…" : "Save status"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={pendingDialog === "accountTier"} onOpenChange={open => !open && closeDialog()}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Change account type</DialogTitle>
+						<DialogDescription>
+							Set whether <strong>{user.name}</strong> ({user.email}) is a normal or enterprise
+							account. Only enterprise lawyers and ENPs appear under Book a consultation and can
+							take consultations.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-2">
+						<Select
+							value={accountTierDraft}
+							onValueChange={value => setAccountTierDraft(value as AccountTier)}
+						>
+							<SelectTrigger className="w-full" aria-label="Account type">
+								<SelectValue>
+									{(value: AccountTier) =>
+										ACCOUNT_TIER_OPTIONS.find(option => option.value === value)?.label ?? value
+									}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{ACCOUNT_TIER_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<p className="text-muted-foreground text-xs">
+							{ACCOUNT_TIER_OPTIONS.find(option => option.value === accountTierDraft)?.description}
+						</p>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={closeDialog}>
+							Cancel
+						</Button>
+						<Button
+							disabled={accountTier.isPending || accountTierDraft === user.accountTier}
+							onClick={() => {
+								const next = accountTierDraft
+								void accountTier
+									.mutateAsync({ userId: user.id, accountTier: next })
+									.then(() => {
+										toast.success(
+											next === "enterprise"
+												? `${user.name} is now an enterprise account`
+												: `${user.name} is now a normal account`
+										)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not update account type")
+									})
+							}}
+						>
+							{accountTier.isPending ? "Saving…" : "Save account type"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

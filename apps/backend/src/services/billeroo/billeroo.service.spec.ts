@@ -1,8 +1,11 @@
-import { allocateBillerooFirmCompanyCode } from "./billeroo-mapping"
+import { allocateBillerooCompanyCode, allocateBillerooFirmCompanyCode } from "./billeroo-mapping"
 import { BillerooService } from "./billeroo.service"
 
 let subOrgRows: { kind: string; name?: string; code?: string | null }[] = []
 let configured = true
+/** Results for successive `tx.select(...).limit()` calls inside claimCompanyCode; empty = no row. */
+let txSelectResults: unknown[][] = []
+const txUpdateSets: unknown[] = []
 
 jest.mock("@/config/env.config", () => ({ env: {} }))
 
@@ -27,6 +30,24 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(() => ({
 			set: jest.fn(() => ({ where: jest.fn(async () => undefined) })),
 		})),
+		transaction: jest.fn(async (fn: (tx: unknown) => unknown) =>
+			fn({
+				execute: jest.fn(async () => undefined),
+				select: jest.fn(() => ({
+					from: jest.fn(() => ({
+						where: jest.fn(() => ({
+							limit: jest.fn(async () => txSelectResults.shift() ?? []),
+						})),
+					})),
+				})),
+				update: jest.fn(() => ({
+					set: jest.fn((values: unknown) => {
+						txUpdateSets.push(values)
+						return { where: jest.fn(async () => undefined) }
+					}),
+				})),
+			})
+		),
 	},
 }))
 
@@ -60,17 +81,21 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 	beforeEach(() => {
 		configured = true
 		subOrgRows = []
+		txSelectResults = []
+		txUpdateSets.length = 0
 		service = new BillerooService()
 		jest.spyOn(service as never, "loadBuyerProfile").mockResolvedValue(buyer as never)
 		ensureFirm = jest.spyOn(service as never, "ensureFirmCompany").mockResolvedValue({
 			...contact,
 			companyCode: allocateBillerooFirmCompanyCode(FIRM_ID),
 			companyName: "Cruz Law",
+			owner: "firm",
 		} as never)
 		ensureEnp = jest.spyOn(service as never, "ensureEnpCompany").mockResolvedValue({
 			...contact,
 			companyCode: "E1X",
 			companyName: "Ana Cruz",
+			owner: "enp",
 		} as never)
 	})
 
@@ -145,5 +170,75 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 		})
 		expect(solo).toMatchObject({ owner: "enp", firmSubOrgId: null, companyName: "Ana Cruz" })
 		expect(solo.companyCode).toHaveLength(3)
+	})
+
+	it("treats a firm fallback to the ENP company as an ENP-owned quote", async () => {
+		ensureFirm.mockResolvedValueOnce({
+			...contact,
+			companyCode: "E1X",
+			companyName: "Ana Cruz",
+			owner: "enp",
+		} as never)
+		subOrgRows = [{ kind: "firm" }]
+
+		const result = await service.ensureCompanyForQuote("enp-1", FIRM_ID)
+
+		expect(result).toMatchObject({ owner: "enp", firmSubOrgId: null })
+	})
+})
+
+describe("BillerooService company code claiming", () => {
+	const claim = (service: BillerooService, owner: unknown) =>
+		(
+			service as unknown as {
+				claimCompanyCode: (o: unknown) => Promise<{ code: string; changed: boolean }>
+			}
+		).claimCompanyCode(owner)
+
+	beforeEach(() => {
+		txSelectResults = []
+		txUpdateSets.length = 0
+	})
+
+	it("keeps a stored ENP code that no firm or other ENP holds", async () => {
+		txSelectResults = [[{ code: "Q7K" }], [], []]
+
+		await expect(claim(new BillerooService(), { kind: "enp", userId: "enp-1" })).resolves.toEqual({
+			code: "Q7K",
+			changed: false,
+		})
+		expect(txUpdateSets).toHaveLength(0)
+	})
+
+	it("moves an ENP off a code a firm already holds and re-syncs the firm", async () => {
+		const clashing = allocateBillerooCompanyCode("enp-1")
+		// stored lookup, then ENP check (free) and firm check (taken) for the stored code
+		txSelectResults = [[{ code: clashing }], [], [{ id: FIRM_ID }]]
+
+		const result = await claim(new BillerooService(), { kind: "enp", userId: "enp-1" })
+
+		expect(result.changed).toBe(true)
+		expect(result.code).toMatch(/^[0-9A-Z]{3}$/)
+		expect(result.code).not.toBe(clashing)
+		expect(txUpdateSets[0]).toMatchObject({
+			billerooCompanyCode: result.code,
+			billerooCompanySyncedAt: null,
+		})
+		expect(txUpdateSets.slice(1)).toEqual([
+			expect.objectContaining({ billerooCompanySyncedAt: null }),
+			expect.objectContaining({ billerooCompanySyncedAt: null }),
+		])
+	})
+
+	it("assigns a firm a code that is not held by any ENP", async () => {
+		const preferred = allocateBillerooFirmCompanyCode(FIRM_ID)
+		// no stored code; preferred candidate is held by an ENP
+		txSelectResults = [[{ code: null }], [{ id: "enp-9" }]]
+
+		const result = await claim(new BillerooService(), { kind: "firm", subOrgId: FIRM_ID })
+
+		expect(result.changed).toBe(true)
+		expect(result.code).not.toBe(preferred)
+		expect(txUpdateSets).toHaveLength(1)
 	})
 })
