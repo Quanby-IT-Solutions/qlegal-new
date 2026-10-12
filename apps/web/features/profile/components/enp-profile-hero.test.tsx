@@ -13,10 +13,6 @@ vi.mock("@/features/tokens/components/tokens-content", () => ({
 	TokensContent: (props: { role: "enp"; variant?: string }) => tokensContentMock(props),
 }))
 
-vi.mock("./profile-avatar-uploader", () => ({
-	ProfileAvatarUploader: () => <div data-testid="avatar-uploader" />,
-}))
-
 describe("EnpProfileHero", () => {
 	it("shows the ENP account badge and compact token summary", () => {
 		const profile = {

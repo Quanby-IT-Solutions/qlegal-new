@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
@@ -64,8 +64,13 @@ function quotePaidCopy(appointment: Appointment): { title: string; description: 
 	}
 }
 
-function quotePaidAppointmentHref(appointmentId: string): Route {
-	return `/appointments/${encodeURIComponent(appointmentId)}` as Route
+function quotePaidAppointmentsHref(appointment: Appointment): "/appointments" {
+	try {
+		const date = format(parseISO(appointment.scheduledAt), "yyyy-MM-dd")
+		return `/appointments?tab=sessions&date=${encodeURIComponent(date)}` as "/appointments"
+	} catch {
+		return "/appointments"
+	}
 }
 
 /**
@@ -86,7 +91,7 @@ export function EnpQuotePaidNotifier() {
 		const onMessage = (event: MessageEvent) => {
 			const data = event.data as { type?: string; url?: string } | undefined
 			if (data?.type !== "qlegal:notification-navigate" || !data.url) return
-			router.push(data.url as Route)
+			router.push(data.url as "/appointments")
 		}
 
 		navigator.serviceWorker.addEventListener("message", onMessage)
@@ -122,10 +127,10 @@ export function EnpQuotePaidNotifier() {
 				}
 
 				const copy = quotePaidCopy(appointment)
-				const appointmentHref = quotePaidAppointmentHref(appointmentId)
+				const appointmentsHref = quotePaidAppointmentsHref(appointment)
 				const toastId = `quote-paid-${appointmentId}`
-				const goToAppointment = () => {
-					router.push(appointmentHref)
+				const goToAppointments = () => {
+					router.push(appointmentsHref)
 				}
 
 				toast.message(copy.title, {
@@ -134,7 +139,7 @@ export function EnpQuotePaidNotifier() {
 					duration: 12_000,
 					action: {
 						label: "Open",
-						onClick: goToAppointment,
+						onClick: goToAppointments,
 					},
 				})
 
@@ -142,8 +147,8 @@ export function EnpQuotePaidNotifier() {
 					title: copy.title,
 					body: copy.description,
 					tag: toastId,
-					href: appointmentHref,
-					onClickNavigate: goToAppointment,
+					href: appointmentsHref,
+					onClickNavigate: goToAppointments,
 				})
 			})
 		}

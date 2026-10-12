@@ -33,7 +33,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
-import { FilesService, type CombinedUploadResult, type FileUploadResult } from "./files.service"
+import { FilesService, type FileUploadResult } from "./files.service"
 import { ResumableUploadsService } from "./resumable-uploads.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
@@ -195,37 +195,6 @@ export class FilesController {
 			userId: q.userId,
 			activeContext: q.activeContext,
 			file,
-		})
-	}
-
-	/**
-	 * Joins a client's photographed pages into one stored PDF (MUL-2).
-	 *
-	 * The phone uploads a capture page by page; this turns the set into the one document
-	 * the client photographed, so it is booked, plotted, signed and billed once.
-	 */
-	@Post("combine")
-	@UseInterceptors(SessionContextInterceptor)
-	async combinePages(
-		@Body() body: { fileObjectIds?: unknown; title?: unknown } | undefined,
-		@Req() req: Request
-	): Promise<CombinedUploadResult> {
-		const q = req.qlegalSessionContext
-		if (!q) throw new BadRequestException("Missing session")
-		const ids = body?.fileObjectIds
-		if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id.length > 0)) {
-			throw new BadRequestException("`fileObjectIds` must be a list of file ids")
-		}
-		await this.rateLimit.check(`file-upload:${q.userId}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
-			message: "File upload rate limit exceeded. Try again later.",
-		})
-		return this.filesService.combineOpenDocumentPagesForClient({
-			userId: q.userId,
-			activeContext: q.activeContext,
-			fileObjectIds: ids as string[],
-			title: typeof body?.title === "string" ? body.title : null,
 		})
 	}
 

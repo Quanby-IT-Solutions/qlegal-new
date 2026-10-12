@@ -54,7 +54,6 @@ import {
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
-import { combinePdfPages, UnreadablePdfPageError } from "./lib/combine-pdf-pages"
 import { shouldOptimizeForSigning } from "./lib/should-optimize-for-signing"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
@@ -91,14 +90,6 @@ const COMPRESS_IMAGE_QUALITY = 80
 
 /** Longer than the Word conversion: a 40MB scan is a lot of images to re-encode. */
 const COMPRESS_TIMEOUT_MS = 120_000
-
-/** The most pages one combined document may be built from: `bookingDocuments` is 1..20. */
-export const COMBINE_MAX_PAGES = 20
-
-export type CombinedUploadResult = FileUploadResult & {
-	/** The page files it was built from, in order (MUL-2). */
-	sourceFileObjectIds: string[]
-}
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -146,21 +137,8 @@ const PURPOSES = [
 	"org_logo",
 	"void_request_attachment",
 	"enp_commission_certificate",
-	"profile_photo",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
-
-/** Same-origin path stored on `users.image`; the web edge routes `/api` to Nest. */
-export function profilePhotoUrl(fileObjectId: string): string {
-	return `/api/v1/profile-photos/${fileObjectId}`
-}
-
-const PROFILE_PHOTO_URL_PATTERN = /\/v1\/profile-photos\/([0-9a-f-]{36})(?:[/?#]|$)/i
-
-function profilePhotoIdFromUrl(url: string | null | undefined): string | null {
-	if (!url) return null
-	return PROFILE_PHOTO_URL_PATTERN.exec(url)?.[1] ?? null
-}
 
 function parseBucket(v: unknown): QlegalFileBucket {
 	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
@@ -464,92 +442,6 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
-	}
-
-	/**
-	 * Combines a client's photographed pages into one stored PDF (MUL-2).
-	 *
-	 * **A photographed document is one instrument.** The phone sends each captured page as
-	 * its own upload, and every page used to become its own `appointmentDocuments` row: its
-	 * own QuickSign project, plot, signature round and fee. A two-page deed was booked and
-	 * billed as two notarisations. The pages are joined here, on the server, because the
-	 * client must not assemble a PDF it will later be asked to attest to.
-	 *
-	 * Only the caller's own, live, PDF uploads, in the order given: each page has already
-	 * been through `asPdfIfConvertible` on its own upload, so a photograph arrives here as a
-	 * one-page PDF. The result goes back through `uploadOpenDocumentForClient`, so it is
-	 * compressed, stored and scanned exactly like any other upload. The source pages are
-	 * kept, and named in the answer and the log; `file_objects` has no column for them.
-	 */
-	async combineOpenDocumentPagesForClient(args: {
-		userId: string
-		activeContext?: "personal" | "firm" | null
-		fileObjectIds: string[]
-		title?: string | null
-	}): Promise<CombinedUploadResult> {
-		const ids = args.fileObjectIds
-		if (ids.length < 2 || ids.length > COMBINE_MAX_PAGES) {
-			throw new BadRequestException(
-				`A document can be combined from 2 to ${COMBINE_MAX_PAGES} pages.`
-			)
-		}
-		if (new Set(ids).size !== ids.length) {
-			throw new BadRequestException("Each page can be used once.")
-		}
-
-		const rows = await db
-			.select()
-			.from(fileObjects)
-			.where(and(inArray(fileObjects.id, ids), isNull(fileObjects.deletedAt)))
-		const byId = new Map(rows.map(row => [row.id, row]))
-		for (const id of ids) {
-			const row = byId.get(id)
-			// One sentence for missing and for someone else's: which of the two it was is not
-			// the caller's to learn.
-			if (!row || row.ownerUserId !== args.userId) {
-				throw new NotFoundException("One of the pages could not be found.")
-			}
-			if (row.mime !== "application/pdf") {
-				throw new BadRequestException("Every page must be stored as a PDF before combining.")
-			}
-			if (row.virusScanStatus === "infected") {
-				throw new BadRequestException("One of the pages failed the security scan.")
-			}
-		}
-
-		const sources: Uint8Array[] = []
-		for (const id of ids) sources.push(await this.readStoredFileBuffer(id))
-		let bytes: Uint8Array
-		try {
-			bytes = await combinePdfPages(sources)
-		} catch (error: unknown) {
-			if (error instanceof UnreadablePdfPageError) {
-				throw new BadRequestException(`Page ${error.index + 1} could not be read as a PDF.`)
-			}
-			throw error
-		}
-
-		const name = (args.title ?? "").trim() || "Document"
-		const tmpPath = join(os.tmpdir(), `combined-${randomUUID()}.pdf`)
-		await writeFile(tmpPath, bytes)
-		const file = {
-			fieldname: "file",
-			originalname: `${safeOriginalFileName(name)}.pdf`,
-			encoding: "7bit",
-			mimetype: "application/pdf",
-			size: bytes.length,
-			destination: os.tmpdir(),
-			filename: basename(tmpPath),
-			path: tmpPath,
-		} as Express.Multer.File
-
-		const stored = await this.uploadOpenDocumentForClient({
-			userId: args.userId,
-			activeContext: args.activeContext,
-			file,
-		})
-		this.log.log(`Combined ${ids.length} pages into ${stored.fileObjectId}: ${ids.join(", ")}`)
-		return { ...stored, sourceFileObjectIds: ids }
 	}
 
 	/**
@@ -912,127 +804,6 @@ export class FilesService {
 			rawPurpose: "legal_template_upload",
 			allowLegalTemplateUpload: true,
 		})
-	}
-
-	async uploadProfilePhoto(args: {
-		userId: string
-		role: QlegalSessionContext["role"]
-		subOrgIds: string[]
-		file: Express.Multer.File
-	}): Promise<{ fileObjectId: string; avatarUrl: string }> {
-		const subOrgId = await this.resolveProfilePhotoSubOrgId(args)
-		const { fileObjectId } = await this.uploadMultipart({
-			subOrgId,
-			userId: args.userId,
-			file: args.file,
-			rawBucket: "qlegal-documents",
-			rawPurpose: "profile_photo",
-		})
-		const avatarUrl = profilePhotoUrl(fileObjectId)
-		await this.replaceUserProfilePhoto(args.userId, avatarUrl)
-		return { fileObjectId, avatarUrl }
-	}
-
-	async removeProfilePhoto(userId: string): Promise<void> {
-		await this.replaceUserProfilePhoto(userId, null)
-	}
-
-	/** Public read for avatars shown to other users (directory, chat, cards). */
-	async openProfilePhotoStream(fileId: string) {
-		const [row] = await db
-			.select()
-			.from(fileObjects)
-			.where(
-				and(
-					eq(fileObjects.id, fileId),
-					eq(fileObjects.purpose, "profile_photo"),
-					isNull(fileObjects.deletedAt)
-				)
-			)
-			.limit(1)
-		if (!row) {
-			throw new NotFoundException()
-		}
-		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
-		const contentType = row.mime?.trim() || opened.contentType
-		return { ...opened, contentType }
-	}
-
-	private async replaceUserProfilePhoto(userId: string, nextImage: string | null): Promise<void> {
-		const [current] = await db
-			.select({ image: users.image })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-		const now = new Date()
-		await db.update(users).set({ image: nextImage, updatedAt: now }).where(eq(users.id, userId))
-
-		const previousId = profilePhotoIdFromUrl(current?.image)
-		if (previousId && previousId !== profilePhotoIdFromUrl(nextImage)) {
-			await db
-				.update(fileObjects)
-				.set({ deletedAt: now })
-				.where(
-					and(
-						eq(fileObjects.id, previousId),
-						eq(fileObjects.ownerUserId, userId),
-						eq(fileObjects.purpose, "profile_photo")
-					)
-				)
-		}
-	}
-
-	private async resolveProfilePhotoSubOrgId(args: {
-		userId: string
-		role: QlegalSessionContext["role"]
-		subOrgIds: string[]
-	}): Promise<string> {
-		if (args.role === "client") return this.ensureClientPersonalSubOrgId(args.userId)
-		if (args.role === "admin" || args.role === "super_admin") {
-			return this.ensureOwnedPersonalSubOrgId(args.userId)
-		}
-		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, args.userId))
-			.limit(1)
-		if (enp?.subOrgId) return enp.subOrgId
-		const first = args.subOrgIds[0]
-		if (first) return first
-		return this.ensureOwnedPersonalSubOrgId(args.userId)
-	}
-
-	/** Storage-only personal workspace for staff accounts that have no client/ENP profile. */
-	private async ensureOwnedPersonalSubOrgId(userId: string): Promise<string> {
-		const [existing] = await db
-			.select({ id: subOrgs.id })
-			.from(subOrgs)
-			.where(
-				and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt))
-			)
-			.limit(1)
-		if (existing) return existing.id
-
-		const [user] = await db
-			.select({ name: users.name })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-		const now = new Date()
-		const [created] = await db
-			.insert(subOrgs)
-			.values({
-				ownerId: userId,
-				name: `${user?.name?.trim() || "User"} documents`,
-				kind: "personal",
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning({ id: subOrgs.id })
-		if (!created?.id) {
-			throw new BadRequestException("Could not create storage for your profile photo")
-		}
-		return created.id
 	}
 
 	private async resolveUploaderSubOrgId(userId: string): Promise<string> {

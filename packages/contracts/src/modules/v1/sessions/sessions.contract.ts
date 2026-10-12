@@ -113,7 +113,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/start",
-			summary: "Start HyperVerge hosted workflow_liveness_faceauth for session lobby",
+			summary: "Start HyperVerge hosted workflow_liveness for session lobby",
 			tags: ["Sessions"],
 		})
 		.input(SessionLivenessAppointmentInputSchema)
@@ -143,7 +143,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/daily/start",
-			summary: "Start once-per-day HyperVerge workflow_liveness_faceauth for ENP/client profile",
+			summary: "Start once-per-day HyperVerge workflow_liveness for ENP/client profile",
 			tags: ["Sessions"],
 		})
 		.input(StartDailyLivenessInputSchema)

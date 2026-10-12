@@ -70,12 +70,6 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Commission Certificates",
-		shortLabel: "Certificates",
-		href: "/admin/commission-certificates" as Route,
-		roles: ["admin", "super_admin"],
-	},
-	{
 		label: "Users & Roles",
 		shortLabel: "Users",
 		href: "/admin/users" as Route,

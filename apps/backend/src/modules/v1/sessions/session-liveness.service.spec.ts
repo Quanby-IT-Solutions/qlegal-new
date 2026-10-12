@@ -66,6 +66,11 @@ jest.mock("@/services/hyperverge/hyperverge-liveness.service", () => ({
 	isSparseFailDecision: jest.fn(() => false),
 }))
 
+jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
+	HypervergeKycLogsService: class HypervergeKycLogsService {},
+	pickBestFaceImageUrlFromLogs: jest.fn(),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -96,7 +101,7 @@ function mockSelectOrderByLimitOnce(rows: unknown[]) {
 describe("SessionLivenessService.getSessionLivenessStatus", () => {
 	const appointmentId = "11111111-1111-1111-1111-111111111111"
 	const userId = "user-enp-1"
-	const service = new SessionLivenessService({} as never)
+	const service = new SessionLivenessService({} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()

@@ -12,22 +12,6 @@ const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
 const validateUploadMutateAsyncMock = vi.fn()
 
-vi.mock("@/features/legal-templates/components/custom-docx-template-editor", () => ({
-	CustomDocxTemplateEditor: ({
-		formId,
-		formName,
-		validationStatus,
-	}: {
-		formId: string
-		formName: string
-		validationStatus?: string
-	}) => (
-		<div data-testid="custom-docx-editor">
-			{formId}|{formName}|{validationStatus}
-		</div>
-	),
-}))
-
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => useAuthProfileMeQueryMock(),
 }))
@@ -235,101 +219,5 @@ describe("LegalTemplatesHub ENP template manager", () => {
 			"_blank",
 			"noopener,noreferrer"
 		)
-	})
-
-	const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-
-	it("lists built-in DOCX uploads and opens them in the fillable editor", async () => {
-		const user = userEvent.setup()
-		useAuthProfileMeQueryMock.mockReturnValue({
-			data: { role: "enp" },
-			isPending: false,
-		})
-		useLegalTemplateFormsQueryMock.mockReturnValue({
-			data: [
-				{
-					id: "form-affidavit-of-loss",
-					templateId: "affidavit-of-loss",
-					source: "enp_upload",
-					title: "Affidavit of Loss",
-					description: "My private version",
-					fileName: "affidavit-of-loss.docx",
-					contentType: DOCX_MIME,
-					sizeBytes: 1024,
-					upload: { id: "upload-loss", validationStatus: "pending" },
-					updatedAt: "2026-07-28T01:00:00.000Z",
-				},
-			],
-			isPending: false,
-			isError: false,
-		})
-
-		renderHub()
-
-		expect(screen.getByRole("heading", { name: /my uploaded forms/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /affidavit of loss/i }))
-
-		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
-			"form-affidavit-of-loss|Affidavit of Loss|pending"
-		)
-	})
-
-	it("opens custom DOCX forms in the fillable editor", async () => {
-		const user = userEvent.setup()
-		useAuthProfileMeQueryMock.mockReturnValue({
-			data: { role: "enp" },
-			isPending: false,
-		})
-		useLegalTemplateFormsQueryMock.mockReturnValue({
-			data: [
-				{
-					id: "custom-docx-form",
-					source: "custom",
-					title: "Client Intake Affidavit",
-					fileName: "client-intake.docx",
-					contentType: DOCX_MIME,
-					sizeBytes: 2048,
-					upload: { id: "custom-docx-upload", validationStatus: "valid" },
-					updatedAt: "2026-07-28T01:00:00.000Z",
-				},
-			],
-			isPending: false,
-			isError: false,
-		})
-
-		renderHub()
-		await user.click(screen.getByRole("button", { name: /fill in template/i }))
-
-		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
-			"custom-docx-form|Client Intake Affidavit|valid"
-		)
-	})
-
-	it("does not offer fill-in for built-in uploads that are PDFs", () => {
-		useAuthProfileMeQueryMock.mockReturnValue({
-			data: { role: "enp" },
-			isPending: false,
-		})
-		useLegalTemplateFormsQueryMock.mockReturnValue({
-			data: [
-				{
-					id: "form-affidavit-of-loss",
-					templateId: "affidavit-of-loss",
-					source: "enp_upload",
-					title: "Affidavit of Loss",
-					fileName: "affidavit-of-loss.pdf",
-					contentType: "application/pdf",
-					sizeBytes: 1024,
-					upload: { id: "upload-loss", validationStatus: "invalid" },
-					updatedAt: "2026-07-28T01:00:00.000Z",
-				},
-			],
-			isPending: false,
-			isError: false,
-		})
-
-		renderHub()
-
-		expect(screen.queryByRole("button", { name: /fill in template/i })).not.toBeInTheDocument()
 	})
 })

@@ -4,11 +4,6 @@ import { hypervergeTransactions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import {
-	parseHypervergeResultsSnapshot,
-	type HypervergeResultsSnapshot,
-} from "./hyperverge-results-snapshot"
-
 function asRawRecord(raw: unknown): Record<string, unknown> {
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {
 		return raw as Record<string, unknown>
@@ -40,7 +35,6 @@ export type HypervergeLogsLookupState = {
 	/** Link KYC answered "not found" for this ID, so it has no module-level results to read. */
 	linkKycModulesAbsent: boolean
 	createdAt: Date | null
-	snapshot: HypervergeResultsSnapshot | null
 }
 
 export function hypervergeLogsSourceFromRaw(raw: unknown): HypervergeLogsSource | null {
@@ -55,26 +49,16 @@ export async function loadHypervergeLogsLookupState(
 		.select({
 			rawResponseJson: hypervergeTransactions.rawResponseJson,
 			createdAt: hypervergeTransactions.createdAt,
-			hvResultsJson: hypervergeTransactions.hvResultsJson,
 		})
 		.from(hypervergeTransactions)
 		.where(eq(hypervergeTransactions.hvTransactionId, hvTransactionId))
 		.limit(1)
-	if (!txn) {
-		return {
-			skipped: false,
-			source: null,
-			linkKycModulesAbsent: false,
-			createdAt: null,
-			snapshot: null,
-		}
-	}
+	if (!txn) return { skipped: false, source: null, linkKycModulesAbsent: false, createdAt: null }
 	return {
 		skipped: isHypervergeTxnPermanentlySkipped(txn.rawResponseJson),
 		source: hypervergeLogsSourceFromRaw(txn.rawResponseJson),
 		linkKycModulesAbsent: asRawRecord(txn.rawResponseJson).hvLinkKycModules === "absent",
 		createdAt: txn.createdAt ?? null,
-		snapshot: parseHypervergeResultsSnapshot(txn.hvResultsJson),
 	}
 }
 

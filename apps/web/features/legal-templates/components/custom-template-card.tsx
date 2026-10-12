@@ -1,6 +1,6 @@
 "use client"
 
-import { File01Icon, PencilEdit02Icon, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { File01Icon, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -32,8 +32,6 @@ export function CustomTemplateCard({
 	contentType,
 	sizeBytes,
 	updatedAt,
-	badgeLabel = "Custom",
-	onEdit,
 }: {
 	uploadId: string
 	title: string
@@ -42,8 +40,6 @@ export function CustomTemplateCard({
 	contentType: string
 	sizeBytes: number
 	updatedAt: string
-	badgeLabel?: string
-	onEdit?: () => void
 }) {
 	const accessMutation = useLegalTemplateUploadAccessMutation()
 	const updatedDate = formatUpdatedDate(updatedAt)
@@ -70,7 +66,7 @@ export function CustomTemplateCard({
 					<HugeiconsIcon icon={File01Icon} className="size-6" />
 				</div>
 				<span className="bg-primary/10 text-primary shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
-					{badgeLabel}
+					Custom
 				</span>
 			</div>
 
@@ -91,23 +87,15 @@ export function CustomTemplateCard({
 				</p>
 			</div>
 
-			<div className="mt-auto flex flex-col gap-2">
-				{onEdit ? (
-					<Button type="button" onClick={onEdit}>
-						<HugeiconsIcon icon={PencilEdit02Icon} className="size-4" />
-						Fill in template
-					</Button>
-				) : null}
-				<Button
-					type="button"
-					variant="outline"
-					onClick={handleOpen}
-					disabled={accessMutation.isPending}
-				>
-					<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
-					{accessMutation.isPending ? "Opening..." : "Open uploaded file"}
-				</Button>
-			</div>
+			<Button
+				type="button"
+				variant="outline"
+				onClick={handleOpen}
+				disabled={accessMutation.isPending}
+			>
+				<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
+				{accessMutation.isPending ? "Opening..." : "Open uploaded file"}
+			</Button>
 		</div>
 	)
 }

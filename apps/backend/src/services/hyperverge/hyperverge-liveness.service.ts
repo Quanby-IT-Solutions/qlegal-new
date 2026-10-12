@@ -299,6 +299,10 @@ let lastSuccessfulHostedStartBase: string | null = null
 export class HypervergeLivenessService {
 	private readonly logger = new Logger(HypervergeLivenessService.name)
 
+	livenessWorkflowId(): string {
+		return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || "workflow_liveness"
+	}
+
 	faceAuthWorkflowId(): string {
 		return env.HYPERVERGE_FACEAUTH_WORKFLOW_ID?.trim() || "workflow_liveness_faceauth"
 	}

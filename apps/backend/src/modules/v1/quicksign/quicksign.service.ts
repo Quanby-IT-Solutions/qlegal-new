@@ -229,7 +229,6 @@ export class QuicksignService {
 		documentIndex?: number
 		documentCount?: number
 		scheduledAtLabel?: string | null
-		projectId?: string
 	}): Promise<void> {
 		const signDocumentUrl = args.signDocumentUrl.trim()
 		const enpUserId = args.enpUserId.trim()
@@ -263,48 +262,6 @@ export class QuicksignService {
 					error instanceof Error ? error.message : String(error)
 				}`
 			)
-		}
-		this.events.emitToUser(recipientUserId, "quicksign:signing-link-sent", {
-			documentTitle: args.documentTitle.trim() || "Untitled document",
-			role: args.role,
-			signDocumentUrl,
-			documentIndex: args.documentIndex ?? null,
-			documentCount: args.documentCount ?? null,
-			reviewRequestId: await this.resolveClientReviewRequestIdForProject(
-				args.projectId,
-				recipientUserId
-			),
-		})
-	}
-
-	/** Upload details page id for the booking client of this QuickSign project; null for other signers. */
-	private async resolveClientReviewRequestIdForProject(
-		projectId: string | undefined,
-		recipientUserId: string
-	): Promise<string | null> {
-		const id = projectId?.trim()
-		if (!id) return null
-		try {
-			const [row] = await db
-				.select({
-					reviewRequestId: documentReviewRequestFiles.reviewRequestId,
-					clientUserId: documentReviewRequests.clientUserId,
-				})
-				.from(documentReviewRequestFiles)
-				.innerJoin(
-					documentReviewRequests,
-					eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
-				)
-				.where(eq(documentReviewRequestFiles.quicksignProjectId, id))
-				.limit(1)
-			return row && row.clientUserId === recipientUserId ? row.reviewRequestId : null
-		} catch (error) {
-			this.log.warn(
-				`Could not resolve review request for IEN signing link project=${id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-			return null
 		}
 	}
 
@@ -471,7 +428,6 @@ export class QuicksignService {
 							documentIndex: ordinal?.documentIndex,
 							documentCount: ordinal?.documentCount,
 							scheduledAtLabel: this.resolveIenSignerScheduleLabel(scheduleCtx, "principal", index),
-							projectId: args.projectId,
 						})
 					} else {
 						this.log.warn(
@@ -804,7 +760,6 @@ export class QuicksignService {
 					documentIndex: args.documentIndex,
 					documentCount: args.documentCount,
 					scheduledAtLabel: this.resolveIenSignerScheduleLabel(scheduleCtx, "witness", index),
-					projectId: args.projectId,
 				})
 			} else {
 				this.log.warn(

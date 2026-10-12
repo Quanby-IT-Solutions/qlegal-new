@@ -232,6 +232,7 @@ export class MessagesService {
 		content: string
 		platformId?: string
 	}): Promise<boolean> {
+		const platformId = args.platformId ?? DEFAULT_PLATFORM_ID
 		const senderUserId = args.senderUserId.trim()
 		const recipientUserId = args.recipientUserId.trim()
 		const content = args.content.trim()
@@ -241,11 +242,18 @@ export class MessagesService {
 			return false
 		}
 
-		const recipientPlatformId = await this.platformOfUser(recipientUserId)
-		if (recipientPlatformId === null) return false
-		// Callers name two users, not a platform: the conversation is on the recipient's.
-		const platformId = args.platformId ?? recipientPlatformId
-		if (platformId !== recipientPlatformId) return false
+		const [peer] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(
+				and(
+					eq(users.id, recipientUserId),
+					eq(users.platformId, platformId),
+					isNull(users.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!peer) return false
 
 		const conv = await this.ensureConversationForUsers(senderUserId, recipientUserId, platformId)
 		await this.sendMessage(
@@ -260,28 +268,12 @@ export class MessagesService {
 		return true
 	}
 
-	/** A user's platform, or null when the user does not exist or is deleted. */
-	private async platformOfUser(userId: string): Promise<string | null> {
-		const [row] = await db
-			.select({ platformId: users.platformId })
-			.from(users)
-			.where(and(eq(users.id, userId), isNull(users.deletedAt)))
-			.limit(1)
-		return row?.platformId ?? null
-	}
-
 	private async postQuanbyLegalSystemDm(args: {
 		systemUserId: string
 		recipientUserId: string
 		content: string
 	}): Promise<boolean> {
-		// The recipient lists conversations on their own platform, so the notice must live there.
-		const platformId = (await this.platformOfUser(args.recipientUserId)) ?? DEFAULT_PLATFORM_ID
-		const conv = await this.ensureConversationForUsers(
-			args.systemUserId,
-			args.recipientUserId,
-			platformId
-		)
+		const conv = await this.ensureConversationForUsers(args.systemUserId, args.recipientUserId)
 
 		const [existing] = await db
 			.select({ id: dmMessages.id })

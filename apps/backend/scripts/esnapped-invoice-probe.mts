@@ -114,10 +114,7 @@ const invoice = await call<{
 console.log(JSON.stringify(invoice, null, 2))
 
 if (!values["no-send"]) {
-	const sent = await call("POST", `/api/v1/invoices/${encodeURIComponent(invoice.id)}/send`, {
-		token,
-	})
-	console.log(JSON.stringify(sent, null, 2))
+	await call("POST", `/api/v1/invoices/${encodeURIComponent(invoice.id)}/send`, { token })
 }
 
 const status = await call("GET", `/api/v1/invoices/${encodeURIComponent(invoice.id)}/status`, {

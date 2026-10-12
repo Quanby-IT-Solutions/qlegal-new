@@ -10,17 +10,14 @@ import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import {
-	useListMeetingDocumentSignersQuery,
-	useMeetingSigningUpdatedSync,
-} from "@/features/appointments/api/meeting.hooks"
+import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
-import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
+import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { env } from "@/env"
 
 interface QuicksignNotarizedPdfActionsProps {
@@ -91,19 +88,15 @@ export function QuicksignNotarizedPdfActions({
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
 		pollWhileSigning: !isPreSigned,
 	})
-	useMeetingSigningUpdatedSync(appointmentId, documentFileId)
 
 	const signersStatusLoading = meetingSignersQ.isPending && meetingSignersQ.data === undefined
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const notarizedPdfReady = signers?.notarizedPdfReady === true
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
-	const notarizedPdfFetchable = canAccessNotarized && !isPreSigned
-	const { isReady: notarizedPdfViewable } = useNotarizedPdfPrefetch(
-		notarizedPdfBase,
-		notarizedPdfFetchable,
-		meetingSignersQ.dataUpdatedAt
-	)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable
+	const waitForSealedPdf = canAccessNotarized && !isPreSigned && !notarizedPdfReady
+	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
+	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 
@@ -111,10 +104,7 @@ export function QuicksignNotarizedPdfActions({
 		setOpening(true)
 
 		try {
-			await viewNotarizedPdfFromApiUrl(
-				notarizedViewHref,
-				isPreSigned ? { bypassCache: true } : undefined
-			)
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -127,11 +117,9 @@ export function QuicksignNotarizedPdfActions({
 		setOpening(true)
 
 		try {
-			await downloadNotarizedPdfFromApiUrl(
-				notarizedDownloadHref,
-				notarizedDownloadName,
-				isPreSigned ? { bypassCache: true } : undefined
-			)
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
+				bypassCache: true,
+			})
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)

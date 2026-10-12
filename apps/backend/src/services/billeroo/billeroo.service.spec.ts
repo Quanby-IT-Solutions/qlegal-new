@@ -10,11 +10,6 @@ jest.mock("./billeroo.client", () => ({
 	billerooConfigured: () => configured,
 }))
 
-const upsertCompanies = jest.fn(async () => undefined)
-jest.mock("./billeroo-company", () => ({
-	billerooUpsertCompanies: (...args: unknown[]) => upsertCompanies(...(args as [])),
-}))
-
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(() => ({
@@ -79,9 +74,7 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 
 		const result = await service.ensureCompanyForQuote("enp-1", FIRM_ID)
 
-		expect(ensureFirm).toHaveBeenCalledWith("enp-1", FIRM_ID, buyer, {
-			tolerateUpsertFailure: true,
-		})
+		expect(ensureFirm).toHaveBeenCalledWith("enp-1", FIRM_ID, buyer)
 		expect(ensureEnp).not.toHaveBeenCalled()
 		expect(result.owner).toBe("firm")
 		expect(result.firmSubOrgId).toBe(FIRM_ID)
@@ -92,7 +85,7 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 
 		const result = await service.ensureCompanyForQuote("enp-1", SOLO_ID)
 
-		expect(ensureEnp).toHaveBeenCalledWith("enp-1", buyer, { tolerateUpsertFailure: true })
+		expect(ensureEnp).toHaveBeenCalledWith("enp-1", buyer)
 		expect(ensureFirm).not.toHaveBeenCalled()
 		expect(result).toMatchObject({ owner: "enp", firmSubOrgId: null, companyCode: "E1X" })
 	})
@@ -114,19 +107,6 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 
 		expect(ensureFirm).not.toHaveBeenCalled()
 		expect(result.owner).toBe("enp")
-	})
-
-	it("does not block a quote when the Billeroo upsert fails for a newly allocated code", async () => {
-		ensureEnp.mockRestore()
-		upsertCompanies.mockRejectedValueOnce(
-			new Error("Billeroo PUT /voucher/company failed (422): Company code does not exist")
-		)
-
-		const result = await service.ensureCompanyForQuote("enp-1", null)
-
-		expect(upsertCompanies).toHaveBeenCalledTimes(1)
-		expect(result).toMatchObject({ owner: "enp", companyName: "Ana Cruz" })
-		expect(result.companyCode).toHaveLength(3)
 	})
 
 	it("allocates codes locally when Billeroo is not configured", async () => {

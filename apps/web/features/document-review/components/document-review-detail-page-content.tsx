@@ -175,10 +175,7 @@ function reviewNextAction({
 		return "Wait for the appointment to become available."
 	}
 	if (request.status === "approved" && request.approvedPath === "quicksign") {
-		if (isEnp) return "Open the IEN session."
-		return request.activeIenSigning
-			? "Your notary sent signing links. Click Start IEN to sign."
-			: "Wait for the ENP to complete notarization."
+		return isEnp ? "Open the IEN session." : "Wait for the ENP to complete notarization."
 	}
 	if (request.notarizationComplete) return "No further action is needed."
 	return "No further action is needed."
@@ -200,10 +197,6 @@ function reviewProgressSteps({
 }): ReviewProgressStep[] {
 	const paymentReceived = isPaymentReceived(request)
 	const sessionStarted = isSessionStarted(approvedMeeting)
-	const ienLinksSent =
-		request.status === "approved" &&
-		request.approvedPath === "quicksign" &&
-		Boolean(request.activeIenSigning)
 	const paymentTimestamp = request.respondedAt ?? approvedMeeting?.confirmedAt ?? null
 	const sessionTimestamp = sessionStarted
 		? (approvedMeeting?.updatedAt ??
@@ -249,9 +242,7 @@ function reviewProgressSteps({
 			title: "Session started",
 			description: sessionStarted
 				? "Remote online notarization room opened."
-				: ienLinksSent
-					? "Your notary sent signing links. Click Start IEN to sign."
-					: "Waiting for the ENP to open the room.",
+				: "Waiting for the ENP to open the room.",
 			timestamp: sessionTimestamp,
 			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
 		},
@@ -280,12 +271,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
-
-	React.useEffect(() => {
-		return subscribeQlegalEvent("quicksign:signing-link-sent", () => {
-			void refetchReviewRequest()
-		})
-	}, [refetchReviewRequest])
 
 	const request = requestQ.data
 	const approvedMeetingAppointmentId =
@@ -478,18 +463,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		isAssignedEnp,
 		approvedMeeting,
 	})
-	const showClientStartIen =
-		!isEnp &&
-		request.status === "approved" &&
-		request.approvedPath === "quicksign" &&
-		!request.notarizationComplete
-	const activeIenSigning = request.activeIenSigning
-	const clientStartIenHref = activeIenSigning
-		? (`/appointments/${activeIenSigning.appointmentId}/ien-sign?${new URLSearchParams({
-				documentFileId: activeIenSigning.documentFileId,
-				role: "principal",
-			}).toString()}` as Route)
-		: null
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -655,22 +628,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						>
 							Open signing link
 						</Link>
-					) : null}
-					{showClientStartIen ? (
-						clientStartIenHref ? (
-							<Link href={clientStartIenHref} className={buttonVariants()}>
-								Start IEN
-							</Link>
-						) : (
-							<>
-								<Button type="button" disabled>
-									Start IEN
-								</Button>
-								<span className="text-muted-foreground text-xs">
-									Available once your notary sends signing links
-								</span>
-							</>
-						)
 					) : null}
 					{showStartMeeting && approvedMeetingHref ? (
 						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>

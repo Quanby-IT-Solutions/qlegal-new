@@ -30,10 +30,6 @@ import {
 	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
-import {
-	detectPlaceholderKeys,
-	extractDocxText,
-} from "@/features/legal-templates/lib/docx-placeholder-editor"
 import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 
 const LEGAL_TEMPLATE_ACCEPT =
@@ -50,30 +46,15 @@ function isDocxFile(file: File) {
 	return inferContentType(file) === DOCX_CONTENT_TYPE || file.name.toLowerCase().endsWith(".docx")
 }
 
-async function docxHasPlaceholders(file: File) {
-	try {
-		return detectPlaceholderKeys(await extractDocxText(file)).length > 0
-	} catch {
-		return false
-	}
-}
-
-type UploadValidation = {
-	validationStatus: "pending" | "valid" | "invalid"
-	detectedPlaceholderKeys: string[]
-}
-
-function isFillableValidation(validation: UploadValidation) {
-	return validation.validationStatus === "valid" && validation.detectedPlaceholderKeys.length > 0
+function selectedFileName(file: File | null) {
+	return file ? file.name : "No file selected"
 }
 
 export function EnpTemplateManager() {
 	const [selectedTemplateId, setSelectedTemplateId] = React.useState<TemplateId>(
 		FIRST_LEGAL_TEMPLATE.id
 	)
-	const [builtInSourceFile, setBuiltInSourceFile] = React.useState<File | null>(null)
-	const [builtInPreparedFile, setBuiltInPreparedFile] = React.useState<File | null>(null)
-	const [builtInPrepOpen, setBuiltInPrepOpen] = React.useState(false)
+	const [builtInFile, setBuiltInFile] = React.useState<File | null>(null)
 	const [customTitle, setCustomTitle] = React.useState("")
 	const [customDescription, setCustomDescription] = React.useState("")
 	const [customSourceFile, setCustomSourceFile] = React.useState<File | null>(null)
@@ -95,92 +76,40 @@ export function EnpTemplateManager() {
 			sizeBytes: number
 		}) => Promise<{ id: string; upload?: { id: string } }>
 	}
-	const registerUploadAsync = registerUpload.mutateAsync as (input: {
-		templateId: TemplateId
-		title: string
-		description: string
-		fileObjectId: string
-		fileName: string
-		contentType: string
-		sizeBytes: number
-		activateAfterValidation?: boolean
-	}) => Promise<{ id: string; upload?: { id: string } }>
 	const validateUpload = useValidateLegalTemplateUploadMutation() as unknown as {
 		isPending: boolean
-		mutateAsync: (input: { uploadId: string }) => Promise<UploadValidation>
+		mutateAsync: (input: { uploadId: string }) => Promise<{
+			validationStatus: "pending" | "valid" | "invalid"
+			detectedPlaceholderKeys: string[]
+		}>
 	}
 	const selectedTemplate =
 		LEGAL_TEMPLATES.find(template => template.id === selectedTemplateId) ?? FIRST_LEGAL_TEMPLATE
 	const builtInPending = builtInUploading || registerUpload.isPending
 	const customPending = customUploading || createCustomForm.isPending || validateUpload.isPending
 
-	async function handleDocxSelected(
-		file: File | null,
-		setSource: (file: File | null) => void,
-		setPrepared: (file: File | null) => void,
-		openPrep: () => void
-	) {
-		setPrepared(null)
-		setSource(file)
-		if (!file || !isDocxFile(file)) return
-		if (await docxHasPlaceholders(file)) {
-			setPrepared(file)
-			return
-		}
-		openPrep()
-	}
-
-	function resetBuiltInFile() {
-		setBuiltInSourceFile(null)
-		setBuiltInPreparedFile(null)
-		if (builtInInputRef.current) builtInInputRef.current.value = ""
-	}
-
 	async function handleBuiltInSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
-		if (!builtInSourceFile) {
+		if (!builtInFile) {
 			toast.error("Choose a PDF or DOCX template file.")
 			return
 		}
-		const isDocx = isDocxFile(builtInSourceFile)
-		if (isDocx && !builtInPreparedFile) {
-			toast.error("Prepare DOCX placeholders before uploading.")
-			return
-		}
-
-		const uploadFile = builtInPreparedFile ?? builtInSourceFile
 
 		setBuiltInUploading(true)
 		try {
-			const { fileObjectId } = await uploadLegalTemplateFile(uploadFile)
-			const form = await registerUploadAsync({
+			const { fileObjectId } = await uploadLegalTemplateFile(builtInFile)
+			await registerUpload.mutateAsync({
 				templateId: selectedTemplateId,
 				title: selectedTemplate.title,
 				description: selectedTemplate.description,
 				fileObjectId,
-				fileName: uploadFile.name,
-				contentType: inferContentType(uploadFile),
-				sizeBytes: uploadFile.size,
-				activateAfterValidation: isDocx,
+				fileName: builtInFile.name,
+				contentType: inferContentType(builtInFile),
+				sizeBytes: builtInFile.size,
 			})
-
-			if (isDocx) {
-				const uploadId = form.upload?.id
-				if (!uploadId) throw new Error("Template upload was not registered.")
-				const validation = await validateUpload.mutateAsync({ uploadId })
-				if (!isFillableValidation(validation)) {
-					toast.error(
-						"No fillable placeholders found. Add {{placeholder_key}} tags to the DOCX and try again."
-					)
-					return
-				}
-				toast.success(`Uploaded ${selectedTemplate.title}. Open it from Legal Templates to fill in.`)
-			} else {
-				toast.success(
-					`Uploaded ${selectedTemplate.title}. PDF templates are stored only and cannot be filled in.`
-				)
-			}
-			resetBuiltInFile()
+			toast.success(`Uploaded template for ${selectedTemplate.title}.`)
+			setBuiltInFile(null)
+			if (builtInInputRef.current) builtInInputRef.current.value = ""
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Template upload failed.")
 		} finally {
@@ -223,7 +152,10 @@ export function EnpTemplateManager() {
 				const uploadId = form.upload?.id
 				if (!uploadId) throw new Error("Custom form upload was not registered.")
 				const validation = await validateUpload.mutateAsync({ uploadId })
-				if (!isFillableValidation(validation)) {
+				if (
+					validation.validationStatus !== "valid" ||
+					validation.detectedPlaceholderKeys.length === 0
+				) {
 					toast.error(
 						"No fillable placeholders found. Add {{placeholder_key}} tags to the DOCX and try again."
 					)
@@ -302,28 +234,12 @@ export function EnpTemplateManager() {
 								type="file"
 								accept={LEGAL_TEMPLATE_ACCEPT}
 								disabled={builtInPending}
-								onChange={event =>
-									void handleDocxSelected(
-										event.target.files?.[0] ?? null,
-										setBuiltInSourceFile,
-										setBuiltInPreparedFile,
-										() => setBuiltInPrepOpen(true)
-									)
-								}
+								onChange={event => setBuiltInFile(event.target.files?.[0] ?? null)}
 							/>
-							<p className="text-muted-foreground text-xs">
-								{builtInPreparedFile?.name ?? builtInSourceFile?.name ?? "No file selected"}
-							</p>
+							<p className="text-muted-foreground text-xs">{selectedFileName(builtInFile)}</p>
 						</div>
 
-						<Button
-							type="submit"
-							disabled={
-								builtInPending ||
-								!builtInSourceFile ||
-								(isDocxFile(builtInSourceFile) && !builtInPreparedFile)
-							}
-						>
+						<Button type="submit" disabled={builtInPending || !builtInFile}>
 							<HugeiconsIcon icon={Upload04Icon} className="size-4" />
 							{builtInPending ? "Uploading..." : "Upload template"}
 						</Button>
@@ -373,14 +289,12 @@ export function EnpTemplateManager() {
 								type="file"
 								accept={LEGAL_TEMPLATE_ACCEPT}
 								disabled={customPending}
-								onChange={event =>
-									void handleDocxSelected(
-										event.target.files?.[0] ?? null,
-										setCustomSourceFile,
-										setCustomPreparedFile,
-										() => setCustomPrepOpen(true)
-									)
-								}
+								onChange={event => {
+									const file = event.target.files?.[0] ?? null
+									setCustomPreparedFile(null)
+									setCustomSourceFile(file)
+									if (file && isDocxFile(file)) setCustomPrepOpen(true)
+								}}
 							/>
 							<p className="text-muted-foreground text-xs">
 								{customPreparedFile?.name ?? customSourceFile?.name ?? "No file selected"}
@@ -402,18 +316,6 @@ export function EnpTemplateManager() {
 					</form>
 				</div>
 			</CardContent>
-			<DocxPlaceholderPrepDialog
-				open={builtInPrepOpen}
-				file={builtInSourceFile}
-				onPrepared={file => {
-					setBuiltInPreparedFile(file)
-					setBuiltInPrepOpen(false)
-				}}
-				onCancel={() => {
-					setBuiltInPrepOpen(false)
-					resetBuiltInFile()
-				}}
-			/>
 			<DocxPlaceholderPrepDialog
 				open={customPrepOpen}
 				file={customSourceFile}

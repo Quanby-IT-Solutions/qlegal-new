@@ -40,6 +40,8 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 	}
 
 	const startHostedWorkflow = jest.fn()
+	const fetchImageUrlAsDataUrl = jest.fn()
+	const getKycLogs = jest.fn()
 	let service: SessionLivenessService
 	const inserted: unknown[] = []
 
@@ -55,12 +57,22 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 			status: "success",
 			result: { startKycUrl: "https://hv.example/start" },
 		})
-		service = new SessionLivenessService({
-			getWorkflowOutput: jest.fn(),
-			faceAuthWorkflowId: () => "workflow_liveness_faceauth",
-			faceAuthInputs: (uid: string) => ({ uid }),
-			startHostedWorkflow,
-		} as never)
+		getKycLogs.mockResolvedValue({
+			result: {
+				faceImage: "https://cdn.example/face.jpg",
+			},
+		})
+		fetchImageUrlAsDataUrl.mockResolvedValue("data:image/jpeg;base64,abc")
+		service = new SessionLivenessService(
+			{
+				getWorkflowOutput: jest.fn(),
+				livenessWorkflowId: () => "workflow_liveness",
+				faceAuthWorkflowId: () => "workflow_liveness_faceauth",
+				faceAuthInputs: (uid: string) => ({ uid }),
+				startHostedWorkflow,
+			} as never,
+			{ getKycLogs, fetchImageUrlAsDataUrl } as never
+		)
 	})
 
 	function selectLimit(rows: unknown[]) {
@@ -76,30 +88,49 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 		}
 	}
 
-	it("asks a verified user without a face-auth enrollment to verify again, without calling HyperVerge", async () => {
+	it("inserts hyperverge_transactions with workflowKind liveness before launch", async () => {
 		const enp = {
 			userId: "u1",
 			identityStatus: "verified",
 			latestHypervergeTxnId: "hv-row-1",
 			subOrgId: "so1",
 		}
+		const client: unknown[] = []
+		const user = { platformRole: "client" }
 
 		mockDb.select
 			// hasDailyLivenessPass
 			.mockReturnValueOnce(selectLimit([]))
 			// startDaily: enp, client, user
 			.mockReturnValueOnce(selectLimit([enp]))
-			.mockReturnValueOnce(selectLimit([]))
-			.mockReturnValueOnce(selectLimit([{ platformRole: "client" }]))
+			.mockReturnValueOnce(selectLimit(client))
+			.mockReturnValueOnce(selectLimit([user]))
+			// resolveReferenceInputImage: enp, client
+			.mockReturnValueOnce(selectLimit([enp]))
+			.mockReturnValueOnce(selectLimit(client))
+			// profile txn hvTransactionId
+			.mockReturnValueOnce(selectLimit([{ hvTransactionId: "KYC_TXN_1" }]))
 
-		await expect(service.startDailyLiveness("u1", "/profile?focus=liveness")).rejects.toMatchObject(
-			{ code: "PRECONDITION_FAILED" }
+		const result = await service.startDailyLiveness("u1", "/profile?focus=liveness")
+
+		expect(result.alreadyVerified).toBe(false)
+		expect(result.redirectUrl).toBe("https://hv.example/start")
+		expect(startHostedWorkflow).toHaveBeenCalled()
+
+		const hvInsert = inserted.find((row): row is Record<string, unknown> =>
+			Boolean(row && typeof row === "object" && "hvTransactionId" in row)
 		)
-		expect(startHostedWorkflow).not.toHaveBeenCalled()
-		expect(inserted).toHaveLength(0)
+		expect(hvInsert).toBeDefined()
+		expect(hvInsert?.userId).toBe("u1")
+		expect(hvInsert?.status).toBe("started")
+		expect(hvInsert?.hvTransactionId).toBe(result.transactionId)
+		expect(hvInsert?.rawResponseJson).toEqual({
+			workflowKind: "liveness",
+			workflowId: "workflow_liveness",
+		})
 	})
 
-	it("uses face auth against the dedupe-enrolled UID", async () => {
+	it("uses face auth against the dedupe-enrolled UID without fetching a KYC reference image", async () => {
 		const enp = {
 			userId: "u1",
 			identityStatus: "verified",
@@ -122,6 +153,7 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 
 		expect(result.workflowId).toBe("workflow_liveness_faceauth")
 		expect(result.redirectUrl).toBe("https://hv.example/start")
+		expect(getKycLogs).not.toHaveBeenCalled()
 		expect(startHostedWorkflow).toHaveBeenCalledTimes(1)
 		expect(startHostedWorkflow.mock.calls[0]?.[0]).toMatchObject({
 			workflowId: "workflow_liveness_faceauth",
@@ -155,28 +187,5 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 
 		await expect(service.startDailyLiveness("u1")).rejects.toThrow("Invalid workflow inputs")
 		expect(startHostedWorkflow).toHaveBeenCalledTimes(1)
-	})
-
-	it("auto-passes a commission-hearing admin host without a face-auth enrollment", async () => {
-		const internals = service as unknown as Record<string, unknown>
-		internals.assertLobbyLivenessAccess = jest.fn(async () => ({ kind: "commission_hearing" }))
-		internals.hasDailyLivenessPass = jest.fn(async () => false)
-		internals.loadFaceAuthUid = jest.fn(async () => null)
-
-		mockDb.select
-			.mockReturnValueOnce(selectLimit([{ kind: "commission_hearing" }]))
-			.mockReturnValueOnce(selectLimit([{ platformRole: "admin" }]))
-
-		const result = await service.startHostedLiveness("admin-1", "apt-1")
-
-		expect(result).toMatchObject({
-			redirectUrl: null,
-			workflowId: "commission_hearing_host",
-			alreadyVerified: true,
-		})
-		expect(startHostedWorkflow).not.toHaveBeenCalled()
-		expect(inserted).toContainEqual(
-			expect.objectContaining({ userId: "admin-1", status: "pass", validForDate: "2026-09-18" })
-		)
 	})
 })

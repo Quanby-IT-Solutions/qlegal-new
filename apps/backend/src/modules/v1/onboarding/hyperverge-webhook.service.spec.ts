@@ -359,17 +359,6 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			expect(profileSets[0]).toMatchObject({ identityStatus: "failed", identityReviewReason: null })
 		})
 
-		it("clears the stored Results snapshot so the new decision is read once", async () => {
-			mockTxnAwaitingDecision({})
-
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_declined",
-			})
-
-			expect(txnSets[0]).toMatchObject({ hvResultsJson: null, hvResultsFetchedAt: null })
-		})
-
 		it("holds a needs_review webhook instead of blocking", async () => {
 			mockTxnAwaitingDecision({})
 			mockDbFull.select.mockReturnValue({

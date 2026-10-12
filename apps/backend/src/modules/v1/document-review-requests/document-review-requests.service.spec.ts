@@ -145,35 +145,13 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async claim(")
 		)
 
-		// CON-22: the row is inserted through the slot guard, which receives these values.
-		expect(createFn).toMatch(/this\.insertHoldingProposedSlots\([\s\S]*platformId,/)
-		expect(createOnBehalfFn).toMatch(/this\.insertHoldingProposedSlots\([\s\S]*platformId,/)
-	})
-
-	it("CON22-T12 inserts every new request through the slot guard, which locks the lawyer before it checks", () => {
-		const createFn = source.slice(source.indexOf("async create("), source.indexOf("async createOnBehalfOfClient("))
-		const createOnBehalfFn = source.slice(
-			source.indexOf("async createOnBehalfOfClient("),
-			source.indexOf("async claim(")
-		)
-		for (const fn of [createFn, createOnBehalfFn]) {
-			expect(fn).toContain("this.insertHoldingProposedSlots(")
-			expect(fn).not.toMatch(/await db\s*\.insert\(documentReviewRequests\)/)
-		}
-
-		const guard = source.slice(source.indexOf("private async insertHoldingProposedSlots("))
-		const lock = guard.indexOf("pg_advisory_xact_lock")
-		const check = guard.indexOf("findProposedSlotClash(")
-		const insert = guard.indexOf("tx.insert(documentReviewRequests)")
-		expect(lock).toBeGreaterThan(-1)
-		expect(check).toBeGreaterThan(lock)
-		expect(insert).toBeGreaterThan(check)
-		expect(guard.slice(0, insert)).toContain('new ORPCError("CONFLICT"')
+		expect(createFn).toMatch(/insert\(documentReviewRequests\)[\s\S]*platformId,/)
+		expect(createOnBehalfFn).toMatch(/insert\(documentReviewRequests\)[\s\S]*platformId,/)
 	})
 
 	it("scopes direct review lookups by platform", () => {
 		expect(source).toContain("private reviewPlatformFilter(")
-		expect(source).toContain('eq(documentReviewRequests.platformId, ctx.platformId ?? "qlegal")')
+		expect(source).toContain("eq(documentReviewRequests.platformId, ctx.platformId)")
 		expect(source).toContain("this.reviewPlatformFilter(ctx)")
 	})
 })

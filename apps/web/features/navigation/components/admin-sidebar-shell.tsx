@@ -79,7 +79,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
 	"/admin/messages": Message01FreeIcons,
 	"/admin/commission-applications": FileEditIcon,
-	"/admin/commission-certificates": FileEditIcon,
 	"/admin/users": UserGroupIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
 	"/admin/secretaries": UserGroupIcon,
@@ -116,7 +115,6 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/messages",
 			"/admin/commission-applications",
-			"/admin/commission-certificates",
 			"/admin/users",
 			"/admin/sub-orgs",
 			"/admin/secretaries",

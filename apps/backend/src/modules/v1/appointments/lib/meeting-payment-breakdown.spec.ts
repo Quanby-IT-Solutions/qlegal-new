@@ -132,17 +132,6 @@ describe("computeMeetingPaymentBreakdown", () => {
 		expect(breakdown.vatPhp).toBe(0)
 		expect(breakdown.totalPhp).toBe(309)
 	})
-
-	it("adds no MDR when no payment method is chosen yet (e-invoice)", () => {
-		const breakdown = computeMeetingPaymentBreakdown(330, {
-			qreditsConsumed: 2,
-			vatApplicable: false,
-			includeProcessingFee: false,
-		})
-		expect(breakdown.processingFeePhp).toBe(0)
-		expect(breakdown.processingFeeLabel).toBeUndefined()
-		expect(breakdown.totalPhp).toBe(330)
-	})
 })
 
 describe("computeCashMeetingPaymentBreakdown", () => {

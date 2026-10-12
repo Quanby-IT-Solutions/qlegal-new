@@ -19,11 +19,22 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { sleepMs } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import {
+	HypervergeKycLogsService,
+	HypervergeRateLimitError,
+	HypervergeTransactionNotFoundError,
+	pickBestFaceImageUrlFromLogs,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	HypervergeLivenessService,
 	isSparseFailDecision,
 	type LivenessDecisionResult,
 } from "@/services/hyperverge/hyperverge-liveness.service"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
@@ -38,11 +49,16 @@ type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
 type CompleteDto = V1Outputs["session"]["completeSessionLiveness"]
 
-const FACE_AUTH_REVERIFY_MESSAGE =
-	"Verify your identity again on your Profile to enable face authentication, then run the liveness check."
+type ReferenceLookup = {
+	image: string | null
+	/** A KYC transaction exists but HyperVerge could not be read (rate limit, network, 5xx). */
+	lookupFailed: boolean
+}
 
-const GUEST_FACE_AUTH_PENDING_MESSAGE =
-	"Your government ID verification isn't ready for face authentication yet. Complete it in this session, then run the liveness check again."
+const REFERENCE_FETCH_RETRY_DELAYS_MS = [0, 1500] as const
+
+const REFERENCE_LOOKUP_FAILED_MESSAGE =
+	"We couldn't load your identity verification photo from our ID provider right now. Please try again in a minute."
 
 function webAppBaseUrl(): string {
 	return env.CORS_ORIGINS.split(",")[0]?.trim() || "http://localhost:3201"
@@ -54,6 +70,14 @@ function generateLivenessTransactionId(userId: string): string {
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function stripDataUrlPrefix(base64OrDataUrl: string): string {
+	if (base64OrDataUrl.startsWith("data:")) {
+		const parts = base64OrDataUrl.split(",")
+		return parts[1] ?? base64OrDataUrl
+	}
+	return base64OrDataUrl
 }
 
 function sanitizeDecision(
@@ -91,7 +115,10 @@ function sanitizeDecision(
 export class SessionLivenessService {
 	private readonly logger = new Logger(SessionLivenessService.name)
 
-	constructor(private readonly hypervergeLiveness: HypervergeLivenessService) {}
+	constructor(
+		private readonly hypervergeLiveness: HypervergeLivenessService,
+		private readonly hypervergeKycLogs: HypervergeKycLogsService
+	) {}
 
 	private async assertLobbyLivenessAccess(
 		userId: string,
@@ -258,7 +285,7 @@ export class SessionLivenessService {
 		return enp?.identityStatus === "verified" || client?.identityStatus === "verified"
 	}
 
-	/** Dedupe-enrolled UID on a verified profile; liveness face auth compares against this record. */
+	/** Dedupe-enrolled UID on a verified profile; when set, liveness uses face auth instead of inputImage. */
 	private faceAuthUid(
 		enp: typeof enpProfiles.$inferSelect | undefined,
 		client: typeof clientProfiles.$inferSelect | undefined
@@ -297,23 +324,142 @@ export class SessionLivenessService {
 		return !!row
 	}
 
-	/** Starts face auth against the enrolled UID; without the UID there is nothing to compare to. */
-	private async launchFaceAuthWorkflow(args: {
-		transactionId: string
-		redirectUrl: string
-		faceAuthUid: string
-	}): Promise<string> {
-		const result = await this.hypervergeLiveness.startHostedWorkflow({
-			workflowId: this.hypervergeLiveness.faceAuthWorkflowId(),
-			transactionId: args.transactionId,
-			redirectUrl: args.redirectUrl,
-			forceLaunchSDK: "yes",
-			validateWorkflowInputs: "yes",
-			inputs: this.hypervergeLiveness.faceAuthInputs(args.faceAuthUid),
-		})
-		const startUrl = result.result?.startKycUrl
-		if (!startUrl) throw new Error("No startKycUrl returned from HyperVerge")
-		return startUrl
+	private async fetchReferenceFromTransaction(hvTransactionId: string): Promise<ReferenceLookup> {
+		let lookupFailed = false
+		for (const [attempt, delay] of REFERENCE_FETCH_RETRY_DELAYS_MS.entries()) {
+			if (delay > 0) await sleepMs(delay)
+			try {
+				const logs = await this.hypervergeKycLogs.getKycLogs(hvTransactionId, {
+					fresh: attempt > 0,
+				})
+				const url = pickBestFaceImageUrlFromLogs(logs)
+				if (!url) return { image: null, lookupFailed: false }
+				const dataUrl = await this.hypervergeKycLogs.fetchImageUrlAsDataUrl(url)
+				if (dataUrl) return { image: stripDataUrlPrefix(dataUrl), lookupFailed: false }
+				lookupFailed = true
+				this.logger.warn(
+					`Could not download KYC reference image for ${hvTransactionId} (attempt ${attempt + 1})`
+				)
+			} catch (e) {
+				if (e instanceof HypervergeTransactionNotFoundError) {
+					return { image: null, lookupFailed: false }
+				}
+				if (e instanceof HypervergeRateLimitError) {
+					this.logger.warn(`KYC reference lookup rate limited for ${hvTransactionId}`)
+					return { image: null, lookupFailed: true }
+				}
+				lookupFailed = true
+				this.logger.warn(
+					`Could not fetch KYC reference image for ${hvTransactionId} (attempt ${attempt + 1}): ${String(e)}`
+				)
+			}
+		}
+		return { image: null, lookupFailed }
+	}
+
+	/** KYC face reference for workflow_liveness face-match (inputImage), when available. */
+	private async resolveReferenceInputImage(userId: string): Promise<ReferenceLookup> {
+		await expireIdentityIfNeeded(userId)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+
+		if (!this.isIdentityVerified(enp, client)) return { image: null, lookupFailed: false }
+
+		const tried = new Set<string>()
+		let lookupFailed = false
+		const tryTransaction = async (hvTransactionId: string): Promise<string | null> => {
+			if (tried.has(hvTransactionId)) return null
+			tried.add(hvTransactionId)
+			const ref = await this.fetchReferenceFromTransaction(hvTransactionId)
+			if (ref.lookupFailed) lookupFailed = true
+			return ref.image
+		}
+
+		const profileTxnIds = [
+			...new Set(
+				[enp?.latestHypervergeTxnId, client?.latestHypervergeTxnId].filter((id): id is string =>
+					Boolean(id)
+				)
+			),
+		]
+		for (const profileTxnId of profileTxnIds) {
+			const [row] = await db
+				.select({ hvTransactionId: hypervergeTransactions.hvTransactionId })
+				.from(hypervergeTransactions)
+				.where(eq(hypervergeTransactions.id, profileTxnId))
+				.limit(1)
+			if (row?.hvTransactionId) {
+				const image = await tryTransaction(row.hvTransactionId)
+				if (image) return { image, lookupFailed: false }
+			}
+		}
+
+		const recentTxns = await db
+			.select()
+			.from(hypervergeTransactions)
+			.where(
+				and(eq(hypervergeTransactions.userId, userId), eq(hypervergeTransactions.status, "success"))
+			)
+			.orderBy(desc(hypervergeTransactions.createdAt))
+			.limit(15)
+
+		for (const txn of recentTxns) {
+			if (!txn.hvTransactionId) continue
+			if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) continue
+			const image = await tryTransaction(txn.hvTransactionId)
+			if (image) return { image, lookupFailed: false }
+		}
+
+		return { image: null, lookupFailed }
+	}
+
+	private selfieOnlyAttemptConfig(
+		base: Parameters<HypervergeLivenessService["startHostedWorkflow"]>[0]
+	): Parameters<HypervergeLivenessService["startHostedWorkflow"]>[0] {
+		const { inputs: _inputs, ...rest } = base
+		return {
+			...rest,
+			validateWorkflowInputs: "no",
+			allowEmptyWorkflowInputs: "yes",
+		}
+	}
+
+	private async launchHostedWorkflow(
+		attemptConfig: Parameters<HypervergeLivenessService["startHostedWorkflow"]>[0],
+		opts: { inputsRequired?: boolean } = {}
+	): Promise<string> {
+		const attempts: Parameters<HypervergeLivenessService["startHostedWorkflow"]>[0][] = [
+			attemptConfig,
+		]
+		// Face auth without the enrolled UID has nothing to compare against — never retry input-less.
+		if (attemptConfig.inputs && !opts.inputsRequired) {
+			attempts.push(this.selfieOnlyAttemptConfig(attemptConfig))
+		}
+
+		let lastError: unknown
+		for (const config of attempts) {
+			try {
+				const result = await this.hypervergeLiveness.startHostedWorkflow(config)
+				const startUrl = result.result?.startKycUrl
+				if (startUrl) return startUrl
+			} catch (e) {
+				lastError = e
+				const msg = e instanceof Error ? e.message : String(e)
+				const lower = msg.toLowerCase()
+				if (lower.includes("rate limit")) throw e
+				const inputRelated =
+					lower.includes("input") ||
+					lower.includes("workflow inputs") ||
+					lower.includes("unexpected")
+				if (!inputRelated) throw e
+			}
+		}
+		if (lastError) throw lastError
+		throw new Error("No startKycUrl returned from HyperVerge")
 	}
 
 	async hasDailyLivenessPass(userId: string): Promise<boolean> {
@@ -424,8 +570,8 @@ export class SessionLivenessService {
 	}
 
 	/**
-	 * Commission-hearing ENA hosts without a face-auth enrollment: record today's daily pass instead
-	 * of launching a HyperVerge face auth that has no enrolled face to compare against.
+	 * Commission-hearing ENA hosts without KYC face: record today's daily pass instead of
+	 * launching a broken HyperVerge face-match session.
 	 */
 	private async maybeHearingHostDailyAutoPass(
 		userId: string,
@@ -449,6 +595,9 @@ export class SessionLivenessService {
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
 		if (!platformIdentityAllowed) return null
+
+		const reference = await this.resolveReferenceInputImage(userId)
+		if (reference.image || reference.lookupFailed) return null
 
 		const transactionId = generateLivenessTransactionId(userId)
 		const today = manilaCalendarDate()
@@ -513,7 +662,8 @@ export class SessionLivenessService {
 		userId: string
 		transactionId: string
 		workflowId: string
-		faceAuthUid: string
+		workflowKind?: "liveness" | "faceauth"
+		faceAuthUid?: string
 	}): Promise<void> {
 		const now = new Date()
 		await db.insert(hypervergeTransactions).values({
@@ -521,9 +671,9 @@ export class SessionLivenessService {
 			hvTransactionId: args.transactionId,
 			status: "started",
 			rawResponseJson: {
-				workflowKind: "faceauth",
+				workflowKind: args.workflowKind ?? "liveness",
 				workflowId: args.workflowId,
-				faceAuthUid: args.faceAuthUid,
+				...(args.faceAuthUid ? { faceAuthUid: args.faceAuthUid } : {}),
 			},
 			createdAt: now,
 			updatedAt: now,
@@ -587,8 +737,60 @@ export class SessionLivenessService {
 		}
 
 		const faceAuthUid = this.faceAuthUid(enp, client)
-		if (!faceAuthUid) {
-			throw new ORPCError("PRECONDITION_FAILED", { message: FACE_AUTH_REVERIFY_MESSAGE })
+		if (faceAuthUid) {
+			await this.insertDailyLivenessRow({
+				userId,
+				validForDate: today,
+				transactionId,
+				status: "pending",
+			})
+			const workflowId = this.hypervergeLiveness.faceAuthWorkflowId()
+			await this.insertLivenessHypervergeTransaction({
+				userId,
+				transactionId,
+				workflowId,
+				workflowKind: "faceauth",
+				faceAuthUid,
+			})
+			let startUrl: string
+			try {
+				startUrl = await this.launchHostedWorkflow(
+					{
+						workflowId,
+						transactionId,
+						redirectUrl: callbackUrl,
+						forceLaunchSDK: "yes",
+						validateWorkflowInputs: "yes",
+						inputs: this.hypervergeLiveness.faceAuthInputs(faceAuthUid),
+					},
+					{ inputsRequired: true }
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: msg || "Failed to start HyperVerge face authentication workflow",
+				})
+			}
+			return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
+		}
+
+		const reference = await this.resolveReferenceInputImage(userId)
+		let referenceImage = reference.image
+		if (referenceImage && referenceImage.length > 1_500_000) {
+			this.logger.warn(
+				`Dropping oversized KYC face reference for user ${userId} (${referenceImage.length} chars)`
+			)
+			referenceImage = null
+		}
+
+		if (!referenceImage) {
+			if (reference.lookupFailed) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", { message: REFERENCE_LOOKUP_FAILED_MESSAGE })
+			}
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message:
+					"We couldn't find a face photo from your identity verification. Run identity verification again on your Profile, then try today's liveness check.",
+			})
 		}
 
 		await this.insertDailyLivenessRow({
@@ -597,26 +799,31 @@ export class SessionLivenessService {
 			transactionId,
 			status: "pending",
 		})
-		const workflowId = this.hypervergeLiveness.faceAuthWorkflowId()
+
+		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
 		await this.insertLivenessHypervergeTransaction({
 			userId,
 			transactionId,
 			workflowId,
-			faceAuthUid,
 		})
 		let startUrl: string
 		try {
-			startUrl = await this.launchFaceAuthWorkflow({
+			startUrl = await this.launchHostedWorkflow({
+				workflowId,
 				transactionId,
 				redirectUrl: callbackUrl,
-				faceAuthUid,
+				forceLaunchSDK: "yes",
+				validateWorkflowInputs: "yes",
+				allowEmptyWorkflowInputs: "yes",
+				inputs: { inputImage: referenceImage },
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: msg || "Failed to start HyperVerge face authentication workflow",
+				message: msg || "Failed to start HyperVerge liveness workflow",
 			})
 		}
+
 		return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
 	}
 
@@ -842,14 +1049,67 @@ export class SessionLivenessService {
 			})
 		}
 
-		const now = new Date()
 		const faceAuthUid = this.faceAuthUid(enp, client)
+		if (faceAuthUid) {
+			const workflowId = this.hypervergeLiveness.faceAuthWorkflowId()
+			await this.insertPendingSessionLivenessRow({
+				userId,
+				appointmentId,
+				transactionId,
+				now: new Date(),
+			})
+			await this.insertLivenessHypervergeTransaction({
+				userId,
+				transactionId,
+				workflowId,
+				workflowKind: "faceauth",
+				faceAuthUid,
+			})
+			let startUrl: string
+			try {
+				startUrl = await this.launchHostedWorkflow(
+					{
+						workflowId,
+						transactionId,
+						redirectUrl: callbackUrl,
+						forceLaunchSDK: "yes",
+						validateWorkflowInputs: "yes",
+						inputs: this.hypervergeLiveness.faceAuthInputs(faceAuthUid),
+					},
+					{ inputsRequired: true }
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: msg || "Failed to start HyperVerge face authentication workflow",
+				})
+			}
+			return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
+		}
+
+		const reference = await this.resolveReferenceInputImage(userId)
+		let referenceImage = reference.image
+		// Oversized base64 face refs can make HyperVerge hosted link-kyc crash mid-launch.
+		if (referenceImage && referenceImage.length > 1_500_000) {
+			this.logger.warn(
+				`Dropping oversized KYC face reference for user ${userId} (${referenceImage.length} chars)`
+			)
+			referenceImage = null
+		}
+
+		const now = new Date()
+		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
 
 		/**
-		 * Face auth needs an enrolled face to compare against. Commission-hearing ENA hosts are
-		 * platform admins who often have no KYC on file — record an authenticated-host pass instead.
+		 * workflow_liveness is a face-match flow that needs `inputImage`. Starting link-kyc
+		 * without it still returns a URL, but HyperVerge then shows "Unexpected error".
+		 * Commission-hearing ENA hosts are platform admins who often have no KYC face on file —
+		 * record an authenticated-host pass instead of opening a broken hosted session.
 		 */
-		if (!faceAuthUid) {
+		if (!referenceImage) {
+			if (reference.lookupFailed) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", { message: REFERENCE_LOOKUP_FAILED_MESSAGE })
+			}
 			if (platformIdentityAllowed && apt.kind === "commission_hearing") {
 				const decision: LivenessDecisionResult = {
 					isLive: true,
@@ -896,31 +1156,48 @@ export class SessionLivenessService {
 			}
 
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: trimmedGuest ? GUEST_FACE_AUTH_PENDING_MESSAGE : FACE_AUTH_REVERIFY_MESSAGE,
+				message: trimmedGuest
+					? "Complete government ID verification first so we can confirm your face, then run the liveness check again."
+					: "We couldn't find a face photo from your identity verification. Run identity verification again on your Profile, then try the liveness check.",
 			})
 		}
 
-		const workflowId = this.hypervergeLiveness.faceAuthWorkflowId()
 		await this.insertPendingSessionLivenessRow({ userId, appointmentId, transactionId, now })
+
 		await this.insertLivenessHypervergeTransaction({
 			userId,
 			transactionId,
 			workflowId,
-			faceAuthUid,
 		})
+
+		const baseAttempt = {
+			workflowId,
+			transactionId,
+			redirectUrl: callbackUrl,
+			forceLaunchSDK: "yes" as const,
+		}
+
 		let startUrl: string
 		try {
-			startUrl = await this.launchFaceAuthWorkflow({
-				transactionId,
-				redirectUrl: callbackUrl,
-				faceAuthUid,
+			startUrl = await this.launchHostedWorkflow({
+				...baseAttempt,
+				validateWorkflowInputs: "yes",
+				allowEmptyWorkflowInputs: "yes",
+				inputs: { inputImage: referenceImage },
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
+			if (!identityVerified) {
+				throw new ORPCError("PRECONDITION_FAILED", {
+					message:
+						"Complete identity verification on your Profile first, then run the session liveness check again.",
+				})
+			}
 			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: msg || "Failed to start HyperVerge face authentication workflow",
+				message: msg || "Failed to start HyperVerge liveness workflow",
 			})
 		}
+
 		return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
 	}
 
