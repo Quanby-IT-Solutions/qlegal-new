@@ -4,6 +4,9 @@ This deployment runs one Nest backend for the QLegal and Notario white-label web
 Better Auth must use the browser-visible platform origin for OAuth callback and
 MFA redirects, even when both domains proxy to the same backend process.
 
+For the broader data model behind this deployment, see
+[Merged White-Label Backend Architecture](./merged-whitelabel-backend-architecture.md).
+
 ## Backend
 
 Set these on the shared backend process:

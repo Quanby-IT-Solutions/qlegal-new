@@ -4,15 +4,26 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { MessagesService } from "./messages.service"
 
-function readQlegal(context: unknown): QlegalSessionContext | null {
-	if (!context || typeof context !== "object" || !("qlegal" in context)) return null
-	return (context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null
+/**
+ * The platform session for this request. oRPC's `context.qlegal` is null on `@Implement` routes
+ * (the context factory is called without the request), so fall back to what
+ * `SessionContextMiddleware` resolved, as the other controllers do. Without it every call here
+ * ran as the default platform, `qlegal`, and a NotarioPH user could not find or open a chat with
+ * another NotarioPH user.
+ */
+function readQlegal(context: unknown, req: Request): QlegalSessionContext | null {
+	const fromContext =
+		context && typeof context === "object" && "qlegal" in context
+			? ((context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null)
+			: null
+	return fromContext ?? req.qlegalSessionContext ?? null
 }
 
 @Controller()
@@ -28,7 +39,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return []
 				applyCommonScenario(scenario, "Conversations")
-				const qlegal = readQlegal(context)
+				const qlegal = readQlegal(context, req)
 				return this.service.listConversations(userId, qlegal?.platformId)
 			}
 		)
@@ -49,15 +60,17 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return { items: [], hasMore: false, nextCursor: null }
 				applyCommonScenario(scenario, "Messages")
-				const qlegal = readQlegal(context)
-				return this.service.getMessages(
-					userId,
-					input.id,
-					{
-						limit: input.limit,
-						before: input.before,
-					},
-					qlegal?.platformId
+				const qlegal = readQlegal(context, req)
+				return runOrpcHandler(() =>
+					this.service.getMessages(
+						userId,
+						input.id,
+						{
+							limit: input.limit,
+							before: input.before,
+						},
+						qlegal?.platformId
+					)
 				)
 			}
 		)
@@ -77,8 +90,8 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Message")
-				const qlegal = readQlegal(context)
-				return this.service.sendMessage(userId, input, qlegal?.platformId)
+				const qlegal = readQlegal(context, req)
+				return runOrpcHandler(() => this.service.sendMessage(userId, input, qlegal?.platformId))
 			}
 		)
 	}
@@ -100,8 +113,10 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
-				return this.service.openConversation(userId, input.peerUserId, qlegal?.platformId)
+				const qlegal = readQlegal(context, req)
+				return runOrpcHandler(() =>
+					this.service.openConversation(userId, input.peerUserId, qlegal?.platformId)
+				)
 			}
 		)
 	}
@@ -114,7 +129,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
+				const qlegal = readQlegal(context, req)
 				return this.service.resolvePeerByEmail(userId, input.email, qlegal?.platformId)
 			}
 		)
@@ -128,7 +143,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
+				const qlegal = readQlegal(context, req)
 				return this.service.searchPeers(userId, input.query, qlegal?.platformId)
 			}
 		)
@@ -143,7 +158,7 @@ export class MessagesController {
 				const scenario = getMockScenario(req)
 				if (scenario === "empty") return []
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
+				const qlegal = readQlegal(context, req)
 				return this.service.listSupportPeers(userId, qlegal?.platformId)
 			}
 		)
@@ -157,7 +172,7 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
+				const qlegal = readQlegal(context, req)
 				return this.service.getPeerProfile(userId, input.peerUserId, qlegal?.platformId)
 			}
 		)
@@ -171,8 +186,8 @@ export class MessagesController {
 				if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Conversation")
-				const qlegal = readQlegal(context)
-				return this.service.markRead(userId, input.id, qlegal?.platformId)
+				const qlegal = readQlegal(context, req)
+				return runOrpcHandler(() => this.service.markRead(userId, input.id, qlegal?.platformId))
 			}
 		)
 	}

@@ -352,6 +352,103 @@ describe("FilesService", () => {
 		}
 	})
 
+	describe("combineOpenDocumentPagesForClient (MUL-2)", () => {
+		const page = (id: string, overrides: Record<string, unknown> = {}) => ({
+			id,
+			ownerUserId: "client-id",
+			mime: "application/pdf",
+			virusScanStatus: "clean",
+			deletedAt: null,
+			...overrides,
+		})
+		const rowsAre = (rows: unknown[]) =>
+			mockDb.select.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockResolvedValue(rows),
+				}),
+			})
+		const onePagePdf = async (width: number) => {
+			const { PDFDocument } = await import("pdf-lib")
+			const doc = await PDFDocument.create()
+			doc.addPage([width, 800])
+			return Buffer.from(await doc.save())
+		}
+
+		it("stores one PDF of every page, in order, through the open-upload path", async () => {
+			rowsAre([page("p1"), page("p2"), page("p3")])
+			const widths: Record<string, number> = { p1: 300, p2: 400, p3: 500 }
+			jest
+				.spyOn(service, "readStoredFileBuffer")
+				.mockImplementation(async (id: string) => onePagePdf(widths[id]!))
+			let stored: Express.Multer.File | undefined
+			let storedBytes: Buffer | undefined
+			const upload = jest
+				.spyOn(service, "uploadOpenDocumentForClient")
+				.mockImplementation(async args => {
+					stored = args.file
+					const { readFile } = await import("node:fs/promises")
+					storedBytes = await readFile(args.file.path)
+					return { fileObjectId: "combined-id", mimeType: "application/pdf" }
+				})
+
+			const result = await service.combineOpenDocumentPagesForClient({
+				userId: "client-id",
+				fileObjectIds: ["p1", "p2", "p3"],
+				title: "Deed of Sale",
+			})
+
+			expect(result).toEqual({
+				fileObjectId: "combined-id",
+				mimeType: "application/pdf",
+				sourceFileObjectIds: ["p1", "p2", "p3"],
+			})
+			expect(upload).toHaveBeenCalledTimes(1)
+			expect(stored).toMatchObject({
+				mimetype: "application/pdf",
+				originalname: "Deed_of_Sale.pdf",
+			})
+			const { PDFDocument } = await import("pdf-lib")
+			const combined = await PDFDocument.load(storedBytes!)
+			expect(combined.getPages().map(p => p.getWidth())).toEqual([300, 400, 500])
+		})
+
+		it("refuses a page that belongs to someone else, as not found", async () => {
+			rowsAre([page("p1"), page("p2", { ownerUserId: "someone-else" })])
+			await expect(
+				service.combineOpenDocumentPagesForClient({
+					userId: "client-id",
+					fileObjectIds: ["p1", "p2"],
+				})
+			).rejects.toThrow("One of the pages could not be found.")
+		})
+
+		it("refuses a page that is not stored as a PDF, or failed its scan", async () => {
+			rowsAre([page("p1"), page("p2", { mime: "image/jpeg" })])
+			await expect(
+				service.combineOpenDocumentPagesForClient({
+					userId: "client-id",
+					fileObjectIds: ["p1", "p2"],
+				})
+			).rejects.toThrow(BadRequestException)
+			rowsAre([page("p1"), page("p2", { virusScanStatus: "infected" })])
+			await expect(
+				service.combineOpenDocumentPagesForClient({
+					userId: "client-id",
+					fileObjectIds: ["p1", "p2"],
+				})
+			).rejects.toThrow("One of the pages failed the security scan.")
+		})
+
+		it("refuses fewer than two pages, more than twenty, or a page twice", async () => {
+			for (const ids of [["p1"], Array.from({ length: 21 }, (_, i) => `p${i}`), ["p1", "p1"]]) {
+				await expect(
+					service.combineOpenDocumentPagesForClient({ userId: "client-id", fileObjectIds: ids })
+				).rejects.toThrow(BadRequestException)
+			}
+			expect(mockDb.select).not.toHaveBeenCalled()
+		})
+	})
+
 	describe("copyReviewAttachmentToQsOriginal", () => {
 		const sourceRow = {
 			id: "source-file-id",

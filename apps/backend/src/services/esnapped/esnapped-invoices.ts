@@ -55,6 +55,8 @@ export type EsnappedInvoice = {
 	dueDate: string
 	createdAt?: string
 	updatedAt?: string
+	/** Hosted pay page; only returned by POST /invoices/{id}/send. */
+	paymentUrl?: string | null
 }
 
 export type EsnappedInvoiceStatusResponse = {
@@ -65,6 +67,22 @@ export type EsnappedInvoiceStatusResponse = {
 	dueDate?: string
 	paymentDate?: string | null
 	updatedAt?: string
+}
+
+const ESNAPPED_PAYMENT_HOST = "e-snapped.com"
+
+/** Accepts only https links on e-snapped.com (or a subdomain); anything else becomes null. */
+export function safeEsnappedPaymentUrl(value: unknown): string | null {
+	if (typeof value !== "string" || !value.trim()) return null
+	let url: URL
+	try {
+		url = new URL(value.trim())
+	} catch {
+		return null
+	}
+	const host = url.hostname.toLowerCase()
+	const allowedHost = host === ESNAPPED_PAYMENT_HOST || host.endsWith(`.${ESNAPPED_PAYMENT_HOST}`)
+	return url.protocol === "https:" && allowedHost ? url.toString() : null
 }
 
 /** POST /api/v1/invoices — idempotent per key for 24h on e-Snapped. */

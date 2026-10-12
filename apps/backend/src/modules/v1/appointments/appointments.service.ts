@@ -7,12 +7,10 @@ import {
 	count,
 	desc,
 	eq,
-	gte,
 	inArray,
 	isNotNull,
 	isNull,
 	like,
-	lt,
 	lte,
 	ne,
 	notInArray,
@@ -212,6 +210,7 @@ import {
 	toDateKeyInTimeZone,
 	toLocalDateKey,
 } from "./lib/enp-availability"
+import { loadEnpHeldPeriods } from "./lib/enp-held-periods"
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
@@ -897,7 +896,7 @@ export class AppointmentsService {
 		const toIso = new Date(toMs).toISOString()
 
 		try {
-			const [[enpRow], { timeZone, busy }, bookedStarts] = await Promise.all([
+			const [[enpRow], { timeZone, busy }, held] = await Promise.all([
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
@@ -907,7 +906,7 @@ export class AppointmentsService {
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
 				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
-				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
+				loadEnpHeldPeriods(db, enpId, fromMs, toMs),
 			])
 
 			return this.buildListEnpOpenSlotsResult({
@@ -915,8 +914,7 @@ export class AppointmentsService {
 				fromMs,
 				toMs,
 				timeZone,
-				busy,
-				bookedStarts,
+				busy: [...busy, ...held],
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
@@ -926,7 +924,7 @@ export class AppointmentsService {
 				`listEnpOpenSlots failed for enp=${enpId}: ${error instanceof Error ? error.message : String(error)}`
 			)
 
-			const [[enpRow], bookedStarts] = await Promise.all([
+			const [[enpRow], held] = await Promise.all([
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
@@ -935,7 +933,7 @@ export class AppointmentsService {
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
-				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
+				loadEnpHeldPeriods(db, enpId, fromMs, toMs),
 			])
 
 			return this.buildListEnpOpenSlotsResult({
@@ -943,8 +941,7 @@ export class AppointmentsService {
 				fromMs,
 				toMs,
 				timeZone: null,
-				busy: [],
-				bookedStarts,
+				busy: held,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 			})
@@ -975,7 +972,6 @@ export class AppointmentsService {
 		toMs: number
 		timeZone: string | null | undefined
 		busy: BusyPeriod[]
-		bookedStarts: string[]
 		openAvailabilityJson: unknown
 		weeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
@@ -992,7 +988,6 @@ export class AppointmentsService {
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
-			bookedStarts: input.bookedStarts,
 			availableByDate: configured
 				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
 				: null,
@@ -1004,45 +999,6 @@ export class AppointmentsService {
 			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
 			slots,
 		}
-	}
-
-	private async loadBookedStartsForOpenSlots(
-		enpId: string,
-		fromMs: number,
-		toMs: number
-	): Promise<string[]> {
-		const [appointmentRows, reviewRows] = await Promise.all([
-			db
-				.select({ scheduledAt: appointments.scheduledAt })
-				.from(appointments)
-				.where(
-					and(
-						eq(appointments.enpUserId, enpId),
-						gte(appointments.scheduledAt, new Date(fromMs)),
-						lt(appointments.scheduledAt, new Date(toMs)),
-						notInArray(appointments.status, ["cancelled", "declined"])
-					)
-				),
-			db
-				.select({ proposedSlots: documentReviewRequests.proposedSlots })
-				.from(documentReviewRequests)
-				.where(
-					and(
-						eq(documentReviewRequests.enpUserId, enpId),
-						inArray(documentReviewRequests.status, ["pending", "quote_sent"])
-					)
-				),
-		])
-
-		const heldFromReviews = reviewRows.flatMap(row =>
-			Array.isArray(row.proposedSlots) ? row.proposedSlots : []
-		)
-		const heldInWindow = heldFromReviews.filter(iso => {
-			const ms = Date.parse(iso)
-			return Number.isFinite(ms) && ms >= fromMs && ms < toMs
-		})
-
-		return [...appointmentRows.map(r => r.scheduledAt.toISOString()), ...heldInWindow]
 	}
 
 	async getMyEnpAvailability(
@@ -5452,7 +5408,8 @@ export class AppointmentsService {
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
 		bookingPaymentMethod?: "cash" | "online" | null,
-		feeMode: "card" | "tokens" = "card"
+		feeMode: "card" | "tokens" = "card",
+		includeProcessingFee = true
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
@@ -5482,6 +5439,7 @@ export class AppointmentsService {
 			paymentBrandLabel,
 			qreditsConsumed,
 			vatApplicable,
+			includeProcessingFee,
 		})
 		return { notarialFeePhp, breakdown }
 	}
@@ -7555,7 +7513,14 @@ export class AppointmentsService {
 						const coveredByTokens = walletApplied >= tokensDuePhp
 						let coveredByCard = false
 						if (!coveredByTokens && paidOnline > 0) {
-							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(id)
+							// e-Snapped invoices are issued before a payment method is chosen, so they carry no MDR.
+							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
+								id,
+								undefined,
+								undefined,
+								"card",
+								succeeded?.provider !== "esnapped"
+							)
 							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
 							coveredByCard = walletApplied + paidOnline >= cardDuePhp
 						}

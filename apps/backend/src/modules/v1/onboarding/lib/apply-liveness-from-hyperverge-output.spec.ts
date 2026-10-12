@@ -22,7 +22,6 @@ jest.mock("@/config/env.config", () => ({
 		HYPERVERGE_APP_ID: "app",
 		HYPERVERGE_APP_KEY: "key",
 		HYPERVERGE_BASE_URL: "https://example.hyperverge.co",
-		HYPERVERGE_LIVENESS_WORKFLOW_ID: "wf_liveness",
 	},
 }))
 

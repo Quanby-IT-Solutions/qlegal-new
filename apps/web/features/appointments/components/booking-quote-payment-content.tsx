@@ -31,6 +31,8 @@ export interface BookingQuotePaymentContentProps {
 	hideFeeBreakdown?: boolean
 	/** Notarial + Platform fee ₱ (unused for MDR; kept for call-site compatibility). */
 	quoteFeeBasePhp?: number
+	/** Client total shown on the Pay now button before payment status loads. */
+	expectedAmountDuePhp?: number
 	/**
 	 * @deprecated Quote settlement is e-invoice only; always cleared to null.
 	 */
@@ -46,6 +48,7 @@ export function BookingQuotePaymentContent({
 	onAcceptCash,
 	idPrefix = "quote-pay",
 	hideFeeBreakdown = false,
+	expectedAmountDuePhp,
 	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
 	const isInPerson = appointment.sessionMode === "in_person"
@@ -139,6 +142,7 @@ export function BookingQuotePaymentContent({
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
 					hideFeeBreakdown={hideFeeBreakdown}
+					expectedAmountDuePhp={expectedAmountDuePhp ?? appointment.quoteTotalPhp ?? 0}
 				/>
 			) : (
 				<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">

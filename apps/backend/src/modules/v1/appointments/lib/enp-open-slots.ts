@@ -1,7 +1,7 @@
 /** Fixed open-slot length for firm offline scheduling. */
 export const ENP_OPEN_SLOT_DURATION_MINUTES = 30 as const
 
-/** Weekday business hours in the ENP calendar timezone. */
+/** Starter weekday hours used only for ENPs who have not saved a schedule (saved schedules may span 24h). */
 export const ENP_BUSINESS_HOUR_START = 9 as const
 export const ENP_BUSINESS_HOUR_END = 17 as const
 
@@ -46,7 +46,49 @@ function zonedParts(
 	}
 }
 
-function overlapsBusy(slotStartMs: number, slotEndMs: number, busy: BusyPeriod[]): boolean {
+/** A booking or pending request that holds a lawyer's time from `start` for its length. */
+export type HeldBooking = { start: string | Date; durationMinutes: number | null | undefined }
+
+/**
+ * The time each booking holds, as busy intervals. A booking without a length yet
+ * (a notarization request before its quote) holds one open slot, as it always did.
+ */
+export function heldPeriods(bookings: readonly HeldBooking[]): BusyPeriod[] {
+	return bookings.flatMap(booking => {
+		const startMs =
+			booking.start instanceof Date ? booking.start.getTime() : Date.parse(booking.start)
+		if (!Number.isFinite(startMs)) return []
+		const minutes =
+			typeof booking.durationMinutes === "number" && booking.durationMinutes > 0
+				? booking.durationMinutes
+				: ENP_OPEN_SLOT_DURATION_MINUTES
+		return [
+			{
+				start: new Date(startMs).toISOString(),
+				end: new Date(startMs + minutes * 60_000).toISOString(),
+			},
+		]
+	})
+}
+
+/** The first of `spans` that overlaps anything in `held`, or null when every span is free. */
+export function firstHeldClash(
+	spans: readonly BusyPeriod[],
+	held: readonly BusyPeriod[]
+): BusyPeriod | null {
+	for (const span of spans) {
+		const startMs = Date.parse(span.start)
+		const endMs = Date.parse(span.end)
+		if (overlapsBusy(startMs, endMs, held)) return span
+	}
+	return null
+}
+
+function overlapsBusy(
+	slotStartMs: number,
+	slotEndMs: number,
+	busy: readonly BusyPeriod[]
+): boolean {
 	return busy.some(period => {
 		const busyStart = Date.parse(period.start)
 		const busyEnd = Date.parse(period.end)
@@ -57,7 +99,8 @@ function overlapsBusy(slotStartMs: number, slotEndMs: number, busy: BusyPeriod[]
 
 /**
  * Generate weekday open slots between `fromMs` and `toMs` (exclusive end),
- * subtracting busy intervals and already-booked appointment starts.
+ * subtracting busy intervals. Bookings and pending requests arrive here as busy
+ * intervals too (`heldPeriods`), so a booking blocks its whole length, not only its start.
  *
  * When `availableByDate` is provided (ENP configured a schedule), only those
  * local date/time pairs are bookable — empty sets mean the day is closed.
@@ -70,8 +113,6 @@ export function generateEnpOpenSlots(input: {
 	timeZone?: string
 	slotDurationMinutes?: number
 	busy?: BusyPeriod[]
-	/** Existing appointment start times to exclude (ISO). */
-	bookedStarts?: string[]
 	/**
 	 * ENP-saved availability keyed by local `YYYY-MM-DD` → `HH:mm` times.
 	 * Pass `null`/`undefined` to use default Mon–Fri business hours.
@@ -82,9 +123,6 @@ export function generateEnpOpenSlots(input: {
 	const timeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
 	const durationMs = (input.slotDurationMinutes ?? ENP_OPEN_SLOT_DURATION_MINUTES) * 60_000
 	const busy = input.busy ?? []
-	const bookedStarts = new Set(
-		(input.bookedStarts ?? []).map(iso => Date.parse(iso)).filter(ms => Number.isFinite(ms))
-	)
 
 	const useCustom = input.availableByDate != null
 	const availableLookup = useCustom
@@ -138,7 +176,6 @@ export function generateEnpOpenSlots(input: {
 			if (endParts.hour >= ENP_BUSINESS_HOUR_END && endParts.weekday === parts.weekday) continue
 		}
 
-		if (bookedStarts.has(t)) continue
 		if (overlapsBusy(t, t + durationMs, busy)) continue
 
 		slots.push(new Date(t).toISOString())
