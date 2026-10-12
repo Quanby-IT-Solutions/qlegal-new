@@ -2,33 +2,34 @@ import { Injectable, Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import {
+	TRANSACTIONAL_EMAIL_SUBJECTS,
+	type EmailAdapter,
+	type TransactionalEmailTemplate,
+} from "./email-adapter"
 import { renderTransactionalEmail } from "./transactional-templates"
-
-const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to Quanby Legal",
-	password_reset: "Reset your QLegal password",
-	login_mfa_otp: "Your QLegal Login Code",
-	email_verification_otp: "Verify your email — QLegal Code",
-	exam_pass: "Congratulations — you passed the certification exam",
-	exam_fail: "Certification exam results",
-	certificate_issued: "Your ENP certificate is ready",
-	exam_retake_instructions: "Exam retake payment confirmed",
-	appointment_confirmed: "Your appointment was confirmed",
-	appointment_declined: "Your appointment request was declined",
-	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
-	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
-	secretary_invite: "Create your Quanby Legal secretary account",
-	firm_client_invite: "Join your law firm on Quanby Legal",
-	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
-	enp_token_grant_approved: "Your token request was approved",
-	enp_token_grant_rejected: "Your token request was not approved",
-	ticket_status_updated: "Your support ticket status was updated",
-}
 
 @Injectable()
 export class ResendEmailAdapter implements EmailAdapter {
 	private readonly log = new Logger(ResendEmailAdapter.name)
+
+	/**
+	 * Verified sender for this Resend account.
+	 *
+	 * There is deliberately no fallback. Resend's shared `onboarding@resend.dev` sandbox sender
+	 * only delivers to the Resend account owner's own address, so defaulting to it silently
+	 * breaks every other recipient — which is exactly the outage this guard exists to prevent.
+	 */
+	private fromAddress(): string {
+		const from = env.RESEND_FROM_EMAIL?.trim()
+		if (!from) {
+			throw new Error(
+				"RESEND_FROM_EMAIL is not set. Set it to a sender on a Resend-verified domain, " +
+					'for example "Quanby Legal <noreply@quanbyit.com>".'
+			)
+		}
+		return from
+	}
 
 	async sendTransactional(
 		to: string,
@@ -40,9 +41,9 @@ export class ResendEmailAdapter implements EmailAdapter {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const from = this.fromAddress()
 		const rendered = renderTransactionalEmail(template, vars, {
-			subjectFallback: SUBJECTS[template],
+			subjectFallback: TRANSACTIONAL_EMAIL_SUBJECTS[template],
 		})
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
@@ -83,7 +84,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			this.log.warn(`RESEND_API_KEY missing; skipping ${label} email`)
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const from = this.fromAddress()
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
@@ -117,7 +118,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			this.log.warn("RESEND_API_KEY missing; skipping notarized PDF email")
 			return
 		}
-		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"
+		const from = this.fromAddress()
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
