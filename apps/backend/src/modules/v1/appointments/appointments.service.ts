@@ -5061,6 +5061,14 @@ export class AppointmentsService {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+		// This is the real cancellation path for every caller — both UI buttons and the two
+		// system-initiated cancellations. It writes the status directly rather than going through
+		// updateStatus, so the email must be sent here or a cancellation emails nobody.
+		await this.notifyAppointmentLifecycle(updated, "appointment_cancelled", {
+			enpName: shaped.enpName,
+			reason: reason.trim(),
+			notifyEnp: true,
+		})
 		return shaped
 	}
 
