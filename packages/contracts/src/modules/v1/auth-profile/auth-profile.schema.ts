@@ -14,7 +14,7 @@ import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from ".
 import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
-import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
+import { collectNotarialCredentialIssues, MCLE_STATUSES } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
 	id: z.string(),
@@ -70,12 +70,18 @@ export const UserProfileSchema = z.object({
 	ibpNumber: z.string().nullable(),
 	/** IBP membership date or validity note for notarial seal */
 	ibpDate: z.string().nullable(),
+	/** IBP chapter membership printed on the notarial certificate (e.g. `Albay Chapter`) */
+	ibpChapter: z.string().nullable().optional(),
+	/** Newly admitted lawyer vs practicing lawyer — drives the certificate MCLE line */
+	mcleStatus: z.enum(MCLE_STATUSES).nullable().optional(),
 	/** MCLE compliance note for notarial seal (e.g. `Valid until 12/30/2026`) */
 	mclePeriod: z.string().nullable(),
-	/** MCLE compliance number (ENP) */
+	/** MCLE compliance number (ENP), e.g. `VIII-0012345` */
 	mcleNumber: z.string().nullable(),
-	/** MCLE compliance date (`YYYY-MM-DD`) */
+	/** Date of MCLE compliance, or date of admission when newly admitted (`YYYY-MM-DD`) */
 	mcleDate: z.string().nullable(),
+	/** ULAS compliance printed on the notarial certificate (`N/A` when none yet) */
+	ulasCompliance: z.string().nullable().optional(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
@@ -324,6 +330,8 @@ export const UpdateProfileSchema = z
 		ptrDate: CalendarYmdStringSchema.optional(),
 		ibpNumber: z.string().max(128).optional(),
 		ibpDate: z.string().max(128).optional(),
+		ibpChapter: z.string().max(255).optional(),
+		mcleStatus: z.enum(MCLE_STATUSES).optional(),
 		mclePeriod: z.string().max(255).optional(),
 		mcleNumber: z.string().max(128).optional(),
 		mcleDate: CalendarYmdStringSchema.optional(),
@@ -331,6 +339,7 @@ export const UpdateProfileSchema = z
 		residentialBarangay: z.string().max(255).optional(),
 		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
+		ulasCompliance: z.string().max(255).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),

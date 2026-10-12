@@ -1582,6 +1582,7 @@ export class MeetingSignersService {
 		const projectUuidForSync = qs.doconchainProjectUuid!.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
+			quickResolve: true,
 			beforeResolveAttempt:
 				enp?.email && projectUuidForSync
 					? async () => {

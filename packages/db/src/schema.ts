@@ -1672,9 +1672,18 @@ export const enpProfiles = createTable(
 		ibpNo: t.text("ibp_no"),
 		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
 		ibpDate: t.text("ibp_date"),
+		/** IBP chapter the ENP belongs to (e.g. `Albay Chapter`); printed with the IBP line on the certificate. */
+		ibpChapter: t.text("ibp_chapter"),
+		/**
+		 * `newly_admitted` → certificate prints `Newly Admitted | <date of admission>` (stored in `mcle_date`);
+		 * `practicing` → `<MCLE compliance no.> | <date of MCLE compliance>`.
+		 */
+		mcleStatus: t.text("mcle_status").$type<"newly_admitted" | "practicing">(),
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		ulasCompliance: t.text("ulas_compliance"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),

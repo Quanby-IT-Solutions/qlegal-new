@@ -68,6 +68,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 
@@ -933,7 +934,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<Card>
 						<CardHeader>
 							<CardTitle>Documents</CardTitle>
-							<CardDescription>Files attached to this upload.</CardDescription>
+							<CardDescription>
+								{clientCanReplaceReviewFiles(request, isEnp)
+									? "Files attached to this upload. You can replace a file until the notary sends a quote."
+									: "Files attached to this upload."}
+							</CardDescription>
 						</CardHeader>
 						<CardContent>
 							<ul className="grid gap-2">
@@ -951,6 +956,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 										</div>
 										{typeof file.feePhp === "number" && file.feePhp > 0 ? (
 											<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
+										) : null}
+										{clientCanReplaceReviewFiles(request, isEnp) ? (
+											<ReplaceReviewFileButton
+												request={request}
+												fileObjectId={file.fileObjectId}
+												displayName={file.displayName}
+												className="shrink-0"
+											/>
 										) : null}
 									</li>
 								))}
