@@ -13,6 +13,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/notifications/data/message_alerts.dart';
@@ -114,6 +115,30 @@ Future<void> main() async {
   dio.interceptors.add(
     SessionExpiryInterceptor(
       onExpired: () => container.read(sessionControllerProvider).expire(),
+      // **Asked, not assumed** (`SET-2`). A 401 is the server refusing one request, and
+      // staging has a route that refuses a *live* session — `PUT /profile/me` answering
+      // "Authentication required for this platform", which the server raises after it has
+      // already accepted the credential. Believing that one meant signing a user out in
+      // the middle of editing their profile. `/profile/me` is the canonical "is my session
+      // good" read, cheap and allowed by `EmailVerifiedGuard` before anything else; its
+      // own 401 is what ends the session, and the flag keeps it from re-entering here.
+      confirmSessionIsOver: () async {
+        try {
+          await dio.get<Object?>(
+            HttpProfileClient.endpoint,
+            options: Options(
+              extra: <String, Object?>{
+                SessionExpiryInterceptor.probeFlag: true,
+              },
+            ),
+          );
+          return false;
+        } on DioException catch (error) {
+          return failureOf(error)?.kind == FailureKind.unauthorized;
+        } on Object {
+          return false;
+        }
+      },
     ),
   );
   // WIR-7 — the MFA challenge, wired the same way as its sibling above. The location is

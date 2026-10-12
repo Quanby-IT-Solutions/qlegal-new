@@ -18,7 +18,12 @@ class HelpActionItem {
   final String? description;
   final String semanticLabel;
   final Widget leadingIcon;
-  final VoidCallback onTap;
+
+  /// What the row does. A [QAction] so a row that starts async work — opening a
+  /// conversation — is a row the library can keep a second tap out of while it runs
+  /// (`WN-297`). Null draws the row as unavailable, which is what a row whose work is
+  /// already under way is.
+  final QAction? onTap;
 }
 
 /// Compact, divided rows on one card surface for information-rich help menus.
@@ -148,30 +153,37 @@ class _HelpActionRow extends StatelessWidget {
       label: item.semanticLabel,
       excludeSemantics: true,
       child: QTapTarget(
-        child: InkWell(
-          onTap: item.onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: stacked
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      icon,
-                      const SizedBox(height: AppSpacing.xs),
-                      text,
-                      const SizedBox(height: AppSpacing.xs),
-                      chevron,
-                    ],
-                  )
-                : Row(
-                    children: <Widget>[
-                      icon,
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: text),
-                      const SizedBox(width: AppSpacing.xs),
-                      chevron,
-                    ],
-                  ),
+        // **Once while it is opening** (`WN-297`). The chat row starts a conversation,
+        // which is a request and a pushed screen — so a row tapped five times while the
+        // first tap is still in flight is five of each. The guard is the library's, not
+        // this screen's, because every row here could grow async work.
+        child: QSingleTap(
+          action: item.onTap,
+          builder: (BuildContext context, VoidCallback? activate) => InkWell(
+            onTap: activate,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        icon,
+                        const SizedBox(height: AppSpacing.xs),
+                        text,
+                        const SizedBox(height: AppSpacing.xs),
+                        chevron,
+                      ],
+                    )
+                  : Row(
+                      children: <Widget>[
+                        icon,
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: text),
+                        const SizedBox(width: AppSpacing.xs),
+                        chevron,
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

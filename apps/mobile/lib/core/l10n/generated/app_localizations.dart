@@ -4974,12 +4974,6 @@ abstract class AppL10n {
   /// **'That did not send. Check your connection and try again — your words are still here.'**
   String get supChatFailed;
 
-  /// WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26).
-  ///
-  /// In en, this message translates to:
-  /// **'Nobody is on chat right now. Please ring us instead.'**
-  String get supChatUnavailable;
-
   /// WIR-19 — labels a platform note, so it is not read as something a person typed.
   ///
   /// In en, this message translates to:
@@ -7242,6 +7236,120 @@ abstract class AppL10n {
   /// **'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.'**
   String get delSignedPendingBody;
 
+  /// SET-2 — the client's profile screen, reached from the account card at the top of Settings. The app had no profile surface at all: a name and an email on that card were everything a user could see about themselves, and the phone and address the notarial record uses were invisible on a phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile'**
+  String get proTitle;
+
+  /// SET-2 — the profile screen's one-line lead. Says whose record it is without promising where it appears; the address and legal name do travel into notarial documents, and naming that here would need legal sign-off.
+  ///
+  /// In en, this message translates to:
+  /// **'This is what NotarioPH holds about you.'**
+  String get proLead;
+
+  /// SET-2 — the heading over the three name parts. 'Legal', because this is the name a notary matches against an ID, not a display name.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal name'**
+  String get proSectionName;
+
+  /// SET-2 — the heading over the email address and mobile number.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact details'**
+  String get proSectionContact;
+
+  /// SET-2 — the heading over the client principal's address: street, barangay, city or province.
+  ///
+  /// In en, this message translates to:
+  /// **'Home address'**
+  String get proSectionAddress;
+
+  /// SET-2 — the heading over the account type and identity state.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get proSectionAccount;
+
+  /// SET-2 — a profile field label, matching the words registration used for the same part of the name.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get proFieldFirstName;
+
+  /// SET-2 — a profile field label. Kept separate because a Philippine middle name is part of the legal name and splitting it back out of a display name is guesswork.
+  ///
+  /// In en, this message translates to:
+  /// **'Middle name'**
+  String get proFieldMiddleName;
+
+  /// SET-2 — a profile field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get proFieldLastName;
+
+  /// SET-2 — a profile field label. Read-only on this screen: the address is how you sign in, and changing it is an account change rather than a detail edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get proFieldEmail;
+
+  /// SET-2 — a profile field label. 'Mobile', because the server only accepts a Philippine mobile number here.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get proFieldPhone;
+
+  /// SET-2 — a profile field label for the house number and street.
+  ///
+  /// In en, this message translates to:
+  /// **'Street address'**
+  String get proFieldStreet;
+
+  /// SET-2 — a profile field label. A Philippine address has one, and the notarial record keeps it as its own field.
+  ///
+  /// In en, this message translates to:
+  /// **'Barangay'**
+  String get proFieldBarangay;
+
+  /// SET-2 — a profile field label.
+  ///
+  /// In en, this message translates to:
+  /// **'City or province'**
+  String get proFieldCityProvince;
+
+  /// SET-2 — the row that names what kind of account this is. The words come from the role vocabulary the rest of the app already uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Account type'**
+  String get proFieldAccountType;
+
+  /// SET-2 — what stands in for a detail the account does not have. Said in words rather than left blank: an empty row reads as something the app lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get proNotSet;
+
+  /// SET-2 — the email address has been verified by code.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed'**
+  String get proEmailConfirmed;
+
+  /// SET-2 — the email address has not been verified yet. 'Yet', because it is a step not taken rather than something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed yet'**
+  String get proEmailUnconfirmed;
+
+  /// SET-2 — what the account card at the top of Settings now does. The card used to be a label; it is the door to the profile screen.
+  ///
+  /// In en, this message translates to:
+  /// **'See and edit your details'**
+  String get proOpenFromSettings;
+
   /// SET-1 — the Settings heading, from the proposed design.
   ///
   /// In en, this message translates to:
@@ -7739,6 +7847,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Online now'**
   String get helpChatOnline;
+
+  /// WN-297 — the sheet that stands in front of the user while a support conversation is being opened. The wait used to be a line of text above the Help menu, which read as nothing happening and invited the repeated tapping that opened a conversation per tap.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting you with support'**
+  String get helpChatOpeningTitle;
+
+  /// WN-297 — what is happening during the wait, said plainly. No promise about how long: the roster and the conversation are two requests and neither is timed anywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re finding someone to help you. This takes a moment.'**
+  String get helpChatOpeningBody;
+
+  /// WN-297 — leaves the wait (SF-34: a modal always has an obvious way out). Not 'Cancel': nothing the user did is being undone, they are stepping away from the wait.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get helpChatOpeningCancel;
+
+  /// WN-297 / FR-SUP-01 — an empty support roster is a real state, not an error. The sheet says so and offers the hotline, which is the channel that still works (SF-26).
+  ///
+  /// In en, this message translates to:
+  /// **'No one is on chat right now'**
+  String get helpChatUnavailableTitle;
+
+  /// WN-297 / SF-26 — what to do when nobody is on chat and a hotline is configured. Replaced `supChatUnavailable`, which repeated its own heading and then named the channel — the sheet's title already says no one is on chat, so the body is only the way forward.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us instead and someone will pick up during support hours.'**
+  String get helpChatUnavailableCallBody;
+
+  /// WN-297 — the same ending where no hotline is configured, which is a real environment (staging has none). Names the path that does work rather than offering a call that cannot be made.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again in a little while. You can also leave us a message from the Help screen.'**
+  String get helpChatUnavailableMessageBody;
+
+  /// WN-297 — the open did not go through. Said in the sheet with a retry and the hotline beside it, rather than as a snackbar that disappears before it can be acted on.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t start the chat'**
+  String get helpChatFailedTitle;
+
+  /// WN-297 — reassurance first, then the two ways forward. DSG-1's voice: the app takes the blame for its own failures.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing you did caused this. Try again, or call us and we\'ll pick it up from there.'**
+  String get helpChatFailedBody;
 
   /// SUP-1 — the card at the foot of the Help Centre, verbatim from the approved reference.
   ///

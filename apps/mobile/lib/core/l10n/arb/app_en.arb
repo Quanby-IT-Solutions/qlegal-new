@@ -3730,10 +3730,6 @@
   "@supChatFailed": {
     "description": "WIR-19 — says the text was not lost, which is the first thing anyone wants to know."
   },
-  "supChatUnavailable": "Nobody is on chat right now. Please ring us instead.",
-  "@supChatUnavailable": {
-    "description": "WIR-19 — an empty support roster is a real state, and the hotline is the channel that still works (SF-26)."
-  },
   "supChatNoteFrom": "Note",
   "@supChatNoteFrom": {
     "description": "WIR-19 — labels a platform note, so it is not read as something a person typed."
@@ -5422,6 +5418,82 @@
   "@delSignedPendingBody": {
     "description": "DEL-1 — states the dependency plainly rather than drawing a signing view on an unmade decision."
   },
+  "proTitle": "Your profile",
+  "@proTitle": {
+    "description": "SET-2 — the client's profile screen, reached from the account card at the top of Settings. The app had no profile surface at all: a name and an email on that card were everything a user could see about themselves, and the phone and address the notarial record uses were invisible on a phone."
+  },
+  "proLead": "This is what NotarioPH holds about you.",
+  "@proLead": {
+    "description": "SET-2 — the profile screen's one-line lead. Says whose record it is without promising where it appears; the address and legal name do travel into notarial documents, and naming that here would need legal sign-off."
+  },
+  "proSectionName": "Legal name",
+  "@proSectionName": {
+    "description": "SET-2 — the heading over the three name parts. 'Legal', because this is the name a notary matches against an ID, not a display name."
+  },
+  "proSectionContact": "Contact details",
+  "@proSectionContact": {
+    "description": "SET-2 — the heading over the email address and mobile number."
+  },
+  "proSectionAddress": "Home address",
+  "@proSectionAddress": {
+    "description": "SET-2 — the heading over the client principal's address: street, barangay, city or province."
+  },
+  "proSectionAccount": "Account",
+  "@proSectionAccount": {
+    "description": "SET-2 — the heading over the account type and identity state."
+  },
+  "proFieldFirstName": "First name",
+  "@proFieldFirstName": {
+    "description": "SET-2 — a profile field label, matching the words registration used for the same part of the name."
+  },
+  "proFieldMiddleName": "Middle name",
+  "@proFieldMiddleName": {
+    "description": "SET-2 — a profile field label. Kept separate because a Philippine middle name is part of the legal name and splitting it back out of a display name is guesswork."
+  },
+  "proFieldLastName": "Last name",
+  "@proFieldLastName": {
+    "description": "SET-2 — a profile field label."
+  },
+  "proFieldEmail": "Email address",
+  "@proFieldEmail": {
+    "description": "SET-2 — a profile field label. Read-only on this screen: the address is how you sign in, and changing it is an account change rather than a detail edit."
+  },
+  "proFieldPhone": "Mobile number",
+  "@proFieldPhone": {
+    "description": "SET-2 — a profile field label. 'Mobile', because the server only accepts a Philippine mobile number here."
+  },
+  "proFieldStreet": "Street address",
+  "@proFieldStreet": {
+    "description": "SET-2 — a profile field label for the house number and street."
+  },
+  "proFieldBarangay": "Barangay",
+  "@proFieldBarangay": {
+    "description": "SET-2 — a profile field label. A Philippine address has one, and the notarial record keeps it as its own field."
+  },
+  "proFieldCityProvince": "City or province",
+  "@proFieldCityProvince": {
+    "description": "SET-2 — a profile field label."
+  },
+  "proFieldAccountType": "Account type",
+  "@proFieldAccountType": {
+    "description": "SET-2 — the row that names what kind of account this is. The words come from the role vocabulary the rest of the app already uses."
+  },
+  "proNotSet": "Not set",
+  "@proNotSet": {
+    "description": "SET-2 — what stands in for a detail the account does not have. Said in words rather than left blank: an empty row reads as something the app lost."
+  },
+  "proEmailConfirmed": "Confirmed",
+  "@proEmailConfirmed": {
+    "description": "SET-2 — the email address has been verified by code."
+  },
+  "proEmailUnconfirmed": "Not confirmed yet",
+  "@proEmailUnconfirmed": {
+    "description": "SET-2 — the email address has not been verified yet. 'Yet', because it is a step not taken rather than something wrong."
+  },
+  "proOpenFromSettings": "See and edit your details",
+  "@proOpenFromSettings": {
+    "description": "SET-2 — what the account card at the top of Settings now does. The card used to be a label; it is the door to the profile screen."
+  },
   "setTitle": "Settings",
   "@setTitle": {
     "description": "SET-1 — the Settings heading, from the proposed design."
@@ -5781,6 +5853,38 @@
   "helpChatOnline": "Online now",
   "@helpChatOnline": {
     "description": "SUP-1 / WIR-19 — shown beside the chat row when the support roster has someone on it. The reference also prints an average response time; nothing in the app measures one, so it is not claimed."
+  },
+  "helpChatOpeningTitle": "Connecting you with support",
+  "@helpChatOpeningTitle": {
+    "description": "WN-297 — the sheet that stands in front of the user while a support conversation is being opened. The wait used to be a line of text above the Help menu, which read as nothing happening and invited the repeated tapping that opened a conversation per tap."
+  },
+  "helpChatOpeningBody": "We're finding someone to help you. This takes a moment.",
+  "@helpChatOpeningBody": {
+    "description": "WN-297 — what is happening during the wait, said plainly. No promise about how long: the roster and the conversation are two requests and neither is timed anywhere."
+  },
+  "helpChatOpeningCancel": "Not now",
+  "@helpChatOpeningCancel": {
+    "description": "WN-297 — leaves the wait (SF-34: a modal always has an obvious way out). Not 'Cancel': nothing the user did is being undone, they are stepping away from the wait."
+  },
+  "helpChatUnavailableTitle": "No one is on chat right now",
+  "@helpChatUnavailableTitle": {
+    "description": "WN-297 / FR-SUP-01 — an empty support roster is a real state, not an error. The sheet says so and offers the hotline, which is the channel that still works (SF-26)."
+  },
+  "helpChatUnavailableCallBody": "Call us instead and someone will pick up during support hours.",
+  "@helpChatUnavailableCallBody": {
+    "description": "WN-297 / SF-26 — what to do when nobody is on chat and a hotline is configured. Replaced `supChatUnavailable`, which repeated its own heading and then named the channel — the sheet's title already says no one is on chat, so the body is only the way forward."
+  },
+  "helpChatUnavailableMessageBody": "Try again in a little while. You can also leave us a message from the Help screen.",
+  "@helpChatUnavailableMessageBody": {
+    "description": "WN-297 — the same ending where no hotline is configured, which is a real environment (staging has none). Names the path that does work rather than offering a call that cannot be made."
+  },
+  "helpChatFailedTitle": "We couldn't start the chat",
+  "@helpChatFailedTitle": {
+    "description": "WN-297 — the open did not go through. Said in the sheet with a retry and the hotline beside it, rather than as a snackbar that disappears before it can be acted on."
+  },
+  "helpChatFailedBody": "Nothing you did caused this. Try again, or call us and we'll pick it up from there.",
+  "@helpChatFailedBody": {
+    "description": "WN-297 — reassurance first, then the two ways forward. DSG-1's voice: the app takes the blame for its own failures."
   },
   "helpSupportHoursTitle": "Support Hours",
   "@helpSupportHoursTitle": {

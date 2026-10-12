@@ -58,6 +58,12 @@ class UserProfile {
     required this.name,
     required this.email,
     this.firstName,
+    this.middleName,
+    this.lastName,
+    this.phone,
+    this.residentialAddress,
+    this.residentialBarangay,
+    this.residentialCityProvince,
     this.isEmailVerified = false,
     this.role,
     this.appointmentsModuleEnabled = false,
@@ -73,7 +79,25 @@ class UserProfile {
   final String id;
   final String name;
   final String email;
+
+  /// The name in parts, as registration collected it and as the notarial record needs it.
+  ///
+  /// Kept beside [name] rather than derived from it: the server stores both, and guessing
+  /// the parts back out of a display name is how "Dela Cruz" becomes a middle name — the
+  /// reasoning `updateNameParts` already records.
   final String? firstName;
+  final String? middleName;
+  final String? lastName;
+
+  /// The contact number, E.164 as the server normalises it (`+639XXXXXXXXX`). Null when
+  /// the account has none — which is most new accounts, since nothing asks for it.
+  final String? phone;
+
+  /// The client principal's home address (SC ENF(P) `principalAddress`). Null when unset.
+  final String? residentialAddress;
+  final String? residentialBarangay;
+  final String? residentialCityProvince;
+
   final bool isEmailVerified;
   final String? role;
   final bool appointmentsModuleEnabled;
@@ -136,6 +160,14 @@ class UserProfile {
   /// An id and a name are the minimum: a card headed by a blank is worse than one headed by
   /// the neutral fallback, because the blank looks like a bug and the fallback looks like a
   /// decision.
+  /// A non-empty string, or null. The server sends `null` for an unset field and an
+  /// empty string for one that was cleared; both mean the same thing to a reader.
+  static String? _text(Object? value) {
+    if (value is! String) return null;
+    final String trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   static UserProfile? fromJson(Map<String, Object?> json) {
     final Object? id = json['id'];
     final Object? name = json['name'];
@@ -147,6 +179,14 @@ class UserProfile {
       name: name.trim(),
       email: email is String ? email : '',
       firstName: json['firstName'] as String?,
+      middleName: json['middleName'] as String?,
+      lastName: json['lastName'] as String?,
+      // Nulls stay null and are drawn as "Not set": an empty string would render as a
+      // blank row that reads like the app lost something (SET-2).
+      phone: _text(json['phone']),
+      residentialAddress: _text(json['residentialAddress']),
+      residentialBarangay: _text(json['residentialBarangay']),
+      residentialCityProvince: _text(json['residentialCityProvince']),
       isEmailVerified: json['emailVerified'] == true,
       role: json['role'] as String?,
       appointmentsModuleEnabled: json['appointmentsModuleEnabled'] == true,

@@ -808,6 +808,15 @@ class PlatformSupportChat {
     }
 
     final DmConversation conversation = await _messages.open(peer.id);
+    // **And not onto a thread that already has messages** (`WN-297`). The roster is a
+    // snapshot: two opens racing each other — the spammed control, or a second device —
+    // both read "no conversation yet", and the server's `open` answers the same existing
+    // thread to both. The conversation it answers with says whether anything has been
+    // said in it, so the note is skipped without a second request.
+    final bool isUsed =
+        conversation.lastMessageAt != null ||
+        (conversation.lastMessagePreview?.isNotEmpty ?? false);
+    if (isUsed) return conversation;
     try {
       // Once, on the conversation this call created. It is the agent's "where are you",
       // and a first line — not a running commentary on every visit to the Help screen.

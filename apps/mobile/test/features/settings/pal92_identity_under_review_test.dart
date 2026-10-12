@@ -169,6 +169,7 @@ void main() {
           container: container,
           child: app(
             SettingsRoute(
+              onOpenProfile: () {},
               onAppearance: () {},
               onLanguage: () {},
               onNotifications: () {},
@@ -407,6 +408,7 @@ void main() {
           container: container,
           child: app(
             SettingsRoute(
+              onOpenProfile: () {},
               onAppearance: () {},
               onLanguage: () {},
               onNotifications: () {},

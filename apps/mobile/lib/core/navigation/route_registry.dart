@@ -380,6 +380,15 @@ class RouteRegistry {
       helpTopic: 'settings',
       isFullScreen: true,
     ),
+    // SET-2 — the client's profile. A session like the rest of Settings: the details a
+    // user reads about themselves are not something to verify an identity for.
+    AppRoute(
+      name: 'settingsProfile',
+      path: AppRoutes.settingsProfile,
+      gate: RouteGate.session,
+      helpTopic: 'settings',
+      isFullScreen: true,
+    ),
     AppRoute(
       name: 'settingsAppearance',
       path: AppRoutes.settingsAppearance,

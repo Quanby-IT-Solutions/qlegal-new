@@ -295,6 +295,31 @@ void _nestedEnvelopeCodes() {
       );
     });
 
+    test("an oRPC route's own reason wins over the transport's status (SET-2)", () {
+      // Reported from staging: `PUT /profile/me` answered this body, the app read only
+      // the envelope's `UNAUTHORIZED` and ended a session that was alive — the 401 is
+      // raised after the credential was accepted, and means the server's own platform
+      // context was missing.
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'code': 'UNAUTHORIZED',
+          'message': 'Authentication required for this platform',
+          'data': <String, Object?>{'code': 'PLATFORM_CONTEXT_MISSING'},
+        }),
+        'PLATFORM_CONTEXT_MISSING',
+      );
+    });
+
+    test('an oRPC error with no reason still reads as its status', () {
+      expect(
+        FailureMapper.readServerCode(<String, Object?>{
+          'code': 'UNAUTHORIZED',
+          'message': 'Authentication required',
+        }),
+        'UNAUTHORIZED',
+      );
+    });
+
     test('the reason code under error.details wins over the class name', () {
       expect(
         FailureMapper.readServerCode(<String, Object?>{

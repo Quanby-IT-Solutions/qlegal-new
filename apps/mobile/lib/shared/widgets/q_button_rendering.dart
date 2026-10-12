@@ -16,37 +16,46 @@ extension _QButtonRendering on QButton {
     );
     // NFR-REL-06: tracking lives in the shared control. Without an AnalyticsScope,
     // isolated tests and the component gallery resolve to a no-op service.
-    final VoidCallback? handler = _enabled
-        ? () {
-            _report(context);
-            onPressed!();
-          }
-        : null;
-
-    return switch (variant) {
-      QButtonVariant.primary => FilledButton(
-        onPressed: handler,
-        style: _focusStyle(context),
-        child: content,
-      ),
-      QButtonVariant.secondary => OutlinedButton(
-        onPressed: handler,
-        child: content,
-      ),
-      QButtonVariant.tertiary => TextButton(
-        onPressed: handler,
-        style: _focusStyle(context),
-        child: content,
-      ),
-      QButtonVariant.destructive => FilledButton(
-        onPressed: handler,
-        style: FilledButton.styleFrom(
-          backgroundColor: theme.colorScheme.error,
-          foregroundColor: theme.colorScheme.onError,
-        ).merge(_focusStyle(context)),
-        child: content,
-      ),
-    };
+    //
+    // **Once while it is working** (`WN-297`). The action is handed to [QSingleTap], so a
+    // button whose work takes a moment answers the first tap and ignores the ones that
+    // land before it finishes — the library's own guarantee rather than a flag every
+    // screen remembers to set. A synchronous action is unaffected: it has already
+    // finished by the time the next tap can arrive. The analytics event sits inside the
+    // guarded action, so a swallowed tap is not reported as a press that did something.
+    return QSingleTap(
+      action: _enabled
+          ? () {
+              _report(context);
+              return onPressed!();
+            }
+          : null,
+      builder: (BuildContext context, VoidCallback? handler) =>
+          switch (variant) {
+            QButtonVariant.primary => FilledButton(
+              onPressed: handler,
+              style: _focusStyle(context),
+              child: content,
+            ),
+            QButtonVariant.secondary => OutlinedButton(
+              onPressed: handler,
+              child: content,
+            ),
+            QButtonVariant.tertiary => TextButton(
+              onPressed: handler,
+              style: _focusStyle(context),
+              child: content,
+            ),
+            QButtonVariant.destructive => FilledButton(
+              onPressed: handler,
+              style: FilledButton.styleFrom(
+                backgroundColor: theme.colorScheme.error,
+                foregroundColor: theme.colorScheme.onError,
+              ).merge(_focusStyle(context)),
+              child: content,
+            ),
+          },
+    );
   }
 
   ButtonStyle _focusStyle(BuildContext context) {

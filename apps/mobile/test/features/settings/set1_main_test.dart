@@ -208,6 +208,7 @@ void main() {
             sharedPreferencesProvider.overrideWithValue(harness.preferences),
           ],
           child: SettingsScreen(
+            onOpenProfile: () {},
             releaseVersion: '1.0.0',
             releaseBuild: '42',
             isVerified: false,

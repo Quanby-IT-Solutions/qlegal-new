@@ -2937,10 +2937,6 @@ class AppL10nEn extends AppL10n {
       'That did not send. Check your connection and try again — your words are still here.';
 
   @override
-  String get supChatUnavailable =>
-      'Nobody is on chat right now. Please ring us instead.';
-
-  @override
   String get supChatNoteFrom => 'Note';
 
   @override
@@ -4249,6 +4245,63 @@ class AppL10nEn extends AppL10n {
       'When signing is available, a signed document will appear on this screen in the same way. What it shows will depend on the service chosen.';
 
   @override
+  String get proTitle => 'Your profile';
+
+  @override
+  String get proLead => 'This is what NotarioPH holds about you.';
+
+  @override
+  String get proSectionName => 'Legal name';
+
+  @override
+  String get proSectionContact => 'Contact details';
+
+  @override
+  String get proSectionAddress => 'Home address';
+
+  @override
+  String get proSectionAccount => 'Account';
+
+  @override
+  String get proFieldFirstName => 'First name';
+
+  @override
+  String get proFieldMiddleName => 'Middle name';
+
+  @override
+  String get proFieldLastName => 'Last name';
+
+  @override
+  String get proFieldEmail => 'Email address';
+
+  @override
+  String get proFieldPhone => 'Mobile number';
+
+  @override
+  String get proFieldStreet => 'Street address';
+
+  @override
+  String get proFieldBarangay => 'Barangay';
+
+  @override
+  String get proFieldCityProvince => 'City or province';
+
+  @override
+  String get proFieldAccountType => 'Account type';
+
+  @override
+  String get proNotSet => 'Not set';
+
+  @override
+  String get proEmailConfirmed => 'Confirmed';
+
+  @override
+  String get proEmailUnconfirmed => 'Not confirmed yet';
+
+  @override
+  String get proOpenFromSettings => 'See and edit your details';
+
+  @override
   String get setTitle => 'Settings';
 
   @override
@@ -4522,6 +4575,34 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get helpChatOnline => 'Online now';
+
+  @override
+  String get helpChatOpeningTitle => 'Connecting you with support';
+
+  @override
+  String get helpChatOpeningBody =>
+      'We\'re finding someone to help you. This takes a moment.';
+
+  @override
+  String get helpChatOpeningCancel => 'Not now';
+
+  @override
+  String get helpChatUnavailableTitle => 'No one is on chat right now';
+
+  @override
+  String get helpChatUnavailableCallBody =>
+      'Call us instead and someone will pick up during support hours.';
+
+  @override
+  String get helpChatUnavailableMessageBody =>
+      'Try again in a little while. You can also leave us a message from the Help screen.';
+
+  @override
+  String get helpChatFailedTitle => 'We couldn\'t start the chat';
+
+  @override
+  String get helpChatFailedBody =>
+      'Nothing you did caused this. Try again, or call us and we\'ll pick it up from there.';
 
   @override
   String get helpSupportHoursTitle => 'Support Hours';
@@ -9234,10 +9315,6 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥáţ ðîð ñôţ šéñð. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ — ÿôûř ŵôřðš ářé šţîļļ ĥéřé. ng ang mga sa ay at ito para ng ang»';
 
   @override
-  String get supChatUnavailable =>
-      '«Ñôbôðÿ îš ôñ çĥáţ řîğĥţ ñôŵ. Pļéášé řîñğ ûš îñšţéáð. ng ang mga sa ay at ito»';
-
-  @override
   String get supChatNoteFrom => '«Ñôţé ng»';
 
   @override
@@ -10602,6 +10679,64 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵĥéñ šîğñîñğ îš áváîļábļé, á šîğñéð ðôçûméñţ ŵîļļ áppéář ôñ ţĥîš šçřééñ îñ ţĥé šámé ŵáÿ. Ŵĥáţ îţ šĥôŵš ŵîļļ ðépéñð ôñ ţĥé šéřvîçé çĥôšéñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
+  String get proTitle => '«Ÿôûř přôfîļé ng ang»';
+
+  @override
+  String get proLead =>
+      '«Ţĥîš îš ŵĥáţ ÑôţářîôPĤ ĥôļðš ábôûţ ÿôû. ng ang mga sa ay»';
+
+  @override
+  String get proSectionName => '«Ļéğáļ ñámé ng ang»';
+
+  @override
+  String get proSectionContact => '«Çôñţáçţ ðéţáîļš ng ang»';
+
+  @override
+  String get proSectionAddress => '«Ĥômé áððřéšš ng ang»';
+
+  @override
+  String get proSectionAccount => '«Áççôûñţ ng»';
+
+  @override
+  String get proFieldFirstName => '«Fîřšţ ñámé ng ang»';
+
+  @override
+  String get proFieldMiddleName => '«Mîððļé ñámé ng ang»';
+
+  @override
+  String get proFieldLastName => '«Ļášţ ñámé ng ang»';
+
+  @override
+  String get proFieldEmail => '«Émáîļ áððřéšš ng ang»';
+
+  @override
+  String get proFieldPhone => '«Môbîļé ñûmbéř ng ang»';
+
+  @override
+  String get proFieldStreet => '«Šţřééţ áððřéšš ng ang»';
+
+  @override
+  String get proFieldBarangay => '«Bářáñğáÿ ng ang»';
+
+  @override
+  String get proFieldCityProvince => '«Çîţÿ ôř přôvîñçé ng ang»';
+
+  @override
+  String get proFieldAccountType => '«Áççôûñţ ţÿpé ng ang»';
+
+  @override
+  String get proNotSet => '«Ñôţ šéţ ng»';
+
+  @override
+  String get proEmailConfirmed => '«Çôñfîřméð ng ang»';
+
+  @override
+  String get proEmailUnconfirmed => '«Ñôţ çôñfîřméð ÿéţ ng ang»';
+
+  @override
+  String get proOpenFromSettings => '«Šéé áñð éðîţ ÿôûř ðéţáîļš ng ang mga»';
+
+  @override
   String get setTitle => '«Šéţţîñğš ng ang»';
 
   @override
@@ -10884,6 +11019,35 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get helpChatOnline => '«Ôñļîñé ñôŵ ng ang»';
+
+  @override
+  String get helpChatOpeningTitle => '«Çôññéçţîñğ ÿôû ŵîţĥ šûppôřţ ng ang mga»';
+
+  @override
+  String get helpChatOpeningBody =>
+      '«Ŵé\'řé fîñðîñğ šôméôñé ţô ĥéļp ÿôû. Ţĥîš ţáķéš á môméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get helpChatOpeningCancel => '«Ñôţ ñôŵ ng»';
+
+  @override
+  String get helpChatUnavailableTitle =>
+      '«Ñô ôñé îš ôñ çĥáţ řîğĥţ ñôŵ ng ang mga»';
+
+  @override
+  String get helpChatUnavailableCallBody =>
+      '«Çáļļ ûš îñšţéáð áñð šôméôñé ŵîļļ pîçķ ûp ðûřîñğ šûppôřţ ĥôûřš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get helpChatUnavailableMessageBody =>
+      '«Ţřÿ áğáîñ îñ á ļîţţļé ŵĥîļé. Ÿôû çáñ áļšô ļéávé ûš á méššáğé fřôm ţĥé Ĥéļp šçřééñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get helpChatFailedTitle => '«Ŵé çôûļðñ\'ţ šţářţ ţĥé çĥáţ ng ang mga»';
+
+  @override
+  String get helpChatFailedBody =>
+      '«Ñôţĥîñğ ÿôû ðîð çáûšéð ţĥîš. Ţřÿ áğáîñ, ôř çáļļ ûš áñð ŵé\'ļļ pîçķ îţ ûp fřôm ţĥéřé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get helpSupportHoursTitle => '«Šûppôřţ Ĥôûřš ng ang»';

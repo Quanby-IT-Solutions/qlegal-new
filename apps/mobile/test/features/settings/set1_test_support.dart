@@ -43,6 +43,7 @@ class Set1TestHarness {
     VoidCallback? onAppearance,
   }) => wrap(
     SettingsScreen(
+      onOpenProfile: () {},
       releaseVersion: '1.0.0',
       releaseBuild: '42',
       isVerified: isVerified,

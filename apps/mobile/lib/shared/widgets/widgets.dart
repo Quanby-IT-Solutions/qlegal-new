@@ -32,6 +32,7 @@ export 'package:mobile/shared/widgets/q_progress_bar.dart';
 export 'package:mobile/shared/widgets/q_prompt_line.dart';
 export 'package:mobile/shared/widgets/q_readable_width.dart';
 export 'package:mobile/shared/widgets/q_signature_image.dart';
+export 'package:mobile/shared/widgets/q_single_tap.dart';
 export 'package:mobile/shared/widgets/q_signature_pad.dart';
 export 'package:mobile/shared/widgets/q_status_badge.dart';
 export 'package:mobile/shared/widgets/q_journey_row.dart';

@@ -4,6 +4,7 @@ import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class SettingsProfileSummary extends StatelessWidget {
@@ -13,6 +14,7 @@ class SettingsProfileSummary extends StatelessWidget {
     required this.email,
     required this.isVerified,
     required this.onVerify,
+    this.onOpen,
     this.isUnderReview = false,
     this.isChecking = false,
     this.onCheckAgain,
@@ -22,6 +24,13 @@ class SettingsProfileSummary extends StatelessWidget {
   final String? email;
   final bool isVerified;
   final VoidCallback onVerify;
+
+  /// SET-2 — opens the profile screen. Null leaves the card as it was: a label.
+  ///
+  /// The card already shows a name, an email and a verification state, which is exactly
+  /// the summary a profile screen expands — so it is the door, rather than a new row
+  /// somewhere else in Settings that says the same thing twice.
+  final VoidCallback? onOpen;
 
   /// A person is reviewing the identity check (PAL-92). The card says so and offers
   /// [onCheckAgain] instead of [onVerify], which the server would refuse.
@@ -57,7 +66,15 @@ class SettingsProfileSummary extends StatelessWidget {
 
     return QCard(
       padding: const EdgeInsets.all(AppSpacing.md),
-      semanticLabel: QSemantics.spoken(<String?>[name, email, state]),
+      onTap: onOpen,
+      // The hint rides with the summary so the row announces what it *does*, not only
+      // what it holds — SF-30's rule for a control whose label is its content.
+      semanticLabel: QSemantics.spoken(<String?>[
+        name,
+        email,
+        state,
+        if (onOpen != null) l10n.proOpenFromSettings,
+      ]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -122,7 +139,12 @@ class SettingsProfileSummary extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     if (email != null)
-                      Text(
+                      // **Word-safe, because an address is one long word** (SET-2). The
+                      // chevron narrowed this column by a chevron's width, and at 200%
+                      // that was enough to break "juan@example.ph" across two lines —
+                      // which `everything_seen_at_200` reads as a split word, and a user
+                      // reads as a different address.
+                      QWordSafeText(
                         email!,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -159,6 +181,17 @@ class SettingsProfileSummary extends StatelessWidget {
                   ],
                 ),
               ),
+              // The chevron is the *visible* half of "this opens something" (SET-2). The
+              // semantic hint above covers a screen reader; a sighted user needs the card
+              // to look like a door before they will try it.
+              if (onOpen != null) ...<Widget>[
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right,
+                  size: AppSizing.iconMd,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
             ],
           ),
           if (!isVerified && !isUnderReview) ...<Widget>[

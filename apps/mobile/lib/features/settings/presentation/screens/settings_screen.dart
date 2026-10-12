@@ -27,6 +27,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onNotifications,
     required this.onLegal,
     required this.onContact,
+    required this.onOpenProfile,
     required this.onSignOut,
     required this.onVerifyIdentity,
     required this.hapticEnabled,
@@ -87,6 +88,9 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onNotifications;
   final VoidCallback onLegal;
   final VoidCallback onContact;
+
+  /// SET-2 — opens the profile from the account card at the top of this screen.
+  final VoidCallback onOpenProfile;
   final VoidCallback onSignOut;
   final VoidCallback onVerifyIdentity;
 
@@ -167,6 +171,7 @@ class SettingsScreen extends StatelessWidget {
                     key: const Key('settings-profile-summary'),
                     name: accountName ?? l10n.setProfileNameUnavailable,
                     email: accountEmail,
+                    onOpen: onOpenProfile,
                     isVerified: isVerified,
                     onVerify: onVerifyIdentity,
                     isUnderReview: isUnderReview,

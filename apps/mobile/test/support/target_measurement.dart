@@ -74,7 +74,17 @@ List<MeasuredTarget> measureTapTargets(
         : (inherited.clone()..multiply(node.transform!));
 
     final SemanticsData data = node.getSemanticsData();
+    // **A node merged into its parent is not a target** (SET-2). `MergeSemantics` leaves
+    // the child in the tree marked `merged up`, and a screen reader never reaches it: the
+    // parent is the one control. Counting it as its own target measured the same control
+    // twice — once as the row and once as the switch inside it — and because a parent's
+    // own `rect` does not have to contain its children's, the two were sometimes reported
+    // as *neighbours* 0 dp apart rather than as a nest to skip. Settings passed SF-11 on
+    // the coincidence that the row's box happened to cover its switch, until eight points
+    // of layout moved somewhere else on the screen.
+    final bool isReachable = !node.isMergedIntoParent;
     final bool isTappable =
+        isReachable &&
         data.hasAction(SemanticsAction.tap) &&
         (includeOffscreen || !data.flagsCollection.isHidden) &&
         !data.flagsCollection.isTextField;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/theme/app_theme_extensions.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_single_tap.dart';
 
 part 'q_button_rendering.dart';
 
@@ -68,7 +69,7 @@ class QButton extends StatelessWidget {
   const QButton.primary({
     Key? key,
     required String label,
-    required VoidCallback? onPressed,
+    required QAction? onPressed,
     IconData? icon,
     IconAlignment iconAlignment = IconAlignment.start,
     String? disabledReason,
@@ -94,7 +95,7 @@ class QButton extends StatelessWidget {
   const QButton.secondary({
     Key? key,
     required String label,
-    required VoidCallback? onPressed,
+    required QAction? onPressed,
     IconData? icon,
     Widget? leading,
     String? disabledReason,
@@ -120,7 +121,7 @@ class QButton extends StatelessWidget {
   const QButton.tertiary({
     Key? key,
     required String label,
-    required VoidCallback? onPressed,
+    required QAction? onPressed,
     IconData? icon,
     String? disabledReason,
     bool fullWidth = false,
@@ -144,7 +145,7 @@ class QButton extends StatelessWidget {
   const QButton.destructive({
     Key? key,
     required String label,
-    required VoidCallback? onPressed,
+    required QAction? onPressed,
     IconData? icon,
     String? disabledReason,
     bool isLoading = false,
@@ -168,7 +169,11 @@ class QButton extends StatelessWidget {
   final String label;
 
   /// `null` disables the button, which then requires [disabledReason] (SF-08).
-  final VoidCallback? onPressed;
+  ///
+  /// A [QAction] rather than a `VoidCallback`: an action that answers a `Future` is one
+  /// the library can keep a second tap out of while it runs ([QSingleTap]). Every
+  /// synchronous callback already written is a `QAction`, so nothing changed for them.
+  final QAction? onPressed;
 
   final QButtonVariant variant;
 

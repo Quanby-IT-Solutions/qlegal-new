@@ -119,6 +119,7 @@ class SettingsRoute extends ConsumerWidget {
     required this.onNotifications,
     required this.onLegal,
     required this.onContact,
+    required this.onOpenProfile,
     required this.onVerifyIdentity,
     required this.onBack,
   });
@@ -131,6 +132,11 @@ class SettingsRoute extends ConsumerWidget {
   final VoidCallback onLegal;
 
   final VoidCallback onContact;
+
+  /// SET-2 — opens the profile. The account card at the top of this screen was the only
+  /// thing the app ever showed a user about themselves; it is now the door to the rest.
+  final VoidCallback onOpenProfile;
+
   final VoidCallback onVerifyIdentity;
   final VoidCallback onBack;
 
@@ -182,6 +188,7 @@ class SettingsRoute extends ConsumerWidget {
         onNotifications: onNotifications,
         onLegal: onLegal,
         onContact: onContact,
+        onOpenProfile: onOpenProfile,
         onVerifyIdentity: onVerifyIdentity,
         hapticEnabled: ref.watch(hapticEnabledProvider),
         soundEnabled: ref.watch(soundEnabledProvider),

@@ -22,7 +22,9 @@ class HelpEscalation extends StatelessWidget {
   /// Null where chat cannot be reached — nobody on the roster, or the desk is closed. A
   /// control that would fail is worse than one that is not drawn (`WN` — an assert took a
   /// whole screen down over this).
-  final VoidCallback? onChat;
+  /// A [QAction], so the button holds the second tap while the first is still opening the
+  /// conversation (`WN-297`).
+  final QAction? onChat;
 
   /// Null where no hotline is configured, for the same reason.
   final VoidCallback? onCall;
@@ -53,6 +55,9 @@ class HelpEscalation extends StatelessWidget {
             // control that opens a chat which can never connect (SF-08).
             onPressed: isOffline ? null : onChat,
             disabledReason: isOffline ? l10n.helpOfflineNotice : null,
+            // The wait itself is [ChatOpeningSheet], which stands in front of this
+            // screen; the button underneath neither spins nor takes another tap
+            // (`WN-297`).
             analyticsAction: 'help_escalate_chat',
           ),
           if (onCall != null) const SizedBox(height: AppSpacing.xs),

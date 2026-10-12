@@ -31,13 +31,17 @@ class HelpScreen extends StatelessWidget {
   /// hotline that changes in one place and not the other.
   final SupportContact contact;
 
-  final VoidCallback onChat;
+  /// A [QAction]: opening a conversation is a request, so the row it sits on stays shut
+  /// while that request is in flight (`WN-297`), and the wait is shown in front of this
+  /// screen rather than squeezed above the menu.
+  final QAction onChat;
 
   /// WIR-19 / FR-SUP-01 — whether anyone is actually available to message. **Asked, never
   /// assumed**: an empty support roster is a real state, and a chat card that opens onto
   /// nobody is worse than one that is plainly not offered. The hotline beside it still
   /// works, which is why this is a missing option rather than a dead end (SF-26).
   final bool isChatAvailable;
+
   final VoidCallback onCall;
   final void Function(FaqItem item) onOpenFaq;
 
@@ -149,6 +153,9 @@ class HelpScreen extends StatelessWidget {
                           semanticLabel:
                               '${l10n.helpChat}. ${l10n.helpChatSubtitle} '
                               '${l10n.helpChatOnline}',
+                          // The row's own re-entrancy guard is [QSingleTap], which holds
+                          // it shut until the opener's Future finishes — and what the
+                          // user sees while it does is [ChatOpeningSheet] (`WN-297`).
                           onTap: onChat,
                         ),
                       HelpActionItem(

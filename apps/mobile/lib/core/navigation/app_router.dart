@@ -16,6 +16,7 @@ import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/settings/domain/legal_document.dart';
+import 'package:mobile/features/settings/presentation/screens/profile_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
@@ -183,6 +184,15 @@ class AppRoutes {
 
   /// SET-1 — Settings, and the three screens it leads to.
   static const settings = '/settings';
+
+  /// SET-2 — the client's profile, and the form that edits it.
+  ///
+  /// Under Settings because that is the door: the account card at the top of Settings
+  /// opens it. A path of its own rather than a surface held in Settings' state, so the
+  /// system back gesture returns to the profile from the form rather than dropping the
+  /// user out of both.
+  static const settingsProfile = '/settings/profile';
+  static const settingsProfileEdit = '/settings/profile/edit';
   static const settingsAppearance = '/settings/appearance';
   static const settingsLanguage = '/settings/language';
   static const settingsNotifications = '/settings/notifications';
@@ -803,8 +813,21 @@ GoRouter appRouter(Ref ref) {
             // **Pushed, so back returns here.** `go` replaces the stack, which left the
             // identity screen with nowhere to go back to — and its fallback walked the
             // user into onboarding. Settings is somewhere you come back from.
+            onOpenProfile: () => context.push(AppRoutes.settingsProfile),
             onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
             onBack: () => context.go(AppRoutes.home),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsProfile,
+        name: AppRoutes.settingsProfile,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: ProfileRoute(
+            onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
+            onBack: () => _leave(context, AppRoutes.settings),
           ),
         ),
       ),

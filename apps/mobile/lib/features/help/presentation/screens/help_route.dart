@@ -18,6 +18,7 @@ import 'package:mobile/features/help/data/published_faq_content.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
+import 'package:mobile/features/help/presentation/widgets/chat_opening_sheet.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
@@ -101,6 +102,21 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   bool _failed = false;
   bool _validate = false;
 
+  /// WIR-19 — whether a conversation is being opened right now (`WN-297`).
+  ///
+  /// Not drawn: [ChatOpeningSheet] is what the user sees while this is true. Kept as a
+  /// plain field for that reason — a `setState` here would rebuild the screen behind the
+  /// sheet to no visible effect.
+  ///
+  /// **The invariant is one opener at a time, and it is held here.** The control's own
+  /// guard ([QSingleTap]) covers the taps that reach the row, but the row is not the only
+  /// way in — the escalation button on a topic and on a published answer call the same
+  /// opener — and a rebuild replaces the control while this State survives. Opening is a
+  /// `POST` that creates a thread and a screen that gets pushed, so a second one running
+  /// beside the first is a duplicate of both: a stack of identical conversation screens
+  /// for the user, and a conversation opened per tap for the team answering them.
+  bool _openingChat = false;
+
   /// WIR-19 — the open conversation, and what is in it.
   DmConversation? _conversation;
   List<DirectMessage> _thread = const <DirectMessage>[];
@@ -113,7 +129,19 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
     final bool isOffline = ref.watch(connectivityMonitorProvider).isOffline;
     final SupportContact contact = ref.watch(supportContactProvider);
 
+    void dial() {
+      // A hotline that is not configured has no URI to dial. Calling the dialler with a
+      // null target would open the phone app on nothing, which reads as the app failing.
+      final Uri? target = contact.dialUri;
+      if (target != null) ref.read(supportDiallerProvider)(target);
+    }
+
     Future<void> chat() async {
+      // **One at a time** (`WN-297`). Spamming the chat control opened a conversation and
+      // pushed a screen per tap, because nothing here said a previous tap was still
+      // working. Refused rather than queued: the second tap means "this one did not
+      // work", and answering it with a second conversation is the worst reading of it.
+      if (_openingChat) return;
       // Captured before the await, so the navigation does not reach for a context across
       // an async gap — the shape `_withdraw` in the documents list already uses.
       final GoRouter router = GoRouter.of(context);
@@ -123,30 +151,33 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       final PlatformSupportChat platform = PlatformSupportChat(
         ref.read(qChatProvider),
       );
+      _openingChat = true;
       try {
-        final DmConversation? conversation = await platform.start(
-          ref.read(supportContextControllerProvider),
+        // **The wait is a surface, not a line above the menu** (`WN-297`). The sheet says
+        // what is happening, owns the two endings that are not a conversation — nobody on
+        // chat, and a request that did not go through — and keeps the hotline and a retry
+        // in front of the user instead of in a snackbar that slides away. It also means
+        // the Help screen underneath cannot be tapped again while this runs.
+        final DmConversation? conversation = await ChatOpeningSheet.show(
+          context,
+          open: () =>
+              platform.start(ref.read(supportContextControllerProvider)),
+          onCall: contact.isConfigured ? dial : null,
         );
-        if (conversation == null) {
-          _sayUnavailable();
-          return;
-        }
+        // Null is every ending the sheet has already explained, including the user
+        // leaving it: there is nothing left to say here, and nowhere to go.
+        if (conversation == null) return;
         // **One thread surface** (`WN-269`). Help used to render the conversation itself,
         // so the same message looked one way when reached from here and another when
         // reached from a notification — and only the second names who is at the other
         // end (`WN-266`). Messages is where a conversation lives; Help is how you get to
         // one.
         await router.push<void>(messagesConversationRoute(conversation.id));
-      } on Object {
-        _sayUnavailable();
+      } finally {
+        // Released however it ended, including on the way out: a control left disabled by
+        // a failed attempt is a channel the user has lost.
+        _openingChat = false;
       }
-    }
-
-    void dial() {
-      // A hotline that is not configured has no URI to dial. Calling the dialler with a
-      // null target would open the phone app on nothing, which reads as the app failing.
-      final Uri? target = contact.dialUri;
-      if (target != null) ref.read(supportDiallerProvider)(target);
     }
 
     final SupportTicketDraft? ticket = _ticket;
@@ -363,16 +394,5 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       });
       return false;
     }
-  }
-
-  /// Says nobody is on chat, on this screen, where the hotline also is.
-  ///
-  /// Its own method so the `BuildContext` is read after the `mounted` check on this State
-  /// rather than across an await inside `build`.
-  void _sayUnavailable() {
-    if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(context.l10n.supChatUnavailable)));
   }
 }

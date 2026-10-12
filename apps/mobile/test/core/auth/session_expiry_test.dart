@@ -56,6 +56,61 @@ class _Server implements HttpClientAdapter {
   }
 }
 
+/// The body the backend sends when the credential was accepted and *its* platform
+/// context was not: an oRPC envelope carrying the route's own reason in `data.code`.
+class _PlatformContextMissing implements HttpClientAdapter {
+  int calls = 0;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    calls++;
+    return ResponseBody.fromString(
+      '{"code":"UNAUTHORIZED","message":"Authentication required for this '
+      'platform","data":{"code":"PLATFORM_CONTEXT_MISSING"}}',
+      401,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+}
+
+/// Refuses `PUT /profile/me` the way staging does — with the message the server raises
+/// *after* accepting the credential — and answers every other request normally.
+class _RefusesOneRoute implements HttpClientAdapter {
+  final List<String> seen = <String>[];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    seen.add('${options.method} ${options.path}');
+    final bool refuse = options.method == 'PUT';
+    return ResponseBody.fromString(
+      refuse
+          ? '{"code":"UNAUTHORIZED","message":"Authentication required for this '
+                'platform"}'
+          : '{"id":"user-1","name":"Maria","email":"maria@example.ph"}',
+      refuse ? 401 : 200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+}
+
 Session _live() => Session(
   accessToken: 'a',
   refreshToken: 'a',
@@ -121,6 +176,143 @@ void main() {
 
       expect(session.status, SessionStatus.expired);
       expect(session.isAuthenticated, isFalse);
+    });
+
+    test('but a platform-context 401 leaves the session alone (SET-2)', () async {
+      // Reported from staging: saving the profile answered
+      // `401 Authentication required for this platform`, and the app signed the user out
+      // mid-edit. That 401 is raised *after* Better Auth accepted the credential — the
+      // handler reads `session.user.id` to reach it — so the session is demonstrably
+      // alive, and ending it costs the user their place and their typing for a
+      // server-side context miss.
+      await session.adopt(_live());
+
+      final Dio dio = Dio()..httpClientAdapter = _PlatformContextMissing();
+      dio.interceptors.add(
+        ShellInterceptor(
+          policy: const NetworkPolicy(),
+          connectivity: ConnectivityMonitor(probe: const _AlwaysOnline()),
+          client: dio,
+          sleep: (Duration _) async {},
+        ),
+      );
+      dio.interceptors.add(SessionExpiryInterceptor(onExpired: session.expire));
+
+      try {
+        await dio.put<Object?>(
+          'https://api.example.ph/v1/profile/me',
+          data: <String, Object?>{'phone': '+639171234567'},
+        );
+      } on Object {
+        // The save still fails, and the screen still says so. This is about the session.
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(session.status, isNot(SessionStatus.expired));
+      expect(session.isAuthenticated, isTrue);
+      expect(await tokens.read(), isNotNull);
+    });
+
+    test('a 401 the session survives does not end it (SET-2)', () async {
+      // Reported from staging three runs running: saving the profile answered
+      // `401 Authentication required for this platform` — raised after Better Auth had
+      // already accepted the credential — and the app signed the user out mid-edit. The
+      // session is alive, which the server itself will say when asked.
+      await session.adopt(_live());
+
+      final _RefusesOneRoute server = _RefusesOneRoute();
+      final Dio dio = Dio()..httpClientAdapter = server;
+      dio.interceptors.add(
+        ShellInterceptor(
+          policy: const NetworkPolicy(),
+          connectivity: ConnectivityMonitor(probe: const _AlwaysOnline()),
+          client: dio,
+          sleep: (Duration _) async {},
+        ),
+      );
+      dio.interceptors.add(
+        SessionExpiryInterceptor(
+          onExpired: session.expire,
+          confirmSessionIsOver: () async {
+            try {
+              await dio.get<Object?>(
+                'https://api.example.ph/v1/profile/me',
+                options: Options(
+                  extra: <String, Object?>{
+                    SessionExpiryInterceptor.probeFlag: true,
+                  },
+                ),
+              );
+              return false;
+            } on DioException catch (error) {
+              return failureOf(error)?.kind == FailureKind.unauthorized;
+            }
+          },
+        ),
+      );
+
+      try {
+        await dio.put<Object?>(
+          'https://api.example.ph/v1/profile/me',
+          data: <String, Object?>{'phone': '+639171234567'},
+        );
+      } on Object {
+        // The save still fails, and the form still says so. This is about the session.
+      }
+      // The confirmation is a real round-trip: give it one.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(session.status, isNot(SessionStatus.expired));
+      expect(session.isAuthenticated, isTrue);
+      expect(await tokens.read(), isNotNull);
+      expect(
+        server.seen,
+        contains('GET https://api.example.ph/v1/profile/me'),
+        reason: 'the server was asked before anything was thrown away',
+      );
+    });
+
+    test('a 401 the session does not survive still ends it', () async {
+      // The other half: when asking again answers 401 too, the session really is over
+      // and `WN-124`'s behaviour is unchanged.
+      await session.adopt(_live());
+
+      final _Server server = _Server(401);
+      final Dio dio = Dio()..httpClientAdapter = server;
+      dio.interceptors.add(
+        ShellInterceptor(
+          policy: const NetworkPolicy(),
+          connectivity: ConnectivityMonitor(probe: const _AlwaysOnline()),
+          client: dio,
+          sleep: (Duration _) async {},
+        ),
+      );
+      dio.interceptors.add(
+        SessionExpiryInterceptor(
+          onExpired: session.expire,
+          confirmSessionIsOver: () async {
+            try {
+              await dio.get<Object?>(
+                'https://api.example.ph/v1/profile/me',
+                options: Options(
+                  extra: <String, Object?>{
+                    SessionExpiryInterceptor.probeFlag: true,
+                  },
+                ),
+              );
+              return false;
+            } on DioException catch (error) {
+              return failureOf(error)?.kind == FailureKind.unauthorized;
+            }
+          },
+        ),
+      );
+
+      await call(dio, 'https://api.example.ph/v1/appointments');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(session.status, SessionStatus.expired);
+      expect(await tokens.read(), isNull);
     });
 
     test('the token is cleared, so the next launch cannot resurrect it', () async {

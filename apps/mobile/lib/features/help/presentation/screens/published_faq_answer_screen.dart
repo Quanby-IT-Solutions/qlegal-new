@@ -36,7 +36,7 @@ class PublishedFaqAnswerScreen extends StatelessWidget {
   final void Function(String id) onOpenRelated;
   final VoidCallback onBack;
 
-  final VoidCallback? onChat;
+  final QAction? onChat;
   final VoidCallback? onCall;
   final bool isOffline;
 

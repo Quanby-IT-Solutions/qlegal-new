@@ -84,6 +84,18 @@ class FailureMapper {
   static String? readServerCode(Object? rawBody) {
     final Object? body = _decodedBody(rawBody);
     if (body is! Map<String, Object?>) return null;
+    // **The oRPC envelope first** (`SET-2`): `{code, message, data}`, where `code` is the
+    // transport's word for the status — `UNAUTHORIZED` — and a route's own reason, when it
+    // sends one, sits in `data.code`. Read ahead of the flat loop so the reason wins over
+    // the status word: a 401 meaning "the platform context is missing" is not a 401
+    // meaning "your session is dead", and the app ends the session for one of them.
+    final Object? orpcData = body['data'];
+    if (orpcData is Map<String, Object?>) {
+      final Object? orpcCode = orpcData['code'];
+      if (orpcCode is String && QFailure.isCodeShaped(orpcCode)) {
+        return orpcCode.trim();
+      }
+    }
     for (final String key in <String>['code', 'errorCode', 'error']) {
       final Object? value = body[key];
       if (value is String && QFailure.isCodeShaped(value)) return value.trim();

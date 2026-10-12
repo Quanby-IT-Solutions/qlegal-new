@@ -31,7 +31,9 @@ import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
+import 'package:mobile/features/settings/presentation/screens/profile_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_screen.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -53,6 +55,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
     (_) => ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
       child: SettingsScreen(
+        onOpenProfile: () {},
         releaseVersion: '1.0.0',
         releaseBuild: '42',
         accountName: 'Juan Dela Cruz',
@@ -265,9 +268,38 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onRetry: _noop,
     ),
   ),
+  // SET-2 — the client's profile. Beyond the approved 65-screen pack, which has none:
+  // Settings (#50) was described as showing "the user's profile and verification status",
+  // and a card is not a profile.
+  _entry(
+    'settingsProfile',
+    '72-settings-profile-final.png',
+    (_) => ProfileScreen(
+      profile: _packProfile,
+      onVerifyIdentity: _noop,
+      onBack: _noop,
+    ),
+  ),
 ];
 
 void _ignoreEnpClientInvite(ResolvedEnpClientInvite _) {}
+
+/// The account the profile frames are drawn from: a client who has filled everything in,
+/// which is the state that shows the most of the screen.
+const UserProfile _packProfile = UserProfile(
+  id: 'user-1',
+  name: 'Juan Dela Cruz',
+  email: 'juan@example.ph',
+  firstName: 'Juan',
+  middleName: 'Reyes',
+  lastName: 'Dela Cruz',
+  phone: '+639171234567',
+  residentialAddress: '12 Mabini Street',
+  residentialBarangay: 'Barangay Poblacion',
+  residentialCityProvince: 'Makati, Metro Manila',
+  isEmailVerified: true,
+  accountRoleBadge: 'client',
+);
 
 RequestWizardScreen _consultationWizard(RequestStep step, RequestDraft draft) =>
     RequestWizardScreen(

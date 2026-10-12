@@ -26,7 +26,7 @@ class HelpTopicScreen extends StatelessWidget {
 
   /// Null where chat cannot be reached — nobody on the roster, or the desk is closed.
   /// A control that would fail is worse than one that is not drawn.
-  final VoidCallback? onChat;
+  final QAction? onChat;
 
   /// Null where no hotline is configured, for the same reason.
   ///
