@@ -835,14 +835,20 @@ export function tlpePaymentReturnBaseUrl(): string {
 	return "http://localhost:3201"
 }
 
-/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+/**
+ * Terms of Use URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/terms-of-use`.
+ */
 export function termsUrl(): string {
-	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms-of-use`
 }
 
-/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+/**
+ * Privacy Policy URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/privacy-policy`.
+ */
 export function privacyPolicyUrl(): string {
-	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy-policy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract"
 import {
 	EmailMfaPreferenceSchema,
 	EmailMfaStatusSchema,
+	RequestEmailMfaOtpInputSchema,
 	RequestEmailMfaOtpResultSchema,
 	SetEmailMfaPreferenceSchema,
 	VerifyEmailMfaOtpInputSchema,
@@ -26,6 +27,7 @@ export const emailMfaContract = {
 			summary: "Request email MFA OTP for this session",
 			tags: ["Email MFA"],
 		})
+		.input(RequestEmailMfaOtpInputSchema)
 		.output(RequestEmailMfaOtpResultSchema),
 
 	verifyOtp: oc

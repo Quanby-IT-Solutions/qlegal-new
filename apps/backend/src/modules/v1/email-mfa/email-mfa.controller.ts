@@ -49,12 +49,13 @@ export class EmailMfaController {
 
 	@Implement(v1.emailMfa.requestOtp)
 	async requestOtp(@Session() session: UserSession, @Req() req: Request) {
-		return implement(v1.emailMfa.requestOtp).handler(async ({ context }) => {
+		return implement(v1.emailMfa.requestOtp).handler(async ({ input, context }) => {
 			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
 			return this.service.requestOtp({
 				userId,
 				sessionId,
 				requestIp: getClientIp(req),
+				resend: input?.resend === true,
 			})
 		})
 	}

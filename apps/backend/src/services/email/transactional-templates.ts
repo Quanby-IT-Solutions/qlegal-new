@@ -19,13 +19,6 @@ const BRAND = {
 	hot: "#ff5e7e",
 } as const
 
-/** Support contact shown in the "Need help?" block. Adjust to your real values. */
-const SUPPORT = {
-	email: "support@quanby.legal",
-	phone: "+63 (2) 8000-0000",
-	hours: "Monday – Friday, 9:00 AM – 6:00 PM (PHT)",
-} as const
-
 function escapeHtml(input: string): string {
 	return input
 		.replaceAll("&", "&amp;")
@@ -70,7 +63,7 @@ function renderOtpEmail(
 	const safeOtp = otp.replace(/\D+/g, "")
 	const copy = otpEmailCopy(template)
 	const name = firstName(String(vars.name ?? ""))
-	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const logoUrl = `${publicAppUrl()}/qlegal_long.png`
 	const year = new Date().getFullYear()
 
 	const text = [
@@ -86,11 +79,6 @@ function renderOtpEmail(
 		"",
 		"Security Notice:",
 		"This code is confidential. QLegal will never ask you to share it. If you didn't request this code, you can safely ignore this email.",
-		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
 		"",
 		`© ${year} Quanby Legal. All rights reserved.`,
 	].join("\n")
@@ -119,7 +107,7 @@ function renderOtpEmail(
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="Quanby Legal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
@@ -192,27 +180,13 @@ function renderOtpEmail(
                   </tr>
 
                   <tr>
-                    <td style="padding:18px 32px 0 32px;">
-                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
-                        Our support team is here to assist you:
-                      </div>
-                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
-                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
-                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
-                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
-                      </div>
-                    </td>
-                  </tr>
-
-                  <tr>
                     <td style="padding:24px 32px 28px 32px;">
                       <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
                       <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
                         © ${year} Quanby Legal. All rights reserved.<br>
                         <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -232,7 +206,7 @@ function renderOtpEmail(
 function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const appUrl = publicAppUrl()
-	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const logoUrl = `${publicAppUrl()}/qlegal_long.png`
 	const year = new Date().getFullYear()
 	const subject = "Welcome to Quanby Legal"
 	const title = "Welcome to Quanby Legal"
@@ -252,11 +226,6 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 		enpCertificationNotice,
 		"",
 		`Get started: ${appUrl}`,
-		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
 		"",
 		`© ${year} Quanby Legal. All rights reserved.`,
 	].join("\n")
@@ -284,7 +253,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="Quanby Legal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
@@ -341,27 +310,13 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
                   </tr>
 
                   <tr>
-                    <td style="padding:18px 32px 0 32px;">
-                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
-                        Our support team is here to assist you:
-                      </div>
-                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
-                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
-                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
-                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
-                      </div>
-                    </td>
-                  </tr>
-
-                  <tr>
                     <td style="padding:24px 32px 28px 32px;">
                       <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
                       <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
                         © ${year} Quanby Legal. All rights reserved.<br>
                         <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -565,11 +520,6 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 		resetUrl,
 		"",
 		"If you did not request this, you can ignore this email. Your password will stay the same.",
-		"",
-		"Need help?",
-		`Email: ${SUPPORT.email}`,
-		`Phone: ${SUPPORT.phone}`,
-		`Hours: ${SUPPORT.hours}`,
 	].join("\n")
 	const html = `<!doctype html>
 <html>
