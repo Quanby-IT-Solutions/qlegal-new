@@ -9,6 +9,7 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
 import { cn } from "@/core/lib/utils"
 import { useEnpOpenSlotsQuery } from "@/features/appointments/api/appointments.hooks"
+import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 
 const DAYS_PER_PAGE = 4
 const WINDOW_DAYS = 14
@@ -24,6 +25,7 @@ export interface ConsultationSlotSelection {
 
 interface ConsultationScheduleGridProps {
 	enpId: string
+	purpose?: BookingPurpose
 	onSelectSlot: (slot: ConsultationSlotSelection) => void
 }
 
@@ -31,7 +33,11 @@ function formatInZone(date: Date, timeZone: string, options: Intl.DateTimeFormat
 	return new Intl.DateTimeFormat("en-PH", { timeZone, ...options }).format(date)
 }
 
-export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationScheduleGridProps) {
+export function ConsultationScheduleGrid({
+	enpId,
+	onSelectSlot,
+	purpose = "consultation",
+}: ConsultationScheduleGridProps) {
 	const slotsQ = useEnpOpenSlotsQuery(enpId)
 	const [page, setPage] = React.useState(0)
 	const [expanded, setExpanded] = React.useState(false)
@@ -81,7 +87,9 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 	if (slotsQ.isError) {
 		return (
 			<div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm">
-				<p>Could not load this lawyer&apos;s schedule.</p>
+				<p>
+					Could not load this {purpose === "notarization" ? "ENP" : "professional"}&apos;s schedule.
+				</p>
 				<Button type="button" variant="outline" size="sm" onClick={() => void slotsQ.refetch()}>
 					Try again
 				</Button>
@@ -92,7 +100,8 @@ export function ConsultationScheduleGrid({ enpId, onSelectSlot }: ConsultationSc
 	if (totalSlots === 0) {
 		return (
 			<div className="text-muted-foreground flex h-full items-center justify-center p-6 text-center text-sm">
-				No open consultation slots in the next two weeks.
+				No open {purpose === "notarization" ? "notarization" : "consultation"} slots in the next two
+				weeks.
 			</div>
 		)
 	}

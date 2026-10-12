@@ -7,7 +7,7 @@ describe("FAQ content", () => {
 			"Electronic Notarization",
 			"Legal Compliance",
 			"Pricing",
-			"For Electronic Notaries Public (ENPs)",
+			"For Electronic Notary Publics (ENPs)",
 			"For Enterprises",
 		])
 	})

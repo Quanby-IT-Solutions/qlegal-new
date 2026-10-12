@@ -90,6 +90,7 @@ export function UploadModeSection({
 	recordingCheckboxRef,
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
+	lockedToNotarizationRen = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -102,6 +103,7 @@ export function UploadModeSection({
 	recordingHighlighted?: boolean
 	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
+	lockedToNotarizationRen?: boolean
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
@@ -110,15 +112,18 @@ export function UploadModeSection({
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
 
-	if (lockedToConsultationRen) {
+	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
-					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
+					<p className="text-sm font-semibold tracking-tight">
+						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
+					</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not
-						available for consultations.
+						{lockedToNotarizationRen
+							? "Upload your document for remote notarization with your selected ENP."
+							: "Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not available for consultations."}
 					</p>
 				</div>
 				{showRecordingCheckbox ? (

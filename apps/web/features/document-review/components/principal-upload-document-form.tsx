@@ -69,6 +69,8 @@ interface PrincipalUploadDocumentFormProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** Find an ENP booking: lock to notarization + remote (REN). */
+	lockNotarizationRen?: boolean
 	/** Prefill consultation length (minutes) from Find a Notary. */
 	initialDurationMinutes?: number | null
 }
@@ -103,6 +105,7 @@ export function PrincipalUploadDocumentForm({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
@@ -171,7 +174,7 @@ export function PrincipalUploadDocumentForm({
 		lockConsultationRen ? "consultation" : "notarization"
 	)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
-		lockConsultationRen ? "remote" : null
+		lockConsultationRen || lockNotarizationRen ? "remote" : null
 	)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
@@ -187,10 +190,10 @@ export function PrincipalUploadDocumentForm({
 	)
 
 	React.useEffect(() => {
-		if (!lockConsultationRen) return
-		setAppointmentPurpose("consultation")
+		if (!lockConsultationRen && !lockNotarizationRen) return
+		setAppointmentPurpose(lockConsultationRen ? "consultation" : "notarization")
 		setSessionMode("remote")
-	}, [lockConsultationRen])
+	}, [lockConsultationRen, lockNotarizationRen])
 
 	/** Consultation is REN-only — keep session mode in sync when purpose changes. */
 	React.useEffect(() => {
@@ -214,7 +217,7 @@ export function PrincipalUploadDocumentForm({
 			note,
 		}) &&
 		Boolean(title) &&
-		(!isConsultation || isFutureSlot(scheduledSlotIso)) &&
+		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!lockedEnp || Boolean(lockedEnp.id))
 	const isValid = canSubmitDocumentUploadWithOfflineSchedule({
@@ -238,8 +241,8 @@ export function PrincipalUploadDocumentForm({
 		)
 			return
 
-		if (isConsultation && !isFutureSlot(scheduledSlotIso)) {
-			toast.error("Choose a date and time in the future for your consultation.")
+		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
+			toast.error("Choose a date and time in the future for your appointment.")
 			return
 		}
 
@@ -325,7 +328,7 @@ export function PrincipalUploadDocumentForm({
 						<SectionHeading
 							icon={UserMultiple02Icon}
 							title="Your notary"
-							description="This upload goes directly to the notary whose invite you scanned."
+							description="This upload goes directly to your selected notary."
 						/>
 						<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
 							<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
@@ -355,8 +358,9 @@ export function PrincipalUploadDocumentForm({
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
 					lockedToConsultationRen={lockConsultationRen}
+					lockedToNotarizationRen={lockNotarizationRen}
 					onAppointmentPurposeChange={purpose => {
-						if (lockConsultationRen) return
+						if (lockConsultationRen || lockNotarizationRen) return
 						if (
 							appointmentPurpose === "consultation" &&
 							purpose !== "consultation" &&
@@ -372,7 +376,7 @@ export function PrincipalUploadDocumentForm({
 						recordingNudgeShownRef.current = false
 					}}
 					onSessionModeChange={mode => {
-						if (lockConsultationRen) return
+						if (lockConsultationRen || lockNotarizationRen) return
 						if (appointmentPurpose === "consultation" && mode !== "remote") return
 						setSessionMode(mode)
 						if (mode !== "remote" && mode !== "hybrid") setClientRecordingRequested(false)
@@ -389,6 +393,18 @@ export function PrincipalUploadDocumentForm({
 					recordingHighlighted={highlightRecording}
 					recordingCheckboxRef={recordingCheckboxRef}
 				/>
+
+				{lockNotarizationRen && scheduledSlotIso ? (
+					<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
+						<p className="text-sm font-semibold">Requested notarization schedule</p>
+						<p className="text-muted-foreground text-sm">
+							{formatConsultationSchedule(scheduledSlotIso, initialDurationMinutes)}
+						</p>
+						<p className="text-muted-foreground text-xs">
+							Your ENP will confirm this time after reviewing your document.
+						</p>
+					</section>
+				) : null}
 
 				{isConsultation ? (
 					<ConsultationDurationPicker

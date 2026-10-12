@@ -126,11 +126,11 @@ export function ServicesGrid({
 							id="services-title"
 							className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 						>
-							What do you need ENotarized?
+							What document do you need notarized?
 						</h2>
 						<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-							Choose a common document type to start electronic notarization with a verified ENP, or
-							continue to booking for the full list of notarial services.
+							Choose a common document type to start electronic notarization with a verified ENP, or continue
+							to booking for the full list of notarial services.
 						</p>
 					</MotionEffect>
 				</header>

@@ -43,7 +43,7 @@ const CONTACT_EMAIL = "inquiries@quanbyit.com"
 const navLinks = [
 	{ title: "Services", href: "/#services" },
 	{ title: "How It Works", href: "/#how-it-works" },
-	{ title: "Notarize Options", href: "/#notarize-options" },
+	{ title: "Notarization Options", href: "/#notarize-options" },
 	{ title: "Network", href: "/#network" },
 	{ title: "Frequently Asked Questions", href: "/#faqs" },
 ] as const

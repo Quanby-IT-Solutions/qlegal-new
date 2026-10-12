@@ -14,7 +14,12 @@ export const metadata: Metadata = {
 	alternates: { canonical: "/consultation" },
 }
 
-export default async function ConsultationPage() {
+export default async function ConsultationPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ purpose?: string }>
+}) {
+	const purpose = (await searchParams).purpose === "notarization" ? "notarization" : "consultation"
 	const session = await getSession()
 	const user = session?.user ?? null
 	const profile = user ? await loadSessionBootstrap() : null
@@ -26,7 +31,7 @@ export default async function ConsultationPage() {
 				homeHref={homeHrefForRole(profile?.role)}
 				items={landingNavItemsForSubpage()}
 			/>
-			<ConsultationDirectoryContent isLoggedIn={Boolean(user)} />
+			<ConsultationDirectoryContent key={purpose} isLoggedIn={Boolean(user)} purpose={purpose} />
 		</div>
 	)
 }

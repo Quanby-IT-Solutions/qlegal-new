@@ -29,6 +29,10 @@ import {
 	mapClaimedGoogleCalendarJob,
 	shouldSyncAppointmentCalendarEvent,
 } from "./google-calendar-queue"
+import {
+	isLoopbackRedirectUri,
+	resolveGoogleCalendarRedirectUri,
+} from "./google-calendar-redirect-uri"
 import { classifyGoogleCalendarError, retryDelayMs } from "./google-calendar-retry"
 
 const CALENDAR_SCOPES = [
@@ -41,7 +45,6 @@ const CALENDAR_SCOPES = [
 const OAUTH_STATE_TTL_MS = 10 * 60_000
 const MAX_JOB_ATTEMPTS = 6
 const MAX_JOBS_PER_TICK = 20
-const CALLBACK_PATH = "/api/v1/integrations/google-calendar/callback"
 const PRIMARY_CALENDAR_ID = "primary"
 
 type CalendarConnection = typeof googleCalendarConnections.$inferSelect
@@ -56,7 +59,10 @@ function asDate(value: Date | string): Date {
 }
 
 function redirectUri(): string {
-	return env.GOOGLE_CALENDAR_REDIRECT_URI?.trim() || `${publicAppUrl()}${CALLBACK_PATH}`
+	return resolveGoogleCalendarRedirectUri({
+		override: env.GOOGLE_CALENDAR_REDIRECT_URI,
+		publicAppUrl: publicAppUrl(),
+	})
 }
 
 function safeReturnPath(value: string | undefined): string {
@@ -98,6 +104,27 @@ export class GoogleCalendarService {
 			})
 		}
 		return new google.auth.OAuth2(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, redirectUri())
+	}
+
+	/**
+	 * Log the redirect URI we are about to hand Google.
+	 *
+	 * Google refuses a mismatch at the consent screen, so no callback and no server-side error
+	 * ever fires — this line is the only record of the exact string that needs registering.
+	 */
+	private logRedirectUri(): void {
+		const uri = redirectUri()
+		const source = env.GOOGLE_CALENDAR_REDIRECT_URI?.trim()
+			? "GOOGLE_CALENDAR_REDIRECT_URI"
+			: "derived from publicAppUrl()"
+		this.logger.log(`Google Calendar OAuth redirect_uri=${uri} (${source})`)
+		if (env.NODE_ENV === "production" && isLoopbackRedirectUri(uri)) {
+			this.logger.error(
+				`Google Calendar OAuth redirect_uri resolved to ${uri} in production — PUBLIC_APP_URL / ` +
+					"BETTER_AUTH_URL are unset in this container. Every connect attempt will fail with " +
+					"redirect_uri_mismatch until GOOGLE_CALENDAR_REDIRECT_URI is set."
+			)
+		}
 	}
 
 	private calendarClient(connection: CalendarConnection) {
@@ -142,6 +169,7 @@ export class GoogleCalendarService {
 			expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS),
 		})
 		const auth = this.oauthClient() as InstanceType<typeof google.auth.OAuth2>
+		this.logRedirectUri()
 		return auth.generateAuthUrl({
 			access_type: "offline",
 			include_granted_scopes: true,

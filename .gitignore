@@ -58,9 +58,18 @@ yarn-error.log*
 !*.tfvars.example
 
 # local env files
+# Match every variant (.env.staging, .env.production, ...), not just bare `.env` —
+# these hold live SMTP/API credentials and were previously committable.
 .env
+.env.*
 .env*.local
+# Keep the checked-in templates, including .env.load-test.example.
+!.env*.example
 .venv/
+
+# Google OAuth client credentials downloaded from the Cloud console
+client_secret*.json
+*.apps.googleusercontent.com*
 *.pyc
 # vercel
 .vercel

@@ -8,7 +8,7 @@ export const defaultNavItems: NavbarItem[] = [
 	{ label: "Book a consultation", href: "/consultation" },
 	{ label: "Services", href: "#services" },
 	{ label: "How It Works", href: "#how-it-works" },
-	{ label: "Notarize Options", href: "#notarize-options" },
+	{ label: "Notarization Options", href: "#notarize-options" },
 	{ label: "Network", href: "#network" },
 	{ label: "Frequently Asked Questions", href: "#faqs" },
 ]

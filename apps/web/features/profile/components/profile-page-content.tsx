@@ -24,6 +24,7 @@ import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
 import {
 	accountRoleBadgeLabel,
 	isLawyerAccount,
@@ -1068,6 +1069,7 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
+				bionoteCard={<EnpBionoteCard />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">

@@ -27,11 +27,9 @@ function VerticalTagline({ className }: { className?: string }) {
 	return (
 		<div className={cn("text-right", className)}>
 			<p className="text-base font-bold tracking-[0.14em] text-[var(--brand-navy)] uppercase sm:text-lg dark:text-white">
-				Simpler.
+				Simpler processes.
 				<br />
-				Processes.
-				<br />
-				Greater Possibilities.
+				Greater possibilities.
 			</p>
 			<span
 				aria-hidden

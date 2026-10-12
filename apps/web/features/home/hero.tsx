@@ -75,7 +75,7 @@ function AccessibleMinutesAccent({ className }: { className?: string }) {
 		<motion.p
 			aria-hidden
 			className={cn(
-				"pointer-events-none font-[family-name:var(--font-script)] text-[1.25rem] leading-[1.2] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] select-none sm:text-[1.4rem] xl:text-[1.55rem]",
+				"pointer-events-none font-[family-name:var(--font-script)] text-[1rem] leading-[1.3] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] select-none sm:text-[1.1rem] xl:text-[1.2rem]",
 				"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]",
 				className
 			)}
@@ -90,11 +90,11 @@ function AccessibleMinutesAccent({ className }: { className?: string }) {
 						}
 			}
 		>
-			24/7 Accessible.
+			Request online anytime.
 			<br />
-			Done in{" "}
+			Sessions subject to{" "}
 			<span className="relative inline-block pb-1">
-				Minutes.
+				availability.
 				<svg
 					className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
 					viewBox="0 0 180 12"
@@ -377,7 +377,7 @@ export function Hero({
 										Start ENotarization
 									</Link>
 									<Link
-										href={"/register" as Route}
+										href={"/consultation?purpose=notarization" as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
 											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",
