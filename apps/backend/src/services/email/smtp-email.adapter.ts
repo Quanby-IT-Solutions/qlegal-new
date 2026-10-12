@@ -7,6 +7,7 @@ import { env } from "@/config/env.config"
 import {
 	TRANSACTIONAL_EMAIL_SUBJECTS,
 	type EmailAdapter,
+	type EmailAttachment,
 	type TransactionalEmailTemplate,
 } from "./email-adapter"
 import { isSmtpEmailConfigured, smtpPassword } from "./smtp-config"
@@ -77,17 +78,16 @@ export class SmtpEmailAdapter implements EmailAdapter {
 	async sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[] }
 	) {
 		const rendered = renderTransactionalEmail(template, vars, {
 			subjectFallback: TRANSACTIONAL_EMAIL_SUBJECTS[template],
 		})
-		await this.deliver(
-			to,
-			rendered.subject,
-			rendered.text,
-			rendered.html ? { html: rendered.html } : {}
-		)
+		await this.deliver(to, rendered.subject, rendered.text, {
+			...(rendered.html ? { html: rendered.html } : {}),
+			...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+		})
 	}
 
 	async sendQuicksignSessionInvite(

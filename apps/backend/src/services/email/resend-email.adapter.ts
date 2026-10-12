@@ -5,6 +5,7 @@ import { env } from "@/config/env.config"
 import {
 	TRANSACTIONAL_EMAIL_SUBJECTS,
 	type EmailAdapter,
+	type EmailAttachment,
 	type TransactionalEmailTemplate,
 } from "./email-adapter"
 import { renderTransactionalEmail } from "./transactional-templates"
@@ -34,7 +35,8 @@ export class ResendEmailAdapter implements EmailAdapter {
 	async sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[] }
 	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
@@ -54,6 +56,17 @@ export class ResendEmailAdapter implements EmailAdapter {
 				subject: rendered.subject,
 				text: rendered.text,
 				...(rendered.html ? { html: rendered.html } : {}),
+				...(opts?.attachments?.length
+					? {
+							attachments: opts.attachments.map(a => ({
+								filename: a.filename,
+								content: a.content.toString("base64"),
+								// Resend infers from the extension; set it explicitly so a calendar
+								// file is not delivered as application/octet-stream.
+								...(a.contentType ? { content_type: a.contentType } : {}),
+							})),
+						}
+					: {}),
 			}),
 		})
 		if (!res.ok) {

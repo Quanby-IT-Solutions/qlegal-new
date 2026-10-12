@@ -109,6 +109,7 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -132,7 +133,7 @@ import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
@@ -4192,6 +4193,30 @@ export class AppointmentsService {
 		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
+	/**
+	 * Calendar attachment for a confirmed appointment.
+	 *
+	 * Lets any mail client — Outlook, Apple Calendar, Thunderbird — add the appointment in one
+	 * click, covering the providers the Google Calendar OAuth sync does not. One-way publish:
+	 * a later reschedule needs a fresh email, it does not update a previously added entry.
+	 */
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+	}
+
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
 		bookingPaymentMethod: "cash" | "online" | null
@@ -4237,12 +4262,17 @@ export class AppointmentsService {
 			.where(eq(users.id, row.clientUserId))
 			.limit(1)
 		if (clientUser?.email) {
-			await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
-				appointmentTitle: row.title,
-				scheduledAt: row.scheduledAt.toISOString(),
-				enpName: shaped.enpName,
-				declineReason: "",
-			})
+			await this.email.sendTransactional(
+				clientUser.email,
+				"appointment_confirmed",
+				{
+					appointmentTitle: row.title,
+					scheduledAt: row.scheduledAt.toISOString(),
+					enpName: shaped.enpName,
+					declineReason: "",
+				},
+				{ attachments: this.confirmedAppointmentIcs(row, shaped.enpName) }
+			)
 		}
 
 		await tryFinalizeDocumentReviewAfterQuotePayment(
@@ -8027,12 +8057,20 @@ export class AppointmentsService {
 				.limit(1)
 			if (clientUser?.email) {
 				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
-				await this.email.sendTransactional(clientUser.email, template, {
-					appointmentTitle: row.title,
-					scheduledAt: row.scheduledAt.toISOString(),
-					enpName: shaped.enpName,
-					declineReason: status === "declined" ? (declineReason ?? "") : "",
-				})
+				await this.email.sendTransactional(
+					clientUser.email,
+					template,
+					{
+						appointmentTitle: row.title,
+						scheduledAt: row.scheduledAt.toISOString(),
+						enpName: shaped.enpName,
+						declineReason: status === "declined" ? (declineReason ?? "") : "",
+					},
+					// Nothing to add to a calendar when the request was declined.
+					status === "confirmed"
+						? { attachments: this.confirmedAppointmentIcs(row, shaped.enpName) }
+						: undefined
+				)
 			}
 		}
 
