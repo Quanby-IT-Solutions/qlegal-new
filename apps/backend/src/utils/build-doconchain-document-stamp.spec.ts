@@ -116,6 +116,61 @@ describe("DocOnChain seal date formatting", () => {
 		).toEqual(new Date("2025-01-24T12:00:00.000Z"))
 	})
 
+	it("prints newly admitted, practicing MCLE lines, IBP chapter, and ULAS on the live certificate", () => {
+		const baseRow = {
+			prefix: "Atty.",
+			firstName: "Jocelyn",
+			lastName: "Racho",
+			suffix: null,
+			email: "attyjocelyn@gmail.com",
+			rollNo: "123456",
+			rollDate: null,
+			npnCommissionNo: "0771-25",
+			commissionValidUntil: null,
+			ptrNo: null,
+			ptrLocation: null,
+			ptrDate: null,
+			ibpNo: "583375",
+			ibpDate: "Dec 18, 2024 (for 2025)",
+			ibpChapter: "Albay Chapter",
+			mcleNo: null,
+			mclePeriod: null,
+			notaryAddress: null,
+		}
+		const parse = (json: string) =>
+			(JSON.parse(json) as { notary_info: Record<string, string> }).notary_info
+
+		const newlyAdmitted = parse(
+			buildDoconchainDocumentStampJson(
+				{
+					...baseRow,
+					mcleStatus: "newly_admitted",
+					mcleDate: new Date("2026-02-06T12:00:00.000Z"),
+				},
+				{ layout: "live" }
+			)
+		)
+		expect(newlyAdmitted.MCLE_no).toBe("Newly Admitted | 06 February 2026")
+		expect(newlyAdmitted.ULAS_compliance).toBe("N/A")
+		expect(newlyAdmitted.IBP_no).toBe("583375 | Dec 18, 2024 (for 2025) | Albay Chapter")
+		expect(newlyAdmitted.IBP_chapter).toBe("Albay Chapter")
+
+		const practicing = parse(
+			buildDoconchainDocumentStampJson(
+				{
+					...baseRow,
+					mcleStatus: "practicing",
+					mcleNo: "VIII-0012345",
+					mcleDate: new Date("2025-04-14T12:00:00.000Z"),
+					ulasCompliance: "ULAS-2026-0042",
+				},
+				{ layout: "live" }
+			)
+		)
+		expect(practicing.MCLE_no).toBe("VIII-0012345 | 14 April 2025")
+		expect(practicing.ULAS_compliance).toBe("ULAS-2026-0042")
+	})
+
 	it("truncates long seal fields", () => {
 		expect(truncateSealField("abcdefghijklmnopqrstuvwxyz", 20)).toBe("abcdefghijklmnopqrs…")
 	})

@@ -108,9 +108,12 @@ export type DoconchainEnpStampRow = {
 	ptrDate: Date | null
 	ibpNo: string | null
 	ibpDate: string | null
+	ibpChapter?: string | null
+	mcleStatus?: "newly_admitted" | "practicing" | null
 	mcleNo: string | null
 	mclePeriod: string | null
 	mcleDate: Date | null
+	ulasCompliance?: string | null
 	notaryAddress: string | null
 }
 
@@ -156,6 +159,11 @@ export function formatDcRollDate(d: Date | null | undefined): string {
 		"December",
 	] as const
 	return `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}`
+}
+
+/** Certificate MCLE line date: `06 February 2026` (zero-padded day). */
+export function formatDcMcleCertificateDate(d: Date | null | undefined): string {
+	return formatDcRollDate(d).replace(/^(\d)\s/, "0$1 ")
 }
 
 /** Seal footer commission validity: `2025-03-13` (`YYYY-MM-DD`). */
@@ -386,9 +394,29 @@ export function truncateSealField(value: string, maxLength: number): string {
  * Compliant: number + valid date + until date + optional period/note.
  */
 export function resolveDoconchainMcleStampFields(
-	enp: Pick<DoconchainEnpStampRow, "mcleNo" | "mclePeriod" | "mcleDate">
+	enp: Pick<DoconchainEnpStampRow, "mcleStatus" | "mcleNo" | "mclePeriod" | "mcleDate">
 ): DoconchainMcleStampFields {
 	const validFrom = formatDcPtrOrMcleDate(enp.mcleDate)
+
+	if (enp.mcleStatus === "newly_admitted") {
+		return {
+			MCLE_no: "Newly Admitted",
+			MCLE_no_date: validFrom,
+			MCLE_no_date_valid: validFrom,
+			MCLE_no_date_until: "",
+			MCLE_no_period: "",
+		}
+	}
+
+	if (enp.mcleStatus === "practicing") {
+		return {
+			MCLE_no: truncateSealField(str(enp.mcleNo), 16),
+			MCLE_no_date: validFrom,
+			MCLE_no_date_valid: validFrom,
+			MCLE_no_date_until: parseValidUntilFromMcleNote(enp.mclePeriod),
+			MCLE_no_period: truncateSealField(formatDcMcleComplianceNote(enp.mclePeriod), 28),
+		}
+	}
 
 	if (isMcleExemptNote(enp.mclePeriod)) {
 		const admission = parseAdmissionDateFromExemptNote(enp.mclePeriod) ?? toUtcDate(enp.mcleDate)
@@ -467,6 +495,10 @@ function buildLiveNotaryInfo(
 	}
 ) {
 	const ibpDate = truncateSealField(str(enp.ibpDate), 32)
+	const ibpChapter = truncateSealField(str(enp.ibpChapter), 32)
+	const mcleLineDate = enp.mcleStatus
+		? formatDcMcleCertificateDate(enp.mcleDate)
+		: formatDcRollDate(enp.mcleDate)
 	return {
 		type: "notary",
 		atty_name: args.sealName,
@@ -481,15 +513,16 @@ function buildLiveNotaryInfo(
 		),
 		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
 		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: joinDcCertificateParts(enp.ibpNo, ibpDate),
+		IBP_no: joinDcCertificateParts(enp.ibpNo, ibpDate, ibpChapter),
 		IBP_no_date: ibpDate,
+		IBP_chapter: ibpChapter,
 		email_address: args.email,
 		business_address: args.businessAddress,
 		MCLE_no_period: truncateSealField(str(enp.mclePeriod), 16),
-		MCLE_no: joinDcCertificateParts(args.mcle.MCLE_no, formatDcRollDate(enp.mcleDate)),
+		MCLE_no: joinDcCertificateParts(args.mcle.MCLE_no, mcleLineDate),
 		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
 		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		ULAS_compliance: "N/A",
+		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
 		mode_of_notarization: formatDcModeOfNotarizationLabel(args.mode),
 		doc_no: str(args.notarialBook?.docNo),
 		page_no: str(args.notarialBook?.pageNo),
@@ -566,6 +599,7 @@ function buildPresignedNotaryInfo(
 		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
 		IBP_no: str(enp.ibpNo),
 		IBP_no_date: "",
+		IBP_chapter: truncateSealField(str(enp.ibpChapter), 32),
 		email_address: args.email,
 		business_address: args.businessAddress,
 		email: args.email,
@@ -575,6 +609,7 @@ function buildPresignedNotaryInfo(
 		MCLE_no_date: args.mcle.MCLE_no_date,
 		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
 		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
+		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
 		mode_of_notarization: args.mode,
 		doc_no: str(args.notarialBook?.docNo),
 		page_no: str(args.notarialBook?.pageNo),
@@ -690,9 +725,12 @@ export type EnpDoconchainStampDbRow = {
 	ptrDate: Date | null
 	ibpNo: string | null
 	ibpDate: string | null
+	ibpChapter?: string | null
+	mcleStatus?: "newly_admitted" | "practicing" | null
 	mcleNo: string | null
 	mclePeriod: string | null
 	mcleDate: Date | null
+	ulasCompliance?: string | null
 	notaryAddress: string | null
 }
 
@@ -712,9 +750,12 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		ptrDate: row.ptrDate,
 		ibpNo: row.ibpNo,
 		ibpDate: row.ibpDate,
+		ibpChapter: row.ibpChapter ?? null,
+		mcleStatus: row.mcleStatus ?? null,
 		mcleNo: row.mcleNo,
 		mclePeriod: row.mclePeriod,
 		mcleDate: row.mcleDate,
+		ulasCompliance: row.ulasCompliance ?? null,
 		notaryAddress: row.notaryAddress,
 	}
 }
