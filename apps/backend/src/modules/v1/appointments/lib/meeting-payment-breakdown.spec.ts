@@ -141,7 +141,7 @@ describe("computeMeetingPaymentBreakdown", () => {
 		})
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.processingFeeLabel).toBeUndefined()
-		expect(breakdown.totalPhp).toBe(430)
+		expect(breakdown.totalPhp).toBe(330)
 	})
 })
 

@@ -173,7 +173,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 
 	it("scopes direct review lookups by platform", () => {
 		expect(source).toContain("private reviewPlatformFilter(")
-		expect(source).toContain("eq(documentReviewRequests.platformId, ctx.platformId)")
+		expect(source).toContain('eq(documentReviewRequests.platformId, ctx.platformId ?? "qlegal")')
 		expect(source).toContain("this.reviewPlatformFilter(ctx)")
 	})
 })
