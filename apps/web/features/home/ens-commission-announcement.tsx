@@ -17,6 +17,7 @@ import {
 } from "@/core/components/ui/carousel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { notarioEvents } from "@/features/home/lib/notario-events"
 
 const slides = [
 	{
@@ -66,13 +67,17 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	useEffect(() => {
 		const activateAnnouncement = () => {
 			if (window.location.hash === "#upcoming-events") setActiveTab("announcement")
+			if (window.location.hash === "#notarioph-events") setActiveTab("events")
 		}
 		const handleAnchorClick = (event: MouseEvent) => {
 			if (!(event.target instanceof Element)) return
 			const anchor = event.target.closest("a[href]")
 			if (!(anchor instanceof HTMLAnchorElement)) return
-			if (anchor.hash === "#upcoming-events" && anchor.pathname === window.location.pathname) {
-				setActiveTab("announcement")
+			if (
+				["#upcoming-events", "#notarioph-events"].includes(anchor.hash) &&
+				anchor.pathname === window.location.pathname
+			) {
+				setActiveTab(anchor.hash === "#notarioph-events" ? "events" : "announcement")
 			}
 		}
 		activateAnnouncement()
@@ -91,6 +96,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
 		>
 			<span id="upcoming-events" aria-hidden className="absolute top-0 scroll-mt-24" />
+			<span id="notarioph-events" aria-hidden className="absolute top-0 scroll-mt-24" />
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
 			<Tabs value={activeTab} onValueChange={setActiveTab} className="relative gap-8">
 				<TabsList
@@ -171,16 +177,31 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							and scan the registration QR code to reserve your place.
 						</p>
 					</div>
-					<figure className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
-						<Image
-							src="/events/notarioph-october-19-launch.jpg"
-							alt="NotarioPH by QLegal announces online notarization beginning October 19: The countdown begins."
-							width={1080}
-							height={1080}
-							sizes="(max-width: 640px) 90vw, 576px"
-							className="h-auto w-full rounded-xl"
-						/>
-					</figure>
+					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
+						<Carousel opts={{ loop: true }} aria-label="NotarioPH event posters">
+							<CarouselContent>
+								{notarioEvents.map(event => (
+									<CarouselItem key={event.id}>
+										<figure className="overflow-hidden rounded-xl">
+											<Image
+												src={event.src}
+												alt={event.alt}
+												width={event.width}
+												height={event.height}
+												sizes="(max-width: 640px) 90vw, 576px"
+												className="h-auto w-full rounded-xl"
+											/>
+										</figure>
+									</CarouselItem>
+								))}
+							</CarouselContent>
+							<CarouselPrevious className="left-1 sm:-left-12" aria-label="Previous event poster" />
+							<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
+						</Carousel>
+						<p className="text-muted-foreground mt-3 text-center text-xs">
+							Use the arrows or swipe to view both event posters.
+						</p>
+					</div>
 				</TabsContent>
 				<TabsContent
 					value="training"

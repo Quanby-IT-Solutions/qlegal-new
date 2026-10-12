@@ -40,6 +40,25 @@ describe("EnsCommissionAnnouncement", () => {
 	})
 	afterEach(() => window.history.replaceState(null, "", "/"))
 
+	it("opens Events from the network event poster link, including repeated clicks", async () => {
+		const user = userEvent.setup()
+		window.history.replaceState(null, "", "/#notarioph-events")
+		render(
+			<>
+				<a href="#notarioph-events">View event posters</a>
+				<EnsCommissionAnnouncement />
+			</>
+		)
+		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByRole("img", { name: /at NREA on October 14/ })).toHaveAttribute(
+			"src",
+			"/events/notarioph-nrea-october-14.jpg"
+		)
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		await user.click(screen.getByRole("link", { name: "View event posters" }))
+		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
+	})
+
 	it("opens Announcement for an initial Upcoming Events anchor", () => {
 		window.history.replaceState(null, "", "/#upcoming-events")
 		render(<EnsCommissionAnnouncement />)

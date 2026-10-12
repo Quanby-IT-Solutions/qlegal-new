@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { Footer } from "./footer"
@@ -6,6 +6,18 @@ import { Footer } from "./footer"
 describe("Footer", () => {
 	it("renders the simplified footer nav, address, and legal links", () => {
 		render(<Footer />)
+
+		const exploreLinks = within(screen.getByRole("navigation", { name: "Explore" })).getAllByRole(
+			"link"
+		)
+		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+			["Book Consultation", "/consultation"],
+			["Upcoming Events", "/#upcoming-events"],
+			["Services", "/#services"],
+			["How It Works", "/#how-it-works"],
+			["Notarization Options", "/#notarize-options"],
+			["Frequently Asked Questions", "/#faqs"],
+		])
 
 		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
 		expect(screen.getByRole("link", { name: "Frequently Asked Questions" })).toHaveAttribute(
