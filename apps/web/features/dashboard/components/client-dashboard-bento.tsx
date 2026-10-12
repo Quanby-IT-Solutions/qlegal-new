@@ -30,7 +30,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { AppointmentStatusBarChart } from "./enp-activity-charts"
-import { BentoSectionTitle, VizBentoTile } from "./enp-dashboard-bento"
+import { BentoSectionTitle, QuickActionRow, VizBentoTile } from "./enp-dashboard-bento"
 
 function formatSessionTime(value: string): string {
 	return new Intl.DateTimeFormat("en-PH", {
@@ -96,46 +96,6 @@ function identityStatusLabel(status: UserProfile["identityStatus"]): string {
 		default:
 			return "Action required"
 	}
-}
-
-type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
-
-function QuickActionRow({
-	href,
-	external = false,
-	icon,
-	title,
-	description,
-}: {
-	href: Route
-	external?: boolean
-	icon: HugeIcon
-	title: string
-	description: string
-}) {
-	return (
-		<Link
-			href={href}
-			target={external ? "_blank" : undefined}
-			rel={external ? "noopener noreferrer" : undefined}
-			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
-		>
-			<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
-				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
-			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
-				<span className="text-muted-foreground block text-xs leading-relaxed break-words">
-					{description}
-				</span>
-			</span>
-			<HugeiconsIcon
-				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
-				strokeWidth={2}
-			/>
-		</Link>
-	)
 }
 
 export function ClientActivityBento({
