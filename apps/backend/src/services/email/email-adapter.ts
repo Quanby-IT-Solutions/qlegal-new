@@ -9,8 +9,12 @@ export type TransactionalEmailTemplate =
 	| "exam_fail"
 	| "certificate_issued"
 	| "exam_retake_instructions"
+	| "appointment_requested"
 	| "appointment_confirmed"
 	| "appointment_declined"
+	| "appointment_cancelled"
+	| "appointment_signing_slot_rescheduled"
+	| "document_voided"
 	| "quicksign_session_invite"
 	| "sub_org_admin_invite"
 	| "secretary_invite"
@@ -82,8 +86,12 @@ export const TRANSACTIONAL_EMAIL_SUBJECTS: Record<TransactionalEmailTemplate, st
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
 	exam_retake_instructions: "Exam retake payment confirmed",
+	appointment_requested: "We received your appointment request",
 	appointment_confirmed: "Your appointment was confirmed",
 	appointment_declined: "Your appointment request was declined",
+	appointment_cancelled: "Your appointment was cancelled",
+	appointment_signing_slot_rescheduled: "Your signing time was changed",
+	document_voided: "A notarized document was voided",
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
 	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
 	secretary_invite: "Create your Quanby Legal secretary account",

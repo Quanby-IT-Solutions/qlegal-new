@@ -629,6 +629,240 @@ function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): R
 	return { subject, text, html }
 }
 
+/**
+ * Render an appointment timestamp for humans, in Philippine time.
+ *
+ * The caller passes an ISO-8601 string. The zone is pinned rather than taken from the host so
+ * output is identical in every container and asserted deterministically in tests. Falls back to
+ * the raw input if it is not parseable, which beats printing "Invalid Date" to a client.
+ */
+export function formatAppointmentDateTime(iso: string): string {
+	const value = new Date(iso)
+	if (Number.isNaN(value.getTime())) return iso
+	const formatted = new Intl.DateTimeFormat("en-PH", {
+		timeZone: "Asia/Manila",
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		hour12: true,
+	}).format(value)
+	return `${formatted} (PHT)`
+}
+
+/**
+ * Shared shell for short notice emails: heading, optional intro, labelled detail rows, an
+ * optional highlighted reason, and an optional call to action.
+ *
+ * Every other renderer in this file inlines its own copy of this table markup. New notices use
+ * this instead so the lifecycle emails cannot drift apart from one another.
+ */
+function renderNoticeEmail(args: {
+	subject: string
+	heading: string
+	intro?: string
+	rows?: Array<{ label: string; value: string }>
+	callout?: { label: string; value: string }
+	cta?: { label: string; url: string }
+	footerNote?: string
+}): RenderedEmail {
+	const rows = (args.rows ?? []).filter(r => r.value.trim().length > 0)
+	const year = new Date().getFullYear()
+
+	const text = [
+		args.heading,
+		"",
+		...(args.intro ? [args.intro, ""] : []),
+		...rows.map(r => `${r.label}: ${r.value}`),
+		...(args.callout?.value.trim() ? ["", `${args.callout.label}: ${args.callout.value}`] : []),
+		...(args.cta ? ["", `${args.cta.label}: ${args.cta.url}`] : []),
+		...(args.footerNote ? ["", args.footerNote] : []),
+		"",
+		`© ${year} Quanby Legal. All rights reserved.`,
+	].join("\n")
+
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(args.subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:5px;background:linear-gradient(90deg,${BRAND.primary} 0%,${BRAND.accent} 33%,${BRAND.secondary} 66%,${BRAND.hot} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">${escapeHtml(args.heading)}</h1>
+              </td>
+            </tr>
+            ${
+							args.intro
+								? `<tr>
+              <td style="padding:14px 32px 0;font-size:14px;line-height:1.7;color:${BRAND.muted};">${escapeHtml(args.intro)}</td>
+            </tr>`
+								: ""
+						}
+            ${
+							rows.length > 0
+								? `<tr>
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.9;color:${BRAND.muted};">
+                ${rows
+									.map(
+										r =>
+											`<div><strong style="color:${BRAND.text};">${escapeHtml(r.label)}:</strong> ${escapeHtml(r.value)}</div>`
+									)
+									.join("\n                ")}
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.callout?.value.trim()
+								? `<tr>
+              <td style="padding:18px 32px 0;">
+                <div style="background:${BRAND.surface};border:1px solid ${BRAND.border};border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;color:${BRAND.muted};">
+                  <strong style="color:${BRAND.text};">${escapeHtml(args.callout.label)}</strong><br>${escapeHtml(args.callout.value)}
+                </div>
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.cta
+								? `<tr>
+              <td align="center" style="padding:28px 32px 8px;">
+                <a href="${escapeHtml(args.cta.url)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">${escapeHtml(args.cta.label)}</a>
+              </td>
+            </tr>`
+								: ""
+						}
+            ${
+							args.footerNote
+								? `<tr>
+              <td style="padding:16px 32px 0;font-size:13px;line-height:1.7;color:${BRAND.muted};">${escapeHtml(args.footerNote)}</td>
+            </tr>`
+								: ""
+						}
+            <tr>
+              <td style="padding:24px 32px 28px 32px;">
+                <div style="height:1px;background:${BRAND.border};line-height:1px;font-size:0;">&nbsp;</div>
+                <div style="margin-top:16px;text-align:center;font-size:12px;line-height:1.7;color:${BRAND.muted};">
+                  &copy; ${year} Quanby Legal. All rights reserved.<br>
+                  <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Privacy Policy</a>
+                  &nbsp;&nbsp;|&nbsp;&nbsp;
+                  <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Terms of Use</a>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject: args.subject, text, html }
+}
+
+type AppointmentLifecycleTemplate =
+	| "appointment_requested"
+	| "appointment_confirmed"
+	| "appointment_declined"
+	| "appointment_cancelled"
+	| "appointment_signing_slot_rescheduled"
+
+const APPOINTMENT_LIFECYCLE_COPY: Record<
+	AppointmentLifecycleTemplate,
+	{ heading: string; intro: string; calloutLabel?: string; footerNote?: string }
+> = {
+	appointment_requested: {
+		heading: "We received your appointment request",
+		intro:
+			"Your request has been sent to the notary public. You will get another email as soon as it is confirmed or declined.",
+	},
+	appointment_confirmed: {
+		heading: "Your appointment is confirmed",
+		intro: "Your notarization appointment is scheduled. The details are below.",
+		footerNote:
+			"A calendar file is attached to this email so you can add the appointment to Outlook, Apple Calendar or any other calendar app.",
+	},
+	appointment_declined: {
+		heading: "Your appointment request was declined",
+		intro: "The notary public could not take this appointment.",
+		calloutLabel: "Reason given",
+	},
+	appointment_cancelled: {
+		heading: "Your appointment was cancelled",
+		intro: "This notarization appointment is no longer scheduled.",
+		calloutLabel: "Reason given",
+	},
+	appointment_signing_slot_rescheduled: {
+		heading: "Your signing time was changed",
+		intro: "The notary public moved your signing window for this appointment.",
+	},
+}
+
+function renderAppointmentLifecycleEmail(
+	template: AppointmentLifecycleTemplate,
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const copy = APPOINTMENT_LIFECYCLE_COPY[template]
+	const scheduledAt = vars.scheduledAt?.trim() ?? ""
+	const rows = [
+		{ label: "Appointment", value: vars.appointmentTitle?.trim() || "Notarization appointment" },
+		{ label: "Date and time", value: scheduledAt ? formatAppointmentDateTime(scheduledAt) : "" },
+		{ label: "Notary public", value: vars.enpName?.trim() || "" },
+		{ label: "Location", value: vars.location?.trim() || "" },
+	]
+	const appointmentUrl = vars.appointmentUrl?.trim()
+	const reason = vars.declineReason?.trim() || vars.reason?.trim() || ""
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? copy.heading,
+		heading: copy.heading,
+		intro: copy.intro,
+		rows,
+		...(copy.calloutLabel && reason
+			? { callout: { label: copy.calloutLabel, value: reason } }
+			: {}),
+		...(appointmentUrl ? { cta: { label: "View appointment", url: appointmentUrl } } : {}),
+		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
+	})
+}
+
+function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const rows = [
+		{ label: "Document", value: vars.documentTitle?.trim() || "Notarized document" },
+		{
+			label: "Voided on",
+			value: vars.voidedAt?.trim() ? formatAppointmentDateTime(vars.voidedAt.trim()) : "",
+		},
+		{ label: "Requested by", value: vars.requestedBy?.trim() || "" },
+	]
+	const reason = vars.reason?.trim() || ""
+	const documentUrl = vars.documentUrl?.trim()
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "A notarized document was voided",
+		heading: "A notarized document was voided",
+		intro:
+			"This document has been marked void and is no longer valid for use. Any copy already downloaded should be treated as void.",
+		rows,
+		...(reason ? { callout: { label: "Reason given", value: reason } } : {}),
+		...(documentUrl ? { cta: { label: "View document", url: documentUrl } } : {}),
+	})
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -668,6 +902,20 @@ export function renderTransactionalEmail(
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {
 		return renderEnpTokenGrantDecisionEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "appointment_requested" ||
+		template === "appointment_confirmed" ||
+		template === "appointment_declined" ||
+		template === "appointment_cancelled" ||
+		template === "appointment_signing_slot_rescheduled"
+	) {
+		return renderAppointmentLifecycleEmail(template, vars, opts?.subjectFallback)
+	}
+
+	if (template === "document_voided") {
+		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).
