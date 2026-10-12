@@ -23,24 +23,24 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const networkNodes = [
 	{
 		icon: UserIcon,
-		title: "Consumers",
-		subtitle: "Individuals and families",
-	},
-	{
-		icon: null,
-		title: "NotarioPH by QLegal",
-		subtitle: "Trusted Digital Notarization Platform",
-		isBrand: true,
+		title: "Webinars",
+		subtitle: "Platform walkthrough and onboarding",
 	},
 	{
 		icon: UserGroupIcon,
-		title: "Electronic Notary Publics (ENPs)",
-		subtitle: "Commissioned and verified professionals",
+		title: "Online Training Sessions",
+		subtitle: "Online hands-on training",
+		isBrand: false,
+	},
+	{
+		icon: UserGroupIcon,
+		title: "Onsite Training Schedule",
+		subtitle: "Enterprise onsite training",
 	},
 	{
 		icon: Building03Icon,
-		title: "Law Firms • Banks • Real Estate • Government",
-		subtitle: "A more connected legal ecosystem",
+		title: "Join us in this event",
+		subtitle: "Explore the training posters and scan their QR codes to register",
 	},
 ] as const
 
@@ -97,71 +97,9 @@ export function NetworkSection() {
 					</div>
 				</div>
 
-				<ol className="mt-12 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
-					{networkNodes.map((node, index) => (
-						<li key={node.title} className="relative min-w-0">
-							{index < networkNodes.length - 1 ? (
-								<span
-									className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
-									aria-hidden
-								>
-									<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
-									<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
-								</span>
-							) : null}
-
-							<MotionEffect
-								inView
-								fade
-								slide={{ direction: "up", offset: 22 }}
-								delay={index * 0.05}
-								transition={{ duration: 0.45, ease: "easeOut" }}
-								className="h-full"
-							>
-								<div
-									className={cn(
-										"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
-										landingCardHoverClassName
-									)}
-								>
-									{"isBrand" in node && node.isBrand ? (
-										<div className="mb-2 aspect-square w-[7.5rem] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
-											<NotarioPhLogo href={null} size="lg" variant="orbit" className="size-full" />
-										</div>
-									) : (
-										<span className="mb-2 flex aspect-square w-[7.5rem] items-center justify-center text-[var(--brand-royal)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
-											{node.icon ? (
-												<HugeiconsIcon
-													icon={node.icon}
-													strokeWidth={1.75}
-													className="size-12 sm:size-14"
-													aria-hidden
-												/>
-											) : null}
-										</span>
-									)}
-									{"isBrand" in node && node.isBrand ? (
-										<span className="sr-only">{node.title}</span>
-									) : (
-										<h3 className="text-base font-bold tracking-tight text-[var(--brand-navy)] sm:text-lg dark:text-white">
-											{node.title}
-										</h3>
-									)}
-									<p
-										className={cn(
-											"mt-1 leading-relaxed",
-											"isBrand" in node && node.isBrand
-												? "text-sm font-medium text-[var(--brand-navy)]/80 dark:text-white/80"
-												: "text-muted-foreground text-xs sm:text-sm"
-										)}
-									>
-										{node.subtitle}
-									</p>
-								</div>
-							</MotionEffect>
-						</li>
-					))}
-				</ol>
+				<div className="mt-12">
+					<EventsGrid />
+				</div>
 
 				<div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
 					<MotionEffect
@@ -250,5 +188,75 @@ export function NetworkSection() {
 				</div>
 			</div>
 		</section>
+	)
+}
+
+export function EventsGrid() {
+	return (
+		<ol className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
+			{networkNodes.map((node, index) => (
+				<li key={node.title} className="relative min-w-0">
+					{index < networkNodes.length - 1 ? (
+						<span
+							className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
+							aria-hidden
+						>
+							<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
+							<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
+						</span>
+					) : null}
+
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 22 }}
+						delay={index * 0.05}
+						transition={{ duration: 0.45, ease: "easeOut" }}
+						className="h-full"
+					>
+						<div
+							className={cn(
+								"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
+								landingCardHoverClassName
+							)}
+						>
+							{"isBrand" in node && node.isBrand ? (
+								<div className="mb-2 aspect-square w-[7.5rem] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
+									<NotarioPhLogo href={null} size="lg" variant="orbit" className="size-full" />
+								</div>
+							) : (
+								<span className="mb-2 flex aspect-square w-[7.5rem] items-center justify-center text-[var(--brand-royal)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
+									{node.icon ? (
+										<HugeiconsIcon
+											icon={node.icon}
+											strokeWidth={1.75}
+											className="size-12 sm:size-14"
+											aria-hidden
+										/>
+									) : null}
+								</span>
+							)}
+							{"isBrand" in node && node.isBrand ? (
+								<span className="sr-only">{node.title}</span>
+							) : (
+								<h3 className="text-base font-bold tracking-tight text-[var(--brand-navy)] sm:text-lg dark:text-white">
+									{node.title}
+								</h3>
+							)}
+							<p
+								className={cn(
+									"mt-1 leading-relaxed",
+									"isBrand" in node && node.isBrand
+										? "text-sm font-medium text-[var(--brand-navy)]/80 dark:text-white/80"
+										: "text-muted-foreground text-xs sm:text-sm"
+								)}
+							>
+								{node.subtitle}
+							</p>
+						</div>
+					</MotionEffect>
+				</li>
+			))}
+		</ol>
 	)
 }

@@ -24,6 +24,9 @@ interface LegalPolicyPageProps {
 	document: LegalPolicyDocument
 	relatedHref: Route
 	relatedLabel: string
+	supportEmail?: string
+	dpoEmail?: string
+	compactHeading?: boolean
 }
 
 function sectionId(title: string) {
@@ -73,7 +76,14 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 	)
 }
 
-export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPolicyPageProps) {
+export function LegalPolicyPage({
+	document,
+	relatedHref,
+	relatedLabel,
+	supportEmail = "support@quanbyit.com",
+	dpoEmail = "dpo@quanbyit.com",
+	compactHeading = false,
+}: LegalPolicyPageProps) {
 	const introPreview = document.intro.slice(0, 2)
 	const introRest = document.intro.slice(2)
 
@@ -126,10 +136,20 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 
 				<article className="min-w-0">
 					<header className="border-border/60 space-y-2 border-b pb-5">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p
+							className={cn(
+								"text-muted-foreground font-medium tracking-wide uppercase",
+								compactHeading ? "text-[11px]" : "text-xs"
+							)}
+						>
 							Effective {document.effectiveDate}
 						</p>
-						<h1 className="text-foreground text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+						<h1
+							className={cn(
+								"text-foreground font-semibold tracking-tight text-balance",
+								compactHeading ? "text-base sm:text-lg" : "text-2xl sm:text-3xl"
+							)}
+						>
 							{document.title}
 						</h1>
 						<p className="text-muted-foreground text-xs leading-snug sm:text-sm">
@@ -141,7 +161,10 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						{introPreview.map(paragraph => (
 							<p
 								key={paragraph.slice(0, 48)}
-								className="text-muted-foreground text-justify text-sm leading-snug"
+								className={cn(
+									"text-muted-foreground text-justify leading-snug",
+									compactHeading ? "text-[11px]" : "text-sm"
+								)}
 							>
 								{paragraph}
 							</p>
@@ -156,7 +179,10 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 										{introRest.map(paragraph => (
 											<p
 												key={paragraph.slice(0, 48)}
-												className="text-muted-foreground text-justify text-sm leading-snug"
+												className={cn(
+													"text-muted-foreground text-justify leading-snug",
+													compactHeading ? "text-[11px]" : "text-sm"
+												)}
 											>
 												{paragraph}
 											</p>
@@ -194,17 +220,14 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						<p>
 							Questions? Contact{" "}
 							<a
-								href="mailto:support@quanbyit.com"
+								href={`mailto:${supportEmail}`}
 								className="text-primary underline underline-offset-2"
 							>
-								support@quanbyit.com
+								{supportEmail}
 							</a>{" "}
 							or our Data Protection Officer at{" "}
-							<a
-								href="mailto:dpo@quanbyit.com"
-								className="text-primary underline underline-offset-2"
-							>
-								dpo@quanbyit.com
+							<a href={`mailto:${dpoEmail}`} className="text-primary underline underline-offset-2">
+								{dpoEmail}
 							</a>
 							.
 						</p>

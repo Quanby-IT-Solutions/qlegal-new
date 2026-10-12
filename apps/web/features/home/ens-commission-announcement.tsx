@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
@@ -14,6 +15,7 @@ import {
 	CarouselNext,
 	CarouselPrevious,
 } from "@/core/components/ui/carousel"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
 
 const slides = [
@@ -43,14 +45,200 @@ const externalLinks = [
 
 const FACEBOOK_POST_HREF = "https://www.facebook.com/share/p/1GHaTh6BD8/"
 
+const trainingSlides = [
+	{
+		src: "/training/training-1.jpg",
+		alt: "NotarioPH webinar: platform walkthrough and onboarding; scan the poster QR code to register",
+	},
+	{
+		src: "/training/training-2.jpg",
+		alt: "NotarioPH enterprise online hands-on training; scan the poster QR code to register",
+	},
+	{
+		src: "/training/training-3.jpg",
+		alt: "NotarioPH enterprise onsite training; scan the poster QR code to register",
+	},
+] as const
+
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
+	const [activeTab, setActiveTab] = useState<string | null>("video")
+
+	useEffect(() => {
+		const activateAnnouncement = () => {
+			if (window.location.hash === "#upcoming-events") setActiveTab("announcement")
+		}
+		const handleAnchorClick = (event: MouseEvent) => {
+			if (!(event.target instanceof Element)) return
+			const anchor = event.target.closest("a[href]")
+			if (!(anchor instanceof HTMLAnchorElement)) return
+			if (anchor.hash === "#upcoming-events" && anchor.pathname === window.location.pathname) {
+				setActiveTab("announcement")
+			}
+		}
+		activateAnnouncement()
+		window.addEventListener("hashchange", activateAnnouncement)
+		document.addEventListener("click", handleAnchorClick)
+		return () => {
+			window.removeEventListener("hashchange", activateAnnouncement)
+			document.removeEventListener("click", handleAnchorClick)
+		}
+	}, [])
+
 	return (
 		<section
 			id="ens-announcement"
+			aria-label="NotarioPH videos, announcements, events, and training"
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
-			aria-labelledby="ens-announcement-title"
 		>
+			<span id="upcoming-events" aria-hidden className="absolute top-0 scroll-mt-24" />
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
+			<Tabs value={activeTab} onValueChange={setActiveTab} className="relative gap-8">
+				<TabsList
+					aria-label="Explore NotarioPH"
+					className="bg-background/80 h-12 w-[calc(100%-2rem)] max-w-lg self-center rounded-full border p-1"
+				>
+					{["Video", "Announcement", "Events", "Training"].map(label => (
+						<TabsTrigger
+							key={label}
+							value={label.toLowerCase()}
+							className="data-active:bg-primary rounded-full px-2 py-2 text-xs font-semibold transition-colors duration-300 ease-out data-active:text-white motion-reduce:transition-none sm:px-4 sm:text-sm"
+						>
+							{label}
+						</TabsTrigger>
+					))}
+				</TabsList>
+				<TabsContent
+					value="video"
+					className="animate-in fade-in slide-in-from-bottom-2 mx-auto grid max-w-7xl items-center gap-10 px-4 text-base duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8"
+				>
+					<div>
+						<p className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
+							<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} aria-hidden />
+							NotarioPH by QLegal
+						</p>
+						<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
+							The Future Needs You
+						</h2>
+						<p className="text-muted-foreground mt-5 leading-relaxed">
+							Watch the NotarioPH video and discover the future of electronic notarization.
+						</p>
+						<p className="text-muted-foreground mt-3 leading-relaxed">
+							Explore Announcement and Training for announcements and learning resources.
+						</p>
+					</div>
+					<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
+						<video
+							controls
+							playsInline
+							preload="none"
+							aria-label="NotarioPH: The Future Needs You"
+							className="aspect-video w-full rounded-xl bg-[var(--brand-navy)]"
+							src="/videos/notarioph-the-future-needs-you.mp4"
+						>
+							Your browser does not support video playback.{" "}
+							<a href="/videos/notarioph-the-future-needs-you.mp4">Download the video</a>.
+						</video>
+						<p className="text-muted-foreground mt-3 text-center text-xs">
+							NotarioPH: The Future Needs You
+						</p>
+					</div>
+				</TabsContent>
+				<TabsContent
+					value="announcement"
+					className="animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out motion-reduce:animate-none"
+				>
+					<CommissionAnnouncement />
+				</TabsContent>
+				<TabsContent
+					value="events"
+					className="animate-in fade-in slide-in-from-bottom-2 mx-auto grid max-w-7xl items-center gap-10 px-4 text-base duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8"
+				>
+					<div>
+						<p className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
+							<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} aria-hidden />
+							Upcoming Events
+						</p>
+						<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
+							Join our upcoming events
+						</h2>
+						<p className="text-muted-foreground mt-5 leading-relaxed">
+							Join NotarioPH by QLegal webinars, online training sessions, and onsite events to
+							learn how electronic notarization works, explore the platform, and connect with our
+							team.
+						</p>
+						<p className="text-muted-foreground mt-3 leading-relaxed">
+							Choose a session that fits your schedule. Visit the Training tab for session details
+							and scan the registration QR code to reserve your place.
+						</p>
+					</div>
+					<figure className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
+						<Image
+							src="/events/notarioph-october-19-launch.jpg"
+							alt="NotarioPH by QLegal announces online notarization beginning October 19: The countdown begins."
+							width={1080}
+							height={1080}
+							sizes="(max-width: 640px) 90vw, 576px"
+							className="h-auto w-full rounded-xl"
+						/>
+					</figure>
+				</TabsContent>
+				<TabsContent
+					value="training"
+					className="animate-in fade-in slide-in-from-bottom-2 mx-auto grid max-w-7xl items-center gap-10 px-4 text-base duration-300 ease-out motion-reduce:animate-none sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8"
+				>
+					<div>
+						<p className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
+							<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} aria-hidden />
+							ENP training
+						</p>
+						<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
+							Training &amp; webinars
+						</h2>
+						<p className="text-muted-foreground mt-5 leading-relaxed">
+							Explore NotarioPH&apos;s platform walkthrough and onboarding webinar, enterprise
+							online hands-on training, and enterprise onsite training.
+						</p>
+						<p className="text-muted-foreground mt-3 leading-relaxed">
+							Scan the QR code on your preferred training poster to register.
+						</p>
+					</div>
+					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
+						<Carousel opts={{ loop: true }} aria-label="NotarioPH training and webinar posters">
+							<CarouselContent>
+								{trainingSlides.map(slide => (
+									<CarouselItem key={slide.src}>
+										<div className="bg-muted overflow-hidden rounded-xl border">
+											<Image
+												src={slide.src}
+												alt={slide.alt}
+												width={1200}
+												height={1200}
+												sizes="(max-width: 1024px) 90vw, 50vw"
+												className="h-auto w-full"
+											/>
+										</div>
+									</CarouselItem>
+								))}
+							</CarouselContent>
+							<CarouselPrevious
+								className="left-1 sm:-left-12"
+								aria-label="Previous training poster"
+							/>
+							<CarouselNext className="right-1 sm:-right-12" aria-label="Next training poster" />
+						</Carousel>
+						<p className="text-muted-foreground mt-3 text-center text-xs">
+							Use the arrows or swipe to view all three training posters.
+						</p>
+					</div>
+				</TabsContent>
+			</Tabs>
+		</section>
+	)
+}
+
+function CommissionAnnouncement() {
+	return (
+		<div aria-labelledby="ens-announcement-title">
 			<div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 min-[1920px]:max-w-[112rem] min-[1920px]:px-14 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:px-8 xl:max-w-[88rem] 2xl:max-w-[100rem] 2xl:px-12">
 				<div>
 					<div className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
@@ -146,6 +334,6 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 					</p>
 				</div>
 			</div>
-		</section>
+		</div>
 	)
 }

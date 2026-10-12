@@ -174,14 +174,12 @@ export function ConsultationDirectoryContent({
 		<div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-28 pb-16 sm:px-6 lg:px-8">
 			<div className="space-y-2 text-center">
 				<h1 className="text-foreground text-2xl font-semibold tracking-tight sm:text-3xl">
-					{isNotarization
-						? "Find an ENP in the Philippines"
-						: "Find Lawyers and ENPs in the Philippines"}
+					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
 				</h1>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Pick an electronic notary and an open time slot for remote notarization."
-						: "Pick a lawyer and an open time slot to book a remote consultation."}
+						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
 				</p>
 			</div>
 
