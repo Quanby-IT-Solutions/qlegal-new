@@ -128,26 +128,44 @@ export function Hero({
 
 						<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">
 							{isLoggedIn ? (
-								<Link
-									href={homeHref as Route}
-									className={cn(
-										buttonVariants({ size: "lg" }),
-										"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
-									)}
-								>
-									{homeHref === "/admin"
-										? "Go to admin"
-										: homeHref === "/secretary"
-											? "Go to secretary"
-											: homeHref === "/warehouse"
-												? "Go to warehouse"
-												: "Go to dashboard"}
-								</Link>
+								<>
+									<Link
+										href={homeHref as Route}
+										className={cn(
+											buttonVariants({ size: "lg" }),
+											"h-12 w-full px-7 text-base sm:w-auto sm:text-lg"
+										)}
+									>
+										{homeHref === "/admin"
+											? "Go to admin"
+											: homeHref === "/secretary"
+												? "Go to secretary"
+												: homeHref === "/warehouse"
+													? "Go to warehouse"
+													: "Go to dashboard"}
+									</Link>
+									<Link
+										href={"/book-appointments" as Route}
+										className={cn(
+											buttonVariants({ variant: "outline", size: "lg" }),
+											"h-12 w-full gap-3 px-6 text-base sm:w-auto sm:text-lg"
+										)}
+									>
+										<Image
+											src="/notarioph-icon.png"
+											alt=""
+											width={32}
+											height={32}
+											className="size-8 shrink-0 rounded bg-white object-contain"
+										/>
+										Book Notarization
+									</Link>
+								</>
 							) : (
 								<>
 									<LandingNotarizeButton className="h-12 w-full px-6 sm:w-auto" />
 									<Link
-										href={"/consultation" as Route}
+										href="https://notario.ph/"
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
 											"h-12 w-full gap-2 px-7 text-base sm:w-auto sm:text-lg"

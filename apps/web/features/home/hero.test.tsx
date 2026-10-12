@@ -12,6 +12,17 @@ vi.mock("@/features/home/components/landing-notarize-button", () => ({
 }))
 
 describe("Hero", () => {
+	it("offers branded notarization booking beside the signed-in dashboard link", () => {
+		render(<Hero isLoggedIn />)
+		const dashboard = screen.getByRole("link", { name: "Go to dashboard" })
+		const booking = screen.getByRole("link", { name: "Book Notarization" })
+		expect(booking).toHaveAttribute("href", "/book-appointments")
+		expect(booking.querySelector("img")).toHaveAttribute(
+			"src",
+			expect.stringContaining("notarioph-icon.png")
+		)
+		expect(dashboard.compareDocumentPosition(booking)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+	})
 	it("shows the digital economy message and links to Why QLegal", () => {
 		render(<Hero />)
 
