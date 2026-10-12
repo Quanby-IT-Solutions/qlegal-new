@@ -28,8 +28,16 @@ function chain(result: () => unknown, onArg?: (v: Row) => void) {
 
 const tx = {
 	select: (fields?: Row) => chain(() => (fields && "id" in fields ? existingLedger : walletRows)),
-	update: () => chain(() => undefined, v => updates.push(v)),
-	insert: () => chain(() => undefined, v => inserts.push(v)),
+	update: () =>
+		chain(
+			() => undefined,
+			v => updates.push(v)
+		),
+	insert: () =>
+		chain(
+			() => undefined,
+			v => inserts.push(v)
+		),
 }
 
 jest.mock("@/common/database/database.client", () => ({
@@ -61,6 +69,9 @@ type Internals = {
 	prepareSessionChargeWithoutRedeem: jest.Mock
 	syncWalletWithBilleroo: jest.Mock
 	emitBalance: jest.Mock
+	walletScopeForWorkspace: jest.Mock
+	walletScopeForWorkspaceTx: jest.Mock
+	resolvePlatformIdForUser: jest.Mock
 	creditBillerooPurchasePending: (intent: unknown, ws: string, tokens: number) => Promise<unknown>
 }
 
@@ -70,6 +81,9 @@ function makeService(configured = true) {
 	const svc = new TokensService({} as never, billeroo as never, events as never, {} as never)
 	const internals = svc as unknown as Internals
 	internals.loadWalletBuckets = jest.fn()
+	internals.walletScopeForWorkspace = jest.fn(async () => "workspace")
+	internals.walletScopeForWorkspaceTx = jest.fn(async () => "workspace")
+	internals.resolvePlatformIdForUser = jest.fn(async () => "notarioph")
 	internals.personalBillerooCompanyCode = jest.fn(async () => "X6G")
 	internals.billerooVoucherCountCached = jest.fn()
 	return { svc, internals, events }
@@ -118,7 +132,9 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 		internals.billerooVoucherCountCached.mockResolvedValue(100)
 		walletRows.push({ ...WALLET })
 
-		await expect(svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })).resolves.toMatchObject({
+		await expect(
+			svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })
+		).resolves.toMatchObject({
 			availableTokens: 103,
 			pendingApprovalTokens: 10,
 			billerooAvailableVouchers: 100,
@@ -197,9 +213,11 @@ describe("Billeroo generate webhook credit", () => {
 			billerooAvailableVouchers: 110,
 		}))
 
-		await expect(
-			internals.creditBillerooPurchasePending(intent, "ws-1", 10)
-		).resolves.toEqual({ credited: true, availableTokens: 3, tokenDebt: 0 })
+		await expect(internals.creditBillerooPurchasePending(intent, "ws-1", 10)).resolves.toEqual({
+			credited: true,
+			availableTokens: 3,
+			tokenDebt: 0,
+		})
 		expect(creditPending).toHaveBeenCalledWith(
 			tx,
 			expect.objectContaining({ userId: "enp-1", workspaceSubOrgId: "ws-1", creditTokens: 10 })

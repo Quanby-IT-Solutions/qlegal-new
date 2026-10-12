@@ -39,6 +39,12 @@ export const globalProfiles = createTable(
 		name: t.text("name").notNull().default(""),
 		image: t.text("image"),
 		emailVerified: t.boolean("email_verified").notNull().default(true),
+		/**
+		 * Shared personal Billeroo merchant for every platform user attached to this profile.
+		 * Firm/workspace merchants remain on `sub_orgs`.
+		 */
+		billerooCompanyCode: t.text("billeroo_company_code"),
+		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
 		deletedAt: t.timestamp("deleted_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -46,6 +52,9 @@ export const globalProfiles = createTable(
 	t => [
 		index("global_profiles_deleted_at_idx").on(t.deletedAt),
 		index("global_profiles_normalized_email_idx").on(t.normalizedEmail),
+		uniqueIndex("global_profiles_billeroo_company_code_uidx")
+			.on(t.billerooCompanyCode)
+			.where(sql`${t.billerooCompanyCode} is not null`),
 	]
 )
 
@@ -223,6 +232,16 @@ export const globalProfileQreditWallets = createTable(
 			.references(() => globalProfiles.id, { onDelete: "cascade" }),
 		availableTokens: t.integer("available_tokens").notNull().default(0),
 		tokenDebt: t.integer("token_debt").notNull().default(0),
+		/**
+		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals):
+		 * never vouchers on Billeroo, spent first.
+		 */
+		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		/**
+		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
+		 * voucher count is pending AltPayNet approval and not spendable.
+		 */
+		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -254,10 +273,7 @@ export const globalProfileQreditLedger = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
-		index("global_profile_qredit_ledger_profile_created_idx").on(
-			t.globalProfileId,
-			t.createdAt
-		),
+		index("global_profile_qredit_ledger_profile_created_idx").on(t.globalProfileId, t.createdAt),
 		index("global_profile_qredit_ledger_source_platform_idx").on(t.sourcePlatformId),
 		index("global_profile_qredit_ledger_actor_user_idx").on(t.actorUserId),
 	]

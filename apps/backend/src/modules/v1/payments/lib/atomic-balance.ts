@@ -79,6 +79,13 @@ function bonusFirstDebitSet(tokens: number) {
 	}
 }
 
+function globalBonusFirstDebitSet(tokens: number) {
+	return {
+		bonusTokens: sql`greatest(${globalProfileQreditWallets.bonusTokens} - ${tokens}, 0)`,
+		purchasedTokens: sql`greatest(${globalProfileQreditWallets.purchasedTokens} - greatest(${tokens} - ${globalProfileQreditWallets.bonusTokens}, 0), 0)`,
+	}
+}
+
 /**
  * PMT-3: atomic token debit — single SQL guarded update.
  * Returns null when balance is insufficient (0 rows updated).
@@ -100,6 +107,7 @@ export async function atomicDebitTokenWallet(
 				.update(globalProfileQreditWallets)
 				.set({
 					availableTokens: sql`${globalProfileQreditWallets.availableTokens} - ${tokens}`,
+					...globalBonusFirstDebitSet(tokens),
 					updatedAt: now,
 				})
 				.where(
@@ -190,6 +198,7 @@ export async function atomicCreditTokenWalletAgainstDebt(
 					.set({
 						availableTokens: applied.availableTokens,
 						tokenDebt: applied.tokenDebt,
+						bonusTokens: sql`${globalProfileQreditWallets.bonusTokens} + ${applied.creditedToBalance}`,
 						updatedAt: now,
 					})
 					.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
@@ -198,6 +207,7 @@ export async function atomicCreditTokenWalletAgainstDebt(
 					globalProfileId,
 					availableTokens: applied.availableTokens,
 					tokenDebt: applied.tokenDebt,
+					bonusTokens: applied.creditedToBalance,
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -275,11 +285,63 @@ export async function atomicCreditTokenWalletAgainstDebt(
 export async function atomicCreditPurchasedTokensPending(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: { userId: string; workspaceSubOrgId: string; creditTokens: number; now?: Date }
+	input: {
+		userId: string
+		workspaceSubOrgId: string
+		creditTokens: number
+		now?: Date
+		walletScope?: TokenWalletScope
+		sourcePlatformId?: string | null
+		metadata?: Record<string, unknown>
+	}
 ): Promise<TokenWalletState & { purchasedTokens: number }> {
 	const creditTokens = Math.floor(input.creditTokens)
 	if (creditTokens <= 0) {
 		throw new Error("atomicCreditPurchasedTokensPending requires a positive credit")
+	}
+	if (input.walletScope !== "workspace") {
+		const globalProfileId = await resolveGlobalProfileIdForWallet(tx, input.userId)
+		if (globalProfileId) {
+			const now = input.now ?? new Date()
+			const returning = {
+				availableTokens: globalProfileQreditWallets.availableTokens,
+				tokenDebt: globalProfileQreditWallets.tokenDebt,
+				purchasedTokens: globalProfileQreditWallets.purchasedTokens,
+			}
+			const rows = await tx
+				.update(globalProfileQreditWallets)
+				.set({
+					purchasedTokens: sql`${globalProfileQreditWallets.purchasedTokens} + ${creditTokens}`,
+					updatedAt: now,
+				})
+				.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+				.returning(returning)
+			const row =
+				rows[0] ??
+				(
+					await tx
+						.insert(globalProfileQreditWallets)
+						.values({
+							globalProfileId,
+							availableTokens: 0,
+							tokenDebt: 0,
+							purchasedTokens: creditTokens,
+							createdAt: now,
+							updatedAt: now,
+						})
+						.returning(returning)
+				)[0]
+			await appendGlobalQreditLedger(tx, {
+				globalProfileId,
+				amount: creditTokens,
+				entryType: "purchase",
+				actorUserId: input.userId,
+				sourcePlatformId: input.sourcePlatformId,
+				metadata: { ...(input.metadata ?? {}), pendingApproval: true },
+				now,
+			})
+			return row
+		}
 	}
 	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
 	const now = input.now ?? new Date()
@@ -434,19 +496,32 @@ export async function atomicApplySessionTokenDebit(
 				.select({
 					availableTokens: globalProfileQreditWallets.availableTokens,
 					tokenDebt: globalProfileQreditWallets.tokenDebt,
+					bonusTokens: globalProfileQreditWallets.bonusTokens,
+					purchasedTokens: globalProfileQreditWallets.purchasedTokens,
 				})
 				.from(globalProfileQreditWallets)
 				.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
 				.for("update")
 				.limit(1)
-			const base = before ?? { availableTokens: 0, tokenDebt: 0 }
+			const base = before ?? {
+				availableTokens: 0,
+				tokenDebt: 0,
+				bonusTokens: 0,
+				purchasedTokens: 0,
+			}
 			const applied = input.apply(base)
+			const { fromBonus, fromPurchased } = splitBonusFirst(
+				base.bonusTokens,
+				applied.debitedFromBalance
+			)
 			if (before) {
 				await tx
 					.update(globalProfileQreditWallets)
 					.set({
 						availableTokens: applied.availableTokens,
 						tokenDebt: applied.tokenDebt,
+						bonusTokens: Math.max(0, base.bonusTokens - fromBonus),
+						purchasedTokens: Math.max(0, base.purchasedTokens - fromPurchased),
 						updatedAt: now,
 					})
 					.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
@@ -455,6 +530,8 @@ export async function atomicApplySessionTokenDebit(
 					globalProfileId,
 					availableTokens: applied.availableTokens,
 					tokenDebt: applied.tokenDebt,
+					bonusTokens: 0,
+					purchasedTokens: 0,
 					createdAt: now,
 					updatedAt: now,
 				})
