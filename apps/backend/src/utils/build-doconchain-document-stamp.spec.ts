@@ -3,6 +3,9 @@ import {
 	buildDoconchainDocumentStampJson,
 	describeDoconchainStampQuanbyUrl,
 	formatDcCommissionValidUntil,
+	formatDcDigitallySignedAt,
+	formatDcEdstPaidAt,
+	formatDcJuratDateSigned,
 	formatDcMcleComplianceNote,
 	formatDcPtrOrMcleDate,
 	formatDcRollDate,
@@ -161,18 +164,24 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
 		expect(stamp.notary_info.roll_no).toBe("123456")
 		expect(stamp.notary_info.roll_no_date).toBe("5 June 2018")
-		expect(stamp.notary_info.commission_no_valid_until).toBe("2025-03-13")
+		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 13 March 2025")
+		expect(stamp.notary_info.IBP_no).toBe("583375 | Dec 18, 2024 (for 2025)")
 		expect(stamp.notary_info.IBP_no_date).toBe("Dec 18, 2024 (for 2025)")
 		expect(stamp.notary_info.email_address).toBe("attyjocelyn@gmail.com")
 		expect(stamp.notary_info.business_address).toBe("Uranus St Dreamland, Mandaluyong City")
 		expect(stamp.notary_info.email).toBeUndefined()
 		expect(stamp.notary_info.address).toBeUndefined()
+		expect(stamp.notary_info.PTR_no).toBe("6034312 | 30 September 2025 | Mandaluyong City")
 		expect(stamp.notary_info.PTR_no_date).toBe("09/30/2025")
-		expect(stamp.notary_info.MCLE_no).toBe("123456")
+		expect(stamp.notary_info.MCLE_no).toBe("123456 | 30 September 2025")
 		expect(stamp.notary_info.MCLE_no_date_valid).toBe("09/30/2025")
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("")
 		expect(stamp.notary_info.MCLE_no_period).toBe("VIII")
-		expect(stamp.notary_info.mode_of_notarization).toBe("IEN")
+		expect(stamp.notary_info.ULAS_compliance).toBe("N/A")
+		expect(stamp.notary_info.mode_of_notarization).toBe("IEN (In-Person Electronic Notarization)")
+		expect(stamp.notary_info.edst_header).toBeUndefined()
+		expect((stamp as Record<string, unknown>).signers).toBeUndefined()
+		expect((stamp as Record<string, unknown>).electronic_notary).toBeUndefined()
 		expect(stamp.notary_info.doc_no).toBe("56")
 		expect(stamp.notary_info.page_no).toBe("56")
 		expect(stamp.notary_info.book_no).toBe("6")
@@ -187,6 +196,100 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.quanby_url).toBe(stamp.notary_info.quanby_url)
 		expect(stamp.seal.quanby_url).toBe(stamp.notary_info.quanby_url)
 		expect(stamp.notary_info.entry_number).toBeUndefined()
+	})
+
+	it("formats jurat certificate timestamps in Philippine time", () => {
+		const at = new Date("2026-08-18T02:24:15.000Z")
+		expect(formatDcDigitallySignedAt(at)).toBe(
+			"Digitally signed on 18 August 2026 / 10:24:15 (UTC+8:00)"
+		)
+		expect(formatDcJuratDateSigned(at)).toBe("18th day of August, 2026")
+		expect(formatDcJuratDateSigned(new Date("2026-08-01T04:00:00.000Z"))).toBe(
+			"1st day of August, 2026"
+		)
+		expect(formatDcJuratDateSigned(new Date("2026-08-12T04:00:00.000Z"))).toBe(
+			"12th day of August, 2026"
+		)
+		expect(formatDcEdstPaidAt(new Date("2026-08-18T02:31:00.000Z"))).toBe("18.Aug.2026 10.31")
+	})
+
+	it("adds electronic_notary, signers and eDST for the Affidavit with Jurat template", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: new Date("2027-12-31T12:00:00.000Z"),
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				sessionMode: "remote",
+				layout: "live",
+				electronicNotary: {
+					signedAt: new Date("2026-08-18T02:24:15.000Z"),
+					ipLocation: "Mandaue City, Cebu, Philippines",
+				},
+				signers: [
+					{
+						name: "Cristina M. Delgado",
+						email: "cristina@gmail.com",
+						validIdType: "Philippine Passport",
+						validIdNumber: "P8812034C",
+						idDateOfIssuance: new Date("2024-04-22T12:00:00.000Z"),
+						idPlaceOfIssuance: "DFA Cebu",
+					},
+				],
+				edst: {
+					header: "eDST PAID",
+					amountPhp: 30,
+					atcCode: "DS114",
+					documentType: "Affidavit of Loss",
+					paidAt: new Date("2026-08-18T02:31:00.000Z"),
+				},
+			}
+		)
+		const stamp = JSON.parse(json) as {
+			electronic_notary: Record<string, string>
+			notary_info: Record<string, string>
+			signers: Record<string, string>[]
+		}
+		expect(stamp.electronic_notary).toEqual({
+			signed_at: "Digitally signed on 18 August 2026 / 10:24:15 (UTC+8:00)",
+			ip_location: "Mandaue City, Cebu, Philippines",
+			date_signed: "18th day of August, 2026",
+		})
+		expect(stamp.signers).toEqual([
+			{
+				type: "signer",
+				signer_name: "Cristina M. Delgado",
+				valid_id_type: "Philippine Passport",
+				valid_id_number: "P8812034C",
+				id_date_of_issuance: "04/22/2024",
+				id_place_of_issuance: "DFA Cebu",
+				email: "cristina@gmail.com",
+			},
+		])
+		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 31 December 2027")
+		expect(stamp.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
+		expect(stamp.notary_info.edst_header).toBe("eDST PAID")
+		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 30.00")
+		expect(stamp.notary_info.edst_transaction_no).toBe("")
+		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
+		expect(stamp.notary_info.edst_atc_code).toBe("DS114")
+		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
 	})
 
 	it("builds presigned seal footer from ENP profile fields", () => {
