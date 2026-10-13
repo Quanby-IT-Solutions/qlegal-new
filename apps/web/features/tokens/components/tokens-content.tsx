@@ -828,7 +828,9 @@ export function TokensContent({
 							</div>
 							{amountValid ? (
 								<p className="text-sm font-medium">
-									Total due: {formatPhp(amountPhp)} · You get{" "}
+									{/* Not "Total due": under the postpaid plan nothing is payable here — this is
+									    what the request is worth, settled on Billeroo's monthly invoice. */}
+									Equivalent to {formatPhp(amountPhp)} · You get{" "}
 									{formatQreditsLabel(tokensFromPhp(amountPhp))}
 								</p>
 							) : null}
@@ -900,8 +902,7 @@ export function TokensContent({
 												setPurchaseConfirmed(true)
 											}}
 										>
-											Confirm purchase · {formatPhp(amountPhp)} ·{" "}
-											{formatQreditsLabel(tokensFromPhp(amountPhp))}
+											Confirm Qredit Increase Request · {formatPhp(amountPhp)}
 										</Button>
 									</div>
 								) : null}
