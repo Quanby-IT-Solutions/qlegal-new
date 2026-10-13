@@ -124,11 +124,14 @@ export type ReviewApprovedPath = "meeting" | "quicksign" | null
 export function reviewStatusLabel(
 	status: ReviewRequestStatus,
 	approvedPath?: ReviewApprovedPath,
-	notarizationComplete?: boolean
+	notarizationComplete?: boolean,
+	/** Consultations wait on a lawyer; only a notarization waits on a notary. */
+	appointmentPurpose?: string | null
 ): string {
+	const isConsultation = (appointmentPurpose ?? "notarization") === "consultation"
 	switch (status) {
 		case "open":
-			return "Awaiting notary"
+			return isConsultation ? "Awaiting lawyer" : "Awaiting notary"
 		case "pending":
 			return "Awaiting review"
 		case "quote_sent":

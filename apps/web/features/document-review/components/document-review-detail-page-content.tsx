@@ -140,6 +140,11 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 			: "The ENP is reviewing this upload."
 	}
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept this consultation to take it exclusively, then send a quote."
+				: "Waiting for a certified lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve this upload to review it exclusively, then send a quote."
 			: "Waiting for a certified notary to approve this upload."
@@ -159,13 +164,19 @@ function reviewNextAction({
 	approvedMeeting: Pick<Appointment, "status"> | undefined
 }): string {
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept the consultation, then send a quote."
+				: "Wait for a lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve the upload, then send a quote."
 			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
-		return isEnp && isAssignedEnp
-			? "Send the quote to the principal."
+		if (isEnp && isAssignedEnp) return "Send the quote to the principal."
+		return isConsultationOnlyPurpose(request.appointmentPurpose)
+			? "Wait for the ENP / Lawyer to send a quote."
 			: "Wait for the ENP to send a quote."
 	}
 	if (request.status === "quote_sent") {
@@ -610,7 +621,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{reviewStatusLabel(
 									request.status,
 									request.approvedPath,
-									request.notarizationComplete
+									request.notarizationComplete,
+									request.appointmentPurpose
 								)}
 							</Badge>
 						</div>
