@@ -20,6 +20,7 @@ import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
+import { EmailMfaService } from "@/modules/v1/email-mfa/email-mfa.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { DmsUserProvisioningService } from "@/modules/v1/partner/dms-user-provisioning.service"
 import { createPartnerDelegationMiddleware } from "@/modules/v1/partner/partner-delegation.middleware"
@@ -29,6 +30,7 @@ const logger = new Logger("Bootstrap")
 function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
+	const emailMfa = app.get(EmailMfaService)
 	const dmsProvisioning = app.get(DmsUserProvisioningService)
 	setAuthLifecycleHandlers({
 		onEmailSignUp: async payload => {
@@ -68,6 +70,22 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			} catch (error) {
 				logger.error(
 					`Welcome delivery failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+		/**
+		 * The sign-in's own code. Reported from staging: no email arrived until "Resend code"
+		 * was pressed — the session was marked as needing MFA and nothing sent one, because
+		 * only the OAuth callback asked for it. The request is implicit, so a live code is
+		 * reused rather than a second one sent, and a failure here leaves the user on a
+		 * screen whose Resend still works.
+		 */
+		onMfaChallengeRequired: async ({ sessionId, userId }) => {
+			try {
+				await emailMfa.requestOtp({ requestIp: null, sessionId, userId })
+			} catch (error) {
+				logger.error(
+					`MFA code delivery failed for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
 		},
