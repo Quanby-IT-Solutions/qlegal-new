@@ -1167,10 +1167,9 @@ export class DoconchainAdapterService {
 
 		const root = baseUrl.replace(/\/$/, "")
 		const encodedUuid = encodeURIComponent(projectUuid)
-		// Enterprise doc: POST /projects/{uuid}/signers — try legacy host path first, then v2.
 		const urls = [
-			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
+			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 		]
 
 		let lastBad = ""
@@ -3388,22 +3387,18 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Enterprise “Get Specific Project” candidates — published as `GET /my/projects/{uuid}?user_type=ENTERPRISE_API`
-	 * on `stg-api2.doconchain.com`, with legacy `/api/v2/projects/...` fallbacks on older stacks.
+	 * on `stg-api2.doconchain.com`, with `/api/v2/projects/...` as fallback. Host-root `GET /projects/{uuid}`
+	 * does not exist on DocOnChain (E_ROUTE_NOT_FOUND).
 	 */
 	private buildDoconchainProjectGetCandidateUrls(
 		apiBaseUrl: string,
 		projectUuid: string
 	): string[] {
-		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
 		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid.trim())
 		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		return [
-			`${listHost}/my/projects/${enc}?${qs}`,
-			`${apiPrefix}/projects/${enc}?${qs}`,
-			`${baseUrl}/projects/${enc}?${qs}`,
-		]
+		return [`${listHost}/my/projects/${enc}?${qs}`, `${apiPrefix}/projects/${enc}?${qs}`]
 	}
 
 	private extractProjectGetRecord(parsed: unknown): Record<string, unknown> | null {
