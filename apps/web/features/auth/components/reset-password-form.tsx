@@ -11,6 +11,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { cn } from "@/core/lib/utils"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useResetPasswordMutation } from "@/features/auth/login/api/reset-password.hooks"
 import { ResetPasswordSchema } from "@/features/auth/login/api/reset-password.schema"
 
@@ -134,13 +135,18 @@ export function ResetPasswordForm() {
 										onBlur={field.handleBlur}
 										onChange={e => field.handleChange(e.target.value)}
 										aria-invalid={isInvalid}
+										aria-describedby="reset-password-requirements"
 										autoComplete="new-password"
-										placeholder="Min. 8 characters"
+										placeholder="Create a strong password"
 										required
 										disabled={mutation.isPending}
 										className={inputClassName}
 									/>
-									{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+									<PasswordRequirements
+										id="reset-password-requirements"
+										password={field.state.value}
+										invalid={isInvalid}
+									/>
 								</Field>
 							)
 						}}

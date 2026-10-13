@@ -102,7 +102,15 @@ function parseOptionalProfileDate(ymd: string | undefined, fieldLabel: string): 
 function mapEnpNotarialSealProfileFields(
 	enp: Pick<
 		typeof enpProfiles.$inferSelect,
-		"rollDate" | "ptrLocation" | "ptrDate" | "ibpDate" | "mclePeriod" | "mcleDate"
+		| "rollDate"
+		| "ptrLocation"
+		| "ptrDate"
+		| "ibpDate"
+		| "ibpChapter"
+		| "mcleStatus"
+		| "mclePeriod"
+		| "mcleDate"
+		| "ulasCompliance"
 	>
 ) {
 	return {
@@ -110,8 +118,11 @@ function mapEnpNotarialSealProfileFields(
 		ptrLocation: enp.ptrLocation ?? null,
 		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
 		ibpDate: enp.ibpDate ?? null,
+		ibpChapter: enp.ibpChapter ?? null,
+		mcleStatus: enp.mcleStatus ?? null,
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
+		ulasCompliance: enp.ulasCompliance ?? null,
 	}
 }
 
@@ -402,12 +413,7 @@ export class AuthProfileService {
 				}
 			}
 
-			const token = await this.dc.getAccessToken(orgEmail, {
-				allowMock: false,
-				forceParentCredentials: true,
-			})
-			const result = await this.dc.autoJoinMemberInOrganization({
-				token,
+			const result = await this.dc.autoJoinMemberToOrganization({
 				email,
 				firstName,
 				lastName,
@@ -802,6 +808,7 @@ export class AuthProfileService {
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
+				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -833,8 +840,11 @@ export class AuthProfileService {
 							ptrLocation: null,
 							ptrDate: null,
 							ibpDate: null,
+							ibpChapter: null,
+							mcleStatus: null,
 							mclePeriod: null,
 							mcleDate: null,
+							ulasCompliance: null,
 						}
 			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -890,6 +900,16 @@ export class AuthProfileService {
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
 				hasEnpProfile,
+				enpCommissionCertificate:
+					enpInProgress && enpRow
+						? {
+								status: enpRow.commissionCertificateStatus,
+								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							}
+						: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -1284,11 +1304,14 @@ export class AuthProfileService {
 				ptrDate: data.ptrDate,
 				ibpNumber: data.ibpNumber,
 				ibpDate: data.ibpDate,
+				ibpChapter: data.ibpChapter,
+				mcleStatus: data.mcleStatus,
 				mclePeriod: data.mclePeriod,
 				mcleNumber: data.mcleNumber,
 				mcleDate: data.mcleDate,
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
+				ulasCompliance: data.ulasCompliance,
 			})
 
 			const nextRollYmd =
@@ -1353,16 +1376,28 @@ export class AuthProfileService {
 				enpPatch.ibpDate = data.ibpDate?.trim() || null
 				dirty = true
 			}
+			if (data.ibpChapter !== undefined) {
+				enpPatch.ibpChapter = data.ibpChapter.trim() || null
+				dirty = true
+			}
+			if (data.mcleStatus !== undefined) {
+				enpPatch.mcleStatus = data.mcleStatus
+				dirty = true
+			}
 			if (data.mclePeriod !== undefined) {
 				enpPatch.mclePeriod = data.mclePeriod || null
 				dirty = true
 			}
 			if (data.mcleNumber !== undefined) {
-				enpPatch.mcleNo = data.mcleNumber || null
+				enpPatch.mcleNo = data.mcleNumber.trim().toUpperCase() || null
 				dirty = true
 			}
 			if (data.mcleDate !== undefined) {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
+				dirty = true
+			}
+			if (data.ulasCompliance !== undefined) {
+				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
 				dirty = true
 			}
 			if (data.residentialAddress !== undefined) {

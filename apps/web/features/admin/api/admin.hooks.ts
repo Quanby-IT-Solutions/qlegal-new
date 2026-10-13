@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AccountTier,
 	AdminAdobeSignSubOrgCredentials,
 	AdminAdobeSignSubOrgSecretReveal,
 	AdminApproveChatbotDocumentUploadInput,
@@ -455,6 +456,29 @@ export function useSetUserKycBypassMutation() {
 			).admin.setUserKycBypass(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserAccountTierMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; accountTier: AccountTier }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserAccountTier: (input: {
+							userId: string
+							accountTier: AccountTier
+						}) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserAccountTier(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() }),
+			])
 		},
 	})
 }

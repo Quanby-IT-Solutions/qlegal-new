@@ -229,6 +229,7 @@ export function BookingQuoteReviewDialog({
 							enabled={open}
 							hideFeeBreakdown
 							quoteFeeBasePhp={quoteFeeBasePhp}
+							expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 							onConfirmed={handlePaymentConfirmed}
 							idPrefix="booking-quote-review"
 						/>

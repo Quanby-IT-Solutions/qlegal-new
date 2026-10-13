@@ -19,6 +19,7 @@ import {
 	SalesLeadStatusSchema,
 } from "../sales-leads/sales-leads.schema.js"
 import {
+	AccountTierEnum,
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
@@ -59,6 +60,8 @@ export const AdminUserSchema = z.object({
 	emailMfaEnabled: z.boolean().optional(),
 	/** Super-admin flag: eKYC and liveness are treated as passed (`users.kyc_bypass`). */
 	kycBypass: z.boolean().optional(),
+	/** `enterprise` lawyers/ENPs appear under "Book a consultation" and can take consultations. */
+	accountTier: AccountTierEnum,
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
@@ -93,6 +96,7 @@ export const AdminListUsersInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
 	search: z.string().trim().max(200).optional(),
 	role: UserRoleEnum.optional(),
+	accountTier: AccountTierEnum.optional(),
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
@@ -210,6 +214,11 @@ export const AdminSetComplianceAccessSchema = z.object({
 export const AdminSetUserEmailMfaSchema = z.object({
 	userId: z.string().min(1),
 	enabled: z.boolean(),
+})
+
+export const AdminSetUserAccountTierSchema = z.object({
+	userId: z.string().min(1),
+	accountTier: AccountTierEnum,
 })
 
 export const AdminGrantExamRetakeSchema = z.object({

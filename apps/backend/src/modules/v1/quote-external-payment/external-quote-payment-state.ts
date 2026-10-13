@@ -1,0 +1,159 @@
+import { ORPCError } from "@orpc/server"
+
+import {
+	EXTERNAL_PAYMENT_METHOD_LABELS,
+	type ExternalPaymentDetails,
+	type ExternalQuotePaymentSummary,
+} from "@repo/contracts"
+import type { paymentIntents } from "@repo/db/schema"
+
+type PaymentIntentRow = typeof paymentIntents.$inferSelect
+
+/** Metadata stored on `payment_intents` rows with `provider = "external"`. */
+export type ExternalIntentMetadata = {
+	details: ExternalPaymentDetails
+	proofFileObjectId?: string | null
+	referenceNo?: string | null
+	proofSubmittedAt?: string | null
+	rejectionReason?: string | null
+	rejectedAt?: string | null
+	confirmedByUserId?: string | null
+	supersededAt?: string | null
+	supersededReason?: string | null
+}
+
+export function externalIntentMetadata(
+	intent: Pick<PaymentIntentRow, "metadata">
+): ExternalIntentMetadata | null {
+	const meta = intent.metadata
+	if (!meta || typeof meta !== "object") return null
+	const details = (meta as Partial<ExternalIntentMetadata>).details
+	if (!details || typeof details !== "object") return null
+	return meta as ExternalIntentMetadata
+}
+
+/** Direct-to-ENP payments are billed at the quote amount, without the AltPayNet processing fee. */
+export function isExternalPaymentIntent(
+	intent: Pick<PaymentIntentRow, "provider"> | null | undefined
+): boolean {
+	return intent?.provider === "external"
+}
+
+/** Receipt "Payment option" label, e.g. "GCash (paid directly to notary)". */
+export function externalPaymentBrandLabel(
+	intent: Pick<PaymentIntentRow, "provider" | "metadata"> | null | undefined
+): string | null {
+	if (!intent || !isExternalPaymentIntent(intent)) return null
+	const meta = externalIntentMetadata(intent)
+	if (!meta) return null
+	return `${EXTERNAL_PAYMENT_METHOD_LABELS[meta.details.method]} (paid directly to notary)`
+}
+
+/** Client/ENP-facing state of an external quote payment for payment-status responses. */
+export function externalQuotePaymentSummary(
+	intent: PaymentIntentRow | null
+): ExternalQuotePaymentSummary | null {
+	if (!intent || intent.provider !== "external") return null
+	const meta = externalIntentMetadata(intent)
+	if (!meta) return null
+	const hasProof = Boolean(meta.proofFileObjectId)
+	const proofStatus =
+		(intent.status === "processing" || intent.status === "succeeded") && hasProof
+			? "submitted"
+			: meta.rejectionReason
+				? "rejected"
+				: "awaiting_proof"
+	return {
+		details: meta.details,
+		proofStatus,
+		referenceNo: meta.referenceNo ?? null,
+		proofSubmittedAt: meta.proofSubmittedAt ?? null,
+		rejectionReason: meta.rejectionReason ?? null,
+		hasProof,
+	}
+}
+
+export function sameExternalDetails(a: ExternalPaymentDetails, b: ExternalPaymentDetails): boolean {
+	return (
+		a.method === b.method &&
+		a.accountName.trim() === b.accountName.trim() &&
+		a.accountNumber.trim() === b.accountNumber.trim() &&
+		(a.bankName?.trim() ?? "") === (b.bankName?.trim() ?? "") &&
+		(a.instructions?.trim() ?? "") === (b.instructions?.trim() ?? "")
+	)
+}
+
+function requireExternalIntent(intent: PaymentIntentRow | null): {
+	intent: PaymentIntentRow
+	meta: ExternalIntentMetadata
+} {
+	const meta = intent && intent.provider === "external" ? externalIntentMetadata(intent) : null
+	if (!intent || !meta) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "This quote is not set up for direct payment to the ENP",
+		})
+	}
+	return { intent, meta }
+}
+
+/** Client uploaded proof: pending → processing. */
+export function applyProofSubmission(
+	current: PaymentIntentRow | null,
+	input: { proofFileObjectId: string; referenceNo: string },
+	now: Date
+): { status: "processing"; metadata: ExternalIntentMetadata } {
+	const { intent, meta } = requireExternalIntent(current)
+	if (intent.status === "processing") {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Your proof of payment is already waiting for the ENP to confirm",
+		})
+	}
+	if (intent.status !== "pending") {
+		throw new ORPCError("BAD_REQUEST", { message: "This payment can no longer be updated" })
+	}
+	return {
+		status: "processing",
+		metadata: {
+			...meta,
+			proofFileObjectId: input.proofFileObjectId,
+			referenceNo: input.referenceNo.trim(),
+			proofSubmittedAt: now.toISOString(),
+			rejectionReason: null,
+			rejectedAt: null,
+		},
+	}
+}
+
+/** ENP rejected the proof: processing → pending so the client can resubmit. */
+export function applyProofRejection(
+	current: PaymentIntentRow | null,
+	reason: string,
+	now: Date
+): { status: "pending"; metadata: ExternalIntentMetadata } {
+	const { intent, meta } = requireExternalIntent(current)
+	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+		throw new ORPCError("BAD_REQUEST", { message: "There is no submitted proof to reject" })
+	}
+	return {
+		status: "pending",
+		metadata: {
+			...meta,
+			proofFileObjectId: null,
+			referenceNo: null,
+			proofSubmittedAt: null,
+			rejectionReason: reason.trim(),
+			rejectedAt: now.toISOString(),
+		},
+	}
+}
+
+/** ENP may only confirm once the client has submitted proof. */
+export function assertCanConfirmExternalPayment(current: PaymentIntentRow | null): PaymentIntentRow {
+	const { intent, meta } = requireExternalIntent(current)
+	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "The client has not submitted proof of payment yet",
+		})
+	}
+	return intent
+}

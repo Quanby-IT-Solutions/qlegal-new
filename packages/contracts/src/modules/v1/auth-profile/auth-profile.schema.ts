@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
+import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -9,11 +10,12 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
 import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
-import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
+import { collectNotarialCredentialIssues, MCLE_STATUSES } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
 	id: z.string(),
@@ -69,12 +71,18 @@ export const UserProfileSchema = z.object({
 	ibpNumber: z.string().nullable(),
 	/** IBP membership date or validity note for notarial seal */
 	ibpDate: z.string().nullable(),
+	/** IBP chapter membership printed on the notarial certificate (e.g. `Albay Chapter`) */
+	ibpChapter: z.string().nullable().optional(),
+	/** Newly admitted lawyer vs practicing lawyer — drives the certificate MCLE line */
+	mcleStatus: z.enum(MCLE_STATUSES).nullable().optional(),
 	/** MCLE compliance note for notarial seal (e.g. `Valid until 12/30/2026`) */
 	mclePeriod: z.string().nullable(),
-	/** MCLE compliance number (ENP) */
+	/** MCLE compliance number (ENP), e.g. `VIII-0012345` */
 	mcleNumber: z.string().nullable(),
-	/** MCLE compliance date (`YYYY-MM-DD`) */
+	/** Date of MCLE compliance, or date of admission when newly admitted (`YYYY-MM-DD`) */
 	mcleDate: z.string().nullable(),
+	/** ULAS compliance printed on the notarial certificate (`N/A` when none yet) */
+	ulasCompliance: z.string().nullable().optional(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
@@ -102,6 +110,8 @@ export const UserProfileSchema = z.object({
 	identityBlockedReference: z.string().nullable().optional(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
+	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
+	enpCommissionCertificate: EnpCommissionCertificateSchema.nullable().optional(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
@@ -112,6 +122,8 @@ export const UserProfileSchema = z.object({
 	vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 	/** BIR Taxpayer Identification Number. ENP-only. */
 	tin: z.string().nullable().optional(),
+	/** Last GCash / Maya / bank details used on an external-payment quote. ENP-only. */
+	externalPaymentDetails: ExternalPaymentDetailsSchema.nullable().optional(),
 	/** Secretary accounts only: `enp` (signing prep) or `enterprise` (view-only). */
 	secretaryKind: z.enum(["enp", "enterprise"]).nullable().optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
@@ -321,6 +333,8 @@ export const UpdateProfileSchema = z
 		ptrDate: CalendarYmdStringSchema.optional(),
 		ibpNumber: z.string().max(128).optional(),
 		ibpDate: z.string().max(128).optional(),
+		ibpChapter: z.string().max(255).optional(),
+		mcleStatus: z.enum(MCLE_STATUSES).optional(),
 		mclePeriod: z.string().max(255).optional(),
 		mcleNumber: z.string().max(128).optional(),
 		mcleDate: CalendarYmdStringSchema.optional(),
@@ -328,6 +342,7 @@ export const UpdateProfileSchema = z
 		residentialBarangay: z.string().max(255).optional(),
 		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
+		ulasCompliance: z.string().max(255).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),

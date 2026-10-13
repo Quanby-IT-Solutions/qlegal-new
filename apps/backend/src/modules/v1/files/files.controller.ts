@@ -316,6 +316,91 @@ export class FilesController {
 		})
 	}
 
+	/** No role gate: applicants are still `client` until onboarding completes. */
+	@Post("enp-commission-certificate-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadEnpCommissionCertificate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string; status: "pending" }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadEnpCommissionCertificate({
+			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("quote-payment-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadQuotePaymentProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawAppointmentId = body["appointment_id"]
+		if (typeof rawAppointmentId !== "string" || rawAppointmentId.trim().length === 0) {
+			throw new BadRequestException("Form field `appointment_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadQuotePaymentProof({
+			userId: q.userId,
+			appointmentId: rawAppointmentId.trim(),
+			file,
+		})
+	}
+
+	@Post("qredit-purchase-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadQreditPurchaseProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawIntentId = body["payment_intent_id"]
+		if (typeof rawIntentId !== "string" || rawIntentId.trim().length === 0) {
+			throw new BadRequestException("Form field `payment_intent_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadQreditPurchaseProof({
+			userId: q.userId,
+			paymentIntentId: rawIntentId.trim(),
+			file,
+		})
+	}
+
 	@Post("enterprise-intake-template-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)
@@ -345,6 +430,27 @@ export class FilesController {
 			subOrgId,
 			file,
 		})
+	}
+
+	@Get("quote-payment-proof/:appointmentId/content")
+	@UseInterceptors(SessionContextInterceptor)
+	async downloadQuotePaymentProof(
+		@Param("appointmentId") appointmentId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const { stream, contentType, contentLength } =
+			await this.filesService.openQuotePaymentProofStream({ userId: q.userId, appointmentId })
+		res.setHeader("Content-Type", contentType)
+		res.setHeader("Cache-Control", "private, no-store")
+		if (contentLength > 0) {
+			res.setHeader("Content-Length", String(contentLength))
+		}
+		stream.pipe(res)
 	}
 
 	@Get(":id")

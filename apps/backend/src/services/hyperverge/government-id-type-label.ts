@@ -117,6 +117,26 @@ export function formatGovernmentIdTypeLabel(raw: string | null | undefined): str
 	return trimmed
 }
 
+const ISSUING_AUTHORITY_BY_LABEL: Readonly<Record<string, string>> = {
+	"LTO Driver's License": "LTO",
+	"Philippine Passport": "DFA",
+	"Philippine National ID": "PSA",
+	"Philippine SSS ID": "SSS",
+	"Unified Multi-purpose ID (UMID)": "SSS / GSIS",
+	"Voter's ID": "COMELEC",
+	"Integrated Bar of the Philippines ID": "IBP",
+	"NBI Clearance": "NBI",
+	"PhilHealth ID": "PhilHealth",
+	"Philippine Postal ID": "PHLPost",
+	"PRC ID": "PRC",
+}
+
+/** Issuing agency for a government ID label (HyperVerge rarely returns place of issue for PH IDs). */
+export function governmentIdIssuingAuthority(typeLabel: string | null | undefined): string | null {
+	const label = formatGovernmentIdTypeLabel(typeLabel)
+	return label ? (ISSUING_AUTHORITY_BY_LABEL[label] ?? null) : null
+}
+
 /** True when this ID type commonly has no expiration (e.g. older PhilSys cards). */
 export function isGovernmentIdTypeWithoutExpiry(typeLabel: string | null | undefined): boolean {
 	if (!typeLabel?.trim()) return false

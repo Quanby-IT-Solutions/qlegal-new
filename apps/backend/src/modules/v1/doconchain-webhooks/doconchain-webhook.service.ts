@@ -12,10 +12,12 @@ import { doconchainWebhookEvents, quicksignProjects } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import {
 	mapDoconchainEventToQuicksignStatus,
 	parseDoconchainWebhookPayload,
 	readHeader,
+	readSignatureHeader,
 	verifyDoconchainWebhookSignature,
 	type DoconchainWebhookSigningMode,
 	type QuicksignLocalStatus,
@@ -24,6 +26,8 @@ import {
 @Injectable()
 export class DoconchainWebhookService implements OnModuleInit {
 	private readonly log = new Logger(DoconchainWebhookService.name)
+
+	constructor(private readonly meetingSigners: MeetingSignersService) {}
 
 	onModuleInit(): void {
 		if (!env.DOCONCHAIN_WEBHOOK_SECRET?.trim()) {
@@ -38,9 +42,7 @@ export class DoconchainWebhookService implements OnModuleInit {
 		if (!secret) {
 			throw new UnauthorizedException("DocOnChain webhook is not configured")
 		}
-		const signatureHeaderName =
-			env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-doconchain-signature"
-		const signature = readHeader(headers, signatureHeaderName)
+		const signature = readSignatureHeader(headers, env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER)
 		if (!signature) {
 			throw new UnauthorizedException("Missing DocOnChain webhook signature")
 		}
@@ -169,5 +171,15 @@ export class DoconchainWebhookService implements OnModuleInit {
 		this.log.log(
 			`DocOnChain webhook applied event=${eventId} type=${parsed.eventType} project=${parsed.projectUuid} remoteStatus=${remoteStatus} localStatus=${nextLocal ?? "unchanged"}`
 		)
+
+		const completed =
+			parsed.eventType.toLowerCase() === "project.completed" ||
+			remoteStatus.toLowerCase() === "completed"
+		void this.meetingSigners.handleDoconchainProjectWebhook(project.id, { completed }).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`DocOnChain webhook follow-up failed event=${eventId} project=${project.id}: ${msg.slice(0, 200)}`
+			)
+		})
 	}
 }

@@ -92,8 +92,8 @@ function compareLawyers(sort: SortOption) {
 }
 
 export function ConsultationDirectoryContent({ isLoggedIn }: { isLoggedIn: boolean }) {
-	const allQuery = useNotaryDirectoryQuery({})
-	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers" })
+	const allQuery = useNotaryDirectoryQuery({ purpose: "consultation" })
+	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose: "consultation" })
 	const [search, setSearch] = React.useState("")
 	const [specialization, setSpecialization] = React.useState(ANY)
 	const [kind, setKind] = React.useState<KindFilter>(ANY)

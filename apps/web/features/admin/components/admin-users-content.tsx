@@ -15,7 +15,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { AdminListUsersInput, AdminUser, AdminUserSummary, UserRole } from "@repo/contracts"
+import type {
+	AccountTier,
+	AdminListUsersInput,
+	AdminUser,
+	AdminUserSummary,
+	UserRole,
+} from "@repo/contracts"
 
 import {
 	AlertDialog,
@@ -69,6 +75,7 @@ import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	usePromoteUserToEnpMutation,
+	useSetUserAccountTierMutation,
 	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
@@ -220,6 +227,7 @@ export function AdminUsersContent() {
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
+	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
@@ -261,9 +269,19 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
 				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			}) satisfies AdminListUsersInput,
-		[page, search, roleFilter, partnerFilter, showPartnerFilter, datePreset, showDeleted]
+		[
+			page,
+			search,
+			roleFilter,
+			accountTierFilter,
+			partnerFilter,
+			showPartnerFilter,
+			datePreset,
+			showDeleted,
+		]
 	)
 	const {
 		data: tableData,
@@ -295,7 +313,7 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [roleFilter, partnerFilter, datePreset, showDeleted])
+	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, showDeleted])
 
 	React.useEffect(() => {
 		if (showPartnerFilter) return
@@ -311,6 +329,7 @@ export function AdminUsersContent() {
 		setSearchInput("")
 		setSearch("")
 		setRoleFilter("all")
+		setAccountTierFilter("all")
 		setPartnerFilter("all")
 		setDatePreset("all")
 		setShowDeleted(false)
@@ -357,6 +376,7 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
 				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			})
 			if (allUsers.length === 0) {
@@ -485,6 +505,27 @@ export function AdminUsersContent() {
 							{(Object.keys(ROLE_LABELS) as UserRole[]).map(role => (
 								<AdminUsersFilterSelectItem key={role} value={role}>
 									{roleFilterLabelWithCount(role, kpis)}
+								</AdminUsersFilterSelectItem>
+							))}
+						</AdminUsersFilterSelect>
+						<AdminUsersFilterSelect
+							label="Account Type"
+							value={accountTierFilter}
+							displayValue={
+								accountTierFilter === "all"
+									? "All Types"
+									: (ACCOUNT_TIER_OPTIONS.find(option => option.value === accountTierFilter)
+											?.label ?? accountTierFilter)
+							}
+							onValueChange={value => {
+								setAccountTierFilter(value as AccountTier | "all")
+								setPage(0)
+							}}
+						>
+							<AdminUsersFilterSelectItem value="all">All Types</AdminUsersFilterSelectItem>
+							{ACCOUNT_TIER_OPTIONS.map(option => (
+								<AdminUsersFilterSelectItem key={option.value} value={option.value}>
+									{option.label}
 								</AdminUsersFilterSelectItem>
 							))}
 						</AdminUsersFilterSelect>
@@ -683,6 +724,11 @@ export function AdminUsersContent() {
 													{user.kycBypass ? (
 														<Badge variant="outline" className="font-normal">
 															KYC bypass
+														</Badge>
+													) : null}
+													{user.accountTier === "enterprise" ? (
+														<Badge variant="default" className="font-normal">
+															Enterprise
 														</Badge>
 													) : null}
 												</div>
@@ -1170,7 +1216,21 @@ type PendingDialog =
 	| "editScStatus"
 	| "promoteEnp"
 	| "kycBypass"
+	| "accountTier"
 	| null
+
+const ACCOUNT_TIER_OPTIONS: { value: AccountTier; label: string; description: string }[] = [
+	{
+		value: "normal",
+		label: "Normal account",
+		description: "Not listed under Book a consultation and cannot take consultations.",
+	},
+	{
+		value: "enterprise",
+		label: "Enterprise account",
+		description: "Listed under Book a consultation on the landing page and can take consultations.",
+	},
+]
 
 function AdminUserActionsMenu({
 	user,
@@ -1206,15 +1266,19 @@ function AdminUserActionsMenu({
 
 	const promoteEnp = usePromoteUserToEnpMutation()
 	const kycBypass = useSetUserKycBypassMutation()
+	const accountTier = useSetUserAccountTierMutation()
+	const [accountTierDraft, setAccountTierDraft] = React.useState<AccountTier>(user.accountTier)
 	const isEnp = user.role === "enp"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
 	const canPromoteEnp =
 		isSuperAdmin && user.isActive && (user.role === "client" || user.role === "enp")
+	const canSetAccountTier = canMutateUsers && user.isActive
 	const kycBypassed = user.kycBypass === true
 	const isBusy =
 		promoteEnp.isPending ||
 		kycBypass.isPending ||
+		accountTier.isPending ||
 		softDeleteUser.isPending ||
 		restoreUser.isPending ||
 		revokeCert.isPending ||
@@ -1223,11 +1287,16 @@ function AdminUserActionsMenu({
 		syncScCommission.isPending
 
 	const hasEnpActions = canMutateUsers && isEnp && user.isActive
-	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions || canPromoteEnp)
+	const hasAnyAction =
+		canMutateUsers && (manageAccess || hasEnpActions || canPromoteEnp || canSetAccountTier)
 
 	React.useEffect(() => {
 		setScStatusDraft((user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active")
 	}, [user.scCommissionStatus, pendingDialog])
+
+	React.useEffect(() => {
+		setAccountTierDraft(user.accountTier)
+	}, [user.accountTier, pendingDialog])
 
 	const closeDialog = () => setPendingDialog(null)
 
@@ -1305,6 +1374,14 @@ function AdminUserActionsMenu({
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
+							</DropdownMenuItem>
+						</>
+					) : null}
+					{canSetAccountTier ? (
+						<>
+							{manageAccess || hasEnpActions || canPromoteEnp ? <DropdownMenuSeparator /> : null}
+							<DropdownMenuItem onClick={() => openDialog("accountTier")}>
+								Change account type
 							</DropdownMenuItem>
 						</>
 					) : null}
@@ -1568,6 +1645,69 @@ function AdminUserActionsMenu({
 							}}
 						>
 							{setScCommissionStatus.isPending ? "Saving…" : "Save status"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={pendingDialog === "accountTier"} onOpenChange={open => !open && closeDialog()}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Change account type</DialogTitle>
+						<DialogDescription>
+							Set whether <strong>{user.name}</strong> ({user.email}) is a normal or enterprise
+							account. Only enterprise lawyers and ENPs appear under Book a consultation and can
+							take consultations.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-2">
+						<Select
+							value={accountTierDraft}
+							onValueChange={value => setAccountTierDraft(value as AccountTier)}
+						>
+							<SelectTrigger className="w-full" aria-label="Account type">
+								<SelectValue>
+									{(value: AccountTier) =>
+										ACCOUNT_TIER_OPTIONS.find(option => option.value === value)?.label ?? value
+									}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{ACCOUNT_TIER_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<p className="text-muted-foreground text-xs">
+							{ACCOUNT_TIER_OPTIONS.find(option => option.value === accountTierDraft)?.description}
+						</p>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={closeDialog}>
+							Cancel
+						</Button>
+						<Button
+							disabled={accountTier.isPending || accountTierDraft === user.accountTier}
+							onClick={() => {
+								const next = accountTierDraft
+								void accountTier
+									.mutateAsync({ userId: user.id, accountTier: next })
+									.then(() => {
+										toast.success(
+											next === "enterprise"
+												? `${user.name} is now an enterprise account`
+												: `${user.name} is now a normal account`
+										)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not update account type")
+									})
+							}}
+						>
+							{accountTier.isPending ? "Saving…" : "Save account type"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

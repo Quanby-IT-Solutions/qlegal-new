@@ -12,6 +12,11 @@ import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.j
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
+	ExternalPaymentDetailsSchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
@@ -181,6 +186,16 @@ export const DocumentReviewRequestSchema = z.object({
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** IEN QuickSign: active document's signing session once the ENP sent sign links. */
+	activeIenSigning: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+			linksSentAt: z.string(),
+		})
+		.nullable()
+		.optional()
+		.default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */
@@ -367,7 +382,10 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	consultationFeePhp: z.number().int().nonnegative().optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
-})
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
@@ -384,6 +402,13 @@ export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.ext
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+/** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
+export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	previousFileObjectId: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
@@ -448,6 +473,7 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

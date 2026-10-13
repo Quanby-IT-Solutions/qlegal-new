@@ -43,8 +43,12 @@ export function SessionChargesExportButtons({
 		}
 		setExporting("pdf")
 		try {
-			await downloadSessionChargesPdf(exportInput, paymentStatus)
-			toast.success("Payment receipt downloaded.")
+			const { proofAttachFailed } = await downloadSessionChargesPdf(exportInput, paymentStatus)
+			if (proofAttachFailed) {
+				toast.warning("Payment receipt downloaded, but the proof of payment couldn't be attached.")
+			} else {
+				toast.success("Payment receipt downloaded.")
+			}
 		} catch {
 			toast.error("Could not generate PDF.")
 		} finally {

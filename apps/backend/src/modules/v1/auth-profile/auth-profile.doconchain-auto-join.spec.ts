@@ -28,8 +28,7 @@ describe("AuthProfileService DocOnChain parent auto-join", () => {
 		const dc = {
 			isConfigured: jest.fn().mockReturnValue(true),
 			isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
-			getAccessToken: jest.fn().mockResolvedValue("parent-token"),
-			autoJoinMemberInOrganization: jest.fn(
+			autoJoinMemberToOrganization: jest.fn(
 				() =>
 					new Promise(resolve => {
 						releaseJoin = () => resolve({ alreadyMember: false, memberId: "978" })
@@ -51,6 +50,6 @@ describe("AuthProfileService DocOnChain parent auto-join", () => {
 			expect.objectContaining({ status: "joined" }),
 			expect.objectContaining({ status: "joined" }),
 		])
-		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalledTimes(1)
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledTimes(1)
 	})
 })

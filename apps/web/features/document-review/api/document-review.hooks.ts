@@ -9,6 +9,7 @@ import {
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
 	type RejectDocumentReviewRequest,
+	type ReplaceDocumentReviewFile,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 } from "@repo/contracts"
@@ -141,6 +142,20 @@ export function useCancelDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useReplaceDocumentReviewFileMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: ReplaceDocumentReviewFile) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.replaceFile(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

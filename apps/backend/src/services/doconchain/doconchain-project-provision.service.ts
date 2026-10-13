@@ -8,6 +8,7 @@ import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 import { buildAdobeNotarialCertificatePagePdf } from "@/services/adobe-sign/build-adobe-notarial-certificate-page"
 import { AdobeSignService, type AdobeSignAgreementSigner } from "@/services/adobe-sign/adobe-sign.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import {
 	adobeSignEmbeddedReturnUrl,
@@ -37,6 +38,10 @@ import {
 	isDoconchainGenerateTokenUserNotFoundError,
 	isDoconchainUnauthorizedError,
 } from "./lib/ensure-doconchain-enp-project-access"
+import {
+	resolveDoconchainJuratStampContext,
+	type DoconchainPendingAffiant,
+} from "./lib/resolve-doconchain-jurat-stamp-context"
 
 export type DoconchainProjectCreateResult = {
 	uuid: string
@@ -73,7 +78,8 @@ export class DoconchainProjectProvisionService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
 		private readonly adobeSign: AdobeSignService,
-		private readonly files: FilesService
+		private readonly files: FilesService,
+		private readonly kycLogs: HypervergeKycLogsService
 	) {}
 
 	private async loadEnpForDoconchain(enpUserId: string) {
@@ -93,9 +99,12 @@ export class DoconchainProjectProvisionService {
 				ptrDate: enpProfiles.ptrDate,
 				ibpNo: enpProfiles.ibpNo,
 				ibpDate: enpProfiles.ibpDate,
+				ibpChapter: enpProfiles.ibpChapter,
+				mcleStatus: enpProfiles.mcleStatus,
 				mcleNo: enpProfiles.mcleNo,
 				mclePeriod: enpProfiles.mclePeriod,
 				mcleDate: enpProfiles.mcleDate,
+				ulasCompliance: enpProfiles.ulasCompliance,
 				notaryAddress: enpProfiles.notaryAddress,
 			})
 			.from(enpProfiles)
@@ -118,6 +127,10 @@ export class DoconchainProjectProvisionService {
 		notarialBook?: DoconchainNotarialBookStampFields
 		/** SC entry number (presigned layout) — e.g. `561-001-04-2026`. */
 		entryNumber?: string | null
+		/** Meeting / QuickSign appointment — resolves affiants, eDST and session location for the jurat. */
+		appointmentId?: string | null
+		/** Principals from the request when signer rows are written after Create Project. */
+		pendingAffiants?: DoconchainPendingAffiant[]
 		logContext:
 			| "meeting.upload"
 			| "quicksign.createProject"
@@ -205,12 +218,36 @@ export class DoconchainProjectProvisionService {
 		)
 		const pdf = await readableToBuffer(stream)
 		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
+		const jurat = await resolveDoconchainJuratStampContext({
+			enpUserId: args.enpUserId,
+			fileObjectId: args.fileObjectId,
+			appointmentId: args.appointmentId,
+			documentName: args.documentName,
+			pendingAffiants: args.pendingAffiants,
+			kycLogs: this.kycLogs,
+		}).catch((err: unknown) => {
+			this.log.warn(
+				`DC jurat stamp context failed ${args.logContext} enpUserId=${args.enpUserId}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return null
+		})
+		if (jurat) {
+			const missingId = jurat.signers.filter(s => !s.validIdNumber).length
+			this.log.log(
+				`DC jurat stamp ${args.logContext} signers=${jurat.signers.length} missingIdNumber=${missingId} edst=${jurat.edst ? "yes" : "no"} ipLocation=${jurat.electronicNotary.ipLocation ? "set" : "—"}`
+			)
+		}
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
 			layout: args.stampLayout ?? "presigned",
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
+			signers: jurat?.signers,
+			electronicNotary: jurat?.electronicNotary,
+			edst: jurat?.edst,
 		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {
