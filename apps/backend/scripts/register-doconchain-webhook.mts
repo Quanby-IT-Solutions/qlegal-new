@@ -57,7 +57,7 @@ form.append("name", name)
 form.append("url", receiverUrl)
 events.forEach((event, i) => form.append(`events[${i}]`, event))
 
-const res = await fetch(`${apiV2}/webhooks`, {
+const res = await fetch(`${apiV2}/webhooks?user_type=ENTERPRISE_API`, {
 	method: "POST",
 	headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 	body: form,
