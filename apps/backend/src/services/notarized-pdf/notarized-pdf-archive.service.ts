@@ -383,12 +383,14 @@ export class NotarizedPdfArchiveService {
 			beforeAttempt?: () => Promise<void>
 			/** Override retry delays (registry uses a shorter list). */
 			retryDelaysMs?: readonly number[]
+			/** Read only the stored copy; never call DocOnChain. */
+			storedOnly?: boolean
 		}
 	): Promise<Buffer | null> {
 		const delays = opts?.retryDelaysMs ?? VIEW_RESOLVE_RETRY_DELAYS_MS
 		for (const delay of delays) {
 			if (delay > 0) await sleep(delay)
-			await opts?.beforeAttempt?.()
+			if (!opts?.storedOnly) await opts?.beforeAttempt?.()
 
 			const row = await this.loadQuicksignPdfContext(quicksignProjectId)
 			if (!row) return null
@@ -425,6 +427,8 @@ export class NotarizedPdfArchiveService {
 					await this.clearInvalidStoredNotarizedPdf(quicksignProjectId).catch(() => undefined)
 				}
 			}
+
+			if (opts?.storedOnly) continue
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				requireReadableSeal,
@@ -632,7 +636,10 @@ export class NotarizedPdfArchiveService {
 			fetchFromDoconchain?: boolean
 			/** Shorter resolve loop for notarial-book View/Download. */
 			registryResolve?: boolean
-			/** Short resolve loop for callers whose client already retries on 425 (meeting / QuickSign View). */
+			/**
+			 * Client-polled View (meeting / QuickSign): serve only the stored copy and 425 otherwise.
+			 * DocOnChain is reached by the webhook and the single per-project archive job, not per poll.
+			 */
 			quickResolve?: boolean
 		}
 	): Promise<void> {
@@ -653,10 +660,7 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
-		const retryDelaysMs =
-			opts?.registryResolve || opts?.quickResolve
-				? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS
-				: undefined
+		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)
@@ -712,16 +716,20 @@ export class NotarizedPdfArchiveService {
 			)
 		}
 
-		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
-			beforeAttempt: opts?.beforeResolveAttempt,
-			retryDelaysMs,
-		})
+		const pdfBytes = await this.awaitResolvedNotarizedPdfBytes(
+			quicksignProjectId,
+			opts?.quickResolve
+				? { retryDelaysMs: [0], storedOnly: true }
+				: { beforeAttempt: opts?.beforeResolveAttempt, retryDelaysMs }
+		)
 
 		if (pdfBytes?.length) {
 			this.streamNotarizedPdfBytes(res, pdfBytes, row, streamOpts)
-			void this.archiveQuicksignProjectPdf(row.id, pdfBytes)
+			if (!opts?.quickResolve) void this.archiveQuicksignProjectPdf(row.id, pdfBytes)
 			return
 		}
+
+		if (opts?.quickResolve) this.scheduleArchiveToS3(row.id)
 
 		throw new HttpException(
 			{

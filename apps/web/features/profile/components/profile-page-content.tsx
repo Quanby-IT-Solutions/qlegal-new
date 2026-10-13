@@ -51,6 +51,7 @@ import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
 import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
+import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { EsnappedAccountCard } from "./esnapped-account-card"
@@ -1166,6 +1167,7 @@ export function ProfilePageContent({
 						savedTin={profile.tin ?? null}
 					/>
 				}
+				qreditsPaymentCard={<EnpQreditsBankTransferCard />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
