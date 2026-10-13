@@ -276,7 +276,7 @@ export function LegalTemplateFieldConfigDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 rounded-none p-4 sm:px-5">
+				<DialogFooter className="mx-0 mb-0 w-full rounded-none p-4 sm:px-5">
 					<Button
 						type="button"
 						variant="outline"

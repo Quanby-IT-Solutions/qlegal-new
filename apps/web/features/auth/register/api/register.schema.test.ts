@@ -10,7 +10,7 @@ describe("RegisterSchema", () => {
 			lastName: "",
 			suffix: "",
 			email: "a@b.com",
-			password: "password123",
+			password: "Password123!",
 		})
 		expect(result.success).toBe(false)
 	})
@@ -22,7 +22,7 @@ describe("RegisterSchema", () => {
 			lastName: "Dela Cruz",
 			suffix: "",
 			email: "juan@example.com",
-			password: "password123",
+			password: "Password123!",
 		})
 		expect(result.success).toBe(true)
 	})
@@ -34,7 +34,7 @@ describe("RegisterSchema", () => {
 			lastName: "Dela Cruz",
 			suffix: "",
 			email: "juan@example.com",
-			password: "password123",
+			password: "Password123!",
 		})
 		expect(result.success).toBe(false)
 	})
