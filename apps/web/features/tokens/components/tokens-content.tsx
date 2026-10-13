@@ -890,8 +890,8 @@ export function TokensContent({
 								{!purchaseConfirmed && !awaitingBillerooEmail && !linkReady ? (
 									<div className="space-y-2">
 										<p className="text-muted-foreground text-xs leading-relaxed">
-											Confirming creates a Billeroo invoice and emails it to you. Open that email to
-											pay — Qredits credit after Billeroo confirms payment.
+											Confirming sends a verification email to you. Once verified, our Marketing and
+											Sales Team reviews the request — Qredits are added after approval.
 										</p>
 										<Button
 											type="button"
@@ -920,28 +920,56 @@ export function TokensContent({
 								) : null}
 
 								{awaitingBillerooEmail ? (
-									<Alert>
-										<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
-										<AlertTitle>Pay via email</AlertTitle>
-										<AlertDescription>
-											<p className="text-muted-foreground text-left text-xs leading-relaxed">
-												We sent a Billeroo purchase request
-												{billerooInvoiceReference ? ` (${billerooInvoiceReference})` : ""}. Check
-												{billerooPaymentEmail ? (
-													<>
-														{" "}
-														<span className="text-foreground font-medium">
-															{billerooPaymentEmail}
-														</span>
-													</>
-												) : (
-													" your email"
-												)}{" "}
-												to complete payment. Your Qredits will appear here once Billeroo confirms
-												generation.
-											</p>
-										</AlertDescription>
-									</Alert>
+									<div className="space-y-3">
+										<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
+											<HugeiconsIcon
+												icon={CheckmarkCircle02Icon}
+												strokeWidth={2}
+												className="text-emerald-600 dark:text-emerald-400"
+											/>
+											<AlertTitle className="text-emerald-800 dark:text-emerald-200">
+												Request successful
+											</AlertTitle>
+										</Alert>
+
+										<Alert>
+											<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+											<AlertTitle>Transaction Verification Required</AlertTitle>
+											<AlertDescription>
+												<div className="text-muted-foreground space-y-2 text-left text-xs leading-relaxed">
+													<p>
+														We&apos;ve sent a verification email to{" "}
+														{billerooPaymentEmail ? (
+															<span className="text-foreground font-medium">
+																{billerooPaymentEmail}
+															</span>
+														) : (
+															"your registered email"
+														)}{" "}
+														to confirm that you authorized this transaction. Please check your inbox
+														and complete the verification process.
+													</p>
+													<p>
+														Once verified, our Marketing and Sales Team will review your request and
+														provide an update within 3 business days. Additional documents may be
+														requested to support the review and approval process.
+													</p>
+													<p>
+														Your additional Qredits will be reflected in your account once your
+														request has been approved by our Marketing and Sales Team and the
+														transaction has been cleared by our Accounting Team.
+													</p>
+													<p>Thank you for your patience.</p>
+													{/* Not part of the message, but the one thing support will ask for. */}
+													{billerooInvoiceReference ? (
+														<p className="text-muted-foreground/80">
+															Reference: {billerooInvoiceReference}
+														</p>
+													) : null}
+												</div>
+											</AlertDescription>
+										</Alert>
+									</div>
 								) : null}
 
 								{!awaitingBillerooEmail && linkReady && paymentUrl ? (
