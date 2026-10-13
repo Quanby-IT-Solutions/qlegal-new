@@ -80,12 +80,21 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Fixed whole-PHP packs (₱50 = 1 token). No free-form / decimal amounts. */
+/**
+ * Fixed packs, in pesos (₱50 = 1 Qredit). No free-form or decimal amounts.
+ *
+ * Written as pesos because that is what the API charges in, and read as Qredits because
+ * that is what the tile shows: 20 · 50 · 100 · 150 · 200 · 500 · 750 · 1,000. The ladder
+ * starts at 20 — the packs below it (1, 2, 3, 5 and 10 Qredits) were smaller than a single
+ * session's consumption and are gone. The top pack is ₱50,000, which is
+ * `TOKEN_PURCHASE_MAX_PHP`: a tile above it would fail validation on submit.
+ */
 const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
-	50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000,
+	1_000, 2_500, 5_000, 7_500, 10_000, 25_000, 37_500, 50_000,
 ]
 
-const DEFAULT_PURCHASE_PHP = 500
+/** The entry pack, 20 Qredits. */
+const DEFAULT_PURCHASE_PHP = 1_000
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(

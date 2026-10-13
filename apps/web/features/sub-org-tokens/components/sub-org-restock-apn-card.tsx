@@ -64,7 +64,7 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Same packs as Basic ENP Increase Qredits. */
+/** Restock packs (₱50 = 1 Qredit). The personal Increase Qredits ladder now starts at 20 Qredits; this one is unchanged. */
 const RESTOCK_PRESETS_PHP: number[] = [50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000]
 
 const DEFAULT_RESTOCK_PHP = 500
