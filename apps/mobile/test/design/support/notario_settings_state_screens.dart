@@ -1,3 +1,7 @@
+import 'package:mobile/features/session/data/ien_attestation_client.dart';
+import 'package:mobile/features/session/data/presence_client.dart';
+import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
+import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
 import 'package:mobile/features/request/data/enp_client_invite.dart';
 import 'package:mobile/features/request/presentation/screens/enp_client_invite_screen.dart';
@@ -294,6 +298,40 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onBack: _noop,
       onOpenEmailApp: _openSettings,
       clock: () => DateTime.utc(2026, 10, 13, 9),
+    ),
+  ),
+  // IEN-2: the in-person sign page with the presence gate open, the state a signer
+  // reaches after the statement, today's check, the location and the capture.
+  _entry(
+    'ien_sign',
+    '74-ien-sign-final.png',
+    (_) => IenSignScreen(
+      state: const IenSignState(
+        phase: IenSignPhase.ready,
+        documentFileId: 'file-1',
+        attestation: SignerAttestation(
+          required_: true,
+          role: 'principal',
+          text:
+              'I will sign this document of my own free will, in the presence of my notary.',
+          acknowledged: false,
+        ),
+        statementTicked: true,
+        liveness: IenLivenessStatus.done,
+        location: IenLocationStatus.verified,
+        presence: PresenceStatus(
+          gateOpen: true,
+          blockedReason: null,
+          distanceMeters: 8,
+          radiusMeters: 50,
+        ),
+      ),
+      onBack: _noop,
+      onReload: _noop,
+      onTickStatement: _ignoreBool,
+      onStartLiveness: _noop,
+      onCheckLocation: _noop,
+      onContinue: _noop,
     ),
   ),
 ];

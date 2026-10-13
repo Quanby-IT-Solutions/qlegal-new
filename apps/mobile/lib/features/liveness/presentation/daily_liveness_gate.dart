@@ -44,6 +44,8 @@ class DailyLivenessGate extends ConsumerStatefulWidget {
   static bool suppressesPrompt(String location) {
     if (location.startsWith(AppRoutes.sessionLobby)) return true;
     if (location.startsWith(AppRoutes.sessionLive)) return true;
+    // IEN-2: the in-person sign page asks for today's check itself, in its own step.
+    if (location.contains('/ien-sign')) return true;
     if (location.startsWith(AppRoutes.settings)) return true;
     return false;
   }

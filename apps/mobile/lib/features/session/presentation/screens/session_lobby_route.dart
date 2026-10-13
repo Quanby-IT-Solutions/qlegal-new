@@ -23,6 +23,7 @@ import 'package:mobile/features/session/data/device_lobby_probes.dart';
 import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/lobby_preview.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/location_pipeline.dart';
 import 'package:mobile/features/session/data/public_egress_probe.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -471,98 +472,33 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     }
   }
 
-  /// The VPN pre-check, as an objection or as nothing at all.
+  /// The Philippines check shared with the in-person sign page (IEN-2). Its steps and the
+  /// reasons for their order are documented on [LocationPipeline].
+  LocationPipeline get _pipeline => LocationPipeline(
+    client: ref.read(sessionJoinClientProvider),
+    egress: ref.read(publicEgressProbeProvider),
+    location: ref.read(deviceLocationProbeProvider),
+  );
+
+  /// The VPN pre-check on its own, as an objection or as nothing at all.
   ///
   /// **Separate from the pipeline because this answer goes stale faster than the pipeline
   /// does** (`WN-296`). A position does not meaningfully change in three minutes; a VPN is
-  /// a switch. So Join runs this on its own rather than trusting [_hasFreshLocation] —
+  /// a switch. So Join runs this on its own rather than trusting [_hasFreshLocation] --
   /// one request, no GPS fix, no delay the user will feel.
-  ///
-  /// Null is not a pass. A pre-check that could not run has not said the user is behind
-  /// anything, and the server runs its own detection during the verification anyway.
   Future<CheckResult?> _vpnObjection({String? egress}) async {
-    try {
-      final String? address =
-          egress ?? await ref.read(publicEgressProbeProvider).publicIpv4();
-      final VpnCheck vpn = await ref
-          .read(sessionJoinClientProvider)
-          .vpnCheck(publicIpv4: address);
-      if (!vpn.isBlocking) return null;
-    } on Object {
-      return null;
-    }
-    return const CheckResult(
-      check: ReadinessCheck.location,
-      state: CheckState.failed,
-      failure: CheckFailure.behindVpn,
+    final LocationPipelineResult? objection = await _pipeline.vpnObjection(
+      egress: egress,
     );
+    return objection?.asCheckResult();
   }
 
   Future<CheckResult> _runLocationPipeline(String appointmentId) async {
-    final SessionLobbyClient client = ref.read(sessionJoinClientProvider);
-
-    // **Before the pre-check, because the pre-check is what compares it** (`WN-295`).
-    // Null on any build with no STUN server configured, and null is not an answer about
-    // VPNs — the server reads an absent `browserPublicIp` as "no second opinion", which is
-    // exactly what a probe that could not run has to offer.
-    final String? egress = await ref
-        .read(publicEgressProbeProvider)
-        .publicIpv4();
-
-    final CheckResult? objection = await _vpnObjection(egress: egress);
-    if (objection != null) return objection;
-
-    final DeviceFixOutcome outcome = await ref
-        .read(deviceLocationProbeProvider)
-        .fix();
-    final DeviceFix? fix = outcome.fix;
-    if (fix == null) {
-      return CheckResult(
-        check: ReadinessCheck.location,
-        state: CheckState.failed,
-        failure: switch (outcome.failure!) {
-          DeviceFixFailure.permissionDenied => CheckFailure.permissionDenied,
-          DeviceFixFailure.servicesOff => CheckFailure.locationOff,
-          DeviceFixFailure.unavailable ||
-          DeviceFixFailure.timeout => CheckFailure.locationUnavailable,
-        },
-      );
+    final LocationPipelineResult result = await _pipeline.run(appointmentId);
+    if (result.status == LocationPipelineStatus.verified) {
+      _locatedAt = DateTime.now();
     }
-
-    try {
-      final LocationOutcome verdict = await client.verifyLocation(
-        appointmentId: appointmentId,
-        latitude: fix.latitude,
-        longitude: fix.longitude,
-        // Sent on the verify too, not only the pre-check: this is the call whose answer is
-        // written to the audit record, so the mismatch has to be visible to the decision
-        // that is kept rather than only to the one that warns.
-        publicIpv4: egress,
-        accuracyMeters: fix.accuracyMeters,
-      );
-      if (verdict.verdict == LocationVerdict.allowed) {
-        _locatedAt = DateTime.now();
-        return verdict.asCheckResult();
-      }
-      // **A fix too loose to rule on is a failure with a fix, not a shrug.** The server
-      // answers `gps_accuracy_low` above `SESSION_GPS_MAX_ACCURACY_M` — 200 metres by
-      // default, which is roughly what a phone on wifi alone reports indoors, and exactly
-      // what Android's "approximate location" grant produces. Mapped to unknown it left
-      // the user with "We couldn't check this" and a Join that stops them; mapped here it
-      // says what to do about it.
-      if (verdict.reason == 'gps_accuracy_low') {
-        return const CheckResult(
-          check: ReadinessCheck.location,
-          state: CheckState.failed,
-          failure: CheckFailure.locationUnavailable,
-        );
-      }
-      return verdict.asCheckResult();
-    } on Object {
-      // The server could not answer. Unknown, never a pass — and the join guard stops the
-      // user at the lobby rather than at a token refusal that reads as an account problem.
-      return const CheckResult.unknown(ReadinessCheck.location);
-    }
+    return result.asCheckResult();
   }
 
   /// Reads the location verification already on file.

@@ -36,6 +36,7 @@ import 'package:mobile/features/documents/presentation/screens/add_document_rout
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
+import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
@@ -142,6 +143,26 @@ class AppRoutes {
 
   /// VID-2 — the live notarial session.
   static const sessionLive = '/session/live';
+
+  /// IEN-2 — the in-person sign page, at web's own path so a signing link parses the same
+  /// on both. `documentFileId` and `role` are query parameters, as on web.
+  static const ienSign = '/appointments/:id/ien-sign';
+
+  static String ienSignFor(
+    String appointmentId, {
+    String? documentFileId,
+    String? role,
+  }) {
+    final Map<String, String> query = <String, String>{
+      if (documentFileId != null && documentFileId.isNotEmpty)
+        'documentFileId': documentFileId,
+      if (role != null && role.isNotEmpty) 'role': role,
+    };
+    return Uri(
+      path: '/appointments/${Uri.encodeComponent(appointmentId)}/ien-sign',
+      queryParameters: query.isEmpty ? null : query,
+    ).toString();
+  }
 
   /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
   /// universal link maps to a route without a query string a mail client might strip.
@@ -620,6 +641,24 @@ GoRouter appRouter(Ref ref) {
             ),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.ienSign,
+        name: AppRoutes.ienSign,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.sessions,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: IenSignRoute(
+              appointmentId: state.pathParameters['id'] ?? '',
+              documentFileId:
+                  state.uri.queryParameters['documentFileId']?.trim() ?? '',
+              role: state.uri.queryParameters['role'] ?? '',
+            ),
+          ),
+        ),
       ),
       GoRoute(
         path: AppRoutes.sessionLobby,

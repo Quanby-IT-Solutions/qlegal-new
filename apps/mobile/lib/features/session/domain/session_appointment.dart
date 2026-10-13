@@ -20,6 +20,7 @@ class SessionAppointment {
     this.scheduledAt,
     this.durationMinutes,
     this.status,
+    this.signerSlots = const <String, DateTime>{},
   });
 
   /// What a failed or unreadable read resolves to.
@@ -29,6 +30,24 @@ class SessionAppointment {
   final DateTime? scheduledAt;
   final int? durationMinutes;
   final String? status;
+
+  /// When each signer is scheduled to sign, by role (`sessionSignerSlots`): `enp`,
+  /// `principal` or `witness`. Empty when the booking names no per-signer time.
+  final Map<String, DateTime> signerSlots;
+
+  /// How long before a signer's slot the in-person sign page opens. The server's own
+  /// rule (`ien_sign_schedule_not_open`); the page asks again on the server when it opens.
+  static const Duration signingOpensEarly = Duration(minutes: 15);
+
+  /// When [role] may start signing in person, or null when no time is known.
+  ///
+  /// The signer's own slot first, the appointment's time otherwise -- the order web uses
+  /// (`ien-sign-route-entry.tsx`). Null reads as "open": a booking with no time cannot be
+  /// locked behind one.
+  DateTime? signingOpensAt(String role) {
+    final DateTime? at = signerSlots[role] ?? scheduledAt;
+    return at?.subtract(signingOpensEarly);
+  }
 
   bool get isConsultation => purpose == AppointmentPurpose.consultation;
 
@@ -66,7 +85,20 @@ class SessionAppointment {
     final Object? scheduled = json['scheduledAt'];
     final Object? minutes = json['durationMinutes'];
     final Object? status = json['status'];
+    final Object? slots = json['sessionSignerSlots'];
+    final Map<String, DateTime> signerSlots = <String, DateTime>{
+      if (slots is List)
+        for (final Object? slot in slots)
+          if (slot is Map<String, Object?> &&
+              slot['role'] is String &&
+              slot['scheduledAt'] is String &&
+              DateTime.tryParse(slot['scheduledAt']! as String) != null)
+            slot['role']! as String: DateTime.parse(
+              slot['scheduledAt']! as String,
+            ),
+    };
     return SessionAppointment(
+      signerSlots: signerSlots,
       purpose: AppointmentPurpose.fromWire(
         json['appointmentPurpose'] is String
             ? json['appointmentPurpose']! as String

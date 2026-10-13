@@ -8162,6 +8162,164 @@ class AppL10nEn extends AppL10n {
   @override
   String get enpDashCommissionNotActive =>
       'Commission not active for notarial acts';
+
+  @override
+  String get ienSignTitle => 'Sign in person';
+
+  @override
+  String get ienSignLoading => 'Getting your signing details';
+
+  @override
+  String get ienSignLoadFailed =>
+      'We couldn\'t load your signing details. Check your connection and try again.';
+
+  @override
+  String get ienSignNoDocument =>
+      'No document is assigned to you yet. Your notary will assign one, then you can come back here.';
+
+  @override
+  String get ienSignLockedTitle => 'Signing opens soon';
+
+  @override
+  String ienSignLockedBody(String time) {
+    return 'Signing opens at $time, 15 minutes before your slot. Come back then.';
+  }
+
+  @override
+  String get ienSignWitnessTitle => 'Waiting for the principal';
+
+  @override
+  String get ienSignWitnessBody =>
+      'The principal signs first. When they finish, you can check in and sign.';
+
+  @override
+  String get ienSignIntro =>
+      'Check in before you sign. Tick the statement, then confirm today\'s identity check and where you are.';
+
+  @override
+  String get ienSignStatementTitle => 'Your statement';
+
+  @override
+  String get ienSignStatementRecorded =>
+      'You already acknowledged this statement.';
+
+  @override
+  String get ienSignStatementNotNeeded =>
+      'No statement is needed for you on this document.';
+
+  @override
+  String get ienSignStatementFirst => 'Tick the statement first.';
+
+  @override
+  String get ienSignLivenessTitle => 'Today\'s identity check';
+
+  @override
+  String get ienSignLivenessChecking => 'Checking your identity check';
+
+  @override
+  String get ienSignLivenessDone => 'Done for today.';
+
+  @override
+  String get ienSignLivenessMissing =>
+      'Not done yet today. It opens in your browser, then brings you back here.';
+
+  @override
+  String get ienSignLivenessRefused =>
+      'Your last identity check did not pass. Try it again.';
+
+  @override
+  String get ienSignLivenessStart => 'Start identity check';
+
+  @override
+  String get ienSignLivenessCouldNotOpen =>
+      'We couldn\'t open the identity check. Please try again.';
+
+  @override
+  String get ienSignLocationTitle => 'Your location';
+
+  @override
+  String get ienSignLocationIdle =>
+      'We check that you are in the Philippines, then that you are near your notary.';
+
+  @override
+  String get ienSignLocationChecking => 'Checking where you are';
+
+  @override
+  String get ienSignLocationVerified => 'Location confirmed.';
+
+  @override
+  String get ienSignLocationDenied =>
+      'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.';
+
+  @override
+  String get ienSignLocationUnknown =>
+      'We couldn\'t check your location just now. Please try again.';
+
+  @override
+  String get ienSignLocationStart => 'Check my location';
+
+  @override
+  String get ienSignCheckAgain => 'Check again';
+
+  @override
+  String get ienSignPresenceTitle => 'Near your notary';
+
+  @override
+  String get ienSignPresenceRecording => 'Recording your presence';
+
+  @override
+  String ienSignBlockedTooFar(int distance, int radius) {
+    return 'You are $distance m from your notary\'s signing location. Move within $radius m and check again.';
+  }
+
+  @override
+  String ienSignBlockedTooFarNoDistance(int radius) {
+    return 'You are too far from your notary\'s signing location. Move within $radius m and check again.';
+  }
+
+  @override
+  String get ienSignBlockedNotaryAbsent =>
+      'Your notary has not set the signing location yet. We keep checking.';
+
+  @override
+  String get ienSignBlockedNotaryStale =>
+      'Your notary\'s signing location has expired. Ask your notary to set it again. We keep checking.';
+
+  @override
+  String get ienSignBlockedSelfStale =>
+      'Your location check expired. Check again.';
+
+  @override
+  String get ienSignBlockedLiveness =>
+      'Today\'s identity check is missing. Finish it, then check again.';
+
+  @override
+  String get ienSignBlockedLocation =>
+      'Your location is not confirmed yet. Check again.';
+
+  @override
+  String get ienSignBlockedAccuracy =>
+      'Your location is not precise enough. Move near a window and check again.';
+
+  @override
+  String get ienSignBlockedOther =>
+      'Your presence is not confirmed yet. Check again.';
+
+  @override
+  String get ienSignReadyTitle => 'You are checked in';
+
+  @override
+  String get ienSignReadyBody =>
+      'Your notary can see you are here. You can sign now.';
+
+  @override
+  String get ienSignContinue => 'Continue to signing';
+
+  @override
+  String get ienSignOpening => 'Opening your document';
+
+  @override
+  String get ienSignContinueDisabled => 'Finish the steps above first.';
 }
 
 /// The translations for English (`en_XA`).
@@ -16596,4 +16754,164 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpDashCommissionNotActive =>
       '«Çômmîššîôñ ñôţ áçţîvé fôř ñôţářîáļ áçţš ng ang mga sa ay»';
+
+  @override
+  String get ienSignTitle => '«Šîğñ îñ péřšôñ ng ang»';
+
+  @override
+  String get ienSignLoading => '«Ğéţţîñğ ÿôûř šîğñîñğ ðéţáîļš ng ang mga sa»';
+
+  @override
+  String get ienSignLoadFailed =>
+      '«Ŵé çôûļðñ\'ţ ļôáð ÿôûř šîğñîñğ ðéţáîļš. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienSignNoDocument =>
+      '«Ñô ðôçûméñţ îš áššîğñéð ţô ÿôû ÿéţ. Ÿôûř ñôţářÿ ŵîļļ áššîğñ ôñé, ţĥéñ ÿôû çáñ çômé báçķ ĥéřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get ienSignLockedTitle => '«Šîğñîñğ ôpéñš šôôñ ng ang mga»';
+
+  @override
+  String ienSignLockedBody(String time) {
+    return '«Šîğñîñğ ôpéñš áţ $time, 15 mîñûţéš béfôřé ÿôûř šļôţ. Çômé báçķ ţĥéñ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get ienSignWitnessTitle => '«Ŵáîţîñğ fôř ţĥé přîñçîpáļ ng ang mga»';
+
+  @override
+  String get ienSignWitnessBody =>
+      '«Ţĥé přîñçîpáļ šîğñš fîřšţ. Ŵĥéñ ţĥéÿ fîñîšĥ, ÿôû çáñ çĥéçķ îñ áñð šîğñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignIntro =>
+      '«Çĥéçķ îñ béfôřé ÿôû šîğñ. Ţîçķ ţĥé šţáţéméñţ, ţĥéñ çôñfîřm ţôðáÿ\'š îðéñţîţÿ çĥéçķ áñð ŵĥéřé ÿôû ářé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get ienSignStatementTitle => '«Ÿôûř šţáţéméñţ ng ang»';
+
+  @override
+  String get ienSignStatementRecorded =>
+      '«Ÿôû áļřéáðÿ áçķñôŵļéðğéð ţĥîš šţáţéméñţ. ng ang mga sa ay»';
+
+  @override
+  String get ienSignStatementNotNeeded =>
+      '«Ñô šţáţéméñţ îš ñééðéð fôř ÿôû ôñ ţĥîš ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get ienSignStatementFirst => '«Ţîçķ ţĥé šţáţéméñţ fîřšţ. ng ang mga»';
+
+  @override
+  String get ienSignLivenessTitle => '«Ţôðáÿ\'š îðéñţîţÿ çĥéçķ ng ang mga»';
+
+  @override
+  String get ienSignLivenessChecking =>
+      '«Çĥéçķîñğ ÿôûř îðéñţîţÿ çĥéçķ ng ang mga sa»';
+
+  @override
+  String get ienSignLivenessDone => '«Ðôñé fôř ţôðáÿ. ng ang»';
+
+  @override
+  String get ienSignLivenessMissing =>
+      '«Ñôţ ðôñé ÿéţ ţôðáÿ. Îţ ôpéñš îñ ÿôûř břôŵšéř, ţĥéñ břîñğš ÿôû báçķ ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignLivenessRefused =>
+      '«Ÿôûř ļášţ îðéñţîţÿ çĥéçķ ðîð ñôţ pášš. Ţřÿ îţ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienSignLivenessStart => '«Šţářţ îðéñţîţÿ çĥéçķ ng ang mga»';
+
+  @override
+  String get ienSignLivenessCouldNotOpen =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé îðéñţîţÿ çĥéçķ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienSignLocationTitle => '«Ÿôûř ļôçáţîôñ ng ang»';
+
+  @override
+  String get ienSignLocationIdle =>
+      '«Ŵé çĥéçķ ţĥáţ ÿôû ářé îñ ţĥé Pĥîļîppîñéš, ţĥéñ ţĥáţ ÿôû ářé ñéář ÿôûř ñôţářÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienSignLocationChecking => '«Çĥéçķîñğ ŵĥéřé ÿôû ářé ng ang mga»';
+
+  @override
+  String get ienSignLocationVerified => '«Ļôçáţîôñ çôñfîřméð. ng ang mga»';
+
+  @override
+  String get ienSignLocationDenied =>
+      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš. Ţûřñ Ļôçáţîôñ ôñ fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignLocationUnknown =>
+      '«Ŵé çôûļðñ\'ţ çĥéçķ ÿôûř ļôçáţîôñ ĵûšţ ñôŵ. Pļéášé ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienSignLocationStart => '«Çĥéçķ mÿ ļôçáţîôñ ng ang»';
+
+  @override
+  String get ienSignCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get ienSignPresenceTitle => '«Ñéář ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get ienSignPresenceRecording => '«Řéçôřðîñğ ÿôûř přéšéñçé ng ang mga»';
+
+  @override
+  String ienSignBlockedTooFar(int distance, int radius) {
+    return '«Ÿôû ářé $distance m fřôm ÿôûř ñôţářÿ\'š šîğñîñğ ļôçáţîôñ. Môvé ŵîţĥîñ $radius m áñð çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String ienSignBlockedTooFarNoDistance(int radius) {
+    return '«Ÿôû ářé ţôô fář fřôm ÿôûř ñôţářÿ\'š šîğñîñğ ļôçáţîôñ. Môvé ŵîţĥîñ $radius m áñð çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get ienSignBlockedNotaryAbsent =>
+      '«Ÿôûř ñôţářÿ ĥáš ñôţ šéţ ţĥé šîğñîñğ ļôçáţîôñ ÿéţ. Ŵé ķéép çĥéçķîñğ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignBlockedNotaryStale =>
+      '«Ÿôûř ñôţářÿ\'š šîğñîñğ ļôçáţîôñ ĥáš éxpîřéð. Ášķ ÿôûř ñôţářÿ ţô šéţ îţ áğáîñ. Ŵé ķéép çĥéçķîñğ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get ienSignBlockedSelfStale =>
+      '«Ÿôûř ļôçáţîôñ çĥéçķ éxpîřéð. Çĥéçķ áğáîñ. ng ang mga sa ay»';
+
+  @override
+  String get ienSignBlockedLiveness =>
+      '«Ţôðáÿ\'š îðéñţîţÿ çĥéçķ îš mîššîñğ. Fîñîšĥ îţ, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignBlockedLocation =>
+      '«Ÿôûř ļôçáţîôñ îš ñôţ çôñfîřméð ÿéţ. Çĥéçķ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get ienSignBlockedAccuracy =>
+      '«Ÿôûř ļôçáţîôñ îš ñôţ přéçîšé éñôûğĥ. Môvé ñéář á ŵîñðôŵ áñð çĥéçķ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignBlockedOther =>
+      '«Ÿôûř přéšéñçé îš ñôţ çôñfîřméð ÿéţ. Çĥéçķ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get ienSignReadyTitle => '«Ÿôû ářé çĥéçķéð îñ ng ang mga»';
+
+  @override
+  String get ienSignReadyBody =>
+      '«Ÿôûř ñôţářÿ çáñ šéé ÿôû ářé ĥéřé. Ÿôû çáñ šîğñ ñôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienSignContinue => '«Çôñţîñûé ţô šîğñîñğ ng ang mga»';
+
+  @override
+  String get ienSignOpening => '«Ôpéñîñğ ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get ienSignContinueDisabled =>
+      '«Fîñîšĥ ţĥé šţépš ábôvé fîřšţ. ng ang mga sa»';
 }

@@ -10528,5 +10528,203 @@
   "enpDashCommissionNotActive": "Commission not active for notarial acts",
   "@enpDashCommissionNotActive": {
     "description": "ENP dashboard screen (PAL-131): fallback explanation when the commission is blocked and the server gave no reason."
+  },
+  "ienSignTitle": "Sign in person",
+  "@ienSignTitle": {
+    "description": "IEN-2 (PAL-134) — Title of the in-person sign page."
+  },
+  "ienSignLoading": "Getting your signing details",
+  "@ienSignLoading": {
+    "description": "IEN-2 (PAL-134) — Shown while the page reads the appointment and the statement."
+  },
+  "ienSignLoadFailed": "We couldn't load your signing details. Check your connection and try again.",
+  "@ienSignLoadFailed": {
+    "description": "IEN-2 (PAL-134) — The page could not read the appointment or the statement."
+  },
+  "ienSignNoDocument": "No document is assigned to you yet. Your notary will assign one, then you can come back here.",
+  "@ienSignNoDocument": {
+    "description": "IEN-2 (PAL-134) — The appointment carries no document for this signer."
+  },
+  "ienSignLockedTitle": "Signing opens soon",
+  "@ienSignLockedTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the locked state, before slot minus 15 minutes."
+  },
+  "ienSignLockedBody": "Signing opens at {time}, 15 minutes before your slot. Come back then.",
+  "@ienSignLockedBody": {
+    "description": "IEN-2 (PAL-134) — Says when the page unlocks; {time} is a Manila date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "Oct 14, 2026 · 9:45 AM"
+      }
+    }
+  },
+  "ienSignWitnessTitle": "Waiting for the principal",
+  "@ienSignWitnessTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the witness wait state."
+  },
+  "ienSignWitnessBody": "The principal signs first. When they finish, you can check in and sign.",
+  "@ienSignWitnessBody": {
+    "description": "IEN-2 (PAL-134) — Witness wait body; the page keeps checking by itself."
+  },
+  "ienSignIntro": "Check in before you sign. Tick the statement, then confirm today's identity check and where you are.",
+  "@ienSignIntro": {
+    "description": "IEN-2 (PAL-134) — Lead sentence above the three steps."
+  },
+  "ienSignStatementTitle": "Your statement",
+  "@ienSignStatementTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the statement step."
+  },
+  "ienSignStatementRecorded": "You already acknowledged this statement.",
+  "@ienSignStatementRecorded": {
+    "description": "IEN-2 (PAL-134) — Shown when the server already holds the acknowledgement."
+  },
+  "ienSignStatementNotNeeded": "No statement is needed for you on this document.",
+  "@ienSignStatementNotNeeded": {
+    "description": "IEN-2 (PAL-134) — Shown when the server says this signer owes no statement."
+  },
+  "ienSignStatementFirst": "Tick the statement first.",
+  "@ienSignStatementFirst": {
+    "description": "IEN-2 (PAL-134) — Why the identity and location steps are disabled until the statement is ticked."
+  },
+  "ienSignLivenessTitle": "Today's identity check",
+  "@ienSignLivenessTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the daily liveness step."
+  },
+  "ienSignLivenessChecking": "Checking your identity check",
+  "@ienSignLivenessChecking": {
+    "description": "IEN-2 (PAL-134) — Liveness status is being read."
+  },
+  "ienSignLivenessDone": "Done for today.",
+  "@ienSignLivenessDone": {
+    "description": "IEN-2 (PAL-134) — Daily liveness passed."
+  },
+  "ienSignLivenessMissing": "Not done yet today. It opens in your browser, then brings you back here.",
+  "@ienSignLivenessMissing": {
+    "description": "IEN-2 (PAL-134) — Daily liveness not done; says what the button does."
+  },
+  "ienSignLivenessRefused": "Your last identity check did not pass. Try it again.",
+  "@ienSignLivenessRefused": {
+    "description": "IEN-2 (PAL-134) — Daily liveness was run and refused."
+  },
+  "ienSignLivenessStart": "Start identity check",
+  "@ienSignLivenessStart": {
+    "description": "IEN-2 (PAL-134) — Button that starts the daily liveness flow."
+  },
+  "ienSignLivenessCouldNotOpen": "We couldn't open the identity check. Please try again.",
+  "@ienSignLivenessCouldNotOpen": {
+    "description": "IEN-2 (PAL-134) — The hosted liveness page did not open."
+  },
+  "ienSignLocationTitle": "Your location",
+  "@ienSignLocationTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the location step."
+  },
+  "ienSignLocationIdle": "We check that you are in the Philippines, then that you are near your notary.",
+  "@ienSignLocationIdle": {
+    "description": "IEN-2 (PAL-134) — Location step before it has run."
+  },
+  "ienSignLocationChecking": "Checking where you are",
+  "@ienSignLocationChecking": {
+    "description": "IEN-2 (PAL-134) — Location is being read."
+  },
+  "ienSignLocationVerified": "Location confirmed.",
+  "@ienSignLocationVerified": {
+    "description": "IEN-2 (PAL-134) — Server accepted the fix as inside the Philippines."
+  },
+  "ienSignLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.",
+  "@ienSignLocationDenied": {
+    "description": "IEN-2 (PAL-134) — Location permission was refused."
+  },
+  "ienSignLocationUnknown": "We couldn't check your location just now. Please try again.",
+  "@ienSignLocationUnknown": {
+    "description": "IEN-2 (PAL-134) — The server did not answer the location check."
+  },
+  "ienSignLocationStart": "Check my location",
+  "@ienSignLocationStart": {
+    "description": "IEN-2 (PAL-134) — Button that runs the location check."
+  },
+  "ienSignCheckAgain": "Check again",
+  "@ienSignCheckAgain": {
+    "description": "IEN-2 (PAL-134) — Retry button for location and presence."
+  },
+  "ienSignPresenceTitle": "Near your notary",
+  "@ienSignPresenceTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the presence step."
+  },
+  "ienSignPresenceRecording": "Recording your presence",
+  "@ienSignPresenceRecording": {
+    "description": "IEN-2 (PAL-134) — Capture request is in flight."
+  },
+  "ienSignBlockedTooFar": "You are {distance} m from your notary's signing location. Move within {radius} m and check again.",
+  "@ienSignBlockedTooFar": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: too far; {distance} and {radius} are metres from the server.",
+    "placeholders": {
+      "distance": {
+        "type": "int",
+        "example": "120"
+      },
+      "radius": {
+        "type": "int",
+        "example": "50"
+      }
+    }
+  },
+  "ienSignBlockedTooFarNoDistance": "You are too far from your notary's signing location. Move within {radius} m and check again.",
+  "@ienSignBlockedTooFarNoDistance": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: too far, with no distance reported.",
+    "placeholders": {
+      "radius": {
+        "type": "int",
+        "example": "50"
+      }
+    }
+  },
+  "ienSignBlockedNotaryAbsent": "Your notary has not set the signing location yet. We keep checking.",
+  "@ienSignBlockedNotaryAbsent": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: counterpart absent."
+  },
+  "ienSignBlockedNotaryStale": "Your notary's signing location has expired. Ask your notary to set it again. We keep checking.",
+  "@ienSignBlockedNotaryStale": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: counterpart stale."
+  },
+  "ienSignBlockedSelfStale": "Your location check expired. Check again.",
+  "@ienSignBlockedSelfStale": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: this party's capture is stale."
+  },
+  "ienSignBlockedLiveness": "Today's identity check is missing. Finish it, then check again.",
+  "@ienSignBlockedLiveness": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: liveness missing."
+  },
+  "ienSignBlockedLocation": "Your location is not confirmed yet. Check again.",
+  "@ienSignBlockedLocation": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: location missing or not captured."
+  },
+  "ienSignBlockedAccuracy": "Your location is not precise enough. Move near a window and check again.",
+  "@ienSignBlockedAccuracy": {
+    "description": "IEN-2 (PAL-134) — Gate blocked: GPS accuracy too low."
+  },
+  "ienSignBlockedOther": "Your presence is not confirmed yet. Check again.",
+  "@ienSignBlockedOther": {
+    "description": "IEN-2 (PAL-134) — Gate blocked for a reason this build does not know."
+  },
+  "ienSignReadyTitle": "You are checked in",
+  "@ienSignReadyTitle": {
+    "description": "IEN-2 (PAL-134) — Heading of the ready state once the gate is open."
+  },
+  "ienSignReadyBody": "Your notary can see you are here. You can sign now.",
+  "@ienSignReadyBody": {
+    "description": "IEN-2 (PAL-134) — Ready state body."
+  },
+  "ienSignContinue": "Continue to signing",
+  "@ienSignContinue": {
+    "description": "IEN-2 (PAL-134) — Primary action once the gate is open."
+  },
+  "ienSignOpening": "Opening your document",
+  "@ienSignOpening": {
+    "description": "IEN-2 (PAL-134) — Shown while the statement is recorded and the signing link is fetched."
+  },
+  "ienSignContinueDisabled": "Finish the steps above first.",
+  "@ienSignContinueDisabled": {
+    "description": "IEN-2 (PAL-134) — Why Continue is disabled before the gate opens."
   }
 }

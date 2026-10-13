@@ -310,6 +310,16 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'ien_sign',
+      path: AppRoutes.ienSign,
+      gate: RouteGate.session,
+      helpTopic: 'signing',
+      // Outside the shell for the reason the lobby is: a bottom bar during a presence check
+      // for a notarial act invites the signer to walk out of it.
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'signing',
       path: AppRoutes.signing,
       gate: RouteGate.session,

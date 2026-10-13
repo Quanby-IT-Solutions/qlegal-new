@@ -841,7 +841,13 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           if (!mounted) return false;
           switch (target.kind) {
             case AppointmentLinkKind.signing:
-              await openAppointmentSigning(context, ref, target.appointmentId);
+              await openAppointmentSigning(
+                context,
+                ref,
+                target.appointmentId,
+                documentFileId: target.documentFileId,
+                role: target.role,
+              );
             case AppointmentLinkKind.lobby:
               // The session lobby is a screen this app owns outright — no provider page
               // at the end of it, so the link never needs a browser.

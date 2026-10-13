@@ -13895,6 +13895,270 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Commission not active for notarial acts'**
   String get enpDashCommissionNotActive;
+
+  /// IEN-2 (PAL-134) — Title of the in-person sign page.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in person'**
+  String get ienSignTitle;
+
+  /// IEN-2 (PAL-134) — Shown while the page reads the appointment and the statement.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting your signing details'**
+  String get ienSignLoading;
+
+  /// IEN-2 (PAL-134) — The page could not read the appointment or the statement.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t load your signing details. Check your connection and try again.'**
+  String get ienSignLoadFailed;
+
+  /// IEN-2 (PAL-134) — The appointment carries no document for this signer.
+  ///
+  /// In en, this message translates to:
+  /// **'No document is assigned to you yet. Your notary will assign one, then you can come back here.'**
+  String get ienSignNoDocument;
+
+  /// IEN-2 (PAL-134) — Heading of the locked state, before slot minus 15 minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing opens soon'**
+  String get ienSignLockedTitle;
+
+  /// IEN-2 (PAL-134) — Says when the page unlocks; {time} is a Manila date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing opens at {time}, 15 minutes before your slot. Come back then.'**
+  String ienSignLockedBody(String time);
+
+  /// IEN-2 (PAL-134) — Heading of the witness wait state.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal'**
+  String get ienSignWitnessTitle;
+
+  /// IEN-2 (PAL-134) — Witness wait body; the page keeps checking by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'The principal signs first. When they finish, you can check in and sign.'**
+  String get ienSignWitnessBody;
+
+  /// IEN-2 (PAL-134) — Lead sentence above the three steps.
+  ///
+  /// In en, this message translates to:
+  /// **'Check in before you sign. Tick the statement, then confirm today\'s identity check and where you are.'**
+  String get ienSignIntro;
+
+  /// IEN-2 (PAL-134) — Heading of the statement step.
+  ///
+  /// In en, this message translates to:
+  /// **'Your statement'**
+  String get ienSignStatementTitle;
+
+  /// IEN-2 (PAL-134) — Shown when the server already holds the acknowledgement.
+  ///
+  /// In en, this message translates to:
+  /// **'You already acknowledged this statement.'**
+  String get ienSignStatementRecorded;
+
+  /// IEN-2 (PAL-134) — Shown when the server says this signer owes no statement.
+  ///
+  /// In en, this message translates to:
+  /// **'No statement is needed for you on this document.'**
+  String get ienSignStatementNotNeeded;
+
+  /// IEN-2 (PAL-134) — Why the identity and location steps are disabled until the statement is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the statement first.'**
+  String get ienSignStatementFirst;
+
+  /// IEN-2 (PAL-134) — Heading of the daily liveness step.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s identity check'**
+  String get ienSignLivenessTitle;
+
+  /// IEN-2 (PAL-134) — Liveness status is being read.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your identity check'**
+  String get ienSignLivenessChecking;
+
+  /// IEN-2 (PAL-134) — Daily liveness passed.
+  ///
+  /// In en, this message translates to:
+  /// **'Done for today.'**
+  String get ienSignLivenessDone;
+
+  /// IEN-2 (PAL-134) — Daily liveness not done; says what the button does.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done yet today. It opens in your browser, then brings you back here.'**
+  String get ienSignLivenessMissing;
+
+  /// IEN-2 (PAL-134) — Daily liveness was run and refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Your last identity check did not pass. Try it again.'**
+  String get ienSignLivenessRefused;
+
+  /// IEN-2 (PAL-134) — Button that starts the daily liveness flow.
+  ///
+  /// In en, this message translates to:
+  /// **'Start identity check'**
+  String get ienSignLivenessStart;
+
+  /// IEN-2 (PAL-134) — The hosted liveness page did not open.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the identity check. Please try again.'**
+  String get ienSignLivenessCouldNotOpen;
+
+  /// IEN-2 (PAL-134) — Heading of the location step.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location'**
+  String get ienSignLocationTitle;
+
+  /// IEN-2 (PAL-134) — Location step before it has run.
+  ///
+  /// In en, this message translates to:
+  /// **'We check that you are in the Philippines, then that you are near your notary.'**
+  String get ienSignLocationIdle;
+
+  /// IEN-2 (PAL-134) — Location is being read.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking where you are'**
+  String get ienSignLocationChecking;
+
+  /// IEN-2 (PAL-134) — Server accepted the fix as inside the Philippines.
+  ///
+  /// In en, this message translates to:
+  /// **'Location confirmed.'**
+  String get ienSignLocationVerified;
+
+  /// IEN-2 (PAL-134) — Location permission was refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.'**
+  String get ienSignLocationDenied;
+
+  /// IEN-2 (PAL-134) — The server did not answer the location check.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t check your location just now. Please try again.'**
+  String get ienSignLocationUnknown;
+
+  /// IEN-2 (PAL-134) — Button that runs the location check.
+  ///
+  /// In en, this message translates to:
+  /// **'Check my location'**
+  String get ienSignLocationStart;
+
+  /// IEN-2 (PAL-134) — Retry button for location and presence.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get ienSignCheckAgain;
+
+  /// IEN-2 (PAL-134) — Heading of the presence step.
+  ///
+  /// In en, this message translates to:
+  /// **'Near your notary'**
+  String get ienSignPresenceTitle;
+
+  /// IEN-2 (PAL-134) — Capture request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording your presence'**
+  String get ienSignPresenceRecording;
+
+  /// IEN-2 (PAL-134) — Gate blocked: too far; {distance} and {radius} are metres from the server.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {distance} m from your notary\'s signing location. Move within {radius} m and check again.'**
+  String ienSignBlockedTooFar(int distance, int radius);
+
+  /// IEN-2 (PAL-134) — Gate blocked: too far, with no distance reported.
+  ///
+  /// In en, this message translates to:
+  /// **'You are too far from your notary\'s signing location. Move within {radius} m and check again.'**
+  String ienSignBlockedTooFarNoDistance(int radius);
+
+  /// IEN-2 (PAL-134) — Gate blocked: counterpart absent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has not set the signing location yet. We keep checking.'**
+  String get ienSignBlockedNotaryAbsent;
+
+  /// IEN-2 (PAL-134) — Gate blocked: counterpart stale.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary\'s signing location has expired. Ask your notary to set it again. We keep checking.'**
+  String get ienSignBlockedNotaryStale;
+
+  /// IEN-2 (PAL-134) — Gate blocked: this party's capture is stale.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location check expired. Check again.'**
+  String get ienSignBlockedSelfStale;
+
+  /// IEN-2 (PAL-134) — Gate blocked: liveness missing.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s identity check is missing. Finish it, then check again.'**
+  String get ienSignBlockedLiveness;
+
+  /// IEN-2 (PAL-134) — Gate blocked: location missing or not captured.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location is not confirmed yet. Check again.'**
+  String get ienSignBlockedLocation;
+
+  /// IEN-2 (PAL-134) — Gate blocked: GPS accuracy too low.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location is not precise enough. Move near a window and check again.'**
+  String get ienSignBlockedAccuracy;
+
+  /// IEN-2 (PAL-134) — Gate blocked for a reason this build does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'Your presence is not confirmed yet. Check again.'**
+  String get ienSignBlockedOther;
+
+  /// IEN-2 (PAL-134) — Heading of the ready state once the gate is open.
+  ///
+  /// In en, this message translates to:
+  /// **'You are checked in'**
+  String get ienSignReadyTitle;
+
+  /// IEN-2 (PAL-134) — Ready state body.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary can see you are here. You can sign now.'**
+  String get ienSignReadyBody;
+
+  /// IEN-2 (PAL-134) — Primary action once the gate is open.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to signing'**
+  String get ienSignContinue;
+
+  /// IEN-2 (PAL-134) — Shown while the statement is recorded and the signing link is fetched.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your document'**
+  String get ienSignOpening;
+
+  /// IEN-2 (PAL-134) — Why Continue is disabled before the gate opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the steps above first.'**
+  String get ienSignContinueDisabled;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
