@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_ien_links.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_anchor_step.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -290,7 +293,7 @@ class _SignerFields {
 enum _StepState { done, next, waiting }
 
 /// Which action is in flight, so its own button shows the progress.
-enum _Action { saveSigners, plot, finalise }
+enum _Action { saveSigners, plot, finalise, send }
 
 /// One document's card. Public so tests can pump it alone.
 class IenDocumentCard extends ConsumerStatefulWidget {
@@ -323,6 +326,12 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   bool _hydrating = false;
   bool _editing = false;
   String? _error;
+
+  /// The anchor step reports captured-and-fresh here (the web's `enpAnchorReady`).
+  bool _anchorReady = false;
+
+  /// What the last send answered, which carries the server-built sign links.
+  IenSendResult? _sendResult;
 
   late final List<_SignerFields> _principals = _fields(
     widget.row.slots.additionalPrincipals,
@@ -492,6 +501,31 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     )?.showSnackBar(SnackBar(content: Text(l10n.enpIenFinalised)));
   }, _Action.finalise);
 
+  /// The web's "Send sign links": finalize again without `prepareOnly`.
+  Future<void> _send() => _run(() async {
+    final id = widget.row.projectId;
+    IenSendResult? result;
+    try {
+      result = await _client.sendLinks(
+        id,
+        title: widget.row.title,
+        notarizationType: widget.row.notarizationType,
+      );
+    } on Object {
+      // The endpoint can send the links and still throw. If the project now says they
+      // went out, a second tap would be wrong (the web card does the same).
+      final again = await _client.project(id);
+      if (!again.linksSent) rethrow;
+    }
+    if (mounted) setState(() => _sendResult = result);
+    await _load();
+    if (!mounted) return;
+    final l10n = context.l10n;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(l10n.enpIenLinksSent)));
+  }, _Action.send);
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -619,19 +653,71 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           which: _Action.finalise,
           busyLabel: l10n.enpIenPreparingSession,
         )
-      else ...[
+      else if (p.isPreSigned) ...[
         const SizedBox(height: AppSpacing.xs),
         Text(
-          p.isPreSigned ? l10n.enpIenNextSeal : l10n.enpIenNextAnchor,
+          l10n.enpIenNextSeal,
           style: Theme.of(context).textTheme.titleSmall,
         ),
+        _openSigning(p),
+      ] else
+        ..._liveAfterPrepare(p),
+    ];
+  }
+
+  Widget _openSigning(IenProject p) => _action(
+    label: context.l10n.enpApptsOpenSigning,
+    filled: false,
+    onPressed: () => openAppointmentSigning(context, ref, p.appointmentId!),
+  );
+
+  /// Steps four and five of a live document: the location anchor, then sending the links
+  /// and handing each signer their QR (IEN-7, PAL-139). The web rule: links cannot go out
+  /// in live mode until the anchor is captured and fresh.
+  List<Widget> _liveAfterPrepare(IenProject p) {
+    final l10n = context.l10n;
+    final sent = p.linksSent;
+    final anchorState = sent || _anchorReady
+        ? _StepState.done
+        : _StepState.next;
+    final sendState = sent
+        ? _StepState.done
+        : _anchorReady
+        ? _StepState.next
+        : _StepState.waiting;
+    return [
+      _heading(l10n.enpIenStepAnchor, anchorState),
+      if (!sent)
+        EnpIenAnchorStep(
+          appointmentId: p.appointmentId!,
+          locked: !_idle,
+          onReady: (ready) {
+            if (mounted) setState(() => _anchorReady = ready);
+          },
+        ),
+      _heading(l10n.enpIenStepSend, sendState),
+      if (sent) ...[
+        Text(l10n.enpIenLinksSent),
+        const SizedBox(height: AppSpacing.sm),
+        IenLinkHandoff(
+          links: ienSignerLinks(
+            p,
+            sessionEnpEmail: widget.sessionEnpEmail,
+            result: _sendResult,
+          ),
+        ),
+      ] else ...[
+        Text(_anchorReady ? l10n.enpIenSendPrompt : l10n.enpIenSendNeedsAnchor),
         _action(
-          label: l10n.enpApptsOpenSigning,
-          filled: false,
-          onPressed: () =>
-              openAppointmentSigning(context, ref, p.appointmentId!),
+          label: l10n.enpIenSendButton,
+          filled: true,
+          onPressed: _idle && _anchorReady ? _send : null,
+          which: _Action.send,
+          busyLabel: l10n.enpIenSending,
         ),
       ],
+      const SizedBox(height: AppSpacing.xs),
+      _openSigning(p),
     ];
   }
 

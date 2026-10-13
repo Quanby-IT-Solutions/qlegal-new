@@ -14436,12 +14436,6 @@ abstract class AppL10n {
   /// **'Session prepared.'**
   String get enpIenFinalised;
 
-  /// ENP in-person session (PAL-138) — placeholder for the step after finalise on a live document.
-  ///
-  /// In en, this message translates to:
-  /// **'Location anchor (coming next)'**
-  String get enpIenNextAnchor;
-
   /// ENP in-person session (PAL-138) — placeholder for the step after finalise on a pre-signed document.
   ///
   /// In en, this message translates to:
@@ -14507,6 +14501,294 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Preparing documents…'**
   String get enpIenPreparingDocuments;
+
+  /// ENP in-person session (IEN-7, PAL-139) — step heading of the location anchor.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing location'**
+  String get enpIenStepAnchor;
+
+  /// ENP in-person session (IEN-7, PAL-139) — step heading of the send step.
+  ///
+  /// In en, this message translates to:
+  /// **'Send sign links'**
+  String get enpIenStepSend;
+
+  /// ENP in-person session (IEN-7, PAL-139) — anchor explanation, radius is the server value.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand where the signing happens. Signers must be within {radius} m of this point.'**
+  String enpIenAnchorIntro(int radius);
+
+  /// ENP in-person session (IEN-7, PAL-139) — anchor explanation before the server radius is known.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand where the signing happens. Signers must be close to this point.'**
+  String get enpIenAnchorIntroNoRadius;
+
+  /// ENP in-person session (IEN-7, PAL-139) — liveness passed.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s liveness check is done.'**
+  String get enpIenAnchorLivenessDone;
+
+  /// ENP in-person session (IEN-7, PAL-139) — liveness outstanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete today\'s liveness check first.'**
+  String get enpIenAnchorLivenessNeeded;
+
+  /// ENP in-person session (IEN-7, PAL-139) — liveness refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s liveness check was refused. Try it again.'**
+  String get enpIenAnchorLivenessRefused;
+
+  /// ENP in-person session (IEN-7, PAL-139) — liveness status read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read today\'s liveness check.'**
+  String get enpIenAnchorLivenessUnknown;
+
+  /// ENP in-person session (IEN-7, PAL-139) — button that opens the hosted liveness check.
+  ///
+  /// In en, this message translates to:
+  /// **'Start today\'s check'**
+  String get enpIenAnchorLivenessStart;
+
+  /// ENP in-person session (IEN-7, PAL-139) — button that re-reads the liveness status.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get enpIenAnchorLivenessRecheck;
+
+  /// ENP in-person session (IEN-7, PAL-139) — after the hosted check opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the check in the browser, then return here and tap Check again.'**
+  String get enpIenAnchorLivenessOpened;
+
+  /// ENP in-person session (IEN-7, PAL-139) — hosted check could not open.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the check. Try again.'**
+  String get enpIenAnchorLivenessCouldNotOpen;
+
+  /// ENP in-person session (IEN-7, PAL-139) — button that sets the anchor.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture my location'**
+  String get enpIenAnchorCapture;
+
+  /// ENP in-person session (IEN-7, PAL-139) — button that sets the anchor again.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture again'**
+  String get enpIenAnchorRecapture;
+
+  /// ENP in-person session (IEN-7, PAL-139) — busy label of the capture button.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking and saving your location'**
+  String get enpIenAnchorCapturing;
+
+  /// ENP in-person session (IEN-7, PAL-139) — nothing captured.
+  ///
+  /// In en, this message translates to:
+  /// **'No location set yet.'**
+  String get enpIenAnchorNone;
+
+  /// ENP in-person session (IEN-7, PAL-139) — captured time.
+  ///
+  /// In en, this message translates to:
+  /// **'Location set at {time}.'**
+  String enpIenAnchorSet(String time);
+
+  /// ENP in-person session (IEN-7, PAL-139) — accuracy of the fix just captured.
+  ///
+  /// In en, this message translates to:
+  /// **'Accuracy: within {meters} m.'**
+  String enpIenAnchorAccuracy(int meters);
+
+  /// ENP in-person session (IEN-7, PAL-139) — fresh anchor, minutes is the server value.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid for {minutes} minutes after it is set.'**
+  String enpIenAnchorFresh(int minutes);
+
+  /// ENP in-person session (IEN-7, PAL-139) — stale anchor, minutes is the server value.
+  ///
+  /// In en, this message translates to:
+  /// **'This location is older than {minutes} minutes. Capture it again.'**
+  String enpIenAnchorStale(int minutes);
+
+  /// ENP in-person session (IEN-7, PAL-139) — status read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the signing location.'**
+  String get enpIenAnchorStatusError;
+
+  /// ENP in-person session (IEN-7, PAL-139) — capture blocked by VPN.
+  ///
+  /// In en, this message translates to:
+  /// **'A VPN or proxy is on. Turn it off and try again.'**
+  String get enpIenAnchorVpn;
+
+  /// ENP in-person session (IEN-7, PAL-139) — capture blocked, outside the country.
+  ///
+  /// In en, this message translates to:
+  /// **'This location is not allowed. You must be in the Philippines.'**
+  String get enpIenAnchorOutside;
+
+  /// ENP in-person session (IEN-7, PAL-139) — location permission refused.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow location access for this app, then try again.'**
+  String get enpIenAnchorPermissionDenied;
+
+  /// ENP in-person session (IEN-7, PAL-139) — location services off.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on location services, then try again.'**
+  String get enpIenAnchorLocationOff;
+
+  /// ENP in-person session (IEN-7, PAL-139) — no GPS fix.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not get your position. Move near a window and try again.'**
+  String get enpIenAnchorUnavailable;
+
+  /// ENP in-person session (IEN-7, PAL-139) — GPS fix too inaccurate.
+  ///
+  /// In en, this message translates to:
+  /// **'The GPS fix is too loose. Move outside or near a window and try again.'**
+  String get enpIenAnchorAccuracyLow;
+
+  /// ENP in-person session (IEN-7, PAL-139) — verification gave no answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your location could not be checked. Try again.'**
+  String get enpIenAnchorNotVerified;
+
+  /// ENP in-person session (IEN-7, PAL-139) — send step instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Email and message each signer a link. Then show each client their QR code.'**
+  String get enpIenSendPrompt;
+
+  /// ENP in-person session (IEN-7, PAL-139) — send step before the anchor exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the signing location first.'**
+  String get enpIenSendNeedsAnchor;
+
+  /// ENP in-person session (IEN-7, PAL-139) — button that sends the links.
+  ///
+  /// In en, this message translates to:
+  /// **'Send sign links'**
+  String get enpIenSendButton;
+
+  /// ENP in-person session (IEN-7, PAL-139) — busy label of the send button.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending sign links'**
+  String get enpIenSending;
+
+  /// ENP in-person session (IEN-7, PAL-139) — links sent confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign links sent. Each signer also got an email and a message.'**
+  String get enpIenLinksSent;
+
+  /// ENP in-person session (IEN-7, PAL-139) — handoff heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand over the sign link'**
+  String get enpIenHandoffTitle;
+
+  /// ENP in-person session (IEN-7, PAL-139) — position in the handoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number} of {total}'**
+  String enpIenHandoffCount(int number, int total);
+
+  /// ENP in-person session (IEN-7, PAL-139) — role label.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpIenHandoffRoleClient;
+
+  /// ENP in-person session (IEN-7, PAL-139) — role label.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get enpIenHandoffRoleWitness;
+
+  /// ENP in-person session (IEN-7, PAL-139) — role label.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary'**
+  String get enpIenHandoffRoleNotary;
+
+  /// ENP in-person session (IEN-7, PAL-139) — semantics label of the QR.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code for {name}, {role}. Scan it in the app to open their signing page.'**
+  String enpIenHandoffQrLabel(String name, String role);
+
+  /// ENP in-person session (IEN-7, PAL-139) — previous button.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous signer'**
+  String get enpIenHandoffPrevious;
+
+  /// ENP in-person session (IEN-7, PAL-139) — next button.
+  ///
+  /// In en, this message translates to:
+  /// **'Next signer'**
+  String get enpIenHandoffNext;
+
+  /// ENP in-person session (IEN-7, PAL-139) — signer already signed.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has signed.'**
+  String enpIenHandoffSigned(String name);
+
+  /// ENP in-person session (IEN-7, PAL-139) — witness not yet unlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocks after every client has signed.'**
+  String get enpIenHandoffLocked;
+
+  /// ENP in-person session (IEN-7, PAL-139) — label above the link.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup link'**
+  String get enpIenHandoffBackup;
+
+  /// ENP in-person session (IEN-7, PAL-139) — copy button.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get enpIenHandoffCopy;
+
+  /// ENP in-person session (IEN-7, PAL-139) — share button.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get enpIenHandoffShare;
+
+  /// ENP in-person session (IEN-7, PAL-139) — copy confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied.'**
+  String get enpIenHandoffCopied;
+
+  /// ENP in-person session (IEN-7, PAL-139) — empty handoff.
+  ///
+  /// In en, this message translates to:
+  /// **'No signers to show yet.'**
+  String get enpIenHandoffNone;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -8478,9 +8478,6 @@ class AppL10nEn extends AppL10n {
   String get enpIenFinalised => 'Session prepared.';
 
   @override
-  String get enpIenNextAnchor => 'Location anchor (coming next)';
-
-  @override
   String get enpIenNextSeal => 'Sign and seal (coming next)';
 
   @override
@@ -8514,6 +8511,181 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpIenPreparingDocuments => 'Preparing documents…';
+
+  @override
+  String get enpIenStepAnchor => 'Signing location';
+
+  @override
+  String get enpIenStepSend => 'Send sign links';
+
+  @override
+  String enpIenAnchorIntro(int radius) {
+    return 'Stand where the signing happens. Signers must be within $radius m of this point.';
+  }
+
+  @override
+  String get enpIenAnchorIntroNoRadius =>
+      'Stand where the signing happens. Signers must be close to this point.';
+
+  @override
+  String get enpIenAnchorLivenessDone => 'Today\'s liveness check is done.';
+
+  @override
+  String get enpIenAnchorLivenessNeeded =>
+      'Complete today\'s liveness check first.';
+
+  @override
+  String get enpIenAnchorLivenessRefused =>
+      'Today\'s liveness check was refused. Try it again.';
+
+  @override
+  String get enpIenAnchorLivenessUnknown =>
+      'Could not read today\'s liveness check.';
+
+  @override
+  String get enpIenAnchorLivenessStart => 'Start today\'s check';
+
+  @override
+  String get enpIenAnchorLivenessRecheck => 'Check again';
+
+  @override
+  String get enpIenAnchorLivenessOpened =>
+      'Finish the check in the browser, then return here and tap Check again.';
+
+  @override
+  String get enpIenAnchorLivenessCouldNotOpen =>
+      'Could not open the check. Try again.';
+
+  @override
+  String get enpIenAnchorCapture => 'Capture my location';
+
+  @override
+  String get enpIenAnchorRecapture => 'Capture again';
+
+  @override
+  String get enpIenAnchorCapturing => 'Checking and saving your location';
+
+  @override
+  String get enpIenAnchorNone => 'No location set yet.';
+
+  @override
+  String enpIenAnchorSet(String time) {
+    return 'Location set at $time.';
+  }
+
+  @override
+  String enpIenAnchorAccuracy(int meters) {
+    return 'Accuracy: within $meters m.';
+  }
+
+  @override
+  String enpIenAnchorFresh(int minutes) {
+    return 'Valid for $minutes minutes after it is set.';
+  }
+
+  @override
+  String enpIenAnchorStale(int minutes) {
+    return 'This location is older than $minutes minutes. Capture it again.';
+  }
+
+  @override
+  String get enpIenAnchorStatusError => 'Could not read the signing location.';
+
+  @override
+  String get enpIenAnchorVpn =>
+      'A VPN or proxy is on. Turn it off and try again.';
+
+  @override
+  String get enpIenAnchorOutside =>
+      'This location is not allowed. You must be in the Philippines.';
+
+  @override
+  String get enpIenAnchorPermissionDenied =>
+      'Allow location access for this app, then try again.';
+
+  @override
+  String get enpIenAnchorLocationOff =>
+      'Turn on location services, then try again.';
+
+  @override
+  String get enpIenAnchorUnavailable =>
+      'Could not get your position. Move near a window and try again.';
+
+  @override
+  String get enpIenAnchorAccuracyLow =>
+      'The GPS fix is too loose. Move outside or near a window and try again.';
+
+  @override
+  String get enpIenAnchorNotVerified =>
+      'Your location could not be checked. Try again.';
+
+  @override
+  String get enpIenSendPrompt =>
+      'Email and message each signer a link. Then show each client their QR code.';
+
+  @override
+  String get enpIenSendNeedsAnchor => 'Set the signing location first.';
+
+  @override
+  String get enpIenSendButton => 'Send sign links';
+
+  @override
+  String get enpIenSending => 'Sending sign links';
+
+  @override
+  String get enpIenLinksSent =>
+      'Sign links sent. Each signer also got an email and a message.';
+
+  @override
+  String get enpIenHandoffTitle => 'Hand over the sign link';
+
+  @override
+  String enpIenHandoffCount(int number, int total) {
+    return 'Signer $number of $total';
+  }
+
+  @override
+  String get enpIenHandoffRoleClient => 'Client';
+
+  @override
+  String get enpIenHandoffRoleWitness => 'Witness';
+
+  @override
+  String get enpIenHandoffRoleNotary => 'Notary';
+
+  @override
+  String enpIenHandoffQrLabel(String name, String role) {
+    return 'QR code for $name, $role. Scan it in the app to open their signing page.';
+  }
+
+  @override
+  String get enpIenHandoffPrevious => 'Previous signer';
+
+  @override
+  String get enpIenHandoffNext => 'Next signer';
+
+  @override
+  String enpIenHandoffSigned(String name) {
+    return '$name has signed.';
+  }
+
+  @override
+  String get enpIenHandoffLocked => 'Unlocks after every client has signed.';
+
+  @override
+  String get enpIenHandoffBackup => 'Backup link';
+
+  @override
+  String get enpIenHandoffCopy => 'Copy link';
+
+  @override
+  String get enpIenHandoffShare => 'Share link';
+
+  @override
+  String get enpIenHandoffCopied => 'Link copied.';
+
+  @override
+  String get enpIenHandoffNone => 'No signers to show yet.';
 }
 
 /// The translations for English (`en_XA`).
@@ -17271,10 +17443,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpIenFinalised => '«Šéššîôñ přépářéð. ng ang»';
 
   @override
-  String get enpIenNextAnchor =>
-      '«Ļôçáţîôñ áñçĥôř (çômîñğ ñéxţ) ng ang mga sa»';
-
-  @override
   String get enpIenNextSeal => '«Šîğñ áñð šéáļ (çômîñğ ñéxţ) ng ang mga»';
 
   @override
@@ -17309,4 +17477,184 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpIenPreparingDocuments => '«Přépářîñğ ðôçûméñţš… ng ang mga»';
+
+  @override
+  String get enpIenStepAnchor => '«Šîğñîñğ ļôçáţîôñ ng ang»';
+
+  @override
+  String get enpIenStepSend => '«Šéñð šîğñ ļîñķš ng ang»';
+
+  @override
+  String enpIenAnchorIntro(int radius) {
+    return '«Šţáñð ŵĥéřé ţĥé šîğñîñğ ĥáppéñš. Šîğñéřš mûšţ bé ŵîţĥîñ $radius m ôf ţĥîš pôîñţ. ng ang mga sa ay at ito para ng»';
+  }
+
+  @override
+  String get enpIenAnchorIntroNoRadius =>
+      '«Šţáñð ŵĥéřé ţĥé šîğñîñğ ĥáppéñš. Šîğñéřš mûšţ bé çļôšé ţô ţĥîš pôîñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenAnchorLivenessDone =>
+      '«Ţôðáÿ\'š ļîvéñéšš çĥéçķ îš ðôñé. ng ang mga sa»';
+
+  @override
+  String get enpIenAnchorLivenessNeeded =>
+      '«Çômpļéţé ţôðáÿ\'š ļîvéñéšš çĥéçķ fîřšţ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenAnchorLivenessRefused =>
+      '«Ţôðáÿ\'š ļîvéñéšš çĥéçķ ŵáš řéfûšéð. Ţřÿ îţ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenAnchorLivenessUnknown =>
+      '«Çôûļð ñôţ řéáð ţôðáÿ\'š ļîvéñéšš çĥéçķ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenAnchorLivenessStart => '«Šţářţ ţôðáÿ\'š çĥéçķ ng ang mga»';
+
+  @override
+  String get enpIenAnchorLivenessRecheck => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get enpIenAnchorLivenessOpened =>
+      '«Fîñîšĥ ţĥé çĥéçķ îñ ţĥé břôŵšéř, ţĥéñ řéţûřñ ĥéřé áñð ţáp Çĥéçķ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenAnchorLivenessCouldNotOpen =>
+      '«Çôûļð ñôţ ôpéñ ţĥé çĥéçķ. Ţřÿ áğáîñ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenAnchorCapture => '«Çápţûřé mÿ ļôçáţîôñ ng ang mga»';
+
+  @override
+  String get enpIenAnchorRecapture => '«Çápţûřé áğáîñ ng ang»';
+
+  @override
+  String get enpIenAnchorCapturing =>
+      '«Çĥéçķîñğ áñð šávîñğ ÿôûř ļôçáţîôñ ng ang mga sa»';
+
+  @override
+  String get enpIenAnchorNone => '«Ñô ļôçáţîôñ šéţ ÿéţ. ng ang mga»';
+
+  @override
+  String enpIenAnchorSet(String time) {
+    return '«Ļôçáţîôñ šéţ áţ $time. ng ang»';
+  }
+
+  @override
+  String enpIenAnchorAccuracy(int meters) {
+    return '«Áççûřáçÿ: ŵîţĥîñ $meters m. ng ang mga»';
+  }
+
+  @override
+  String enpIenAnchorFresh(int minutes) {
+    return '«Váļîð fôř $minutes mîñûţéš áfţéř îţ îš šéţ. ng ang mga sa»';
+  }
+
+  @override
+  String enpIenAnchorStale(int minutes) {
+    return '«Ţĥîš ļôçáţîôñ îš ôļðéř ţĥáñ $minutes mîñûţéš. Çápţûřé îţ áğáîñ. ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get enpIenAnchorStatusError =>
+      '«Çôûļð ñôţ řéáð ţĥé šîğñîñğ ļôçáţîôñ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenAnchorVpn =>
+      '«Á VPÑ ôř přôxÿ îš ôñ. Ţûřñ îţ ôff áñð ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenAnchorOutside =>
+      '«Ţĥîš ļôçáţîôñ îš ñôţ áļļôŵéð. Ÿôû mûšţ bé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenAnchorPermissionDenied =>
+      '«Áļļôŵ ļôçáţîôñ áççéšš fôř ţĥîš ápp, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenAnchorLocationOff =>
+      '«Ţûřñ ôñ ļôçáţîôñ šéřvîçéš, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenAnchorUnavailable =>
+      '«Çôûļð ñôţ ğéţ ÿôûř pôšîţîôñ. Môvé ñéář á ŵîñðôŵ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenAnchorAccuracyLow =>
+      '«Ţĥé ĞPŠ fîx îš ţôô ļôôšé. Môvé ôûţšîðé ôř ñéář á ŵîñðôŵ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenAnchorNotVerified =>
+      '«Ÿôûř ļôçáţîôñ çôûļð ñôţ bé çĥéçķéð. Ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenSendPrompt =>
+      '«Émáîļ áñð méššáğé éáçĥ šîğñéř á ļîñķ. Ţĥéñ šĥôŵ éáçĥ çļîéñţ ţĥéîř QŘ çôðé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpIenSendNeedsAnchor =>
+      '«Šéţ ţĥé šîğñîñğ ļôçáţîôñ fîřšţ. ng ang mga sa»';
+
+  @override
+  String get enpIenSendButton => '«Šéñð šîğñ ļîñķš ng ang»';
+
+  @override
+  String get enpIenSending => '«Šéñðîñğ šîğñ ļîñķš ng ang mga»';
+
+  @override
+  String get enpIenLinksSent =>
+      '«Šîğñ ļîñķš šéñţ. Éáçĥ šîğñéř áļšô ğôţ áñ émáîļ áñð á méššáğé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenHandoffTitle => '«Ĥáñð ôvéř ţĥé šîğñ ļîñķ ng ang mga»';
+
+  @override
+  String enpIenHandoffCount(int number, int total) {
+    return '«Šîğñéř $number ôf $total ng ang»';
+  }
+
+  @override
+  String get enpIenHandoffRoleClient => '«Çļîéñţ ng»';
+
+  @override
+  String get enpIenHandoffRoleWitness => '«Ŵîţñéšš ng»';
+
+  @override
+  String get enpIenHandoffRoleNotary => '«Ñôţářÿ ng»';
+
+  @override
+  String enpIenHandoffQrLabel(String name, String role) {
+    return '«QŘ çôðé fôř $name, $role. Šçáñ îţ îñ ţĥé ápp ţô ôpéñ ţĥéîř šîğñîñğ páğé. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get enpIenHandoffPrevious => '«Přévîôûš šîğñéř ng ang»';
+
+  @override
+  String get enpIenHandoffNext => '«Ñéxţ šîğñéř ng ang»';
+
+  @override
+  String enpIenHandoffSigned(String name) {
+    return '«$name ĥáš šîğñéð. ng ang»';
+  }
+
+  @override
+  String get enpIenHandoffLocked =>
+      '«Ûñļôçķš áfţéř évéřÿ çļîéñţ ĥáš šîğñéð. ng ang mga sa ay»';
+
+  @override
+  String get enpIenHandoffBackup => '«Báçķûp ļîñķ ng ang»';
+
+  @override
+  String get enpIenHandoffCopy => '«Çôpÿ ļîñķ ng ang»';
+
+  @override
+  String get enpIenHandoffShare => '«Šĥářé ļîñķ ng ang»';
+
+  @override
+  String get enpIenHandoffCopied => '«Ļîñķ çôpîéð. ng ang»';
+
+  @override
+  String get enpIenHandoffNone => '«Ñô šîğñéřš ţô šĥôŵ ÿéţ. ng ang mga»';
 }

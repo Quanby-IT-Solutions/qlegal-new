@@ -8,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_ien_anchor.dart';
+import 'package:mobile/features/liveness/data/daily_liveness_client.dart';
+import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
@@ -197,6 +200,11 @@ Future<void> _pump(
         enpIenSessionClientProvider.overrideWithValue(EnpIenSessionClient(dio)),
         enpAppointmentsClientProvider.overrideWithValue(
           EnpAppointmentsClient(dio),
+        ),
+        // The anchor step (IEN-7) reads these once a session is prepared.
+        enpAnchorClientProvider.overrideWithValue(EnpAnchorClient(dio)),
+        dailyLivenessClientProvider.overrideWithValue(
+          HttpDailyLivenessClient(dio),
         ),
         if (plotter != null) plotterRunnerProvider.overrideWithValue(plotter),
       ],
@@ -602,7 +610,7 @@ void main() {
           'prepareOnly': true,
         });
         expect(_text('Session prepared.'), findsWidgets);
-        expect(_text('Location anchor (coming next)'), findsOneWidget);
+        expect(_text('Signing location'), findsOneWidget);
         expect(_text('Prepare signing session'), findsNothing);
         expect(
           _text('Fields cannot change once the session is prepared.'),
@@ -627,7 +635,7 @@ void main() {
       await _pump(tester, server);
       await _tap(tester, 'Prepare signing session');
       await tester.pumpAndSettle();
-      expect(_text('Location anchor (coming next)'), findsOneWidget);
+      expect(_text('Signing location'), findsOneWidget);
       expect(_text('Email provider timed out'), findsNothing);
     });
 
@@ -645,7 +653,7 @@ void main() {
         });
       await _pump(tester, server);
       expect(_text('Done'), findsNWidgets(3));
-      expect(_text('Location anchor (coming next)'), findsOneWidget);
+      expect(_text('Signing location'), findsOneWidget);
       expect(_text('Save signers'), findsNothing);
     });
 
@@ -663,7 +671,7 @@ void main() {
         });
       await _pump(tester, server);
       expect(_text('Sign and seal (coming next)'), findsOneWidget);
-      expect(_text('Location anchor (coming next)'), findsNothing);
+      expect(_text('Signing location'), findsNothing);
     });
 
     testWidgets('signers lock once someone has signed', (tester) async {
@@ -1009,7 +1017,7 @@ void main() {
           'Prepare signing session',
           'Preparing the session…',
         );
-        expect(_text('Location anchor (coming next)'), findsOneWidget);
+        expect(_text('Signing location'), findsOneWidget);
       });
 
       testWidgets('save signers shows its progress, then clears', (

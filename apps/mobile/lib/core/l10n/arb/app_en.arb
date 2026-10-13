@@ -10953,10 +10953,6 @@
   "@enpIenFinalised": {
     "description": "ENP in-person session (PAL-138) — finalise step once done, and the confirmation message."
   },
-  "enpIenNextAnchor": "Location anchor (coming next)",
-  "@enpIenNextAnchor": {
-    "description": "ENP in-person session (PAL-138) — placeholder for the step after finalise on a live document."
-  },
   "enpIenNextSeal": "Sign and seal (coming next)",
   "@enpIenNextSeal": {
     "description": "ENP in-person session (PAL-138) — placeholder for the step after finalise on a pre-signed document."
@@ -11000,5 +10996,243 @@
   "enpIenPreparingDocuments": "Preparing documents…",
   "@enpIenPreparingDocuments": {
     "description": "ENP in-person session (PAL-138) — busy label of the prepare documents button."
+  },
+  "enpIenStepAnchor": "Signing location",
+  "@enpIenStepAnchor": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — step heading of the location anchor."
+  },
+  "enpIenStepSend": "Send sign links",
+  "@enpIenStepSend": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — step heading of the send step."
+  },
+  "enpIenAnchorIntro": "Stand where the signing happens. Signers must be within {radius} m of this point.",
+  "@enpIenAnchorIntro": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — anchor explanation, radius is the server value.",
+    "placeholders": {
+      "radius": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenAnchorIntroNoRadius": "Stand where the signing happens. Signers must be close to this point.",
+  "@enpIenAnchorIntroNoRadius": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — anchor explanation before the server radius is known."
+  },
+  "enpIenAnchorLivenessDone": "Today's liveness check is done.",
+  "@enpIenAnchorLivenessDone": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — liveness passed."
+  },
+  "enpIenAnchorLivenessNeeded": "Complete today's liveness check first.",
+  "@enpIenAnchorLivenessNeeded": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — liveness outstanding."
+  },
+  "enpIenAnchorLivenessRefused": "Today's liveness check was refused. Try it again.",
+  "@enpIenAnchorLivenessRefused": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — liveness refused."
+  },
+  "enpIenAnchorLivenessUnknown": "Could not read today's liveness check.",
+  "@enpIenAnchorLivenessUnknown": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — liveness status read failed."
+  },
+  "enpIenAnchorLivenessStart": "Start today's check",
+  "@enpIenAnchorLivenessStart": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — button that opens the hosted liveness check."
+  },
+  "enpIenAnchorLivenessRecheck": "Check again",
+  "@enpIenAnchorLivenessRecheck": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — button that re-reads the liveness status."
+  },
+  "enpIenAnchorLivenessOpened": "Finish the check in the browser, then return here and tap Check again.",
+  "@enpIenAnchorLivenessOpened": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — after the hosted check opened."
+  },
+  "enpIenAnchorLivenessCouldNotOpen": "Could not open the check. Try again.",
+  "@enpIenAnchorLivenessCouldNotOpen": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — hosted check could not open."
+  },
+  "enpIenAnchorCapture": "Capture my location",
+  "@enpIenAnchorCapture": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — button that sets the anchor."
+  },
+  "enpIenAnchorRecapture": "Capture again",
+  "@enpIenAnchorRecapture": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — button that sets the anchor again."
+  },
+  "enpIenAnchorCapturing": "Checking and saving your location",
+  "@enpIenAnchorCapturing": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — busy label of the capture button."
+  },
+  "enpIenAnchorNone": "No location set yet.",
+  "@enpIenAnchorNone": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — nothing captured."
+  },
+  "enpIenAnchorSet": "Location set at {time}.",
+  "@enpIenAnchorSet": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — captured time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIenAnchorAccuracy": "Accuracy: within {meters} m.",
+  "@enpIenAnchorAccuracy": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — accuracy of the fix just captured.",
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenAnchorFresh": "Valid for {minutes} minutes after it is set.",
+  "@enpIenAnchorFresh": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — fresh anchor, minutes is the server value.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenAnchorStale": "This location is older than {minutes} minutes. Capture it again.",
+  "@enpIenAnchorStale": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — stale anchor, minutes is the server value.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenAnchorStatusError": "Could not read the signing location.",
+  "@enpIenAnchorStatusError": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — status read failed."
+  },
+  "enpIenAnchorVpn": "A VPN or proxy is on. Turn it off and try again.",
+  "@enpIenAnchorVpn": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — capture blocked by VPN."
+  },
+  "enpIenAnchorOutside": "This location is not allowed. You must be in the Philippines.",
+  "@enpIenAnchorOutside": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — capture blocked, outside the country."
+  },
+  "enpIenAnchorPermissionDenied": "Allow location access for this app, then try again.",
+  "@enpIenAnchorPermissionDenied": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — location permission refused."
+  },
+  "enpIenAnchorLocationOff": "Turn on location services, then try again.",
+  "@enpIenAnchorLocationOff": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — location services off."
+  },
+  "enpIenAnchorUnavailable": "Could not get your position. Move near a window and try again.",
+  "@enpIenAnchorUnavailable": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — no GPS fix."
+  },
+  "enpIenAnchorAccuracyLow": "The GPS fix is too loose. Move outside or near a window and try again.",
+  "@enpIenAnchorAccuracyLow": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — GPS fix too inaccurate."
+  },
+  "enpIenAnchorNotVerified": "Your location could not be checked. Try again.",
+  "@enpIenAnchorNotVerified": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — verification gave no answer."
+  },
+  "enpIenSendPrompt": "Email and message each signer a link. Then show each client their QR code.",
+  "@enpIenSendPrompt": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — send step instruction."
+  },
+  "enpIenSendNeedsAnchor": "Set the signing location first.",
+  "@enpIenSendNeedsAnchor": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — send step before the anchor exists."
+  },
+  "enpIenSendButton": "Send sign links",
+  "@enpIenSendButton": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — button that sends the links."
+  },
+  "enpIenSending": "Sending sign links",
+  "@enpIenSending": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — busy label of the send button."
+  },
+  "enpIenLinksSent": "Sign links sent. Each signer also got an email and a message.",
+  "@enpIenLinksSent": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — links sent confirmation."
+  },
+  "enpIenHandoffTitle": "Hand over the sign link",
+  "@enpIenHandoffTitle": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — handoff heading."
+  },
+  "enpIenHandoffCount": "Signer {number} of {total}",
+  "@enpIenHandoffCount": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — position in the handoff.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenHandoffRoleClient": "Client",
+  "@enpIenHandoffRoleClient": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — role label."
+  },
+  "enpIenHandoffRoleWitness": "Witness",
+  "@enpIenHandoffRoleWitness": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — role label."
+  },
+  "enpIenHandoffRoleNotary": "Notary",
+  "@enpIenHandoffRoleNotary": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — role label."
+  },
+  "enpIenHandoffQrLabel": "QR code for {name}, {role}. Scan it in the app to open their signing page.",
+  "@enpIenHandoffQrLabel": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — semantics label of the QR.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIenHandoffPrevious": "Previous signer",
+  "@enpIenHandoffPrevious": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — previous button."
+  },
+  "enpIenHandoffNext": "Next signer",
+  "@enpIenHandoffNext": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — next button."
+  },
+  "enpIenHandoffSigned": "{name} has signed.",
+  "@enpIenHandoffSigned": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — signer already signed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIenHandoffLocked": "Unlocks after every client has signed.",
+  "@enpIenHandoffLocked": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — witness not yet unlocked."
+  },
+  "enpIenHandoffBackup": "Backup link",
+  "@enpIenHandoffBackup": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — label above the link."
+  },
+  "enpIenHandoffCopy": "Copy link",
+  "@enpIenHandoffCopy": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — copy button."
+  },
+  "enpIenHandoffShare": "Share link",
+  "@enpIenHandoffShare": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — share button."
+  },
+  "enpIenHandoffCopied": "Link copied.",
+  "@enpIenHandoffCopied": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — copy confirmation."
+  },
+  "enpIenHandoffNone": "No signers to show yet.",
+  "@enpIenHandoffNone": {
+    "description": "ENP in-person session (IEN-7, PAL-139) — empty handoff."
   }
 }

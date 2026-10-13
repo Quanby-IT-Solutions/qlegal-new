@@ -40,6 +40,10 @@ class AppSemanticColors {
 
   /// Document-domain ink, independent of the display theme.
   static const Color signatureInk = Color(0xFF1A1420);
+
+  /// The dark modules of a QR code a person scans off this screen (IEN-7). Pure black on
+  /// [AppPalette.white]: maximum contrast, and the same in any appearance.
+  static const Color scanInk = Color(0xFF000000);
 }
 
 /// Contrast-check colours only. No NotarioPH dark appearance is shipped.
