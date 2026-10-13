@@ -62,6 +62,7 @@ import {
 } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
+import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
@@ -132,6 +133,13 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	/**
+	 * The lawyer's Professional Acknowledgment, ticked.
+	 *
+	 * Per quote, not per account: it is an undertaking about this consultation, and sending
+	 * the quote is the moment the lawyer commits to conducting it.
+	 */
+	const [lawyerDisclaimerAccepted, setLawyerDisclaimerAccepted] = React.useState(false)
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
 		React.useState<SignerAdmissionMode>("shared_room")
@@ -204,6 +212,8 @@ export function SendReviewQuoteDialog({
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		// Asked again each time the dialog opens: the undertaking is about this consultation.
+		setLawyerDisclaimerAccepted(false)
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
@@ -312,6 +322,11 @@ export function SendReviewQuoteDialog({
 		if (!request || sendQuote.isPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		// The button is disabled without it; this catches the Enter key, which is not.
+		if (isConsultation && !lawyerDisclaimerAccepted) {
+			toast.error("Read and accept the Professional Acknowledgment to send this quote.")
+			return
+		}
 		const hasNoDocuments = lines.length === 0
 
 		if (hasNoDocuments) {
@@ -974,6 +989,18 @@ export function SendReviewQuoteDialog({
 										blocked={esnappedBlocked}
 									/>
 								) : null}
+
+								{/*
+								 * Last thing before sending, under the documents and the fee: what the
+								 * lawyer is undertaking by taking this consultation.
+								 */}
+								{isConsultationQuote ? (
+									<ConsultationLawyerDisclaimer
+										accepted={lawyerDisclaimerAccepted}
+										onAcceptedChange={setLawyerDisclaimerAccepted}
+										disabled={sendQuote.isPending}
+									/>
+								) : null}
 							</form>
 						)}
 					</div>
@@ -999,9 +1026,14 @@ export function SendReviewQuoteDialog({
 								disabled={
 									sendQuote.isPending ||
 									esnappedBlocked ||
+									(isConsultationQuote && !lawyerDisclaimerAccepted) ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
-								title={qreditGateTitle}
+								title={
+									isConsultationQuote && !lawyerDisclaimerAccepted
+										? "Read and accept the Professional Acknowledgment to send this quote."
+										: qreditGateTitle
+								}
 							>
 								{sendQuote.isPending ? "Sending…" : "Send quote"}
 							</Button>
