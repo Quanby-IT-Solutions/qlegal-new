@@ -39,20 +39,20 @@ interface UploadDocumentDialogProps {
 
 const MARKETPLACE_TRUST_POINTS = [
 	{ icon: Upload04Icon, label: "PDF upload" },
-	{ icon: SecurityCheckIcon, label: "No notary pick needed" },
-	{ icon: FileValidationIcon, label: "Lawyer review" },
+	{ icon: SecurityCheckIcon, label: "ENP matched" },
+	{ icon: FileValidationIcon, label: "Done in minutes" },
 ] as const
 
 const FIRM_TRUST_POINTS = [
 	{ icon: Upload04Icon, label: "PDF upload" },
 	{ icon: SecurityCheckIcon, label: "Your firm’s notaries" },
-	{ icon: FileValidationIcon, label: "Lawyer review" },
+	{ icon: FileValidationIcon, label: "Done in minutes" },
 ] as const
 
 const DIRECT_ENP_TRUST_POINTS = [
 	{ icon: Upload04Icon, label: "PDF upload" },
 	{ icon: SecurityCheckIcon, label: "Sent to your notary" },
-	{ icon: FileValidationIcon, label: "Lawyer review" },
+	{ icon: FileValidationIcon, label: "Done in minutes" },
 ] as const
 
 export function UploadDocumentDialog({
