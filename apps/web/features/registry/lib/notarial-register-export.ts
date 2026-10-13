@@ -5,6 +5,7 @@ import { brand } from "@/core/brand/brand"
 import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
 import { formatScEntryNo } from "./sc-entry-number"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 export { formatScEntryNo } from "./sc-entry-number"
 
@@ -28,7 +29,7 @@ export type NotarialRegisterExportContext = {
 const REGISTER_ASSET_PATHS = {
 	scSeal: "/registry/supreme-court-seal.png",
 	ensSeal: "/registry/ens-seal.png",
-	enfLogo: "/notarioph-icon.png?v=primary-22",
+	enfLogo: brandAssets.icon,
 } as const
 
 /** Bump when seal/logo assets change so blob/print HTML does not keep stale images. */

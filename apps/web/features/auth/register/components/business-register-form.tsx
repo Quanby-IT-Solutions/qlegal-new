@@ -32,6 +32,7 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 const BACK_FALLBACK = "/" as const
 
@@ -446,14 +447,14 @@ export function BusinessRegisterForm() {
 					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 				>
 					<img
-						src="/notarioph-icon.png?v=primary-22"
+						src={brandAssets.icon}
 						alt=""
 						width={800}
 						height={800}
 						className="size-[min(42rem,95%)] max-w-none object-contain opacity-40 blur-[10px] select-none"
 					/>
 					<img
-						src="/notarioph-icon.png?v=primary-22"
+						src={brandAssets.icon}
 						alt=""
 						width={640}
 						height={640}
@@ -481,7 +482,7 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-between px-10 py-12 xl:px-14 xl:py-14">
 					<div>
 						<Image
-							src="/notarioph-logo-light.png?v=19"
+							src={brandAssets.wordmark}
 							alt={brand.name}
 							width={240}
 							height={64}

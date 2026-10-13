@@ -59,6 +59,14 @@ export type Brand = {
 	/** The name mail is sent as. */
 	emailFromName: string
 	supportEmail: string
+	/**
+	 * The wordmark drawn as type, in two tones, where an image cannot go.
+	 *
+	 * Social preview cards are rendered server-side from JSX with no access to the PNG
+	 * lockup, so they spell the name out: "Notario" in navy, "PH" in red. Splitting it here
+	 * keeps that card from being the one place a brand's wordmark is hard-coded.
+	 */
+	lockup: { head: string; tail: string }
 	palette: BrandPalette
 }
 
@@ -112,6 +120,7 @@ export const QLEGAL: Brand = {
 	emailLogoPath: "/qlegal_long.png",
 	emailFromName: "Quanby Legal",
 	supportEmail: "support@qlegal.ph",
+	lockup: { head: "Quanby", tail: "Legal" },
 	palette: QLEGAL_PALETTE,
 }
 
@@ -124,6 +133,7 @@ export const NOTARIOPH: Brand = {
 	emailLogoPath: "/notarioph-logo-header.png",
 	emailFromName: "NotarioPH",
 	supportEmail: "support@notario.ph",
+	lockup: { head: "Notario", tail: "PH" },
 	palette: NOTARIOPH_PALETTE,
 }
 

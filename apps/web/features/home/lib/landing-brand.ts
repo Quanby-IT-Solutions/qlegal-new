@@ -1,4 +1,5 @@
 import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 /**
  * Brand tokens for the public portal, from the brand this build serves (`SET-3`).
@@ -8,20 +9,6 @@ import { brand } from "@/core/brand/brand"
  * as they were; what changed is that the other door now gets its own name, lockup and
  * colours from the same shape instead of wearing these.
  */
-const LOCKUP = {
-	notarioph: {
-		logoSrc: "/notarioph-logo.png?v=19",
-		logoSrcDark: "/notarioph-logo-light.png?v=19",
-		/** Square-ish mark for structured data and link previews, where a wordmark crops badly. */
-		markSrc: "/notarioph-primary-logo.png",
-	},
-	qlegal: {
-		logoSrc: "/qlegal_long.png",
-		logoSrcDark: "/qlegal_long.png",
-		markSrc: "/qlegal-mark.png",
-	},
-} as const
-
 export const LANDING_BRAND = {
 	name: brand.name,
 	fullName: brand.name,
@@ -29,12 +16,12 @@ export const LANDING_BRAND = {
 	shortName: brand.shortName,
 	/** The company operating it — terms, receipts, and anything a notarial record carries. */
 	operator: brand.operator,
-	/** Full lockup (icon + wordmark + tagline) */
-	logoSrc: LOCKUP[brand.id].logoSrc,
-	/** Same lockup for light surfaces */
-	logoSrcDark: LOCKUP[brand.id].logoSrcDark,
+	/** Full lockup (icon + wordmark + tagline), for dark surfaces. */
+	logoSrc: brandAssets.wordmarkOnDark,
+	/** The same lockup for light surfaces. */
+	logoSrcDark: brandAssets.wordmark,
 	/** The mark alone — structured data, link previews, anything square. */
-	markSrc: LOCKUP[brand.id].markSrc,
+	markSrc: brandAssets.primary,
 	logoAlt: `${brand.name}. Digital. Secure. Trusted.`,
 	portalLabel: {
 		enp: "ENP Portal",

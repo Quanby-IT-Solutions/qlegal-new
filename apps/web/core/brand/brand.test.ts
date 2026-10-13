@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { brand } from "@/core/brand/brand"
+import { BRAND_ASSETS, brandAssets } from "@/core/brand/brand-assets"
 import { faqs } from "@/features/home/lib/faq-content"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
@@ -72,6 +73,42 @@ describe("the brand this build serves", () => {
 		]
 
 		expect(copy.filter(text => /\{brand\.|\$\{|\\`/.test(text))).toEqual([])
+	})
+
+	it("draws itself with its own artwork", () => {
+		// The copy sweep gave both doors their own name while the images stayed NotarioPH's,
+		// so the QLegal build said "Quanby Legal" under the white label's lockup. Every slot
+		// has to differ: a shared path means one brand is wearing the other's.
+		const notarioph = BRAND_ASSETS.notarioph
+		const qlegal = BRAND_ASSETS.qlegal
+		const shared = Object.keys(notarioph).filter(
+			key =>
+				typeof notarioph[key as keyof typeof notarioph] === "string" &&
+				notarioph[key as keyof typeof notarioph] === qlegal[key as keyof typeof qlegal]
+		)
+
+		expect(shared).toEqual([])
+		expect(brandAssets).toBe(BRAND_ASSETS[brand.id])
+	})
+
+	it("leaves no brand's artwork hard-coded in source", () => {
+		// Sixteen call sites each named a PNG directly, which is why nobody noticed the
+		// favicon, the sidebar, the sign-in page and every exported PDF were all the white
+		// label's. The asset map is the one place a path belongs.
+		const offenders: string[] = []
+		for (const path of SEARCHED.flatMap(d => sourceFiles(join(ROOT, d)))) {
+			if (path.endsWith(join("core", "brand", "brand-assets.ts"))) continue
+			const source = readFileSync(path, "utf8")
+			for (const [index, line] of source.split("\n").entries()) {
+				if (isComment(line)) continue
+				// A path in a string, not a `startsWith` guard against one.
+				if (/["'`]\/(notarioph|qlegal)[\w-]*\.(png|svg|ico|jpg)/i.test(line)) {
+					offenders.push(`${path.slice(ROOT.length + 1)}:${index + 1}: ${line.trim().slice(0, 80)}`)
+				}
+			}
+		}
+
+		expect(offenders).toEqual([])
 	})
 
 	it("leaves no brand hard-coded in source", () => {

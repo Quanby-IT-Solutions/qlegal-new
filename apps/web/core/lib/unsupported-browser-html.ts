@@ -446,7 +446,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				<header class="nav" aria-label="${brand.name} browser support notice">
 					<div class="logo">
 						<img class="logo-mark" src="${LANDING_BRAND.markSrc}" alt="" />
-						<img class="logo-wordmark" src="${LANDING_BRAND.logoSrc}" alt="${brand.name}" />
+						<img class="logo-wordmark" src="${LANDING_BRAND.logoSrcDark}" alt="${brand.name}" />
 					</div>
 					<p class="nav-note">Secure electronic notarization works best on a modern browser.</p>
 				</header>

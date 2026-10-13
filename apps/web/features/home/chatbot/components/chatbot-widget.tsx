@@ -17,6 +17,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
 import { useChatbotMutation, useFeaturedQuestionsQuery } from "../api/chatbot.hooks"
+import { brandAssets } from "@/core/brand/brand-assets"
 import {
 	ChatMessageContent,
 	Conversation,
@@ -197,7 +198,7 @@ export function ChatbotWidget() {
 							<div className="flex items-start gap-3 pr-8">
 								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-white/25">
 									<Image
-										src="/notarioph-icon.png"
+										src={brandAssets.icon}
 										alt=""
 										fill
 										sizes="48px"
@@ -344,7 +345,7 @@ export function ChatbotWidget() {
 						className="ring-primary/15 relative size-14 shrink-0 overflow-hidden rounded-full bg-white p-2 shadow-lg ring-4"
 					>
 						<Image
-							src="/notarioph-icon.png"
+							src={brandAssets.icon}
 							alt={`Chat with ${brand.name} Assistant`}
 							fill
 							sizes="56px"

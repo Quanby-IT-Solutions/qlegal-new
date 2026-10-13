@@ -20,9 +20,10 @@ import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 const AUTH_HOME_HREF = "/" as Route
-const NOTARIOPH_DARK = "/notarioph-logo.png?v=19"
+const WORDMARK_ON_DARK = brandAssets.wordmarkOnDark
 
 const BRAND_PILLARS = [
 	{
@@ -316,7 +317,7 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 			className="inline-flex items-center"
 		>
 			<Image
-				src="/notarioph-logo-light.png?v=19"
+				src={brandAssets.wordmark}
 				alt={siteBrand.name}
 				width={180}
 				height={68}
@@ -325,7 +326,7 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 				className="h-10 w-auto object-contain sm:h-11 dark:hidden"
 			/>
 			<Image
-				src={NOTARIOPH_DARK}
+				src={WORDMARK_ON_DARK}
 				alt=""
 				width={180}
 				height={68}

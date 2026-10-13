@@ -32,8 +32,8 @@ export default function OpenGraphImage() {
 					color: LANDING_BRAND.colors.navy,
 				}}
 			>
-				<span>Notario</span>
-				<span style={{ color: LANDING_BRAND.colors.red }}>PH</span>
+				<span>{brand.lockup.head}</span>
+				<span style={{ color: LANDING_BRAND.colors.red }}>{brand.lockup.tail}</span>
 			</div>
 			<div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 920 }}>
 				<div

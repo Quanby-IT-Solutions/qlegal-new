@@ -13,6 +13,7 @@ import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
 import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 /** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */
 const montserrat = Montserrat({
@@ -46,10 +47,10 @@ export const metadata: Metadata = {
 	description: `${brand.name} — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.`,
 	icons: {
 		icon: [
-			{ url: "/favicon.ico?v=primary-22", sizes: "any" },
-			{ url: "/notarioph-icon.png?v=primary-22", type: "image/png", sizes: "512x512" },
+			{ url: brandAssets.favicon, sizes: "any" },
+			{ url: brandAssets.icon, type: "image/png", sizes: "512x512" },
 		],
-		apple: [{ url: "/apple-touch-icon.png?v=primary-22", sizes: "180x180" }],
+		apple: [{ url: brandAssets.appleTouchIcon, sizes: "180x180" }],
 	},
 	openGraph: {
 		type: "website",
@@ -63,8 +64,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
 	themeColor: [
-		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#061530" },
+		{ media: "(prefers-color-scheme: light)", color: brand.palette.white },
+		{ media: "(prefers-color-scheme: dark)", color: brand.palette.midnight },
 	],
 }
 
@@ -76,6 +77,9 @@ export default function RootLayout({
 	return (
 		<html
 			lang="en-PH"
+			// The brand this build serves, for the stylesheet (`SET-3`). Copy and artwork read
+			// it from JS; the colour tokens are CSS, so they need it on an element.
+			data-brand={brand.id}
 			className={`${montserrat.variable} ${dancingScript.variable} scroll-smooth`}
 			suppressHydrationWarning
 		>
