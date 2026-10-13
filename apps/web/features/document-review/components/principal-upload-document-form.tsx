@@ -22,6 +22,7 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -119,6 +120,8 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
+	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -219,6 +222,7 @@ export function PrincipalUploadDocumentForm({
 			appointmentPurpose,
 			documents: uploadedDocs,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
@@ -247,6 +251,11 @@ export function PrincipalUploadDocumentForm({
 
 		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your appointment.")
+			return
+		}
+
+		if (isConsultation && !disclaimerAccepted) {
+			toast.error("Read and accept the Online Consultation Disclaimer to continue.")
 			return
 		}
 
@@ -424,6 +433,14 @@ export function PrincipalUploadDocumentForm({
 						onChange={setScheduledSlotIso}
 						durationMinutes={consultationDurationMinutes}
 						enpId={targetEnpId}
+					/>
+				) : null}
+
+				{/* Under the time, where the client is deciding to book, not after they have. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
 					/>
 				) : null}
 

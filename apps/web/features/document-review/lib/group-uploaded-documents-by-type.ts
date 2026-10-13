@@ -35,7 +35,15 @@ export function canSubmitDocumentUpload(args: {
 	appointmentPurpose: "notarization" | "consultation"
 	documents: UploadedDocument[]
 	note?: string
+	/**
+	 * The Online Consultation Disclaimer, ticked.
+	 *
+	 * Required for a consultation and meaningless for a notarization. Defaulting it to true
+	 * would make the gate pass for every caller that has not been taught about it, so a
+	 * consultation request must say so explicitly.
+	 */
+	disclaimerAccepted?: boolean
 }): boolean {
-	if (args.appointmentPurpose === "consultation") return true
+	if (args.appointmentPurpose === "consultation") return args.disclaimerAccepted === true
 	return hasUploadedDocuments(args.documents)
 }

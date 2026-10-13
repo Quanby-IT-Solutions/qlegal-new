@@ -13,6 +13,7 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import type {
@@ -87,6 +88,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [isSaving, setIsSaving] = React.useState(false)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
+	/** Required before a guest consultation can be sent; see `ConsultationDisclaimer`. */
+	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [consultationScheduledAtIso, setConsultationScheduledAtIso] = React.useState<string | null>(
 		null
 	)
@@ -105,6 +108,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			appointmentPurpose,
 			documents: uploadedDocsForTitle,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!isConsultation || isFutureSlot(consultationScheduledAtIso))
@@ -206,6 +210,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						value={consultationScheduledAtIso}
 						onChange={setConsultationScheduledAtIso}
 						durationMinutes={consultationDurationMinutes}
+					/>
+				) : null}
+
+				{/* Same disclaimer a signed-in client sees, under the time for the same reason. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
 					/>
 				) : null}
 
