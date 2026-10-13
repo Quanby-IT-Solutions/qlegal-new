@@ -21,6 +21,14 @@ import { TERMS_OF_USE } from "@/features/legal/lib/terms-of-use-content"
 const ROOT = join(__dirname, "../..")
 const SEARCHED = ["app", "core", "features", "services"]
 
+/**
+ * Files allowed to name a brand outright, each for a reason that is not an oversight.
+ *
+ * The support desks are one set of people answering both front doors, so their contacts
+ * keep the QLegal name everywhere — branding them per door would give one desk two names.
+ */
+const EXEMPT_FILES = ["features/messages/lib/support-peer-display.ts"]
+
 /** Internal names nobody reads: socket helpers, asset paths, CSS classes, this file. */
 const ALLOWED = [
 	/\w*Qlegal\w*/g, // subscribeQlegalEvent and friends
@@ -115,6 +123,8 @@ describe("the brand this build serves", () => {
 		// The one that matters: this is what stopped the two doors being two branches.
 		const offenders: string[] = []
 		for (const path of SEARCHED.flatMap(d => sourceFiles(join(ROOT, d)))) {
+			const relative = path.slice(ROOT.length + 1)
+			if (EXEMPT_FILES.includes(relative)) continue
 			const source = readFileSync(path, "utf8")
 			for (const [index, rawLine] of source.split("\n").entries()) {
 				if (isComment(rawLine)) continue

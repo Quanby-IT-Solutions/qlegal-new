@@ -20,13 +20,6 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	DM_MESSAGES_DEFAULT_PAGE_SIZE: 50,
-	// Support peer names ask the brand for its own (`SET-3`); outside a request it is the default.
-	brandById: () => ({
-		id: "qlegal",
-		name: "Quanby Legal",
-		operator: "Quanby Legal",
-		shortName: "Quanby Legal",
-	}),
 	formatTicketCode: (category: string, id: number) =>
 		`${category === "technical" ? "TECH" : category.toUpperCase()}-${id}-TICKET`,
 }))

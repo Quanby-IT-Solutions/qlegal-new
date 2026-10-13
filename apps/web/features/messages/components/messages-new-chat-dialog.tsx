@@ -5,7 +5,6 @@ import { Add01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { brand } from "@/core/brand/brand"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -27,6 +26,7 @@ import {
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
+	ACCOUNTING_SUPPORT_DISPLAY_NAME,
 	ACCOUNTING_SUPPORT_TAG,
 	ENA_SUPPORT_TAG,
 	isAccountingSupportTag,
@@ -34,8 +34,11 @@ import {
 	isSalesSupportTag,
 	isTechSupportTag,
 	isWarehouseSupportTag,
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	QUANBY_TECH_SUPPORT_TAG,
+	SALES_SUPPORT_DISPLAY_NAME,
 	SALES_SUPPORT_TAG,
+	WAREHOUSE_SUPPORT_DISPLAY_NAME,
 	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
@@ -210,7 +213,7 @@ export function MessagesNewChatDialog() {
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description={`${brand.shortName} Tech Team — platform and account help`}
+									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
@@ -224,21 +227,21 @@ export function MessagesNewChatDialog() {
 								/>
 								<SupportPeerSection
 									title="Sales & enterprise"
-									description={`${brand.shortName} Sales — plans, demos, and enterprise questions`}
+									description={`${SALES_SUPPORT_DISPLAY_NAME} — plans, demos, and enterprise questions`}
 									peers={salesPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Billing & payments"
-									description={`${brand.shortName} Accounting — payments, refunds, and token purchases`}
+									description={`${ACCOUNTING_SUPPORT_DISPLAY_NAME} — payments, refunds, and token purchases`}
 									peers={accountingPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Token supply"
-									description={`${brand.shortName} Token Warehouse — token stock and supply requests`}
+									description={`${WAREHOUSE_SUPPORT_DISPLAY_NAME} — token stock and supply requests`}
 									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
