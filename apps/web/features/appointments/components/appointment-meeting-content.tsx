@@ -231,7 +231,7 @@ export function AppointmentMeetingConnectionIssueDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 flex-row items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
+				<DialogFooter className="mx-0 mb-0 flex-row items-center justify-between gap-3 border-t px-6 pb-6 pt-4">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
@@ -565,7 +565,7 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	const enbModalPending = myEnbPending
+	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
 	const enbSigningGateBlocked = isEnp
 		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
 		: !enbSigningComplete
@@ -684,8 +684,8 @@ export function AppointmentMeetingContent({
 		: enbSigningBlocked
 			? ienLiveUsesDoconchainPrincipalSignature
 				? enbSigningStatus === "active"
-					? `Waiting for notarial book confirmations (${enbSignedPrincipalCount}/${enbProgressTotal}). DocOnChain signatures are reused automatically, but each required signer must confirm the notarial book before ending.`
-					: "Open Complete notarization to prepare the notarial book. DocOnChain signatures are reused automatically, but the book still needs confirmation before ending."
+					? `Waiting for DocOnChain ENB recording (${enbSignedPrincipalCount}/${enbProgressTotal}). Principal signatures and acknowledgments are reused automatically after the ENP seal.`
+					: "Open Complete notarization to prepare the notarial book. Principal signatures and acknowledgments are reused automatically from DocOnChain after the ENP seal."
 				: enbSigningStatus === "active"
 					? `Waiting for notarial book signatures (${enbSignedPrincipalCount}/${enbProgressTotal}). All required signers and the notary must finish before ending.`
 					: canEndSession
@@ -1140,12 +1140,12 @@ export function AppointmentMeetingContent({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Parties confirm once, and their Blockchain signatures are reused automatically."
+					? "Notarial book is ready. Principal signatures and acknowledgments are reused automatically from DocOnChain after the ENP seal."
 					: "Signing prompts emailed again to participants who have not signed yet."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarial book opened. Parties confirm once, and their Blockchain signatures are reused automatically."
+				"Notarial book opened. Principal signatures and acknowledgments are reused automatically from DocOnChain after the ENP seal."
 			)
 		} else {
 			toast.success(
@@ -1534,9 +1534,16 @@ export function AppointmentMeetingContent({
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
 	const showEnbSignAction =
-		!isConsultation && myEnbPending.length > 0 && enbSigningStatus === "active"
+		!isConsultation &&
+		myEnbPending.length > 0 &&
+		enbSigningStatus === "active" &&
+		!ienLiveUsesDoconchainPrincipalSignature
 	const showEnbHandoffAction =
-		isEnp && !isConsultation && enbSigningStatus === "active" && !enbSigningComplete
+		isEnp &&
+		!isConsultation &&
+		enbSigningStatus === "active" &&
+		!enbSigningComplete &&
+		!ienLiveUsesDoconchainPrincipalSignature
 	const showEndSessionAction = isEnp
 	const hasMobileMeetingActions =
 		showEnbSignAction ||
@@ -1546,9 +1553,9 @@ export function AppointmentMeetingContent({
 		showNoShowCancelButton
 
 	return (
-		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
+		<div className="mx-[calc(50%-50vw)] w-screen min-w-0 max-w-[100vw] shrink-0 overflow-x-hidden px-4 pb-6 pt-4 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
+				<div className="flex flex-col gap-3 border-b pb-4 pt-0.5 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
 						<Link
 							href={appointmentsHomeHref}
@@ -1903,12 +1910,12 @@ export function AppointmentMeetingContent({
 						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
 							<div
 								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
+								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference-inner]:h-full [&_.lk-video-conference]:h-full"
 							>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
-								<div className="absolute top-2 right-3 z-[1]">
+								<div className="absolute right-3 top-2 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
 										onBlockExpired={
@@ -1939,7 +1946,7 @@ export function AppointmentMeetingContent({
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
+							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-l lg:border-t-0 xl:w-[23rem]">
 								<Tabs
 									value={meetingSidebarTab}
 									onValueChange={setMeetingSidebarTab}
@@ -2014,16 +2021,16 @@ export function AppointmentMeetingContent({
 									</TabsList>
 									<TabsContent
 										value="participants"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
-										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+										<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
 									{isEnp && isQueuedAdmission ? (
 										<TabsContent
 											value="queue"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 										>
 											<SignerQueueEnpPanel appointmentId={appointmentId} />
 										</TabsContent>
@@ -2031,7 +2038,7 @@ export function AppointmentMeetingContent({
 									<TabsContent
 										value="chat"
 										keepMounted
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 									>
 										<SessionChatPanel
 											sessionRoomId={payload.sessionRoomId}
@@ -2042,7 +2049,7 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pb-2 pt-0.5"
 									>
 										<DynamicSessionDocumentsPanel
 											appointmentId={appointmentId}
@@ -2057,9 +2064,9 @@ export function AppointmentMeetingContent({
 									{showClientPaymentTab ? (
 										<TabsContent
 											value="payment"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 										>
-											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+											<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
 												<DynamicMeetingPaymentPanel
 													appointmentId={appointmentId}
 													isClient={isClient}
@@ -2071,9 +2078,9 @@ export function AppointmentMeetingContent({
 									{showRecordingsTab ? (
 										<TabsContent
 											value="recordings"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pb-2 pt-0.5"
 										>
-											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+											<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
 													getRecordingHref={(fileObjectId: string) =>
@@ -2612,15 +2619,15 @@ function EnpSessionEndedPanel({
 		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
 			<div
 				aria-hidden="true"
-				className="bg-primary/10 absolute top-[-10rem] left-1/2 -z-10 size-80 -translate-x-1/2 rounded-full blur-3xl"
+				className="bg-primary/10 absolute left-1/2 top-[-10rem] -z-10 size-80 -translate-x-1/2 rounded-full blur-3xl"
 			/>
 			<div
 				aria-hidden="true"
-				className="absolute right-[-8rem] bottom-[-10rem] -z-10 size-72 rounded-full bg-emerald-500/10 blur-3xl"
+				className="absolute bottom-[-10rem] right-[-8rem] -z-10 size-72 rounded-full bg-emerald-500/10 blur-3xl"
 			/>
 
 			<section className="bg-card ring-border/70 w-full max-w-2xl overflow-hidden rounded-3xl shadow-xl ring-1">
-				<div className="from-primary/10 via-background relative bg-linear-to-br to-emerald-500/10 px-6 py-10 text-center sm:px-10 sm:py-12">
+				<div className="from-primary/10 via-background bg-linear-to-br relative to-emerald-500/10 px-6 py-10 text-center sm:px-10 sm:py-12">
 					<div className="bg-background ring-primary/15 mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl shadow-sm ring-1">
 						<HugeiconsIcon
 							icon={CheckmarkCircle02Icon}
