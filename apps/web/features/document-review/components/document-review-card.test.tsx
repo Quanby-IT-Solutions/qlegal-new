@@ -38,6 +38,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		appointmentPurpose: "notarization",
 		status: "pending",
 		proposedSlots: [],
+		legalSpecializations: [],
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,

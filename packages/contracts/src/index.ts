@@ -436,6 +436,11 @@ export {
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export {
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+	type LegalExpertiseField,
+} from "./modules/v1/auth-profile/legal-expertise-fields.js"
+export {
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATION_PRESETS,
 	LEGAL_SPECIALIZATIONS_MAX,

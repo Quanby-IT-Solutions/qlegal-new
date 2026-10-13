@@ -776,6 +776,25 @@ export function DocumentReviewCard({
 						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
 					) : null}
 
+					{/*
+					 * The fields of law the client chose.
+					 *
+					 * This is what a lawyer scanning the open pool decides on — whether the request
+					 * is theirs to take — so it sits with the schedule rather than inside the
+					 * description, where it would be one sentence among several.
+					 */}
+					{/* `?? []` — a client whose cached list predates this field must not crash on it. */}
+					{isConsultation && (r.legalSpecializations ?? []).length > 0 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-xs">Fields of law:</span>
+							{(r.legalSpecializations ?? []).map(field => (
+								<Badge key={field} variant="secondary" className="text-[10px] font-normal">
+									{field}
+								</Badge>
+							))}
+						</div>
+					) : null}
+
 					{!HIDE_SCHEDULE_TIMES &&
 						!isConsultation &&
 						r.proposedSlots.length > 0 &&

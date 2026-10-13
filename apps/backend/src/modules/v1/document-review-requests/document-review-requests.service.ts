@@ -13,6 +13,7 @@ import {
 	isConsultationDurationMinutes,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
+	normalizeLegalSpecializations,
 	pickSessionSignerRolesForEstimate,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
@@ -107,13 +108,13 @@ import {
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { TokensService } from "../tokens/tokens.service"
 import {
-	assertEnpCanViewClientKycForReview,
-	emptyClientKycIdPayload,
-} from "./lib/client-kyc-id-for-review.js"
-import {
 	assertEnterpriseConsultationProvider,
 	CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE,
 } from "./lib/assert-enterprise-consultation-provider.js"
+import {
+	assertEnpCanViewClientKycForReview,
+	emptyClientKycIdPayload,
+} from "./lib/client-kyc-id-for-review.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -767,6 +768,11 @@ export class DocumentReviewRequestsService {
 				enpRecordingRequested: false,
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
+				// Notarizations have no field of law to declare; only a consultation carries one.
+				legalSpecializations:
+					appointmentPurpose === "consultation"
+						? normalizeLegalSpecializations(input.legalSpecializations ?? [])
+						: [],
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				uploadLimitMb,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
@@ -1021,6 +1027,11 @@ export class DocumentReviewRequestsService {
 				enpRecordingRequested: false,
 				status: "pending",
 				proposedSlots,
+				// Notarizations have no field of law to declare; only a consultation carries one.
+				legalSpecializations:
+					appointmentPurpose === "consultation"
+						? normalizeLegalSpecializations(input.legalSpecializations ?? [])
+						: [],
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -5191,6 +5202,9 @@ export class DocumentReviewRequestsService {
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
+				legalSpecializations: Array.isArray(row.legalSpecializations)
+					? row.legalSpecializations
+					: [],
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),

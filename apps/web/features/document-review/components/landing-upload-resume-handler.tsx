@@ -122,6 +122,7 @@ export function LandingUploadResumeHandler() {
 							typeof meta.durationMinutes === "number"
 								? meta.durationMinutes
 								: DEFAULT_CONSULTATION_DURATION_MINUTES,
+						legalSpecializations: meta.legalSpecializations ?? [],
 					}
 				: {}),
 		})
