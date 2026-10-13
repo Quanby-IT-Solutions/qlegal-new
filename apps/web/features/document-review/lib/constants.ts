@@ -136,10 +136,13 @@ export function reviewStatusLabel(
 		case "approved":
 			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
+		// One word for every way an upload stops. `rejected` (the notary turned it down) and
+		// `declined` (the client turned the quote down) have not been written since uploads
+		// started returning to the open pool; the rows that still carry them read as what
+		// they are to anyone looking now — cancelled. The reason is on the card.
 		case "rejected":
-			return "Rejected"
 		case "declined":
-			return "Quote declined"
+			return "Cancelled"
 		case "cancelled":
 			return "Cancelled"
 	}
@@ -153,7 +156,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	pending: "outline",
 	quote_sent: "secondary",
 	approved: "default",
-	rejected: "destructive",
-	declined: "destructive",
+	rejected: "outline",
+	declined: "outline",
 	cancelled: "outline",
 }

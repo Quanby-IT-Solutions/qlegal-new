@@ -174,15 +174,15 @@ describe("DocumentReviewCard", () => {
 
 	it("reads the reason off either field for the legacy terminal statuses", () => {
 		// Rows from before uploads returned to the pool carry their reason in whichever of
-		// the two columns the path of the day wrote to.
+		// the two columns the path of the day wrote to, and read as Cancelled either way.
 		const { unmount } = render(
 			<DocumentReviewCard
 				request={request({ status: "declined", declineReason: "Too expensive." })}
 			/>
 		)
-		// The badge names the status; the callout carries the reason, once.
-		expect(screen.getAllByText("Quote declined")).toHaveLength(1)
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
 		expect(screen.getByText("Too expensive.")).toBeInTheDocument()
+		expect(screen.queryByText("Quote declined")).not.toBeInTheDocument()
 		unmount()
 
 		render(
@@ -190,7 +190,8 @@ describe("DocumentReviewCard", () => {
 				request={request({ status: "rejected", rejectionReason: "Not a notarizable document." })}
 			/>
 		)
-		expect(screen.getAllByText("Rejected")).toHaveLength(1)
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
 		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
+		expect(screen.queryByText("Rejected")).not.toBeInTheDocument()
 	})
 })
