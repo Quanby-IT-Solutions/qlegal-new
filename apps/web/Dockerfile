@@ -23,6 +23,11 @@ FROM base AS builder
 
 # Build-time arguments for Next.js public environment variables
 # These get inlined into the JavaScript bundle during build
+#
+# Which front door this image is (`SET-3`): `notarioph` or `qlegal`. The brand decides the
+# copy, the artwork and the colour tokens, and like every value here it is inlined at build
+# time — so the two doors are two images, and setting it on a running container does nothing.
+ARG NEXT_PUBLIC_BRAND=qlegal
 ARG NEXT_PUBLIC_APP_URL
 ARG NEXT_PUBLIC_API_BASE_URL
 ARG NEXT_PUBLIC_API_VERSION
@@ -35,6 +40,7 @@ ARG NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID
 ARG BACKEND_PROXY_ORIGIN=http://backend:3100
 
 # Set as environment variables for the build process
+ENV NEXT_PUBLIC_BRAND=$NEXT_PUBLIC_BRAND
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 ENV NEXT_PUBLIC_API_VERSION=$NEXT_PUBLIC_API_VERSION

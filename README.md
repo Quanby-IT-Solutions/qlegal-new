@@ -149,6 +149,7 @@ Before your first deploy, go to **Settings → Environments** and create `stagin
 | `ECS_SERVICE_BACKEND`       | ECS backend service name  |                                     | `turbo-template-backend-production` |
 | `ECS_EXECUTION_ROLE_ARN`    | ECS execution role ARN    |                                     | `arn:aws:iam::123...:role/...`      |
 | `ECS_TASK_ROLE_ARN`         | ECS task role ARN         |                                     | `arn:aws:iam::123...:role/...`      |
+| `NEXT_PUBLIC_BRAND`         | Front door this build serves: `qlegal` or `notarioph`. **Build arg, not runtime** — pass it to `docker build`; a change needs a rebuild | `qlegal`                            | `notarioph` on notario.ph           |
 | `NEXT_PUBLIC_APP_URL`       | Public web URL            | `https://stg-turbo.quanbyit.com`    | `https://turbo.quanbyit.com`        |
 | `NEXT_PUBLIC_API_BASE_URL`  | Public API URL            | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
 | `NEXT_PUBLIC_WS_ORIGIN`     | Socket.IO origin          | `https://stg-turbo-be.quanbyit.com` | `https://turbo-be.quanbyit.com`     |
