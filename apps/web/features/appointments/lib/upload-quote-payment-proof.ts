@@ -14,7 +14,7 @@ export function validateQuotePaymentProofFile(file: File): string | null {
 	return null
 }
 
-async function readUploadErrorMessage(res: Response): Promise<string> {
+export async function readUploadErrorMessage(res: Response): Promise<string> {
 	try {
 		const body = (await res.json()) as {
 			message?: string | string[]
