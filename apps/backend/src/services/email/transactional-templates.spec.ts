@@ -223,6 +223,24 @@ describe("appointment lifecycle and void emails", () => {
 		expect(mail.text).toContain("Reason given: Incorrect party details")
 	})
 
+	it("is drawn in the brand's own colours, not one fixed palette (SET-3)", () => {
+		// The templates shipped with QLegal's purple and pink hard-coded, so a NotarioPH user
+		// got the white label's name and wordmark inside the other brand's colours — which
+		// reads as a page that half-loaded.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+		)
+		const qlegal = renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+
+		// Navy and red, sampled from the NotarioPH wordmark itself.
+		expect(notario.html).toContain("#062566")
+		expect(notario.html).toContain("#c9171d")
+		expect(notario.html).not.toContain("#8b30ec")
+		// And the brand that already had a palette keeps exactly the one it had.
+		expect(qlegal.html).toContain("#8b30ec")
+		expect(qlegal.html).not.toContain("#062566")
+	})
+
 	it("wears the brand of the request it was sent from, with no caller changes (SET-3)", () => {
 		// The OTP mails take no brand argument and never will: every sender in the codebase
 		// would have had to learn about brands for the wordmark to be right. Rendered inside

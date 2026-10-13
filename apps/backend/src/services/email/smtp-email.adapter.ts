@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import nodemailer from "nodemailer"
 import type Mail from "nodemailer/lib/mailer"
 
+import { currentBrandOrNull } from "@/common/brand/brand-context"
 import { env } from "@/config/env.config"
 
 import {
@@ -35,10 +36,18 @@ export class SmtpEmailAdapter implements EmailAdapter {
 	}
 
 	private formatFrom(fromName?: string): string {
-		// The brand of the message when the caller knows it, the env when nobody does
-		// (`SET-3`): one backend serves both front doors, so a single env name signed mail
-		// to NotarioPH users as Quanby Legal.
-		const name = fromName?.trim() || env.EMAIL_FROM_NAME?.trim() || "Quanby Legal"
+		// **The brand of the message, then the request's, then the env** (`SET-3`).
+		//
+		// Reported from a NotarioPH inbox: the login-code mail read correctly and arrived
+		// from "Quanby Legal". Only the welcome passed a name, so every other send fell
+		// through to a single process-wide env value — the one thing in the message a reader
+		// sees before opening it. Inside a request the brand is already known; a caller that
+		// states one still wins, and the env is what is left outside a request.
+		const name =
+			fromName?.trim() ||
+			currentBrandOrNull()?.emailFromName ||
+			env.EMAIL_FROM_NAME?.trim() ||
+			"Quanby Legal"
 		const isGmail = env.EMAIL_HOST?.toLowerCase().includes("gmail") ?? false
 		// Gmail app passwords require the authenticated mailbox as From.
 		const address = isGmail

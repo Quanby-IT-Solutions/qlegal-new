@@ -14,6 +14,29 @@
  */
 export type BrandId = "qlegal" | "notarioph"
 
+/**
+ * The colours an email is drawn in.
+ *
+ * **Shipped with the brand, not with the template.** The mail templates carried one fixed
+ * palette — QLegal's purple and pink — so a NotarioPH user got the white label's name and
+ * wordmark inside QLegal's colours, which reads as a page that half-loaded. The neutrals
+ * are here too: a warm-grey background under a navy mark looks like a mistake nobody can
+ * point at.
+ */
+export type EmailPalette = {
+	bg: string
+	card: string
+	surface: string
+	border: string
+	text: string
+	muted: string
+	/** The four that make the brand: the header rule's gradient, links and the wordmark. */
+	primary: string
+	accent: string
+	secondary: string
+	hot: string
+}
+
 export type Brand = {
 	id: BrandId
 	/**
@@ -52,6 +75,7 @@ export type Brand = {
 	/** The name mail is sent as. */
 	emailFromName: string
 	supportEmail: string
+	palette: EmailPalette
 }
 
 const QLEGAL: Brand = {
@@ -66,6 +90,20 @@ const QLEGAL: Brand = {
 	logoPath: "/qlegal_long.png",
 	emailFromName: "Quanby Legal",
 	supportEmail: "support@qlegal.ph",
+	// The palette the templates already shipped with, moved rather than changed: this brand
+	// looks exactly as it did.
+	palette: {
+		bg: "#f4f2f8",
+		card: "#ffffff",
+		surface: "#faf8fd",
+		border: "#e5dff0",
+		text: "#140c20",
+		muted: "#5c526b",
+		primary: "#8b30ec",
+		accent: "#c300b0",
+		secondary: "#e22c9a",
+		hot: "#ff5e7e",
+	},
 }
 
 const NOTARIOPH: Brand = {
@@ -77,6 +115,21 @@ const NOTARIOPH: Brand = {
 	logoPath: "/notarioph-logo-header.png",
 	emailFromName: "NotarioPH",
 	supportEmail: "support@notario.ph",
+	// Sampled from `notarioph-logo-header.png` itself — the navy of the wordmark and the red
+	// of the underline — rather than picked by eye. The neutrals are cooled to match,
+	// so the card does not sit on QLegal's warm violet grey.
+	palette: {
+		bg: "#f2f5fa",
+		card: "#ffffff",
+		surface: "#f7f9fd",
+		border: "#dde4f0",
+		text: "#0c1220",
+		muted: "#55607a",
+		primary: "#062566",
+		accent: "#c9171d",
+		secondary: "#1f4f9c",
+		hot: "#e4434a",
+	},
 }
 
 export const BRANDS: Record<BrandId, Brand> = { qlegal: QLEGAL, notarioph: NOTARIOPH }

@@ -8,18 +8,14 @@ export type RenderedEmail = { subject: string; text: string; html?: string }
 
 type Vars = Record<string, string>
 
-const BRAND = {
-	bg: "#f4f2f8",
-	card: "#ffffff",
-	surface: "#faf8fd",
-	border: "#e5dff0",
-	text: "#140c20",
-	muted: "#5c526b",
-	primary: "#8b30ec",
-	accent: "#c300b0",
-	secondary: "#e22c9a",
-	hot: "#ff5e7e",
-} as const
+/**
+ * The colours this mail is drawn in (`SET-3`).
+ *
+ * Every renderer resolves its own from the brand it is rendering for; this is the shape
+ * they all read. The palette used to be a module constant — one brand's purple and pink,
+ * on every email both front doors send.
+ */
+type Palette = Brand["palette"]
 
 function escapeHtml(input: string): string {
 	return input
@@ -113,6 +109,7 @@ function renderOtpEmail(
 	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
 	const safeOtp = otp.replace(/\D+/g, "")
 	const brand = brandForRender(vars)
+	const palette = brand.palette
 	const copy = otpEmailCopy(template, brand)
 	const name = firstName(String(vars.name ?? ""))
 	const logoUrl = brandLogoUrl(brand)
@@ -145,16 +142,16 @@ function renderOtpEmail(
     <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(copy.subject)}</title>
   </head>
-  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+  <body style="margin:0; padding:0; background:${palette.bg}; color:${palette.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.bg}; margin:0; padding:0;">
       <tr>
         <td align="center" style="padding:32px 16px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
             <tr>
-              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+              <td style="background:${palette.card}; border:1px solid ${palette.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                   <tr>
-                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                    <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
                   </tr>
 
                   <tr>
@@ -164,10 +161,10 @@ function renderOtpEmail(
                   </tr>
                   <tr>
                     <td align="center" style="padding:14px 32px 0 32px;">
-                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${palette.text}; letter-spacing:-0.01em;">
                         ${escapeHtml(copy.title)}
                       </div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${palette.muted};">
                         ${escapeHtml(copy.tagline)}
                       </div>
                     </td>
@@ -175,10 +172,10 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:24px 32px 0 32px;">
-                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                      <div style="font-size:15px; line-height:1.6; color:${palette.text}; font-weight:600;">
                         Hello ${escapeHtml(name)},
                       </div>
-                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${palette.muted};">
                         ${escapeHtml(copy.intro)}
                       </div>
                     </td>
@@ -186,21 +183,21 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:22px 32px 4px 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.surface}; border:1px solid ${BRAND.border}; border-radius:14px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.surface}; border:1px solid ${palette.border}; border-radius:14px;">
                         <tr>
                           <td align="center" style="padding:22px 16px 10px 16px;">
-                            <div style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:${BRAND.muted}; font-weight:700;">
+                            <div style="font-size:11px; letter-spacing:0.14em; text-transform:uppercase; color:${palette.muted}; font-weight:700;">
                               Your verification code
                             </div>
-                            <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${BRAND.text}; letter-spacing:0.2em;">
+                            <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${palette.text}; letter-spacing:0.2em;">
                               ${escapeHtml(safeOtp)}
                             </div>
                           </td>
                         </tr>
                         <tr>
                           <td align="center" style="padding:0 16px 18px 16px;">
-                            <div style="font-size:12px; line-height:1.6; color:${BRAND.muted};">
-                              This code expires in <span style="color:${BRAND.hot}; font-weight:700;">${escapeHtml(expiresMinutes)} minutes</span>.
+                            <div style="font-size:12px; line-height:1.6; color:${palette.muted};">
+                              This code expires in <span style="color:${palette.hot}; font-weight:700;">${escapeHtml(expiresMinutes)} minutes</span>.
                             </div>
                           </td>
                         </tr>
@@ -210,13 +207,13 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:14px 32px 0 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.border}; border-radius:12px; background: rgba(255,94,126,0.06);">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${palette.border}; border-radius:12px; background: rgba(255,94,126,0.06);">
                         <tr>
                           <td style="padding:14px 16px;">
-                            <div style="font-size:13px; font-weight:700; color:${BRAND.text};">
+                            <div style="font-size:13px; font-weight:700; color:${palette.text};">
                               🔒 Security Notice
                             </div>
-                            <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${BRAND.muted};">
+                            <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${palette.muted};">
                               ${escapeHtml(copy.securityHtml)}
                             </div>
                           </td>
@@ -227,18 +224,18 @@ function renderOtpEmail(
 
                   <tr>
                     <td style="padding:22px 32px 0 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
                     </td>
                   </tr>
 
                   <tr>
                     <td style="padding:24px 32px 28px 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${palette.muted};">
                         © ${year} ${escapeHtml(brandForRender(vars).operator)}. All rights reserved.<br>
-                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -262,6 +259,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	// were sending NotarioPH users mail that named the wrong product and linked to the wrong
 	// site. The caller passes what it knows; the old values remain the fallback.
 	const brand = brandForRender(vars)
+	const palette = brand.palette
 	const brandName = brand.name
 	const brandOperator = brand.operator
 	const appUrl = brandOrigin(brand)
@@ -297,16 +295,16 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
     <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+  <body style="margin:0; padding:0; background:${palette.bg}; color:${palette.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${palette.bg}; margin:0; padding:0;">
       <tr>
         <td align="center" style="padding:32px 16px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
             <tr>
-              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+              <td style="background:${palette.card}; border:1px solid ${palette.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                   <tr>
-                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                    <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
                   </tr>
 
                   <tr>
@@ -316,10 +314,10 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
                   </tr>
                   <tr>
                     <td align="center" style="padding:14px 32px 0 32px;">
-                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${palette.text}; letter-spacing:-0.01em;">
                         ${escapeHtml(title)}
                       </div>
-                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${palette.muted};">
                         ${escapeHtml(tagline)}
                       </div>
                     </td>
@@ -327,10 +325,10 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td style="padding:24px 32px 0 32px;">
-                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                      <div style="font-size:15px; line-height:1.6; color:${palette.text}; font-weight:600;">
                         Hello ${escapeHtml(name)},
                       </div>
-                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${palette.muted};">
                         ${escapeHtml(intro)}
                       </div>
                     </td>
@@ -338,14 +336,14 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td style="padding:18px 32px 0 32px;">
-                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${palette.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
                         <tr>
                           <td style="padding:14px 16px;">
-                            <div style="font-size:13px; font-weight:700; color:${BRAND.primary};">
+                            <div style="font-size:13px; font-weight:700; color:${palette.primary};">
                               Important update for ENPs
                             </div>
-                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
-                              Official Certification for ENPs will commence on <span style="color:${BRAND.primary}; font-weight:700;">August 10, 2026</span>.
+                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${palette.text}; font-weight:600;">
+                              Official Certification for ENPs will commence on <span style="color:${palette.primary}; font-weight:700;">August 10, 2026</span>.
                             </div>
                           </td>
                         </tr>
@@ -355,7 +353,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td align="center" style="padding:28px 32px 4px 32px;">
-                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${BRAND.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
+                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${palette.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
                         Open ${escapeHtml(brandName)}
                       </a>
                     </td>
@@ -363,18 +361,18 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td style="padding:22px 32px 0 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
                     </td>
                   </tr>
 
                   <tr>
                     <td style="padding:24px 32px 28px 32px;">
-                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
-                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
+                      <div style="height:1px; background:${palette.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${palette.muted};">
                         © ${year} ${escapeHtml(brandOperator)}. All rights reserved.<br>
-                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
-                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
+                        <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted}; text-decoration:underline;">Terms of Use</a>
                       </div>
                     </td>
                   </tr>
@@ -392,6 +390,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 }
 
 function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = brandForRender(vars).palette
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const registerUrl =
@@ -414,27 +413,27 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your admin account</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited to administer
-                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
                 Sign up with this email to become the sub-organization admin. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>
@@ -449,6 +448,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 }
 
 function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = brandForRender(vars).palette
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const roleLabel = vars.roleLabel?.trim() || "Secretary"
@@ -468,28 +468,28 @@ function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): Rende
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your secretary account</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, you have been invited as
-                <strong style="color:${BRAND.text};">${escapeHtml(roleLabel)}</strong> for
-                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                <strong style="color:${palette.text};">${escapeHtml(roleLabel)}</strong> for
+                <strong style="color:${palette.text};">${escapeHtml(orgName)}</strong>.
                 Sign up with this email, or continue with Google using the same address. This invite expires in 7 days.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(registerUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Create account
                 </a>
               </td>
@@ -569,6 +569,7 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
 	const brand = brandForRender(vars)
+	const palette = brand.palette
 	const subject = subjectFallback ?? `Reset your ${brand.shortName} password`
 	const text = [
 		`Reset your ${brand.shortName} password`,
@@ -585,35 +586,35 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 	].join("\n")
 	const html = `<!doctype html>
 <html>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+              <td style="height:5px; background: linear-gradient(90deg, ${palette.primary} 0%, ${palette.accent} 33%, ${palette.secondary} 66%, ${palette.hot} 100%);">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Reset your password</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${palette.muted};">
                 Hello ${escapeHtml(name)}, we received a request to reset the password for your ${escapeHtml(brand.shortName)} account.
                 This works whether you sign in with email or Google. The link expires in 1 hour.
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
                   Set a new password
                 </a>
               </td>
             </tr>
             <tr>
-              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${BRAND.muted};">
+              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${palette.muted};">
                 If you did not request this, you can ignore this email. Your password will stay the same.
               </td>
             </tr>
@@ -627,6 +628,7 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 }
 
 function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const palette = brandForRender(vars).palette
 	const ticketId = vars.ticketId?.trim() || ""
 	const ticketCode = vars.ticketCode?.trim() || "your support ticket"
 	const ticketSubject = vars.subject?.trim() || "Support request"
@@ -653,32 +655,32 @@ function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): R
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px;background:linear-gradient(90deg,${BRAND.primary} 0%,${BRAND.accent} 33%,${BRAND.secondary} 66%,${BRAND.hot} 100%);">&nbsp;</td>
+              <td style="height:5px;background:linear-gradient(90deg,${palette.primary} 0%,${palette.accent} 33%,${palette.secondary} 66%,${palette.hot} 100%);">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">Your support ticket status was updated</h1>
               </td>
             </tr>
             <tr>
-              <td style="padding:16px 32px 0;font-size:14px;line-height:1.7;color:${BRAND.muted};">
-                <div><strong style="color:${BRAND.text};">Ticket:</strong> ${escapeHtml(ticketCode)}</div>
-                <div><strong style="color:${BRAND.text};">Subject:</strong> ${escapeHtml(ticketSubject)}</div>
-                <div><strong style="color:${BRAND.text};">Category:</strong> ${escapeHtml(category)}</div>
-                <div><strong style="color:${BRAND.text};">Previous status:</strong> ${escapeHtml(previousStatus)}</div>
-                <div><strong style="color:${BRAND.text};">New status:</strong> ${escapeHtml(newStatus)}</div>
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.7;color:${palette.muted};">
+                <div><strong style="color:${palette.text};">Ticket:</strong> ${escapeHtml(ticketCode)}</div>
+                <div><strong style="color:${palette.text};">Subject:</strong> ${escapeHtml(ticketSubject)}</div>
+                <div><strong style="color:${palette.text};">Category:</strong> ${escapeHtml(category)}</div>
+                <div><strong style="color:${palette.text};">Previous status:</strong> ${escapeHtml(previousStatus)}</div>
+                <div><strong style="color:${palette.text};">New status:</strong> ${escapeHtml(newStatus)}</div>
               </td>
             </tr>
             <tr>
               <td align="center" style="padding:28px 32px;">
-                <a href="${escapeHtml(ticketUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">View ticket</a>
+                <a href="${escapeHtml(ticketUrl)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">View ticket</a>
               </td>
             </tr>
           </table>
@@ -730,6 +732,7 @@ function renderNoticeEmail(args: {
 	cta?: { label: string; url: string }
 	footerNote?: string
 }): RenderedEmail {
+	const palette = currentBrand().palette
 	const rows = (args.rows ?? []).filter(r => r.value.trim().length > 0)
 	const year = new Date().getFullYear()
 
@@ -752,35 +755,35 @@ function renderNoticeEmail(args: {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(args.subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+  <body style="margin:0;padding:0;background:${palette.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${palette.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${palette.bg};padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${palette.card};border:1px solid ${palette.border};border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="height:5px;background:linear-gradient(90deg,${BRAND.primary} 0%,${BRAND.accent} 33%,${BRAND.secondary} 66%,${BRAND.hot} 100%);">&nbsp;</td>
+              <td style="height:5px;background:linear-gradient(90deg,${palette.primary} 0%,${palette.accent} 33%,${palette.secondary} 66%,${palette.hot} 100%);">&nbsp;</td>
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(currentBrand().name)}</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${palette.primary};">${escapeHtml(currentBrand().name)}</div>
                 <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">${escapeHtml(args.heading)}</h1>
               </td>
             </tr>
             ${
 							args.intro
 								? `<tr>
-              <td style="padding:14px 32px 0;font-size:14px;line-height:1.7;color:${BRAND.muted};">${escapeHtml(args.intro)}</td>
+              <td style="padding:14px 32px 0;font-size:14px;line-height:1.7;color:${palette.muted};">${escapeHtml(args.intro)}</td>
             </tr>`
 								: ""
 						}
             ${
 							rows.length > 0
 								? `<tr>
-              <td style="padding:16px 32px 0;font-size:14px;line-height:1.9;color:${BRAND.muted};">
+              <td style="padding:16px 32px 0;font-size:14px;line-height:1.9;color:${palette.muted};">
                 ${rows
 									.map(
 										r =>
-											`<div><strong style="color:${BRAND.text};">${escapeHtml(r.label)}:</strong> ${escapeHtml(r.value)}</div>`
+											`<div><strong style="color:${palette.text};">${escapeHtml(r.label)}:</strong> ${escapeHtml(r.value)}</div>`
 									)
 									.join("\n                ")}
               </td>
@@ -791,8 +794,8 @@ function renderNoticeEmail(args: {
 							args.callout?.value.trim()
 								? `<tr>
               <td style="padding:18px 32px 0;">
-                <div style="background:${BRAND.surface};border:1px solid ${BRAND.border};border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;color:${BRAND.muted};">
-                  <strong style="color:${BRAND.text};">${escapeHtml(args.callout.label)}</strong><br>${escapeHtml(args.callout.value)}
+                <div style="background:${palette.surface};border:1px solid ${palette.border};border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;color:${palette.muted};">
+                  <strong style="color:${palette.text};">${escapeHtml(args.callout.label)}</strong><br>${escapeHtml(args.callout.value)}
                 </div>
               </td>
             </tr>`
@@ -802,7 +805,7 @@ function renderNoticeEmail(args: {
 							args.cta
 								? `<tr>
               <td align="center" style="padding:28px 32px 8px;">
-                <a href="${escapeHtml(args.cta.url)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">${escapeHtml(args.cta.label)}</a>
+                <a href="${escapeHtml(args.cta.url)}" style="display:inline-block;background:${palette.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">${escapeHtml(args.cta.label)}</a>
               </td>
             </tr>`
 								: ""
@@ -810,18 +813,18 @@ function renderNoticeEmail(args: {
             ${
 							args.footerNote
 								? `<tr>
-              <td style="padding:16px 32px 0;font-size:13px;line-height:1.7;color:${BRAND.muted};">${escapeHtml(args.footerNote)}</td>
+              <td style="padding:16px 32px 0;font-size:13px;line-height:1.7;color:${palette.muted};">${escapeHtml(args.footerNote)}</td>
             </tr>`
 								: ""
 						}
             <tr>
               <td style="padding:24px 32px 28px 32px;">
-                <div style="height:1px;background:${BRAND.border};line-height:1px;font-size:0;">&nbsp;</div>
-                <div style="margin-top:16px;text-align:center;font-size:12px;line-height:1.7;color:${BRAND.muted};">
+                <div style="height:1px;background:${palette.border};line-height:1px;font-size:0;">&nbsp;</div>
+                <div style="margin-top:16px;text-align:center;font-size:12px;line-height:1.7;color:${palette.muted};">
                   &copy; ${year} ${escapeHtml(currentBrand().operator)}. All rights reserved.<br>
-                  <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Privacy Policy</a>
+                  <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${palette.muted};text-decoration:underline;">Privacy Policy</a>
                   &nbsp;&nbsp;|&nbsp;&nbsp;
-                  <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Terms of Use</a>
+                  <a href="${escapeHtml(termsUrl())}" style="color:${palette.muted};text-decoration:underline;">Terms of Use</a>
                 </div>
               </td>
             </tr>

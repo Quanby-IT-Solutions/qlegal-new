@@ -1,3 +1,5 @@
+import { brandById } from "@/common/brand/brand"
+import { runWithBrand } from "@/common/brand/brand-context"
 import { env } from "@/config/env.config"
 
 import { ResendEmailAdapter } from "./resend-email.adapter"
@@ -23,6 +25,43 @@ describe("ResendEmailAdapter sender resolution", () => {
 		mutableEnv.RESEND_API_KEY = "re_test"
 		global.fetch = fetchMock as unknown as typeof fetch
 		fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => "" })
+	})
+
+	it("signs mail as the brand the request came through (SET-3)", async () => {
+		// Reported from a NotarioPH inbox: the login-code mail read correctly and arrived
+		// from "Quanby Legal". Only the welcome ever passed a sender name, so everything
+		// else fell through to one process-wide env value — the part of a message a reader
+		// sees before they open it.
+		mutableEnv.RESEND_FROM_EMAIL = "Quanby Legal <noreply@quanbyit.com>"
+
+		await runWithBrand(brandById("notarioph"), () =>
+			adapter.sendTransactional("someone@example.test", "login_mfa_otp", {
+				otp: "123456",
+				name: "Ada",
+			})
+		)
+
+		const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")) as {
+			from: string
+			subject: string
+		}
+		expect(body.from).toBe('"NotarioPH" <noreply@quanbyit.com>')
+		// The verified address is untouched; only the name in front of it is the brand's.
+		expect(body.subject).toBe("Your NotarioPH login code")
+	})
+
+	it("keeps the configured sender when no brand is in scope", async () => {
+		mutableEnv.RESEND_FROM_EMAIL = "Quanby Legal <noreply@quanbyit.com>"
+
+		await adapter.sendTransactional("someone@example.test", "login_mfa_otp", {
+			otp: "123456",
+			name: "Ada",
+		})
+
+		const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? "{}")) as {
+			from: string
+		}
+		expect(body.from).toBe("Quanby Legal <noreply@quanbyit.com>")
 	})
 
 	it("refuses to send when RESEND_FROM_EMAIL is unset", async () => {

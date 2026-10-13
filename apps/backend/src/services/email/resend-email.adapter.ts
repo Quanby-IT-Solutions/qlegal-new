@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 
+import { currentBrandOrNull } from "@/common/brand/brand-context"
 import { env } from "@/config/env.config"
 
 import {
@@ -17,7 +18,9 @@ import { renderTransactionalEmail } from "./transactional-templates"
  * only when a caller knows which brand the message is for.
  */
 function brandedFrom(from: string, fromName?: string): string {
-	const name = fromName?.trim()
+	// The caller's brand, else the request's: only the welcome ever passed one, so every
+	// other NotarioPH mail arrived from "Quanby Legal" (`SET-3`).
+	const name = fromName?.trim() || currentBrandOrNull()?.emailFromName
 	if (!name) return from
 	const address = from.match(/<([^>]+)>/)?.[1]?.trim() ?? from.trim()
 	return `"${name}" <${address}>`
