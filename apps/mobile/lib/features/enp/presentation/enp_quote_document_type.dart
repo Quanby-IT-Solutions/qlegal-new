@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_readable_width.dart';
 
 // Keep aligned with web document-instrument-options.ts and LEGAL_TEMPLATES.
 // l10n-exempt-start: wire values sent to the server and mirrored from web; the label is quoteInstrumentLabel below
@@ -85,49 +86,51 @@ class EnpQuoteDocumentType extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => FormField<String>(
-    key: ValueKey(value),
-    initialValue: value,
-    validator: (v) => v == null || !options.containsKey(v)
-        ? context.l10n.enpQuoteSelectDocumentType
-        : null,
-    builder: (field) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(context.l10n.enpQuoteDocTypeLabel),
-        const SizedBox(height: AppSpacing.xs),
-        OutlinedButton(
-          onPressed: !enabled
-              ? null
-              : () async {
-                  final selected = await showDialog<String>(
-                    context: context,
-                    builder: (_) =>
-                        _TypePicker(options: options, selected: value),
-                  );
-                  if (selected != null) {
-                    field.didChange(selected);
-                    onChanged(selected);
-                  }
-                },
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  options[value] ?? context.l10n.enpQuoteDocTypeSelect,
+  Widget build(BuildContext context) => QReadableWidth(
+    child: FormField<String>(
+      key: ValueKey(value),
+      initialValue: value,
+      validator: (v) => v == null || !options.containsKey(v)
+          ? context.l10n.enpQuoteSelectDocumentType
+          : null,
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.enpQuoteDocTypeLabel),
+          const SizedBox(height: AppSpacing.xs),
+          OutlinedButton(
+            onPressed: !enabled
+                ? null
+                : () async {
+                    final selected = await showDialog<String>(
+                      context: context,
+                      builder: (_) =>
+                          _TypePicker(options: options, selected: value),
+                    );
+                    if (selected != null) {
+                      field.didChange(selected);
+                      onChanged(selected);
+                    }
+                  },
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    options[value] ?? context.l10n.enpQuoteDocTypeSelect,
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              const Icon(Icons.unfold_more),
-            ],
+                const SizedBox(width: AppSpacing.xs),
+                const Icon(Icons.unfold_more),
+              ],
+            ),
           ),
-        ),
-        if (field.hasError)
-          Text(
-            field.errorText!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-      ],
+          if (field.hasError)
+            Text(
+              field.errorText!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
     ),
   );
 }

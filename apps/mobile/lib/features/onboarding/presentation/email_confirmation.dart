@@ -73,32 +73,34 @@ class EmailConfirmationGate extends ConsumerWidget {
     final Widget body = SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text(
-                l10n.gateEmailTitle,
-                style: theme.textTheme.headlineSmall,
+        child: QReadableWidth(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.gateEmailTitle,
+                  style: theme.textTheme.headlineSmall,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                l10n.gateEmailBody,
+                style: theme.textTheme.bodyLarge,
                 textAlign: TextAlign.center,
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              l10n.gateEmailBody,
-              style: theme.textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            QButton.primary(
-              key: const Key('email-gate-confirm'),
-              label: l10n.homeConfirmEmailAction,
-              onPressed: () => confirmEmailFirst(context),
-              analyticsAction: 'email_gate_confirm',
-            ),
-          ],
+              const SizedBox(height: AppSpacing.lg),
+              QButton.primary(
+                key: const Key('email-gate-confirm'),
+                label: l10n.homeConfirmEmailAction,
+                onPressed: () => confirmEmailFirst(context),
+                analyticsAction: 'email_gate_confirm',
+              ),
+            ],
+          ),
         ),
       ),
     );

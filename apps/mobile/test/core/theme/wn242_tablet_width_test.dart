@@ -244,7 +244,6 @@ void main() {
         // SettingsScreen owns the scroll viewport and wraps these extracted children in
         // QReadableWidth; capping each child again would only duplicate that constraint.
         'lib/features/settings/presentation/widgets/settings_group.dart',
-        'lib/features/settings/presentation/widgets/privacy_right_widgets.dart',
         'lib/features/settings/presentation/widgets/settings_profile_summary.dart',
         // `WN-279` — the email-code switch is another row in that same Settings column,
         // inside a SettingsGroup like every other row there.

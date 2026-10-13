@@ -82,48 +82,54 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
     final l10n = context.l10n;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        scrollable: true,
-        title: Text(l10n.vidEnpExitTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.isConsultation
-                  ? l10n.vidEnpExitBodyConsultation
-                  : l10n.vidEnpExitBody,
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+      child: QReadableWidth(
+        child: AlertDialog(
+          scrollable: true,
+          title: Text(l10n.vidEnpExitTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.isConsultation
+                    ? l10n.vidEnpExitBodyConsultation
+                    : l10n.vidEnpExitBody,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
+              ],
+              const SizedBox(height: AppSpacing.xl),
+              QButton.secondary(
+                label: l10n.vidLeaveStay,
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).pop(false),
+                disabledReason: _busy ? l10n.vidEndSessionBusy : null,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              QButton.secondary(
+                label: l10n.vidLeaveConfirm,
+                onPressed: _busy ? null : () => Navigator.of(context).pop(true),
+                disabledReason: _busy ? l10n.vidEndSessionBusy : null,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              QButton.destructive(
+                label: l10n.vidEndSession,
+                onPressed: _end,
+                isLoading: _busy,
+                loadingLabel: l10n.vidEndSessionBusy,
               ),
             ],
-            const SizedBox(height: AppSpacing.xl),
-            QButton.secondary(
-              label: l10n.vidLeaveStay,
-              onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-              disabledReason: _busy ? l10n.vidEndSessionBusy : null,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            QButton.secondary(
-              label: l10n.vidLeaveConfirm,
-              onPressed: _busy ? null : () => Navigator.of(context).pop(true),
-              disabledReason: _busy ? l10n.vidEndSessionBusy : null,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            QButton.destructive(
-              label: l10n.vidEndSession,
-              onPressed: _end,
-              isLoading: _busy,
-              loadingLabel: l10n.vidEndSessionBusy,
-            ),
-          ],
+          ),
         ),
       ),
     );

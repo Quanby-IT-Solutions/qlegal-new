@@ -4,6 +4,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/shared/widgets/q_card.dart';
+import 'package:mobile/shared/widgets/q_readable_width.dart';
 import 'package:mobile/shared/widgets/q_tap_target.dart';
 
 /// What one document in the session is waiting for, in a word (`WN-294`).
@@ -112,44 +113,49 @@ class SessionDocumentQueueCard extends StatelessWidget {
       orElse: () => rows.first,
     );
 
-    return QCard(
-      tone: QCardTone.tinted,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.vidDocsQueueTitle(current.position, rows.length),
-              style: theme.textTheme.titleSmall,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          // A live region: the list moves to the next document on its own once one is
-          // signed, and a screen reader must be told rather than leave the change visible
-          // only to someone watching the rows (SF-30).
-          Semantics(
-            liveRegion: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                for (final SessionDocumentRow row in rows)
-                  _Row(key: Key('session-document-${row.position}'), row: row),
-              ],
-            ),
-          ),
-          if (rows.any(
-            (SessionDocumentRow row) => row.onOpen != null,
-          )) ...<Widget>[
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              l10n.vidDocsSwitchHint,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+    return QReadableWidth(
+      child: QCard(
+        tone: QCardTone.tinted,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.vidDocsQueueTitle(current.position, rows.length),
+                style: theme.textTheme.titleSmall,
               ),
             ),
+            const SizedBox(height: AppSpacing.xxs),
+            // A live region: the list moves to the next document on its own once one is
+            // signed, and a screen reader must be told rather than leave the change visible
+            // only to someone watching the rows (SF-30).
+            Semantics(
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  for (final SessionDocumentRow row in rows)
+                    _Row(
+                      key: Key('session-document-${row.position}'),
+                      row: row,
+                    ),
+                ],
+              ),
+            ),
+            if (rows.any(
+              (SessionDocumentRow row) => row.onOpen != null,
+            )) ...<Widget>[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                l10n.vidDocsSwitchHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

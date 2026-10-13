@@ -50,49 +50,51 @@ class _PeerProfileSheetState extends State<PeerProfileSheet> {
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            FutureBuilder<DmPeerProfile?>(
-              future: _profile,
-              builder: (BuildContext context, AsyncSnapshot<DmPeerProfile?> shot) {
-                if (shot.connectionState != ConnectionState.done) {
-                  return Semantics(
-                    liveRegion: true,
-                    label: l10n.msgProfileLoading,
-                    child: const Padding(
-                      padding: EdgeInsets.all(AppSpacing.lg),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                  );
-                }
-                if (shot.hasError) {
-                  return QGuidanceSlot(
-                    message: l10n.msgProfileFailed,
-                    action: QButton.secondary(
-                      label: l10n.shellRetryAction,
-                      // A block, not an arrow: an arrow would hand the Future
-                      // back to setState, which asserts and retries nothing.
-                      onPressed: () => setState(() {
-                        _profile = widget.load();
-                      }),
-                    ),
-                  );
-                }
-                final DmPeerProfile? profile = shot.data;
-                if (profile == null) {
-                  return QGuidanceSlot(message: l10n.msgProfileUnavailable);
-                }
-                return _Profile(profile: profile);
-              },
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            QButton.secondary(
-              label: l10n.msgProfileClose,
-              onPressed: widget.onClose,
-            ),
-          ],
+        child: QReadableWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              FutureBuilder<DmPeerProfile?>(
+                future: _profile,
+                builder: (BuildContext context, AsyncSnapshot<DmPeerProfile?> shot) {
+                  if (shot.connectionState != ConnectionState.done) {
+                    return Semantics(
+                      liveRegion: true,
+                      label: l10n.msgProfileLoading,
+                      child: const Padding(
+                        padding: EdgeInsets.all(AppSpacing.lg),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    );
+                  }
+                  if (shot.hasError) {
+                    return QGuidanceSlot(
+                      message: l10n.msgProfileFailed,
+                      action: QButton.secondary(
+                        label: l10n.shellRetryAction,
+                        // A block, not an arrow: an arrow would hand the Future
+                        // back to setState, which asserts and retries nothing.
+                        onPressed: () => setState(() {
+                          _profile = widget.load();
+                        }),
+                      ),
+                    );
+                  }
+                  final DmPeerProfile? profile = shot.data;
+                  if (profile == null) {
+                    return QGuidanceSlot(message: l10n.msgProfileUnavailable);
+                  }
+                  return _Profile(profile: profile);
+                },
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              QButton.secondary(
+                label: l10n.msgProfileClose,
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
         ),
       ),
     );
