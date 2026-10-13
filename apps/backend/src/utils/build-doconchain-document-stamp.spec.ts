@@ -234,9 +234,9 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.MCLE_no_period).toBe("VIII")
 		expect(stamp.notary_info.ULAS_compliance).toBe("N/A")
 		expect(stamp.notary_info.mode_of_notarization).toBe("IEN (In-Person Electronic Notarization)")
-		expect(stamp.notary_info.edst_header).toBeUndefined()
-		expect((stamp as Record<string, unknown>).signers).toBeUndefined()
-		expect((stamp as Record<string, unknown>).electronic_notary).toBeUndefined()
+		expect(stamp.notary_info.edst_header).toBe("")
+		expect((stamp as Record<string, unknown>).signers).toEqual([])
+		expect((stamp as Record<string, unknown>).electronic_notary).toBeDefined()
 		expect(stamp.notary_info.doc_no).toBe("56")
 		expect(stamp.notary_info.page_no).toBe("56")
 		expect(stamp.notary_info.book_no).toBe("6")
@@ -256,7 +256,7 @@ describe("DocOnChain seal date formatting", () => {
 	it("formats jurat certificate timestamps in Philippine time", () => {
 		const at = new Date("2026-08-18T02:24:15.000Z")
 		expect(formatDcDigitallySignedAt(at)).toBe(
-			"Digitally signed on 18 August 2026 / 10:24:15 (UTC+8:00)"
+			"18 August 2026 / 10:24:15 (UTC+8:00)"
 		)
 		expect(formatDcJuratDateSigned(at)).toBe("18th day of August, 2026")
 		expect(formatDcJuratDateSigned(new Date("2026-08-01T04:00:00.000Z"))).toBe(
@@ -322,7 +322,7 @@ describe("DocOnChain seal date formatting", () => {
 			signers: Record<string, string>[]
 		}
 		expect(stamp.electronic_notary).toEqual({
-			signed_at: "Digitally signed on 18 August 2026 / 10:24:15 (UTC+8:00)",
+			signed_at: "18 August 2026 / 10:24:15 (UTC+8:00)",
 			ip_location: "Mandaue City, Cebu, Philippines",
 			date_signed: "18th day of August, 2026",
 		})
@@ -345,6 +345,48 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.edst_payment_datetime).toBe("18.Aug.2026 10.31")
 		expect(stamp.notary_info.edst_atc_code).toBe("DS114")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
+	})
+
+	it("always sends electronic_notary, signers and eDST keys on the live layout", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: null,
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{ sessionMode: "remote", layout: "live" }
+		)
+		const stamp = JSON.parse(json) as {
+			electronic_notary: Record<string, string>
+			notary_info: Record<string, string>
+			signers: unknown[]
+		}
+		expect(stamp.electronic_notary.signed_at).toMatch(/\(UTC\+8:00\)$/)
+		expect(stamp.electronic_notary.ip_location).toBe("")
+		expect(stamp.signers).toEqual([])
+		expect(stamp.notary_info).toMatchObject({
+			edst_header: "",
+			edst_amount_paid: "",
+			edst_transaction_no: "",
+			edst_payment_datetime: "",
+			edst_atc_code: "",
+			edst_document_type: "",
+		})
 	})
 
 	it("builds presigned seal footer from ENP profile fields", () => {
