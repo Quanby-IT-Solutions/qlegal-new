@@ -160,6 +160,9 @@ function UploadDocumentDialogShell({
 		| typeof FIRM_TRUST_POINTS
 		| typeof DIRECT_ENP_TRUST_POINTS
 }) {
+	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
+	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -179,7 +182,7 @@ function UploadDocumentDialogShell({
 							</div>
 							<div className="min-w-0 space-y-1">
 								<DialogTitle className="text-lg tracking-tight sm:text-xl">
-									{lockConsultationRen || lockedPurpose === "consultation"
+									{isConsultation
 										? "Book a Consultation"
 										: lockNotarizationRen
 											? "Upload for Notarization"
@@ -188,16 +191,29 @@ function UploadDocumentDialogShell({
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									{guestMode
 										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-										: lockConsultationRen || lockedPurpose === "consultation"
+										: isConsultation
 											? lockedEnp
 												? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
-												: "Remote consultation (REN) with a lawyer. Documents are optional — attach anything you want them to read first."
+												: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
 											: lockedEnp
 												? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 												: isFirmClient
 													? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
 													: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
 								</DialogDescription>
+								{/*
+								 * The invitation, under the instructions.
+								 *
+								 * Only when no lawyer has been chosen yet — arriving from a lawyer's own
+								 * profile, "connect with an available lawyer" is advice you have already
+								 * taken. `DialogDescription` is one paragraph, so this sits beside it.
+								 */}
+								{isConsultation && !lockedEnp && !guestMode ? (
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										Need expert guidance? Connect with an available lawyer for consultation and
+										professional advice.
+									</p>
+								) : null}
 							</div>
 						</div>
 						{guestMode ? null : (
