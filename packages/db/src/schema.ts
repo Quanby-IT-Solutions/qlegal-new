@@ -1358,6 +1358,7 @@ export const fileObjects = createTable(
 				| "enp_commission_certificate"
 				| "profile_photo"
 				| "quote_payment_proof"
+				| "qredit_purchase_proof"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
