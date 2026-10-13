@@ -78,6 +78,7 @@ import {
 	appointmentDocumentTypes,
 	appointmentReassignmentProposals,
 	appointments,
+	auditEvents,
 	clientProfiles,
 	documentReviewRequestFiles,
 	documentReviewRequests,
@@ -192,7 +193,20 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
-import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
+import {
+	ABANDONED_SESSION_AUDIT_EVENT,
+	ABANDONED_SESSION_BATCH_LIMIT,
+	ABANDONED_SESSION_GRACE_MINUTES,
+	ABANDONED_SESSION_REASON,
+	type AbandonedSessionCandidate,
+	abandonedSessionCutoff,
+} from "./lib/abandoned-session"
+import {
+	computeCanStart,
+	DEFAULT_APPOINTMENT_DURATION_MINUTES,
+	formatRenMeetingStartBlockedMessage,
+	scheduledSessionEnd,
+} from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import { describeSigningSetupFailure } from "./lib/describe-signing-setup-failure"
 import {
@@ -5366,6 +5380,136 @@ export class AppointmentsService {
 			})
 		)
 		return { status: "applied" }
+	}
+
+	/**
+	 * PAL-127: `in_session` appointments whose scheduled end passed more than
+	 * {@link ABANDONED_SESSION_GRACE_MINUTES} minutes ago. These are only CANDIDATES: the caller
+	 * must still prove nobody is connected before ending one.
+	 *
+	 * Legacy commission hearings are excluded; `CommissionHearingsService` owns their lifecycle.
+	 */
+	async listAbandonedSessionCandidates(
+		now = new Date(),
+		limit = ABANDONED_SESSION_BATCH_LIMIT
+	): Promise<AbandonedSessionCandidate[]> {
+		const rows = await db
+			.select({
+				id: appointments.id,
+				scheduledAt: appointments.scheduledAt,
+				durationMinutes: appointments.durationMinutes,
+			})
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "in_session"),
+					ne(appointments.kind, "commission_hearing"),
+					// Coarse SQL pre-filter with the same end rule as scheduledSessionEnd().
+					sql`${appointments.scheduledAt} + (CASE WHEN ${appointments.durationMinutes} > 0 THEN ${appointments.durationMinutes} ELSE ${DEFAULT_APPOINTMENT_DURATION_MINUTES} END) * interval '1 minute' < NOW() - interval '1 minute' * ${ABANDONED_SESSION_GRACE_MINUTES}`
+				)
+			)
+			.orderBy(asc(appointments.scheduledAt))
+			.limit(limit)
+
+		const cutoffMs = abandonedSessionCutoff(now).getTime()
+		const due = rows.filter(
+			r => scheduledSessionEnd(r.scheduledAt, r.durationMinutes).getTime() < cutoffMs
+		)
+		if (due.length === 0) return []
+
+		const ids = due.map(r => r.id)
+		const [rooms, openSessions] = await Promise.all([
+			db
+				.select({
+					appointmentId: sessionRooms.appointmentId,
+					livekitRoomName: sessionRooms.livekitRoomName,
+				})
+				.from(sessionRooms)
+				.where(and(inArray(sessionRooms.appointmentId, ids), isNull(sessionRooms.endedAt))),
+			db
+				.select({ appointmentId: livekitParticipantSessions.appointmentId })
+				.from(livekitParticipantSessions)
+				.where(
+					and(
+						inArray(livekitParticipantSessions.appointmentId, ids),
+						eq(livekitParticipantSessions.open, true)
+					)
+				),
+		])
+
+		return due.map(r => ({
+			appointmentId: r.id,
+			liveRoomNames: rooms.filter(x => x.appointmentId === r.id).map(x => x.livekitRoomName),
+			openParticipantSessions: openSessions.filter(x => x.appointmentId === r.id).length,
+		}))
+	}
+
+	/**
+	 * PAL-127: end an abandoned `in_session` appointment as the system. Idempotent: the update is
+	 * guarded on `status = 'in_session'`, so a second call (or a manual End that raced us) is a no-op.
+	 *
+	 * Deliberately NOT the manual End path. That path requires the assigned ENP, a completed
+	 * payment and ENB signing readiness, then bills tokens and writes the notarial registry:
+	 * all of which assert that a notarial act finished, which an abandoned session never proves.
+	 * This closes the session (status, room, recording, LiveKit usage), records why in
+	 * `audit_events`, and tells open apps. No refunds, fees, tokens or registry entries.
+	 */
+	async endAbandonedSession(
+		appointmentId: string,
+		now = new Date()
+	): Promise<{ status: "ended" } | { status: "skipped"; reason: string }> {
+		const [updated] = await db
+			.update(appointments)
+			.set({ status: "ended", canStart: false, canRejoin: false, updatedAt: now })
+			.where(and(eq(appointments.id, appointmentId), eq(appointments.status, "in_session")))
+			.returning()
+		if (!updated) return { status: "skipped", reason: "Appointment is no longer in session." }
+
+		try {
+			await this.sessions.endRoomForAppointment(appointmentId)
+		} catch (e) {
+			// The status change already committed; a room that fails to close must not hide that.
+			this.log.warn(
+				`abandoned session ${appointmentId}: room close failed: ${e instanceof Error ? e.message : String(e)}`
+			)
+		}
+
+		try {
+			await db.insert(auditEvents).values({
+				actorUserId: null,
+				eventType: ABANDONED_SESSION_AUDIT_EVENT,
+				targetTable: "appointments",
+				targetId: appointmentId,
+				payload: {
+					reason: ABANDONED_SESSION_REASON,
+					scheduledEndAt: scheduledSessionEnd(
+						updated.scheduledAt,
+						updated.durationMinutes
+					).toISOString(),
+					graceMinutes: ABANDONED_SESSION_GRACE_MINUTES,
+				},
+			})
+		} catch (e) {
+			this.log.warn(
+				`abandoned session ${appointmentId}: audit write failed: ${e instanceof Error ? e.message : String(e)}`
+			)
+		}
+
+		const payload = buildAppointmentUpdatedPayload({ appointmentId, status: "ended" })
+		this.events.emitToUser(updated.clientUserId, "appointments:updated", payload)
+		if (updated.enpUserId !== updated.clientUserId) {
+			this.events.emitToUser(updated.enpUserId, "appointments:updated", payload)
+		}
+		this.notifySecretaryUsersForEnp(updated.enpUserId, "appointments:updated", payload)
+
+		this.log.log(
+			JSON.stringify({
+				event: "abandoned_session_ended",
+				appointmentId,
+				reason: ABANDONED_SESSION_REASON,
+			})
+		)
+		return { status: "ended" }
 	}
 
 	async computeMeetingSessionFeeTotal(appointmentId: string): Promise<number> {
