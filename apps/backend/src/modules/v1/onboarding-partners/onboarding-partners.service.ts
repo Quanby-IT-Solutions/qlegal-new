@@ -60,10 +60,11 @@ export class OnboardingPartnersService implements OnModuleInit {
 	}
 
 	private async ensureDefaultPartners() {
-		const [{ n }] = await db
+		const [existing] = await db
 			.select({ n: count() })
 			.from(onboardingPartners)
 			.where(eq(onboardingPartners.platformId, DEFAULT_PLATFORM_ID))
+		const n = existing?.n ?? 0
 		if (Number(n) > 0) return
 
 		const now = new Date()

@@ -27,6 +27,7 @@ import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { ensureClientPersonalSubOrgId } from "@/common/session/resolve-user-workspace"
 import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -573,6 +574,7 @@ export class CommissionHearingsService {
 		const tokensRequired = HEARING_FEE_TOKENS
 		const finalIntent = await db.transaction(async tx => {
 			const now = new Date()
+			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(row.applicantUserId)
 			await tx
 				.update(paymentIntents)
 				.set({ status: "cancelled", updatedAt: now })
@@ -587,7 +589,12 @@ export class CommissionHearingsService {
 			const [wallet] = await tx
 				.select()
 				.from(clientTokenWallets)
-				.where(eq(clientTokenWallets.userId, row.applicantUserId))
+				.where(
+					and(
+						eq(clientTokenWallets.userId, row.applicantUserId),
+						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					)
+				)
 				.limit(1)
 			const available = wallet?.availableTokens ?? 0
 			if (available < tokensRequired) {
@@ -607,10 +614,16 @@ export class CommissionHearingsService {
 						purchasedTokens: Math.max(0, wallet.purchasedTokens - fromPurchased),
 						updatedAt: now,
 					})
-					.where(eq(clientTokenWallets.userId, row.applicantUserId))
+					.where(
+						and(
+							eq(clientTokenWallets.userId, row.applicantUserId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
 			} else {
 				await tx.insert(clientTokenWallets).values({
 					userId: row.applicantUserId,
+					workspaceSubOrgId,
 					availableTokens,
 					tokenDebt: 0,
 					createdAt: now,
@@ -646,6 +659,7 @@ export class CommissionHearingsService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: row.applicantUserId,
+				workspaceSubOrgId,
 				amountTokens: -tokensRequired,
 				balanceAfterTokens: availableTokens,
 				entryType: "hearing_apply" satisfies ClientTokenLedgerEntryType,
@@ -1071,10 +1085,16 @@ export class CommissionHearingsService {
 
 		let tokensAvailable = 0
 		if (applicantUserId) {
+			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(applicantUserId)
 			const [wallet] = await db
 				.select({ availableTokens: clientTokenWallets.availableTokens })
 				.from(clientTokenWallets)
-				.where(eq(clientTokenWallets.userId, applicantUserId))
+				.where(
+					and(
+						eq(clientTokenWallets.userId, applicantUserId),
+						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					)
+				)
 				.limit(1)
 			tokensAvailable = Math.max(0, wallet?.availableTokens ?? 0)
 		}
