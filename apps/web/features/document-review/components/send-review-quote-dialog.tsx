@@ -293,8 +293,10 @@ export function SendReviewQuoteDialog({
 				...(draft.consultationFeePhp !== undefined
 					? { consultationFeePhp: draft.consultationFeePhp }
 					: {}),
+				// One place, for every consultation quote: the undertaking travels with the quote.
 				...(isConsultation
 					? {
+							professionalAcknowledgmentAccepted: lawyerDisclaimerAccepted,
 							durationMinutes: clampConsultationDurationMinutes(
 								draft.durationMinutes ?? consultationDurationMinutes
 							),
