@@ -40,6 +40,9 @@ const buyer = {
 	phoneE164: "+639171234567",
 	enpSubOrgId: SOLO_ID,
 	enpFirmSubOrgId: FIRM_ID,
+	globalProfileId: "global-1",
+	globalBillerooCompanyCode: null,
+	globalBillerooCompanySyncedAt: null,
 	enpBillerooCompanyCode: null,
 	enpBillerooCompanySyncedAt: null,
 }
@@ -56,12 +59,18 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 	let service: BillerooService
 	let ensureFirm: jest.SpyInstance
 	let ensureEnp: jest.SpyInstance
+	let ensureGlobalEnp: jest.SpyInstance
 
 	beforeEach(() => {
 		configured = true
 		subOrgRows = []
+		upsertCompanies.mockReset()
+		upsertCompanies.mockResolvedValue(undefined)
 		service = new BillerooService()
 		jest.spyOn(service as never, "loadBuyerProfile").mockResolvedValue(buyer as never)
+		ensureGlobalEnp = jest
+			.spyOn(service as never, "ensureGlobalEnpCompanyCode")
+			.mockResolvedValue({ companyCode: "E1X", needsAllocate: true, syncedAt: null } as never)
 		ensureFirm = jest.spyOn(service as never, "ensureFirmCompany").mockResolvedValue({
 			...contact,
 			companyCode: allocateBillerooFirmCompanyCode(FIRM_ID),
@@ -145,5 +154,19 @@ describe("BillerooService.ensureCompanyForQuote", () => {
 		})
 		expect(solo).toMatchObject({ owner: "enp", firmSubOrgId: null, companyName: "Ana Cruz" })
 		expect(solo.companyCode).toHaveLength(3)
+	})
+
+	it("resolves personal companies through the global profile merchant", async () => {
+		ensureEnp.mockRestore()
+		ensureGlobalEnp.mockResolvedValueOnce({
+			companyCode: "G1P",
+			needsAllocate: false,
+			syncedAt: new Date("2026-10-01T00:00:00Z"),
+		} as never)
+
+		const result = await service.ensureCompanyForQuote("enp-1", null)
+
+		expect(result).toMatchObject({ owner: "enp", companyCode: "G1P" })
+		expect(upsertCompanies).not.toHaveBeenCalled()
 	})
 })

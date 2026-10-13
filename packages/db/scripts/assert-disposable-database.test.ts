@@ -30,12 +30,10 @@ describe("isDisposableDatabaseName", () => {
 })
 
 describe("assertSeedDatabaseUrl", () => {
-	for (const databaseName of ["q-legal-new", "turbo-template"]) {
+	for (const databaseName of ["q-legal-new", "turbo-template", "merged_qlegal"]) {
 		it(`accepts the named local development database ${databaseName}`, () => {
 			assert.doesNotThrow(() =>
-				assertSeedDatabaseUrl(
-					`postgres://postgres:postgres@localhost:5432/${databaseName}`
-				)
+				assertSeedDatabaseUrl(`postgres://postgres:postgres@localhost:5432/${databaseName}`)
 			)
 		})
 	}
@@ -48,10 +46,7 @@ describe("assertSeedDatabaseUrl", () => {
 
 	it("rejects the development database on a remote host", () => {
 		assert.throws(
-			() =>
-				assertSeedDatabaseUrl(
-					"postgres://postgres:postgres@prod.example.com:5432/q-legal-new"
-				),
+			() => assertSeedDatabaseUrl("postgres://postgres:postgres@prod.example.com:5432/q-legal-new"),
 			/non-local database host "prod.example.com"/
 		)
 	})
@@ -102,7 +97,8 @@ describe("assertDisposableDatabaseUrl", () => {
 })
 
 describe("assertPushTargetAllowed", () => {
-	const shared = "postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+	const shared =
+		"postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
 
 	it("lets a local push through without being asked", () => {
 		assert.doesNotThrow(() =>

@@ -152,9 +152,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					<CardHeader>
 						<CardTitle className="text-base">No action needed here</CardTitle>
 						<CardDescription>
-							Your notarial acknowledgment was recorded before you signed the document. Your
-							Blockchain signature is written to the Electronic Notarial Book automatically when the
-							notary seals the document. You may close this page.
+							Your document signature and acknowledgment are reused automatically from DocOnChain
+							for the Electronic Notarial Book after the notary applies the ENP seal. You may close
+							this page.
 						</CardDescription>
 					</CardHeader>
 				</Card>

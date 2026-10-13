@@ -33,8 +33,8 @@ import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isUsableImageDataUrl } from "@/common/media/image-data-url"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
@@ -128,12 +128,22 @@ export class MeetingEnbSigningService {
 	}
 
 	async assertReadyToEndSession(appointmentId: string): Promise<void> {
-		const [apt] = await db
+		let [apt] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+
+		if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+			const [freshApt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (freshApt) apt = freshApt
+		}
 
 		if (
 			!(await this.isAllDocumentSigningComplete(appointmentId, apt.enpUserId, {
@@ -731,34 +741,9 @@ export class MeetingEnbSigningService {
 			return
 		}
 
-		// **A party who is present signs their own entry** (`WN-238`).
-		//
-		// What follows records a principal's or witness's notarial book entry for them:
-		// their e-sign signature is fetched from the provider and their acknowledgement is
-		// inferred from the attestation they gave before signing the document. During a
-		// live session that emptied `myPending` a second or two after the control appeared
-		// — reported from a device three times as "the Sign the notarial book button
-		// disappeared" — and the entry was filed under their name without them.
-		//
-		// Reusing the provider signature is right; it is the mark they already made, and
-		// asking for a second, different one would put two signatures behind one act. The
-		// acknowledgement is the part that is theirs to give, and the register is the last
-		// place to infer it.
-		//
-		// **Still a backstop once the meeting is over.** A session that ended with entries
-		// outstanding cannot be reconvened, and an act stranded there is worse than one
-		// recorded from what the party already signed. `assertReadyToEndSession` refuses to
-		// end a session with a pending entry, so reaching this with `ended` means the
-		// meeting was closed some other way — which is exactly when a backstop earns its
-		// keep.
-		if (apt.status === "in_session") {
-			this.log.debug(
-				`ENB auto-record held appointment=${appointmentId}: ${pending.length} entr` +
-					`${pending.length === 1 ? "y" : "ies"} belong to parties still in the session`
-			)
-			return
-		}
-
+		// DocOnChain IEN/REN already collected the party's document signature and the
+		// pre-sign notarial attestation. The ENB row should reuse those records instead of
+		// asking for a second in-app signature or another acknowledgment click.
 		const now = new Date()
 		let recorded = 0
 		for (const row of pending) {

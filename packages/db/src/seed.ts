@@ -11,6 +11,7 @@ import {
 	accounts,
 	clientProfiles,
 	enpProfiles,
+	platforms,
 	schema,
 	subOrgs,
 	tickets,
@@ -18,6 +19,7 @@ import {
 	users,
 } from "./schema.js"
 
+const SEED_PLATFORM_ID = "qlegal"
 const ADMIN_USER_ID = "seed-user-admin"
 const ADMIN_ACCOUNT_ID = "seed-account-admin-credential"
 const ADMIN_NAME = "Electronic Notary Administrator"
@@ -79,6 +81,7 @@ async function seedDatabase() {
 	const seedUsers: Array<typeof users.$inferInsert> = [
 		{
 			id: ADMIN_USER_ID,
+			platformId: SEED_PLATFORM_ID,
 			name: ADMIN_NAME,
 			email: ADMIN_EMAIL,
 			emailVerified: true,
@@ -90,6 +93,7 @@ async function seedDatabase() {
 		},
 		{
 			id: PRINCIPAL_ONE_USER_ID,
+			platformId: SEED_PLATFORM_ID,
 			name: PRINCIPAL_ONE_NAME,
 			email: PRINCIPAL_ONE_EMAIL,
 			emailVerified: true,
@@ -101,6 +105,7 @@ async function seedDatabase() {
 		},
 		{
 			id: PRINCIPAL_TWO_USER_ID,
+			platformId: SEED_PLATFORM_ID,
 			name: PRINCIPAL_TWO_NAME,
 			email: PRINCIPAL_TWO_EMAIL,
 			emailVerified: true,
@@ -112,6 +117,7 @@ async function seedDatabase() {
 		},
 		{
 			id: ENP_USER_ID,
+			platformId: SEED_PLATFORM_ID,
 			name: ENP_NAME,
 			email: ENP_EMAIL,
 			emailVerified: true,
@@ -123,6 +129,7 @@ async function seedDatabase() {
 		},
 		{
 			id: "seed-user-alex",
+			platformId: SEED_PLATFORM_ID,
 			name: "Alex Johnson",
 			email: "alex@turbo-template.local",
 			emailVerified: true,
@@ -134,6 +141,7 @@ async function seedDatabase() {
 		},
 		{
 			id: "seed-user-sam",
+			platformId: SEED_PLATFORM_ID,
 			name: "Sam Rivera",
 			email: "sam@turbo-template.local",
 			emailVerified: true,
@@ -155,6 +163,7 @@ async function seedDatabase() {
 	const seedAccounts: Array<typeof accounts.$inferInsert> = await Promise.all(
 		seedCredentialInputs.map(async credential => ({
 			id: credential.id,
+			platformId: SEED_PLATFORM_ID,
 			accountId: credential.userId,
 			providerId: "credential" as const,
 			userId: credential.userId,
@@ -167,6 +176,7 @@ async function seedDatabase() {
 	const seedSubOrgs: Array<typeof subOrgs.$inferInsert> = [
 		{
 			id: PRINCIPAL_ONE_SUB_ORG_ID,
+			platformId: SEED_PLATFORM_ID,
 			ownerId: PRINCIPAL_ONE_USER_ID,
 			name: `${PRINCIPAL_ONE_NAME} Personal Workspace`,
 			kind: "personal",
@@ -176,6 +186,7 @@ async function seedDatabase() {
 		},
 		{
 			id: PRINCIPAL_TWO_SUB_ORG_ID,
+			platformId: SEED_PLATFORM_ID,
 			ownerId: PRINCIPAL_TWO_USER_ID,
 			name: `${PRINCIPAL_TWO_NAME} Personal Workspace`,
 			kind: "personal",
@@ -185,6 +196,7 @@ async function seedDatabase() {
 		},
 		{
 			id: ENP_SUB_ORG_ID,
+			platformId: SEED_PLATFORM_ID,
 			ownerId: ENP_USER_ID,
 			name: "Reyes Notarial Office",
 			kind: "firm",
@@ -196,6 +208,7 @@ async function seedDatabase() {
 
 	const seedClientProfiles: Array<typeof clientProfiles.$inferInsert> = [
 		{
+			platformId: SEED_PLATFORM_ID,
 			userId: PRINCIPAL_ONE_USER_ID,
 			subOrgId: PRINCIPAL_ONE_SUB_ORG_ID,
 			firstName: "Maria",
@@ -213,6 +226,7 @@ async function seedDatabase() {
 			updatedAt: now,
 		},
 		{
+			platformId: SEED_PLATFORM_ID,
 			userId: PRINCIPAL_TWO_USER_ID,
 			subOrgId: PRINCIPAL_TWO_SUB_ORG_ID,
 			firstName: "Juan",
@@ -233,6 +247,7 @@ async function seedDatabase() {
 
 	const seedEnpProfiles: Array<typeof enpProfiles.$inferInsert> = [
 		{
+			platformId: SEED_PLATFORM_ID,
 			userId: ENP_USER_ID,
 			subOrgId: ENP_SUB_ORG_ID,
 			prefix: "Atty.",
@@ -347,6 +362,31 @@ async function seedDatabase() {
 
 	try {
 		await db.transaction(async tx => {
+			await tx
+				.insert(platforms)
+				.values({
+					id: SEED_PLATFORM_ID,
+					slug: "qlegal",
+					name: "QLegal",
+					brandName: "QLegal",
+					publicOrigin: null,
+					status: "active",
+					deletedAt: null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: platforms.id,
+					set: {
+						slug: "qlegal",
+						name: "QLegal",
+						brandName: "QLegal",
+						status: "active",
+						deletedAt: null,
+						updatedAt: now,
+					},
+				})
+
 			// Dev bootstrap (better-auth sign-up) may create users with the same emails but
 			// different IDs; remove them so seed IDs and foreign keys stay stable.
 			await tx
@@ -361,6 +401,7 @@ async function seedDatabase() {
 						target: users.id,
 						set: {
 							name: user.name,
+							platformId: user.platformId,
 							email: user.email,
 							emailVerified: user.emailVerified,
 							image: user.image,
@@ -375,7 +416,7 @@ async function seedDatabase() {
 					.insert(accounts)
 					.values(account)
 					.onConflictDoUpdate({
-						target: [accounts.providerId, accounts.accountId],
+						target: [accounts.platformId, accounts.providerId, accounts.accountId],
 						set: {
 							id: account.id,
 							userId: account.userId,
@@ -393,6 +434,7 @@ async function seedDatabase() {
 						target: subOrgs.id,
 						set: {
 							ownerId: subOrg.ownerId,
+							platformId: subOrg.platformId,
 							name: subOrg.name,
 							kind: subOrg.kind,
 							deletedAt: null,
@@ -409,6 +451,7 @@ async function seedDatabase() {
 						target: clientProfiles.userId,
 						set: {
 							subOrgId: profile.subOrgId,
+							platformId: profile.platformId,
 							firstName: profile.firstName,
 							lastName: profile.lastName,
 							phoneE164: profile.phoneE164,
@@ -433,6 +476,7 @@ async function seedDatabase() {
 						target: enpProfiles.userId,
 						set: {
 							subOrgId: profile.subOrgId,
+							platformId: profile.platformId,
 							prefix: profile.prefix,
 							firstName: profile.firstName,
 							lastName: profile.lastName,
