@@ -1424,6 +1424,10 @@ export class AdminService {
       filters.push(eq(enpProfiles.subOrgId, input.subOrgId))
     }
 
+    if (input.accountTier) {
+      filters.push(eq(users.accountTier, input.accountTier))
+    }
+
     const search = input.search?.trim()
     if (search) {
       const like = `%${search}%`

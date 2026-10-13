@@ -227,6 +227,7 @@ export function AdminUsersContent() {
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
+	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
@@ -268,9 +269,19 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
 				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			}) satisfies AdminListUsersInput,
-		[page, search, roleFilter, partnerFilter, showPartnerFilter, datePreset, showDeleted]
+		[
+			page,
+			search,
+			roleFilter,
+			accountTierFilter,
+			partnerFilter,
+			showPartnerFilter,
+			datePreset,
+			showDeleted,
+		]
 	)
 	const {
 		data: tableData,
@@ -302,7 +313,7 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [roleFilter, partnerFilter, datePreset, showDeleted])
+	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, showDeleted])
 
 	React.useEffect(() => {
 		if (showPartnerFilter) return
@@ -318,6 +329,7 @@ export function AdminUsersContent() {
 		setSearchInput("")
 		setSearch("")
 		setRoleFilter("all")
+		setAccountTierFilter("all")
 		setPartnerFilter("all")
 		setDatePreset("all")
 		setShowDeleted(false)
@@ -364,6 +376,7 @@ export function AdminUsersContent() {
 				includeDeleted: showDeleted,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
+				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
 				...(showPartnerFilter && partnerFilter !== "all" ? { subOrgId: partnerFilter } : {}),
 			})
 			if (allUsers.length === 0) {
@@ -492,6 +505,27 @@ export function AdminUsersContent() {
 							{(Object.keys(ROLE_LABELS) as UserRole[]).map(role => (
 								<AdminUsersFilterSelectItem key={role} value={role}>
 									{roleFilterLabelWithCount(role, kpis)}
+								</AdminUsersFilterSelectItem>
+							))}
+						</AdminUsersFilterSelect>
+						<AdminUsersFilterSelect
+							label="Account Type"
+							value={accountTierFilter}
+							displayValue={
+								accountTierFilter === "all"
+									? "All Types"
+									: (ACCOUNT_TIER_OPTIONS.find(option => option.value === accountTierFilter)
+											?.label ?? accountTierFilter)
+							}
+							onValueChange={value => {
+								setAccountTierFilter(value as AccountTier | "all")
+								setPage(0)
+							}}
+						>
+							<AdminUsersFilterSelectItem value="all">All Types</AdminUsersFilterSelectItem>
+							{ACCOUNT_TIER_OPTIONS.map(option => (
+								<AdminUsersFilterSelectItem key={option.value} value={option.value}>
+									{option.label}
 								</AdminUsersFilterSelectItem>
 							))}
 						</AdminUsersFilterSelect>
