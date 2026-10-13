@@ -566,12 +566,10 @@ void main() {
       },
     );
 
-    testWidgets('the scanned location lands on the in-app sign route', (
+    testWidgets('a scanned book code lands on the in-app notarial book route', (
       WidgetTester tester,
     ) async {
       String? id;
-      String? file;
-      String? role;
       final GoRouter router = GoRouter(
         initialLocation: '/start',
         routes: <RouteBase>[
@@ -579,10 +577,14 @@ void main() {
           GoRoute(
             path: AppRoutes.ienSign,
             builder: (BuildContext _, GoRouterState s) {
-              id = s.pathParameters['id'];
-              file = s.uri.queryParameters['documentFileId'];
-              role = s.uri.queryParameters['role'];
               return const Text('sign page');
+            },
+          ),
+          GoRoute(
+            path: AppRoutes.ienEnbSign,
+            builder: (BuildContext _, GoRouterState s) {
+              id = s.pathParameters['id'];
+              return const Text('book page');
             },
           ),
         ],
@@ -601,8 +603,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('sign page'), findsOneWidget);
-      expect((id, file, role), ('appt-9', 'f9', 'principal'));
+      expect(find.text('book page'), findsOneWidget);
+      expect(id, 'appt-9');
     });
   });
 }

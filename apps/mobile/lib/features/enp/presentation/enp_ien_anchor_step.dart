@@ -198,7 +198,10 @@ class _EnpIenAnchorStepState extends ConsumerState<EnpIenAnchorStep> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      QReadableWidth(child: _content(context));
+
+  Widget _content(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final status = _status;

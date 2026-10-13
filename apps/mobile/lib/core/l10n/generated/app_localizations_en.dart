@@ -5389,7 +5389,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get scanInstruction =>
-      'Point the camera at a QLegal QR code — a notary\'s invite, or the seal on a notarized document.';
+      'Point the camera at your notary\'s signing code, an invite, or a document seal.';
 
   @override
   String get enpInviteEyebrow => 'Invite from a notary';
@@ -14376,7 +14376,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get scanInstruction =>
-      '«Pôîñţ ţĥé çáméřá áţ á QĻéğáļ QŘ çôðé — á ñôţářÿ\'š îñvîţé, ôř ţĥé šéáļ ôñ á ñôţářîžéð ðôçûméñţ. ng ang mga sa ay at ito para ng ang mga»';
+      '«Pôîñţ ţĥé çáméřá áţ ÿôûř ñôţářÿ\'š šîğñîñğ çôðé, áñ îñvîţé, ôř á ðôçûméñţ šéáļ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get enpInviteEyebrow => '«Îñvîţé fřôm á ñôţářÿ ng ang mga»';

@@ -41,7 +41,10 @@ class ReadyToSignSection extends StatelessWidget {
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      QReadableWidth(child: _content(context));
+
+  Widget _content(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;

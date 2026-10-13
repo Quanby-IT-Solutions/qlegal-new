@@ -9183,7 +9183,7 @@ abstract class AppL10n {
   /// What the camera is for, said before it is aimed.
   ///
   /// In en, this message translates to:
-  /// **'Point the camera at a QLegal QR code — a notary\'s invite, or the seal on a notarized document.'**
+  /// **'Point the camera at your notary\'s signing code, an invite, or a document seal.'**
   String get scanInstruction;
 
   /// Web's /join/enp/<token>, scanned. The QR an independent ENP hands out so clients can send documents straight to them.

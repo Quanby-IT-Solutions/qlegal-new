@@ -6856,7 +6856,7 @@
   "@scanTitle": {
     "description": "Heading of the general scanner."
   },
-  "scanInstruction": "Point the camera at a QLegal QR code — a notary's invite, or the seal on a notarized document.",
+  "scanInstruction": "Point the camera at your notary's signing code, an invite, or a document seal.",
   "@scanInstruction": {
     "description": "What the camera is for, said before it is aimed."
   },

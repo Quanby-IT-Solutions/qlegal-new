@@ -174,15 +174,16 @@ class AppRoutes {
 
   /// Where a notary's scanned signing code opens (IEN-5, PAL-137).
   ///
-  /// **An in-person link opens the in-person sign page with its document and role.** There
-  /// is no in-app page for `…/enb-sign` yet, so a book-signing code lands on the same
-  /// page, which asks the server what the appointment is. The one place to change when a
-  /// book-signing route exists.
-  static String signingScanLocation(SigningScan scan) => ienSignFor(
-    scan.appointmentId,
-    documentFileId: scan.documentFileId,
-    role: scan.role,
-  );
+  /// **An in-person link opens the in-person sign page with its document and role; a
+  /// book-signing link opens the notarial book page (IEN-4).**
+  static String signingScanLocation(SigningScan scan) => switch (scan.kind) {
+    SigningScanKind.book => ienEnbSignFor(scan.appointmentId),
+    SigningScanKind.inPerson => ienSignFor(
+      scan.appointmentId,
+      documentFileId: scan.documentFileId,
+      role: scan.role,
+    ),
+  };
 
   /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
   /// universal link maps to a route without a query string a mail client might strip.
