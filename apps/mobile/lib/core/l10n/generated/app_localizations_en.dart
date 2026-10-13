@@ -8478,9 +8478,6 @@ class AppL10nEn extends AppL10n {
   String get enpIenFinalised => 'Session prepared.';
 
   @override
-  String get enpIenNextSeal => 'Sign and seal (coming next)';
-
-  @override
   String get enpIenSignerNotRegistered =>
       'A signer email must match a registered account.';
 
@@ -8810,6 +8807,119 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get ienBookOpeningPdf => 'Opening the sealed PDF';
+
+  @override
+  String get enpIenStepSeal => 'Sign and seal';
+
+  @override
+  String get enpIenSealSigned => 'You signed and sealed this document.';
+
+  @override
+  String get enpIenSealButton => 'Sign and seal';
+
+  @override
+  String get enpIenSealChecking => 'Checking who has signed.';
+
+  @override
+  String get enpIenSealLockLinks => 'Send the sign links first.';
+
+  @override
+  String get enpIenSealLockParties =>
+      'Waiting for every client to finish signing this document.';
+
+  @override
+  String get enpIenSealLockWitnesses =>
+      'Waiting for the witnesses to finish signing this document.';
+
+  @override
+  String enpIenSealLockAttest(String names) {
+    return 'Waiting for $names to confirm the notarial statement.';
+  }
+
+  @override
+  String get enpIenSealLockAttestAny =>
+      'Waiting for every client and witness to confirm the notarial statement.';
+
+  @override
+  String get enpIenSealReady =>
+      'Everyone has finished signing. Apply your signature and seal.';
+
+  @override
+  String get enpIenSealReadyPre =>
+      'Everyone has confirmed the notarial statement. You can sign and seal now.';
+
+  @override
+  String get enpIenApplySealButton => 'Apply seal';
+
+  @override
+  String get enpIenApplyingSeal => 'Applying the seal';
+
+  @override
+  String get enpIenBookTitle => 'Notarial book';
+
+  @override
+  String get enpIenBookAfterSeal =>
+      'Opens after you have signed and sealed this document.';
+
+  @override
+  String get enpIenBookLoading => 'Reading the notarial book.';
+
+  @override
+  String get enpIenBookUnavailable =>
+      'The notarial book could not be read. Pull down to try again.';
+
+  @override
+  String get enpIenBookAuto =>
+      'The parties\' signatures are recorded on the notarial book when you seal. There is nothing to hand over.';
+
+  @override
+  String get enpIenBookStartPrompt =>
+      'Open the notarial book so each party can sign their entry.';
+
+  @override
+  String get enpIenBookWaiting =>
+      'Waiting for a client to finish signing the document.';
+
+  @override
+  String get enpIenBookStartButton => 'Start notarial book';
+
+  @override
+  String get enpIenBookStarting => 'Opening the notarial book';
+
+  @override
+  String enpIenBookProgress(int signed, int total) {
+    return '$signed of $total signed on the notarial book.';
+  }
+
+  @override
+  String get enpIenBookNone =>
+      'Waiting for the next signer to finish the document.';
+
+  @override
+  String get enpIenBookComplete => 'The notarial book is complete.';
+
+  @override
+  String get enpIenBookHandoffTitle => 'Hand over the notarial book link';
+
+  @override
+  String enpIenBookQrLabel(String name, String role) {
+    return 'QR code for $name, $role. Scan it in the app to sign the notarial book.';
+  }
+
+  @override
+  String get enpIenBookHandoffLocked =>
+      'Unlocks after every client has signed the notarial book.';
+
+  @override
+  String get enpIenCompletedTitle => 'Notarisation complete';
+
+  @override
+  String get enpIenCompletedBody =>
+      'This appointment has ended. The sealed document goes to the client.';
+
+  @override
+  String get ienSignSealedBody =>
+      'Your signature and seal are recorded. Go back to the session card to open the notarial book.';
 }
 
 /// The translations for English (`en_XA`).
@@ -17567,9 +17677,6 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpIenFinalised => '«Šéššîôñ přépářéð. ng ang»';
 
   @override
-  String get enpIenNextSeal => '«Šîğñ áñð šéáļ (çômîñğ ñéxţ) ng ang mga»';
-
-  @override
   String get enpIenSignerNotRegistered =>
       '«Á šîğñéř émáîļ mûšţ máţçĥ á řéğîšţéřéð áççôûñţ. ng ang mga sa ay at»';
 
@@ -17909,4 +18016,120 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get ienBookOpeningPdf => '«Ôpéñîñğ ţĥé šéáļéð PÐF ng ang mga»';
+
+  @override
+  String get enpIenStepSeal => '«Šîğñ áñð šéáļ ng ang»';
+
+  @override
+  String get enpIenSealSigned =>
+      '«Ÿôû šîğñéð áñð šéáļéð ţĥîš ðôçûméñţ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenSealButton => '«Šîğñ áñð šéáļ ng ang»';
+
+  @override
+  String get enpIenSealChecking => '«Çĥéçķîñğ ŵĥô ĥáš šîğñéð. ng ang mga»';
+
+  @override
+  String get enpIenSealLockLinks => '«Šéñð ţĥé šîğñ ļîñķš fîřšţ. ng ang mga»';
+
+  @override
+  String get enpIenSealLockParties =>
+      '«Ŵáîţîñğ fôř évéřÿ çļîéñţ ţô fîñîšĥ šîğñîñğ ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenSealLockWitnesses =>
+      '«Ŵáîţîñğ fôř ţĥé ŵîţñéššéš ţô fîñîšĥ šîğñîñğ ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String enpIenSealLockAttest(String names) {
+    return '«Ŵáîţîñğ fôř $names ţô çôñfîřm ţĥé ñôţářîáļ šţáţéméñţ. ng ang mga sa ay at»';
+  }
+
+  @override
+  String get enpIenSealLockAttestAny =>
+      '«Ŵáîţîñğ fôř évéřÿ çļîéñţ áñð ŵîţñéšš ţô çôñfîřm ţĥé ñôţářîáļ šţáţéméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenSealReady =>
+      '«Évéřÿôñé ĥáš fîñîšĥéð šîğñîñğ. Áppļÿ ÿôûř šîğñáţûřé áñð šéáļ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenSealReadyPre =>
+      '«Évéřÿôñé ĥáš çôñfîřméð ţĥé ñôţářîáļ šţáţéméñţ. Ÿôû çáñ šîğñ áñð šéáļ ñôŵ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpIenApplySealButton => '«Áppļÿ šéáļ ng ang»';
+
+  @override
+  String get enpIenApplyingSeal => '«Áppļÿîñğ ţĥé šéáļ ng ang»';
+
+  @override
+  String get enpIenBookTitle => '«Ñôţářîáļ bôôķ ng ang»';
+
+  @override
+  String get enpIenBookAfterSeal =>
+      '«Ôpéñš áfţéř ÿôû ĥávé šîğñéð áñð šéáļéð ţĥîš ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenBookLoading => '«Řéáðîñğ ţĥé ñôţářîáļ bôôķ. ng ang mga»';
+
+  @override
+  String get enpIenBookUnavailable =>
+      '«Ţĥé ñôţářîáļ bôôķ çôûļð ñôţ bé řéáð. Pûļļ ðôŵñ ţô ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenBookAuto =>
+      '«Ţĥé pářţîéš\' šîğñáţûřéš ářé řéçôřðéð ôñ ţĥé ñôţářîáļ bôôķ ŵĥéñ ÿôû šéáļ. Ţĥéřé îš ñôţĥîñğ ţô ĥáñð ôvéř. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpIenBookStartPrompt =>
+      '«Ôpéñ ţĥé ñôţářîáļ bôôķ šô éáçĥ pářţÿ çáñ šîğñ ţĥéîř éñţřÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenBookWaiting =>
+      '«Ŵáîţîñğ fôř á çļîéñţ ţô fîñîšĥ šîğñîñğ ţĥé ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenBookStartButton => '«Šţářţ ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get enpIenBookStarting => '«Ôpéñîñğ ţĥé ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String enpIenBookProgress(int signed, int total) {
+    return '«$signed ôf $total šîğñéð ôñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa»';
+  }
+
+  @override
+  String get enpIenBookNone =>
+      '«Ŵáîţîñğ fôř ţĥé ñéxţ šîğñéř ţô fîñîšĥ ţĥé ðôçûméñţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenBookComplete =>
+      '«Ţĥé ñôţářîáļ bôôķ îš çômpļéţé. ng ang mga sa»';
+
+  @override
+  String get enpIenBookHandoffTitle =>
+      '«Ĥáñð ôvéř ţĥé ñôţářîáļ bôôķ ļîñķ ng ang mga sa»';
+
+  @override
+  String enpIenBookQrLabel(String name, String role) {
+    return '«QŘ çôðé fôř $name, $role. Šçáñ îţ îñ ţĥé ápp ţô šîğñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String get enpIenBookHandoffLocked =>
+      '«Ûñļôçķš áfţéř évéřÿ çļîéñţ ĥáš šîğñéð ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenCompletedTitle => '«Ñôţářîšáţîôñ çômpļéţé ng ang mga»';
+
+  @override
+  String get enpIenCompletedBody =>
+      '«Ţĥîš áppôîñţméñţ ĥáš éñðéð. Ţĥé šéáļéð ðôçûméñţ ğôéš ţô ţĥé çļîéñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignSealedBody =>
+      '«Ÿôûř šîğñáţûřé áñð šéáļ ářé řéçôřðéð. Ğô báçķ ţô ţĥé šéššîôñ çářð ţô ôpéñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para ng ang mga»';
 }

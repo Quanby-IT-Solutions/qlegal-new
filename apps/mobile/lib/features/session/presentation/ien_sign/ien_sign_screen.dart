@@ -343,13 +343,18 @@ class IenSignScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text(l10n.ienSignSignedBody, style: theme.textTheme.bodyLarge),
+            Text(
+              state.role == 'enp'
+                  ? l10n.ienSignSealedBody
+                  : l10n.ienSignSignedBody,
+              style: theme.textTheme.bodyLarge,
+            ),
             if (state.roster != null) ...<Widget>[
               const SizedBox(height: AppSpacing.md),
               _Roster(roster: state.roster!),
             ],
             const SizedBox(height: AppSpacing.md),
-            _bookSection(),
+            if (state.role != 'enp') _bookSection(),
             const SizedBox(height: AppSpacing.lg),
             QButton.primary(
               key: const Key('ien-sign-signed-done'),

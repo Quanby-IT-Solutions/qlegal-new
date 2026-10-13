@@ -74,7 +74,10 @@ void main() {
   }
 
   /// Opens the page and walks it to the open gate: statement ticked, check-in done.
-  Future<void> pumpToReady(WidgetTester tester) async {
+  Future<void> pumpToReady(
+    WidgetTester tester, {
+    String role = 'principal',
+  }) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -108,9 +111,10 @@ void main() {
           locale: AppLocale.english,
           localizationsDelegates: AppL10n.localizationsDelegates,
           supportedLocales: AppL10n.supportedLocales,
-          home: const IenSignRoute(
+          home: IenSignRoute(
             appointmentId: 'appt-1',
             documentFileId: 'file-1',
+            role: role,
           ),
         ),
       ),
@@ -322,6 +326,34 @@ void main() {
     });
   });
 
+  group('IEN8 — the notary opens the same page as the notary', () {
+    pageTest('the sign link is asked for with role=enp', (
+      WidgetTester tester,
+    ) async {
+      await pumpToReady(tester, role: 'enp');
+      await tapContinue(tester);
+
+      expect(server.signUrlQueries.single['role'], 'enp');
+      expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+    });
+
+    pageTest(
+      'once signed the notary is sent back to the card, not to the book',
+      (WidgetTester tester) async {
+        server.signedAlready = true;
+        await pumpToReady(tester, role: 'enp');
+        await tapContinue(tester);
+        await tester.tap(find.byTooltip(l10n.vidSignClose));
+        await settle(tester);
+
+        expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
+        expect(find.text(l10n.ienSignSealedBody), findsOneWidget);
+        expect(find.text(l10n.ienSignSignedBody), findsNothing);
+        expect(server.enbReads, 0, reason: 'the notary does not sign the book');
+      },
+    );
+  });
+
   group('IEN3-T04 — the client reads the mode and the roster', () {
     test('signingMode comes from the attestation read', () {
       final SignerAttestation pre = SignerAttestation.fromJson(
@@ -415,6 +447,9 @@ class _Server implements HttpClientAdapter {
   final List<Map<String, Object?>> attestationPosts = <Map<String, Object?>>[];
   final List<Map<String, Object?>> signUrlQueries = <Map<String, Object?>>[];
 
+  /// Reads of the notarial book's status (IEN-8: the notary's sign page makes none).
+  int enbReads = 0;
+
   @override
   void close({bool force = false}) {}
 
@@ -493,6 +528,8 @@ class _Server implements HttpClientAdapter {
         'signedCount': _signed ? 1 : 0,
         'totalCount': 2,
       };
+    } else if (path.endsWith('/enb-signing')) {
+      enbReads++;
     } else if (path.endsWith('/sessions/liveness/daily/status')) {
       body = <String, Object?>{'isVerified': true};
     } else if (path.endsWith('/sessions/location/vpn-check')) {

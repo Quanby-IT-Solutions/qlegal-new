@@ -54,10 +54,14 @@ class IenSessionEntry {
 
   /// Resolves the signing page for [appointmentId].
   ///
-  /// The document and the role are the **server's**: the appointment names its booked
-  /// document, and the role defaults to the principal because that is who is reading this
-  /// screen. Neither is invented here.
-  Future<IenEntryResult> open(String appointmentId) async {
+  /// The document is the **server's**: the appointment names its booked document. The role
+  /// defaults to the principal because that is who is reading this screen; the session
+  /// notary passes `enp` (IEN-8), since asking for the principal's link as the notary is
+  /// refused. Neither is invented here.
+  Future<IenEntryResult> open(
+    String appointmentId, {
+    String role = 'principal',
+  }) async {
     final AppointmentSigning appointment = await _reader.read(appointmentId);
     final String? documentFileId = appointment.documentFileId;
     if (documentFileId == null || documentFileId.isEmpty) {
@@ -67,6 +71,7 @@ class IenSessionEntry {
     final SigningStep step = await _signing.appointmentSignUrl(
       appointmentId: appointmentId,
       documentFileId: documentFileId,
+      role: role,
     );
     if (step.canOpen) return IenEntryReady(step.signUrl!);
     // **Acknowledgement first, and say so.** The server withholds the URL until the

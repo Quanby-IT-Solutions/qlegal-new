@@ -616,7 +616,8 @@ void main() {
           _text('Fields cannot change once the session is prepared.'),
           findsOneWidget,
         );
-        expect(_text('Open signing'), findsOneWidget);
+        // IEN-8: nothing to sign until the links are out, so no dead action.
+        expect(_text('Open signing'), findsNothing);
       },
     );
 
@@ -670,7 +671,9 @@ void main() {
           'order': 3,
         });
       await _pump(tester, server);
-      expect(_text('Sign and seal (coming next)'), findsOneWidget);
+      // IEN-8: the heading and the (locked) action, not the old placeholder.
+      expect(_text('Sign and seal'), findsNWidgets(2));
+      expect(_text('Sign and seal (coming next)'), findsNothing);
       expect(_text('Signing location'), findsNothing);
     });
 

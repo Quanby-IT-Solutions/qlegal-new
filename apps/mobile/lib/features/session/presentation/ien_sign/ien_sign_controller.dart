@@ -928,7 +928,8 @@ class IenSignController extends Notifier<IenSignState> {
         rosterPolling: false,
         notice: null,
       );
-      _startBook();
+      // The notary does not sign the book: they open it from the session card (IEN-8).
+      if (args.role != 'enp') _startBook();
       return true;
     }
     if (roster.declined) {

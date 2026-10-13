@@ -1,4 +1,5 @@
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/features/enp/data/enp_ien_seal.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 
 /// The role a sign link is for. The wire value is the `role` query parameter.
@@ -134,6 +135,41 @@ List<IenSignerLink> ienSignerLinks(
             built(IenLinkRole.witness),
         signed: isSigned(s),
         locked: !isSigned(s) && !principalsSigned,
+      ),
+  ];
+}
+
+/// `buildEnbSignPageUrl` on the web: `{origin}/appointments/{appointmentId}/enb-sign`. One
+/// link serves every party; the page itself shows each signer their own entries.
+String ienBookSignUrl({required String origin, required String appointmentId}) {
+  final base = origin.endsWith('/')
+      ? origin.substring(0, origin.length - 1)
+      : origin;
+  return '$base/appointments/${Uri.encodeComponent(appointmentId)}/enb-sign';
+}
+
+/// The notarial-book handoff list: one entry per party that has book entries, each with the
+/// `enb-sign` link, in the order the server listed them. A witness waits until every
+/// principal has signed the book (the web's "Waiting for principals to sign the notarial
+/// book first"). Signed parties stay in the list so the notary sees them done.
+List<IenSignerLink> ienBookLinks(
+  List<EnpBookParticipant> participants, {
+  required String origin,
+  required String appointmentId,
+}) {
+  final url = ienBookSignUrl(origin: origin, appointmentId: appointmentId);
+  final principalsSigned = participants
+      .where((p) => p.role == 'principal')
+      .every((p) => p.signed);
+  return [
+    for (final p in participants)
+      IenSignerLink(
+        key: 'book-${p.key}',
+        name: p.name.isNotEmpty ? p.name : p.key,
+        role: p.role == 'witness' ? IenLinkRole.witness : IenLinkRole.principal,
+        url: url,
+        signed: p.signed,
+        locked: p.role == 'witness' && !p.signed && !principalsSigned,
       ),
   ];
 }

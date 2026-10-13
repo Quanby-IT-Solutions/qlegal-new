@@ -10953,10 +10953,6 @@
   "@enpIenFinalised": {
     "description": "ENP in-person session (PAL-138) — finalise step once done, and the confirmation message."
   },
-  "enpIenNextSeal": "Sign and seal (coming next)",
-  "@enpIenNextSeal": {
-    "description": "ENP in-person session (PAL-138) — placeholder for the step after finalise on a pre-signed document."
-  },
   "enpIenSignerNotRegistered": "A signer email must match a registered account.",
   "@enpIenSignerNotRegistered": {
     "description": "ENP in-person session (PAL-138) — error when the server rejects an unknown signer email."
@@ -11384,5 +11380,150 @@
   "ienBookOpeningPdf": "Opening the sealed PDF",
   "@ienBookOpeningPdf": {
     "description": "IEN-4 (PAL-136) — Loading label of the open-PDF action."
+  },
+  "enpIenStepSeal": "Sign and seal",
+  "@enpIenStepSeal": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — heading of the step after the links are sent."
+  },
+  "enpIenSealSigned": "You signed and sealed this document.",
+  "@enpIenSealSigned": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — shown once the notary's row reads signed."
+  },
+  "enpIenSealButton": "Sign and seal",
+  "@enpIenSealButton": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — opens the in-app signing page as the notary."
+  },
+  "enpIenSealChecking": "Checking who has signed.",
+  "@enpIenSealChecking": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — lock reason while the roster is being read."
+  },
+  "enpIenSealLockLinks": "Send the sign links first.",
+  "@enpIenSealLockLinks": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — lock reason before the links are out."
+  },
+  "enpIenSealLockParties": "Waiting for every client to finish signing this document.",
+  "@enpIenSealLockParties": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — lock reason in live mode while a client has not signed."
+  },
+  "enpIenSealLockWitnesses": "Waiting for the witnesses to finish signing this document.",
+  "@enpIenSealLockWitnesses": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — lock reason in live mode while a witness has not signed."
+  },
+  "enpIenSealLockAttest": "Waiting for {names} to confirm the notarial statement.",
+  "@enpIenSealLockAttest": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — pre-signed lock reason naming who has not attested.",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIenSealLockAttestAny": "Waiting for every client and witness to confirm the notarial statement.",
+  "@enpIenSealLockAttestAny": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — pre-signed lock reason without names."
+  },
+  "enpIenSealReady": "Everyone has finished signing. Apply your signature and seal.",
+  "@enpIenSealReady": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — live: the action is open."
+  },
+  "enpIenSealReadyPre": "Everyone has confirmed the notarial statement. You can sign and seal now.",
+  "@enpIenSealReadyPre": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — pre-signed: the action is open."
+  },
+  "enpIenApplySealButton": "Apply seal",
+  "@enpIenApplySealButton": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — pre-signed: asks the server for the seal viewer."
+  },
+  "enpIenApplyingSeal": "Applying the seal",
+  "@enpIenApplyingSeal": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — pre-signed: loading label while the seal is prepared."
+  },
+  "enpIenBookTitle": "Notarial book",
+  "@enpIenBookTitle": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — heading of the book section."
+  },
+  "enpIenBookAfterSeal": "Opens after you have signed and sealed this document.",
+  "@enpIenBookAfterSeal": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — book section before the document is finished."
+  },
+  "enpIenBookLoading": "Reading the notarial book.",
+  "@enpIenBookLoading": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — book status is being read."
+  },
+  "enpIenBookUnavailable": "The notarial book could not be read. Pull down to try again.",
+  "@enpIenBookUnavailable": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — book status read failed."
+  },
+  "enpIenBookAuto": "The parties' signatures are recorded on the notarial book when you seal. There is nothing to hand over.",
+  "@enpIenBookAuto": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — live mode, provider signatures."
+  },
+  "enpIenBookStartPrompt": "Open the notarial book so each party can sign their entry.",
+  "@enpIenBookStartPrompt": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — prompt above the start action."
+  },
+  "enpIenBookWaiting": "Waiting for a client to finish signing the document.",
+  "@enpIenBookWaiting": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — start action locked reason."
+  },
+  "enpIenBookStartButton": "Start notarial book",
+  "@enpIenBookStartButton": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — starts book signing."
+  },
+  "enpIenBookStarting": "Opening the notarial book",
+  "@enpIenBookStarting": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — loading label of the start action."
+  },
+  "enpIenBookProgress": "{signed} of {total} signed on the notarial book.",
+  "@enpIenBookProgress": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — progress once the book is open.",
+    "placeholders": {
+      "signed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "enpIenBookNone": "Waiting for the next signer to finish the document.",
+  "@enpIenBookNone": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — no party has book entries yet."
+  },
+  "enpIenBookComplete": "The notarial book is complete.",
+  "@enpIenBookComplete": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — book finished."
+  },
+  "enpIenBookHandoffTitle": "Hand over the notarial book link",
+  "@enpIenBookHandoffTitle": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — heading of the book QR handoff."
+  },
+  "enpIenBookQrLabel": "QR code for {name}, {role}. Scan it in the app to sign the notarial book.",
+  "@enpIenBookQrLabel": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — semantics label of the book QR.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "enpIenBookHandoffLocked": "Unlocks after every client has signed the notarial book.",
+  "@enpIenBookHandoffLocked": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — witness waits for the clients."
+  },
+  "enpIenCompletedTitle": "Notarisation complete",
+  "@enpIenCompletedTitle": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — shown when the appointment has ended."
+  },
+  "enpIenCompletedBody": "This appointment has ended. The sealed document goes to the client.",
+  "@enpIenCompletedBody": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — completed card body."
+  },
+  "ienSignSealedBody": "Your signature and seal are recorded. Go back to the session card to open the notarial book.",
+  "@ienSignSealedBody": {
+    "description": "ENP in-person session (IEN-8, PAL-140) — sign page body once the notary has signed."
   }
 }

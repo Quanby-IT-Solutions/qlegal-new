@@ -125,6 +125,7 @@ class IenProject {
     this.documentFileId,
     this.plotCompletedAt,
     this.principalSigningInviteSentAt,
+    this.signingComplete = false,
   });
 
   factory IenProject.fromJson(Map<String, dynamic> json) => IenProject(
@@ -138,6 +139,7 @@ class IenProject {
     plotCompletedAt: json['plotCompletedAt'] as String?,
     principalSigningInviteSentAt:
         json['principalSigningInviteSentAt'] as String?,
+    signingComplete: json['signingComplete'] == true,
     signatories: [
       for (final s in (json['signatories'] as List? ?? const <Object?>[]))
         if (s is Map) IenSignatory.fromJson(Map<String, dynamic>.from(s)),
@@ -157,6 +159,9 @@ class IenProject {
   final String? documentFileId;
   final String? plotCompletedAt;
   final String? principalSigningInviteSentAt;
+
+  /// `QuicksignProject.signingComplete`: the server's own "this document is finished".
+  final bool signingComplete;
   final List<IenSignatory> signatories;
 
   bool get isPreSigned => signingMode == 'pre_signed';

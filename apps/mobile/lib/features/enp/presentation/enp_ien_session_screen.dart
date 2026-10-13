@@ -9,7 +9,7 @@ import 'package:mobile/features/enp/data/enp_ien_links.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_anchor_step.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
-import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_seal_step.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -653,22 +653,24 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           which: _Action.finalise,
           busyLabel: l10n.enpIenPreparingSession,
         )
-      else if (p.isPreSigned) ...[
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          l10n.enpIenNextSeal,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        _openSigning(p),
-      ] else
+      else if (p.isPreSigned)
+        _sealStep(p)
+      else
         ..._liveAfterPrepare(p),
     ];
   }
 
-  Widget _openSigning(IenProject p) => _action(
-    label: context.l10n.enpApptsOpenSigning,
-    filled: false,
-    onPressed: () => openAppointmentSigning(context, ref, p.appointmentId!),
+  /// Sign and seal, the pre-signed seal, the notarial book and the completed state
+  /// (IEN-8, PAL-140). The step reads the roster itself and keeps reading while the
+  /// session is open.
+  Widget _sealStep(IenProject p) => EnpIenSealStep(
+    key: ValueKey('seal-${p.id}'),
+    project: p,
+    sessionEnpEmail: widget.sessionEnpEmail,
+    witnessCount: _slots.witnesses,
+    sendResult: _sendResult,
+    enabled: _idle,
+    onChanged: () => unawaited(_load()),
   );
 
   /// Steps four and five of a live document: the location anchor, then sending the links
@@ -716,8 +718,8 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           busyLabel: l10n.enpIenSending,
         ),
       ],
-      const SizedBox(height: AppSpacing.xs),
-      _openSigning(p),
+      // Nothing to sign until the links are out: the lock reason would only say so.
+      if (sent) _sealStep(p),
     ];
   }
 

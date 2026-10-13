@@ -14436,12 +14436,6 @@ abstract class AppL10n {
   /// **'Session prepared.'**
   String get enpIenFinalised;
 
-  /// ENP in-person session (PAL-138) — placeholder for the step after finalise on a pre-signed document.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign and seal (coming next)'**
-  String get enpIenNextSeal;
-
   /// ENP in-person session (PAL-138) — error when the server rejects an unknown signer email.
   ///
   /// In en, this message translates to:
@@ -14999,6 +14993,192 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Opening the sealed PDF'**
   String get ienBookOpeningPdf;
+
+  /// ENP in-person session (IEN-8, PAL-140) — heading of the step after the links are sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign and seal'**
+  String get enpIenStepSeal;
+
+  /// ENP in-person session (IEN-8, PAL-140) — shown once the notary's row reads signed.
+  ///
+  /// In en, this message translates to:
+  /// **'You signed and sealed this document.'**
+  String get enpIenSealSigned;
+
+  /// ENP in-person session (IEN-8, PAL-140) — opens the in-app signing page as the notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign and seal'**
+  String get enpIenSealButton;
+
+  /// ENP in-person session (IEN-8, PAL-140) — lock reason while the roster is being read.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking who has signed.'**
+  String get enpIenSealChecking;
+
+  /// ENP in-person session (IEN-8, PAL-140) — lock reason before the links are out.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the sign links first.'**
+  String get enpIenSealLockLinks;
+
+  /// ENP in-person session (IEN-8, PAL-140) — lock reason in live mode while a client has not signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for every client to finish signing this document.'**
+  String get enpIenSealLockParties;
+
+  /// ENP in-person session (IEN-8, PAL-140) — lock reason in live mode while a witness has not signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the witnesses to finish signing this document.'**
+  String get enpIenSealLockWitnesses;
+
+  /// ENP in-person session (IEN-8, PAL-140) — pre-signed lock reason naming who has not attested.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {names} to confirm the notarial statement.'**
+  String enpIenSealLockAttest(String names);
+
+  /// ENP in-person session (IEN-8, PAL-140) — pre-signed lock reason without names.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for every client and witness to confirm the notarial statement.'**
+  String get enpIenSealLockAttestAny;
+
+  /// ENP in-person session (IEN-8, PAL-140) — live: the action is open.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone has finished signing. Apply your signature and seal.'**
+  String get enpIenSealReady;
+
+  /// ENP in-person session (IEN-8, PAL-140) — pre-signed: the action is open.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone has confirmed the notarial statement. You can sign and seal now.'**
+  String get enpIenSealReadyPre;
+
+  /// ENP in-person session (IEN-8, PAL-140) — pre-signed: asks the server for the seal viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply seal'**
+  String get enpIenApplySealButton;
+
+  /// ENP in-person session (IEN-8, PAL-140) — pre-signed: loading label while the seal is prepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying the seal'**
+  String get enpIenApplyingSeal;
+
+  /// ENP in-person session (IEN-8, PAL-140) — heading of the book section.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book'**
+  String get enpIenBookTitle;
+
+  /// ENP in-person session (IEN-8, PAL-140) — book section before the document is finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens after you have signed and sealed this document.'**
+  String get enpIenBookAfterSeal;
+
+  /// ENP in-person session (IEN-8, PAL-140) — book status is being read.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading the notarial book.'**
+  String get enpIenBookLoading;
+
+  /// ENP in-person session (IEN-8, PAL-140) — book status read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'The notarial book could not be read. Pull down to try again.'**
+  String get enpIenBookUnavailable;
+
+  /// ENP in-person session (IEN-8, PAL-140) — live mode, provider signatures.
+  ///
+  /// In en, this message translates to:
+  /// **'The parties\' signatures are recorded on the notarial book when you seal. There is nothing to hand over.'**
+  String get enpIenBookAuto;
+
+  /// ENP in-person session (IEN-8, PAL-140) — prompt above the start action.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the notarial book so each party can sign their entry.'**
+  String get enpIenBookStartPrompt;
+
+  /// ENP in-person session (IEN-8, PAL-140) — start action locked reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a client to finish signing the document.'**
+  String get enpIenBookWaiting;
+
+  /// ENP in-person session (IEN-8, PAL-140) — starts book signing.
+  ///
+  /// In en, this message translates to:
+  /// **'Start notarial book'**
+  String get enpIenBookStartButton;
+
+  /// ENP in-person session (IEN-8, PAL-140) — loading label of the start action.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the notarial book'**
+  String get enpIenBookStarting;
+
+  /// ENP in-person session (IEN-8, PAL-140) — progress once the book is open.
+  ///
+  /// In en, this message translates to:
+  /// **'{signed} of {total} signed on the notarial book.'**
+  String enpIenBookProgress(int signed, int total);
+
+  /// ENP in-person session (IEN-8, PAL-140) — no party has book entries yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the next signer to finish the document.'**
+  String get enpIenBookNone;
+
+  /// ENP in-person session (IEN-8, PAL-140) — book finished.
+  ///
+  /// In en, this message translates to:
+  /// **'The notarial book is complete.'**
+  String get enpIenBookComplete;
+
+  /// ENP in-person session (IEN-8, PAL-140) — heading of the book QR handoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand over the notarial book link'**
+  String get enpIenBookHandoffTitle;
+
+  /// ENP in-person session (IEN-8, PAL-140) — semantics label of the book QR.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code for {name}, {role}. Scan it in the app to sign the notarial book.'**
+  String enpIenBookQrLabel(String name, String role);
+
+  /// ENP in-person session (IEN-8, PAL-140) — witness waits for the clients.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocks after every client has signed the notarial book.'**
+  String get enpIenBookHandoffLocked;
+
+  /// ENP in-person session (IEN-8, PAL-140) — shown when the appointment has ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarisation complete'**
+  String get enpIenCompletedTitle;
+
+  /// ENP in-person session (IEN-8, PAL-140) — completed card body.
+  ///
+  /// In en, this message translates to:
+  /// **'This appointment has ended. The sealed document goes to the client.'**
+  String get enpIenCompletedBody;
+
+  /// ENP in-person session (IEN-8, PAL-140) — sign page body once the notary has signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature and seal are recorded. Go back to the session card to open the notarial book.'**
+  String get ienSignSealedBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -68,6 +68,10 @@ AppointmentLink? appointmentLinkFrom(Uri link) {
   };
 }
 
+/// The `role` query value for the session notary (IEN-8). Without it the server resolves
+/// the **principal's** link, which is the wrong capacity for the notary and is refused.
+const String ienSigningRoleNotary = 'enp';
+
 /// Opens an appointment's in-person signing page inside the app (`WN-272`, IEN-2).
 ///
 /// **One path, shared by the documents list and a signing message.** A link in a message

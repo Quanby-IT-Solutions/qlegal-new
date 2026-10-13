@@ -24,6 +24,13 @@ import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 
+/// The row's booked document, for the notary's signing link. Null lets the sign page use the
+/// appointment's first booked document (IEN-8).
+String? _documentFileOf(EnpRecord row) {
+  final id = row.text('documentFileId');
+  return id.isEmpty ? null : id;
+}
+
 class EnpAppointmentsScreen extends StatelessWidget {
   const EnpAppointmentsScreen({
     super.key,
@@ -676,6 +683,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       context,
                       ref,
                       row.text('appointmentId'),
+                      documentFileId: _documentFileOf(row),
+                      role: ienSigningRoleNotary,
                     ),
                     child: Text(ctx.l10n.enpApptsOpenSigning),
                   ),
@@ -1340,6 +1349,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         context,
                         ref,
                         row.text('appointmentId'),
+                        documentFileId: _documentFileOf(row),
+                        role: ienSigningRoleNotary,
                       ),
                 child: Text(context.l10n.enpApptsOpenSigning),
               ),

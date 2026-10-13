@@ -23,8 +23,24 @@ final ienLinkSharerProvider = Provider<Future<void> Function(String url)>(
 /// on white at the full readable width regardless of theme, because a scanner needs the
 /// contrast; the screen brightness is left alone.
 class IenLinkHandoff extends ConsumerStatefulWidget {
-  const IenLinkHandoff({super.key, required this.links});
+  const IenLinkHandoff({
+    super.key,
+    required this.links,
+    this.title,
+    this.qrLabel,
+    this.lockedText,
+  });
   final List<IenSignerLink> links;
+
+  /// Replaces the heading. The notarial-book handoff (IEN-8) reuses this widget with its own
+  /// words rather than a second QR view.
+  final String? title;
+
+  /// Replaces the QR's spoken label, given the signer's name and role.
+  final String Function(String name, String role)? qrLabel;
+
+  /// Replaces the line shown for a signer whose turn has not come.
+  final String? lockedText;
 
   @override
   ConsumerState<IenLinkHandoff> createState() => _IenLinkHandoffState();
@@ -64,7 +80,7 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
         Semantics(
           header: true,
           child: Text(
-            l10n.enpIenHandoffTitle,
+            widget.title ?? l10n.enpIenHandoffTitle,
             style: theme.textTheme.titleSmall,
           ),
         ),
@@ -79,7 +95,7 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
         if (link.signed)
           Text(l10n.enpIenHandoffSigned(link.name))
         else if (link.locked)
-          Text(l10n.enpIenHandoffLocked)
+          Text(widget.lockedText ?? l10n.enpIenHandoffLocked)
         else ...[
           LayoutBuilder(
             builder: (context, box) => Center(
@@ -87,7 +103,9 @@ class _IenLinkHandoffState extends ConsumerState<IenLinkHandoff> {
                 key: const ValueKey('ienQr'),
                 data: link.url,
                 size: box.maxWidth,
-                semanticsLabel: l10n.enpIenHandoffQrLabel(link.name, role),
+                semanticsLabel:
+                    widget.qrLabel?.call(link.name, role) ??
+                    l10n.enpIenHandoffQrLabel(link.name, role),
               ),
             ),
           ),
