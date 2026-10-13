@@ -3018,6 +3018,14 @@
   "@docPreviewUnavailable": {
     "description": "DOC-3 — shown when the document cannot be fetched. Says the app cannot, never that the user did something wrong."
   },
+  "docPreviewClosedBody": "This request is closed, so there is no document to view or download.",
+  "@docPreviewClosedBody": {
+    "description": "PAL-132 — the unavailable-panel line for a cancelled or expired request, either purpose. Replaces the notarization copy and the 'you can still proceed' reassurance, neither of which is true of a closed request."
+  },
+  "docPreviewConsultationBody": "A consultation does not produce a document to download.",
+  "@docPreviewConsultationBody": {
+    "description": "PAL-132 — the unavailable-panel line for a consultation that is not closed. Names no notarized copy and no notarization, which a consultation never produces."
+  },
   "docPreviewUnavailableBody": "There's no notarized copy of this one yet. Once your notary finishes it, you can view and download it here.",
   "@docPreviewUnavailableBody": {
     "description": "DOC-3 / `WN-263` — the honest unavailable state, with a forward path (SF-26). Said what it said because downloading was unimplemented; it is implemented now, and the real reason a row reaches this panel is that no sealed PDF exists yet."

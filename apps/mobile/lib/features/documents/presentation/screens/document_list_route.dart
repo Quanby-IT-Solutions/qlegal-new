@@ -640,6 +640,7 @@ class DocumentListRoute extends ConsumerWidget {
                 // list is the only place that has them without a second request.
                 status: document.status,
                 updatedAt: document.updatedAt,
+                isConsultation: document.isConsultation,
               ),
               // **Only where the file can be found, and only where it may be opened.**
               // The list is three lists — appointments, review requests and quicksign

@@ -2373,6 +2373,14 @@ class AppL10nEn extends AppL10n {
   String get docPreviewUnavailable => 'We can\'t show this document yet';
 
   @override
+  String get docPreviewClosedBody =>
+      'This request is closed, so there is no document to view or download.';
+
+  @override
+  String get docPreviewConsultationBody =>
+      'A consultation does not produce a document to download.';
+
+  @override
   String get docPreviewUnavailableBody =>
       'There\'s no notarized copy of this one yet. Once your notary finishes it, you can view and download it here.';
 
@@ -9531,6 +9539,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docPreviewUnavailable =>
       '«Ŵé çáñ\'ţ šĥôŵ ţĥîš ðôçûméñţ ÿéţ ng ang mga sa»';
+
+  @override
+  String get docPreviewClosedBody =>
+      '«Ţĥîš řéqûéšţ îš çļôšéð, šô ţĥéřé îš ñô ðôçûméñţ ţô vîéŵ ôř ðôŵñļôáð. ng ang mga sa ay at ito para»';
+
+  @override
+  String get docPreviewConsultationBody =>
+      '«Á çôñšûļţáţîôñ ðôéš ñôţ přôðûçé á ðôçûméñţ ţô ðôŵñļôáð. ng ang mga sa ay at ito»';
 
   @override
   String get docPreviewUnavailableBody =>

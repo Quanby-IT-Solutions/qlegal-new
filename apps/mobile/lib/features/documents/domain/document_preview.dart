@@ -9,6 +9,7 @@ class PreviewDocument {
     this.pagePaths = const <String>[],
     this.status,
     this.updatedAt,
+    this.isConsultation = false,
   });
 
   final String id;
@@ -28,6 +29,10 @@ class PreviewDocument {
 
   /// When the row was last changed. Null rather than invented.
   final DateTime? updatedAt;
+
+  /// A consultation produces no notarised copy, so the unavailable panel must not talk
+  /// about one (PAL-132). Defaults to false: unknown reads as a notarisation, as elsewhere.
+  final bool isConsultation;
 
   bool get isAvailable => pagePaths.isNotEmpty;
 }

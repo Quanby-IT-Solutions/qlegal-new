@@ -331,6 +331,8 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     final String? locked = widget.fileLockedReason;
     final bool canView = locked == null && widget.onView != null;
     final bool canDownload = locked == null && widget.onDownload != null;
+    final bool closed = widget.document.status?.isClosed ?? false;
+    final bool consultation = widget.document.isConsultation;
 
     // One expression for both, the shape `WN-184` settled on after a disabled control and
     // its stated reason drifted apart twice.
@@ -374,18 +376,27 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               // "Read it here" went on to say "We can't show the pages here" — the copy for
               // a branch that no longer exists. Where the document can be read, this names
               // the one other thing that can be done with it.
+              //
+              // **By purpose and status (PAL-132).** The unavailable copy used to be
+              // notarisation copy for every request: a cancelled consultation was told its
+              // notarized copy was coming and that it could still proceed.
               canView
                   ? l10n.docPreviewInlineAlso
+                  : closed
+                  ? l10n.docPreviewClosedBody
+                  : consultation
+                  ? l10n.docPreviewConsultationBody
                   : l10n.docPreviewUnavailableBody,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
-            // Reassurance only where there is something to be uneasy about. "You can
-            // still proceed with your notarization" beside a document the user is one tap
-            // from reading invents a worry the screen has just removed.
-            if (!canView) ...<Widget>[
+            // Reassurance only where there is something to be uneasy about, and only where
+            // it is true: not beside a document the user is one tap from reading, not on a
+            // closed request that cannot proceed, and not on a consultation, which has no
+            // notarization to proceed with.
+            if (!canView && !closed && !consultation) ...<Widget>[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 l10n.docPreviewUnavailableReassurance,
@@ -752,7 +763,14 @@ class _SummaryCard extends StatelessWidget {
                 ],
                 if (status != null) ...<Widget>[
                   const SizedBox(height: AppSpacing.xs),
-                  QStatusBadge(label: status.labelOf(l10n), tone: status.tone),
+                  QStatusBadge(
+                    label: status.labelOf(
+                      l10n,
+                      isConsultation: document.isConsultation,
+                    ),
+                    tone: status.tone,
+                    icon: status.badgeIcon,
+                  ),
                   if (status.detailOf(l10n)
                       case final String detail) ...<Widget>[
                     const SizedBox(height: AppSpacing.xxs),

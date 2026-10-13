@@ -18,6 +18,7 @@ class QStatusBadge extends StatelessWidget {
     required this.label,
     required this.tone,
     this.wordSafe = false,
+    this.icon,
   }) : assert(label != '', 'A status with no words is a coloured dot (SF-07).');
 
   /// The status in words, from the LOC-1 catalogue.
@@ -30,12 +31,20 @@ class QStatusBadge extends StatelessWidget {
   /// `LayoutBuilder`, which cannot sit under an `IntrinsicHeight`.
   final bool wordSafe;
 
+  /// Replaces the tone's icon where the tone's own would misread (PAL-132: a cancelled
+  /// request sharing the neutral clock reads as pending). Null keeps the tone's icon.
+  final IconData? icon;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final QSemanticColors semantic = context.semanticColors;
 
-    final (Color foreground, Color background, IconData icon) = switch (tone) {
+    final (
+      Color foreground,
+      Color background,
+      IconData toneIcon,
+    ) = switch (tone) {
       QStatusTone.neutral => (
         theme.colorScheme.onSurfaceVariant,
         theme.colorScheme.surfaceContainer,
@@ -81,7 +90,7 @@ class QStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: AppSizing.iconSm, color: foreground),
+          Icon(icon ?? toneIcon, size: AppSizing.iconSm, color: foreground),
           const SizedBox(width: AppSpacing.xxs),
           Flexible(
             child: wordSafe

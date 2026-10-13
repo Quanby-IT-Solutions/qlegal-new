@@ -1142,7 +1142,12 @@ class _DocumentRow extends StatelessWidget {
           // a second column; at this width, with a Filipino status name, that column is
           // what overflows — and losing the last word of a status is losing the row's
           // point. Given the full width it is the reference's pill and it still wraps.
-          QStatusBadge(label: label, tone: status.tone, wordSafe: true),
+          QStatusBadge(
+            label: label,
+            tone: status.tone,
+            icon: status.badgeIcon,
+            wordSafe: true,
+          ),
           if (detail != null || date != null) ...<Widget>[
             const SizedBox(height: AppSpacing.xxs),
             QWordSafeText(

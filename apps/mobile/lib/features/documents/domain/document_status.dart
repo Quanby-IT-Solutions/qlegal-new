@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart' show IconData;
+import 'package:flutter/material.dart' show Icons;
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/q_status_badge.dart';
 
@@ -268,6 +270,20 @@ enum PlainStatus {
     PlainStatus.sessionLive => QStatusTone.warning,
     PlainStatus.expired || PlainStatus.cancelled => QStatusTone.neutral,
   };
+
+  /// An icon that overrides the tone's where the tone's would misread (PAL-132).
+  ///
+  /// `cancelled` and `expired` share the neutral tone, whose icon is a clock: on
+  /// "Cancelled" that reads as still pending. Null keeps the tone's own icon.
+  IconData? get badgeIcon => switch (this) {
+    PlainStatus.cancelled => Icons.cancel_outlined,
+    _ => null,
+  };
+
+  /// Whether the request is closed for good: nothing further can be done with it
+  /// (PAL-132). Panel copy that reassures the user they can proceed must not show here.
+  bool get isClosed =>
+      this == PlainStatus.cancelled || this == PlainStatus.expired;
 
   /// Whether the row can be opened (FR-DOC-05).
   bool get isActionable => switch (this) {

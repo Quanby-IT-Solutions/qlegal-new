@@ -4020,6 +4020,18 @@ abstract class AppL10n {
   /// **'We can\'t show this document yet'**
   String get docPreviewUnavailable;
 
+  /// PAL-132 — the unavailable-panel line for a cancelled or expired request, either purpose. Replaces the notarization copy and the 'you can still proceed' reassurance, neither of which is true of a closed request.
+  ///
+  /// In en, this message translates to:
+  /// **'This request is closed, so there is no document to view or download.'**
+  String get docPreviewClosedBody;
+
+  /// PAL-132 — the unavailable-panel line for a consultation that is not closed. Names no notarized copy and no notarization, which a consultation never produces.
+  ///
+  /// In en, this message translates to:
+  /// **'A consultation does not produce a document to download.'**
+  String get docPreviewConsultationBody;
+
   /// DOC-3 / `WN-263` — the honest unavailable state, with a forward path (SF-26). Said what it said because downloading was unimplemented; it is implemented now, and the real reason a row reaches this panel is that no sealed PDF exists yet.
   ///
   /// In en, this message translates to:

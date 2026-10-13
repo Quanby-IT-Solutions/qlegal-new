@@ -655,6 +655,8 @@
   "docPreviewUnavailableReassurance": "«Ÿôû çáñ šţîļļ přôçééð ŵîţĥ ÿôûř ñôţářîžáţîôñ. Ţĥé ðôçûméñţ ŵîļļ bé šéçûřéļÿ přôçéššéð ðûřîñğ ÿôûř šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa»",
   "docPreviewLastUpdated": "«Ļášţ ûpðáţéð: {when} ng ang»",
   "docPreviewUnavailable": "«Ŵé çáñ'ţ šĥôŵ ţĥîš ðôçûméñţ ÿéţ ng ang mga sa»",
+  "docPreviewClosedBody": "«Ţĥîš řéqûéšţ îš çļôšéð, šô ţĥéřé îš ñô ðôçûméñţ ţô vîéŵ ôř ðôŵñļôáð. ng ang mga sa ay at ito para»",
+  "docPreviewConsultationBody": "«Á çôñšûļţáţîôñ ðôéš ñôţ přôðûçé á ðôçûméñţ ţô ðôŵñļôáð. ng ang mga sa ay at ito»",
   "docPreviewUnavailableBody": "«Ţĥéřé'š ñô ñôţářîžéð çôpÿ ôf ţĥîš ôñé ÿéţ. Ôñçé ÿôûř ñôţářÿ fîñîšĥéš îţ, ÿôû çáñ vîéŵ áñð ðôŵñļôáð îţ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa»",
   "docDeleteAction": "«Ðéļéţé ng»",
   "docDeleteTitle": "«Ðéļéţé ţĥîš ðôçûméñţ? ng ang mga»",
