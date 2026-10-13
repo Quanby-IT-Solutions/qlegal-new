@@ -756,17 +756,37 @@ export function DocumentReviewCard({
 
 					{notarizationCompleteCallout}
 
-					{r.status === "rejected" && r.rejectionReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Rejected</p>
-							<p className="mt-0.5">{r.rejectionReason}</p>
-						</ReviewCallout>
-					)}
+					{/*
+					 * Why this upload stopped, in one place.
+					 *
+					 * `rejected` (the ENP turned it down) and `declined` (the client turned the
+					 * quote down) were separate callouts for separate statuses. Neither status is
+					 * written since uploads started returning to the open pool, so what remains is
+					 * legacy rows — and whichever of the two reason fields that row happens to
+					 * carry.
+					 */}
+					{(r.status === "rejected" || r.status === "declined") &&
+						(r.rejectionReason ?? r.declineReason) && (
+							<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
+								{/* The badge above already names the status; repeating it here only
+								    crowds the card. */}
+								<p className="font-medium">Reason</p>
+								<p className="mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
+							</ReviewCallout>
+						)}
 
-					{r.status === "declined" && r.declineReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Quote declined</p>
-							<p className="mt-0.5">{r.declineReason}</p>
+					{/*
+					 * The note that came with the release back to the pool.
+					 *
+					 * A notary who turns an upload down writes a reason, and so does a client who
+					 * turns down a quote; both are saved on the request and both were invisible
+					 * here, because the only callouts that read them were keyed to statuses the
+					 * request no longer reaches. The client got an email and nothing in the app.
+					 */}
+					{r.status === "open" && (r.rejectionReason ?? r.declineReason) && (
+						<ReviewCallout className="border-amber-500/30 bg-amber-500/5">
+							<p className="font-medium">Returned to the notary pool</p>
+							<p className="text-muted-foreground mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
 						</ReviewCallout>
 					)}
 

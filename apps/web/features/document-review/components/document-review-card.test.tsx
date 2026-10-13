@@ -149,4 +149,48 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
 	})
+
+	/**
+	 * A notary who turns an upload down writes a reason, and so does a client who turns down
+	 * a quote. Both are saved on the request; the upload then goes back to the open pool.
+	 * Until now the only callouts that read those fields were keyed to `rejected` and
+	 * `declined` — statuses the request no longer reaches — so the client saw an upload
+	 * sitting in "Awaiting notary" with no hint that anyone had looked at it, and the reason
+	 * lived only in an email.
+	 */
+	it("shows why an upload came back to the pool", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					rejectionReason: "Please re-upload page 2 — it is unreadable.",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Returned to the notary pool")).toBeInTheDocument()
+		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
+	})
+
+	it("reads the reason off either field for the legacy terminal statuses", () => {
+		// Rows from before uploads returned to the pool carry their reason in whichever of
+		// the two columns the path of the day wrote to.
+		const { unmount } = render(
+			<DocumentReviewCard
+				request={request({ status: "declined", declineReason: "Too expensive." })}
+			/>
+		)
+		// The badge names the status; the callout carries the reason, once.
+		expect(screen.getAllByText("Quote declined")).toHaveLength(1)
+		expect(screen.getByText("Too expensive.")).toBeInTheDocument()
+		unmount()
+
+		render(
+			<DocumentReviewCard
+				request={request({ status: "rejected", rejectionReason: "Not a notarizable document." })}
+			/>
+		)
+		expect(screen.getAllByText("Rejected")).toHaveLength(1)
+		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
+	})
 })

@@ -86,8 +86,16 @@ const TAB_ORDER: { key: StatusTab; label: string; enpOnly?: boolean }[] = [
 	{ key: "pending", label: "Pending", enpOnly: true },
 	{ key: "quote_sent", label: "Quoted" },
 	{ key: "approved", label: "Approved" },
+	/**
+	 * One tab for two statuses that no longer differ.
+	 *
+	 * `rejected` meant the assigned ENP turned the upload down and `declined` meant the
+	 * client turned the quote down — different actors, same outcome. Since the exclusive
+	 * approval flow (2026-09-23) neither is written: both paths release the upload back to
+	 * the open pool. Only rows from before that date can be in either, and splitting them
+	 * across two tabs asks the reader to know a distinction the product stopped making.
+	 */
 	{ key: "rejected", label: "Rejected" },
-	{ key: "declined", label: "Declined" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
@@ -95,6 +103,9 @@ function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab):
 	if (tab === "all") return true
 	if (tab === "for_approval") {
 		return request.status === "open" || request.status === "pending"
+	}
+	if (tab === "rejected") {
+		return request.status === "rejected" || request.status === "declined"
 	}
 	return request.status === tab
 }
@@ -361,7 +372,9 @@ export function DocumentReviewsContent({
 		}
 		for (const r of dateScopedRequests) {
 			if (r.status === "open" || r.status === "pending") c.for_approval++
-			c[r.status]++
+			// A legacy `declined` row counts under the one tab that shows it, or the badge
+			// beside "Rejected" reads lower than the list beneath it.
+			c[r.status === "declined" ? "rejected" : r.status]++
 		}
 		return c
 	}, [dateScopedRequests])
