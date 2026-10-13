@@ -85,7 +85,7 @@ function awaitingProofStatus(): TokenPurchaseStatus {
 
 async function openBuyDialog() {
 	render(<TokensContent role="enp" />)
-	await userEvent.click(screen.getByRole("button", { name: "Buy Qredits" }))
+	await userEvent.click(screen.getByRole("button", { name: "Increase Qredits" }))
 }
 
 describe("TokensContent payment method", () => {
@@ -103,7 +103,7 @@ describe("TokensContent payment method", () => {
 			"aria-checked",
 			"false"
 		)
-		expect(screen.getByText(/Confirming creates a Billeroo invoice/)).toBeInTheDocument()
+		expect(screen.getByText(/Confirming sends a verification email/)).toBeInTheDocument()
 	})
 
 	it("starts a bank-transfer purchase without the Billeroo auto-checkout", async () => {
@@ -118,9 +118,9 @@ describe("TokensContent payment method", () => {
 		await userEvent.click(screen.getByRole("radio", { name: /Bank transfer to Quanby/ }))
 		expect(screen.getByText(/Confirming shows Quanby's bank accounts/)).toBeInTheDocument()
 
-		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱500/ }))
+		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱1,000/ }))
 
-		expect(createExternalMutate).toHaveBeenCalledWith(500, expect.any(Object))
+		expect(createExternalMutate).toHaveBeenCalledWith(1_000, expect.any(Object))
 		expect(await screen.findByText("012748005712")).toBeInTheDocument()
 		expect(screen.getByLabelText("Reference number")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit proof of payment" })).toBeInTheDocument()

@@ -349,7 +349,9 @@ export function DocumentReviewCard({
 			: `From ${r.clientName}`
 		: r.enpName
 			? `To ${r.enpName}`
-			: "Waiting for a notary"
+			: isConsultation
+				? "Waiting for a lawyer"
+				: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
@@ -553,7 +555,12 @@ export function DocumentReviewCard({
 									</Badge>
 								) : null}
 								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+									{reviewStatusLabel(
+										r.status,
+										r.approvedPath,
+										r.notarizationComplete,
+										r.appointmentPurpose
+									)}
 								</Badge>
 							</div>
 						</div>
@@ -610,8 +617,12 @@ export function DocumentReviewCard({
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "Approve this upload to claim it exclusively, then send a quote."
-										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
+										? isConsultation
+											? "Accept this consultation to take it exclusively, then send a quote."
+											: "Approve this upload to claim it exclusively, then send a quote."
+										: isConsultation
+											? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
+											: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 								</p>
 								{!isEnp ? (
 									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
@@ -663,7 +674,12 @@ export function DocumentReviewCard({
 										</Badge>
 									) : null}
 									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+										{reviewStatusLabel(
+											r.status,
+											r.approvedPath,
+											r.notarizationComplete,
+											r.appointmentPurpose
+										)}
 									</Badge>
 								</div>
 							</div>
@@ -704,11 +720,23 @@ export function DocumentReviewCard({
 
 					{r.status === "open" && (
 						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+							<p className="font-medium">
+								{isEnp
+									? isConsultation
+										? "New consultation request"
+										: "New client upload"
+									: isConsultation
+										? "Waiting for a lawyer"
+										: "Waiting for a notary"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "Approve this upload to claim it exclusively, then send a quote."
-									: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
+									? isConsultation
+										? "Accept this consultation to take it exclusively, then send a quote."
+										: "Approve this upload to claim it exclusively, then send a quote."
+									: isConsultation
+										? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
+										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />

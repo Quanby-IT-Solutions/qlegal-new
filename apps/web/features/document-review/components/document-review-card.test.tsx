@@ -204,4 +204,28 @@ describe("DocumentReviewCard", () => {
 
 		expect(screen.getByText("Consultation")).toBeInTheDocument()
 	})
+
+	/**
+	 * The open pool for a consultation is lawyers, not notaries — and nobody is approving an
+	 * upload, because a consultation can have no files at all. A client watching their
+	 * request sit there was told the wrong profession was looking at it.
+	 */
+	it("says a consultation is waiting on a lawyer", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ appointmentPurpose: "consultation", status: "open", files: [] })}
+			/>
+		)
+
+		expect(screen.getAllByText("Awaiting lawyer").length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/Shared with certified lawyers/).length).toBeGreaterThan(0)
+		expect(screen.queryByText(/certified notaries/)).not.toBeInTheDocument()
+	})
+
+	it("still says a notarization is waiting on a notary", () => {
+		render(<DocumentReviewCard request={request({ status: "open" })} />)
+
+		expect(screen.getAllByText("Awaiting notary").length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/Shared with certified notaries/).length).toBeGreaterThan(0)
+	})
 })

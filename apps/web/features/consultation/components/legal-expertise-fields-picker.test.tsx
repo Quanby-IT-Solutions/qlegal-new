@@ -1,21 +1,52 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LEGAL_EXPERTISE_FIELDS } from "@repo/contracts"
 
 import { LegalExpertiseFieldsPicker } from "./legal-expertise-fields-picker"
 
+const directory = vi.hoisted(() => ({ data: undefined as unknown }))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useNotaryDirectoryQuery: () => directory,
+}))
+
+beforeEach(() => {
+	directory.data = undefined
+	vi.clearAllMocks()
+})
+
 describe("choosing the fields of law a consultation is about", () => {
-	it("offers the ten grouped fields", () => {
+	/**
+	 * The list is the lawyers' own. A client picking "Civil & Family Law" is only useful if
+	 * some lawyer has said that is what they practise — otherwise the request describes
+	 * itself in a vocabulary nobody on the platform answers to.
+	 */
+	it("offers what lawyers say they practise", () => {
+		directory.data = [
+			{ id: "l1", legalSpecializations: ["Criminal Law", "Civil & Family Law"] },
+			{ id: "l2", legalSpecializations: ["Civil & Family Law", "Maritime Law"] },
+			{ id: "l3", legalSpecializations: null },
+		]
+
 		render(<LegalExpertiseFieldsPicker value={[]} onChange={vi.fn()} />)
 
-		for (const field of LEGAL_EXPERTISE_FIELDS) {
-			expect(screen.getByRole("checkbox", { name: field })).toBeInTheDocument()
-		}
+		const offered = screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-label") ?? "")
+		// Each field once, alphabetical — including one no preset list has ever contained.
+		expect(offered).toEqual(["Civil & Family Law", "Criminal Law", "Maritime Law"])
+	})
+
+	it("falls back to the grouped presets before any lawyer has answered", () => {
+		render(<LegalExpertiseFieldsPicker value={[]} onChange={vi.fn()} />)
+
+		const offered = screen.getAllByRole("checkbox").map(box => box.getAttribute("aria-label") ?? "")
+		// An empty directory must not leave a client staring at a heading and no choices.
+		expect(offered).toEqual([...LEGAL_EXPERTISE_FIELDS])
 	})
 
 	it("adds and removes a field without disturbing the others", async () => {
+		directory.data = [{ id: "l1", legalSpecializations: ["Civil & Family Law", "Criminal Law"] }]
 		const onChange = vi.fn()
 		const user = userEvent.setup()
 		const { rerender } = render(<LegalExpertiseFieldsPicker value={[]} onChange={onChange} />)
@@ -34,11 +65,11 @@ describe("choosing the fields of law a consultation is about", () => {
 	})
 
 	/**
-	 * The reason the two free-text rows exist: a client whose problem is not on the list must
-	 * not have to misfile it to get past the screen. What they type travels as an ordinary
-	 * entry, the way a lawyer's own out-of-list specializations always have.
+	 * The free-text rows outlive any list: a concern nobody has ticked yet is exactly the one
+	 * worth hearing about, and a client must never have to misfile their own problem.
 	 */
 	it("keeps what the client types beside what they ticked", async () => {
+		directory.data = [{ id: "l1", legalSpecializations: ["Criminal Law"] }]
 		const onChange = vi.fn()
 		const user = userEvent.setup()
 		render(<LegalExpertiseFieldsPicker value={["Criminal Law"]} onChange={onChange} />)
