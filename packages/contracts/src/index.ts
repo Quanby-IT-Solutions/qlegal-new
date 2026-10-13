@@ -148,6 +148,10 @@ export type {
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
+	SubmitExternalQuotePayment,
+	ConfirmExternalQuotePayment,
+	RejectExternalQuotePayment,
+	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
@@ -419,6 +423,7 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export * from "./modules/v1/shared/external-payment.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
