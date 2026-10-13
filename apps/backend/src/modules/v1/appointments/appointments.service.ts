@@ -70,6 +70,9 @@ import {
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
+	type ExternalQuotePaymentProofUrl,
+	type RejectExternalQuotePayment,
+	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
 	type UpdateMyEnpAvailability,
@@ -169,6 +172,14 @@ import {
 	esnappedInvoiceSummary,
 	QuoteEinvoiceService,
 } from "../quote-einvoice/quote-einvoice.service"
+import {
+	assertCanConfirmExternalPayment,
+	externalIntentMetadata,
+	externalPaymentBrandLabel,
+	externalQuotePaymentSummary,
+	isExternalPaymentIntent,
+} from "../quote-external-payment/external-quote-payment-state"
+import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import type { RegistryService } from "../registry/registry.service"
 import {
 	secretaryCanActForEnp,
@@ -373,7 +384,8 @@ export class AppointmentsService {
 		private readonly ienAttestation: IenAttestationService,
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
-		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService
+		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
+		private readonly quoteExternalPayment: QuoteExternalPaymentService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -3996,7 +4008,11 @@ export class AppointmentsService {
 			(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 			0
 		)
-		if (quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash") {
+		const needsOnlinePayment = quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash"
+		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
+		if (useExternalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
+		} else if (needsOnlinePayment) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
 		}
 
@@ -4035,6 +4051,7 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
+				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -5448,12 +5465,13 @@ export class AppointmentsService {
 
 	private intentPaymentProvider(
 		intent: typeof paymentIntents.$inferSelect | null
-	): MeetingPaymentProviderName | "esnapped" {
+	): MeetingPaymentProviderName | "esnapped" | "external" {
 		if (
 			intent?.provider === "hitpay" ||
 			intent?.provider === "tlpe" ||
 			intent?.provider === "visa_src" ||
-			intent?.provider === "esnapped"
+			intent?.provider === "esnapped" ||
+			intent?.provider === "external"
 		) {
 			return intent.provider
 		}
@@ -5603,10 +5621,13 @@ export class AppointmentsService {
 			qrStale: qrStaleFinal,
 			paymentProvider,
 			einvoice: esnappedInvoiceSummary(intent),
+			externalPayment: externalQuotePaymentSummary(intent),
 			einvoiceEnabled: this.quoteEinvoice.isEnabled() || undefined,
 			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
+			selectedPaymentBrand: isCashSettlement
+				? "Cash"
+				: (externalPaymentBrandLabel(intent) ?? meta.paymentBrandLabel),
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
 			paidWithTokenCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
@@ -5776,6 +5797,21 @@ export class AppointmentsService {
 	 * appointment. Provider failures leave a pending intent for the sync cron to retry.
 	 */
 	async issueQuoteEinvoice(appointmentId: string): Promise<void> {
+		const [channelRow] = await db
+			.select({
+				quotePaymentChannel: appointments.quotePaymentChannel,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (channelRow?.quotePaymentChannel === "external") {
+			await this.quoteExternalPayment.issueForAppointment(appointmentId)
+			this.emitMeetingPaymentRefresh(appointmentId, channelRow.clientUserId, channelRow.enpUserId)
+			return
+		}
+		await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
 		if (!this.quoteEinvoice.isEnabled()) return
 		try {
 			const intent = await this.quoteEinvoice.issueForAppointment(appointmentId)
@@ -5925,16 +5961,20 @@ export class AppointmentsService {
 		clientUserId: string,
 		enpUserId: string
 	): Promise<void> {
-		if (this.quoteEinvoice.isEnabled()) {
-			const [apt] = await db
-				.select({ status: appointments.status })
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			if (apt?.status === "quote_sent") {
-				await this.issueQuoteEinvoice(appointmentId)
-				return
-			}
+		const [apt] = await db
+			.select({
+				status: appointments.status,
+				quotePaymentChannel: appointments.quotePaymentChannel,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (
+			apt?.status === "quote_sent" &&
+			(this.quoteEinvoice.isEnabled() || apt.quotePaymentChannel === "external")
+		) {
+			await this.issueQuoteEinvoice(appointmentId)
+			return
 		}
 
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
@@ -6040,7 +6080,8 @@ export class AppointmentsService {
 				appointmentId,
 				paymentBrandLabel,
 				row.bookingPaymentMethod,
-				useTokensFees ? "tokens" : "card"
+				useTokensFees ? "tokens" : "card",
+				!isExternalPaymentIntent(active ?? succeeded)
 			)
 			const wrap = (status: MeetingPaymentStatus) =>
 				this.withMeetingPaymentDevSimulateFlag(status, row)
@@ -6191,9 +6232,10 @@ export class AppointmentsService {
 			.limit(1)
 		if (!row)
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
-		if (ctx.userId !== row.clientUserId) {
+		const isClient = ctx.userId === row.clientUserId
+		if (!isClient && !(await this.canActAsQuoteEnp(ctx.userId, row.enpUserId))) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client for this appointment can view quote payment status",
+				message: "Only the client or ENP for this appointment can view quote payment status",
 			})
 		}
 		if (row.status !== "quote_sent" && row.status !== "confirmed") {
@@ -6203,7 +6245,8 @@ export class AppointmentsService {
 		}
 
 		if (
-			this.quoteEinvoice.isEnabled() &&
+			isClient &&
+			(this.quoteEinvoice.isEnabled() || row.quotePaymentChannel === "external") &&
 			row.status === "quote_sent" &&
 			!row.bookingPaymentMethod &&
 			!(await this.findSucceededMeetingPaymentIntent(appointmentId)) &&
@@ -6218,6 +6261,142 @@ export class AppointmentsService {
 			feeMode: "card",
 		})
 		return this.withMeetingPaymentDevSimulateFlag(status, row)
+	}
+
+	private async canActAsQuoteEnp(userId: string, enpUserId: string): Promise<boolean> {
+		if (userId === enpUserId) return true
+		return secretaryCanActForEnp(userId, enpUserId)
+	}
+
+	private async loadExternalQuoteAppointment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		actor: "client" | "enp" | "either"
+	): Promise<typeof appointments.$inferSelect> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		const isClient = ctx.userId === row.clientUserId
+		const isEnp = !isClient && (await this.canActAsQuoteEnp(ctx.userId, row.enpUserId))
+		const allowed = actor === "client" ? isClient : actor === "enp" ? isEnp : isClient || isEnp
+		if (!allowed) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					actor === "client"
+						? "Only the client for this appointment can submit proof of payment"
+						: "Only the assigned ENP can review this payment",
+			})
+		}
+		if (row.quotePaymentChannel !== "external") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This quote is not set up for direct payment to the ENP",
+			})
+		}
+		return row
+	}
+
+	private async quotePaymentStatusForRow(
+		appointmentId: string
+	): Promise<BookingQuotePaymentStatus> {
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		const status = await this.getSessionFeePaymentStatusForRow(row, undefined, { feeMode: "card" })
+		return this.withMeetingPaymentDevSimulateFlag(status, row)
+	}
+
+	async submitExternalQuotePayment(
+		ctx: QlegalSessionContext | null,
+		input: SubmitExternalQuotePayment
+	): Promise<BookingQuotePaymentStatus> {
+		const row = await this.loadExternalQuoteAppointment(ctx, input.id, "client")
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
+		}
+		const [proof] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.proofFileObjectId),
+					eq(fileObjects.ownerUserId, row.clientUserId),
+					eq(fileObjects.purpose, "quote_payment_proof"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!proof) {
+			throw new ORPCError("BAD_REQUEST", { message: "Upload your proof of payment first" })
+		}
+
+		await this.quoteExternalPayment.submitProof(row.id, {
+			proofFileObjectId: input.proofFileObjectId,
+			referenceNo: input.referenceNo,
+		})
+		const payload = { appointmentId: row.id, status: "external_proof_submitted" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", payload)
+		this.events.emitToUser(row.enpUserId, "appointments:payment-updated", payload)
+		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:payment-updated", payload)
+		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	async confirmExternalQuotePayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<BookingQuotePaymentStatus> {
+		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "enp")
+		const intent = assertCanConfirmExternalPayment(
+			await this.quoteExternalPayment.latestOpenIntent(row.id)
+		)
+		const meta = externalIntentMetadata(intent)
+		const [stamped] = await db
+			.update(paymentIntents)
+			.set({ metadata: { ...meta, confirmedByUserId: ctx!.userId }, updatedAt: new Date() })
+			.where(eq(paymentIntents.id, intent.id))
+			.returning()
+		await this.markMeetingPaymentIntentSucceeded(stamped ?? intent, row.clientUserId, row.enpUserId)
+		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	async rejectExternalQuotePayment(
+		ctx: QlegalSessionContext | null,
+		input: RejectExternalQuotePayment
+	): Promise<BookingQuotePaymentStatus> {
+		const row = await this.loadExternalQuoteAppointment(ctx, input.id, "enp")
+		await this.quoteExternalPayment.rejectProof(row.id, input.reason)
+		this.emitMeetingPaymentRefresh(row.id, row.clientUserId, row.enpUserId)
+		return this.quotePaymentStatusForRow(row.id)
+	}
+
+	async getExternalQuotePaymentProofUrl(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<ExternalQuotePaymentProofUrl> {
+		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "either")
+		const intent =
+			(await this.quoteExternalPayment.latestOpenIntent(row.id)) ??
+			(await this.findSucceededMeetingPaymentIntent(row.id))
+		const proofFileObjectId =
+			intent?.provider === "external" ? externalIntentMetadata(intent)?.proofFileObjectId : null
+		if (!proofFileObjectId) {
+			throw new ORPCError("NOT_FOUND", { message: "No proof of payment has been submitted" })
+		}
+		const [file] = await db
+			.select({ mime: fileObjects.mime })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, proofFileObjectId))
+			.limit(1)
+		const { url } = await this.files.getSignedDownloadUrlById(proofFileObjectId, 300)
+		return { url, mimeType: file?.mime ?? null }
 	}
 
 	async listBookingQuotePaymentBrands(
@@ -6657,7 +6836,8 @@ export class AppointmentsService {
 			appointmentId,
 			paymentBrandLabel,
 			row.bookingPaymentMethod,
-			feeMode
+			feeMode,
+			!isExternalPaymentIntent(active ?? succeeded)
 		)
 		const totalWithDebts = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
 
@@ -7461,13 +7641,13 @@ export class AppointmentsService {
 						const coveredByTokens = walletApplied >= tokensDuePhp
 						let coveredByCard = false
 						if (!coveredByTokens && paidOnline > 0) {
-							// e-Snapped invoices are issued before a payment method is chosen, so they carry no MDR.
+							// e-Snapped invoices and direct ENP payments are billed without MDR.
 							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
 								id,
 								undefined,
 								undefined,
 								"card",
-								succeeded?.provider !== "esnapped"
+								succeeded?.provider !== "esnapped" && succeeded?.provider !== "external"
 							)
 							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
 							coveredByCard = walletApplied + paidOnline >= cardDuePhp

@@ -21,6 +21,7 @@ describe("AdminUserSchema", () => {
 			phone: "+639171234567",
 			role: "enp",
 			complianceAuditAccess: false,
+			accountTier: "normal",
 			identityStatus: "verified",
 			certificateStatus: "active",
 			certificateId: "QL-ENP-123456",
@@ -29,6 +30,7 @@ describe("AdminUserSchema", () => {
 			createdAt: "2026-07-14T00:00:00.000Z",
 		})
 
+		expect(parsed.accountTier).toBe("normal")
 		expect(parsed.certificateId).toBe("QL-ENP-123456")
 		expect(parsed.certificateFileObjectId).toBe("file-qlearn-cert")
 		expect(parsed.phone).toBe("+639171234567")
@@ -42,6 +44,7 @@ describe("AdminUserSchema", () => {
 			phone: null,
 			role: "client",
 			complianceAuditAccess: false,
+			accountTier: "normal",
 			identityStatus: "unverified",
 			certificateStatus: "none",
 			isActive: true,
@@ -63,6 +66,7 @@ describe("AdminListUsersResultSchema", () => {
 					phone: "+639171234567",
 					role: "enp",
 					complianceAuditAccess: false,
+					accountTier: "normal",
 					identityStatus: "verified",
 					certificateStatus: "active",
 					certificateId: "QL-ENP-123456",
