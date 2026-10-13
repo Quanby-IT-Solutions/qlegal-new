@@ -146,21 +146,6 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	}
 
 	if (enbSigningStatus === "active") {
-		if (ienLiveUsesDoconchainPrincipalSignature) {
-			return (
-				<Card className="mx-auto max-w-lg">
-					<CardHeader>
-						<CardTitle className="text-base">No action needed here</CardTitle>
-						<CardDescription>
-							Your notarial acknowledgment was recorded before you signed the document. Your
-							Blockchain signature is written to the Electronic Notarial Book automatically when the
-							notary seals the document. You may close this page.
-						</CardDescription>
-					</CardHeader>
-				</Card>
-			)
-		}
-
 		if (needsPresenceGate) {
 			return (
 				<IenPresenceGate
@@ -190,8 +175,10 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 						<CardHeader>
 							<CardTitle className="text-base">Acknowledgment paused</CardTitle>
 							<CardDescription>
-								When you are ready, continue to check the acknowledgment and record your document
-								signature on the notarial book.
+								When you are ready, continue to check the acknowledgment and{" "}
+								{ienLiveUsesDoconchainPrincipalSignature
+									? "confirm your notarial book entry."
+									: "record your document signature on the notarial book."}
 							</CardDescription>
 						</CardHeader>
 						<CardContent>
@@ -224,7 +211,7 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					attestationRequired={attestationRequired}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					sessionMode={apt?.sessionMode ?? "in_person"}
-					useDoconchainPrincipalSignature={false}
+					useDoconchainPrincipalSignature={ienLiveUsesDoconchainPrincipalSignature}
 					onSign={onSignEnbEntry}
 				/>
 			</>
