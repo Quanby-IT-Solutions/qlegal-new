@@ -5,7 +5,10 @@ import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
-import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import {
+	renRecordingAvailable,
+	RenRecordingPreferenceCheckbox,
+} from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -105,7 +108,7 @@ export function UploadModeSection({
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
-		(sessionMode === "remote" || sessionMode === "hybrid") &&
+		renRecordingAvailable({ sessionMode, appointmentPurpose }) &&
 		typeof onClientRecordingRequestedChange === "function"
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
