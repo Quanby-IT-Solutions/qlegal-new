@@ -12,6 +12,28 @@ export const TOKEN_PURCHASE_MAX_PHP = 50_000 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
 
+/**
+ * The packs offered on every Increase Qredits surface, in pesos.
+ *
+ * Read as Qredits: 20 · 50 · 100 · 150 · 200 · 500 · 750 · 1,000. Pesos is what the API
+ * charges in, so that is what this holds and what the tile divides.
+ *
+ * **One ladder, not one per screen.** The personal dialog and the firm-admin APN restock
+ * card each kept their own copy of this array, which is how they came to disagree the
+ * moment one of them moved. They share purchase bounds — see
+ * `CreateSubOrgRestockPurchaseInputSchema` — so they share the ladder too.
+ *
+ * Every value must satisfy `TOKEN_PURCHASE_MIN_PHP`, `TOKEN_PURCHASE_MAX_PHP` and the
+ * multiple-of-50 rule, or the tile passes the UI and fails validation on submit; the top
+ * pack sits exactly on the maximum. `tokens.schema.test.ts` holds that line.
+ */
+export const TOKEN_PURCHASE_PRESETS_PHP: readonly number[] = [
+	1_000, 2_500, 5_000, 7_500, 10_000, 25_000, 37_500, 50_000,
+]
+
+/** The pack a purchase surface opens on: 20 Qredits, the entry tier. */
+export const TOKEN_PURCHASE_DEFAULT_PHP = 1_000 as const
+
 export const TokenLedgerEntryTypeEnum = z.enum([
 	"purchase",
 	"signup_bonus",
