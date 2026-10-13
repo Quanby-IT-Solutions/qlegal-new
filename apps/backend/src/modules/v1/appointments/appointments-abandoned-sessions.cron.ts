@@ -5,7 +5,12 @@ import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { DistributedLockService } from "@/common/distributed-lock/distributed-lock.service"
 
 import { AppointmentsService } from "./appointments.service"
-import type { AbandonedSessionCandidate } from "./lib/abandoned-session"
+import {
+	ABANDONED_SESSION_BATCH_LIMIT,
+	ABANDONED_SESSION_MAX_PAGES,
+	type AbandonedSessionCandidate,
+	type AbandonedSessionCursor,
+} from "./lib/abandoned-session"
 
 /**
  * PAL-127: ends `in_session` appointments nobody is in, one hour after their scheduled end.
@@ -42,36 +47,50 @@ export class AppointmentsAbandonedSessionsCron {
 	}
 
 	async sweep(now = new Date()): Promise<{ ended: number; kept: number; failed: number }> {
-		const candidates = await this.appointments.listAbandonedSessionCandidates(now)
 		let ended = 0
 		let kept = 0
 		let failed = 0
+		let examined = 0
 
-		for (const candidate of candidates) {
-			try {
-				if (await this.someoneConnected(candidate)) {
-					kept += 1
-					continue
+		// Walk every page, not only the oldest one: a session kept (someone connected) or left
+		// unchanged (presence unreadable) stays `in_session`, so a single oldest-first page would
+		// keep re-reading the same rows and never reach newer abandoned sessions.
+		let after: AbandonedSessionCursor | null = null
+		for (let page = 0; page < ABANDONED_SESSION_MAX_PAGES; page += 1) {
+			const { candidates, next } = await this.appointments.listAbandonedSessionCandidates(
+				now,
+				ABANDONED_SESSION_BATCH_LIMIT,
+				after
+			)
+			examined += candidates.length
+			for (const candidate of candidates) {
+				try {
+					if (await this.someoneConnected(candidate)) {
+						kept += 1
+						continue
+					}
+					const result = await this.appointments.endAbandonedSession(candidate.appointmentId, now)
+					if (result.status === "ended") ended += 1
+					else kept += 1
+				} catch (error) {
+					// Fail safe: an unreadable presence or a failed end leaves the session as it was.
+					failed += 1
+					this.log.error(
+						`abandoned session ${candidate.appointmentId} left unchanged: ${
+							error instanceof Error ? error.message : String(error)
+						}`
+					)
 				}
-				const result = await this.appointments.endAbandonedSession(candidate.appointmentId, now)
-				if (result.status === "ended") ended += 1
-				else kept += 1
-			} catch (error) {
-				// Fail safe: an unreadable presence or a failed end leaves the session as it was.
-				failed += 1
-				this.log.error(
-					`abandoned session ${candidate.appointmentId} left unchanged: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
 			}
+			if (!next) break
+			after = next
 		}
 
-		if (candidates.length > 0) {
+		if (examined > 0) {
 			this.log.log(
 				JSON.stringify({
 					event: "abandoned_session_sweep",
-					examined: candidates.length,
+					examined,
 					ended,
 					kept,
 					failed,

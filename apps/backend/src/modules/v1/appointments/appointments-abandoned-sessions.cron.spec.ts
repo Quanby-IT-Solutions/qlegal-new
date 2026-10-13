@@ -28,7 +28,9 @@ function build(opts: {
 	endImpl?: (id: string) => Promise<{ status: "ended" } | { status: "skipped"; reason: string }>
 }) {
 	const appointments = {
-		listAbandonedSessionCandidates: jest.fn().mockResolvedValue(opts.candidates),
+		listAbandonedSessionCandidates: jest
+			.fn()
+			.mockResolvedValue({ candidates: opts.candidates, next: null }),
 		endAbandonedSession: jest.fn(opts.endImpl ?? (async () => ({ status: "ended" as const }))),
 	}
 	const livekit = {
@@ -154,11 +156,37 @@ describe("AppointmentsAbandonedSessionsCron", () => {
 		await expect(cron.sweep()).resolves.toEqual({ ended: 0, kept: 1, failed: 0 })
 	})
 
+	it("walks past a page of sessions it keeps to reach newer abandoned ones", async () => {
+		const { cron, appointments } = build({ candidates: [], counts: { "room-old": 1 } })
+		const cursor = { scheduledAt: new Date("2026-10-01T00:00:00.000Z"), id: "old" }
+		appointments.listAbandonedSessionCandidates
+			.mockResolvedValueOnce({ candidates: [candidate("old")], next: cursor })
+			.mockResolvedValueOnce({ candidates: [candidate("new")], next: null })
+
+		await expect(cron.sweep()).resolves.toEqual({ ended: 1, kept: 1, failed: 0 })
+		expect(appointments.listAbandonedSessionCandidates).toHaveBeenNthCalledWith(
+			2,
+			expect.any(Date),
+			50,
+			cursor
+		)
+		expect(appointments.endAbandonedSession).toHaveBeenCalledWith("new", expect.any(Date))
+	})
+
+	it("stops after the page limit so one run stays bounded", async () => {
+		const { cron, appointments } = build({ candidates: [] })
+		const cursor = { scheduledAt: new Date("2026-10-01T00:00:00.000Z"), id: "x" }
+		appointments.listAbandonedSessionCandidates.mockResolvedValue({ candidates: [], next: cursor })
+
+		await cron.sweep()
+		expect(appointments.listAbandonedSessionCandidates).toHaveBeenCalledTimes(20)
+	})
+
 	it("does not run twice concurrently", async () => {
 		const { cron, appointments, locks } = build({ candidates: [candidate("a")] })
 		let release!: () => void
 		appointments.listAbandonedSessionCandidates.mockImplementationOnce(
-			() => new Promise(res => (release = () => res([candidate("a")])))
+			() => new Promise(res => (release = () => res({ candidates: [candidate("a")], next: null })))
 		)
 		const first = cron.endAbandonedSessions()
 		await Promise.resolve()

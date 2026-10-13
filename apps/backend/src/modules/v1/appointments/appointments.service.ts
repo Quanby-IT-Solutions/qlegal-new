@@ -182,6 +182,15 @@ import { TokensService, type PreparedSessionCharge } from "../tokens/tokens.serv
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
+	ABANDONED_SESSION_AUDIT_EVENT,
+	ABANDONED_SESSION_BATCH_LIMIT,
+	ABANDONED_SESSION_GRACE_MINUTES,
+	ABANDONED_SESSION_REASON,
+	abandonedSessionCutoff,
+	type AbandonedSessionCursor,
+	type AbandonedSessionPage,
+} from "./lib/abandoned-session"
+import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
@@ -193,14 +202,6 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
-import {
-	ABANDONED_SESSION_AUDIT_EVENT,
-	ABANDONED_SESSION_BATCH_LIMIT,
-	ABANDONED_SESSION_GRACE_MINUTES,
-	ABANDONED_SESSION_REASON,
-	type AbandonedSessionCandidate,
-	abandonedSessionCutoff,
-} from "./lib/abandoned-session"
 import {
 	computeCanStart,
 	DEFAULT_APPOINTMENT_DURATION_MINUTES,
@@ -662,7 +663,9 @@ export class AppointmentsService {
 		if (chargeDeferred) {
 			void this.tokens.chargeEnpTokensForCompletedSession(appointmentId, null).catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.error(`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`)
+				this.log.error(
+					`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`
+				)
 			})
 		} else {
 			await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
@@ -5011,7 +5014,9 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		}
 		if (ctx.userId !== row.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can publish this session." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can publish this session.",
+			})
 		}
 		return this.publishIenQuicksignAppointmentToNotarialBook(appointmentId, row.enpUserId)
 	}
@@ -5385,14 +5390,16 @@ export class AppointmentsService {
 	/**
 	 * PAL-127: `in_session` appointments whose scheduled end passed more than
 	 * {@link ABANDONED_SESSION_GRACE_MINUTES} minutes ago. These are only CANDIDATES: the caller
-	 * must still prove nobody is connected before ending one.
+	 * must still prove nobody is connected before ending one. Paged by `(scheduledAt, id)` so the
+	 * caller can walk past sessions it keeps.
 	 *
 	 * Legacy commission hearings are excluded; `CommissionHearingsService` owns their lifecycle.
 	 */
 	async listAbandonedSessionCandidates(
 		now = new Date(),
-		limit = ABANDONED_SESSION_BATCH_LIMIT
-	): Promise<AbandonedSessionCandidate[]> {
+		limit = ABANDONED_SESSION_BATCH_LIMIT,
+		after: AbandonedSessionCursor | null = null
+	): Promise<AbandonedSessionPage> {
 		const rows = await db
 			.select({
 				id: appointments.id,
@@ -5404,18 +5411,25 @@ export class AppointmentsService {
 				and(
 					eq(appointments.status, "in_session"),
 					ne(appointments.kind, "commission_hearing"),
+					after
+						? sql`(${appointments.scheduledAt}, ${appointments.id}) > (${after.scheduledAt}, ${after.id})`
+						: undefined,
 					// Coarse SQL pre-filter with the same end rule as scheduledSessionEnd().
 					sql`${appointments.scheduledAt} + (CASE WHEN ${appointments.durationMinutes} > 0 THEN ${appointments.durationMinutes} ELSE ${DEFAULT_APPOINTMENT_DURATION_MINUTES} END) * interval '1 minute' < NOW() - interval '1 minute' * ${ABANDONED_SESSION_GRACE_MINUTES}`
 				)
 			)
-			.orderBy(asc(appointments.scheduledAt))
+			.orderBy(asc(appointments.scheduledAt), asc(appointments.id))
 			.limit(limit)
+
+		const last = rows[rows.length - 1]
+		const next: AbandonedSessionCursor | null =
+			rows.length < limit || !last ? null : { scheduledAt: last.scheduledAt, id: last.id }
 
 		const cutoffMs = abandonedSessionCutoff(now).getTime()
 		const due = rows.filter(
 			r => scheduledSessionEnd(r.scheduledAt, r.durationMinutes).getTime() < cutoffMs
 		)
-		if (due.length === 0) return []
+		if (due.length === 0) return { candidates: [], next }
 
 		const ids = due.map(r => r.id)
 		const [rooms, openSessions] = await Promise.all([
@@ -5437,11 +5451,14 @@ export class AppointmentsService {
 				),
 		])
 
-		return due.map(r => ({
-			appointmentId: r.id,
-			liveRoomNames: rooms.filter(x => x.appointmentId === r.id).map(x => x.livekitRoomName),
-			openParticipantSessions: openSessions.filter(x => x.appointmentId === r.id).length,
-		}))
+		return {
+			candidates: due.map(r => ({
+				appointmentId: r.id,
+				liveRoomNames: rooms.filter(x => x.appointmentId === r.id).map(x => x.livekitRoomName),
+				openParticipantSessions: openSessions.filter(x => x.appointmentId === r.id).length,
+			})),
+			next,
+		}
 	}
 
 	/**

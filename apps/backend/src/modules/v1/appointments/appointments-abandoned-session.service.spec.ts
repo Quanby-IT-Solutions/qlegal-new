@@ -124,9 +124,12 @@ describe("AppointmentsService.listAbandonedSessionCandidates", () => {
 		)
 		const { svc } = build()
 
-		await expect(svc.listAbandonedSessionCandidates(now)).resolves.toEqual([
-			{ appointmentId: "old", liveRoomNames: ["room-old"], openParticipantSessions: 2 },
-		])
+		await expect(svc.listAbandonedSessionCandidates(now)).resolves.toEqual({
+			candidates: [
+				{ appointmentId: "old", liveRoomNames: ["room-old"], openParticipantSessions: 2 },
+			],
+			next: null,
+		})
 	})
 
 	it("returns nothing, and runs no presence queries, when nothing is past the limit", async () => {
@@ -136,7 +139,7 @@ describe("AppointmentsService.listAbandonedSessionCandidates", () => {
 		const { svc } = build()
 		await expect(
 			svc.listAbandonedSessionCandidates(new Date("2026-10-09T06:30:00.000Z"))
-		).resolves.toEqual([])
+		).resolves.toEqual({ candidates: [], next: null })
 	})
 
 	it("applies the fallback duration to a row without one", async () => {
@@ -149,6 +152,21 @@ describe("AppointmentsService.listAbandonedSessionCandidates", () => {
 		// fallback 60 min => ends 05:00, limit 06:00; at 06:30 it is past
 		await expect(
 			svc.listAbandonedSessionCandidates(new Date("2026-10-09T06:30:00.000Z"))
-		).resolves.toEqual([{ appointmentId: "nodur", liveRoomNames: [], openParticipantSessions: 0 }])
+		).resolves.toEqual({
+			candidates: [{ appointmentId: "nodur", liveRoomNames: [], openParticipantSessions: 0 }],
+			next: null,
+		})
+	})
+
+	it("returns a cursor after the last row of a full page, even when no row on it is due", async () => {
+		const lastAt = new Date("2026-10-09T05:45:00.000Z")
+		selectQueue.push([
+			{ id: "r1", scheduledAt: new Date("2026-10-09T05:30:00.000Z"), durationMinutes: 60 },
+			{ id: "r2", scheduledAt: lastAt, durationMinutes: 60 },
+		])
+		const { svc } = build()
+		await expect(
+			svc.listAbandonedSessionCandidates(new Date("2026-10-09T06:30:00.000Z"), 2)
+		).resolves.toEqual({ candidates: [], next: { scheduledAt: lastAt, id: "r2" } })
 	})
 })

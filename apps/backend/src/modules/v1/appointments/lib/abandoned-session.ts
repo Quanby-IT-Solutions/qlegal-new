@@ -10,8 +10,24 @@ export const ABANDONED_SESSION_GRACE_MINUTES = 60
 export const ABANDONED_SESSION_REASON = "auto-ended: abandoned"
 export const ABANDONED_SESSION_AUDIT_EVENT = "appointment.session_auto_ended"
 
-/** Sessions examined per cron run; the rest are picked up on the next run. */
+/** Sessions read per page. */
 export const ABANDONED_SESSION_BATCH_LIMIT = 50
+
+/**
+ * Pages read per cron run. The sweep walks past sessions it keeps (someone connected) or cannot
+ * check (LiveKit error), so those can never starve newer abandoned sessions of a turn. Anything
+ * beyond this many pages is picked up on the next run.
+ */
+export const ABANDONED_SESSION_MAX_PAGES = 20
+
+/** Keyset position after the last row of a page, in `(scheduledAt, id)` order. */
+export type AbandonedSessionCursor = { scheduledAt: Date; id: string }
+
+export type AbandonedSessionPage = {
+	candidates: AbandonedSessionCandidate[]
+	/** Where the next page starts; null when this page was the last. */
+	next: AbandonedSessionCursor | null
+}
 
 export type AbandonedSessionCandidate = {
 	appointmentId: string
