@@ -48,6 +48,7 @@ import {
 	useEsnappedQuoteBlocked,
 } from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
+	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -394,6 +395,11 @@ export function SendReviewQuoteDialog({
 			}, 0)
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
+	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
+	const canRecordSession = renRecordingAvailable({
+		sessionMode: request?.sessionMode,
+		appointmentPurpose: request?.appointmentPurpose,
+	})
 
 	const catalogTypes = docTypesQ.data ?? []
 	const draftSessionSignerCount = isConsultationQuote
@@ -898,7 +904,7 @@ export function SendReviewQuoteDialog({
 									</div>
 								) : null}
 
-								{isVideoMeeting ? (
+								{canRecordSession ? (
 									<RenRecordingPreferenceCheckbox
 										id="review-quote-enp-recording"
 										checked={enpRecordingRequested}
