@@ -314,9 +314,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 16),
-          _copy(
-            'Review your Qredit balance and activity statistics. Check certification, KYC, and your Supreme Court commission under Account status. Complete any missing notarial credentials, then use Notarization services to manage appointments and IEN sessions.',
-          ),
+          _copy(context.l10n.enpDashReviewYourQreditBalance),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(ctx.l10n.enpDashClose),
@@ -328,9 +326,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
   @override
   Widget build(BuildContext context) {
     if (!widget.profile.isEnp) {
-      return Center(
-        child: Text(context.l10n.enpDashNotEnpAccount),
-      );
+      return Center(child: Text(context.l10n.enpDashNotEnpAccount));
     }
     final state = ref.watch(enpDashboardProvider);
     final profile = state.value?.profile;
@@ -365,13 +361,13 @@ class _DashboardState extends ConsumerState<_Dashboard>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                name.isEmpty ? 'Welcome back' : 'Welcome back, Atty $name',
+                name.isEmpty
+                    ? context.l10n.enpDashWelcomeBack
+                    : context.l10n.enpDashWelcomeBackAttyName(name),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 8),
-              _copy(
-                'Certification, KYC, Supreme Court commission status, and shortcuts to appointments and IEN sessions.',
-              ),
+              _copy(context.l10n.enpDashCertificationKycSupremeCourt),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerLeft,
@@ -383,7 +379,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
               ),
               const SizedBox(height: 32),
               if (state.isLoading) const LinearProgressIndicator(),
-              if (state.hasError) _error('Dashboard', enpError(state.error!)),
+              if (state.hasError)
+                _error(context.l10n.enpDashDashboard, enpError(state.error!)),
               if (state.value != null) ..._content(state.value!),
             ],
           ),
@@ -413,22 +410,24 @@ class _DashboardState extends ConsumerState<_Dashboard>
     final sc = !certified
         ? '—'
         : validation['blocked'] == true
-        ? 'Blocked'
+        ? context.l10n.enpDashBlocked
         : validation['status'] == 'expiring' &&
               validation['warningTier'] != null
-        ? '${validation['warningTier']}-day notice'
+        ? context.l10n.enpDashDayNotice(validation['warningTier'])
         : '${p['commissionNumber'] ?? ''}'.isEmpty || !complete
-        ? 'Pending'
-        : 'Active';
+        ? context.l10n.enpDashPending
+        : context.l10n.enpDashActive;
     final scHint = !certified
-        ? 'Complete certification first'
+        ? context.l10n.enpDashCompleteCertificationFirst
         : validation['blocked'] == true
-        ? '${validation['blockReason'] ?? 'Commission not active for notarial acts'}'
+        ? '${validation['blockReason'] ?? context.l10n.enpDashCommissionNotActive}'
         : sc.contains('notice')
-        ? 'Commission expires in ${validation['daysRemaining'] ?? 'a few'} days — renew before expiry'
-        : sc == 'Pending'
-        ? 'Awaiting SC activation'
-        : 'Commission on file with the Supreme Court';
+        ? context.l10n.enpDashCommissionExpiresInDays(
+            validation['daysRemaining'] ?? 'a few',
+          )
+        : sc == context.l10n.enpDashPending
+        ? context.l10n.enpDashAwaitingScActivation
+        : context.l10n.enpDashCommissionOnFileWith;
     final lms = p['lmsCertificationEnabled'] == true;
     final cert = d.map('certificate');
     final canView =
@@ -437,63 +436,70 @@ class _DashboardState extends ConsumerState<_Dashboard>
         ? '${cert['certificateNumber']}'
         : lms
         ? certified
-              ? 'Certified — use View to load PDF from QLearn'
-              : 'Not issued by QLearn yet'
+              ? context.l10n.enpDashCertifiedUseViewTo
+              : context.l10n.enpDashNotIssuedByQlearn
         : _localCertificate(p);
     return [
       for (final key in ['maintenance', 'tokens', 'commissions'])
         if (d.errors[key] != null) _error(key, d.errors[key]!),
       for (final notice in d.list('maintenance'))
-        _tile('Upcoming Maintenance Windows', Icons.build_outlined, [
-          Text(
-            (notice['title']).toString(),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          _copy(
-            '${notice['startsAt']} to ${notice['endsAt']} (${notice['durationMinutes']}m)',
-          ),
-          _copy('${notice['message']}'),
-        ]),
+        _tile(
+          context.l10n.enpDashUpcomingMaintenanceWindows,
+          Icons.build_outlined,
+          [
+            Text(
+              (notice['title']).toString(),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            _copy(
+              '${notice['startsAt']} to ${notice['endsAt']} (${notice['durationMinutes']}m)',
+            ),
+            _copy('${notice['message']}'),
+          ],
+        ),
       if (!d.errors.containsKey('tokens')) ...[
         _balance(d),
         const SizedBox(height: 16),
       ],
       ..._hearing(d),
-      _heading('Activity statistics', Icons.approval_outlined),
+      _heading(context.l10n.enpDashActivityStatistics, Icons.approval_outlined),
       if (d.errors['appointments'] != null)
-        _error('Activity statistics', d.errors['appointments']!)
+        _error(
+          context.l10n.enpDashActivityStatistics,
+          d.errors['appointments']!,
+        )
       else ...[
         _stat(
-          'Total appointments',
+          context.l10n.enpDashTotalAppointments,
           '${counts['all'] ?? d.appointments.length}',
-          'All appointment requests',
+          context.l10n.enpDashAllAppointmentRequests,
           Icons.chat_bubble_outline,
           tap: _appointments,
         ),
         _stat(
-          'Active sessions',
+          context.l10n.enpDashActiveSessions,
           '$active',
-          'Confirmed or currently in session',
+          context.l10n.enpDashConfirmedOrCurrentlyIn,
           Icons.check_circle_outline,
           good: active > 0,
           tap: _appointments,
         ),
         _stat(
-          'Total earnings',
+          context.l10n.enpDashTotalEarnings,
           '₱${NumberFormat('#,##0').format(d.earnings)}',
-          'Quoted earnings from loaded appointments',
+          context.l10n.enpDashQuotedEarningsFromLoaded,
           Icons.calendar_today,
           good: d.earnings > 0,
         ),
         _stat(
-          'Upcoming sessions',
+          context.l10n.enpDashUpcomingSessions,
           '${upcoming.length}',
-          'Upcoming active requests',
+          context.l10n.enpDashUpcomingActiveRequests,
           Icons.event_outlined,
           tap: _appointments,
         ),
         _tile(
-          'Document type overview',
+          context.l10n.enpDashDocumentTypeOverview,
           Icons.approval_outlined,
           [
             DashboardDonut(
@@ -504,15 +510,15 @@ class _DashboardState extends ConsumerState<_Dashboard>
           minHeight: 360,
           onTap: _appointments,
         ),
-        _tile('Monthly earnings', Icons.calendar_today, [
+        _tile(context.l10n.enpDashMonthlyEarnings, Icons.calendar_today, [
           DashboardBars(values: d.monthly(_now)),
         ], minHeight: 360),
         _tile(
-          'Upcoming sessions',
+          context.l10n.enpDashUpcomingSessions,
           Icons.event_outlined,
           [
             if (upcoming.isEmpty)
-              const ChartEmpty('No upcoming sessions')
+              ChartEmpty(context.l10n.enpDashNoUpcomingSessions)
             else
               for (final a in upcoming) ...[
                 Row(
@@ -557,82 +563,91 @@ class _DashboardState extends ConsumerState<_Dashboard>
         ),
       ],
       const SizedBox(height: 16),
-      _heading('Account status', Icons.workspace_premium_outlined),
+      _heading(
+        context.l10n.enpDashAccountStatus,
+        Icons.workspace_premium_outlined,
+      ),
       _stat(
-        'Certification',
+        context.l10n.enpDashCertification,
         certified
-            ? 'ENP Certified'
+            ? context.l10n.enpDashEnpCertified
             : p['certificateStatus'] == 'passed'
-            ? 'Exam passed'
-            : 'Not certified',
+            ? context.l10n.enpDashExamPassed
+            : context.l10n.enpDashNotCertified,
         certified
             ? 'ID: ${p['commissionNumber'] ?? '${p['id']}'.replaceAll('-', '').toUpperCase().split('').reversed.take(8).toList().reversed.join()}'
             : p['certificateStatus'] == 'passed'
-            ? 'Finalize certificate'
-            : 'Complete certification',
+            ? context.l10n.enpDashFinalizeCertificate
+            : context.l10n.enpDashCompleteCertification,
         Icons.workspace_premium_outlined,
         good: certified,
       ),
       _stat(
-        'Onboarding',
+        context.l10n.enpDashOnboarding,
         complete
-            ? 'Complete'
+            ? context.l10n.enpDashComplete
             : p['onboardingStep'] == 'profile'
-            ? 'Get started'
+            ? context.l10n.enpDashGetStarted
             : p['onboardingStep'] == 'client_profile'
-            ? 'Client profile'
-            : 'In progress',
+            ? context.l10n.enpDashClientProfile
+            : context.l10n.enpDashInProgress,
         complete
-            ? 'All steps complete'
+            ? context.l10n.enpDashAllStepsComplete
             : p['onboardingStep'] == 'profile'
-            ? 'Account setup'
+            ? context.l10n.enpDashAccountSetup
             : p['onboardingStep'] == 'client_profile'
-            ? 'Optional organization details'
-            : 'Finish remaining onboarding steps',
+            ? context.l10n.enpDashOptionalOrganizationDetails
+            : context.l10n.enpDashFinishRemainingOnboardingSteps,
         Icons.task_alt,
         good: complete,
       ),
       _stat(
-        'Account role',
+        context.l10n.enpDashAccountRole,
         p['accountRoleBadge'] == 'lawyer'
-            ? 'Lawyer'
+            ? context.l10n.enpDashLawyer
             : p['accountRoleBadge'] == 'client'
-            ? 'Client'
+            ? context.l10n.enpDashClient
             : 'ENP',
         p['subOrgName'] == null
-            ? 'Platform access level'
-            : 'Member of ${p['subOrgName']}',
+            ? context.l10n.enpDashPlatformAccessLevel
+            : context.l10n.enpDashMemberOf(p['subOrgName']),
         Icons.admin_panel_settings_outlined,
       ),
       _stat(
-        'KYC status',
+        context.l10n.enpDashKycStatus,
         verified
-            ? 'Verified'
+            ? context.l10n.enpDashVerified
             : pendingKyc
-            ? 'In progress'
-            : 'Not done',
+            ? context.l10n.enpDashInProgress
+            : context.l10n.enpDashNotDone,
         verified
-            ? 'KYC complete'
+            ? context.l10n.enpDashKycComplete
             : pendingKyc
-            ? 'Verification under review'
-            : 'Complete KYC verification',
+            ? context.l10n.enpDashVerificationUnderReview
+            : context.l10n.enpDashCompleteKycVerification,
         Icons.badge_outlined,
         good: verified,
       ),
-      _stat('SC Commission', sc, scHint, Icons.balance, good: sc == 'Active'),
+      _stat(
+        context.l10n.enpDashScCommission,
+        sc,
+        scHint,
+        Icons.balance,
+        good: sc == context.l10n.enpDashActive,
+      ),
       const SizedBox(height: 16),
       _tile(
         d.missingCredentials.isEmpty
-            ? 'ENP Profile already set up'
-            : 'Complete your ENP Profile for SC sync',
+            ? context.l10n.enpDashEnpProfileAlreadySet
+            : context.l10n.enpDashCompleteYourEnpProfile,
         d.missingCredentials.isEmpty
             ? Icons.check_circle_outline
             : Icons.error_outline,
         [
           _copy(
             d.missingCredentials.isEmpty
-                ? 'Your notarial credentials are on file and ready for Supreme Court sync of notarial acts.'
-                : 'Complete these fields for your electronic notarial seal on signed documents and for Supreme Court eNotarization registry sync.',
+                ? context.l10n.enpDashYourNotarialCredentialsAre
+                : context.l10n.enpDashCompleteTheseFieldsFor,
           ),
           if (d.missingCredentials.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -656,22 +671,26 @@ class _DashboardState extends ConsumerState<_Dashboard>
             : const Color(0xFFFFFBF4),
       ),
       if (certified && p['commissionApplicationsModuleEnabled'] == true)
-        _tile('Electronic Notarial Commission', Icons.account_balance_outlined, [
-          _copy(
-            'Submit your personal qualifications, supporting documents, and undertakings to the Electronic Notary Administrator (ENA) for commission processing.',
-          ),
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              onPressed: () => _web(_commissionAction(d).$2),
-              child: Text(_commissionAction(d).$1),
+        _tile(
+          context.l10n.enpDashElectronicNotarialCommission,
+          Icons.account_balance_outlined,
+          [
+            _copy(context.l10n.enpDashSubmitYourPersonalQualifications),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                onPressed: () => _web(_commissionAction(d).$2),
+                child: Text(_commissionAction(d).$1),
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       const SizedBox(height: 16),
       _tile(
-        lms ? 'Your NotarioPH ENP Certificate' : 'Your Certificate',
+        lms
+            ? context.l10n.enpDashYourNotariophEnpCertificate
+            : context.l10n.enpDashYourCertificate,
         Icons.article_outlined,
         [
           Container(
@@ -685,14 +704,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
           ),
           const SizedBox(height: 16),
           if (d.errors['certificate'] != null)
-            _copy('QLearn metadata unavailable — try View or Refresh'),
+            _copy(context.l10n.enpDashQlearnMetadataUnavailableTry),
           if (cert['issued'] == true)
             _copy('Issued ${cert['issuedAt']} · ${cert['certificateNumber']}')
           else
             _copy(
               lms
-                  ? 'Click View to load the PDF from QLearn, or Refresh to sync metadata.'
-                  : 'View / Download are unavailable until a QLearn certificate (QLRN-…) is issued.',
+                  ? context.l10n.enpDashClickViewToLoad
+                  : context.l10n.enpDashViewDownloadAreUnavailable,
             ),
           const SizedBox(height: 16),
           if (canView) ...[
@@ -721,7 +740,11 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   onPressed: _certificateBusy
                       ? null
                       : () => _certificate(sync: true),
-                  child: Text(_certificateBusy ? 'Refreshing' : 'Refresh'),
+                  child: Text(
+                    _certificateBusy
+                        ? context.l10n.enpDashRefreshing
+                        : context.l10n.enpDashRefresh,
+                  ),
                 ),
               ],
             ),
@@ -734,7 +757,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         minHeight: 360,
       ),
       _tile(
-        'Identity verification',
+        context.l10n.enpDashIdentityVerification,
         Icons.shield_outlined,
         [
           Align(
@@ -742,41 +765,43 @@ class _DashboardState extends ConsumerState<_Dashboard>
             child: Chip(
               label: Text(
                 duplicate
-                    ? 'Blocked'
+                    ? context.l10n.enpDashBlocked
                     : verified
-                    ? 'Verified'
+                    ? context.l10n.enpDashVerified
                     : pendingKyc
-                    ? 'Under review'
+                    ? context.l10n.enpDashUnderReview
                     : p['identityStatus'] == 'rejected'
-                    ? 'Declined'
+                    ? context.l10n.enpDashDeclined
                     : p['identityStatus'] == 'expired'
-                    ? 'Expired'
-                    : 'Not verified',
+                    ? context.l10n.enpDashExpired
+                    : context.l10n.enpDashNotVerified,
               ),
             ),
           ),
           _copy(
             duplicate
-                ? 'This identity is already registered to another NotarioPH account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.'
+                ? context.l10n.enpDashThisIdentityIsAlready
                 : verified
-                ? 'Your identity is verified. You can perform electronic notarization and manage your ENP practice on NotarioPH.'
-                : 'Complete liveness check and upload a valid government ID to unlock notarization and registry features.',
+                ? context.l10n.enpDashYourIdentityIsVerified
+                : context.l10n.enpDashCompleteLivenessCheckAnd,
           ),
           if (verified && p['identityDedupeEnrolled'] == true)
             Text(context.l10n.enpDashFaceAuthEnabled),
           if (duplicate && p['identityBlockedReference'] != null)
-            _copy('Reference: ${p['identityBlockedReference']}'),
+            _copy(context.l10n.enpDashReference(p['identityBlockedReference'])),
           const SizedBox(height: 16),
           for (final step in [
-            ('Liveness check', verified || pendingKyc),
-            ('Government ID upload', verified || pendingKyc),
-            ('Identity verification', verified),
+            (context.l10n.enpDashLivenessCheck, verified || pendingKyc),
+            (context.l10n.enpDashGovernmentIdUpload, verified || pendingKyc),
+            (context.l10n.enpDashIdentityVerification, verified),
           ]) ...[
             Row(
               children: [
                 Expanded(child: _copy(step.$1)),
                 Text(
-                  step.$2 ? 'Complete' : 'Pending',
+                  step.$2
+                      ? context.l10n.enpDashComplete
+                      : context.l10n.enpDashPending,
                   style: TextStyle(
                     color: step.$2
                         ? Colors.green.shade700
@@ -791,28 +816,33 @@ class _DashboardState extends ConsumerState<_Dashboard>
         minHeight: 360,
         onTap: () => _web('/profile?focus=kyc'),
       ),
-      _tile('Notarization services', Icons.approval_outlined, [
-        _service(
-          'Manage appointments',
-          (counts['pending'] as num? ?? 0) == 0
-              ? 'No pending requests'
-              : '${counts['pending']} pending requests',
-          Icons.event,
-          _appointments,
-        ),
-        _service(
-          'IEN Session',
-          'Resume in-person electronic notarization sessions.',
-          Icons.draw_outlined,
-          () => _appointments(true),
-        ),
-        _service(
-          'Document verifier',
-          'Confirm a notarized PDF is authentic.',
-          Icons.verified_user_outlined,
-          () => _web('/verify/document'),
-        ),
-      ], minHeight: 360),
+      _tile(
+        context.l10n.enpDashNotarizationServices,
+        Icons.approval_outlined,
+        [
+          _service(
+            context.l10n.enpDashManageAppointments,
+            (counts['pending'] as num? ?? 0) == 0
+                ? context.l10n.enpDashNoPendingRequests
+                : context.l10n.enpDashPendingRequests(counts['pending']),
+            Icons.event,
+            _appointments,
+          ),
+          _service(
+            context.l10n.enpDashIenSession,
+            context.l10n.enpDashResumeInPersonElectronic,
+            Icons.draw_outlined,
+            () => _appointments(true),
+          ),
+          _service(
+            context.l10n.enpDashDocumentVerifier,
+            context.l10n.enpDashConfirmANotarizedPdf,
+            Icons.verified_user_outlined,
+            () => _web('/verify/document'),
+          ),
+        ],
+        minHeight: 360,
+      ),
     ];
   }
 
@@ -880,7 +910,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     ),
                     if (debt)
                       _copy(
-                        'Outstanding debt: ${tokens['tokenDebt']} Qredits — clear before starting a session.',
+                        context.l10n.enpDashOutstandingDebtQreditsClear(
+                          tokens['tokenDebt'],
+                        ),
                       )
                     // **Paid for, and not spendable yet** (`WN-289`). The wallet's
                     // `availableTokens` deliberately excludes Qredits whose AltPayNet
@@ -890,12 +922,16 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     // be discovered as a failed payment.
                     else if ((tokens['pendingApprovalTokens'] as num? ?? 0) > 0)
                       _copy(
-                        '${tokens['pendingApprovalTokens']} Qredits paid and waiting for approval — not spendable yet.',
+                        context.l10n.enpDashQreditsPaidAndWaiting(
+                          tokens['pendingApprovalTokens'],
+                        ),
                       )
                     else if ((tokens['fromCancellationTokens'] as num? ?? 0) >
                         0)
                       _copy(
-                        '${tokens['fromCancellationTokens']} from cancelled bookings',
+                        context.l10n.enpDashFromCancelledBookings(
+                          tokens['fromCancellationTokens'],
+                        ),
                       ),
                     if (!enabled && !grant)
                       Text(
@@ -926,10 +962,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 : null,
             child: Text(
               grant
-                  ? 'Request Qredits'
+                  ? context.l10n.enpDashRequestQredits
                   : enabled
-                  ? 'Purchase Qredits'
-                  : 'Available soon',
+                  ? context.l10n.enpDashPurchaseQredits
+                  : context.l10n.enpDashAvailableSoon,
             ),
           ),
         ],
@@ -952,7 +988,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
   (String, String) _commissionAction(DashboardData d) {
     final apps = d.list('commissions');
     const path = '/enp-commission-application/apply';
-    if (apps.isEmpty) return ('Submit requirements', path);
+    if (apps.isEmpty) return (context.l10n.enpDashSubmitRequirements, path);
     final a = apps.first;
     final hearing = Map<String, dynamic>.from(
       a['summaryHearing'] as Map? ?? {},
@@ -961,17 +997,20 @@ class _DashboardState extends ConsumerState<_Dashboard>
         (a['hearingStatus'] == 'ended' ||
             ['approved', 'rejected'].contains(a['status']))) {
       return (
-        'View hearing outcome',
+        context.l10n.enpDashViewHearingOutcome,
         '/commission-hearings/${hearing['roomId']}/notice',
       );
     }
     if (a['status'] == 'hearing_scheduled' && hearing['lobbyPath'] is String) {
-      return ('Open hearing lobby', hearing['lobbyPath'] as String);
+      return (
+        context.l10n.enpDashOpenHearingLobby2,
+        hearing['lobbyPath'] as String,
+      );
     }
     return (
       a['status'] == 'rejected'
-          ? 'Review application'
-          : 'View submitted requirements',
+          ? context.l10n.enpDashReviewApplication
+          : context.l10n.enpDashViewSubmittedRequirements,
       path,
     );
   }
@@ -986,14 +1025,18 @@ class _DashboardState extends ConsumerState<_Dashboard>
     if (scheduled.isEmpty) return [];
     final hearing = scheduled.first;
     return [
-      _tile('Commission summary hearing', Icons.account_balance_outlined, [
-        _copy('Scheduled ${hearing['scheduledAt']}'),
-        if (hearing['lobbyPath'] is String)
-          FilledButton(
-            onPressed: () => _web(hearing['lobbyPath'] as String),
-            child: Text(context.l10n.enpDashOpenHearingLobby),
-          ),
-      ]),
+      _tile(
+        context.l10n.enpDashCommissionSummaryHearing,
+        Icons.account_balance_outlined,
+        [
+          _copy(context.l10n.enpDashScheduled(hearing['scheduledAt'])),
+          if (hearing['lobbyPath'] is String)
+            FilledButton(
+              onPressed: () => _web(hearing['lobbyPath'] as String),
+              child: Text(context.l10n.enpDashOpenHearingLobby),
+            ),
+        ],
+      ),
     ];
   }
 }

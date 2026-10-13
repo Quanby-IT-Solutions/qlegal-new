@@ -9168,5 +9168,1365 @@
   "gateEmailBody": "These open once your email is confirmed. It takes a minute.",
   "@gateEmailBody": {
     "description": "PAL-111 \u2014 body of the Documents and Messages locked state."
+  },
+  "enpDetailNotYet": "Not yet",
+  "@enpDetailNotYet": {
+    "description": "ENP appointment detail screen (PAL-131): Not yet"
+  },
+  "enpDetailNotSet": "Not set",
+  "@enpDetailNotSet": {
+    "description": "ENP appointment detail screen (PAL-131): Not set"
+  },
+  "enpDetailAwaitingReview": "Awaiting review",
+  "@enpDetailAwaitingReview": {
+    "description": "ENP appointment detail screen (PAL-131): Awaiting review"
+  },
+  "enpDetailQuoteSent": "Quote sent",
+  "@enpDetailQuoteSent": {
+    "description": "ENP appointment detail screen (PAL-131): Quote sent"
+  },
+  "enpDetailCompleted": "Completed",
+  "@enpDetailCompleted": {
+    "description": "ENP appointment detail screen (PAL-131): Completed"
+  },
+  "enpDetailScheduled": "Scheduled",
+  "@enpDetailScheduled": {
+    "description": "ENP appointment detail screen (PAL-131): Scheduled"
+  },
+  "enpDetailApproved": "Approved",
+  "@enpDetailApproved": {
+    "description": "ENP appointment detail screen (PAL-131): Approved"
+  },
+  "enpDetailQuoteDeclined": "Quote declined",
+  "@enpDetailQuoteDeclined": {
+    "description": "ENP appointment detail screen (PAL-131): Quote declined"
+  },
+  "enpDetailApproveThisUploadTo": "Approve this upload to review it exclusively, then send a quote.",
+  "@enpDetailApproveThisUploadTo": {
+    "description": "ENP appointment detail screen (PAL-131): Approve this upload to review it exclusively, then send a quote."
+  },
+  "enpDetailTheEnpIsReviewing": "The ENP is reviewing this upload.",
+  "@enpDetailTheEnpIsReviewing": {
+    "description": "ENP appointment detail screen (PAL-131): The ENP is reviewing this upload."
+  },
+  "enpDetailWaitingForTheClient": "Waiting for the client to review and pay.",
+  "@enpDetailWaitingForTheClient": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the client to review and pay."
+  },
+  "enpDetailTheQuoteHasBeen": "The quote has been accepted.",
+  "@enpDetailTheQuoteHasBeen": {
+    "description": "ENP appointment detail screen (PAL-131): The quote has been accepted."
+  },
+  "enpDetailNoFurtherActionIs": "No further action is needed.",
+  "@enpDetailNoFurtherActionIs": {
+    "description": "ENP appointment detail screen (PAL-131): No further action is needed."
+  },
+  "enpDetailQuoteReady": "Quote ready",
+  "@enpDetailQuoteReady": {
+    "description": "ENP appointment detail screen (PAL-131): Quote ready"
+  },
+  "enpDetailIsReadyForReview": "{quoteTotalPhp} is ready for review.",
+  "@enpDetailIsReadyForReview": {
+    "description": "ENP appointment detail screen (PAL-131): … is ready for review.",
+    "placeholders": {
+      "quoteTotalPhp": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDetailReviewTheQuote": "Review the quote.",
+  "@enpDetailReviewTheQuote": {
+    "description": "ENP appointment detail screen (PAL-131): Review the quote."
+  },
+  "enpDetailReviewTheNotaryQuote": "Review the notary quote.",
+  "@enpDetailReviewTheNotaryQuote": {
+    "description": "ENP appointment detail screen (PAL-131): Review the notary quote."
+  },
+  "enpDetailAppointmentConfirmed": "Appointment confirmed",
+  "@enpDetailAppointmentConfirmed": {
+    "description": "ENP appointment detail screen (PAL-131): Appointment confirmed"
+  },
+  "enpDetailYourAppointmentIsConfirmed": "Your appointment is confirmed.",
+  "@enpDetailYourAppointmentIsConfirmed": {
+    "description": "ENP appointment detail screen (PAL-131): Your appointment is confirmed."
+  },
+  "enpDetailSessionInProgress": "Session in progress",
+  "@enpDetailSessionInProgress": {
+    "description": "ENP appointment detail screen (PAL-131): Session in progress"
+  },
+  "enpDetailReturnToTheLobby": "Return to the lobby when the meeting is active.",
+  "@enpDetailReturnToTheLobby": {
+    "description": "ENP appointment detail screen (PAL-131): Return to the lobby when the meeting is active."
+  },
+  "enpDetailAppointmentComplete": "Appointment complete",
+  "@enpDetailAppointmentComplete": {
+    "description": "ENP appointment detail screen (PAL-131): Appointment complete"
+  },
+  "enpDetailReceiptsAndCompletedPayment": "Receipts and completed payment details are available here.",
+  "@enpDetailReceiptsAndCompletedPayment": {
+    "description": "ENP appointment detail screen (PAL-131): Receipts and completed payment details are available here."
+  },
+  "enpDetailAppointmentCancelled": "Appointment cancelled",
+  "@enpDetailAppointmentCancelled": {
+    "description": "ENP appointment detail screen (PAL-131): Appointment cancelled"
+  },
+  "enpDetailThisAppointmentIsNo": "This appointment is no longer active.",
+  "@enpDetailThisAppointmentIsNo": {
+    "description": "ENP appointment detail screen (PAL-131): This appointment is no longer active."
+  },
+  "enpDetailRequestDeclined": "Request declined",
+  "@enpDetailRequestDeclined": {
+    "description": "ENP appointment detail screen (PAL-131): Request declined"
+  },
+  "enpDetailTheLawyerDeclinedThis": "The lawyer declined this consultation request.",
+  "@enpDetailTheLawyerDeclinedThis": {
+    "description": "ENP appointment detail screen (PAL-131): The lawyer declined this consultation request."
+  },
+  "enpDetailTheNotaryDeclinedThis": "The notary declined this appointment request.",
+  "@enpDetailTheNotaryDeclinedThis": {
+    "description": "ENP appointment detail screen (PAL-131): The notary declined this appointment request."
+  },
+  "enpDetailWaitingForLawyerReview": "Waiting for lawyer review",
+  "@enpDetailWaitingForLawyerReview": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for lawyer review"
+  },
+  "enpDetailYourLawyerWillReview": "Your lawyer will review the consultation and send the next step.",
+  "@enpDetailYourLawyerWillReview": {
+    "description": "ENP appointment detail screen (PAL-131): Your lawyer will review the consultation and send the next step."
+  },
+  "enpDetailWaitingForNotaryReview": "Waiting for notary review",
+  "@enpDetailWaitingForNotaryReview": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for notary review"
+  },
+  "enpDetailYourNotaryWillReview": "Your notary will review the appointment and send the next step.",
+  "@enpDetailYourNotaryWillReview": {
+    "description": "ENP appointment detail screen (PAL-131): Your notary will review the appointment and send the next step."
+  },
+  "enpDetailRequestReceived": "Request received",
+  "@enpDetailRequestReceived": {
+    "description": "ENP appointment detail screen (PAL-131): Request received"
+  },
+  "enpDetailUploadReceived": "Upload received",
+  "@enpDetailUploadReceived": {
+    "description": "ENP appointment detail screen (PAL-131): Upload received"
+  },
+  "enpDetailWaitingForTheLawyer": "Waiting for the lawyer to issue a quote.",
+  "@enpDetailWaitingForTheLawyer": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the lawyer to issue a quote."
+  },
+  "enpDetailWaitingForTheEnp": "Waiting for the ENP to issue a quote.",
+  "@enpDetailWaitingForTheEnp": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the ENP to issue a quote."
+  },
+  "enpDetailWaitingForTheClient2": "Waiting for the client to accept and pay the quote.",
+  "@enpDetailWaitingForTheClient2": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the client to accept and pay the quote."
+  },
+  "enpDetailWaitingForThePrincipal": "Waiting for the principal to accept and pay the quote.",
+  "@enpDetailWaitingForThePrincipal": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the principal to accept and pay the quote."
+  },
+  "enpDetailConsultationRoomOpened": "Consultation room opened.",
+  "@enpDetailConsultationRoomOpened": {
+    "description": "ENP appointment detail screen (PAL-131): Consultation room opened."
+  },
+  "enpDetailRemoteOnlineNotarizationRoom": "Remote online notarization room opened.",
+  "@enpDetailRemoteOnlineNotarizationRoom": {
+    "description": "ENP appointment detail screen (PAL-131): Remote online notarization room opened."
+  },
+  "enpDetailWaitingForTheLawyer2": "Waiting for the lawyer to open the room.",
+  "@enpDetailWaitingForTheLawyer2": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the lawyer to open the room."
+  },
+  "enpDetailWaitingForTheEnp2": "Waiting for the ENP to open the room.",
+  "@enpDetailWaitingForTheEnp2": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for the ENP to open the room."
+  },
+  "enpDetailApproveTheRequestThen": "Approve the request, then send a quote.",
+  "@enpDetailApproveTheRequestThen": {
+    "description": "ENP appointment detail screen (PAL-131): Approve the request, then send a quote."
+  },
+  "enpDetailApproveTheUploadThen": "Approve the upload, then send a quote.",
+  "@enpDetailApproveTheUploadThen": {
+    "description": "ENP appointment detail screen (PAL-131): Approve the upload, then send a quote."
+  },
+  "enpDetailSendTheQuoteTo": "Send the quote to the client.",
+  "@enpDetailSendTheQuoteTo": {
+    "description": "ENP appointment detail screen (PAL-131): Send the quote to the client."
+  },
+  "enpDetailSendTheQuoteTo2": "Send the quote to the principal.",
+  "@enpDetailSendTheQuoteTo2": {
+    "description": "ENP appointment detail screen (PAL-131): Send the quote to the principal."
+  },
+  "enpDetailWaitForTheLawyer": "Wait for the lawyer to send a quote.",
+  "@enpDetailWaitForTheLawyer": {
+    "description": "ENP appointment detail screen (PAL-131): Wait for the lawyer to send a quote."
+  },
+  "enpDetailWaitForTheEnp": "Wait for the ENP to send a quote.",
+  "@enpDetailWaitForTheEnp": {
+    "description": "ENP appointment detail screen (PAL-131): Wait for the ENP to send a quote."
+  },
+  "enpDetailWaitForTheClient": "Wait for the client to pay.",
+  "@enpDetailWaitForTheClient": {
+    "description": "ENP appointment detail screen (PAL-131): Wait for the client to pay."
+  },
+  "enpDetailWaitForThePrincipal": "Wait for the principal to pay.",
+  "@enpDetailWaitForThePrincipal": {
+    "description": "ENP appointment detail screen (PAL-131): Wait for the principal to pay."
+  },
+  "enpDetailJoinTheConsultation": "Join the consultation.",
+  "@enpDetailJoinTheConsultation": {
+    "description": "ENP appointment detail screen (PAL-131): Join the consultation."
+  },
+  "enpDetailJoinTheLiveNotarial": "Join the live notarial session.",
+  "@enpDetailJoinTheLiveNotarial": {
+    "description": "ENP appointment detail screen (PAL-131): Join the live notarial session."
+  },
+  "enpDetailStartTheConsultation": "Start the consultation.",
+  "@enpDetailStartTheConsultation": {
+    "description": "ENP appointment detail screen (PAL-131): Start the consultation."
+  },
+  "enpDetailStartTheLiveNotarial": "Start the live notarial session.",
+  "@enpDetailStartTheLiveNotarial": {
+    "description": "ENP appointment detail screen (PAL-131): Start the live notarial session."
+  },
+  "enpDetailNoFurtherActionIs2": "No further action is available.",
+  "@enpDetailNoFurtherActionIs2": {
+    "description": "ENP appointment detail screen (PAL-131): No further action is available."
+  },
+  "enpDetailWaitForTheAppointment": "Wait for the appointment to become available.",
+  "@enpDetailWaitForTheAppointment": {
+    "description": "ENP appointment detail screen (PAL-131): Wait for the appointment to become available."
+  },
+  "enpDetailOpenTheIenSession": "Open the IEN session.",
+  "@enpDetailOpenTheIenSession": {
+    "description": "ENP appointment detail screen (PAL-131): Open the IEN session."
+  },
+  "enpDetailYourCommissionIsNot": "Your commission is not active. Notarial actions are unavailable.",
+  "@enpDetailYourCommissionIsNot": {
+    "description": "ENP appointment detail screen (PAL-131): Your commission is not active. Notarial actions are unavailable."
+  },
+  "enpDetailVerifyIdentityOnProfile": "Verify identity on Profile to join",
+  "@enpDetailVerifyIdentityOnProfile": {
+    "description": "ENP appointment detail screen (PAL-131): Verify identity on Profile to join"
+  },
+  "enpDetailClient": "Client",
+  "@enpDetailClient": {
+    "description": "ENP appointment detail screen (PAL-131): Client"
+  },
+  "enpDetailWitness": "Witness",
+  "@enpDetailWitness": {
+    "description": "ENP appointment detail screen (PAL-131): Witness"
+  },
+  "enpDetailCredibleWitness": "Credible witness",
+  "@enpDetailCredibleWitness": {
+    "description": "ENP appointment detail screen (PAL-131): Credible witness"
+  },
+  "enpDetailSchedule": "Schedule",
+  "@enpDetailSchedule": {
+    "description": "ENP appointment detail screen (PAL-131): Schedule"
+  },
+  "enpDetailStatus": "Status",
+  "@enpDetailStatus": {
+    "description": "ENP appointment detail screen (PAL-131): Status"
+  },
+  "enpDetailRequestDetails": "Request details",
+  "@enpDetailRequestDetails": {
+    "description": "ENP appointment detail screen (PAL-131): Request details"
+  },
+  "enpDetailUploadDetails": "Upload details",
+  "@enpDetailUploadDetails": {
+    "description": "ENP appointment detail screen (PAL-131): Upload details"
+  },
+  "enpDetailLawyer": "Lawyer",
+  "@enpDetailLawyer": {
+    "description": "ENP appointment detail screen (PAL-131): Lawyer"
+  },
+  "enpDetailNotAssigned": "Not assigned",
+  "@enpDetailNotAssigned": {
+    "description": "ENP appointment detail screen (PAL-131): Not assigned"
+  },
+  "enpDetailQuote": "Quote",
+  "@enpDetailQuote": {
+    "description": "ENP appointment detail screen (PAL-131): Quote"
+  },
+  "enpDetailNotQuotedYet": "Not quoted yet",
+  "@enpDetailNotQuotedYet": {
+    "description": "ENP appointment detail screen (PAL-131): Not quoted yet"
+  },
+  "enpDetailDocuments": "Documents",
+  "@enpDetailDocuments": {
+    "description": "ENP appointment detail screen (PAL-131): Documents"
+  },
+  "enpDetailDuration": "Duration",
+  "@enpDetailDuration": {
+    "description": "ENP appointment detail screen (PAL-131): Duration"
+  },
+  "enpDetailRecording": "Recording",
+  "@enpDetailRecording": {
+    "description": "ENP appointment detail screen (PAL-131): Recording"
+  },
+  "enpDetailYesClientAndEnp": "Yes — client and ENP",
+  "@enpDetailYesClientAndEnp": {
+    "description": "ENP appointment detail screen (PAL-131): Yes — client and ENP"
+  },
+  "enpDetailYesClientOnly": "Yes — client only",
+  "@enpDetailYesClientOnly": {
+    "description": "ENP appointment detail screen (PAL-131): Yes — client only"
+  },
+  "enpDetailYesEnpOnly": "Yes — ENP only",
+  "@enpDetailYesEnpOnly": {
+    "description": "ENP appointment detail screen (PAL-131): Yes — ENP only"
+  },
+  "enpDetailNo": "No",
+  "@enpDetailNo": {
+    "description": "ENP appointment detail screen (PAL-131): No"
+  },
+  "enpDetailTimelineHistory": "Timeline history",
+  "@enpDetailTimelineHistory": {
+    "description": "ENP appointment detail screen (PAL-131): Timeline history"
+  },
+  "enpDetailInProgress": "In progress",
+  "@enpDetailInProgress": {
+    "description": "ENP appointment detail screen (PAL-131): In progress"
+  },
+  "enpDetailPending": "Pending",
+  "@enpDetailPending": {
+    "description": "ENP appointment detail screen (PAL-131): Pending"
+  },
+  "enpDetailEveryStepOfThis": "Every step of this consultation, in order.",
+  "@enpDetailEveryStepOfThis": {
+    "description": "ENP appointment detail screen (PAL-131): Every step of this consultation, in order."
+  },
+  "enpDetailEveryStepOfThis2": "Every step of this notarization, in order.",
+  "@enpDetailEveryStepOfThis2": {
+    "description": "ENP appointment detail screen (PAL-131): Every step of this notarization, in order."
+  },
+  "enpDetailQuoteNotes": "Quote notes",
+  "@enpDetailQuoteNotes": {
+    "description": "ENP appointment detail screen (PAL-131): Quote notes"
+  },
+  "enpDetailNotary": "Notary",
+  "@enpDetailNotary": {
+    "description": "ENP appointment detail screen (PAL-131): Notary"
+  },
+  "enpDetailSession": "Session",
+  "@enpDetailSession": {
+    "description": "ENP appointment detail screen (PAL-131): Session"
+  },
+  "enpDetailService": "Service",
+  "@enpDetailService": {
+    "description": "ENP appointment detail screen (PAL-131): Service"
+  },
+  "enpDetailConsultation": "Consultation",
+  "@enpDetailConsultation": {
+    "description": "ENP appointment detail screen (PAL-131): Consultation"
+  },
+  "enpDetailNotarization": "Notarization",
+  "@enpDetailNotarization": {
+    "description": "ENP appointment detail screen (PAL-131): Notarization"
+  },
+  "enpDetailAcknowledgment": "Acknowledgment",
+  "@enpDetailAcknowledgment": {
+    "description": "ENP appointment detail screen (PAL-131): Acknowledgment"
+  },
+  "enpDetailJurat": "Jurat",
+  "@enpDetailJurat": {
+    "description": "ENP appointment detail screen (PAL-131): Jurat"
+  },
+  "enpDetailCopyCertification": "Copy Certification",
+  "@enpDetailCopyCertification": {
+    "description": "ENP appointment detail screen (PAL-131): Copy Certification"
+  },
+  "enpDetailSignatureWitnessing": "Signature Witnessing",
+  "@enpDetailSignatureWitnessing": {
+    "description": "ENP appointment detail screen (PAL-131): Signature Witnessing"
+  },
+  "enpDetailPaymentAndChanges": "Payment and changes",
+  "@enpDetailPaymentAndChanges": {
+    "description": "ENP appointment detail screen (PAL-131): Payment and changes"
+  },
+  "enpDetailRefundStatus": "Refund status: {text}",
+  "@enpDetailRefundStatus": {
+    "description": "ENP appointment detail screen (PAL-131): Refund status: …",
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDetailCurrentPaymentReceiptAnd": "Current payment, receipt, and lawyer change status.",
+  "@enpDetailCurrentPaymentReceiptAnd": {
+    "description": "ENP appointment detail screen (PAL-131): Current payment, receipt, and lawyer change status."
+  },
+  "enpDetailCurrentPaymentReceiptAnd2": "Current payment, receipt, and notary change status.",
+  "@enpDetailCurrentPaymentReceiptAnd2": {
+    "description": "ENP appointment detail screen (PAL-131): Current payment, receipt, and notary change status."
+  },
+  "enpDetailProposedMeeting": "Proposed meeting",
+  "@enpDetailProposedMeeting": {
+    "description": "ENP appointment detail screen (PAL-131): Proposed meeting"
+  },
+  "enpDetailQuotedTotal": "Quoted total",
+  "@enpDetailQuotedTotal": {
+    "description": "ENP appointment detail screen (PAL-131): Quoted total"
+  },
+  "enpDetailNotes": "Notes",
+  "@enpDetailNotes": {
+    "description": "ENP appointment detail screen (PAL-131): Notes"
+  },
+  "enpDetailLawyerSFee": "Lawyer's fee",
+  "@enpDetailLawyerSFee": {
+    "description": "ENP appointment detail screen (PAL-131): Lawyer's fee"
+  },
+  "enpDetailNotarialFee": "Notarial fee",
+  "@enpDetailNotarialFee": {
+    "description": "ENP appointment detail screen (PAL-131): Notarial fee"
+  },
+  "enpDetailSessionQredits": "Session Qredits",
+  "@enpDetailSessionQredits": {
+    "description": "ENP appointment detail screen (PAL-131): Session Qredits"
+  },
+  "enpDetailConvenienceFee": "Convenience fee",
+  "@enpDetailConvenienceFee": {
+    "description": "ENP appointment detail screen (PAL-131): Convenience fee"
+  },
+  "enpDetailProcessingFee": "Processing fee",
+  "@enpDetailProcessingFee": {
+    "description": "ENP appointment detail screen (PAL-131): Processing fee"
+  },
+  "enpDetailTotal": "Total",
+  "@enpDetailTotal": {
+    "description": "ENP appointment detail screen (PAL-131): Total"
+  },
+  "enpDetailPaymentStatus": "Payment status",
+  "@enpDetailPaymentStatus": {
+    "description": "ENP appointment detail screen (PAL-131): Payment status"
+  },
+  "enpDetailPaid": "Paid",
+  "@enpDetailPaid": {
+    "description": "ENP appointment detail screen (PAL-131): Paid"
+  },
+  "enpDetailPaymentMethod": "Payment method",
+  "@enpDetailPaymentMethod": {
+    "description": "ENP appointment detail screen (PAL-131): Payment method"
+  },
+  "enpDetailReferenceNumber": "Reference number",
+  "@enpDetailReferenceNumber": {
+    "description": "ENP appointment detail screen (PAL-131): Reference number"
+  },
+  "enpDetailEnterAValidEmail": "Enter a valid email",
+  "@enpDetailEnterAValidEmail": {
+    "description": "ENP appointment detail screen (PAL-131): Enter a valid email"
+  },
+  "enpDetailInviteEmailSent": "Invite email sent.",
+  "@enpDetailInviteEmailSent": {
+    "description": "ENP appointment detail screen (PAL-131): Invite email sent."
+  },
+  "enpDetailInviteLinkCopied": "Invite link copied.",
+  "@enpDetailInviteLinkCopied": {
+    "description": "ENP appointment detail screen (PAL-131): Invite link copied."
+  },
+  "enpDetailClientPrincipal": "Client (principal)",
+  "@enpDetailClientPrincipal": {
+    "description": "ENP appointment detail screen (PAL-131): Client (principal)"
+  },
+  "enpDetailWaitingForEnpAssignment": "Waiting for ENP assignment",
+  "@enpDetailWaitingForEnpAssignment": {
+    "description": "ENP appointment detail screen (PAL-131): Waiting for ENP assignment"
+  },
+  "enpDetailSharedPoolWaitingFor": "Shared pool — waiting for a lawyer to approve",
+  "@enpDetailSharedPoolWaitingFor": {
+    "description": "ENP appointment detail screen (PAL-131): Shared pool — waiting for a lawyer to approve"
+  },
+  "enpDetailSharedPoolWaitingFor2": "Shared pool — waiting for a notary to approve",
+  "@enpDetailSharedPoolWaitingFor2": {
+    "description": "ENP appointment detail screen (PAL-131): Shared pool — waiting for a notary to approve"
+  },
+  "enpDashReviewYourQreditBalance": "Review your Qredit balance and activity statistics. Check certification, KYC, and your Supreme Court commission under Account status. Complete any missing notarial credentials, then use Notarization services to manage appointments and IEN sessions.",
+  "@enpDashReviewYourQreditBalance": {
+    "description": "ENP dashboard screen (PAL-131): Review your Qredit balance and activity statistics. Check certificatio"
+  },
+  "enpDashWelcomeBack": "Welcome back",
+  "@enpDashWelcomeBack": {
+    "description": "ENP dashboard screen (PAL-131): Welcome back"
+  },
+  "enpDashWelcomeBackAttyName": "Welcome back, Atty {name}",
+  "@enpDashWelcomeBackAttyName": {
+    "description": "ENP dashboard screen (PAL-131): Welcome back, Atty $name",
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashCertificationKycSupremeCourt": "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and IEN sessions.",
+  "@enpDashCertificationKycSupremeCourt": {
+    "description": "ENP dashboard screen (PAL-131): Certification, KYC, Supreme Court commission status, and shortcuts to "
+  },
+  "enpDashDashboard": "Dashboard",
+  "@enpDashDashboard": {
+    "description": "ENP dashboard screen (PAL-131): Dashboard"
+  },
+  "enpDashBlocked": "Blocked",
+  "@enpDashBlocked": {
+    "description": "ENP dashboard screen (PAL-131): Blocked"
+  },
+  "enpDashDayNotice": "{warningTier}-day notice",
+  "@enpDashDayNotice": {
+    "description": "ENP dashboard screen (PAL-131): …-day notice",
+    "placeholders": {
+      "warningTier": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashPending": "Pending",
+  "@enpDashPending": {
+    "description": "ENP dashboard screen (PAL-131): Pending"
+  },
+  "enpDashActive": "Active",
+  "@enpDashActive": {
+    "description": "ENP dashboard screen (PAL-131): Active"
+  },
+  "enpDashCompleteCertificationFirst": "Complete certification first",
+  "@enpDashCompleteCertificationFirst": {
+    "description": "ENP dashboard screen (PAL-131): Complete certification first"
+  },
+  "enpDashCommissionExpiresInDays": "Commission expires in {daysRemaining} days — renew before expiry",
+  "@enpDashCommissionExpiresInDays": {
+    "description": "ENP dashboard screen (PAL-131): Commission expires in … days — renew before expiry",
+    "placeholders": {
+      "daysRemaining": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashAwaitingScActivation": "Awaiting SC activation",
+  "@enpDashAwaitingScActivation": {
+    "description": "ENP dashboard screen (PAL-131): Awaiting SC activation"
+  },
+  "enpDashCommissionOnFileWith": "Commission on file with the Supreme Court",
+  "@enpDashCommissionOnFileWith": {
+    "description": "ENP dashboard screen (PAL-131): Commission on file with the Supreme Court"
+  },
+  "enpDashCertifiedUseViewTo": "Certified — use View to load PDF from QLearn",
+  "@enpDashCertifiedUseViewTo": {
+    "description": "ENP dashboard screen (PAL-131): Certified — use View to load PDF from QLearn"
+  },
+  "enpDashNotIssuedByQlearn": "Not issued by QLearn yet",
+  "@enpDashNotIssuedByQlearn": {
+    "description": "ENP dashboard screen (PAL-131): Not issued by QLearn yet"
+  },
+  "enpDashUpcomingMaintenanceWindows": "Upcoming Maintenance Windows",
+  "@enpDashUpcomingMaintenanceWindows": {
+    "description": "ENP dashboard screen (PAL-131): Upcoming Maintenance Windows"
+  },
+  "enpDashActivityStatistics": "Activity statistics",
+  "@enpDashActivityStatistics": {
+    "description": "ENP dashboard screen (PAL-131): Activity statistics"
+  },
+  "enpDashTotalAppointments": "Total appointments",
+  "@enpDashTotalAppointments": {
+    "description": "ENP dashboard screen (PAL-131): Total appointments"
+  },
+  "enpDashAllAppointmentRequests": "All appointment requests",
+  "@enpDashAllAppointmentRequests": {
+    "description": "ENP dashboard screen (PAL-131): All appointment requests"
+  },
+  "enpDashActiveSessions": "Active sessions",
+  "@enpDashActiveSessions": {
+    "description": "ENP dashboard screen (PAL-131): Active sessions"
+  },
+  "enpDashConfirmedOrCurrentlyIn": "Confirmed or currently in session",
+  "@enpDashConfirmedOrCurrentlyIn": {
+    "description": "ENP dashboard screen (PAL-131): Confirmed or currently in session"
+  },
+  "enpDashTotalEarnings": "Total earnings",
+  "@enpDashTotalEarnings": {
+    "description": "ENP dashboard screen (PAL-131): Total earnings"
+  },
+  "enpDashQuotedEarningsFromLoaded": "Quoted earnings from loaded appointments",
+  "@enpDashQuotedEarningsFromLoaded": {
+    "description": "ENP dashboard screen (PAL-131): Quoted earnings from loaded appointments"
+  },
+  "enpDashUpcomingSessions": "Upcoming sessions",
+  "@enpDashUpcomingSessions": {
+    "description": "ENP dashboard screen (PAL-131): Upcoming sessions"
+  },
+  "enpDashUpcomingActiveRequests": "Upcoming active requests",
+  "@enpDashUpcomingActiveRequests": {
+    "description": "ENP dashboard screen (PAL-131): Upcoming active requests"
+  },
+  "enpDashDocumentTypeOverview": "Document type overview",
+  "@enpDashDocumentTypeOverview": {
+    "description": "ENP dashboard screen (PAL-131): Document type overview"
+  },
+  "enpDashMonthlyEarnings": "Monthly earnings",
+  "@enpDashMonthlyEarnings": {
+    "description": "ENP dashboard screen (PAL-131): Monthly earnings"
+  },
+  "enpDashNoUpcomingSessions": "No upcoming sessions",
+  "@enpDashNoUpcomingSessions": {
+    "description": "ENP dashboard screen (PAL-131): No upcoming sessions"
+  },
+  "enpDashAccountStatus": "Account status",
+  "@enpDashAccountStatus": {
+    "description": "ENP dashboard screen (PAL-131): Account status"
+  },
+  "enpDashCertification": "Certification",
+  "@enpDashCertification": {
+    "description": "ENP dashboard screen (PAL-131): Certification"
+  },
+  "enpDashEnpCertified": "ENP Certified",
+  "@enpDashEnpCertified": {
+    "description": "ENP dashboard screen (PAL-131): ENP Certified"
+  },
+  "enpDashExamPassed": "Exam passed",
+  "@enpDashExamPassed": {
+    "description": "ENP dashboard screen (PAL-131): Exam passed"
+  },
+  "enpDashNotCertified": "Not certified",
+  "@enpDashNotCertified": {
+    "description": "ENP dashboard screen (PAL-131): Not certified"
+  },
+  "enpDashFinalizeCertificate": "Finalize certificate",
+  "@enpDashFinalizeCertificate": {
+    "description": "ENP dashboard screen (PAL-131): Finalize certificate"
+  },
+  "enpDashCompleteCertification": "Complete certification",
+  "@enpDashCompleteCertification": {
+    "description": "ENP dashboard screen (PAL-131): Complete certification"
+  },
+  "enpDashOnboarding": "Onboarding",
+  "@enpDashOnboarding": {
+    "description": "ENP dashboard screen (PAL-131): Onboarding"
+  },
+  "enpDashComplete": "Complete",
+  "@enpDashComplete": {
+    "description": "ENP dashboard screen (PAL-131): Complete"
+  },
+  "enpDashGetStarted": "Get started",
+  "@enpDashGetStarted": {
+    "description": "ENP dashboard screen (PAL-131): Get started"
+  },
+  "enpDashClientProfile": "Client profile",
+  "@enpDashClientProfile": {
+    "description": "ENP dashboard screen (PAL-131): Client profile"
+  },
+  "enpDashInProgress": "In progress",
+  "@enpDashInProgress": {
+    "description": "ENP dashboard screen (PAL-131): In progress"
+  },
+  "enpDashAllStepsComplete": "All steps complete",
+  "@enpDashAllStepsComplete": {
+    "description": "ENP dashboard screen (PAL-131): All steps complete"
+  },
+  "enpDashAccountSetup": "Account setup",
+  "@enpDashAccountSetup": {
+    "description": "ENP dashboard screen (PAL-131): Account setup"
+  },
+  "enpDashOptionalOrganizationDetails": "Optional organization details",
+  "@enpDashOptionalOrganizationDetails": {
+    "description": "ENP dashboard screen (PAL-131): Optional organization details"
+  },
+  "enpDashFinishRemainingOnboardingSteps": "Finish remaining onboarding steps",
+  "@enpDashFinishRemainingOnboardingSteps": {
+    "description": "ENP dashboard screen (PAL-131): Finish remaining onboarding steps"
+  },
+  "enpDashAccountRole": "Account role",
+  "@enpDashAccountRole": {
+    "description": "ENP dashboard screen (PAL-131): Account role"
+  },
+  "enpDashLawyer": "Lawyer",
+  "@enpDashLawyer": {
+    "description": "ENP dashboard screen (PAL-131): Lawyer"
+  },
+  "enpDashClient": "Client",
+  "@enpDashClient": {
+    "description": "ENP dashboard screen (PAL-131): Client"
+  },
+  "enpDashPlatformAccessLevel": "Platform access level",
+  "@enpDashPlatformAccessLevel": {
+    "description": "ENP dashboard screen (PAL-131): Platform access level"
+  },
+  "enpDashMemberOf": "Member of {subOrgName}",
+  "@enpDashMemberOf": {
+    "description": "ENP dashboard screen (PAL-131): Member of …",
+    "placeholders": {
+      "subOrgName": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashKycStatus": "KYC status",
+  "@enpDashKycStatus": {
+    "description": "ENP dashboard screen (PAL-131): KYC status"
+  },
+  "enpDashVerified": "Verified",
+  "@enpDashVerified": {
+    "description": "ENP dashboard screen (PAL-131): Verified"
+  },
+  "enpDashNotDone": "Not done",
+  "@enpDashNotDone": {
+    "description": "ENP dashboard screen (PAL-131): Not done"
+  },
+  "enpDashKycComplete": "KYC complete",
+  "@enpDashKycComplete": {
+    "description": "ENP dashboard screen (PAL-131): KYC complete"
+  },
+  "enpDashVerificationUnderReview": "Verification under review",
+  "@enpDashVerificationUnderReview": {
+    "description": "ENP dashboard screen (PAL-131): Verification under review"
+  },
+  "enpDashCompleteKycVerification": "Complete KYC verification",
+  "@enpDashCompleteKycVerification": {
+    "description": "ENP dashboard screen (PAL-131): Complete KYC verification"
+  },
+  "enpDashScCommission": "SC Commission",
+  "@enpDashScCommission": {
+    "description": "ENP dashboard screen (PAL-131): SC Commission"
+  },
+  "enpDashEnpProfileAlreadySet": "ENP Profile already set up",
+  "@enpDashEnpProfileAlreadySet": {
+    "description": "ENP dashboard screen (PAL-131): ENP Profile already set up"
+  },
+  "enpDashCompleteYourEnpProfile": "Complete your ENP Profile for SC sync",
+  "@enpDashCompleteYourEnpProfile": {
+    "description": "ENP dashboard screen (PAL-131): Complete your ENP Profile for SC sync"
+  },
+  "enpDashYourNotarialCredentialsAre": "Your notarial credentials are on file and ready for Supreme Court sync of notarial acts.",
+  "@enpDashYourNotarialCredentialsAre": {
+    "description": "ENP dashboard screen (PAL-131): Your notarial credentials are on file and ready for Supreme Court sync"
+  },
+  "enpDashCompleteTheseFieldsFor": "Complete these fields for your electronic notarial seal on signed documents and for Supreme Court eNotarization registry sync.",
+  "@enpDashCompleteTheseFieldsFor": {
+    "description": "ENP dashboard screen (PAL-131): Complete these fields for your electronic notarial seal on signed docu"
+  },
+  "enpDashElectronicNotarialCommission": "Electronic Notarial Commission",
+  "@enpDashElectronicNotarialCommission": {
+    "description": "ENP dashboard screen (PAL-131): Electronic Notarial Commission"
+  },
+  "enpDashSubmitYourPersonalQualifications": "Submit your personal qualifications, supporting documents, and undertakings to the Electronic Notary Administrator (ENA) for commission processing.",
+  "@enpDashSubmitYourPersonalQualifications": {
+    "description": "ENP dashboard screen (PAL-131): Submit your personal qualifications, supporting documents, and underta"
+  },
+  "enpDashYourNotariophEnpCertificate": "Your NotarioPH ENP Certificate",
+  "@enpDashYourNotariophEnpCertificate": {
+    "description": "ENP dashboard screen (PAL-131): Your NotarioPH ENP Certificate"
+  },
+  "enpDashYourCertificate": "Your Certificate",
+  "@enpDashYourCertificate": {
+    "description": "ENP dashboard screen (PAL-131): Your Certificate"
+  },
+  "enpDashQlearnMetadataUnavailableTry": "QLearn metadata unavailable — try View or Refresh",
+  "@enpDashQlearnMetadataUnavailableTry": {
+    "description": "ENP dashboard screen (PAL-131): QLearn metadata unavailable — try View or Refresh"
+  },
+  "enpDashClickViewToLoad": "Click View to load the PDF from QLearn, or Refresh to sync metadata.",
+  "@enpDashClickViewToLoad": {
+    "description": "ENP dashboard screen (PAL-131): Click View to load the PDF from QLearn, or Refresh to sync metadata."
+  },
+  "enpDashRefreshing": "Refreshing",
+  "@enpDashRefreshing": {
+    "description": "ENP dashboard screen (PAL-131): Refreshing"
+  },
+  "enpDashRefresh": "Refresh",
+  "@enpDashRefresh": {
+    "description": "ENP dashboard screen (PAL-131): Refresh"
+  },
+  "enpDashIdentityVerification": "Identity verification",
+  "@enpDashIdentityVerification": {
+    "description": "ENP dashboard screen (PAL-131): Identity verification"
+  },
+  "enpDashUnderReview": "Under review",
+  "@enpDashUnderReview": {
+    "description": "ENP dashboard screen (PAL-131): Under review"
+  },
+  "enpDashDeclined": "Declined",
+  "@enpDashDeclined": {
+    "description": "ENP dashboard screen (PAL-131): Declined"
+  },
+  "enpDashExpired": "Expired",
+  "@enpDashExpired": {
+    "description": "ENP dashboard screen (PAL-131): Expired"
+  },
+  "enpDashNotVerified": "Not verified",
+  "@enpDashNotVerified": {
+    "description": "ENP dashboard screen (PAL-131): Not verified"
+  },
+  "enpDashThisIdentityIsAlready": "This identity is already registered to another NotarioPH account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.",
+  "@enpDashThisIdentityIsAlready": {
+    "description": "ENP dashboard screen (PAL-131): This identity is already registered to another NotarioPH account. Each"
+  },
+  "enpDashYourIdentityIsVerified": "Your identity is verified. You can perform electronic notarization and manage your ENP practice on NotarioPH.",
+  "@enpDashYourIdentityIsVerified": {
+    "description": "ENP dashboard screen (PAL-131): Your identity is verified. You can perform electronic notarization and"
+  },
+  "enpDashCompleteLivenessCheckAnd": "Complete liveness check and upload a valid government ID to unlock notarization and registry features.",
+  "@enpDashCompleteLivenessCheckAnd": {
+    "description": "ENP dashboard screen (PAL-131): Complete liveness check and upload a valid government ID to unlock not"
+  },
+  "enpDashReference": "Reference: {identityBlockedReference}",
+  "@enpDashReference": {
+    "description": "ENP dashboard screen (PAL-131): Reference: …",
+    "placeholders": {
+      "identityBlockedReference": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashLivenessCheck": "Liveness check",
+  "@enpDashLivenessCheck": {
+    "description": "ENP dashboard screen (PAL-131): Liveness check"
+  },
+  "enpDashGovernmentIdUpload": "Government ID upload",
+  "@enpDashGovernmentIdUpload": {
+    "description": "ENP dashboard screen (PAL-131): Government ID upload"
+  },
+  "enpDashNotarizationServices": "Notarization services",
+  "@enpDashNotarizationServices": {
+    "description": "ENP dashboard screen (PAL-131): Notarization services"
+  },
+  "enpDashManageAppointments": "Manage appointments",
+  "@enpDashManageAppointments": {
+    "description": "ENP dashboard screen (PAL-131): Manage appointments"
+  },
+  "enpDashNoPendingRequests": "No pending requests",
+  "@enpDashNoPendingRequests": {
+    "description": "ENP dashboard screen (PAL-131): No pending requests"
+  },
+  "enpDashPendingRequests": "{pending} pending requests",
+  "@enpDashPendingRequests": {
+    "description": "ENP dashboard screen (PAL-131): … pending requests",
+    "placeholders": {
+      "pending": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashIenSession": "IEN Session",
+  "@enpDashIenSession": {
+    "description": "ENP dashboard screen (PAL-131): IEN Session"
+  },
+  "enpDashResumeInPersonElectronic": "Resume in-person electronic notarization sessions.",
+  "@enpDashResumeInPersonElectronic": {
+    "description": "ENP dashboard screen (PAL-131): Resume in-person electronic notarization sessions."
+  },
+  "enpDashDocumentVerifier": "Document verifier",
+  "@enpDashDocumentVerifier": {
+    "description": "ENP dashboard screen (PAL-131): Document verifier"
+  },
+  "enpDashConfirmANotarizedPdf": "Confirm a notarized PDF is authentic.",
+  "@enpDashConfirmANotarizedPdf": {
+    "description": "ENP dashboard screen (PAL-131): Confirm a notarized PDF is authentic."
+  },
+  "enpDashOutstandingDebtQreditsClear": "Outstanding debt: {tokenDebt} Qredits — clear before starting a session.",
+  "@enpDashOutstandingDebtQreditsClear": {
+    "description": "ENP dashboard screen (PAL-131): Outstanding debt: … Qredits — clear before starting a session.",
+    "placeholders": {
+      "tokenDebt": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashQreditsPaidAndWaiting": "{pendingApprovalTokens} Qredits paid and waiting for approval — not spendable yet.",
+  "@enpDashQreditsPaidAndWaiting": {
+    "description": "ENP dashboard screen (PAL-131): … Qredits paid and waiting for approval — not spendable yet.",
+    "placeholders": {
+      "pendingApprovalTokens": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashFromCancelledBookings": "{fromCancellationTokens} from cancelled bookings",
+  "@enpDashFromCancelledBookings": {
+    "description": "ENP dashboard screen (PAL-131): … from cancelled bookings",
+    "placeholders": {
+      "fromCancellationTokens": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDashRequestQredits": "Request Qredits",
+  "@enpDashRequestQredits": {
+    "description": "ENP dashboard screen (PAL-131): Request Qredits"
+  },
+  "enpDashPurchaseQredits": "Purchase Qredits",
+  "@enpDashPurchaseQredits": {
+    "description": "ENP dashboard screen (PAL-131): Purchase Qredits"
+  },
+  "enpDashAvailableSoon": "Available soon",
+  "@enpDashAvailableSoon": {
+    "description": "ENP dashboard screen (PAL-131): Available soon"
+  },
+  "enpDashSubmitRequirements": "Submit requirements",
+  "@enpDashSubmitRequirements": {
+    "description": "ENP dashboard screen (PAL-131): Submit requirements"
+  },
+  "enpDashViewHearingOutcome": "View hearing outcome",
+  "@enpDashViewHearingOutcome": {
+    "description": "ENP dashboard screen (PAL-131): View hearing outcome"
+  },
+  "enpDashOpenHearingLobby2": "Open hearing lobby",
+  "@enpDashOpenHearingLobby2": {
+    "description": "ENP dashboard screen (PAL-131): Open hearing lobby"
+  },
+  "enpDashReviewApplication": "Review application",
+  "@enpDashReviewApplication": {
+    "description": "ENP dashboard screen (PAL-131): Review application"
+  },
+  "enpDashViewSubmittedRequirements": "View submitted requirements",
+  "@enpDashViewSubmittedRequirements": {
+    "description": "ENP dashboard screen (PAL-131): View submitted requirements"
+  },
+  "enpDashCommissionSummaryHearing": "Commission summary hearing",
+  "@enpDashCommissionSummaryHearing": {
+    "description": "ENP dashboard screen (PAL-131): Commission summary hearing"
+  },
+  "enpDashScheduled": "Scheduled {scheduledAt}",
+  "@enpDashScheduled": {
+    "description": "ENP dashboard screen (PAL-131): Scheduled …",
+    "placeholders": {
+      "scheduledAt": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpApptsThisUploadIsNo": "This upload is no longer available for approval.",
+  "@enpApptsThisUploadIsNo": {
+    "description": "ENP appointments screen (PAL-131): This upload is no longer available for approval."
+  },
+  "enpApptsYouNeedMoreQredits": "You need more Qredits before approving this upload.",
+  "@enpApptsYouNeedMoreQredits": {
+    "description": "ENP appointments screen (PAL-131): You need more Qredits before approving this upload."
+  },
+  "enpApptsUploadApprovedSendYour": "Upload approved. Send your quote next.",
+  "@enpApptsUploadApprovedSendYour": {
+    "description": "ENP appointments screen (PAL-131): Upload approved. Send your quote next."
+  },
+  "enpApptsEnterAReason": "Enter a reason",
+  "@enpApptsEnterAReason": {
+    "description": "ENP appointments screen (PAL-131): Enter a reason"
+  },
+  "enpApptsCancelThisQuote": "Cancel this quote?",
+  "@enpApptsCancelThisQuote": {
+    "description": "ENP appointments screen (PAL-131): Cancel this quote?"
+  },
+  "enpApptsRejectThisRequest": "Reject this request?",
+  "@enpApptsRejectThisRequest": {
+    "description": "ENP appointments screen (PAL-131): Reject this request?"
+  },
+  "enpApptsRequestReleasedBackTo": "Request released back to the pool.",
+  "@enpApptsRequestReleasedBackTo": {
+    "description": "ENP appointments screen (PAL-131): Request released back to the pool."
+  },
+  "enpApptsDocument": "Document",
+  "@enpApptsDocument": {
+    "description": "ENP appointments screen (PAL-131): Document"
+  },
+  "enpApptsAppointmentConfirmed": "Appointment confirmed.",
+  "@enpApptsAppointmentConfirmed": {
+    "description": "ENP appointments screen (PAL-131): Appointment confirmed."
+  },
+  "enpApptsScheduleConflict": "Schedule conflict",
+  "@enpApptsScheduleConflict": {
+    "description": "ENP appointments screen (PAL-131): Schedule conflict"
+  },
+  "enpApptsClientUnresponsive": "Client unresponsive",
+  "@enpApptsClientUnresponsive": {
+    "description": "ENP appointments screen (PAL-131): Client unresponsive"
+  },
+  "enpApptsIncompleteDocuments": "Incomplete documents",
+  "@enpApptsIncompleteDocuments": {
+    "description": "ENP appointments screen (PAL-131): Incomplete documents"
+  },
+  "enpApptsCannotNotarizeThisInstrument": "Cannot notarize this instrument",
+  "@enpApptsCannotNotarizeThisInstrument": {
+    "description": "ENP appointments screen (PAL-131): Cannot notarize this instrument"
+  },
+  "enpApptsPersonalEmergency": "Personal emergency",
+  "@enpApptsPersonalEmergency": {
+    "description": "ENP appointments screen (PAL-131): Personal emergency"
+  },
+  "enpApptsOther": "Other",
+  "@enpApptsOther": {
+    "description": "ENP appointments screen (PAL-131): Other"
+  },
+  "enpApptsSelectAReason": "Select a reason",
+  "@enpApptsSelectAReason": {
+    "description": "ENP appointments screen (PAL-131): Select a reason"
+  },
+  "enpApptsAppointmentCancelled": "Appointment cancelled.",
+  "@enpApptsAppointmentCancelled": {
+    "description": "ENP appointments screen (PAL-131): Appointment cancelled."
+  },
+  "enpApptsSigner": "Signer",
+  "@enpApptsSigner": {
+    "description": "ENP appointments screen (PAL-131): Signer"
+  },
+  "enpApptsFilterUploads": "Filter uploads",
+  "@enpApptsFilterUploads": {
+    "description": "ENP appointments screen (PAL-131): Filter uploads"
+  },
+  "enpApptsFilterSessions": "Filter sessions",
+  "@enpApptsFilterSessions": {
+    "description": "ENP appointments screen (PAL-131): Filter sessions"
+  },
+  "enpApptsSessions": "Sessions",
+  "@enpApptsSessions": {
+    "description": "ENP appointments screen (PAL-131): Sessions"
+  },
+  "enpApptsDocumentReviews": "Document reviews",
+  "@enpApptsDocumentReviews": {
+    "description": "ENP appointments screen (PAL-131): Document reviews"
+  },
+  "enpApptsInPersonSession": "In-Person Session",
+  "@enpApptsInPersonSession": {
+    "description": "ENP appointments screen (PAL-131): In-Person Session"
+  },
+  "enpApptsAllTime": "All time",
+  "@enpApptsAllTime": {
+    "description": "ENP appointments screen (PAL-131): All time"
+  },
+  "enpApptsToday": "Today",
+  "@enpApptsToday": {
+    "description": "ENP appointments screen (PAL-131): Today"
+  },
+  "enpApptsYesterday": "Yesterday",
+  "@enpApptsYesterday": {
+    "description": "ENP appointments screen (PAL-131): Yesterday"
+  },
+  "enpApptsPastWeek": "Past week",
+  "@enpApptsPastWeek": {
+    "description": "ENP appointments screen (PAL-131): Past week"
+  },
+  "enpApptsConsultation": "Consultation",
+  "@enpApptsConsultation": {
+    "description": "ENP appointments screen (PAL-131): Consultation"
+  },
+  "enpApptsApproving": "Approving…",
+  "@enpApptsApproving": {
+    "description": "ENP appointments screen (PAL-131): Approving…"
+  },
+  "enpApptsApprove": "Approve",
+  "@enpApptsApprove": {
+    "description": "ENP appointments screen (PAL-131): Approve"
+  },
+  "enpApptsThisRequestHasChanged": "This request has changed.",
+  "@enpApptsThisRequestHasChanged": {
+    "description": "ENP appointments screen (PAL-131): This request has changed."
+  },
+  "enpApptsCancelQuote": "Cancel quote",
+  "@enpApptsCancelQuote": {
+    "description": "ENP appointments screen (PAL-131): Cancel quote"
+  },
+  "enpApptsReject": "Reject",
+  "@enpApptsReject": {
+    "description": "ENP appointments screen (PAL-131): Reject"
+  },
+  "enpApptsUpdated": "Updated {date}",
+  "@enpApptsUpdated": {
+    "description": "ENP appointments screen (PAL-131): Updated …",
+    "placeholders": {
+      "date": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpApptsSendQuote2": "Send quote",
+  "@enpApptsSendQuote2": {
+    "description": "ENP appointments screen (PAL-131): Send quote"
+  },
+  "enpApptsConfirm2": "Confirm",
+  "@enpApptsConfirm2": {
+    "description": "ENP appointments screen (PAL-131): Confirm"
+  },
+  "enpApptsRejoinSession": "Rejoin session",
+  "@enpApptsRejoinSession": {
+    "description": "ENP appointments screen (PAL-131): Rejoin session"
+  },
+  "enpApptsStartSession": "Start session",
+  "@enpApptsStartSession": {
+    "description": "ENP appointments screen (PAL-131): Start session"
+  },
+  "enpApptsYourCommissionIsNot": "Your commission is not active. Notarial actions are unavailable. You can still take consultations.",
+  "@enpApptsYourCommissionIsNot": {
+    "description": "ENP appointments screen (PAL-131): Your commission is not active. Notarial actions are unavailable. You c"
+  },
+  "enpApptsNoDocumentReviewsFound": "No document reviews found",
+  "@enpApptsNoDocumentReviewsFound": {
+    "description": "ENP appointments screen (PAL-131): No document reviews found"
+  },
+  "enpApptsNoSessionsFound": "No sessions found",
+  "@enpApptsNoSessionsFound": {
+    "description": "ENP appointments screen (PAL-131): No sessions found"
+  },
+  "enpQuoteAcknowledgment": "Acknowledgment",
+  "@enpQuoteAcknowledgment": {
+    "description": "ENP quote sheet (PAL-131): Acknowledgment"
+  },
+  "enpQuoteJurat": "Jurat",
+  "@enpQuoteJurat": {
+    "description": "ENP quote sheet (PAL-131): Jurat"
+  },
+  "enpQuoteCopyCertification": "Copy Certification",
+  "@enpQuoteCopyCertification": {
+    "description": "ENP quote sheet (PAL-131): Copy Certification"
+  },
+  "enpQuoteSignatureWitnessing": "Signature Witnessing",
+  "@enpQuoteSignatureWitnessing": {
+    "description": "ENP quote sheet (PAL-131): Signature Witnessing"
+  },
+  "enpQuoteEnterAWholePeso": "Enter a whole peso amount, 0 or more",
+  "@enpQuoteEnterAWholePeso": {
+    "description": "ENP quote sheet (PAL-131): Enter a whole peso amount, 0 or more"
+  },
+  "enpQuoteThisRequestCannotBe": "This request cannot be quoted with its current number of documents.",
+  "@enpQuoteThisRequestCannotBe": {
+    "description": "ENP quote sheet (PAL-131): This request cannot be quoted with its current number of documents."
+  },
+  "enpQuoteSignerSchedulesCannotBe": "Signer schedules cannot be in the past. Update the schedule and try again.",
+  "@enpQuoteSignerSchedulesCannotBe": {
+    "description": "ENP quote sheet (PAL-131): Signer schedules cannot be in the past. Update the schedule and try ag"
+  },
+  "enpQuoteHowManyPeopleWill": "How many people will sign during this session?",
+  "@enpQuoteHowManyPeopleWill": {
+    "description": "ENP quote sheet (PAL-131): How many people will sign during this session?"
+  },
+  "enpQuoteHowManyPeopleWill2": "How many people will sign this document, including you and the principal?",
+  "@enpQuoteHowManyPeopleWill2": {
+    "description": "ENP quote sheet (PAL-131): How many people will sign this document, including you and the princip"
+  },
+  "enpQuoteAtLeastOneClient": "At least one client (principal) is required.",
+  "@enpQuoteAtLeastOneClient": {
+    "description": "ENP quote sheet (PAL-131): At least one client (principal) is required."
+  },
+  "enpQuoteAttachedStampsStayOn": "Attached stamps stay on the document. The quoted fee is ₱0.",
+  "@enpQuoteAttachedStampsStayOn": {
+    "description": "ENP quote sheet (PAL-131): Attached stamps stay on the document. The quoted fee is ₱0."
+  },
+  "enpQuoteIncludesCount30Dst": "Includes {count} × ₱30 DST in the notarial fee.",
+  "@enpQuoteIncludesCount30Dst": {
+    "description": "ENP quote sheet (PAL-131): Includes $count × ₱30 DST in the notarial fee.",
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpQuoteEnterAConsultationFee": "Enter a consultation fee greater than 0",
+  "@enpQuoteEnterAConsultationFee": {
+    "description": "ENP quote sheet (PAL-131): Enter a consultation fee greater than 0"
+  },
+  "enpQuoteDocument": "Document",
+  "@enpQuoteDocument": {
+    "description": "ENP quote sheet (PAL-131): Document"
+  },
+  "enpQuoteOther": "Other",
+  "@enpQuoteOther": {
+    "description": "ENP quote sheet (PAL-131): Other"
+  },
+  "enpQuoteDescribeYourDocument": "Describe your document",
+  "@enpQuoteDescribeYourDocument": {
+    "description": "ENP quote sheet (PAL-131): Describe your document"
+  },
+  "enpQuoteSending": "Sending…",
+  "@enpQuoteSending": {
+    "description": "ENP quote sheet (PAL-131): Sending…"
+  },
+  "enpQuoteSendQuoteToClient": "Send quote to client",
+  "@enpQuoteSendQuoteToClient": {
+    "description": "ENP quote sheet (PAL-131): Send quote to client"
+  },
+  "enpDashChartsNoNotarizationDataYet": "No notarization data yet",
+  "@enpDashChartsNoNotarizationDataYet": {
+    "description": "ENP dashboard charts (PAL-131): No notarization data yet"
+  },
+  "enpDashChartsNoQuotedEarningsYet": "No quoted earnings yet",
+  "@enpDashChartsNoQuotedEarningsYet": {
+    "description": "ENP dashboard charts (PAL-131): No quoted earnings yet"
+  },
+  "enpSessionDocsPlottingClosedWithoutSending": "Plotting closed without sending. Open Plot signature fields to continue.",
+  "@enpSessionDocsPlottingClosedWithoutSending": {
+    "description": "ENP session documents panel (PAL-131): Plotting closed without sending. Open Plot signature fields to continu"
+  },
+  "enpSessionDocsDocument": "Document",
+  "@enpSessionDocsDocument": {
+    "description": "ENP session documents panel (PAL-131): Document"
+  },
+  "enpSessionDocsSigningComplete": "Signing complete",
+  "@enpSessionDocsSigningComplete": {
+    "description": "ENP session documents panel (PAL-131): Signing complete"
+  },
+  "enpSessionDocsSignatureFieldsSaved": "Signature fields saved",
+  "@enpSessionDocsSignatureFieldsSaved": {
+    "description": "ENP session documents panel (PAL-131): Signature fields saved"
+  },
+  "enpSessionDocsPrepareSignatureFieldsFor": "Prepare signature fields for this document.",
+  "@enpSessionDocsPrepareSignatureFieldsFor": {
+    "description": "ENP session documents panel (PAL-131): Prepare signature fields for this document."
+  },
+  "enpSessionDocsNotaryAlwaysSignsLast": "Notary · always signs last",
+  "@enpSessionDocsNotaryAlwaysSignsLast": {
+    "description": "ENP session documents panel (PAL-131): Notary · always signs last"
+  },
+  "enpSessionDocsWaitingForThisParticipant": "Waiting for this participant to join",
+  "@enpSessionDocsWaitingForThisParticipant": {
+    "description": "ENP session documents panel (PAL-131): Waiting for this participant to join"
+  },
+  "enpQuoteInstrAffidavitOfLoss": "Affidavit of Loss",
+  "@enpQuoteInstrAffidavitOfLoss": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Loss document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfDiscrepancy": "Affidavit of Discrepancy",
+  "@enpQuoteInstrAffidavitOfDiscrepancy": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Discrepancy document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfNameDiscrepancyStocks": "Affidavit of Name Discrepancy (Stocks)",
+  "@enpQuoteInstrAffidavitOfNameDiscrepancyStocks": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Name Discrepancy (Stocks) document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrJudicialAffidavitAffirmationOrOath": "Judicial Affidavit (Affirmation or Oath)",
+  "@enpQuoteInstrJudicialAffidavitAffirmationOrOath": {
+    "description": "ENP quote sheet (PAL-131): the label of the Judicial Affidavit (Affirmation or Oath) document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfUndertakingLucForm": "Affidavit of Undertaking (LUC Form No. 2)",
+  "@enpQuoteInstrAffidavitOfUndertakingLucForm": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking (LUC Form No. 2) document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfUndertakingWithMinor": "Affidavit of Undertaking with Minor",
+  "@enpQuoteInstrAffidavitOfUndertakingWithMinor": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking with Minor document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfUndertakingToSubmit": "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
+  "@enpQuoteInstrAffidavitOfUndertakingToSubmit": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrOmnibusSwornStatement": "Omnibus Sworn Statement",
+  "@enpQuoteInstrOmnibusSwornStatement": {
+    "description": "ENP quote sheet (PAL-131): the label of the Omnibus Sworn Statement document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrCopyCertification": "Copy Certification",
+  "@enpQuoteInstrCopyCertification": {
+    "description": "ENP quote sheet (PAL-131): the label of the Copy Certification document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrVerificationAndCertificationAgainstForum": "Verification and Certification Against Forum Shopping",
+  "@enpQuoteInstrVerificationAndCertificationAgainstForum": {
+    "description": "ENP quote sheet (PAL-131): the label of the Verification and Certification Against Forum Shopping document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrPetitionForVoluntaryConfinementFor": "Petition for Voluntary Confinement for Treatment",
+  "@enpQuoteInstrPetitionForVoluntaryConfinementFor": {
+    "description": "ENP quote sheet (PAL-131): the label of the Petition for Voluntary Confinement for Treatment document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrGsisBoardOfTrusteesPetition": "GSIS Board of Trustees Petition",
+  "@enpQuoteInstrGsisBoardOfTrusteesPetition": {
+    "description": "ENP quote sheet (PAL-131): the label of the GSIS Board of Trustees Petition document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrSwornStatementOfAssetsLiabilities": "Sworn Statement of Assets, Liabilities and Net Worth",
+  "@enpQuoteInstrSwornStatementOfAssetsLiabilities": {
+    "description": "ENP quote sheet (PAL-131): the label of the Sworn Statement of Assets, Liabilities and Net Worth document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrAffidavitOfDesistance": "Affidavit of Desistance",
+  "@enpQuoteInstrAffidavitOfDesistance": {
+    "description": "ENP quote sheet (PAL-131): the label of the Affidavit of Desistance document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrDeedOfAbsoluteSale": "Deed of Absolute Sale",
+  "@enpQuoteInstrDeedOfAbsoluteSale": {
+    "description": "ENP quote sheet (PAL-131): the label of the Deed of Absolute Sale document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrSpecialPowerOfAttorney": "Special Power of Attorney",
+  "@enpQuoteInstrSpecialPowerOfAttorney": {
+    "description": "ENP quote sheet (PAL-131): the label of the Special Power of Attorney document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrDeedOfDonation": "Deed of Donation",
+  "@enpQuoteInstrDeedOfDonation": {
+    "description": "ENP quote sheet (PAL-131): the label of the Deed of Donation document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrContractOfLease": "Contract of Lease",
+  "@enpQuoteInstrContractOfLease": {
+    "description": "ENP quote sheet (PAL-131): the label of the Contract of Lease document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrRealEstateMortgage": "Real Estate Mortgage",
+  "@enpQuoteInstrRealEstateMortgage": {
+    "description": "ENP quote sheet (PAL-131): the label of the Real Estate Mortgage document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrContractOfServices": "Contract of Services",
+  "@enpQuoteInstrContractOfServices": {
+    "description": "ENP quote sheet (PAL-131): the label of the Contract of Services document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteInstrGeneralPowerOfAttorney": "General Power of Attorney",
+  "@enpQuoteInstrGeneralPowerOfAttorney": {
+    "description": "ENP quote sheet (PAL-131): the label of the General Power of Attorney document type in the picker. The English name is also the value sent to the server and stays unchanged."
+  },
+  "enpQuoteOathAffirmation": "Oath / Affirmation",
+  "@enpQuoteOathAffirmation": {
+    "description": "ENP quote sheet (PAL-131): the Oath / Affirmation entry of the notarial-act dropdown."
+  },
+  "enpQuoteSelectDocumentType": "Select a document type",
+  "@enpQuoteSelectDocumentType": {
+    "description": "ENP quote sheet (PAL-131): validation message when no document type is chosen in the picker."
+  },
+  "enpDetailOathAffirmation": "Oath / Affirmation",
+  "@enpDetailOathAffirmation": {
+    "description": "ENP appointment detail screen (PAL-131): Oath / Affirmation"
+  },
+  "enpDashViewDownloadAreUnavailable": "View / Download are unavailable until a QLearn certificate (QLRN-…) is issued.",
+  "@enpDashViewDownloadAreUnavailable": {
+    "description": "ENP dashboard screen (PAL-131): View / Download are unavailable until a QLearn certificate (QLRN-…) is"
+  },
+  "enpDetailTheLawyer": "The lawyer",
+  "@enpDetailTheLawyer": {
+    "description": "ENP appointment detail screen (PAL-131): fallback name for the lawyer in the timeline when the record has none."
+  },
+  "enpDetailTheEnp": "The ENP",
+  "@enpDetailTheEnp": {
+    "description": "ENP appointment detail screen (PAL-131): fallback name for the ENP in the timeline when the record has none."
+  },
+  "enpDetailQuoteIssuedConsultation": "{name} issued a quote for this consultation.",
+  "@enpDetailQuoteIssuedConsultation": {
+    "description": "ENP appointment detail screen (PAL-131): timeline line once a consultation quote is sent; name is the lawyer.",
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDetailQuoteIssuedUpload": "{name} issued a quote for this upload.",
+  "@enpDetailQuoteIssuedUpload": {
+    "description": "ENP appointment detail screen (PAL-131): timeline line once an upload quote is sent; name is the ENP.",
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "enpDetailQuoteAccepted": "Quote accepted.",
+  "@enpDetailQuoteAccepted": {
+    "description": "ENP appointment detail screen (PAL-131): timeline line when the quote is accepted and the payment time is not recorded."
+  },
+  "enpDetailQuoteAcceptedPaid": "Quote accepted and payment confirmed.",
+  "@enpDetailQuoteAcceptedPaid": {
+    "description": "ENP appointment detail screen (PAL-131): timeline line when the quote is accepted and the payment is confirmed."
+  },
+  "enpDetailDocument": "Document",
+  "@enpDetailDocument": {
+    "description": "ENP appointment detail screen (PAL-131): fallback name for a file with no name in the fee list."
+  },
+  "enpApptsDateLabelScheduled": "Scheduled",
+  "@enpApptsDateLabelScheduled": {
+    "description": "ENP appointments screen (PAL-131): label of the scheduled date on the details page."
+  },
+  "enpApptsDateLabelUploaded": "Uploaded",
+  "@enpApptsDateLabelUploaded": {
+    "description": "ENP appointments screen (PAL-131): label of the upload date on the details page."
+  },
+  "enpApptsDateLabelUpdated": "Updated",
+  "@enpApptsDateLabelUpdated": {
+    "description": "ENP appointments screen (PAL-131): label of the last-updated date on the details page."
+  },
+  "enpDashCommissionNotActive": "Commission not active for notarial acts",
+  "@enpDashCommissionNotActive": {
+    "description": "ENP dashboard screen (PAL-131): fallback explanation when the commission is blocked and the server gave no reason."
   }
 }

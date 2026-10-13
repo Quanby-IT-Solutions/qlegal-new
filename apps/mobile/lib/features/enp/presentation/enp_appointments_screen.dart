@@ -200,11 +200,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     unawaited(_load());
   }
 
-  void _say(String message) {
+  /// Shows a snackbar, resolving its words only once the screen is known to be mounted,
+  /// so a call after an `await` never reads a stale [BuildContext].
+  void _say(String Function(AppL10n l10n) message) {
     if (mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ).showSnackBar(SnackBar(content: Text(message(context.l10n))));
     }
   }
 
@@ -215,7 +217,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     try {
       await action();
     } catch (e) {
-      _say(enpError(e));
+      _say((_) => enpError(e));
     } finally {
       if (mounted) setState(() => _busy.remove(key));
     }
@@ -241,14 +243,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final fresh = await _api.review(row.id);
     if (!fresh.canClaim || _blocked(fresh)) {
       await _load();
-      _say('This upload is no longer available for approval.');
+      _say((l10n) => l10n.enpApptsThisUploadIsNo);
       return;
     }
     final estimate = await _api.estimate(row.id);
     if ((estimate['totalTokens'] as num) >
             (estimate['availableTokens'] as num) ||
         (estimate['tokenDebt'] as num) > 0) {
-      _say('You need more Qredits before approving this upload.');
+      _say((l10n) => l10n.enpApptsYouNeedMoreQredits);
       return;
     }
     final claimed = await _api.claim(row.id);
@@ -256,7 +258,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     setState(() => _status = 'pending');
     await _load();
     if (mounted) {
-      _say('Upload approved. Send your quote next.');
+      _say((l10n) => l10n.enpApptsUploadApprovedSendYour);
       await _quote(claimed);
     }
   });
@@ -285,8 +287,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             maxLength: 2000,
             maxLines: 3,
             decoration: InputDecoration(labelText: ctx.l10n.enpApptsReason),
-            validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Enter a reason' : null,
+            validator: (v) => v == null || v.trim().isEmpty
+                ? context.l10n.enpApptsEnterAReason
+                : null,
           ),
         ),
         actions: [
@@ -314,14 +317,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Future<void> _reject(EnpRecord row) async {
     final reason = await _reason(
       row.status == 'quote_sent'
-          ? 'Cancel this quote?'
-          : 'Reject this request?',
+          ? context.l10n.enpApptsCancelThisQuote
+          : context.l10n.enpApptsRejectThisRequest,
     );
     if (reason == null || !mounted) return;
     await _act(row.id, () async {
       await _api.reviewAction(row.id, 'reject', {'rejectionReason': reason});
       await _load();
-      _say('Request released back to the pool.');
+      _say((l10n) => l10n.enpApptsRequestReleasedBackTo);
     });
   }
 
@@ -401,7 +404,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   (f) => {
                     ...f,
                     'displayName':
-                        f['documentName'] ?? f['documentType'] ?? 'Document',
+                        f['documentName'] ??
+                        f['documentType'] ??
+                        context.l10n.enpApptsDocument,
                   },
                 )
                 .toList(),
@@ -442,18 +447,18 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     await _act(row.id, () async {
       await _api.confirmSession(row.id);
       await _load();
-      _say('Appointment confirmed.');
+      _say((l10n) => l10n.enpApptsAppointmentConfirmed);
     });
   }
 
   Future<void> _cancelSession(EnpRecord row) async {
-    const reasons = {
-      'schedule_conflict': 'Schedule conflict',
-      'client_unresponsive': 'Client unresponsive',
-      'incomplete_documents': 'Incomplete documents',
-      'cannot_notarize': 'Cannot notarize this instrument',
-      'personal_emergency': 'Personal emergency',
-      'other': 'Other',
+    final reasons = {
+      'schedule_conflict': context.l10n.enpApptsScheduleConflict,
+      'client_unresponsive': context.l10n.enpApptsClientUnresponsive,
+      'incomplete_documents': context.l10n.enpApptsIncompleteDocuments,
+      'cannot_notarize': context.l10n.enpApptsCannotNotarizeThisInstrument,
+      'personal_emergency': context.l10n.enpApptsPersonalEmergency,
+      'other': context.l10n.enpApptsOther,
     };
     String? selected;
     final other = TextEditingController();
@@ -469,9 +474,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    ctx.l10n.enpApptsCancelBody(row.clientName, row.title),
-                  ),
+                  Text(ctx.l10n.enpApptsCancelBody(row.clientName, row.title)),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
@@ -487,7 +490,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         )
                         .toList(),
                     onChanged: (v) => update(() => selected = v),
-                    validator: (v) => v == null ? 'Select a reason' : null,
+                    validator: (v) =>
+                        v == null ? context.l10n.enpApptsSelectAReason : null,
                   ),
                   if (selected == 'other')
                     TextFormField(
@@ -498,7 +502,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         labelText: ctx.l10n.enpApptsTellUsMore,
                       ),
                       validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Enter a reason'
+                          ? context.l10n.enpApptsEnterAReason
                           : null,
                     ),
                 ],
@@ -537,7 +541,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         reasonCode: result['reasonCode']!,
       );
       await _load();
-      _say('Appointment cancelled.');
+      _say((l10n) => l10n.enpApptsAppointmentCancelled);
     });
   }
 
@@ -580,7 +584,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               for (final key in ['scheduledAt', 'createdAt', 'updatedAt'])
                 if (row.date(key) != null)
                   Text(
-                    '${{'scheduledAt': 'Scheduled', 'createdAt': 'Uploaded', 'updatedAt': 'Updated'}[key]}: ${_date(row.date(key))}',
+                    '${{'scheduledAt': ctx.l10n.enpApptsDateLabelScheduled, 'createdAt': ctx.l10n.enpApptsDateLabelUploaded, 'updatedAt': ctx.l10n.enpApptsDateLabelUpdated}[key]}: ${_date(row.date(key))}',
                   ),
               if (row.data['quoteTotalPhp'] != null)
                 Text(
@@ -623,7 +627,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         title: Text(
                           s['name'] as String? ??
                               s['email'] as String? ??
-                              'Signer',
+                              context.l10n.enpApptsSigner,
                         ),
                         subtitle: Text(
                           ctx.l10n.enpApptsSignerRoleStatus(
@@ -723,7 +727,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       children: [
                         Expanded(
                           child: Text(
-                            _tab == 1 ? 'Filter uploads' : 'Filter sessions',
+                            _tab == 1
+                                ? context.l10n.enpApptsFilterUploads
+                                : context.l10n.enpApptsFilterSessions,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w500,
@@ -822,9 +828,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         mainAxisSize: MainAxisSize.max,
         children: [
           for (final entry in {
-            0: 'Sessions',
-            1: 'Document reviews',
-            2: 'In-Person Session',
+            0: context.l10n.enpApptsSessions,
+            1: context.l10n.enpApptsDocumentReviews,
+            2: context.l10n.enpApptsInPersonSession,
           }.entries)
             Flexible(
               flex: entry.key == 0 ? 7 : 13,
@@ -863,10 +869,10 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         ),
         const SizedBox(width: 8),
         for (final entry in {
-          UploadPeriod.all: 'All time',
-          UploadPeriod.today: 'Today',
-          UploadPeriod.yesterday: 'Yesterday',
-          UploadPeriod.week: 'Past week',
+          UploadPeriod.all: context.l10n.enpApptsAllTime,
+          UploadPeriod.today: context.l10n.enpApptsToday,
+          UploadPeriod.yesterday: context.l10n.enpApptsYesterday,
+          UploadPeriod.week: context.l10n.enpApptsPastWeek,
         }.entries)
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -923,7 +929,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          f['displayName'] as String? ?? 'Document',
+          f['displayName'] as String? ?? context.l10n.enpApptsDocument,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         Text(
@@ -1020,9 +1026,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  ctx.l10n.enpApptsBalance(p['availableTokens'].toString()),
-                ),
+                Text(ctx.l10n.enpApptsBalance(p['availableTokens'].toString())),
                 if ((p['tokenDebt'] as num? ?? 0) > 0)
                   Text(
                     ctx.l10n.enpApptsOutstanding(p['tokenDebt'].toString()),
@@ -1055,7 +1059,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             spacing: 6,
             runSpacing: 4,
             children: [
-              if (row.isConsultation) _badge('Consultation', outlined: true),
+              if (row.isConsultation)
+                _badge(context.l10n.enpApptsConsultation, outlined: true),
               _badge(row.statusLabel),
             ],
           ),
@@ -1094,7 +1099,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   onPressed: disabled || !row.canClaim
                       ? null
                       : () => _claim(row),
-                  child: Text(busy ? 'Approving…' : 'Approve'),
+                  child: Text(
+                    busy
+                        ? context.l10n.enpApptsApproving
+                        : context.l10n.enpApptsApprove,
+                  ),
                 ),
               if (owned && row.status == 'pending')
                 FilledButton(
@@ -1107,7 +1116,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             await _quote(r);
                           } else {
                             await _load();
-                            _say('This request has changed.');
+                            _say((l10n) => l10n.enpApptsThisRequestHasChanged);
                           }
                         }),
                   child: Text(context.l10n.enpApptsSendQuote),
@@ -1116,7 +1125,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 TextButton(
                   onPressed: busy ? null : () => _reject(row),
                   child: Text(
-                    row.status == 'quote_sent' ? 'Cancel quote' : 'Reject',
+                    row.status == 'quote_sent'
+                        ? context.l10n.enpApptsCancelQuote
+                        : context.l10n.enpApptsReject,
                   ),
                 ),
               if (row.status == 'approved' &&
@@ -1194,15 +1205,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         const SizedBox(height: AppSpacing.xs),
         Text(
           _tab == 2
-              ? 'Updated ${_date(row.date('updatedAt'))}'
+              ? context.l10n.enpApptsUpdated(_date(row.date('updatedAt')))
               : '${row.clientName} · ${row.modeLabel}',
         ),
         if (_tab == 0)
           Text(
             context.l10n.enpApptsSessionTimeAndDuration(
-            _date(row.date('scheduledAt')),
-            row.number('durationMinutes'),
-          ),
+              _date(row.date('scheduledAt')),
+              row.number('durationMinutes'),
+            ),
           ),
         if (_tab == 2)
           ...row
@@ -1236,7 +1247,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           ? _sessionQuote(row)
                           : _confirmSession(row),
                 child: Text(
-                  row.number('documentsCount') > 0 ? 'Send quote' : 'Confirm',
+                  row.number('documentsCount') > 0
+                      ? context.l10n.enpApptsSendQuote2
+                      : context.l10n.enpApptsConfirm2,
                 ),
               ),
             if (_tab == 0 &&
@@ -1270,7 +1283,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     ? null
                     : () => context.push(AppRoutes.sessionLobbyFor(row.id)),
                 child: Text(
-                  row.flag('canRejoin') ? 'Rejoin session' : 'Start session',
+                  row.flag('canRejoin')
+                      ? context.l10n.enpApptsRejoinSession
+                      : context.l10n.enpApptsStartSession,
                 ),
               ),
             if (_tab == 2 && row.text('appointmentId').isNotEmpty)
@@ -1372,7 +1387,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
                       child: Text(
                         widget.profile.commissionBlockReason ??
-                            'Your commission is not active. Notarial actions are unavailable. You can still take consultations.',
+                            context.l10n.enpApptsYourCommissionIsNot,
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),
@@ -1444,8 +1459,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             const SizedBox(height: AppSpacing.md),
                             Text(
                               _tab == 1
-                                  ? 'No document reviews found'
-                                  : 'No sessions found',
+                                  ? context.l10n.enpApptsNoDocumentReviewsFound
+                                  : context.l10n.enpApptsNoSessionsFound,
                               style: theme.textTheme.titleMedium,
                             ),
                             Text(context.l10n.enpApptsTryAnotherFilter),

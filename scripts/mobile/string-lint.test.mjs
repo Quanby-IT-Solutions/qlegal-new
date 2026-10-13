@@ -18,11 +18,15 @@ import {
 	TEMPLATE_ARB,
 } from "./pseudo-localise.mjs"
 import {
+	blankComments,
 	collectDartFiles,
 	evaluate,
+	exemptLines,
 	isDisplayText,
+	looksLikeProse,
 	scan,
 	STRING_BASELINE_PATH,
+	tokenizeStrings,
 } from "./string-lint.mjs"
 import { checkPseudo, checkUntranslated } from "./l10n-gate.mjs"
 import {
@@ -146,6 +150,140 @@ test("the shared spine holds no allowance at all", () => {
 		/^lib\/(core\/(l10n|theme|navigation)|shared\/widgets)\//.test(path)
 	)
 	assert.deepEqual(spine, [])
+})
+
+// ── The prose-literal rule (PAL-131) ───────────────────────────────────────
+
+const prose = source => scan(file("lib/features/x/screen.dart", source))
+const proseHits = source => prose(source).filter(v => v.code === "prose-literal")
+
+test("PAL-131: a validator return string is caught", () => {
+	const found = proseHits("validator: (v) => v == null || v.isEmpty ? 'Enter a reason' : null,")
+	assert.deepEqual(
+		found.map(v => v.snippet),
+		["Enter a reason"]
+	)
+	const block = proseHits("validator: (v) {\n  if (v == null) return 'Select a reason';\n  return null;\n},")
+	assert.equal(block.length, 1)
+})
+
+test("PAL-131: a map value is caught, the wire key beside it is not", () => {
+	const found = proseHits("const m = {'scheduledAt': 'Scheduled', 'updatedAt': 'Updated'};")
+	assert.deepEqual(
+		found.map(v => v.snippet),
+		["Scheduled", "Updated"]
+	)
+})
+
+test("PAL-131: a helper-call string argument is caught", () => {
+	assert.equal(proseHits("_say('Appointment confirmed.');").length, 1)
+	assert.equal(proseHits("_tile('Upcoming sessions', Icons.event, []);").length, 1)
+	assert.equal(proseHits("return const ChartEmpty('No quoted earnings yet');").length, 1)
+})
+
+test("PAL-131: ternary branches and switch arms inside Text are caught", () => {
+	const ternary = proseHits("Text(tab == 1 ? 'Filter uploads' : 'Filter sessions'),")
+	assert.deepEqual(
+		ternary.map(v => v.snippet),
+		["Filter uploads", "Filter sessions"]
+	)
+	const arm = proseHits("final s = switch (k) { 'a' => 'Client', _ => 'Schedule' };")
+	assert.deepEqual(
+		arm.map(v => v.snippet),
+		["Client", "Schedule"]
+	)
+})
+
+test("PAL-131: copy inside an interpolation is caught as its own literal", () => {
+	const found = proseHits("final s = 'Quote accepted${ok ? ' and payment confirmed' : ''}.';")
+	assert.ok(found.some(v => v.snippet === " and payment confirmed"))
+	assert.ok(found.some(v => v.snippet.startsWith("Quote accepted")))
+})
+
+test("PAL-131: keys, routes, ids, formats, logs and thrown errors are not copy", () => {
+	for (const source of [
+		"final id = row.text('approvedAppointmentId');",
+		"final k = data['childAppointmentIds'];",
+		"if (status == 'in_session') {}",
+		"context.push('/sessions/lobby');",
+		"final p = '${ApiConstants.versionedUrl}/signed/ctc/$id';",
+		"DateFormat('MMM d, yyyy · h:mm a').format(d);",
+		"Key('q-signature-canvas');",
+		"debugPrint('Failed to refresh the roster');",
+		"throw StateError('The lobby has no room id');",
+		"if (message.contains('rate limit')) {}",
+		"headers: {'Authorization': 'Bearer $token'},",
+		"fontFamily: 'Montserrat',",
+		"const AssetImage('assets/brand/qee/qee-wave.json');",
+		"assert(x > 0, 'x must be positive');",
+	]) {
+		assert.deepEqual(proseHits(source), [], `expected no violation for: ${source}`)
+	}
+})
+
+test("PAL-131: an l10n lookup is not a violation", () => {
+	const source =
+		"validator: (v) => v == null ? context.l10n.enpApptsSelectAReason : null,\n" +
+		"_say(context.l10n.enpApptsAppointmentConfirmed);"
+	assert.deepEqual(proseHits(source), [])
+})
+
+test("PAL-131: comments and the exempt block are skipped, a bare literal is not", () => {
+	assert.deepEqual(proseHits("// _say('Appointment confirmed.');"), [])
+	assert.deepEqual(proseHits("/* final s = 'Client'; */"), [])
+	const exempt =
+		"// l10n-exempt-start: wire values mirrored from web\n" +
+		"const types = <String>['Affidavit of Loss', 'Deed of Donation'];\n" +
+		"// l10n-exempt-end\n" +
+		"final s = 'Affidavit of Loss';"
+	const found = proseHits(exempt)
+	assert.equal(found.length, 1)
+	assert.equal(found[0].line, 4)
+})
+
+test("PAL-131: an exempt block needs a reason", () => {
+	assert.equal(exemptLines("// l10n-exempt-start:\nfinal a = 1;\n// l10n-exempt-end").size, 0)
+})
+
+test("PAL-131: generated content files are not swept", () => {
+	const source = "// GENERATED FILE — DO NOT EDIT BY HAND.\nconst a = <String>['Enrollment', 'Mobile app'];"
+	assert.deepEqual(proseHits(source), [])
+})
+
+test("PAL-131: looksLikeProse separates copy from identifiers", () => {
+	for (const copy of ["Client", "Approving…", "Enter a reason", "and paid", "Oath / Affirmation"])
+		assert.equal(looksLikeProse(copy), true, copy)
+	for (const other of ["pending", "quote_sent", "approvedPath", "MMM d", "/a/b", "QL20", "GET"])
+		assert.equal(looksLikeProse(other), false, other)
+})
+
+test("PAL-131: the tokenizer finds a literal nested in an interpolation", () => {
+	const tokens = tokenizeStrings("final s = 'a${b ? 'x y' : 'z'}c';")
+	assert.deepEqual(
+		tokens.map(t => [t.depth, t.value]),
+		[
+			[1, "x y"],
+			[1, "z"],
+			[0, "a${b ? 'x y' : 'z'}c"],
+		]
+	)
+})
+
+test("PAL-131: blankComments keeps offsets and leaves a // inside a string alone", () => {
+	const source = "final u = 'https://x.y'; // note\n/* a\nb */ final v = 1;"
+	const blank = blankComments(source)
+	assert.equal(blank.length, source.length)
+	assert.equal(blank.split("\n").length, source.split("\n").length)
+	assert.ok(blank.includes("https://x.y"))
+	assert.ok(!blank.includes("note"))
+})
+
+test("PAL-131: the ENP screens hold no prose literal", () => {
+	const enp = collectDartFiles().filter(entry =>
+		/^lib\/features\/enp\/presentation\//.test(entry.path)
+	)
+	assert.ok(enp.length >= 6)
+	assert.deepEqual(scan(enp), [])
 })
 
 // ── The pseudo-localiser ────────────────────────────────────────────────────

@@ -123,7 +123,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   String date(Object? value) {
     final parsed = DateTime.tryParse('$value');
     return parsed == null
-        ? 'Not yet'
+        ? context.l10n.enpDetailNotYet
         : DateFormat('MMM d, yyyy · h:mm a').format(parsed.toLocal());
   }
 
@@ -133,7 +133,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   /// so both apps say "1 hour 30 minutes". An absent length is "Not set", never "0 minutes".
   String duration(int minutes) => minutes > 0
       ? ConsultationDuration.labelOf(AppL10n.of(context), minutes)
-      : 'Not set';
+      : context.l10n.enpDetailNotSet;
 
   /// Whether this profile may act on [r] (CON-13): identity always, the commission only for
   /// a notarisation ([enpCommissionBlocks], the rule the list screen applies too). Per
@@ -208,71 +208,72 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         ),
       );
   String reviewLabel(EnpRecord r) => switch (r.status) {
-    'pending' => 'Awaiting review',
-    'quote_sent' => 'Quote sent',
+    'pending' => context.l10n.enpDetailAwaitingReview,
+    'quote_sent' => context.l10n.enpDetailQuoteSent,
     'approved' =>
       r.flag('notarizationComplete')
-          ? 'Completed'
+          ? context.l10n.enpDetailCompleted
           : r.text('approvedPath') == 'meeting'
-          ? 'Scheduled'
-          : 'Approved',
-    'declined' => 'Quote declined',
+          ? context.l10n.enpDetailScheduled
+          : context.l10n.enpDetailApproved,
+    'declined' => context.l10n.enpDetailQuoteDeclined,
     _ => r.statusLabel,
   };
   String reviewDescription(EnpRecord r) => switch (r.status) {
-    'open' =>
-      'Approve this upload to review it exclusively, then send a quote.',
-    'pending' => 'The ENP is reviewing this upload.',
-    'quote_sent' => 'Waiting for the client to review and pay.',
-    'approved' => 'The quote has been accepted.',
+    'open' => context.l10n.enpDetailApproveThisUploadTo,
+    'pending' => context.l10n.enpDetailTheEnpIsReviewing,
+    'quote_sent' => context.l10n.enpDetailWaitingForTheClient,
+    'approved' => context.l10n.enpDetailTheQuoteHasBeen,
     _ => r.text(
       'declineReason',
-      r.text('rejectionReason', 'No further action is needed.'),
+      r.text('rejectionReason', context.l10n.enpDetailNoFurtherActionIs),
     ),
   };
   (String, String) summary(EnpRecord r) => switch (r.status) {
     'quote_sent' => (
-      'Quote ready',
+      context.l10n.enpDetailQuoteReady,
       r.number('quoteTotalPhp') > 0
-          ? '${money(r.data['quoteTotalPhp'] as num)} is ready for review.'
+          ? context.l10n.enpDetailIsReadyForReview(
+              money(r.data['quoteTotalPhp'] as num),
+            )
           : r.isConsultation
-          ? 'Review the quote.'
-          : 'Review the notary quote.',
+          ? context.l10n.enpDetailReviewTheQuote
+          : context.l10n.enpDetailReviewTheNotaryQuote,
     ),
     'confirmed' => (
-      'Appointment confirmed',
+      context.l10n.enpDetailAppointmentConfirmed,
       r.text('confirmedAt').isEmpty
-          ? 'Your appointment is confirmed.'
+          ? context.l10n.enpDetailYourAppointmentIsConfirmed
           : 'Confirmed ${date(r.text('confirmedAt'))}.',
     ),
     'in_session' => (
-      'Session in progress',
-      'Return to the lobby when the meeting is active.',
+      context.l10n.enpDetailSessionInProgress,
+      context.l10n.enpDetailReturnToTheLobby,
     ),
     'ended' => (
-      'Appointment complete',
-      'Receipts and completed payment details are available here.',
+      context.l10n.enpDetailAppointmentComplete,
+      context.l10n.enpDetailReceiptsAndCompletedPayment,
     ),
     'cancelled' => (
-      'Appointment cancelled',
-      r.text('declineReason', 'This appointment is no longer active.'),
+      context.l10n.enpDetailAppointmentCancelled,
+      r.text('declineReason', context.l10n.enpDetailThisAppointmentIsNo),
     ),
     'declined' => (
-      'Request declined',
+      context.l10n.enpDetailRequestDeclined,
       r.text(
         'declineReason',
         r.isConsultation
-            ? 'The lawyer declined this consultation request.'
-            : 'The notary declined this appointment request.',
+            ? context.l10n.enpDetailTheLawyerDeclinedThis
+            : context.l10n.enpDetailTheNotaryDeclinedThis,
       ),
     ),
     _ when r.isConsultation => (
-      'Waiting for lawyer review',
-      'Your lawyer will review the consultation and send the next step.',
+      context.l10n.enpDetailWaitingForLawyerReview,
+      context.l10n.enpDetailYourLawyerWillReview,
     ),
     _ => (
-      'Waiting for notary review',
-      'Your notary will review the appointment and send the next step.',
+      context.l10n.enpDetailWaitingForNotaryReview,
+      context.l10n.enpDetailYourNotaryWillReview,
     ),
   };
   List<({String title, String description, Object? time, String state})> steps(
@@ -286,12 +287,13 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final consultation = r.isConsultation;
     return [
       (
-        title: consultation ? 'Request received' : 'Upload received',
-        description:
-            context.l10n.enpDetailSubmittedDocs(
-              r.clientName,
-              r.objects('files').length,
-            ),
+        title: consultation
+            ? context.l10n.enpDetailRequestReceived
+            : context.l10n.enpDetailUploadReceived,
+        description: context.l10n.enpDetailSubmittedDocs(
+          r.clientName,
+          r.objects('files').length,
+        ),
         time: r.data['createdAt'],
         state: 'complete',
       ),
@@ -299,11 +301,15 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         title: context.l10n.enpDetailQuotationSent,
         description: quoted
             ? consultation
-                  ? '${r.text('enpName', 'The lawyer')} issued a quote for this consultation.'
-                  : '${r.text('enpName', 'The ENP')} issued a quote for this upload.'
+                  ? context.l10n.enpDetailQuoteIssuedConsultation(
+                      r.text('enpName', context.l10n.enpDetailTheLawyer),
+                    )
+                  : context.l10n.enpDetailQuoteIssuedUpload(
+                      r.text('enpName', context.l10n.enpDetailTheEnp),
+                    )
             : consultation
-            ? 'Waiting for the lawyer to issue a quote.'
-            : 'Waiting for the ENP to issue a quote.',
+            ? context.l10n.enpDetailWaitingForTheLawyer
+            : context.l10n.enpDetailWaitingForTheEnp,
         time: r.data['quoteSentAt'],
         state: quoted
             ? 'complete'
@@ -314,10 +320,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       (
         title: context.l10n.enpDetailPaymentReceived,
         description: paid
-            ? 'Quote accepted${r.text('respondedAt').isEmpty ? ' and payment confirmed' : ''}.'
+            ? (r.text('respondedAt').isEmpty
+                  ? context.l10n.enpDetailQuoteAcceptedPaid
+                  : context.l10n.enpDetailQuoteAccepted)
             : consultation
-            ? 'Waiting for the client to accept and pay the quote.'
-            : 'Waiting for the principal to accept and pay the quote.',
+            ? context.l10n.enpDetailWaitingForTheClient2
+            : context.l10n.enpDetailWaitingForThePrincipal,
         time: r.data['respondedAt'] ?? _meeting?.data['confirmedAt'],
         state: paid
             ? 'complete'
@@ -329,11 +337,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         title: context.l10n.enpDetailSessionStarted,
         description: started
             ? r.isConsultation
-                  ? 'Consultation room opened.'
-                  : 'Remote online notarization room opened.'
+                  ? context.l10n.enpDetailConsultationRoomOpened
+                  : context.l10n.enpDetailRemoteOnlineNotarizationRoom
             : consultation
-            ? 'Waiting for the lawyer to open the room.'
-            : 'Waiting for the ENP to open the room.',
+            ? context.l10n.enpDetailWaitingForTheLawyer2
+            : context.l10n.enpDetailWaitingForTheEnp2,
         time: started
             ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
             : null,
@@ -349,45 +357,45 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   String next(EnpRecord r) {
     if (r.status == 'open') {
       return r.isConsultation
-          ? 'Approve the request, then send a quote.'
-          : 'Approve the upload, then send a quote.';
+          ? context.l10n.enpDetailApproveTheRequestThen
+          : context.l10n.enpDetailApproveTheUploadThen;
     }
     if (r.status == 'pending') {
       return r.ownedBy(widget.profile.id)
           ? (r.isConsultation
-                ? 'Send the quote to the client.'
-                : 'Send the quote to the principal.')
+                ? context.l10n.enpDetailSendTheQuoteTo
+                : context.l10n.enpDetailSendTheQuoteTo2)
           : (r.isConsultation
-                ? 'Wait for the lawyer to send a quote.'
-                : 'Wait for the ENP to send a quote.');
+                ? context.l10n.enpDetailWaitForTheLawyer
+                : context.l10n.enpDetailWaitForTheEnp);
     }
     if (r.status == 'quote_sent') {
       return r.isConsultation
-          ? 'Wait for the client to pay.'
-          : 'Wait for the principal to pay.';
+          ? context.l10n.enpDetailWaitForTheClient
+          : context.l10n.enpDetailWaitForThePrincipal;
     }
     if (_meeting != null) {
       final consultation = _meeting!.isConsultation;
       return switch (_meeting!.status) {
         'in_session' =>
           consultation
-              ? 'Join the consultation.'
-              : 'Join the live notarial session.',
+              ? context.l10n.enpDetailJoinTheConsultation
+              : context.l10n.enpDetailJoinTheLiveNotarial,
         'confirmed' =>
           consultation
-              ? 'Start the consultation.'
-              : 'Start the live notarial session.',
-        'cancelled' || 'declined' => 'No further action is available.',
-        _ => 'No further action is needed.',
+              ? context.l10n.enpDetailStartTheConsultation
+              : context.l10n.enpDetailStartTheLiveNotarial,
+        'cancelled' || 'declined' => context.l10n.enpDetailNoFurtherActionIs2,
+        _ => context.l10n.enpDetailNoFurtherActionIs,
       };
     }
     if (r.status == 'approved' && r.text('approvedPath') == 'meeting') {
-      return 'Wait for the appointment to become available.';
+      return context.l10n.enpDetailWaitForTheAppointment;
     }
     if (r.status == 'approved' && r.text('approvedPath') == 'quicksign') {
-      return 'Open the IEN session.';
+      return context.l10n.enpDetailOpenTheIenSession;
     }
-    return 'No further action is needed.';
+    return context.l10n.enpDetailNoFurtherActionIs;
   }
 
   Widget actions(EnpRecord r) {
@@ -543,17 +551,17 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           Text(
             widget.profile.identityStatus.isVerified
                 ? widget.profile.commissionBlockReason ??
-                      'Your commission is not active. Notarial actions are unavailable.'
-                : 'Verify identity on Profile to join',
+                      context.l10n.enpDetailYourCommissionIsNot
+                : context.l10n.enpDetailVerifyIdentityOnProfile,
           ),
       ],
     );
   }
 
   String role(String value) => switch (value) {
-    'principal' => 'Client',
-    'witness' => 'Witness',
-    'credible_witness' => 'Credible witness',
+    'principal' => context.l10n.enpDetailClient,
+    'witness' => context.l10n.enpDetailWitness,
+    'credible_witness' => context.l10n.enpDetailCredibleWitness,
     'enp' => 'ENP',
     _ => value.replaceAll('_', ' '),
   };
@@ -566,7 +574,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (slots.isEmpty)
-          item('Schedule', date(r.data['scheduledAt']))
+          item(context.l10n.enpDetailSchedule, date(r.data['scheduledAt']))
         else ...[
           Text(
             context.l10n.enpDetailSignerSchedules,
@@ -690,29 +698,35 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     final timeline = steps(r);
     final completed = timeline.where((s) => s.state == 'complete').length;
     final status = _meeting == null
-        ? ('Status', reviewDescription(r))
+        ? (context.l10n.enpDetailStatus, reviewDescription(r))
         : summary(_meeting!);
     final detailsTitle = r.isConsultation
-        ? 'Request details'
-        : 'Upload details';
+        ? context.l10n.enpDetailRequestDetails
+        : context.l10n.enpDetailUploadDetails;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         card(
           detailsTitle,
           [
-            item('Client', r.clientName),
+            item(context.l10n.enpDetailClient, r.clientName),
             item(
-              r.isConsultation ? 'Lawyer' : 'ENP',
-              r.text('enpName', 'Not assigned'),
+              r.isConsultation ? context.l10n.enpDetailLawyer : 'ENP',
+              r.text('enpName', context.l10n.enpDetailNotAssigned),
             ),
-            item('Quote', amount > 0 ? money(amount) : 'Not quoted yet'),
             item(
-              'Documents',
+              context.l10n.enpDetailQuote,
+              amount > 0 ? money(amount) : context.l10n.enpDetailNotQuotedYet,
+            ),
+            item(
+              context.l10n.enpDetailDocuments,
               '${files.length} document${files.length == 1 ? '' : 's'}',
             ),
             if (r.isConsultation)
-              item('Duration', duration(r.number('quoteDurationMinutes'))),
+              item(
+                context.l10n.enpDetailDuration,
+                duration(r.number('quoteDurationMinutes')),
+              ),
             if (_meeting != null) schedules(_meeting!),
             if (_meeting != null &&
                 _meeting!.text('sessionMode') == 'hybrid' &&
@@ -730,14 +744,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             if (!r.isConsultation &&
                 ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
               item(
-                'Recording',
+                context.l10n.enpDetailRecording,
                 r.flag('clientRecordingRequested')
                     ? (r.flag('enpRecordingRequested')
-                          ? 'Yes — client and ENP'
-                          : 'Yes — client only')
+                          ? context.l10n.enpDetailYesClientAndEnp
+                          : context.l10n.enpDetailYesClientOnly)
                     : (r.flag('enpRecordingRequested')
-                          ? 'Yes — ENP only'
-                          : 'No'),
+                          ? context.l10n.enpDetailYesEnpOnly
+                          : context.l10n.enpDetailNo),
               ),
               Text(
                 context.l10n.enpDetailRecordingAccessNote,
@@ -751,7 +765,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           ),
         ),
         card(
-          'Timeline history',
+          context.l10n.enpDetailTimelineHistory,
           [
             Text(
               context.l10n.enpDetailUpdatedAt(date(r.data['updatedAt'])),
@@ -786,8 +800,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                           if (timeline[i].state != 'complete')
                             badge(
                               timeline[i].state == 'current'
-                                  ? 'In progress'
-                                  : 'Pending',
+                                  ? context.l10n.enpDetailInProgress
+                                  : context.l10n.enpDetailPending,
                             ),
                           const SizedBox(height: 6),
                           Text(
@@ -807,22 +821,24 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
           ],
           description: r.isConsultation
-              ? 'Every step of this consultation, in order.'
-              : 'Every step of this notarization, in order.',
+              ? context.l10n.enpDetailEveryStepOfThis
+              : context.l10n.enpDetailEveryStepOfThis2,
         ),
         card(status.$1, [
-          Text(
-            context.l10n.enpDetailProgress(completed, timeline.length),
-          ),
+          Text(context.l10n.enpDetailProgress(completed, timeline.length)),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: completed / timeline.length),
           const SizedBox(height: 12),
           Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
-        card('Documents', [
-          for (final f in files) widget.fileBuilder(f),
-          if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
-        ], description: context.l10n.enpDetailFilesAttachedUpload),
+        card(
+          context.l10n.enpDetailDocuments,
+          [
+            for (final f in files) widget.fileBuilder(f),
+            if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+          ],
+          description: context.l10n.enpDetailFilesAttachedUpload,
+        ),
       ],
     );
   }
@@ -836,26 +852,39 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       children: [
         card(status.$1, [
           if (r.status == 'quote_sent' && r.text('quoteNotes').isNotEmpty)
-            item('Quote notes', r.text('quoteNotes')),
-          item(r.isConsultation ? 'Lawyer' : 'Notary', r.text('enpName')),
-          item('Client', r.clientName),
-          item('Session', r.modeLabel),
+            item(context.l10n.enpDetailQuoteNotes, r.text('quoteNotes')),
+          item(
+            r.isConsultation
+                ? context.l10n.enpDetailLawyer
+                : context.l10n.enpDetailNotary,
+            r.text('enpName'),
+          ),
+          item(context.l10n.enpDetailClient, r.clientName),
+          item(context.l10n.enpDetailSession, r.modeLabel),
           if (r.isConsultation) ...[
-            item('Duration', duration(r.number('durationMinutes'))),
-            item('Service', 'Consultation'),
+            item(
+              context.l10n.enpDetailDuration,
+              duration(r.number('durationMinutes')),
+            ),
+            item(
+              context.l10n.enpDetailService,
+              context.l10n.enpDetailConsultation,
+            ),
           ] else
             item(
-              'Notarization',
+              context.l10n.enpDetailNotarization,
               {
-                    'acknowledgment': 'Acknowledgment',
-                    'jurat': 'Jurat',
-                    'oath_affirmation': 'Oath / Affirmation',
-                    'copy_certification': 'Copy Certification',
-                    'signature_witnessing': 'Signature Witnessing',
+                    'acknowledgment': context.l10n.enpDetailAcknowledgment,
+                    'jurat': context.l10n.enpDetailJurat,
+                    'oath_affirmation': context.l10n.enpDetailOathAffirmation,
+                    'copy_certification':
+                        context.l10n.enpDetailCopyCertification,
+                    'signature_witnessing':
+                        context.l10n.enpDetailSignatureWitnessing,
                   }[r.text('notarizationType')] ??
                   r.text('notarizationType'),
             ),
-          item('Documents', docLabel),
+          item(context.l10n.enpDetailDocuments, docLabel),
           schedules(r, edit: true),
           if (allowedFor(r) &&
               r.ownedBy(widget.profile.id) &&
@@ -879,7 +908,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           ],
         ], description: status.$2),
         card(
-          'Payment and changes',
+          context.l10n.enpDetailPaymentAndChanges,
           [
             if (r.data['appliedSavedPaymentCredit'] is Map) ...[
               Text(context.l10n.enpDetailSavedPaymentApplied),
@@ -893,10 +922,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             ] else if (r.status == 'cancelled')
               Text(
                 r.text('refundRequestStatus').isNotEmpty
-                    ? 'Refund status: ${r.text('refundRequestStatus').replaceAll('_', ' ')}'
+                    ? context.l10n.enpDetailRefundStatus(
+                        r.text('refundRequestStatus').replaceAll('_', ' '),
+                      )
                     : r.text(
                         'declineReason',
-                        'This appointment is no longer active.',
+                        context.l10n.enpDetailThisAppointmentIsNo,
                       ),
               )
             else if (r.status == 'ended')
@@ -908,12 +939,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               Text(context.l10n.enpDetailNoPaymentChanges),
           ],
           description: r.isConsultation
-              ? 'Current payment, receipt, and lawyer change status.'
-              : 'Current payment, receipt, and notary change status.',
+              ? context.l10n.enpDetailCurrentPaymentReceiptAnd
+              : context.l10n.enpDetailCurrentPaymentReceiptAnd2,
         ),
-        card('Documents', [
-          Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel)),
-        ], description: context.l10n.enpDetailDocsAttached(docLabel)),
+        card(
+          context.l10n.enpDetailDocuments,
+          [Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel))],
+          description: context.l10n.enpDetailDocsAttached(docLabel),
+        ),
       ],
     );
   }
@@ -934,18 +967,21 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               children: [
                 Text(r.title),
                 const SizedBox(height: 16),
-                item('Proposed meeting', date(r.data['scheduledAt'])),
+                item(
+                  context.l10n.enpDetailProposedMeeting,
+                  date(r.data['scheduledAt']),
+                ),
                 for (final f in files)
                   item(
-                    '${f['documentName'] ?? f['documentType'] ?? 'Document'}',
+                    '${f['documentName'] ?? f['documentType'] ?? context.l10n.enpDetailDocument}',
                     money((f['feePhp'] as num?) ?? 0),
                   ),
                 item(
-                  'Quoted total',
+                  context.l10n.enpDetailQuotedTotal,
                   money((r.data['quoteTotalPhp'] as num?) ?? 0),
                 ),
                 if (r.text('quoteNotes').isNotEmpty)
-                  item('Notes', r.text('quoteNotes')),
+                  item(context.l10n.enpDetailNotes, r.text('quoteNotes')),
                 Text(context.l10n.enpDetailWaitingClientPay),
               ],
             ),
@@ -980,27 +1016,30 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               const SizedBox(height: 16),
               for (final entry in {
                 'notarialFeePhp': r.isConsultation
-                    ? "Lawyer's fee"
-                    : 'Notarial fee',
-                'qreditsFeePhp': 'Session Qredits',
-                'convenienceFeePhp': 'Convenience fee',
-                'processingFeePhp': 'Processing fee',
+                    ? context.l10n.enpDetailLawyerSFee
+                    : context.l10n.enpDetailNotarialFee,
+                'qreditsFeePhp': context.l10n.enpDetailSessionQredits,
+                'convenienceFeePhp': context.l10n.enpDetailConvenienceFee,
+                'processingFeePhp': context.l10n.enpDetailProcessingFee,
                 'vatPhp': 'VAT',
-                'totalPhp': 'Total',
+                'totalPhp': context.l10n.enpDetailTotal,
               }.entries)
                 item(entry.value, money((breakdown[entry.key] as num?) ?? 0)),
               item(
-                'Payment status',
+                context.l10n.enpDetailPaymentStatus,
                 payment['paid'] == true
-                    ? 'Paid'
-                    : '${payment['status'] ?? 'Pending'}',
+                    ? context.l10n.enpDetailPaid
+                    : '${payment['status'] ?? context.l10n.enpDetailPending}',
               ),
               if (payment['bookingPaymentMethod'] != null)
-                item('Payment method', '${payment['bookingPaymentMethod']}'),
+                item(
+                  context.l10n.enpDetailPaymentMethod,
+                  '${payment['bookingPaymentMethod']}',
+                ),
               // The receipt reference (PAL-72), the same number the client is shown.
               if (payment['referenceNumber'] case final String ref
                   when ref.trim().isNotEmpty)
-                item('Reference number', ref.trim()),
+                item(context.l10n.enpDetailReferenceNumber, ref.trim()),
             ],
           ),
         ),
@@ -1071,7 +1110,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                         r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
                       ).hasMatch(v?.trim() ?? '')
                       ? null
-                      : 'Enter a valid email',
+                      : context.l10n.enpDetailEnterAValidEmail,
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: intendedRole,
@@ -1155,7 +1194,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(send ? 'Invite email sent.' : 'Invite link copied.'),
+            content: Text(
+              send
+                  ? context.l10n.enpDetailInviteEmailSent
+                  : context.l10n.enpDetailInviteLinkCopied,
+            ),
           ),
         );
       }
@@ -1202,7 +1245,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                     const SizedBox(height: 16),
                     Text(
                       slots[i]['isBookingClient'] == true
-                          ? 'Client (principal)'
+                          ? context.l10n.enpDetailClientPrincipal
                           : role('${slots[i]['role']}'),
                     ),
                     if (slots[i]['isBookingClient'] != true)
@@ -1210,8 +1253,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                         initialValue: slots[i]['email'] as String?,
                         keyboardType: TextInputType.emailAddress,
                         decoration: InputDecoration(
-                    labelText: context.l10n.enpDetailEmail,
-                  ),
+                          labelText: context.l10n.enpDetailEmail,
+                        ),
                         onChanged: (v) => slots[i]['email'] = v.trim(),
                       ),
                     DropdownButtonFormField<String>(
@@ -1309,7 +1352,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   child: Column(
                     children: [
                       Text(_error!),
-                      TextButton(onPressed: _load, child: Text(context.l10n.enpDetailRetry)),
+                      TextButton(
+                        onPressed: _load,
+                        child: Text(context.l10n.enpDetailRetry),
+                      ),
                     ],
                   ),
                 ),
@@ -1335,7 +1381,8 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  if (r.isConsultation) badge('Consultation'),
+                  if (r.isConsultation)
+                    badge(context.l10n.enpDetailConsultation),
                   badge(
                     widget.review
                         ? reviewLabel(r)
@@ -1349,10 +1396,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                     ? r.text(
                         'enpName',
                         r.status != 'open'
-                            ? 'Waiting for ENP assignment'
+                            ? context.l10n.enpDetailWaitingForEnpAssignment
                             : r.isConsultation
-                            ? 'Shared pool — waiting for a lawyer to approve'
-                            : 'Shared pool — waiting for a notary to approve',
+                            ? context.l10n.enpDetailSharedPoolWaitingFor
+                            : context.l10n.enpDetailSharedPoolWaitingFor2,
                       )
                     : date(r.data['scheduledAt']),
                 style: TextStyle(

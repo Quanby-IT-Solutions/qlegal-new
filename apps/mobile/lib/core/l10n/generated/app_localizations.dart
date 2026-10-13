@@ -11975,6 +11975,1926 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'These open once your email is confirmed. It takes a minute.'**
   String get gateEmailBody;
+
+  /// ENP appointment detail screen (PAL-131): Not yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get enpDetailNotYet;
+
+  /// ENP appointment detail screen (PAL-131): Not set
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get enpDetailNotSet;
+
+  /// ENP appointment detail screen (PAL-131): Awaiting review
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting review'**
+  String get enpDetailAwaitingReview;
+
+  /// ENP appointment detail screen (PAL-131): Quote sent
+  ///
+  /// In en, this message translates to:
+  /// **'Quote sent'**
+  String get enpDetailQuoteSent;
+
+  /// ENP appointment detail screen (PAL-131): Completed
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get enpDetailCompleted;
+
+  /// ENP appointment detail screen (PAL-131): Scheduled
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get enpDetailScheduled;
+
+  /// ENP appointment detail screen (PAL-131): Approved
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get enpDetailApproved;
+
+  /// ENP appointment detail screen (PAL-131): Quote declined
+  ///
+  /// In en, this message translates to:
+  /// **'Quote declined'**
+  String get enpDetailQuoteDeclined;
+
+  /// ENP appointment detail screen (PAL-131): Approve this upload to review it exclusively, then send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve this upload to review it exclusively, then send a quote.'**
+  String get enpDetailApproveThisUploadTo;
+
+  /// ENP appointment detail screen (PAL-131): The ENP is reviewing this upload.
+  ///
+  /// In en, this message translates to:
+  /// **'The ENP is reviewing this upload.'**
+  String get enpDetailTheEnpIsReviewing;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the client to review and pay.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client to review and pay.'**
+  String get enpDetailWaitingForTheClient;
+
+  /// ENP appointment detail screen (PAL-131): The quote has been accepted.
+  ///
+  /// In en, this message translates to:
+  /// **'The quote has been accepted.'**
+  String get enpDetailTheQuoteHasBeen;
+
+  /// ENP appointment detail screen (PAL-131): No further action is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'No further action is needed.'**
+  String get enpDetailNoFurtherActionIs;
+
+  /// ENP appointment detail screen (PAL-131): Quote ready
+  ///
+  /// In en, this message translates to:
+  /// **'Quote ready'**
+  String get enpDetailQuoteReady;
+
+  /// ENP appointment detail screen (PAL-131): … is ready for review.
+  ///
+  /// In en, this message translates to:
+  /// **'{quoteTotalPhp} is ready for review.'**
+  String enpDetailIsReadyForReview(Object quoteTotalPhp);
+
+  /// ENP appointment detail screen (PAL-131): Review the quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the quote.'**
+  String get enpDetailReviewTheQuote;
+
+  /// ENP appointment detail screen (PAL-131): Review the notary quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the notary quote.'**
+  String get enpDetailReviewTheNotaryQuote;
+
+  /// ENP appointment detail screen (PAL-131): Appointment confirmed
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment confirmed'**
+  String get enpDetailAppointmentConfirmed;
+
+  /// ENP appointment detail screen (PAL-131): Your appointment is confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your appointment is confirmed.'**
+  String get enpDetailYourAppointmentIsConfirmed;
+
+  /// ENP appointment detail screen (PAL-131): Session in progress
+  ///
+  /// In en, this message translates to:
+  /// **'Session in progress'**
+  String get enpDetailSessionInProgress;
+
+  /// ENP appointment detail screen (PAL-131): Return to the lobby when the meeting is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to the lobby when the meeting is active.'**
+  String get enpDetailReturnToTheLobby;
+
+  /// ENP appointment detail screen (PAL-131): Appointment complete
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment complete'**
+  String get enpDetailAppointmentComplete;
+
+  /// ENP appointment detail screen (PAL-131): Receipts and completed payment details are available here.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipts and completed payment details are available here.'**
+  String get enpDetailReceiptsAndCompletedPayment;
+
+  /// ENP appointment detail screen (PAL-131): Appointment cancelled
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment cancelled'**
+  String get enpDetailAppointmentCancelled;
+
+  /// ENP appointment detail screen (PAL-131): This appointment is no longer active.
+  ///
+  /// In en, this message translates to:
+  /// **'This appointment is no longer active.'**
+  String get enpDetailThisAppointmentIsNo;
+
+  /// ENP appointment detail screen (PAL-131): Request declined
+  ///
+  /// In en, this message translates to:
+  /// **'Request declined'**
+  String get enpDetailRequestDeclined;
+
+  /// ENP appointment detail screen (PAL-131): The lawyer declined this consultation request.
+  ///
+  /// In en, this message translates to:
+  /// **'The lawyer declined this consultation request.'**
+  String get enpDetailTheLawyerDeclinedThis;
+
+  /// ENP appointment detail screen (PAL-131): The notary declined this appointment request.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary declined this appointment request.'**
+  String get enpDetailTheNotaryDeclinedThis;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for lawyer review
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for lawyer review'**
+  String get enpDetailWaitingForLawyerReview;
+
+  /// ENP appointment detail screen (PAL-131): Your lawyer will review the consultation and send the next step.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lawyer will review the consultation and send the next step.'**
+  String get enpDetailYourLawyerWillReview;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for notary review
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for notary review'**
+  String get enpDetailWaitingForNotaryReview;
+
+  /// ENP appointment detail screen (PAL-131): Your notary will review the appointment and send the next step.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary will review the appointment and send the next step.'**
+  String get enpDetailYourNotaryWillReview;
+
+  /// ENP appointment detail screen (PAL-131): Request received
+  ///
+  /// In en, this message translates to:
+  /// **'Request received'**
+  String get enpDetailRequestReceived;
+
+  /// ENP appointment detail screen (PAL-131): Upload received
+  ///
+  /// In en, this message translates to:
+  /// **'Upload received'**
+  String get enpDetailUploadReceived;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the lawyer to issue a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the lawyer to issue a quote.'**
+  String get enpDetailWaitingForTheLawyer;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the ENP to issue a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the ENP to issue a quote.'**
+  String get enpDetailWaitingForTheEnp;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the client to accept and pay the quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client to accept and pay the quote.'**
+  String get enpDetailWaitingForTheClient2;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the principal to accept and pay the quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the principal to accept and pay the quote.'**
+  String get enpDetailWaitingForThePrincipal;
+
+  /// ENP appointment detail screen (PAL-131): Consultation room opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation room opened.'**
+  String get enpDetailConsultationRoomOpened;
+
+  /// ENP appointment detail screen (PAL-131): Remote online notarization room opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote online notarization room opened.'**
+  String get enpDetailRemoteOnlineNotarizationRoom;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the lawyer to open the room.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the lawyer to open the room.'**
+  String get enpDetailWaitingForTheLawyer2;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for the ENP to open the room.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the ENP to open the room.'**
+  String get enpDetailWaitingForTheEnp2;
+
+  /// ENP appointment detail screen (PAL-131): Approve the request, then send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the request, then send a quote.'**
+  String get enpDetailApproveTheRequestThen;
+
+  /// ENP appointment detail screen (PAL-131): Approve the upload, then send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the upload, then send a quote.'**
+  String get enpDetailApproveTheUploadThen;
+
+  /// ENP appointment detail screen (PAL-131): Send the quote to the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the quote to the client.'**
+  String get enpDetailSendTheQuoteTo;
+
+  /// ENP appointment detail screen (PAL-131): Send the quote to the principal.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the quote to the principal.'**
+  String get enpDetailSendTheQuoteTo2;
+
+  /// ENP appointment detail screen (PAL-131): Wait for the lawyer to send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the lawyer to send a quote.'**
+  String get enpDetailWaitForTheLawyer;
+
+  /// ENP appointment detail screen (PAL-131): Wait for the ENP to send a quote.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the ENP to send a quote.'**
+  String get enpDetailWaitForTheEnp;
+
+  /// ENP appointment detail screen (PAL-131): Wait for the client to pay.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the client to pay.'**
+  String get enpDetailWaitForTheClient;
+
+  /// ENP appointment detail screen (PAL-131): Wait for the principal to pay.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the principal to pay.'**
+  String get enpDetailWaitForThePrincipal;
+
+  /// ENP appointment detail screen (PAL-131): Join the consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Join the consultation.'**
+  String get enpDetailJoinTheConsultation;
+
+  /// ENP appointment detail screen (PAL-131): Join the live notarial session.
+  ///
+  /// In en, this message translates to:
+  /// **'Join the live notarial session.'**
+  String get enpDetailJoinTheLiveNotarial;
+
+  /// ENP appointment detail screen (PAL-131): Start the consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the consultation.'**
+  String get enpDetailStartTheConsultation;
+
+  /// ENP appointment detail screen (PAL-131): Start the live notarial session.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the live notarial session.'**
+  String get enpDetailStartTheLiveNotarial;
+
+  /// ENP appointment detail screen (PAL-131): No further action is available.
+  ///
+  /// In en, this message translates to:
+  /// **'No further action is available.'**
+  String get enpDetailNoFurtherActionIs2;
+
+  /// ENP appointment detail screen (PAL-131): Wait for the appointment to become available.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the appointment to become available.'**
+  String get enpDetailWaitForTheAppointment;
+
+  /// ENP appointment detail screen (PAL-131): Open the IEN session.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the IEN session.'**
+  String get enpDetailOpenTheIenSession;
+
+  /// ENP appointment detail screen (PAL-131): Your commission is not active. Notarial actions are unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Your commission is not active. Notarial actions are unavailable.'**
+  String get enpDetailYourCommissionIsNot;
+
+  /// ENP appointment detail screen (PAL-131): Verify identity on Profile to join
+  ///
+  /// In en, this message translates to:
+  /// **'Verify identity on Profile to join'**
+  String get enpDetailVerifyIdentityOnProfile;
+
+  /// ENP appointment detail screen (PAL-131): Client
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpDetailClient;
+
+  /// ENP appointment detail screen (PAL-131): Witness
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get enpDetailWitness;
+
+  /// ENP appointment detail screen (PAL-131): Credible witness
+  ///
+  /// In en, this message translates to:
+  /// **'Credible witness'**
+  String get enpDetailCredibleWitness;
+
+  /// ENP appointment detail screen (PAL-131): Schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get enpDetailSchedule;
+
+  /// ENP appointment detail screen (PAL-131): Status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get enpDetailStatus;
+
+  /// ENP appointment detail screen (PAL-131): Request details
+  ///
+  /// In en, this message translates to:
+  /// **'Request details'**
+  String get enpDetailRequestDetails;
+
+  /// ENP appointment detail screen (PAL-131): Upload details
+  ///
+  /// In en, this message translates to:
+  /// **'Upload details'**
+  String get enpDetailUploadDetails;
+
+  /// ENP appointment detail screen (PAL-131): Lawyer
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyer'**
+  String get enpDetailLawyer;
+
+  /// ENP appointment detail screen (PAL-131): Not assigned
+  ///
+  /// In en, this message translates to:
+  /// **'Not assigned'**
+  String get enpDetailNotAssigned;
+
+  /// ENP appointment detail screen (PAL-131): Quote
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get enpDetailQuote;
+
+  /// ENP appointment detail screen (PAL-131): Not quoted yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not quoted yet'**
+  String get enpDetailNotQuotedYet;
+
+  /// ENP appointment detail screen (PAL-131): Documents
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get enpDetailDocuments;
+
+  /// ENP appointment detail screen (PAL-131): Duration
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get enpDetailDuration;
+
+  /// ENP appointment detail screen (PAL-131): Recording
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get enpDetailRecording;
+
+  /// ENP appointment detail screen (PAL-131): Yes — client and ENP
+  ///
+  /// In en, this message translates to:
+  /// **'Yes — client and ENP'**
+  String get enpDetailYesClientAndEnp;
+
+  /// ENP appointment detail screen (PAL-131): Yes — client only
+  ///
+  /// In en, this message translates to:
+  /// **'Yes — client only'**
+  String get enpDetailYesClientOnly;
+
+  /// ENP appointment detail screen (PAL-131): Yes — ENP only
+  ///
+  /// In en, this message translates to:
+  /// **'Yes — ENP only'**
+  String get enpDetailYesEnpOnly;
+
+  /// ENP appointment detail screen (PAL-131): No
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get enpDetailNo;
+
+  /// ENP appointment detail screen (PAL-131): Timeline history
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline history'**
+  String get enpDetailTimelineHistory;
+
+  /// ENP appointment detail screen (PAL-131): In progress
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get enpDetailInProgress;
+
+  /// ENP appointment detail screen (PAL-131): Pending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get enpDetailPending;
+
+  /// ENP appointment detail screen (PAL-131): Every step of this consultation, in order.
+  ///
+  /// In en, this message translates to:
+  /// **'Every step of this consultation, in order.'**
+  String get enpDetailEveryStepOfThis;
+
+  /// ENP appointment detail screen (PAL-131): Every step of this notarization, in order.
+  ///
+  /// In en, this message translates to:
+  /// **'Every step of this notarization, in order.'**
+  String get enpDetailEveryStepOfThis2;
+
+  /// ENP appointment detail screen (PAL-131): Quote notes
+  ///
+  /// In en, this message translates to:
+  /// **'Quote notes'**
+  String get enpDetailQuoteNotes;
+
+  /// ENP appointment detail screen (PAL-131): Notary
+  ///
+  /// In en, this message translates to:
+  /// **'Notary'**
+  String get enpDetailNotary;
+
+  /// ENP appointment detail screen (PAL-131): Session
+  ///
+  /// In en, this message translates to:
+  /// **'Session'**
+  String get enpDetailSession;
+
+  /// ENP appointment detail screen (PAL-131): Service
+  ///
+  /// In en, this message translates to:
+  /// **'Service'**
+  String get enpDetailService;
+
+  /// ENP appointment detail screen (PAL-131): Consultation
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get enpDetailConsultation;
+
+  /// ENP appointment detail screen (PAL-131): Notarization
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization'**
+  String get enpDetailNotarization;
+
+  /// ENP appointment detail screen (PAL-131): Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpDetailAcknowledgment;
+
+  /// ENP appointment detail screen (PAL-131): Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpDetailJurat;
+
+  /// ENP appointment detail screen (PAL-131): Copy Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpDetailCopyCertification;
+
+  /// ENP appointment detail screen (PAL-131): Signature Witnessing
+  ///
+  /// In en, this message translates to:
+  /// **'Signature Witnessing'**
+  String get enpDetailSignatureWitnessing;
+
+  /// ENP appointment detail screen (PAL-131): Payment and changes
+  ///
+  /// In en, this message translates to:
+  /// **'Payment and changes'**
+  String get enpDetailPaymentAndChanges;
+
+  /// ENP appointment detail screen (PAL-131): Refund status: …
+  ///
+  /// In en, this message translates to:
+  /// **'Refund status: {text}'**
+  String enpDetailRefundStatus(Object text);
+
+  /// ENP appointment detail screen (PAL-131): Current payment, receipt, and lawyer change status.
+  ///
+  /// In en, this message translates to:
+  /// **'Current payment, receipt, and lawyer change status.'**
+  String get enpDetailCurrentPaymentReceiptAnd;
+
+  /// ENP appointment detail screen (PAL-131): Current payment, receipt, and notary change status.
+  ///
+  /// In en, this message translates to:
+  /// **'Current payment, receipt, and notary change status.'**
+  String get enpDetailCurrentPaymentReceiptAnd2;
+
+  /// ENP appointment detail screen (PAL-131): Proposed meeting
+  ///
+  /// In en, this message translates to:
+  /// **'Proposed meeting'**
+  String get enpDetailProposedMeeting;
+
+  /// ENP appointment detail screen (PAL-131): Quoted total
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted total'**
+  String get enpDetailQuotedTotal;
+
+  /// ENP appointment detail screen (PAL-131): Notes
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get enpDetailNotes;
+
+  /// ENP appointment detail screen (PAL-131): Lawyer's fee
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyer\'s fee'**
+  String get enpDetailLawyerSFee;
+
+  /// ENP appointment detail screen (PAL-131): Notarial fee
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial fee'**
+  String get enpDetailNotarialFee;
+
+  /// ENP appointment detail screen (PAL-131): Session Qredits
+  ///
+  /// In en, this message translates to:
+  /// **'Session Qredits'**
+  String get enpDetailSessionQredits;
+
+  /// ENP appointment detail screen (PAL-131): Convenience fee
+  ///
+  /// In en, this message translates to:
+  /// **'Convenience fee'**
+  String get enpDetailConvenienceFee;
+
+  /// ENP appointment detail screen (PAL-131): Processing fee
+  ///
+  /// In en, this message translates to:
+  /// **'Processing fee'**
+  String get enpDetailProcessingFee;
+
+  /// ENP appointment detail screen (PAL-131): Total
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get enpDetailTotal;
+
+  /// ENP appointment detail screen (PAL-131): Payment status
+  ///
+  /// In en, this message translates to:
+  /// **'Payment status'**
+  String get enpDetailPaymentStatus;
+
+  /// ENP appointment detail screen (PAL-131): Paid
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get enpDetailPaid;
+
+  /// ENP appointment detail screen (PAL-131): Payment method
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get enpDetailPaymentMethod;
+
+  /// ENP appointment detail screen (PAL-131): Reference number
+  ///
+  /// In en, this message translates to:
+  /// **'Reference number'**
+  String get enpDetailReferenceNumber;
+
+  /// ENP appointment detail screen (PAL-131): Enter a valid email
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email'**
+  String get enpDetailEnterAValidEmail;
+
+  /// ENP appointment detail screen (PAL-131): Invite email sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite email sent.'**
+  String get enpDetailInviteEmailSent;
+
+  /// ENP appointment detail screen (PAL-131): Invite link copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite link copied.'**
+  String get enpDetailInviteLinkCopied;
+
+  /// ENP appointment detail screen (PAL-131): Client (principal)
+  ///
+  /// In en, this message translates to:
+  /// **'Client (principal)'**
+  String get enpDetailClientPrincipal;
+
+  /// ENP appointment detail screen (PAL-131): Waiting for ENP assignment
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for ENP assignment'**
+  String get enpDetailWaitingForEnpAssignment;
+
+  /// ENP appointment detail screen (PAL-131): Shared pool — waiting for a lawyer to approve
+  ///
+  /// In en, this message translates to:
+  /// **'Shared pool — waiting for a lawyer to approve'**
+  String get enpDetailSharedPoolWaitingFor;
+
+  /// ENP appointment detail screen (PAL-131): Shared pool — waiting for a notary to approve
+  ///
+  /// In en, this message translates to:
+  /// **'Shared pool — waiting for a notary to approve'**
+  String get enpDetailSharedPoolWaitingFor2;
+
+  /// ENP dashboard screen (PAL-131): Review your Qredit balance and activity statistics. Check certificatio
+  ///
+  /// In en, this message translates to:
+  /// **'Review your Qredit balance and activity statistics. Check certification, KYC, and your Supreme Court commission under Account status. Complete any missing notarial credentials, then use Notarization services to manage appointments and IEN sessions.'**
+  String get enpDashReviewYourQreditBalance;
+
+  /// ENP dashboard screen (PAL-131): Welcome back
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get enpDashWelcomeBack;
+
+  /// ENP dashboard screen (PAL-131): Welcome back, Atty $name
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back, Atty {name}'**
+  String enpDashWelcomeBackAttyName(Object name);
+
+  /// ENP dashboard screen (PAL-131): Certification, KYC, Supreme Court commission status, and shortcuts to
+  ///
+  /// In en, this message translates to:
+  /// **'Certification, KYC, Supreme Court commission status, and shortcuts to appointments and IEN sessions.'**
+  String get enpDashCertificationKycSupremeCourt;
+
+  /// ENP dashboard screen (PAL-131): Dashboard
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard'**
+  String get enpDashDashboard;
+
+  /// ENP dashboard screen (PAL-131): Blocked
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get enpDashBlocked;
+
+  /// ENP dashboard screen (PAL-131): …-day notice
+  ///
+  /// In en, this message translates to:
+  /// **'{warningTier}-day notice'**
+  String enpDashDayNotice(Object warningTier);
+
+  /// ENP dashboard screen (PAL-131): Pending
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get enpDashPending;
+
+  /// ENP dashboard screen (PAL-131): Active
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get enpDashActive;
+
+  /// ENP dashboard screen (PAL-131): Complete certification first
+  ///
+  /// In en, this message translates to:
+  /// **'Complete certification first'**
+  String get enpDashCompleteCertificationFirst;
+
+  /// ENP dashboard screen (PAL-131): Commission expires in … days — renew before expiry
+  ///
+  /// In en, this message translates to:
+  /// **'Commission expires in {daysRemaining} days — renew before expiry'**
+  String enpDashCommissionExpiresInDays(Object daysRemaining);
+
+  /// ENP dashboard screen (PAL-131): Awaiting SC activation
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting SC activation'**
+  String get enpDashAwaitingScActivation;
+
+  /// ENP dashboard screen (PAL-131): Commission on file with the Supreme Court
+  ///
+  /// In en, this message translates to:
+  /// **'Commission on file with the Supreme Court'**
+  String get enpDashCommissionOnFileWith;
+
+  /// ENP dashboard screen (PAL-131): Certified — use View to load PDF from QLearn
+  ///
+  /// In en, this message translates to:
+  /// **'Certified — use View to load PDF from QLearn'**
+  String get enpDashCertifiedUseViewTo;
+
+  /// ENP dashboard screen (PAL-131): Not issued by QLearn yet
+  ///
+  /// In en, this message translates to:
+  /// **'Not issued by QLearn yet'**
+  String get enpDashNotIssuedByQlearn;
+
+  /// ENP dashboard screen (PAL-131): Upcoming Maintenance Windows
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming Maintenance Windows'**
+  String get enpDashUpcomingMaintenanceWindows;
+
+  /// ENP dashboard screen (PAL-131): Activity statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Activity statistics'**
+  String get enpDashActivityStatistics;
+
+  /// ENP dashboard screen (PAL-131): Total appointments
+  ///
+  /// In en, this message translates to:
+  /// **'Total appointments'**
+  String get enpDashTotalAppointments;
+
+  /// ENP dashboard screen (PAL-131): All appointment requests
+  ///
+  /// In en, this message translates to:
+  /// **'All appointment requests'**
+  String get enpDashAllAppointmentRequests;
+
+  /// ENP dashboard screen (PAL-131): Active sessions
+  ///
+  /// In en, this message translates to:
+  /// **'Active sessions'**
+  String get enpDashActiveSessions;
+
+  /// ENP dashboard screen (PAL-131): Confirmed or currently in session
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed or currently in session'**
+  String get enpDashConfirmedOrCurrentlyIn;
+
+  /// ENP dashboard screen (PAL-131): Total earnings
+  ///
+  /// In en, this message translates to:
+  /// **'Total earnings'**
+  String get enpDashTotalEarnings;
+
+  /// ENP dashboard screen (PAL-131): Quoted earnings from loaded appointments
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted earnings from loaded appointments'**
+  String get enpDashQuotedEarningsFromLoaded;
+
+  /// ENP dashboard screen (PAL-131): Upcoming sessions
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming sessions'**
+  String get enpDashUpcomingSessions;
+
+  /// ENP dashboard screen (PAL-131): Upcoming active requests
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming active requests'**
+  String get enpDashUpcomingActiveRequests;
+
+  /// ENP dashboard screen (PAL-131): Document type overview
+  ///
+  /// In en, this message translates to:
+  /// **'Document type overview'**
+  String get enpDashDocumentTypeOverview;
+
+  /// ENP dashboard screen (PAL-131): Monthly earnings
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly earnings'**
+  String get enpDashMonthlyEarnings;
+
+  /// ENP dashboard screen (PAL-131): No upcoming sessions
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming sessions'**
+  String get enpDashNoUpcomingSessions;
+
+  /// ENP dashboard screen (PAL-131): Account status
+  ///
+  /// In en, this message translates to:
+  /// **'Account status'**
+  String get enpDashAccountStatus;
+
+  /// ENP dashboard screen (PAL-131): Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Certification'**
+  String get enpDashCertification;
+
+  /// ENP dashboard screen (PAL-131): ENP Certified
+  ///
+  /// In en, this message translates to:
+  /// **'ENP Certified'**
+  String get enpDashEnpCertified;
+
+  /// ENP dashboard screen (PAL-131): Exam passed
+  ///
+  /// In en, this message translates to:
+  /// **'Exam passed'**
+  String get enpDashExamPassed;
+
+  /// ENP dashboard screen (PAL-131): Not certified
+  ///
+  /// In en, this message translates to:
+  /// **'Not certified'**
+  String get enpDashNotCertified;
+
+  /// ENP dashboard screen (PAL-131): Finalize certificate
+  ///
+  /// In en, this message translates to:
+  /// **'Finalize certificate'**
+  String get enpDashFinalizeCertificate;
+
+  /// ENP dashboard screen (PAL-131): Complete certification
+  ///
+  /// In en, this message translates to:
+  /// **'Complete certification'**
+  String get enpDashCompleteCertification;
+
+  /// ENP dashboard screen (PAL-131): Onboarding
+  ///
+  /// In en, this message translates to:
+  /// **'Onboarding'**
+  String get enpDashOnboarding;
+
+  /// ENP dashboard screen (PAL-131): Complete
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get enpDashComplete;
+
+  /// ENP dashboard screen (PAL-131): Get started
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get enpDashGetStarted;
+
+  /// ENP dashboard screen (PAL-131): Client profile
+  ///
+  /// In en, this message translates to:
+  /// **'Client profile'**
+  String get enpDashClientProfile;
+
+  /// ENP dashboard screen (PAL-131): In progress
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get enpDashInProgress;
+
+  /// ENP dashboard screen (PAL-131): All steps complete
+  ///
+  /// In en, this message translates to:
+  /// **'All steps complete'**
+  String get enpDashAllStepsComplete;
+
+  /// ENP dashboard screen (PAL-131): Account setup
+  ///
+  /// In en, this message translates to:
+  /// **'Account setup'**
+  String get enpDashAccountSetup;
+
+  /// ENP dashboard screen (PAL-131): Optional organization details
+  ///
+  /// In en, this message translates to:
+  /// **'Optional organization details'**
+  String get enpDashOptionalOrganizationDetails;
+
+  /// ENP dashboard screen (PAL-131): Finish remaining onboarding steps
+  ///
+  /// In en, this message translates to:
+  /// **'Finish remaining onboarding steps'**
+  String get enpDashFinishRemainingOnboardingSteps;
+
+  /// ENP dashboard screen (PAL-131): Account role
+  ///
+  /// In en, this message translates to:
+  /// **'Account role'**
+  String get enpDashAccountRole;
+
+  /// ENP dashboard screen (PAL-131): Lawyer
+  ///
+  /// In en, this message translates to:
+  /// **'Lawyer'**
+  String get enpDashLawyer;
+
+  /// ENP dashboard screen (PAL-131): Client
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get enpDashClient;
+
+  /// ENP dashboard screen (PAL-131): Platform access level
+  ///
+  /// In en, this message translates to:
+  /// **'Platform access level'**
+  String get enpDashPlatformAccessLevel;
+
+  /// ENP dashboard screen (PAL-131): Member of …
+  ///
+  /// In en, this message translates to:
+  /// **'Member of {subOrgName}'**
+  String enpDashMemberOf(Object subOrgName);
+
+  /// ENP dashboard screen (PAL-131): KYC status
+  ///
+  /// In en, this message translates to:
+  /// **'KYC status'**
+  String get enpDashKycStatus;
+
+  /// ENP dashboard screen (PAL-131): Verified
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get enpDashVerified;
+
+  /// ENP dashboard screen (PAL-131): Not done
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get enpDashNotDone;
+
+  /// ENP dashboard screen (PAL-131): KYC complete
+  ///
+  /// In en, this message translates to:
+  /// **'KYC complete'**
+  String get enpDashKycComplete;
+
+  /// ENP dashboard screen (PAL-131): Verification under review
+  ///
+  /// In en, this message translates to:
+  /// **'Verification under review'**
+  String get enpDashVerificationUnderReview;
+
+  /// ENP dashboard screen (PAL-131): Complete KYC verification
+  ///
+  /// In en, this message translates to:
+  /// **'Complete KYC verification'**
+  String get enpDashCompleteKycVerification;
+
+  /// ENP dashboard screen (PAL-131): SC Commission
+  ///
+  /// In en, this message translates to:
+  /// **'SC Commission'**
+  String get enpDashScCommission;
+
+  /// ENP dashboard screen (PAL-131): ENP Profile already set up
+  ///
+  /// In en, this message translates to:
+  /// **'ENP Profile already set up'**
+  String get enpDashEnpProfileAlreadySet;
+
+  /// ENP dashboard screen (PAL-131): Complete your ENP Profile for SC sync
+  ///
+  /// In en, this message translates to:
+  /// **'Complete your ENP Profile for SC sync'**
+  String get enpDashCompleteYourEnpProfile;
+
+  /// ENP dashboard screen (PAL-131): Your notarial credentials are on file and ready for Supreme Court sync
+  ///
+  /// In en, this message translates to:
+  /// **'Your notarial credentials are on file and ready for Supreme Court sync of notarial acts.'**
+  String get enpDashYourNotarialCredentialsAre;
+
+  /// ENP dashboard screen (PAL-131): Complete these fields for your electronic notarial seal on signed docu
+  ///
+  /// In en, this message translates to:
+  /// **'Complete these fields for your electronic notarial seal on signed documents and for Supreme Court eNotarization registry sync.'**
+  String get enpDashCompleteTheseFieldsFor;
+
+  /// ENP dashboard screen (PAL-131): Electronic Notarial Commission
+  ///
+  /// In en, this message translates to:
+  /// **'Electronic Notarial Commission'**
+  String get enpDashElectronicNotarialCommission;
+
+  /// ENP dashboard screen (PAL-131): Submit your personal qualifications, supporting documents, and underta
+  ///
+  /// In en, this message translates to:
+  /// **'Submit your personal qualifications, supporting documents, and undertakings to the Electronic Notary Administrator (ENA) for commission processing.'**
+  String get enpDashSubmitYourPersonalQualifications;
+
+  /// ENP dashboard screen (PAL-131): Your NotarioPH ENP Certificate
+  ///
+  /// In en, this message translates to:
+  /// **'Your NotarioPH ENP Certificate'**
+  String get enpDashYourNotariophEnpCertificate;
+
+  /// ENP dashboard screen (PAL-131): Your Certificate
+  ///
+  /// In en, this message translates to:
+  /// **'Your Certificate'**
+  String get enpDashYourCertificate;
+
+  /// ENP dashboard screen (PAL-131): QLearn metadata unavailable — try View or Refresh
+  ///
+  /// In en, this message translates to:
+  /// **'QLearn metadata unavailable — try View or Refresh'**
+  String get enpDashQlearnMetadataUnavailableTry;
+
+  /// ENP dashboard screen (PAL-131): Click View to load the PDF from QLearn, or Refresh to sync metadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Click View to load the PDF from QLearn, or Refresh to sync metadata.'**
+  String get enpDashClickViewToLoad;
+
+  /// ENP dashboard screen (PAL-131): Refreshing
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing'**
+  String get enpDashRefreshing;
+
+  /// ENP dashboard screen (PAL-131): Refresh
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get enpDashRefresh;
+
+  /// ENP dashboard screen (PAL-131): Identity verification
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verification'**
+  String get enpDashIdentityVerification;
+
+  /// ENP dashboard screen (PAL-131): Under review
+  ///
+  /// In en, this message translates to:
+  /// **'Under review'**
+  String get enpDashUnderReview;
+
+  /// ENP dashboard screen (PAL-131): Declined
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get enpDashDeclined;
+
+  /// ENP dashboard screen (PAL-131): Expired
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get enpDashExpired;
+
+  /// ENP dashboard screen (PAL-131): Not verified
+  ///
+  /// In en, this message translates to:
+  /// **'Not verified'**
+  String get enpDashNotVerified;
+
+  /// ENP dashboard screen (PAL-131): This identity is already registered to another NotarioPH account. Each
+  ///
+  /// In en, this message translates to:
+  /// **'This identity is already registered to another NotarioPH account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.'**
+  String get enpDashThisIdentityIsAlready;
+
+  /// ENP dashboard screen (PAL-131): Your identity is verified. You can perform electronic notarization and
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity is verified. You can perform electronic notarization and manage your ENP practice on NotarioPH.'**
+  String get enpDashYourIdentityIsVerified;
+
+  /// ENP dashboard screen (PAL-131): Complete liveness check and upload a valid government ID to unlock not
+  ///
+  /// In en, this message translates to:
+  /// **'Complete liveness check and upload a valid government ID to unlock notarization and registry features.'**
+  String get enpDashCompleteLivenessCheckAnd;
+
+  /// ENP dashboard screen (PAL-131): Reference: …
+  ///
+  /// In en, this message translates to:
+  /// **'Reference: {identityBlockedReference}'**
+  String enpDashReference(Object identityBlockedReference);
+
+  /// ENP dashboard screen (PAL-131): Liveness check
+  ///
+  /// In en, this message translates to:
+  /// **'Liveness check'**
+  String get enpDashLivenessCheck;
+
+  /// ENP dashboard screen (PAL-131): Government ID upload
+  ///
+  /// In en, this message translates to:
+  /// **'Government ID upload'**
+  String get enpDashGovernmentIdUpload;
+
+  /// ENP dashboard screen (PAL-131): Notarization services
+  ///
+  /// In en, this message translates to:
+  /// **'Notarization services'**
+  String get enpDashNotarizationServices;
+
+  /// ENP dashboard screen (PAL-131): Manage appointments
+  ///
+  /// In en, this message translates to:
+  /// **'Manage appointments'**
+  String get enpDashManageAppointments;
+
+  /// ENP dashboard screen (PAL-131): No pending requests
+  ///
+  /// In en, this message translates to:
+  /// **'No pending requests'**
+  String get enpDashNoPendingRequests;
+
+  /// ENP dashboard screen (PAL-131): … pending requests
+  ///
+  /// In en, this message translates to:
+  /// **'{pending} pending requests'**
+  String enpDashPendingRequests(Object pending);
+
+  /// ENP dashboard screen (PAL-131): IEN Session
+  ///
+  /// In en, this message translates to:
+  /// **'IEN Session'**
+  String get enpDashIenSession;
+
+  /// ENP dashboard screen (PAL-131): Resume in-person electronic notarization sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume in-person electronic notarization sessions.'**
+  String get enpDashResumeInPersonElectronic;
+
+  /// ENP dashboard screen (PAL-131): Document verifier
+  ///
+  /// In en, this message translates to:
+  /// **'Document verifier'**
+  String get enpDashDocumentVerifier;
+
+  /// ENP dashboard screen (PAL-131): Confirm a notarized PDF is authentic.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm a notarized PDF is authentic.'**
+  String get enpDashConfirmANotarizedPdf;
+
+  /// ENP dashboard screen (PAL-131): Outstanding debt: … Qredits — clear before starting a session.
+  ///
+  /// In en, this message translates to:
+  /// **'Outstanding debt: {tokenDebt} Qredits — clear before starting a session.'**
+  String enpDashOutstandingDebtQreditsClear(Object tokenDebt);
+
+  /// ENP dashboard screen (PAL-131): … Qredits paid and waiting for approval — not spendable yet.
+  ///
+  /// In en, this message translates to:
+  /// **'{pendingApprovalTokens} Qredits paid and waiting for approval — not spendable yet.'**
+  String enpDashQreditsPaidAndWaiting(Object pendingApprovalTokens);
+
+  /// ENP dashboard screen (PAL-131): … from cancelled bookings
+  ///
+  /// In en, this message translates to:
+  /// **'{fromCancellationTokens} from cancelled bookings'**
+  String enpDashFromCancelledBookings(Object fromCancellationTokens);
+
+  /// ENP dashboard screen (PAL-131): Request Qredits
+  ///
+  /// In en, this message translates to:
+  /// **'Request Qredits'**
+  String get enpDashRequestQredits;
+
+  /// ENP dashboard screen (PAL-131): Purchase Qredits
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase Qredits'**
+  String get enpDashPurchaseQredits;
+
+  /// ENP dashboard screen (PAL-131): Available soon
+  ///
+  /// In en, this message translates to:
+  /// **'Available soon'**
+  String get enpDashAvailableSoon;
+
+  /// ENP dashboard screen (PAL-131): Submit requirements
+  ///
+  /// In en, this message translates to:
+  /// **'Submit requirements'**
+  String get enpDashSubmitRequirements;
+
+  /// ENP dashboard screen (PAL-131): View hearing outcome
+  ///
+  /// In en, this message translates to:
+  /// **'View hearing outcome'**
+  String get enpDashViewHearingOutcome;
+
+  /// ENP dashboard screen (PAL-131): Open hearing lobby
+  ///
+  /// In en, this message translates to:
+  /// **'Open hearing lobby'**
+  String get enpDashOpenHearingLobby2;
+
+  /// ENP dashboard screen (PAL-131): Review application
+  ///
+  /// In en, this message translates to:
+  /// **'Review application'**
+  String get enpDashReviewApplication;
+
+  /// ENP dashboard screen (PAL-131): View submitted requirements
+  ///
+  /// In en, this message translates to:
+  /// **'View submitted requirements'**
+  String get enpDashViewSubmittedRequirements;
+
+  /// ENP dashboard screen (PAL-131): Commission summary hearing
+  ///
+  /// In en, this message translates to:
+  /// **'Commission summary hearing'**
+  String get enpDashCommissionSummaryHearing;
+
+  /// ENP dashboard screen (PAL-131): Scheduled …
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled {scheduledAt}'**
+  String enpDashScheduled(Object scheduledAt);
+
+  /// ENP appointments screen (PAL-131): This upload is no longer available for approval.
+  ///
+  /// In en, this message translates to:
+  /// **'This upload is no longer available for approval.'**
+  String get enpApptsThisUploadIsNo;
+
+  /// ENP appointments screen (PAL-131): You need more Qredits before approving this upload.
+  ///
+  /// In en, this message translates to:
+  /// **'You need more Qredits before approving this upload.'**
+  String get enpApptsYouNeedMoreQredits;
+
+  /// ENP appointments screen (PAL-131): Upload approved. Send your quote next.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload approved. Send your quote next.'**
+  String get enpApptsUploadApprovedSendYour;
+
+  /// ENP appointments screen (PAL-131): Enter a reason
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a reason'**
+  String get enpApptsEnterAReason;
+
+  /// ENP appointments screen (PAL-131): Cancel this quote?
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this quote?'**
+  String get enpApptsCancelThisQuote;
+
+  /// ENP appointments screen (PAL-131): Reject this request?
+  ///
+  /// In en, this message translates to:
+  /// **'Reject this request?'**
+  String get enpApptsRejectThisRequest;
+
+  /// ENP appointments screen (PAL-131): Request released back to the pool.
+  ///
+  /// In en, this message translates to:
+  /// **'Request released back to the pool.'**
+  String get enpApptsRequestReleasedBackTo;
+
+  /// ENP appointments screen (PAL-131): Document
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpApptsDocument;
+
+  /// ENP appointments screen (PAL-131): Appointment confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment confirmed.'**
+  String get enpApptsAppointmentConfirmed;
+
+  /// ENP appointments screen (PAL-131): Schedule conflict
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule conflict'**
+  String get enpApptsScheduleConflict;
+
+  /// ENP appointments screen (PAL-131): Client unresponsive
+  ///
+  /// In en, this message translates to:
+  /// **'Client unresponsive'**
+  String get enpApptsClientUnresponsive;
+
+  /// ENP appointments screen (PAL-131): Incomplete documents
+  ///
+  /// In en, this message translates to:
+  /// **'Incomplete documents'**
+  String get enpApptsIncompleteDocuments;
+
+  /// ENP appointments screen (PAL-131): Cannot notarize this instrument
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot notarize this instrument'**
+  String get enpApptsCannotNotarizeThisInstrument;
+
+  /// ENP appointments screen (PAL-131): Personal emergency
+  ///
+  /// In en, this message translates to:
+  /// **'Personal emergency'**
+  String get enpApptsPersonalEmergency;
+
+  /// ENP appointments screen (PAL-131): Other
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get enpApptsOther;
+
+  /// ENP appointments screen (PAL-131): Select a reason
+  ///
+  /// In en, this message translates to:
+  /// **'Select a reason'**
+  String get enpApptsSelectAReason;
+
+  /// ENP appointments screen (PAL-131): Appointment cancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment cancelled.'**
+  String get enpApptsAppointmentCancelled;
+
+  /// ENP appointments screen (PAL-131): Signer
+  ///
+  /// In en, this message translates to:
+  /// **'Signer'**
+  String get enpApptsSigner;
+
+  /// ENP appointments screen (PAL-131): Filter uploads
+  ///
+  /// In en, this message translates to:
+  /// **'Filter uploads'**
+  String get enpApptsFilterUploads;
+
+  /// ENP appointments screen (PAL-131): Filter sessions
+  ///
+  /// In en, this message translates to:
+  /// **'Filter sessions'**
+  String get enpApptsFilterSessions;
+
+  /// ENP appointments screen (PAL-131): Sessions
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get enpApptsSessions;
+
+  /// ENP appointments screen (PAL-131): Document reviews
+  ///
+  /// In en, this message translates to:
+  /// **'Document reviews'**
+  String get enpApptsDocumentReviews;
+
+  /// ENP appointments screen (PAL-131): In-Person Session
+  ///
+  /// In en, this message translates to:
+  /// **'In-Person Session'**
+  String get enpApptsInPersonSession;
+
+  /// ENP appointments screen (PAL-131): All time
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get enpApptsAllTime;
+
+  /// ENP appointments screen (PAL-131): Today
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get enpApptsToday;
+
+  /// ENP appointments screen (PAL-131): Yesterday
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get enpApptsYesterday;
+
+  /// ENP appointments screen (PAL-131): Past week
+  ///
+  /// In en, this message translates to:
+  /// **'Past week'**
+  String get enpApptsPastWeek;
+
+  /// ENP appointments screen (PAL-131): Consultation
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get enpApptsConsultation;
+
+  /// ENP appointments screen (PAL-131): Approving…
+  ///
+  /// In en, this message translates to:
+  /// **'Approving…'**
+  String get enpApptsApproving;
+
+  /// ENP appointments screen (PAL-131): Approve
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get enpApptsApprove;
+
+  /// ENP appointments screen (PAL-131): This request has changed.
+  ///
+  /// In en, this message translates to:
+  /// **'This request has changed.'**
+  String get enpApptsThisRequestHasChanged;
+
+  /// ENP appointments screen (PAL-131): Cancel quote
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel quote'**
+  String get enpApptsCancelQuote;
+
+  /// ENP appointments screen (PAL-131): Reject
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get enpApptsReject;
+
+  /// ENP appointments screen (PAL-131): Updated …
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {date}'**
+  String enpApptsUpdated(Object date);
+
+  /// ENP appointments screen (PAL-131): Send quote
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote'**
+  String get enpApptsSendQuote2;
+
+  /// ENP appointments screen (PAL-131): Confirm
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get enpApptsConfirm2;
+
+  /// ENP appointments screen (PAL-131): Rejoin session
+  ///
+  /// In en, this message translates to:
+  /// **'Rejoin session'**
+  String get enpApptsRejoinSession;
+
+  /// ENP appointments screen (PAL-131): Start session
+  ///
+  /// In en, this message translates to:
+  /// **'Start session'**
+  String get enpApptsStartSession;
+
+  /// ENP appointments screen (PAL-131): Your commission is not active. Notarial actions are unavailable. You c
+  ///
+  /// In en, this message translates to:
+  /// **'Your commission is not active. Notarial actions are unavailable. You can still take consultations.'**
+  String get enpApptsYourCommissionIsNot;
+
+  /// ENP appointments screen (PAL-131): No document reviews found
+  ///
+  /// In en, this message translates to:
+  /// **'No document reviews found'**
+  String get enpApptsNoDocumentReviewsFound;
+
+  /// ENP appointments screen (PAL-131): No sessions found
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions found'**
+  String get enpApptsNoSessionsFound;
+
+  /// ENP quote sheet (PAL-131): Acknowledgment
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get enpQuoteAcknowledgment;
+
+  /// ENP quote sheet (PAL-131): Jurat
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get enpQuoteJurat;
+
+  /// ENP quote sheet (PAL-131): Copy Certification
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpQuoteCopyCertification;
+
+  /// ENP quote sheet (PAL-131): Signature Witnessing
+  ///
+  /// In en, this message translates to:
+  /// **'Signature Witnessing'**
+  String get enpQuoteSignatureWitnessing;
+
+  /// ENP quote sheet (PAL-131): Enter a whole peso amount, 0 or more
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole peso amount, 0 or more'**
+  String get enpQuoteEnterAWholePeso;
+
+  /// ENP quote sheet (PAL-131): This request cannot be quoted with its current number of documents.
+  ///
+  /// In en, this message translates to:
+  /// **'This request cannot be quoted with its current number of documents.'**
+  String get enpQuoteThisRequestCannotBe;
+
+  /// ENP quote sheet (PAL-131): Signer schedules cannot be in the past. Update the schedule and try ag
+  ///
+  /// In en, this message translates to:
+  /// **'Signer schedules cannot be in the past. Update the schedule and try again.'**
+  String get enpQuoteSignerSchedulesCannotBe;
+
+  /// ENP quote sheet (PAL-131): How many people will sign during this session?
+  ///
+  /// In en, this message translates to:
+  /// **'How many people will sign during this session?'**
+  String get enpQuoteHowManyPeopleWill;
+
+  /// ENP quote sheet (PAL-131): How many people will sign this document, including you and the princip
+  ///
+  /// In en, this message translates to:
+  /// **'How many people will sign this document, including you and the principal?'**
+  String get enpQuoteHowManyPeopleWill2;
+
+  /// ENP quote sheet (PAL-131): At least one client (principal) is required.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one client (principal) is required.'**
+  String get enpQuoteAtLeastOneClient;
+
+  /// ENP quote sheet (PAL-131): Attached stamps stay on the document. The quoted fee is ₱0.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached stamps stay on the document. The quoted fee is ₱0.'**
+  String get enpQuoteAttachedStampsStayOn;
+
+  /// ENP quote sheet (PAL-131): Includes $count × ₱30 DST in the notarial fee.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes {count} × ₱30 DST in the notarial fee.'**
+  String enpQuoteIncludesCount30Dst(Object count);
+
+  /// ENP quote sheet (PAL-131): Enter a consultation fee greater than 0
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a consultation fee greater than 0'**
+  String get enpQuoteEnterAConsultationFee;
+
+  /// ENP quote sheet (PAL-131): Document
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpQuoteDocument;
+
+  /// ENP quote sheet (PAL-131): Other
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get enpQuoteOther;
+
+  /// ENP quote sheet (PAL-131): Describe your document
+  ///
+  /// In en, this message translates to:
+  /// **'Describe your document'**
+  String get enpQuoteDescribeYourDocument;
+
+  /// ENP quote sheet (PAL-131): Sending…
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get enpQuoteSending;
+
+  /// ENP quote sheet (PAL-131): Send quote to client
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote to client'**
+  String get enpQuoteSendQuoteToClient;
+
+  /// ENP dashboard charts (PAL-131): No notarization data yet
+  ///
+  /// In en, this message translates to:
+  /// **'No notarization data yet'**
+  String get enpDashChartsNoNotarizationDataYet;
+
+  /// ENP dashboard charts (PAL-131): No quoted earnings yet
+  ///
+  /// In en, this message translates to:
+  /// **'No quoted earnings yet'**
+  String get enpDashChartsNoQuotedEarningsYet;
+
+  /// ENP session documents panel (PAL-131): Plotting closed without sending. Open Plot signature fields to continu
+  ///
+  /// In en, this message translates to:
+  /// **'Plotting closed without sending. Open Plot signature fields to continue.'**
+  String get enpSessionDocsPlottingClosedWithoutSending;
+
+  /// ENP session documents panel (PAL-131): Document
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpSessionDocsDocument;
+
+  /// ENP session documents panel (PAL-131): Signing complete
+  ///
+  /// In en, this message translates to:
+  /// **'Signing complete'**
+  String get enpSessionDocsSigningComplete;
+
+  /// ENP session documents panel (PAL-131): Signature fields saved
+  ///
+  /// In en, this message translates to:
+  /// **'Signature fields saved'**
+  String get enpSessionDocsSignatureFieldsSaved;
+
+  /// ENP session documents panel (PAL-131): Prepare signature fields for this document.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare signature fields for this document.'**
+  String get enpSessionDocsPrepareSignatureFieldsFor;
+
+  /// ENP session documents panel (PAL-131): Notary · always signs last
+  ///
+  /// In en, this message translates to:
+  /// **'Notary · always signs last'**
+  String get enpSessionDocsNotaryAlwaysSignsLast;
+
+  /// ENP session documents panel (PAL-131): Waiting for this participant to join
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for this participant to join'**
+  String get enpSessionDocsWaitingForThisParticipant;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Loss document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Loss'**
+  String get enpQuoteInstrAffidavitOfLoss;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Discrepancy document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Discrepancy'**
+  String get enpQuoteInstrAffidavitOfDiscrepancy;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Name Discrepancy (Stocks) document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Name Discrepancy (Stocks)'**
+  String get enpQuoteInstrAffidavitOfNameDiscrepancyStocks;
+
+  /// ENP quote sheet (PAL-131): the label of the Judicial Affidavit (Affirmation or Oath) document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Judicial Affidavit (Affirmation or Oath)'**
+  String get enpQuoteInstrJudicialAffidavitAffirmationOrOath;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking (LUC Form No. 2) document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking (LUC Form No. 2)'**
+  String get enpQuoteInstrAffidavitOfUndertakingLucForm;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking with Minor document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking with Minor'**
+  String get enpQuoteInstrAffidavitOfUndertakingWithMinor;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate'**
+  String get enpQuoteInstrAffidavitOfUndertakingToSubmit;
+
+  /// ENP quote sheet (PAL-131): the label of the Omnibus Sworn Statement document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Omnibus Sworn Statement'**
+  String get enpQuoteInstrOmnibusSwornStatement;
+
+  /// ENP quote sheet (PAL-131): the label of the Copy Certification document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy Certification'**
+  String get enpQuoteInstrCopyCertification;
+
+  /// ENP quote sheet (PAL-131): the label of the Verification and Certification Against Forum Shopping document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification and Certification Against Forum Shopping'**
+  String get enpQuoteInstrVerificationAndCertificationAgainstForum;
+
+  /// ENP quote sheet (PAL-131): the label of the Petition for Voluntary Confinement for Treatment document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Petition for Voluntary Confinement for Treatment'**
+  String get enpQuoteInstrPetitionForVoluntaryConfinementFor;
+
+  /// ENP quote sheet (PAL-131): the label of the GSIS Board of Trustees Petition document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'GSIS Board of Trustees Petition'**
+  String get enpQuoteInstrGsisBoardOfTrusteesPetition;
+
+  /// ENP quote sheet (PAL-131): the label of the Sworn Statement of Assets, Liabilities and Net Worth document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Sworn Statement of Assets, Liabilities and Net Worth'**
+  String get enpQuoteInstrSwornStatementOfAssetsLiabilities;
+
+  /// ENP quote sheet (PAL-131): the label of the Affidavit of Desistance document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Affidavit of Desistance'**
+  String get enpQuoteInstrAffidavitOfDesistance;
+
+  /// ENP quote sheet (PAL-131): the label of the Deed of Absolute Sale document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Absolute Sale'**
+  String get enpQuoteInstrDeedOfAbsoluteSale;
+
+  /// ENP quote sheet (PAL-131): the label of the Special Power of Attorney document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Special Power of Attorney'**
+  String get enpQuoteInstrSpecialPowerOfAttorney;
+
+  /// ENP quote sheet (PAL-131): the label of the Deed of Donation document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Deed of Donation'**
+  String get enpQuoteInstrDeedOfDonation;
+
+  /// ENP quote sheet (PAL-131): the label of the Contract of Lease document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Contract of Lease'**
+  String get enpQuoteInstrContractOfLease;
+
+  /// ENP quote sheet (PAL-131): the label of the Real Estate Mortgage document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Real Estate Mortgage'**
+  String get enpQuoteInstrRealEstateMortgage;
+
+  /// ENP quote sheet (PAL-131): the label of the Contract of Services document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Contract of Services'**
+  String get enpQuoteInstrContractOfServices;
+
+  /// ENP quote sheet (PAL-131): the label of the General Power of Attorney document type in the picker. The English name is also the value sent to the server and stays unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'General Power of Attorney'**
+  String get enpQuoteInstrGeneralPowerOfAttorney;
+
+  /// ENP quote sheet (PAL-131): the Oath / Affirmation entry of the notarial-act dropdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Oath / Affirmation'**
+  String get enpQuoteOathAffirmation;
+
+  /// ENP quote sheet (PAL-131): validation message when no document type is chosen in the picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a document type'**
+  String get enpQuoteSelectDocumentType;
+
+  /// ENP appointment detail screen (PAL-131): Oath / Affirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Oath / Affirmation'**
+  String get enpDetailOathAffirmation;
+
+  /// ENP dashboard screen (PAL-131): View / Download are unavailable until a QLearn certificate (QLRN-…) is
+  ///
+  /// In en, this message translates to:
+  /// **'View / Download are unavailable until a QLearn certificate (QLRN-…) is issued.'**
+  String get enpDashViewDownloadAreUnavailable;
+
+  /// ENP appointment detail screen (PAL-131): fallback name for the lawyer in the timeline when the record has none.
+  ///
+  /// In en, this message translates to:
+  /// **'The lawyer'**
+  String get enpDetailTheLawyer;
+
+  /// ENP appointment detail screen (PAL-131): fallback name for the ENP in the timeline when the record has none.
+  ///
+  /// In en, this message translates to:
+  /// **'The ENP'**
+  String get enpDetailTheEnp;
+
+  /// ENP appointment detail screen (PAL-131): timeline line once a consultation quote is sent; name is the lawyer.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} issued a quote for this consultation.'**
+  String enpDetailQuoteIssuedConsultation(Object name);
+
+  /// ENP appointment detail screen (PAL-131): timeline line once an upload quote is sent; name is the ENP.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} issued a quote for this upload.'**
+  String enpDetailQuoteIssuedUpload(Object name);
+
+  /// ENP appointment detail screen (PAL-131): timeline line when the quote is accepted and the payment time is not recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote accepted.'**
+  String get enpDetailQuoteAccepted;
+
+  /// ENP appointment detail screen (PAL-131): timeline line when the quote is accepted and the payment is confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote accepted and payment confirmed.'**
+  String get enpDetailQuoteAcceptedPaid;
+
+  /// ENP appointment detail screen (PAL-131): fallback name for a file with no name in the fee list.
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get enpDetailDocument;
+
+  /// ENP appointments screen (PAL-131): label of the scheduled date on the details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get enpApptsDateLabelScheduled;
+
+  /// ENP appointments screen (PAL-131): label of the upload date on the details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get enpApptsDateLabelUploaded;
+
+  /// ENP appointments screen (PAL-131): label of the last-updated date on the details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated'**
+  String get enpApptsDateLabelUpdated;
+
+  /// ENP dashboard screen (PAL-131): fallback explanation when the commission is blocked and the server gave no reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Commission not active for notarial acts'**
+  String get enpDashCommissionNotActive;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

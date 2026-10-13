@@ -8,12 +8,23 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
-const notarialActs = <String, String>{
-  'acknowledgment': 'Acknowledgment',
-  'jurat': 'Jurat',
-  'oath_affirmation': 'Oath / Affirmation',
-  'copy_certification': 'Copy Certification',
-  'signature_witnessing': 'Signature Witnessing',
+/// The notarial acts a quote can name, as the wire values the server stores.
+const notarialActKeys = <String>[
+  'acknowledgment',
+  'jurat',
+  'oath_affirmation',
+  'copy_certification',
+  'signature_witnessing',
+];
+
+/// What the user reads for a notarial act (PAL-131); the wire value is the key.
+String notarialActLabel(AppL10n l10n, String key) => switch (key) {
+  'acknowledgment' => l10n.enpQuoteAcknowledgment,
+  'jurat' => l10n.enpQuoteJurat,
+  'oath_affirmation' => l10n.enpQuoteOathAffirmation,
+  'copy_certification' => l10n.enpQuoteCopyCertification,
+  'signature_witnessing' => l10n.enpQuoteSignatureWitnessing,
+  _ => key,
 };
 
 class EnpQuoteSheet extends StatelessWidget {
@@ -253,7 +264,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
 
   String? _money(String? v) =>
       int.tryParse(v?.trim() ?? '') == null || int.parse(v!.trim()) < 0
-      ? 'Enter a whole peso amount, 0 or more'
+      ? context.l10n.enpQuoteEnterAWholePeso
       : null;
   Future<DateTime?> _pickDate() async {
     final now = DateTime.now();
@@ -294,17 +305,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       return;
     }
     if (!_form.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.enpQuoteCheckFields)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.enpQuoteCheckFields)));
       return;
     }
     if ((!widget.record.isConsultation && _lines.isEmpty) ||
         _lines.length > (widget.bookingQuote ? 20 : 10)) {
-      setState(
-        () => _error =
-            'This request cannot be quoted with its current number of documents.',
-      );
+      setState(() => _error = context.l10n.enpQuoteThisRequestCannotBe);
       return;
     }
     if (_loadingTypes || _typesError != null) return;
@@ -316,10 +324,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             s['scheduledAt']!,
           ).isBefore(DateTime.now().subtract(const Duration(minutes: 1))),
         )) {
-          setState(
-            () => _error =
-                'Signer schedules cannot be in the past. Update the schedule and try again.',
-          );
+          setState(() => _error = context.l10n.enpQuoteSignerSchedulesCannotBe);
           return;
         }
       }
@@ -406,8 +411,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     children: [
       Text(
         line.signing == 'pre_signed'
-            ? 'How many people will sign during this session?'
-            : 'How many people will sign this document, including you and the principal?',
+            ? context.l10n.enpQuoteHowManyPeopleWill
+            : context.l10n.enpQuoteHowManyPeopleWill2,
       ),
       DropdownButtonFormField<int>(
         key: ValueKey(
@@ -480,7 +485,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 i == 1 &&
                     line.signing == 'live' &&
                     !line.roles.contains('principal')
-                ? 'At least one client (principal) is required.'
+                ? context.l10n.enpQuoteAtLeastOneClient
                 : null,
             onChanged: _sending
                 ? null
@@ -522,8 +527,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         Text(context.l10n.enpQuoteEdstStamps),
         Text(
           _lineFee(line) == 0
-              ? 'Attached stamps stay on the document. The quoted fee is ₱0.'
-              : 'Includes $count × ₱30 DST in the notarial fee.',
+              ? context.l10n.enpQuoteAttachedStampsStayOn
+              : context.l10n.enpQuoteIncludesCount30Dst(count),
         ),
         Row(
           children: [
@@ -642,7 +647,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                             if (error != null) return error;
                             return int.parse(v!.trim()) > 0
                                 ? null
-                                : 'Enter a consultation fee greater than 0';
+                                : context.l10n.enpQuoteEnterAConsultationFee;
                           },
                         ),
                       ),
@@ -669,7 +674,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                             spacing: AppSpacing.md,
                             children: [
                               Text(
-                                l.file['displayName'] as String? ?? 'Document',
+                                l.file['displayName'] as String? ??
+                                    context.l10n.enpQuoteDocument,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -695,7 +701,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                           for (final title
                                               in quoteInstrumentTypes)
                                             title: title,
-                                          quoteOtherInstrument: 'Other',
+                                          quoteOtherInstrument:
+                                              context.l10n.enpQuoteOther,
                                         },
                                   onChanged: (value) =>
                                       setState(() => _selectType(l, value)),
@@ -707,34 +714,43 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   controller: l.instrument,
                                   enabled: !_sending,
                                   decoration: InputDecoration(
-                                    labelText: context.l10n.enpQuoteDescribeLabel,
+                                    labelText:
+                                        context.l10n.enpQuoteDescribeLabel,
                                   ),
                                   maxLength: 255,
                                   validator: (v) =>
                                       v == null || v.trim().isEmpty
-                                      ? 'Describe your document'
+                                      ? context
+                                            .l10n
+                                            .enpQuoteDescribeYourDocument
                                       : null,
                                 ),
                               if (!widget.record.isConsultation)
                                 DropdownButtonFormField<String>(
-                                  initialValue: notarialActs.containsKey(l.act)
+                                  initialValue: notarialActKeys.contains(l.act)
                                       ? l.act
                                       : 'acknowledgment',
                                   isExpanded: true,
                                   isDense: false,
                                   itemHeight: null,
                                   decoration: InputDecoration(
-                                    labelText: context.l10n.enpQuoteNotarialActLabel,
+                                    labelText:
+                                        context.l10n.enpQuoteNotarialActLabel,
                                   ),
-                                  items: notarialActs.entries
+                                  items: notarialActKeys
                                       .map(
-                                        (e) => DropdownMenuItem(
-                                          value: e.key,
+                                        (key) => DropdownMenuItem(
+                                          value: key,
                                           child: Padding(
                                             padding: const EdgeInsets.symmetric(
                                               vertical: 8,
                                             ),
-                                            child: Text(e.value),
+                                            child: Text(
+                                              notarialActLabel(
+                                                context.l10n,
+                                                key,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       )
@@ -762,16 +778,21 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   isDense: false,
                                   itemHeight: null,
                                   decoration: InputDecoration(
-                                    labelText: context.l10n.enpQuoteSigningModeLabel,
+                                    labelText:
+                                        context.l10n.enpQuoteSigningModeLabel,
                                   ),
                                   items: [
                                     DropdownMenuItem(
                                       value: 'live',
-                                      child: Text(context.l10n.enpQuoteModeLive),
+                                      child: Text(
+                                        context.l10n.enpQuoteModeLive,
+                                      ),
                                     ),
                                     DropdownMenuItem(
                                       value: 'pre_signed',
-                                      child: Text(context.l10n.enpQuoteModePreSigned),
+                                      child: Text(
+                                        context.l10n.enpQuoteModePreSigned,
+                                      ),
                                     ),
                                   ],
                                   onChanged: _sending
@@ -880,7 +901,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           ? null
                           : _send,
                       child: Text(
-                        _sending ? 'Sending…' : 'Send quote to client',
+                        _sending
+                            ? context.l10n.enpQuoteSending
+                            : context.l10n.enpQuoteSendQuoteToClient,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),

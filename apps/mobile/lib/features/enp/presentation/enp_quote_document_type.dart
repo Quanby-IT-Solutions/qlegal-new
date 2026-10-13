@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 
 // Keep aligned with web document-instrument-options.ts and LEGAL_TEMPLATES.
+// l10n-exempt-start: wire values sent to the server and mirrored from web; the label is quoteInstrumentLabel below
 const quoteInstrumentTypes = <String>[
   'Affidavit of Loss',
   'Affidavit of Discrepancy',
@@ -25,6 +26,47 @@ const quoteInstrumentTypes = <String>[
   'Contract of Services',
   'General Power of Attorney',
 ];
+
+/// The picker label for a document type (PAL-131).
+///
+/// The English name is the value sent to the server and mirrored from web, so it stays the
+/// key; only the words the user reads come from the catalogue. A name with no entry (one
+/// the server added) shows as itself rather than as nothing.
+String quoteInstrumentLabel(AppL10n l10n, String name) => switch (name) {
+  'Affidavit of Loss' => l10n.enpQuoteInstrAffidavitOfLoss,
+  'Affidavit of Discrepancy' => l10n.enpQuoteInstrAffidavitOfDiscrepancy,
+  'Affidavit of Name Discrepancy (Stocks)' =>
+    l10n.enpQuoteInstrAffidavitOfNameDiscrepancyStocks,
+  'Judicial Affidavit (Affirmation or Oath)' =>
+    l10n.enpQuoteInstrJudicialAffidavitAffirmationOrOath,
+  'Affidavit of Undertaking (LUC Form No. 2)' =>
+    l10n.enpQuoteInstrAffidavitOfUndertakingLucForm,
+  'Affidavit of Undertaking with Minor' =>
+    l10n.enpQuoteInstrAffidavitOfUndertakingWithMinor,
+  'Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate' =>
+    l10n.enpQuoteInstrAffidavitOfUndertakingToSubmit,
+  'Omnibus Sworn Statement' => l10n.enpQuoteInstrOmnibusSwornStatement,
+  'Copy Certification' => l10n.enpQuoteInstrCopyCertification,
+  'Verification and Certification Against Forum Shopping' =>
+    l10n.enpQuoteInstrVerificationAndCertificationAgainstForum,
+  'Petition for Voluntary Confinement for Treatment' =>
+    l10n.enpQuoteInstrPetitionForVoluntaryConfinementFor,
+  'GSIS Board of Trustees Petition' =>
+    l10n.enpQuoteInstrGsisBoardOfTrusteesPetition,
+  'Sworn Statement of Assets, Liabilities and Net Worth' =>
+    l10n.enpQuoteInstrSwornStatementOfAssetsLiabilities,
+  'Affidavit of Desistance' => l10n.enpQuoteInstrAffidavitOfDesistance,
+  'Deed of Absolute Sale' => l10n.enpQuoteInstrDeedOfAbsoluteSale,
+  'Special Power of Attorney' => l10n.enpQuoteInstrSpecialPowerOfAttorney,
+  'Deed of Donation' => l10n.enpQuoteInstrDeedOfDonation,
+  'Contract of Lease' => l10n.enpQuoteInstrContractOfLease,
+  'Real Estate Mortgage' => l10n.enpQuoteInstrRealEstateMortgage,
+  'Contract of Services' => l10n.enpQuoteInstrContractOfServices,
+  'General Power of Attorney' => l10n.enpQuoteInstrGeneralPowerOfAttorney,
+  _ => name,
+};
+// l10n-exempt-end
+
 const quoteOtherInstrument = '__other__';
 
 /// Searchable document-type dropdown, shared by catalog and instrument choices.
@@ -45,8 +87,9 @@ class EnpQuoteDocumentType extends StatelessWidget {
   Widget build(BuildContext context) => FormField<String>(
     key: ValueKey(value),
     initialValue: value,
-    validator: (v) =>
-        v == null || !options.containsKey(v) ? 'Select a document type' : null,
+    validator: (v) => v == null || !options.containsKey(v)
+        ? context.l10n.enpQuoteSelectDocumentType
+        : null,
     builder: (field) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -68,7 +111,11 @@ class EnpQuoteDocumentType extends StatelessWidget {
                 },
           child: Row(
             children: [
-              Expanded(child: Text(options[value] ?? context.l10n.enpQuoteDocTypeSelect)),
+              Expanded(
+                child: Text(
+                  options[value] ?? context.l10n.enpQuoteDocTypeSelect,
+                ),
+              ),
               const SizedBox(width: 8),
               const Icon(Icons.unfold_more),
             ],

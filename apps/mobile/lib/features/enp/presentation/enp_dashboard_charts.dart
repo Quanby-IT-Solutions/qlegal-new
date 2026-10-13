@@ -13,7 +13,7 @@ class DashboardDonut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (total == 0 || items.every((e) => (e['value'] as num? ?? 0) <= 0)) {
-      return const ChartEmpty('No notarization data yet');
+      return ChartEmpty(context.l10n.enpDashChartsNoNotarizationDataYet);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,7 +119,7 @@ class DashboardBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (values.every((v) => v.amount == 0)) {
-      return const ChartEmpty('No quoted earnings yet');
+      return ChartEmpty(context.l10n.enpDashChartsNoQuotedEarningsYet);
     }
     final max = values.fold<num>(1, (m, v) => math.max(m, v.amount));
     return SizedBox(

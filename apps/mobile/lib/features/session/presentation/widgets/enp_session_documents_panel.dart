@@ -152,8 +152,8 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
       // Save/cancel/discard must never send the envelope via plot-complete.
       if (ending?.event != null && !plotReturnSent(returned!)) {
         setState(
-          () => _error =
-              'Plotting closed without sending. Open Plot signature fields to continue.',
+          () =>
+              _error = context.l10n.enpSessionDocsPlottingClosedWithoutSending,
         );
         return;
       }
@@ -250,16 +250,17 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              doc['documentName'] as String? ?? 'Document',
+              doc['documentName'] as String? ??
+                  context.l10n.enpSessionDocsDocument,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             Text(
               complete
-                  ? 'Signing complete'
+                  ? context.l10n.enpSessionDocsSigningComplete
                   : plotted
-                  ? 'Signature fields saved'
-                  : 'Prepare signature fields for this document.',
+                  ? context.l10n.enpSessionDocsSignatureFieldsSaved
+                  : context.l10n.enpSessionDocsPrepareSignatureFieldsFor,
             ),
             for (final signer in signers)
               Padding(
@@ -410,9 +411,9 @@ class _SignerPickerState extends State<_SignerPicker> {
                   title: Text(p['displayName'] as String? ?? ''),
                   subtitle: Text(
                     _isNotary(p)
-                        ? 'Notary · always signs last'
+                        ? context.l10n.enpSessionDocsNotaryAlwaysSignsLast
                         : p['pendingJoin'] == true
-                        ? 'Waiting for this participant to join'
+                        ? context.l10n.enpSessionDocsWaitingForThisParticipant
                         : p['email'] as String? ?? '',
                   ),
                   value: _selected.any((s) => s['userId'] == p['userId']),
