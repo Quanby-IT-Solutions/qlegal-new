@@ -127,6 +127,7 @@ import {
 	rolesFromSessionSignerSlots,
 	sharedOrEarliestSignerSchedule,
 } from "./lib/session-signer-slots.js"
+import { findReplayedRequest, isIdempotencyKeyConflict } from "./lib/request-idempotency"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
@@ -558,10 +559,20 @@ export class DocumentReviewRequestsService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: CreateDocumentReviewRequest
+		input: CreateDocumentReviewRequest,
+		options: { idempotencyKey?: string | null } = {}
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
+
+		// **A resend returns the request it already made** (CON-DEV-18). Checked first, so a
+		// replay is answered with the original rather than run through the slot guard, where
+		// the client's own pending hold would refuse it as a clash.
+		const idempotencyKey = options.idempotencyKey ?? null
+		const alreadyMade = await findReplayedRequest(db, ctx.userId, idempotencyKey)
+		if (alreadyMade) {
+			return (await this.shapeMany([alreadyMade], { viewerUserId: ctx.userId }))[0]!
+		}
 
 		const platformId = ctx.platformId ?? "qlegal"
 
@@ -716,7 +727,10 @@ export class DocumentReviewRequestsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await this.insertHoldingProposedSlots(
+		const {
+			rows: [inserted],
+			replayed,
+		} = await this.insertHoldingProposedSlots(
 			{
 				enpId: targetEnpId,
 				proposedSlots,
@@ -725,6 +739,7 @@ export class DocumentReviewRequestsService {
 			{
 				platformId,
 				clientUserId: ctx.userId,
+				idempotencyKey,
 				enpUserId: targetEnpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 				title: input.title.trim(),
@@ -755,6 +770,11 @@ export class DocumentReviewRequestsService {
 
 		if (!inserted) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+		}
+		// A concurrent replay that lost the race: the original already has its files and
+		// its notifications, so it is returned as it is.
+		if (replayed) {
+			return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
 		}
 
 		const fileRows = uniqueDocuments.map((doc, index) => ({
@@ -812,26 +832,41 @@ export class DocumentReviewRequestsService {
 	private async insertHoldingProposedSlots(
 		hold: { enpId: string | null; proposedSlots: string[]; durationMinutes: number | null },
 		values: typeof documentReviewRequests.$inferInsert
-	): Promise<DocumentReviewRequestRow[]> {
-		return db.transaction(async tx => {
-			if (hold.enpId && hold.proposedSlots.length > 0) {
-				await tx.execute(
-					sql`SELECT pg_advisory_xact_lock(hashtext(${`enp_booking:${hold.enpId}`}))`
-				)
-				const clash = await findProposedSlotClash(
-					tx,
-					hold.enpId,
-					hold.proposedSlots,
-					hold.durationMinutes
-				)
-				if (clash) {
-					throw new ORPCError("CONFLICT", {
-						message: "That time is no longer free. Choose another time.",
-					})
+	): Promise<{ rows: DocumentReviewRequestRow[]; replayed: boolean }> {
+		const key = values.idempotencyKey ?? null
+		try {
+			return await db.transaction(async tx => {
+				if (hold.enpId && hold.proposedSlots.length > 0) {
+					await tx.execute(
+						sql`SELECT pg_advisory_xact_lock(hashtext(${`enp_booking:${hold.enpId}`}))`
+					)
+					// Under the lock, before the clash check: a replay that waited here behind
+					// its own original gets that original back, not a 409 (CON-DEV-18).
+					const original = await findReplayedRequest(tx, values.clientUserId, key)
+					if (original) return { rows: [original], replayed: true }
+					const clash = await findProposedSlotClash(
+						tx,
+						hold.enpId,
+						hold.proposedSlots,
+						hold.durationMinutes
+					)
+					if (clash) {
+						throw new ORPCError("CONFLICT", {
+							message: "That time is no longer free. Choose another time.",
+						})
+					}
 				}
-			}
-			return tx.insert(documentReviewRequests).values(values).returning()
-		})
+				const rows = await tx.insert(documentReviewRequests).values(values).returning()
+				return { rows, replayed: false }
+			})
+		} catch (error) {
+			// Two creates under one key with no lock between them (the open pool): the index
+			// refuses the second insert, and the second caller gets the first's row.
+			if (!key || !isIdempotencyKeyConflict(error)) throw error
+			const original = await findReplayedRequest(db, values.clientUserId, key)
+			if (!original) throw error
+			return { rows: [original], replayed: true }
+		}
 	}
 
 	/**
@@ -943,7 +978,9 @@ export class DocumentReviewRequestsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await this.insertHoldingProposedSlots(
+		const {
+			rows: [inserted],
+		} = await this.insertHoldingProposedSlots(
 			{
 				enpId,
 				proposedSlots,
