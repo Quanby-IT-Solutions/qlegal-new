@@ -1,3 +1,6 @@
+import { brandById } from "@/common/brand/brand"
+import { runWithBrand } from "@/common/brand/brand-context"
+
 import { renderTransactionalEmail } from "./transactional-templates"
 
 jest.mock("@/config/env.config", () => ({
@@ -14,7 +17,7 @@ describe("password_reset transactional email", () => {
 				"https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
 		})
 
-		expect(mail.subject).toBe("Reset your QLegal password")
+		expect(mail.subject).toBe("Reset your Quanby Legal password")
 		expect(mail.text).toContain("Elena")
 		expect(mail.text).toContain("email or Google")
 		expect(mail.text).toContain(
@@ -112,6 +115,9 @@ describe("deliverability signals in transactional emails", () => {
 
 		expect(mail.html).toContain('src="http://localhost:3001/qlegal_long.png"')
 		// Outlook blocks remote images by default, so alt text must carry the wordmark.
+		// The product's name, which `SET-3` separates from the company's: the white label
+		// changes "QLegal" to "NotarioPH" and leaves "Quanby Legal" on the legal lines.
+		// The lockup, which is what the wordmark says.
 		expect(mail.html).toContain('alt="Quanby Legal"')
 	})
 })
@@ -215,6 +221,67 @@ describe("appointment lifecycle and void emails", () => {
 		expect(mail.text).toContain("no longer valid")
 		expect(mail.text).toContain("Wednesday, October 21, 2026 at 10:00 AM (PHT)")
 		expect(mail.text).toContain("Reason given: Incorrect party details")
+	})
+
+	it("wears the brand of the request it was sent from, with no caller changes (SET-3)", () => {
+		// The OTP mails take no brand argument and never will: every sender in the codebase
+		// would have had to learn about brands for the wordmark to be right. Rendered inside
+		// the request, the template reads the door the user came through.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
+		)
+
+		expect(notario.html).toContain("https://notario.ph/notarioph-logo-header.png")
+		expect(notario.html).toContain('alt="NotarioPH by Qlegal"')
+		expect(notario.html).not.toContain("qlegal_long.png")
+		// The company behind the white label is unchanged, and the legal line still says so.
+		expect(notario.html).toContain("Quanby Legal. All rights reserved.")
+	})
+
+	it("serves the white label's wordmark from the white label's own origin", () => {
+		// Not `PUBLIC_APP_URL`: one backend, one env, two front doors — the process's own
+		// public URL is whichever brand it was configured with, and a logo served from the
+		// wrong origin is both off-brand and worse for deliverability.
+		const notario = runWithBrand(brandById("notarioph"), () =>
+			renderTransactionalEmail("welcome", { name: "Maria" })
+		)
+
+		expect(notario.subject).toBe("Welcome to NotarioPH by Qlegal")
+		expect(notario.text).toContain("Get started: https://notario.ph")
+	})
+
+	it("welcomes a user in the brand they signed up through (SET-3)", () => {
+		// One backend serves both front doors, so the template's fixed "Quanby Legal", its
+		// `publicAppUrl()` link and the QLegal wordmark were reaching people who had only
+		// ever seen NotarioPH.
+		const mail = renderTransactionalEmail("welcome", {
+			name: "Maria",
+			brandName: "NotarioPH",
+			brandOperator: "Quanby Legal",
+			appUrl: "https://notario.ph",
+			logoPath: "/notarioph_long.png",
+		})
+
+		expect(mail.subject).toBe("Welcome to NotarioPH")
+		expect(mail.text).toContain("Thanks for joining NotarioPH")
+		expect(mail.text).toContain("https://notario.ph")
+		expect(mail.text).not.toContain("Welcome to Quanby Legal")
+		expect(mail.html).toContain("https://notario.ph/notarioph_long.png")
+		// The company behind the white label does not change — legal lines still name it.
+		expect(mail.text).toContain("Quanby Legal. All rights reserved.")
+	})
+
+	it("falls back to QLegal when the caller names no brand", () => {
+		// Every other sender passes no brand: outside a request there is nothing to read, and
+		// the default brand is what the product shipped as.
+		const mail = renderTransactionalEmail("welcome", { name: "Maria" })
+
+		// Unchanged for the brand the product shipped as: its name and its operator are the
+		// same company. The split only shows under the white label, where "NotarioPH by
+		// Qlegal" is the name and "Quanby Legal" stays on the legal lines.
+		expect(mail.subject).toBe("Welcome to Quanby Legal")
+		expect(mail.text).toContain("Quanby Legal. All rights reserved.")
+		expect(mail.html).toContain("/qlegal_long.png")
 	})
 
 	it("escapes HTML in values that reach the markup", () => {

@@ -10,7 +10,7 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		to: string,
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>,
-		opts?: { attachments?: EmailAttachment[] }
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
 		const attached = opts?.attachments?.length
 			? ` attachments=${opts.attachments.map(a => a.filename).join(",")}`
