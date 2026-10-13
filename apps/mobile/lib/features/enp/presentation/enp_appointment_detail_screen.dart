@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -538,22 +538,17 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           FilledButton(
             onPressed: _busy || !allowedFor(r)
                 ? null
-                : () => _act(() async {
-                    final project = await api.quicksign(
-                      r.text('activeQuicksignProjectId'),
+                : () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => EnpIenSessionScreen(
+                          sessionEnpEmail: widget.profile.email,
+                          reviewRequestId: r.id,
+                        ),
+                      ),
                     );
-                    if (!mounted) return;
-                    if (project.text('appointmentId').isEmpty) {
-                      throw const FormatException(
-                        'Signing has not been prepared yet.',
-                      );
-                    }
-                    await openAppointmentSigning(
-                      context,
-                      ref,
-                      project.text('appointmentId'),
-                    );
-                  }),
+                    if (mounted) await _load();
+                  },
             child: Text(context.l10n.enpDetailOpenIenSession),
           ),
         if (!widget.review && r.status == 'quote_sent')

@@ -8360,6 +8360,135 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get ienSignRoleNotary => 'Notary';
+
+  @override
+  String get enpIenTitle => 'In-person session';
+
+  @override
+  String get enpIenRetry => 'Try again';
+
+  @override
+  String get enpIenNoDocuments => 'No documents are ready to prepare yet.';
+
+  @override
+  String enpIenDocumentFallback(int number) {
+    return 'Document $number';
+  }
+
+  @override
+  String get enpIenStepSigners => '1. Signers';
+
+  @override
+  String get enpIenStepPlot => '2. Signature fields';
+
+  @override
+  String get enpIenStepFinalise => '3. Prepare session';
+
+  @override
+  String get enpIenStatusDone => 'Done';
+
+  @override
+  String get enpIenStatusNext => 'Next';
+
+  @override
+  String get enpIenStatusWaiting => 'Waiting';
+
+  @override
+  String get enpIenSignersNone => 'This quote has no extra signers.';
+
+  @override
+  String get enpIenSignersIntro =>
+      'Add the extra signers from your quote. Each needs a first name, last name and email.';
+
+  @override
+  String enpIenGroupClient(int number) {
+    return 'Client $number';
+  }
+
+  @override
+  String enpIenGroupWitness(int number) {
+    return 'Witness $number';
+  }
+
+  @override
+  String enpIenGroupEnp(int number) {
+    return 'ENP $number';
+  }
+
+  @override
+  String get enpIenFirstName => 'First name';
+
+  @override
+  String get enpIenLastName => 'Last name';
+
+  @override
+  String get enpIenEmail => 'Email';
+
+  @override
+  String get enpIenSaveSigners => 'Save signers';
+
+  @override
+  String get enpIenEditSigners => 'Edit signers';
+
+  @override
+  String get enpIenSignersSaved => 'Signers saved.';
+
+  @override
+  String get enpIenSignersLocked =>
+      'Signers cannot change once someone has signed.';
+
+  @override
+  String enpIenSignerSummary(String label, String name) {
+    return '$label: $name';
+  }
+
+  @override
+  String get enpIenPlotNotReady => 'The signing project is not ready yet.';
+
+  @override
+  String get enpIenPlotSaveFirst => 'Save the signers first.';
+
+  @override
+  String get enpIenPlotIntro => 'Place the signature fields on the document.';
+
+  @override
+  String get enpIenPlotButton => 'Place signature fields';
+
+  @override
+  String get enpIenPlotReopen => 'Re-open plotter';
+
+  @override
+  String get enpIenPlotDone => 'Signature fields placed.';
+
+  @override
+  String get enpIenPlotLocked =>
+      'Fields cannot change once the session is prepared.';
+
+  @override
+  String get enpIenFinalisePrompt =>
+      'Prepare the session. Signing links go out in a later step.';
+
+  @override
+  String get enpIenFinaliseNeedsPlot => 'Place the signature fields first.';
+
+  @override
+  String get enpIenFinaliseButton => 'Prepare signing session';
+
+  @override
+  String get enpIenFinalised => 'Session prepared.';
+
+  @override
+  String get enpIenNextAnchor => 'Location anchor (coming next)';
+
+  @override
+  String get enpIenNextSeal => 'Sign and seal (coming next)';
+
+  @override
+  String get enpIenSignerNotRegistered =>
+      'A signer email must match a registered account.';
+
+  @override
+  String get enpApptsPrepareSession => 'Prepare session';
 }
 
 /// The translations for English (`en_XA`).
@@ -16994,4 +17123,139 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get ienSignRoleNotary => '«Ñôţářÿ ng»';
+
+  @override
+  String get enpIenTitle => '«Îñ-péřšôñ šéššîôñ ng ang»';
+
+  @override
+  String get enpIenRetry => '«Ţřÿ áğáîñ ng ang»';
+
+  @override
+  String get enpIenNoDocuments =>
+      '«Ñô ðôçûméñţš ářé řéáðÿ ţô přépářé ÿéţ. ng ang mga sa ay»';
+
+  @override
+  String enpIenDocumentFallback(int number) {
+    return '«Ðôçûméñţ $number ng ang»';
+  }
+
+  @override
+  String get enpIenStepSigners => '«1. Šîğñéřš ng ang»';
+
+  @override
+  String get enpIenStepPlot => '«2. Šîğñáţûřé fîéļðš ng ang mga»';
+
+  @override
+  String get enpIenStepFinalise => '«3. Přépářé šéššîôñ ng ang mga»';
+
+  @override
+  String get enpIenStatusDone => '«Ðôñé ng»';
+
+  @override
+  String get enpIenStatusNext => '«Ñéxţ ng»';
+
+  @override
+  String get enpIenStatusWaiting => '«Ŵáîţîñğ ng»';
+
+  @override
+  String get enpIenSignersNone =>
+      '«Ţĥîš qûôţé ĥáš ñô éxţřá šîğñéřš. ng ang mga sa»';
+
+  @override
+  String get enpIenSignersIntro =>
+      '«Áðð ţĥé éxţřá šîğñéřš fřôm ÿôûř qûôţé. Éáçĥ ñééðš á fîřšţ ñámé, ļášţ ñámé áñð émáîļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String enpIenGroupClient(int number) {
+    return '«Çļîéñţ $number ng»';
+  }
+
+  @override
+  String enpIenGroupWitness(int number) {
+    return '«Ŵîţñéšš $number ng ang»';
+  }
+
+  @override
+  String enpIenGroupEnp(int number) {
+    return '«ÉÑP $number ng»';
+  }
+
+  @override
+  String get enpIenFirstName => '«Fîřšţ ñámé ng ang»';
+
+  @override
+  String get enpIenLastName => '«Ļášţ ñámé ng ang»';
+
+  @override
+  String get enpIenEmail => '«Émáîļ ng»';
+
+  @override
+  String get enpIenSaveSigners => '«Šávé šîğñéřš ng ang»';
+
+  @override
+  String get enpIenEditSigners => '«Éðîţ šîğñéřš ng ang»';
+
+  @override
+  String get enpIenSignersSaved => '«Šîğñéřš šávéð. ng ang»';
+
+  @override
+  String get enpIenSignersLocked =>
+      '«Šîğñéřš çáññôţ çĥáñğé ôñçé šôméôñé ĥáš šîğñéð. ng ang mga sa ay at»';
+
+  @override
+  String enpIenSignerSummary(String label, String name) {
+    return '«$label: $name ng»';
+  }
+
+  @override
+  String get enpIenPlotNotReady =>
+      '«Ţĥé šîğñîñğ přôĵéçţ îš ñôţ řéáðÿ ÿéţ. ng ang mga sa ay»';
+
+  @override
+  String get enpIenPlotSaveFirst => '«Šávé ţĥé šîğñéřš fîřšţ. ng ang mga»';
+
+  @override
+  String get enpIenPlotIntro =>
+      '«Pļáçé ţĥé šîğñáţûřé fîéļðš ôñ ţĥé ðôçûméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenPlotButton => '«Pļáçé šîğñáţûřé fîéļðš ng ang mga»';
+
+  @override
+  String get enpIenPlotReopen => '«Řé-ôpéñ pļôţţéř ng ang»';
+
+  @override
+  String get enpIenPlotDone => '«Šîğñáţûřé fîéļðš pļáçéð. ng ang mga»';
+
+  @override
+  String get enpIenPlotLocked =>
+      '«Fîéļðš çáññôţ çĥáñğé ôñçé ţĥé šéššîôñ îš přépářéð. ng ang mga sa ay at»';
+
+  @override
+  String get enpIenFinalisePrompt =>
+      '«Přépářé ţĥé šéššîôñ. Šîğñîñğ ļîñķš ğô ôûţ îñ á ļáţéř šţép. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpIenFinaliseNeedsPlot =>
+      '«Pļáçé ţĥé šîğñáţûřé fîéļðš fîřšţ. ng ang mga sa»';
+
+  @override
+  String get enpIenFinaliseButton => '«Přépářé šîğñîñğ šéššîôñ ng ang mga»';
+
+  @override
+  String get enpIenFinalised => '«Šéššîôñ přépářéð. ng ang»';
+
+  @override
+  String get enpIenNextAnchor =>
+      '«Ļôçáţîôñ áñçĥôř (çômîñğ ñéxţ) ng ang mga sa»';
+
+  @override
+  String get enpIenNextSeal => '«Šîğñ áñð šéáļ (çômîñğ ñéxţ) ng ang mga»';
+
+  @override
+  String get enpIenSignerNotRegistered =>
+      '«Á šîğñéř émáîļ mûšţ máţçĥ á řéğîšţéřéð áççôûñţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsPrepareSession => '«Přépářé šéššîôñ ng ang»';
 }

@@ -14231,6 +14231,234 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Notary'**
   String get ienSignRoleNotary;
+
+  /// ENP in-person session (PAL-138) — screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'In-person session'**
+  String get enpIenTitle;
+
+  /// ENP in-person session (PAL-138) — retry button after a load failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get enpIenRetry;
+
+  /// ENP in-person session (PAL-138) — empty state when the request has no signing projects.
+  ///
+  /// In en, this message translates to:
+  /// **'No documents are ready to prepare yet.'**
+  String get enpIenNoDocuments;
+
+  /// ENP in-person session (PAL-138) — fallback name for a document without a display name.
+  ///
+  /// In en, this message translates to:
+  /// **'Document {number}'**
+  String enpIenDocumentFallback(int number);
+
+  /// ENP in-person session (PAL-138) — heading of the signers step.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Signers'**
+  String get enpIenStepSigners;
+
+  /// ENP in-person session (PAL-138) — heading of the field-placing step.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Signature fields'**
+  String get enpIenStepPlot;
+
+  /// ENP in-person session (PAL-138) — heading of the finalise step.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Prepare session'**
+  String get enpIenStepFinalise;
+
+  /// ENP in-person session (PAL-138) — step status: finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get enpIenStatusDone;
+
+  /// ENP in-person session (PAL-138) — step status: this is the step to do now.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get enpIenStatusNext;
+
+  /// ENP in-person session (PAL-138) — step status: an earlier step is not finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get enpIenStatusWaiting;
+
+  /// ENP in-person session (PAL-138) — signers step when the quote needs none.
+  ///
+  /// In en, this message translates to:
+  /// **'This quote has no extra signers.'**
+  String get enpIenSignersNone;
+
+  /// ENP in-person session (PAL-138) — signers step instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the extra signers from your quote. Each needs a first name, last name and email.'**
+  String get enpIenSignersIntro;
+
+  /// ENP in-person session (PAL-138) — label of an additional client form.
+  ///
+  /// In en, this message translates to:
+  /// **'Client {number}'**
+  String enpIenGroupClient(int number);
+
+  /// ENP in-person session (PAL-138) — label of a witness form.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness {number}'**
+  String enpIenGroupWitness(int number);
+
+  /// ENP in-person session (PAL-138) — label of an additional notary form.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP {number}'**
+  String enpIenGroupEnp(int number);
+
+  /// ENP in-person session (PAL-138) — signer form field label.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get enpIenFirstName;
+
+  /// ENP in-person session (PAL-138) — signer form field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Last name'**
+  String get enpIenLastName;
+
+  /// ENP in-person session (PAL-138) — signer form field label.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get enpIenEmail;
+
+  /// ENP in-person session (PAL-138) — button that saves the signers.
+  ///
+  /// In en, this message translates to:
+  /// **'Save signers'**
+  String get enpIenSaveSigners;
+
+  /// ENP in-person session (PAL-138) — button that reopens the signer forms.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit signers'**
+  String get enpIenEditSigners;
+
+  /// ENP in-person session (PAL-138) — confirmation after saving signers.
+  ///
+  /// In en, this message translates to:
+  /// **'Signers saved.'**
+  String get enpIenSignersSaved;
+
+  /// ENP in-person session (PAL-138) — signers step when a signer has already signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Signers cannot change once someone has signed.'**
+  String get enpIenSignersLocked;
+
+  /// ENP in-person session (PAL-138) — one saved signer in the summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {name}'**
+  String enpIenSignerSummary(String label, String name);
+
+  /// ENP in-person session (PAL-138) — plot step when the provider project does not exist.
+  ///
+  /// In en, this message translates to:
+  /// **'The signing project is not ready yet.'**
+  String get enpIenPlotNotReady;
+
+  /// ENP in-person session (PAL-138) — plot step before signers are saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the signers first.'**
+  String get enpIenPlotSaveFirst;
+
+  /// ENP in-person session (PAL-138) — plot step instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Place the signature fields on the document.'**
+  String get enpIenPlotIntro;
+
+  /// ENP in-person session (PAL-138) — button that opens the plotter.
+  ///
+  /// In en, this message translates to:
+  /// **'Place signature fields'**
+  String get enpIenPlotButton;
+
+  /// ENP in-person session (PAL-138) — button that opens the plotter again.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-open plotter'**
+  String get enpIenPlotReopen;
+
+  /// ENP in-person session (PAL-138) — plot step once plot-complete is recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature fields placed.'**
+  String get enpIenPlotDone;
+
+  /// ENP in-person session (PAL-138) — plot step after finalise.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields cannot change once the session is prepared.'**
+  String get enpIenPlotLocked;
+
+  /// ENP in-person session (PAL-138) — finalise step instruction.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare the session. Signing links go out in a later step.'**
+  String get enpIenFinalisePrompt;
+
+  /// ENP in-person session (PAL-138) — finalise step before plotting.
+  ///
+  /// In en, this message translates to:
+  /// **'Place the signature fields first.'**
+  String get enpIenFinaliseNeedsPlot;
+
+  /// ENP in-person session (PAL-138) — button that finalises the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare signing session'**
+  String get enpIenFinaliseButton;
+
+  /// ENP in-person session (PAL-138) — finalise step once done, and the confirmation message.
+  ///
+  /// In en, this message translates to:
+  /// **'Session prepared.'**
+  String get enpIenFinalised;
+
+  /// ENP in-person session (PAL-138) — placeholder for the step after finalise on a live document.
+  ///
+  /// In en, this message translates to:
+  /// **'Location anchor (coming next)'**
+  String get enpIenNextAnchor;
+
+  /// ENP in-person session (PAL-138) — placeholder for the step after finalise on a pre-signed document.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign and seal (coming next)'**
+  String get enpIenNextSeal;
+
+  /// ENP in-person session (PAL-138) — error when the server rejects an unknown signer email.
+  ///
+  /// In en, this message translates to:
+  /// **'A signer email must match a registered account.'**
+  String get enpIenSignerNotRegistered;
+
+  /// ENP in-person session (PAL-138) — In-person sessions tab — button that opens the preparation screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare session'**
+  String get enpApptsPrepareSession;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

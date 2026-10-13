@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:mobile/features/enp/presentation/enp_appointment_detail_screen.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
@@ -213,6 +214,21 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   }
 
   bool _blocked(EnpRecord r) => enpCommissionBlocks(widget.profile, r);
+
+  /// Opens the in-person preparation screen for a QuickSign row (IEN-6, PAL-138).
+  /// Rows on this tab are QuickSign projects, so the row id is the project id.
+  Future<void> _prepare(EnpRecord row) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => EnpIenSessionScreen(
+          sessionEnpEmail: widget.profile.email,
+          projectId: row.id,
+        ),
+      ),
+    );
+    if (mounted) unawaited(_load());
+  }
+
   Future<void> _act(String key, Future<void> Function() action) async {
     if (_busy.contains(key)) return;
     setState(() => _busy.add(key));
@@ -650,8 +666,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   icon: const Icon(Icons.description_outlined),
                   label: Text(ctx.l10n.enpApptsReviewDocument),
                 ),
+                FilledButton(
+                  onPressed: () => _prepare(row),
+                  child: Text(ctx.l10n.enpApptsPrepareSession),
+                ),
                 if (row.text('appointmentId').isNotEmpty)
-                  FilledButton(
+                  OutlinedButton(
                     onPressed: () => openAppointmentSigning(
                       context,
                       ref,
@@ -1307,8 +1327,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       : context.l10n.enpApptsStartSession,
                 ),
               ),
-            if (_tab == 2 && row.text('appointmentId').isNotEmpty)
+            if (_tab == 2)
               FilledButton(
+                onPressed: _blocked(row) ? null : () => _prepare(row),
+                child: Text(context.l10n.enpApptsPrepareSession),
+              ),
+            if (_tab == 2 && row.text('appointmentId').isNotEmpty)
+              OutlinedButton(
                 onPressed: _blocked(row)
                     ? null
                     : () => openAppointmentSigning(

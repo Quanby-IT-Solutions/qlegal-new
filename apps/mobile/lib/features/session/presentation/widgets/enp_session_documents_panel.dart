@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
-import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
 /// Document preparation stays over the meeting so the media room stays connected.
@@ -132,53 +131,16 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
       final link = await widget.api.plotLink(widget.meetingId, doc);
       if (!mounted) return;
       setState(() => _editing = true);
-      final returned = await Navigator.of(context).push<String>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (plotContext) => Scaffold(
-            body: SessionSigningSheet(
-              title: plotContext.l10n.enpSessionDocsPlotFields,
-              isPlotting: true,
-              signUrl: link,
-              refusal: null,
-              onOutcome: (_) {},
-              onProviderReturn: (url) => Navigator.of(plotContext).pop(url),
-              onClose: () => Navigator.of(plotContext).pop(),
-            ),
-          ),
-        ),
-      );
+      final result = await runPlotter(context, link);
       if (!mounted) return;
-      final ending = returned == null ? null : DocusignReturn.parse(returned);
-      // Save/cancel/discard must never send the envelope via plot-complete.
-      if (ending?.event != null && !plotReturnSent(returned!)) {
+      if (result == PlotterResult.closedWithoutSending) {
         setState(
           () =>
               _error = context.l10n.enpSessionDocsPlottingClosedWithoutSending,
         );
         return;
       }
-      final sent = returned != null && plotReturnSent(returned);
-      final confirm =
-          sent ||
-          await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(ctx.l10n.enpSessionDocsConfirmPlotTitle),
-                  content: Text(ctx.l10n.enpSessionDocsConfirmPlotBody),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: Text(ctx.l10n.enpSessionDocsNotYet),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(ctx.l10n.enpSessionDocsYesSent),
-                    ),
-                  ],
-                ),
-              ) ==
-              true;
+      final confirm = result == PlotterResult.confirmed;
       if (!mounted || !confirm) return;
       setState(() => _editing = false);
       await widget.api.confirmPlot(widget.meetingId, doc);
