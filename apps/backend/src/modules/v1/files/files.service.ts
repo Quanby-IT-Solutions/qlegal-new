@@ -103,6 +103,7 @@ const PURPOSES = [
 	"enp_commission_certificate",
 	"profile_photo",
 	"quote_payment_proof",
+	"qredit_purchase_proof",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -534,6 +535,43 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "quote_payment_proof",
+		})
+		return { fileObjectId }
+	}
+
+	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase awaiting proof. */
+	async uploadQreditPurchaseProof(args: {
+		userId: string
+		paymentIntentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [intent] = await db
+			.select({
+				userId: paymentIntents.userId,
+				purpose: paymentIntents.purpose,
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+			})
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, args.paymentIntentId))
+			.limit(1)
+		if (!intent || intent.userId !== args.userId) {
+			throw new BadRequestException("Purchase not found")
+		}
+		if (
+			intent.purpose !== "token_purchase" ||
+			intent.provider !== "external" ||
+			intent.status !== "pending"
+		) {
+			throw new BadRequestException("This purchase does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "qredit_purchase_proof",
 		})
 		return { fileObjectId }
 	}
