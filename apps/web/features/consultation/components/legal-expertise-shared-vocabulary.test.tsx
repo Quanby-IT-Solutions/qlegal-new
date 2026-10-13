@@ -2,11 +2,15 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { LEGAL_EXPERTISE_FIELDS } from "@repo/contracts"
-
 import { EnpLegalSpecializationsCard } from "@/features/profile/components/enp-legal-specializations-card"
 
 import { LegalExpertiseFieldsPicker } from "./legal-expertise-fields-picker"
+
+const directory = vi.hoisted(() => ({ data: undefined as unknown }))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useNotaryDirectoryQuery: () => directory,
+}))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useUpdateAuthProfileMutation: () => ({
@@ -28,52 +32,46 @@ function clientOptions(): string[] {
 	return fields
 }
 
-/** What a lawyer is offered when they say what they practise. */
-async function lawyerOptions(): Promise<string[]> {
+/** What one lawyer has on their profile. */
+async function lawyerSelection(saved: string[]): Promise<string[]> {
 	const user = userEvent.setup()
-	const { unmount } = render(<EnpLegalSpecializationsCard saved={[]} />)
+	const { unmount } = render(<EnpLegalSpecializationsCard saved={saved} />)
 	await user.click(screen.getByRole("button", { name: "Edit" }))
-	const fields = screen
+	const chosen = screen
 		.getAllByRole("button")
-		.filter(button => button.hasAttribute("aria-pressed"))
+		.filter(button => button.getAttribute("aria-pressed") === "true")
 		.map(button => within(button).getByText(/./).textContent ?? "")
 		.filter(Boolean)
 	unmount()
-	return fields
+	return chosen
 }
 
 beforeEach(() => {
+	directory.data = undefined
 	vi.clearAllMocks()
 })
 
 /**
- * One list, both sides.
+ * One direction: profiles fill the picker, never the reverse.
  *
- * A client says which fields of law their concern falls under; a lawyer ticks which ones
- * they practise. Those answers are only comparable if they are drawn from the same list,
- * and they were not: the profile offered sixteen named practice areas — Civil Law, Family
- * Law, Property & Real Estate Law — while the client picked from ten grouped ones, so
- * "Civil & Family Law" matched nothing any lawyer had ever ticked.
- *
- * Rendered rather than read from source, because what matters is what each side is shown:
- * a filter applied in one picker and not the other would pass a source-level check and
- * still leave the two lists different on screen.
+ * The two lists used to be written separately — sixteen named practice areas on the
+ * profile, ten grouped ones for the client — so "Civil & Family Law" matched nothing any
+ * lawyer had ticked. Rather than keep two lists in step, the client's options are now read
+ * from the lawyers' profiles, which makes drift impossible: there is one list, and the
+ * people who practise the law own it.
  */
 describe("the fields of law on both sides of a consultation", () => {
-	it("offers a client exactly what it offers a lawyer", async () => {
-		const forClients = clientOptions()
-		const forLawyers = await lawyerOptions()
+	it("offers a client exactly what the lawyers have on their profiles", async () => {
+		const onProfile = await lawyerSelection(["Criminal Law", "Civil & Family Law"])
+		directory.data = [{ id: "l1", legalSpecializations: onProfile }]
 
-		expect(forClients).toEqual([...LEGAL_EXPERTISE_FIELDS])
-		expect(forLawyers).toEqual(forClients)
+		expect(clientOptions()).toEqual([...onProfile].sort((a, b) => a.localeCompare(b)))
 	})
 
-	it("is the grouped list, not the lawyer's old one", async () => {
-		const forLawyers = await lawyerOptions()
+	it("carries a lawyer's own addition through to the client", () => {
+		// Typed into the profile's free-text row, in nobody's preset list.
+		directory.data = [{ id: "l1", legalSpecializations: ["Maritime & Admiralty Law"] }]
 
-		expect(forLawyers).toContain("Civil & Family Law")
-		// The superseded vocabulary split this into separate entries nobody could match.
-		expect(forLawyers).not.toContain("Civil Law")
-		expect(forLawyers).not.toContain("Family Law")
+		expect(clientOptions()).toEqual(["Maritime & Admiralty Law"])
 	})
 })

@@ -20,7 +20,7 @@ import { BookNotarizationContent } from "@/features/notary-directory/components/
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
 const ENABLED_DESCRIPTION =
-	"View and download your notarized documents, request copies directly from your Electronic Notarization Professional (ENP), and access your consultation notes — all in one place."
+	"View and download your notarized documents, request copies directly from your Electronic Notaries Public (ENP), and access your consultation notes — all in one place."
 
 const ENP_ENABLED_DESCRIPTION =
 	"Upload your own documents to be notarized by another notary or reviewed by a lawyer. Track your uploads, sessions, and appointments as a principal here — your notary work stays under Appointments."

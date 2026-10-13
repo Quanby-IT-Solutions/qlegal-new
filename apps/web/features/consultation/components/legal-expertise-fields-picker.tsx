@@ -7,19 +7,22 @@ import { LEGAL_EXPERTISE_FIELDS, LEGAL_EXPERTISE_OTHER_LABELS } from "@repo/cont
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 
 /**
- * Which fields of law a consultation is about, in the client's words.
+ * Which fields of law a consultation is about.
  *
- * **Ten groups, not the lawyer's sixteen.** A lawyer tags their profile with named practice
- * areas; a client with a problem does not know whether it is Civil, Commercial or Property
- * law, so the list is grouped the way someone describing a concern would think. The two
- * free-text rows are the point of the whole thing: nobody is made to misfile their own
- * problem to get past this screen.
+ * **The lawyers' profiles are the list.** Options are the specializations lawyers on the
+ * platform have actually ticked, so every field a client can choose is one somebody
+ * practises — and the two sides cannot drift apart, because there is only one side. A
+ * lawyer who adds an area of their own appears here the moment they save it; the grouped
+ * presets stand in only while the directory is loading or empty, so the screen is never a
+ * blank list.
  *
- * The typed entries are stored as ordinary values beside the chosen ones — a lawyer's own
- * specializations have always allowed the same — so nothing downstream has to know which
- * row a field came from.
+ * The two free-text rows stay regardless: nobody is made to misfile their own problem to
+ * get past this screen, and a field nobody covers yet is worth knowing about. What a client
+ * types is stored as an ordinary value beside the chosen ones — a lawyer's own
+ * specializations have always allowed the same.
  */
 export function LegalExpertiseFieldsPicker({
 	value,
@@ -30,24 +33,30 @@ export function LegalExpertiseFieldsPicker({
 	onChange: (value: string[]) => void
 	disabled?: boolean
 }) {
-	const preset = new Set<string>(LEGAL_EXPERTISE_FIELDS)
-	const selected = new Set(value.filter(field => preset.has(field)))
+	// Lawyers taking consultations, and the fields they say they practise.
+	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose: "consultation" })
+	const offered = React.useMemo(() => {
+		const fields = (lawyersQuery.data ?? []).flatMap(lawyer => lawyer.legalSpecializations ?? [])
+		const unique = [...new Set(fields.map(field => field.trim()).filter(Boolean))].sort((a, b) =>
+			a.localeCompare(b)
+		)
+		return unique.length > 0 ? unique : [...LEGAL_EXPERTISE_FIELDS]
+	}, [lawyersQuery.data])
+
+	const offeredSet = new Set(offered)
+	const selected = new Set(value.filter(field => offeredSet.has(field)))
 
 	// The two rows are free text, so they live here; what leaves the component is one list.
 	const [otherPracticeAreas, setOtherPracticeAreas] = React.useState("")
 	const [otherExpertise, setOtherExpertise] = React.useState("")
 
-	function emit(next: {
-		chosen?: Set<string>
-		practiceAreas?: string
-		expertise?: string
-	}): void {
+	function emit(next: { chosen?: Set<string>; practiceAreas?: string; expertise?: string }): void {
 		const chosen = next.chosen ?? selected
 		const typed = [
 			(next.practiceAreas ?? otherPracticeAreas).trim(),
 			(next.expertise ?? otherExpertise).trim(),
 		].filter(Boolean)
-		onChange([...LEGAL_EXPERTISE_FIELDS.filter(field => chosen.has(field)), ...typed])
+		onChange([...offered.filter(field => chosen.has(field)), ...typed])
 	}
 
 	function toggle(field: string, checked: boolean): void {
@@ -67,7 +76,7 @@ export function LegalExpertiseFieldsPicker({
 			</div>
 
 			<div className="grid gap-2 sm:grid-cols-2">
-				{LEGAL_EXPERTISE_FIELDS.map(field => {
+				{offered.map(field => {
 					const id = `legal-expertise-${field.toLowerCase().replace(/[^a-z]+/g, "-")}`
 					return (
 						<div key={field} className="flex items-start gap-2.5">
