@@ -76,6 +76,10 @@ export const env = createEnv({
 			value => (value === "" ? undefined : value),
 			z.string().min(1).optional()
 		),
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
 		/** GA4 measurement ID (e.g. G-R41ZVFL9HC). Unset skips the Google tag. */
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: z.preprocess(
 			value => (value === "" ? undefined : value),
@@ -127,6 +131,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID,
 		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID: process.env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID,
 		NEXT_PUBLIC_GOOGLE_ADS_NOTARIZE_START_LABEL:

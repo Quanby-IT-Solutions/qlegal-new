@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { EnsCommissionAnnouncement } from "./ens-commission-announcement"
 
 vi.mock("@/env", () => ({
-	env: { NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: "test-notarioph-playback-id" },
+	env: {
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: "test-notarioph-playback-id",
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: "test-qlegal-playback-id",
+	},
 }))
 
 vi.mock("@mux/mux-player-react", () => ({

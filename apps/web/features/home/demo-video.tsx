@@ -11,13 +11,13 @@ import { env } from "@/env"
 /**
  * Product demo on the landing page (`#demo`).
  *
- * Streams via Mux adaptive HLS (`NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID`, with a
+ * Streams via Mux adaptive HLS (`NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID`, with a
  * built-in default). Optional YouTube override: set `YOUTUBE_DEMO_ID`.
  */
 const YOUTUBE_DEMO_ID = ""
 const MUX_ACCENT = "#2F6BFF"
-/** Public Mux Playback ID for the landing demo (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
-const DEFAULT_MUX_PLAYBACK_ID = "IcPesnhkcnLt1nlTBnMAbS5DMQEPKMwj02GPP02Nuis2o"
+/** Public Mux Playback ID for the landing demo (override with NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID). */
+const DEFAULT_MUX_PLAYBACK_ID = "NpUs9RSJq1ZTj15xY02eJnc6nc3nPhcpy02szIhcCYTzA"
 
 export function DemoVideo() {
 	const playerRef = useRef<ComponentRef<typeof MuxPlayer>>(null)
@@ -46,7 +46,8 @@ export function DemoVideo() {
 		setIsMuted(nextMuted)
 	}, [])
 
-	const muxPlaybackId = env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() || DEFAULT_MUX_PLAYBACK_ID
+	const muxPlaybackId =
+		env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID?.trim() || DEFAULT_MUX_PLAYBACK_ID
 	// First video frame at full width, so the poster matches what autoplay paints a moment later.
 	const muxPosterSrc = `https://image.mux.com/${muxPlaybackId}/thumbnail.webp?width=1920&time=0`
 	// `mute=1` is required for autoplay, and YouTube needs `playlist=<id>` to honour `loop=1`.

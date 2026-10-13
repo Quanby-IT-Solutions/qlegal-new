@@ -67,8 +67,8 @@ const trainingSlides = [
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	const [activeTab, setActiveTab] = useState<string | null>("video")
 	const playbackId =
-		env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() ||
-		"IcPesnhkcnLt1nlTBnMAbS5DMQEPKMwj02GPP02Nuis2o"
+		env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID?.trim() ||
+		"NpUs9RSJq1ZTj15xY02eJnc6nc3nPhcpy02szIhcCYTzA"
 
 	useEffect(() => {
 		const activateAnnouncement = () => {
