@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
@@ -13,6 +13,11 @@ import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.j
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getPasswordPolicyError,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+} from "./password-policy.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -569,6 +574,35 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+const PASSWORD_POLICY_FIELD_BY_PATH: Record<string, "password" | "newPassword"> = {
+	"/sign-up/email": "password",
+	"/reset-password": "newPassword",
+	"/change-password": "newPassword",
+}
+
+function passwordPolicyPlugin() {
+	return {
+		id: "password-policy",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return Boolean(context.path && context.path in PASSWORD_POLICY_FIELD_BY_PATH)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const field = PASSWORD_POLICY_FIELD_BY_PATH[ctx.path]
+						if (!field) return
+						const password = (ctx.body as Record<string, unknown> | undefined)?.[field]
+						if (typeof password !== "string") return
+						const message = getPasswordPolicyError(password)
+						if (message) throw new APIError("BAD_REQUEST", { message })
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -761,6 +795,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			minPasswordLength: PASSWORD_MIN_LENGTH,
+			maxPasswordLength: PASSWORD_MAX_LENGTH,
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
@@ -829,6 +865,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			passwordPolicyPlugin(),
 			emailSignUpHandoffPlugin(),
 			openAPI({
 				path: "/reference",
