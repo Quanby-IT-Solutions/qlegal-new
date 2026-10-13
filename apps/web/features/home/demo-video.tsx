@@ -17,7 +17,7 @@ import { env } from "@/env"
 const YOUTUBE_DEMO_ID = ""
 const MUX_ACCENT = "#2F6BFF"
 /** Public Mux Playback ID for the landing demo (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
-const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"
+const DEFAULT_MUX_PLAYBACK_ID = "IcPesnhkcnLt1nlTBnMAbS5DMQEPKMwj02GPP02Nuis2o"
 
 export function DemoVideo() {
 	const playerRef = useRef<ComponentRef<typeof MuxPlayer>>(null)

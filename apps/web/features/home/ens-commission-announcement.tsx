@@ -6,6 +6,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { Calendar03Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import MuxPlayer from "@mux/mux-player-react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import {
@@ -17,7 +18,9 @@ import {
 } from "@/core/components/ui/carousel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { MUX_ACCENT, resolveMuxPosterSrc } from "@/features/home/lib/home-demo-video-config"
 import { notarioEvents } from "@/features/home/lib/notario-events"
+import { env } from "@/env"
 
 const slides = [
 	{
@@ -63,6 +66,9 @@ const trainingSlides = [
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	const [activeTab, setActiveTab] = useState<string | null>("video")
+	const playbackId =
+		env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() ||
+		"IcPesnhkcnLt1nlTBnMAbS5DMQEPKMwj02GPP02Nuis2o"
 
 	useEffect(() => {
 		const activateAnnouncement = () => {
@@ -133,17 +139,17 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
-						<video
-							controls
+						<MuxPlayer
+							playbackId={playbackId}
+							streamType="on-demand"
+							poster={resolveMuxPosterSrc(playbackId)}
+							metadata={{ video_title: "NotarioPH: The Future Needs You" }}
+							accentColor={MUX_ACCENT}
 							playsInline
 							preload="none"
 							aria-label="NotarioPH: The Future Needs You"
 							className="aspect-video w-full rounded-xl bg-[var(--brand-navy)]"
-							src="/videos/notarioph-the-future-needs-you.mp4"
-						>
-							Your browser does not support video playback.{" "}
-							<a href="/videos/notarioph-the-future-needs-you.mp4">Download the video</a>.
-						</video>
+						/>
 						<p className="text-muted-foreground mt-3 text-center text-xs">
 							NotarioPH: The Future Needs You
 						</p>

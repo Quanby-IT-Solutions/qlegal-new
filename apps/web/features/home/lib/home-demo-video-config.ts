@@ -6,7 +6,7 @@ export const YOUTUBE_DEMO_ID = ""
 export const MUX_ACCENT = "#2f6bff"
 
 /** Public Mux Playback ID (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
-export const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"
+export const DEFAULT_MUX_PLAYBACK_ID = "IcPesnhkcnLt1nlTBnMAbS5DMQEPKMwj02GPP02Nuis2o"
 
 export function resolveMuxPlaybackId(): string {
 	return env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() || DEFAULT_MUX_PLAYBACK_ID
