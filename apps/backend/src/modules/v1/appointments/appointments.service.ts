@@ -5394,6 +5394,7 @@ export class AppointmentsService {
 	 * caller can walk past sessions it keeps.
 	 *
 	 * Legacy commission hearings are excluded; `CommissionHearingsService` owns their lifecycle.
+	 * In-person sessions are excluded; the notarial-book publish ends them.
 	 */
 	async listAbandonedSessionCandidates(
 		now = new Date(),
@@ -5411,6 +5412,10 @@ export class AppointmentsService {
 				and(
 					eq(appointments.status, "in_session"),
 					ne(appointments.kind, "commission_hearing"),
+					// In-person sessions have no video room, so "nobody connected" is always true for
+					// them; their end belongs to the notarial-book publish, which also writes the
+					// registry entry and bills. Only sessions with a video room are swept.
+					ne(appointments.sessionMode, "in_person"),
 					after
 						? sql`(${appointments.scheduledAt}, ${appointments.id}) > (${after.scheduledAt}, ${after.id})`
 						: undefined,

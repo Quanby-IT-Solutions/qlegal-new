@@ -1,3 +1,5 @@
+import { PgDialect } from "drizzle-orm/pg-core"
+
 import { AppointmentsService } from "./appointments.service"
 
 // PAL-127: DB-level behaviour of ending an abandoned session. The service is built without its
@@ -10,12 +12,17 @@ jest.mock("@/config/env.config", () => ({
 const updateReturning = jest.fn()
 const insertValues = jest.fn()
 const selectQueue: unknown[][] = []
+const whereArgs: unknown[] = []
 
 jest.mock("@/common/database/database.client", () => {
 	const selectChain = () => {
 		const chain: Record<string, unknown> = {}
-		for (const m of ["from", "where", "orderBy", "innerJoin", "leftJoin"]) {
+		for (const m of ["from", "orderBy", "innerJoin", "leftJoin"]) {
 			chain[m] = () => chain
+		}
+		chain.where = (w: unknown) => {
+			whereArgs.push(w)
+			return chain
 		}
 		chain.limit = () => Promise.resolve(selectQueue.shift() ?? [])
 		// Awaiting the chain directly (no .limit) resolves too.
@@ -156,6 +163,17 @@ describe("AppointmentsService.listAbandonedSessionCandidates", () => {
 			candidates: [{ appointmentId: "nodur", liveRoomNames: [], openParticipantSessions: 0 }],
 			next: null,
 		})
+	})
+
+	it("never selects in-person sessions (no video room; the notarial-book publish ends them)", async () => {
+		whereArgs.length = 0
+		selectQueue.push([])
+		const { svc } = build()
+		await svc.listAbandonedSessionCandidates(new Date("2026-10-09T06:30:00.000Z"))
+
+		const { sql: compiled, params } = new PgDialect().sqlToQuery(whereArgs[0] as never)
+		expect(compiled).toMatch(/"session_mode" <> \$\d+/)
+		expect(params).toContain("in_person")
 	})
 
 	it("returns a cursor after the last row of a full page, even when no row on it is due", async () => {
