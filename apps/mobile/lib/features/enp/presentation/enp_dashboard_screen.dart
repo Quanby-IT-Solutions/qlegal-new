@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/core/config/app_config.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
@@ -125,7 +126,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   builder: (ctx) => Scaffold(
                     body: NotarizedPdfViewerScreen(
                       path: file.path,
-                      title: 'ENP Certificate',
+                      title: ctx.l10n.enpDashCertificateTitle,
                       onBack: () => Navigator.pop(ctx),
                     ),
                   ),
@@ -183,43 +184,47 @@ class _DashboardState extends ConsumerState<_Dashboard>
         borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: EnpTheme.border),
       ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: BoxConstraints(minHeight: minHeight),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      label.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: .6,
-                        color: EnpTheme.muted,
+      child: Semantics(
+        container: true,
+        button: onTap != null,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: BoxConstraints(minHeight: minHeight),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .6,
+                          color: EnpTheme.muted,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: EnpTheme.primary.withValues(alpha: .1),
-                      borderRadius: BorderRadius.circular(8),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: EnpTheme.primary.withValues(alpha: .1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(icon, size: 18, color: EnpTheme.primary),
                     ),
-                    child: Icon(icon, size: 18, color: EnpTheme.primary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ...children,
-            ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...children,
+              ],
+            ),
           ),
         ),
       ),
@@ -264,7 +269,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
             onPressed: () => ref.invalidate(enpDashboardProvider),
-            child: const Text('Try again'),
+            child: Text(context.l10n.enpDashTryAgain),
           ),
         ),
       ]);
@@ -304,9 +309,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Portal guide',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          Text(
+            ctx.l10n.enpDashPortalGuide,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 16),
           _copy(
@@ -314,7 +319,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: Text(ctx.l10n.enpDashClose),
           ),
         ],
       ),
@@ -323,8 +328,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
   @override
   Widget build(BuildContext context) {
     if (!widget.profile.isEnp) {
-      return const Center(
-        child: Text('Dashboard is available to ENP accounts.'),
+      return Center(
+        child: Text(context.l10n.enpDashNotEnpAccount),
       );
     }
     final state = ref.watch(enpDashboardProvider);
@@ -341,7 +346,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         shape: const Border(bottom: BorderSide(color: EnpTheme.border)),
         actions: [
           IconButton(
-            tooltip: 'Account settings',
+            tooltip: context.l10n.enpDashAccountSettings,
             onPressed: () => context.push(AppRoutes.settings),
             icon: const Icon(Icons.account_circle, color: EnpTheme.primary),
           ),
@@ -373,7 +378,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 child: OutlinedButton.icon(
                   onPressed: _guide,
                   icon: const Icon(Icons.help_outline, size: 16),
-                  label: const Text('Portal guide'),
+                  label: Text(context.l10n.enpDashPortalGuide),
                 ),
               ),
               const SizedBox(height: 32),
@@ -441,7 +446,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
       for (final notice in d.list('maintenance'))
         _tile('Upcoming Maintenance Windows', Icons.build_outlined, [
           Text(
-            '${notice['title']}',
+            (notice['title']).toString(),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           _copy(
@@ -631,9 +636,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
           ),
           if (d.missingCredentials.isNotEmpty) ...[
             const SizedBox(height: 16),
-            const Text(
-              'Missing fields:',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            Text(
+              context.l10n.enpDashMissingFields,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
             for (final missing in d.missingCredentials) _copy('• $missing'),
             const SizedBox(height: 16),
@@ -641,7 +646,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
               alignment: Alignment.centerLeft,
               child: FilledButton(
                 onPressed: () => _web('/profile?focus=notarial'),
-                child: const Text('Complete ENP Profile'),
+                child: Text(context.l10n.enpDashCompleteProfile),
               ),
             ),
           ],
@@ -693,14 +698,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
           if (canView) ...[
             FilledButton(
               onPressed: _certificateBusy ? null : () => _certificate(),
-              child: const Text('View'),
+              child: Text(context.l10n.enpDashCertView),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _certificateBusy
                   ? null
                   : () => _certificate(share: true),
-              child: const Text('Download'),
+              child: Text(context.l10n.enpDashCertDownload),
             ),
           ],
           if (lms)
@@ -710,7 +715,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 OutlinedButton(
                   onPressed: () =>
                       _web('https://qlearns.com/student/certificates'),
-                  child: const Text('NotarioPH ENP Course'),
+                  child: Text(context.l10n.enpDashCertCourse),
                 ),
                 OutlinedButton(
                   onPressed: _certificateBusy
@@ -723,7 +728,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           if (cert['publicVerifyUrl'] is String)
             OutlinedButton(
               onPressed: () => _web(cert['publicVerifyUrl'] as String),
-              child: const Text('Verify'),
+              child: Text(context.l10n.enpDashCertVerify),
             ),
         ],
         minHeight: 360,
@@ -758,7 +763,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 : 'Complete liveness check and upload a valid government ID to unlock notarization and registry features.',
           ),
           if (verified && p['identityDedupeEnrolled'] == true)
-            const Text('Face authentication enabled'),
+            Text(context.l10n.enpDashFaceAuthEnabled),
           if (duplicate && p['identityBlockedReference'] != null)
             _copy('Reference: ${p['identityBlockedReference']}'),
           const SizedBox(height: 16),
@@ -844,9 +849,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     width: 2,
                   ),
                 ),
-                child: const Text(
-                  'Q',
-                  style: TextStyle(
+                child: Text(
+                  context.l10n.enpDashQreditSymbol,
+                  style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                     color: EnpTheme.primary,
@@ -858,16 +863,16 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'AVAILABLE QREDITS',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.enpDashAvailableQredits,
+                      style: const TextStyle(
                         fontSize: 12,
                         color: EnpTheme.muted,
                         letterSpacing: .5,
                       ),
                     ),
                     Text(
-                      '${tokens['availableTokens'] ?? 0}',
+                      (tokens['availableTokens'] ?? 0).toString(),
                       style: const TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.bold,
@@ -893,9 +898,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
                         '${tokens['fromCancellationTokens']} from cancelled bookings',
                       ),
                     if (!enabled && !grant)
-                      const Text(
-                        'Coming soon. Qredit purchases will be available soon. Thanks for your patience — we’ll open buying shortly.',
-                        style: TextStyle(
+                      Text(
+                        context.l10n.enpDashQreditsComingSoon,
+                        style: const TextStyle(
                           fontSize: 12,
                           color: EnpTheme.muted,
                           height: 1.5,
@@ -986,7 +991,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         if (hearing['lobbyPath'] is String)
           FilledButton(
             onPressed: () => _web(hearing['lobbyPath'] as String),
-            child: const Text('Open hearing lobby'),
+            child: Text(context.l10n.enpDashOpenHearingLobby),
           ),
       ]),
     ];

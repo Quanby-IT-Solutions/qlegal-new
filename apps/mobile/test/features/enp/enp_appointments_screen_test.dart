@@ -268,6 +268,8 @@ void main() {
     Map<String, dynamic>? body;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppL10n.supportedLocales,
         home: EnpQuoteSheet(
           record: EnpRecord(
             review({'appointmentPurpose': 'consultation', 'status': 'pending'}),

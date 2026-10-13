@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 
 const chartColors = EnpTheme.chartColors;
@@ -35,9 +36,12 @@ class DashboardDonut extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Text(
-                      'TOTAL',
-                      style: TextStyle(fontSize: 10, color: EnpTheme.muted),
+                    Text(
+                      context.l10n.enpChartsTotal,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: EnpTheme.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -62,12 +66,15 @@ class DashboardDonut extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${items[i]['label']}',
+                    items[i]['label'].toString(),
                     style: const TextStyle(fontSize: 12, color: EnpTheme.muted),
                   ),
                 ),
                 Text(
-                  '${items[i]['value']} / ${((items[i]['value'] as num) / total * 100).round()}%',
+                  context.l10n.enpChartsValueShare(
+                    items[i]['value'].toString(),
+                    ((items[i]['value'] as num) / total * 100).round(),
+                  ),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -125,7 +132,10 @@ class DashboardBars extends StatelessWidget {
           for (final v in values)
             Expanded(
               child: Tooltip(
-                message: '${DateFormat('MMM').format(v.month)}: ₱${v.amount}',
+                message: context.l10n.enpChartsBarTooltip(
+                  DateFormat('MMM').format(v.month),
+                  v.amount.toString(),
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [

@@ -10655,6 +10655,1176 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'This message wasn\'t sent because it contains words that can\'t be used in messages. Your text is still here to edit.'**
   String get msgBlockedSentUnnamed;
+
+  /// ENP appointments screen: label of the reason field in the reject and cancel dialogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get enpApptsReason;
+
+  /// ENP appointments screen: dismisses the reject/cancel-quote dialog without acting.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep request'**
+  String get enpApptsKeepRequest;
+
+  /// ENP appointments screen: confirm button in the reason and confirm-appointment dialogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get enpApptsConfirm;
+
+  /// ENP appointments screen: title of the dialog confirming a pending appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm appointment?'**
+  String get enpApptsConfirmTitle;
+
+  /// ENP appointments screen: body of the confirm-appointment dialog, client name then schedule on two lines.
+  ///
+  /// In en, this message translates to:
+  /// **'{client}\n{date}'**
+  String enpApptsConfirmBody(String client, String date);
+
+  /// ENP appointments screen: title and confirm button of the cancel-appointment dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel appointment'**
+  String get enpApptsCancelAppointment;
+
+  /// ENP appointments screen: explains what cancelling does, including that online payment becomes credit and is not refunded.
+  ///
+  /// In en, this message translates to:
+  /// **'You are about to cancel {client} · {title}. Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash.'**
+  String enpApptsCancelBody(String client, String title);
+
+  /// ENP appointments screen: dismisses the cancel-appointment dialog without cancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep appointment'**
+  String get enpApptsKeepAppointment;
+
+  /// ENP appointments screen: label of the free-text field shown when the cancel reason is Other.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell us more'**
+  String get enpApptsTellUsMore;
+
+  /// ENP appointments screen: app bar title of the plain details page for a row.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment details'**
+  String get enpApptsDetailsTitle;
+
+  /// ENP appointments screen: details page line naming the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Client: {name}'**
+  String enpApptsDetailClient(String name);
+
+  /// ENP appointments screen: details page line naming the session mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Session: {mode}'**
+  String enpApptsDetailSession(String mode);
+
+  /// ENP appointments screen: details page line with the quoted total in pesos.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted total: ₱{amount}'**
+  String enpApptsDetailQuotedTotal(String amount);
+
+  /// ENP appointments screen: heading above the signatory list on the in-person session details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing progress'**
+  String get enpApptsSigningProgress;
+
+  /// ENP appointments screen: one signatory row subtitle, the signer's role and whether they have signed.
+  ///
+  /// In en, this message translates to:
+  /// **'{role} · {status}'**
+  String enpApptsSignerRoleStatus(String role, String status);
+
+  /// ENP appointments screen: signatory status when the person has not signed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get enpApptsPending;
+
+  /// ENP appointments screen: opens the session's document from the details page.
+  ///
+  /// In en, this message translates to:
+  /// **'Review document'**
+  String get enpApptsReviewDocument;
+
+  /// ENP appointments screen: opens the signing screen for an in-person session.
+  ///
+  /// In en, this message translates to:
+  /// **'Open signing'**
+  String get enpApptsOpenSigning;
+
+  /// ENP appointments screen: shown when an in-person session has no appointment to sign yet.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is still being prepared. Complete document plotting in the web portal before opening signing here.'**
+  String get enpApptsSessionPreparing;
+
+  /// ENP appointments screen: label before the upload-period filter chips (All time, Today, ...).
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get enpApptsUploaded;
+
+  /// ENP appointments screen: title of the guide bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointments guide'**
+  String get enpApptsGuideTitle;
+
+  /// ENP appointments screen: three-step guide shown in the guide bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.'**
+  String get enpApptsGuideBody;
+
+  /// ENP appointments screen: closes the guide bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpApptsClose;
+
+  /// ENP appointments screen: file size under an uploaded document's name.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} KB'**
+  String enpApptsFileSizeKb(String size);
+
+  /// ENP appointments screen: opens an uploaded document for review.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get enpApptsReview;
+
+  /// ENP appointments screen: tooltip of the download icon next to an uploaded document.
+  ///
+  /// In en, this message translates to:
+  /// **'Download or share document'**
+  String get enpApptsDownloadShare;
+
+  /// ENP appointments screen: screen-reader label of an uploaded document shown as an image in the full-screen viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Document image: {name}'**
+  String enpApptsDocumentImageLabel(String name);
+
+  /// ENP appointments screen: heading of the Qredit cost estimate on an upload card.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated session Qredits'**
+  String get enpApptsEstimateTitle;
+
+  /// ENP appointments screen: shown when the Qredit estimate failed to load.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate unavailable. Refresh to try again.'**
+  String get enpApptsEstimateUnavailable;
+
+  /// ENP appointments screen: shown while the Qredit estimate loads.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading estimate…'**
+  String get enpApptsEstimateLoading;
+
+  /// ENP appointments screen: label of the total row in the Qredit estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get enpApptsTotal;
+
+  /// ENP appointments screen: the estimate's total, in Qredits.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} Qredits'**
+  String enpApptsQreditsAmount(String amount);
+
+  /// ENP appointments screen: the notary's available Qredits under the estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance: {amount} Qredits'**
+  String enpApptsBalance(String amount);
+
+  /// ENP appointments screen: Qredit debt owed, shown in the error colour under the estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Outstanding: {amount} Qredits'**
+  String enpApptsOutstanding(String amount);
+
+  /// ENP appointments screen: one-line summary under an upload card; pool and quoted are optional suffixes or empty.
+  ///
+  /// In en, this message translates to:
+  /// **'From {client}{pool} · {created} · {mode}{quoted}'**
+  String enpApptsReviewMeta(
+    String client,
+    String pool,
+    String created,
+    String mode,
+    String quoted,
+  );
+
+  /// ENP appointments screen: suffix on the upload summary when the upload is still open to every notary.
+  ///
+  /// In en, this message translates to:
+  /// **' · shared pool'**
+  String get enpApptsSharedPoolSuffix;
+
+  /// ENP appointments screen: suffix on the upload summary once a quote was sent.
+  ///
+  /// In en, this message translates to:
+  /// **' · ₱{amount} quoted'**
+  String enpApptsQuotedSuffix(String amount);
+
+  /// ENP appointments screen: opens a chat with the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get enpApptsMessages;
+
+  /// ENP appointments screen: opens the details for an upload or session card.
+  ///
+  /// In en, this message translates to:
+  /// **'View details'**
+  String get enpApptsViewDetails;
+
+  /// ENP appointments screen: opens the quote sheet for an upload or session.
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote'**
+  String get enpApptsSendQuote;
+
+  /// ENP appointments screen: opens the session lobby for an approved meeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Open session'**
+  String get enpApptsOpenSession;
+
+  /// ENP appointments screen: jumps to the in-person sessions tab from an approved upload.
+  ///
+  /// In en, this message translates to:
+  /// **'In-person sessions'**
+  String get enpApptsInPersonSessions;
+
+  /// ENP appointments screen: heading of the notice on an upload nobody has claimed.
+  ///
+  /// In en, this message translates to:
+  /// **'New client upload'**
+  String get enpApptsNewUploadTitle;
+
+  /// ENP appointments screen: explains that approving claims the upload exclusively.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve this upload to claim it exclusively, then send a quote.'**
+  String get enpApptsNewUploadBody;
+
+  /// ENP appointments screen: shown when the notary approved this upload before and cannot approve again.
+  ///
+  /// In en, this message translates to:
+  /// **'You have already approved this upload once.'**
+  String get enpApptsAlreadyApproved;
+
+  /// ENP appointments screen: shown when the notary already holds an exclusive upload.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or release an active approval before claiming another upload.'**
+  String get enpApptsFinishActiveApproval;
+
+  /// ENP appointments screen: session card line with the start time and length in minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} · {minutes} min'**
+  String enpApptsSessionTimeAndDuration(String date, int minutes);
+
+  /// ENP appointments screen: signatory status on a session card when the person has not signed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending signature'**
+  String get enpApptsPendingSignature;
+
+  /// ENP appointments screen: one signatory line on a session card, name and signing status.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {status}'**
+  String enpApptsSignatoryLine(String name, String status);
+
+  /// ENP appointments screen: shown to accounts that are not ENPs.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointments are available to ENP accounts.'**
+  String get enpApptsNotEnp;
+
+  /// ENP appointments screen: shown when the appointments module is switched off.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointments are temporarily paused on this platform.'**
+  String get enpApptsPaused;
+
+  /// ENP appointments screen: page heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointments'**
+  String get enpApptsTitle;
+
+  /// ENP appointments screen: one-sentence intro under the page heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your schedule in one place. View upcoming sessions, track appointments, and manage requests with ease.'**
+  String get enpApptsSubtitle;
+
+  /// ENP appointments screen: opens the guide bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Guides'**
+  String get enpApptsGuides;
+
+  /// ENP appointments screen: filter button showing the current status filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter: {status}'**
+  String enpApptsFilterLabel(String status);
+
+  /// ENP appointments screen: intro line on the in-person sessions tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Track in-person sessions and each participant’s signing progress.'**
+  String get enpApptsInPersonHint;
+
+  /// ENP appointments screen: second line of the empty state.
+  ///
+  /// In en, this message translates to:
+  /// **'Try another filter or pull down to refresh.'**
+  String get enpApptsTryAnotherFilter;
+
+  /// ENP appointments screen: previous page of sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get enpApptsPrevious;
+
+  /// ENP appointments screen: next page of sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get enpApptsNext;
+
+  /// ENP appointments screen: pager position between Previous and Next.
+  ///
+  /// In en, this message translates to:
+  /// **'{page} of {pages}'**
+  String enpApptsPageOf(int page, int pages);
+
+  /// ENP appointments screen: tooltip of the close button on the filter sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close filters'**
+  String get enpApptsCloseFilters;
+
+  /// ENP quote document type picker: label above the picker button.
+  ///
+  /// In en, this message translates to:
+  /// **'Document type'**
+  String get enpQuoteDocTypeLabel;
+
+  /// ENP quote document type picker: placeholder on the picker button and title of the picker dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Select document type'**
+  String get enpQuoteDocTypeSelect;
+
+  /// ENP quote document type picker: tooltip of the close icon in the picker dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpQuoteDocTypeClose;
+
+  /// ENP quote document type picker: hint text in the picker's search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search document types…'**
+  String get enpQuoteDocTypeSearchHint;
+
+  /// ENP quote document type picker: shown when the search matches nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'No document type found.'**
+  String get enpQuoteDocTypeNoMatch;
+
+  /// ENP dashboard charts: caption under the number in the centre of the donut chart.
+  ///
+  /// In en, this message translates to:
+  /// **'TOTAL'**
+  String get enpChartsTotal;
+
+  /// ENP dashboard charts: legend row on the donut, count then share of the total.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} / {percent}%'**
+  String enpChartsValueShare(String value, int percent);
+
+  /// ENP dashboard charts: tooltip on a monthly earnings bar.
+  ///
+  /// In en, this message translates to:
+  /// **'{month}: ₱{amount}'**
+  String enpChartsBarTooltip(String month, String amount);
+
+  /// ENP shell — bottom-navigation label for the notary or lawyer's home dashboard tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard'**
+  String get enpShellDashboard;
+
+  /// ENP shell — bottom-navigation label for the notary or lawyer's appointments tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointments'**
+  String get enpShellAppointments;
+
+  /// ENP shell — shown in place of the appointments screen when no signed-in profile is available.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to view appointments.'**
+  String get enpShellSignInToView;
+
+  /// ENP shell — shown in place of the appointments screen when the signed-in profile fails to load.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load your profile.'**
+  String get enpShellProfileError;
+
+  /// ENP appointment detail — button a notary taps to approve (claim) an open request.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get enpDetailApprove;
+
+  /// ENP appointment detail — button that sends the price quote to the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote'**
+  String get enpDetailSendQuote;
+
+  /// ENP appointment detail — button that cancels the appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel appointment'**
+  String get enpDetailCancelAppointment;
+
+  /// ENP appointment detail — button that opens the session lobby so the meeting can start.
+  ///
+  /// In en, this message translates to:
+  /// **'Start meeting'**
+  String get enpDetailStartMeeting;
+
+  /// ENP appointment detail — button that opens the session lobby before the meeting is ready to start.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare lobby'**
+  String get enpDetailPrepareLobby;
+
+  /// ENP appointment detail — button that rejoins a meeting already in session.
+  ///
+  /// In en, this message translates to:
+  /// **'Join meeting'**
+  String get enpDetailJoinMeeting;
+
+  /// ENP appointment detail — button that opens the in-person (IEN) signing session.
+  ///
+  /// In en, this message translates to:
+  /// **'Open IEN session'**
+  String get enpDetailOpenIenSession;
+
+  /// ENP appointment detail — button and dialog title for viewing the quote the client has been sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Review quote'**
+  String get enpDetailReviewQuote;
+
+  /// ENP appointment detail — heading for the list of each signer's meeting time, and the title of the reschedule dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer schedules'**
+  String get enpDetailSignerSchedules;
+
+  /// ENP appointment detail — small note under the signer schedules explaining the notary signs after the signers.
+  ///
+  /// In en, this message translates to:
+  /// **'You sign last in each signer meeting.'**
+  String get enpDetailSignLastNote;
+
+  /// ENP appointment detail — button that opens the dialog to change signer meeting times.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit schedules'**
+  String get enpDetailEditSchedules;
+
+  /// ENP appointment detail — warning in the reschedule dialog when the meeting is already live.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating schedules closes the live meeting and charges 1 Qredit.'**
+  String get enpDetailRescheduleChargeWarning;
+
+  /// ENP appointment detail — confirm button in the reschedule dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Save schedules'**
+  String get enpDetailSaveSchedules;
+
+  /// ENP appointment detail — button and dialog title for choosing in-person or remote appearance for each signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer setup'**
+  String get enpDetailSignerSetup;
+
+  /// ENP appointment detail — note under the Recording row explaining who can access the recording.
+  ///
+  /// In en, this message translates to:
+  /// **'Only parties who opted in can access the session recording after the meeting.'**
+  String get enpDetailRecordingAccessNote;
+
+  /// ENP appointment detail — shown in the Documents card when the request has no files.
+  ///
+  /// In en, this message translates to:
+  /// **'No documents attached.'**
+  String get enpDetailNoDocuments;
+
+  /// ENP appointment detail — subtitle of the Documents card on an upload request.
+  ///
+  /// In en, this message translates to:
+  /// **'Files attached to this upload.'**
+  String get enpDetailFilesAttachedUpload;
+
+  /// ENP appointment detail — button that opens the dialog to invite an extra signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite Witness / Principal'**
+  String get enpDetailInviteWitnessPrincipalButton;
+
+  /// ENP appointment detail — label shown when a previously saved payment credit was used for this appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved payment applied'**
+  String get enpDetailSavedPaymentApplied;
+
+  /// ENP appointment detail — button and dialog title for viewing the payment breakdown of an ended appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment receipt'**
+  String get enpDetailPaymentReceipt;
+
+  /// ENP appointment detail — shown in the Payment and changes card when nothing has changed.
+  ///
+  /// In en, this message translates to:
+  /// **'No payment changes are recorded for this appointment yet.'**
+  String get enpDetailNoPaymentChanges;
+
+  /// ENP appointment detail — line in the quote dialog saying the notary is waiting on the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the client to review and pay.'**
+  String get enpDetailWaitingClientPay;
+
+  /// ENP appointment detail — title of the invite dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite Witness or Principal'**
+  String get enpDetailInviteDialogTitle;
+
+  /// ENP appointment detail — label of the email field in the invite and signer setup dialogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get enpDetailEmail;
+
+  /// ENP appointment detail — label of the role dropdown (Witness or Principal) in the invite dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get enpDetailRole;
+
+  /// ENP appointment detail — label of the dropdown choosing remote or in-person appearance for a signer. Not the app theme setting.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get enpDetailAppearance;
+
+  /// ENP appointment detail — label of the dropdown choosing the notary's own remote or in-person appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP appearance'**
+  String get enpDetailEnpAppearance;
+
+  /// ENP appointment detail — appearance option: the signer joins remotely (REN, remote electronic notarization) through a meeting link.
+  ///
+  /// In en, this message translates to:
+  /// **'REN — meeting link'**
+  String get enpDetailRenMeetingLink;
+
+  /// ENP appointment detail — appearance option: the signer is physically present (IEN, in-person electronic notarization) and uses a signing link.
+  ///
+  /// In en, this message translates to:
+  /// **'IEN — signing link'**
+  String get enpDetailIenSigningLink;
+
+  /// ENP appointment detail — notary appearance option: remote electronic notarization.
+  ///
+  /// In en, this message translates to:
+  /// **'REN — remote'**
+  String get enpDetailRenRemote;
+
+  /// ENP appointment detail — notary appearance option: in-person electronic notarization.
+  ///
+  /// In en, this message translates to:
+  /// **'IEN — in person'**
+  String get enpDetailIenInPerson;
+
+  /// ENP appointment detail — invite dialog button that copies the join link instead of emailing it.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy invite link'**
+  String get enpDetailCopyInviteLink;
+
+  /// ENP appointment detail — invite dialog button that emails the invitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Send invite'**
+  String get enpDetailSendInvite;
+
+  /// ENP appointment detail — intro text in the signer setup dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose IEN or REN for each signer. Saving may send invite emails to new signers.'**
+  String get enpDetailSignerSetupIntro;
+
+  /// ENP appointment detail — confirm button in the signer setup dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Save signer setup'**
+  String get enpDetailSaveSignerSetup;
+
+  /// ENP appointment detail — button at the top that returns to the appointments list.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to appointments'**
+  String get enpDetailBackToAppointments;
+
+  /// ENP appointment detail — button that reloads the appointment after a load error.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get enpDetailRetry;
+
+  /// ENP appointment detail — timeline step title for the quote having been sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Quotation sent'**
+  String get enpDetailQuotationSent;
+
+  /// ENP appointment detail — timeline step title for the quote being accepted and paid.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received'**
+  String get enpDetailPaymentReceived;
+
+  /// ENP appointment detail — timeline step title for the session room having opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Session started'**
+  String get enpDetailSessionStarted;
+
+  /// ENP appointment detail — first timeline step description: who submitted how many documents.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} submitted {count, plural, =1{1 document} other{{count} documents}}.'**
+  String enpDetailSubmittedDocs(String name, int count);
+
+  /// ENP appointment detail — card subtitle: when the request was created and its session mode (for example Remote).
+  ///
+  /// In en, this message translates to:
+  /// **'{date} · {mode}'**
+  String enpDetailCreatedMode(String date, String mode);
+
+  /// ENP appointment detail — small line above the timeline history: when the record last changed.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {date}'**
+  String enpDetailUpdatedAt(String date);
+
+  /// ENP appointment detail — progress summary above the progress bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress · {completed} of {total} steps'**
+  String enpDetailProgress(int completed, int total);
+
+  /// ENP appointment detail — the next step in the timeline, under the progress bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Next: {step}'**
+  String enpDetailNextStep(String step);
+
+  /// ENP appointment detail — number of documents attached to the appointment.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 document} other{{count} documents}}'**
+  String enpDetailDocCount(int count);
+
+  /// ENP appointment detail — body of the Documents card; docLabel is the already-formatted document count.
+  ///
+  /// In en, this message translates to:
+  /// **'{docLabel} currently attached for this appointment.'**
+  String enpDetailDocsCurrentlyAttached(String docLabel);
+
+  /// ENP appointment detail — subtitle of the Documents card; docLabel is the already-formatted document count.
+  ///
+  /// In en, this message translates to:
+  /// **'{docLabel} attached to this appointment.'**
+  String enpDetailDocsAttached(String docLabel);
+
+  /// ENP appointment detail — button inviting a named signer role for a scheduled time.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite {role} · {date}'**
+  String enpDetailInviteRoleDate(String role, String date);
+
+  /// ENP appointment detail — fallback name for a signer slot that has no role.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}'**
+  String enpDetailSignerNumber(int number);
+
+  /// ENP appointment detail — button that rejoins one signer's separate meeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Join {signer} meeting'**
+  String enpDetailJoinSignerMeeting(String signer);
+
+  /// ENP appointment detail — button that starts one signer's separate meeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Start {signer} meeting'**
+  String enpDetailStartSignerMeeting(String signer);
+
+  /// ENP dashboard — title of the in-app PDF viewer that opens the ENP's QLearn certificate.
+  ///
+  /// In en, this message translates to:
+  /// **'ENP Certificate'**
+  String get enpDashCertificateTitle;
+
+  /// ENP dashboard — button on a dashboard card that failed to load; reloads the dashboard data.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get enpDashTryAgain;
+
+  /// ENP dashboard — label of the button and the bottom-sheet heading that explain how to use the ENP dashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Portal guide'**
+  String get enpDashPortalGuide;
+
+  /// ENP dashboard — button that dismisses the portal guide bottom sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpDashClose;
+
+  /// ENP dashboard — shown instead of the dashboard when the signed-in account is not an Electronic Notary Public.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashboard is available to ENP accounts.'**
+  String get enpDashNotEnpAccount;
+
+  /// ENP dashboard — tooltip on the app-bar account icon that opens Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Account settings'**
+  String get enpDashAccountSettings;
+
+  /// ENP dashboard — heading above the list of notarial credential fields the ENP has not filled in yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing fields:'**
+  String get enpDashMissingFields;
+
+  /// ENP dashboard — button that opens the web profile so the ENP can add the missing notarial credentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete ENP Profile'**
+  String get enpDashCompleteProfile;
+
+  /// ENP dashboard — button on the certificate card that loads the ENP certificate PDF for viewing.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get enpDashCertView;
+
+  /// ENP dashboard — button on the certificate card that shares or saves the ENP certificate PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get enpDashCertDownload;
+
+  /// ENP dashboard — button on the certificate card that opens the QLearn certificates page in the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'NotarioPH ENP Course'**
+  String get enpDashCertCourse;
+
+  /// ENP dashboard — button on the certificate card that opens the certificate's public verification page.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get enpDashCertVerify;
+
+  /// ENP dashboard — line on the identity card shown once the ENP's face has been enrolled for duplicate-identity checks.
+  ///
+  /// In en, this message translates to:
+  /// **'Face authentication enabled'**
+  String get enpDashFaceAuthEnabled;
+
+  /// ENP dashboard — single-letter glyph drawn inside the circular badge beside the Qredit balance.
+  ///
+  /// In en, this message translates to:
+  /// **'Q'**
+  String get enpDashQreditSymbol;
+
+  /// ENP dashboard — small caption above the ENP's spendable Qredit balance.
+  ///
+  /// In en, this message translates to:
+  /// **'AVAILABLE QREDITS'**
+  String get enpDashAvailableQredits;
+
+  /// ENP dashboard — notice under the Qredit balance while buying Qredits is not yet enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon. Qredit purchases will be available soon. Thanks for your patience — we’ll open buying shortly.'**
+  String get enpDashQreditsComingSoon;
+
+  /// ENP dashboard — button on the commission summary hearing card that opens the hearing lobby in the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Open hearing lobby'**
+  String get enpDashOpenHearingLobby;
+
+  /// Send quote form — snackbar shown when the offered consultation time is not later than now.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a consultation time in the future.'**
+  String get enpQuoteTimeInFuture;
+
+  /// Send quote form — snackbar shown when the form has validation errors on submit.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the highlighted document type, fee, and signer fields.'**
+  String get enpQuoteCheckFields;
+
+  /// Send quote form — label of the dropdown that picks how many people sign a document.
+  ///
+  /// In en, this message translates to:
+  /// **'Number of signers'**
+  String get enpQuoteSignerCountLabel;
+
+  /// Send quote form — one option in the number-of-signers dropdown, e.g. '1 signer' or '3 signers'.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} signer} other{{count} signers}}'**
+  String enpQuoteSignerCount(int count);
+
+  /// Send quote form — heading above the per-signer role and schedule controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer roles & schedules'**
+  String get enpQuoteSignerRolesTitle;
+
+  /// Send quote form — explains how signer schedules map to signing sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Same time = one session. Different times = separate signing sessions. You sign last — set schedules for other signers.'**
+  String get enpQuoteSignerRolesHelp;
+
+  /// Send quote form — fixed first row: the notary (the person sending the quote) is always signer 1.
+  ///
+  /// In en, this message translates to:
+  /// **'Signer 1 · ENP (you)'**
+  String get enpQuoteSignerOneEnp;
+
+  /// Send quote form — label of the role dropdown for the signer at this position (2 or higher).
+  ///
+  /// In en, this message translates to:
+  /// **'Signer {number}'**
+  String enpQuoteSignerN(int number);
+
+  /// Send quote form — role option for the client who signs as principal.
+  ///
+  /// In en, this message translates to:
+  /// **'Client (principal)'**
+  String get enpQuoteRolePrincipal;
+
+  /// Send quote form — role option for a witness signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Witness'**
+  String get enpQuoteRoleWitness;
+
+  /// Send quote form — button showing when this signer's session is scheduled; {when} is a formatted date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule · {when}'**
+  String enpQuoteScheduleAt(String when);
+
+  /// Send quote form — label of the stepper that sets how many electronic documentary stamp tax stamps are attached.
+  ///
+  /// In en, this message translates to:
+  /// **'eDST stamps'**
+  String get enpQuoteEdstStamps;
+
+  /// Send quote form — tooltip of the minus button on the eDST stamp stepper.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove eDST stamp'**
+  String get enpQuoteRemoveStamp;
+
+  /// Send quote form — tooltip of the plus button on the eDST stamp stepper.
+  ///
+  /// In en, this message translates to:
+  /// **'Add eDST stamp'**
+  String get enpQuoteAddStamp;
+
+  /// Send quote form — app-bar title of the quote form screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Send quote'**
+  String get enpQuoteTitle;
+
+  /// Send quote form — subtitle naming the client the quote is for and the appointment mode.
+  ///
+  /// In en, this message translates to:
+  /// **'For {client} · {mode}'**
+  String enpQuoteForClient(String client, String mode);
+
+  /// Send quote form — label of the dropdown that picks the consultation length.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation duration'**
+  String get enpQuoteDurationLabel;
+
+  /// Send quote form — button showing the offered consultation time; {when} is a formatted date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Time · {when}'**
+  String enpQuoteTimeAt(String when);
+
+  /// Send quote form — label of the consultation fee field, in Philippine pesos.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation fee (PHP)'**
+  String get enpQuoteConsultFeeLabel;
+
+  /// Send quote form — error shown when the document type list failed to load; {error} is the failure detail.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load document types. {error}'**
+  String enpQuoteTypesLoadFailed(String error);
+
+  /// Send quote form — button that reloads the document type list after a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry document types'**
+  String get enpQuoteRetryTypes;
+
+  /// Send quote form — label of the free-text document description field (also its validation message is separate).
+  ///
+  /// In en, this message translates to:
+  /// **'Describe your document'**
+  String get enpQuoteDescribeLabel;
+
+  /// Send quote form — label of the dropdown that picks the type of notarial act.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial act'**
+  String get enpQuoteNotarialActLabel;
+
+  /// Send quote form — label of the per-document fee field, in Philippine pesos.
+  ///
+  /// In en, this message translates to:
+  /// **'Document fee (PHP)'**
+  String get enpQuoteDocFeeLabel;
+
+  /// Send quote form — label of the dropdown that chooses live or pre-signed signing.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing mode'**
+  String get enpQuoteSigningModeLabel;
+
+  /// Send quote form — signing mode option where signers sign during a live session.
+  ///
+  /// In en, this message translates to:
+  /// **'Live signing'**
+  String get enpQuoteModeLive;
+
+  /// Send quote form — signing mode option where the document is signed ahead of the session.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-signed'**
+  String get enpQuoteModePreSigned;
+
+  /// Send quote form — label of the dropdown that chooses how signers are admitted to the remote session (REN is remote electronic notarization).
+  ///
+  /// In en, this message translates to:
+  /// **'Signer admission (REN)'**
+  String get enpQuoteAdmissionLabel;
+
+  /// Send quote form — admission option where all signers join one room together.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared room (all signers together)'**
+  String get enpQuoteAdmissionShared;
+
+  /// Send quote form — admission option where signers are admitted one at a time.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued one-at-a-time (one ENP, many signers)'**
+  String get enpQuoteAdmissionQueued;
+
+  /// Send quote form — title of the switch that turns session recording on.
+  ///
+  /// In en, this message translates to:
+  /// **'Record session'**
+  String get enpQuoteRecordTitle;
+
+  /// Send quote form — hint under the record switch warning about the extra Qredit cost.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording may add Qredits to the session cost.'**
+  String get enpQuoteRecordSubtitle;
+
+  /// Send quote form — label of the optional notes field.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes to client (optional)'**
+  String get enpQuoteNotesLabel;
+
+  /// Send quote form — running total of the quote in Philippine pesos.
+  ///
+  /// In en, this message translates to:
+  /// **'Total quote: ₱{amount}'**
+  String enpQuoteTotal(int amount);
+
+  /// ENP session documents panel — title of the plotting screen and label of the button that opens it.
+  ///
+  /// In en, this message translates to:
+  /// **'Plot signature fields'**
+  String get enpSessionDocsPlotFields;
+
+  /// ENP session documents panel — title of the dialog asking whether the notary finished placing signature fields.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm signature plotting'**
+  String get enpSessionDocsConfirmPlotTitle;
+
+  /// ENP session documents panel — body of the confirm-plotting dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Did you finish placing the fields and choose Send or Send & Sign Later in the plotter? Confirming will make signing available to the assigned signers.'**
+  String get enpSessionDocsConfirmPlotBody;
+
+  /// ENP session documents panel — dialog button meaning plotting is not finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get enpSessionDocsNotYet;
+
+  /// ENP session documents panel — dialog button confirming the plotted document was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I sent it'**
+  String get enpSessionDocsYesSent;
+
+  /// ENP session documents panel — heading of the bottom sheet listing the session's documents.
+  ///
+  /// In en, this message translates to:
+  /// **'Session documents'**
+  String get enpSessionDocsTitle;
+
+  /// ENP session documents panel — tooltip of the button that closes the documents sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get enpSessionDocsClose;
+
+  /// ENP session documents panel — empty state when the session has no documents.
+  ///
+  /// In en, this message translates to:
+  /// **'No session documents found.'**
+  String get enpSessionDocsEmpty;
+
+  /// ENP session documents panel — button that reloads the document list.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh documents'**
+  String get enpSessionDocsRefresh;
+
+  /// ENP session documents panel — button that creates the signing project for a document.
+  ///
+  /// In en, this message translates to:
+  /// **'Create signing project'**
+  String get enpSessionDocsCreateProject;
+
+  /// ENP session documents panel — button on a document card and heading of the sheet where signers are picked.
+  ///
+  /// In en, this message translates to:
+  /// **'Assign signers'**
+  String get enpSessionDocsAssignSigners;
+
+  /// ENP session documents panel — button that opens the signing status view for a document.
+  ///
+  /// In en, this message translates to:
+  /// **'Open signing status'**
+  String get enpSessionDocsOpenStatus;
+
+  /// ENP session documents panel — instructions under the assign-signers heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.'**
+  String get enpSessionDocsAssignHelp;
+
+  /// ENP session documents panel — validation hint shown until a principal and the notary are selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one principal and include the notary to continue.'**
+  String get enpSessionDocsSelectRequired;
+
+  /// ENP session documents panel — button that saves the chosen signers and their order.
+  ///
+  /// In en, this message translates to:
+  /// **'Save signer assignments'**
+  String get enpSessionDocsSaveAssignments;
+
+  /// ENP session documents panel — one row in the chosen-signers list: signing order number then the person's name.
+  ///
+  /// In en, this message translates to:
+  /// **'{position}. {name}'**
+  String enpSessionDocsSignerPosition(int position, String name);
+
+  /// ENP session documents panel — tooltip of the arrow that moves a signer earlier in the signing order.
+  ///
+  /// In en, this message translates to:
+  /// **'Move earlier'**
+  String get enpSessionDocsMoveEarlier;
+
+  /// ENP session documents panel — tooltip of the arrow that moves a signer later in the signing order.
+  ///
+  /// In en, this message translates to:
+  /// **'Move later'**
+  String get enpSessionDocsMoveLater;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

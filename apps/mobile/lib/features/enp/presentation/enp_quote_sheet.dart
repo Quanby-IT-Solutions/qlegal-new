@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'enp_quote_document_type.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -288,19 +289,13 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       // The server refuses a past time ("Offered times must be in the future"); say it
       // here, in the lawyer's terms, before the round trip.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Choose a consultation time in the future.'),
-        ),
+        SnackBar(content: Text(context.l10n.enpQuoteTimeInFuture)),
       );
       return;
     }
     if (!_form.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Check the highlighted document type, fee, and signer fields.',
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.enpQuoteCheckFields)),
       );
       return;
     }
@@ -422,7 +417,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         isExpanded: true,
         isDense: false,
         itemHeight: null,
-        decoration: const InputDecoration(labelText: 'Number of signers'),
+        decoration: InputDecoration(
+          labelText: context.l10n.enpQuoteSignerCountLabel,
+        ),
         items: [
           for (
             var count = line.signing == 'pre_signed' ? 1 : 2;
@@ -431,7 +428,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
           )
             DropdownMenuItem(
               value: count,
-              child: Text('$count ${count == 1 ? 'signer' : 'signers'}'),
+              child: Text(context.l10n.enpQuoteSignerCount(count)),
             ),
         ],
         onChanged: _sending
@@ -448,16 +445,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                 }
               }),
       ),
-      const Text(
-        'Signer roles & schedules',
-        style: TextStyle(fontWeight: FontWeight.bold),
+      Text(
+        context.l10n.enpQuoteSignerRolesTitle,
+        style: const TextStyle(fontWeight: FontWeight.bold),
       ),
-      const Text(
-        'Same time = one session. Different times = separate signing sessions. You sign last — set schedules for other signers.',
-      ),
+      Text(context.l10n.enpQuoteSignerRolesHelp),
       for (var i = 0; i < line.roles.length; i++) ...[
         if (i == 0)
-          const Text('Signer 1 · ENP (you)')
+          Text(context.l10n.enpQuoteSignerOneEnp)
         else
           DropdownButtonFormField<String>(
             key: ValueKey(
@@ -467,14 +462,19 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             isExpanded: true,
             isDense: false,
             itemHeight: null,
-            decoration: InputDecoration(labelText: 'Signer ${i + 1}'),
+            decoration: InputDecoration(
+              labelText: context.l10n.enpQuoteSignerN(i + 1),
+            ),
             items: [
               if (line.signing != 'pre_signed')
-                const DropdownMenuItem(
+                DropdownMenuItem(
                   value: 'principal',
-                  child: Text('Client (principal)'),
+                  child: Text(context.l10n.enpQuoteRolePrincipal),
                 ),
-              const DropdownMenuItem(value: 'witness', child: Text('Witness')),
+              DropdownMenuItem(
+                value: 'witness',
+                child: Text(context.l10n.enpQuoteRoleWitness),
+              ),
             ],
             validator: (_) =>
                 i == 1 &&
@@ -491,7 +491,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             key: ValueKey('${line.file['fileObjectId']}-schedule-$i'),
             icon: const Icon(Icons.schedule),
             label: Text(
-              'Schedule · ${DateFormat('MMM d, yyyy · h:mm a').format(line.schedules[i])}',
+              context.l10n.enpQuoteScheduleAt(
+                DateFormat('MMM d, yyyy · h:mm a').format(line.schedules[i]),
+              ),
             ),
             onPressed: _sending
                 ? null
@@ -517,7 +519,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('eDST stamps'),
+        Text(context.l10n.enpQuoteEdstStamps),
         Text(
           _lineFee(line) == 0
               ? 'Attached stamps stay on the document. The quoted fee is ₱0.'
@@ -526,7 +528,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         Row(
           children: [
             IconButton(
-              tooltip: 'Remove eDST stamp',
+              tooltip: context.l10n.enpQuoteRemoveStamp,
               onPressed: _sending || count <= 0
                   ? null
                   : () => change(count - 1),
@@ -534,7 +536,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
             ),
             Text('$count'),
             IconButton(
-              tooltip: 'Add eDST stamp',
+              tooltip: context.l10n.enpQuoteAddStamp,
               onPressed: _sending || count >= 10
                   ? null
                   : () => change(count + 1),
@@ -551,7 +553,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     canPop: !_sending,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Send quote'),
+        title: Text(context.l10n.enpQuoteTitle),
         automaticallyImplyLeading: !_sending,
       ),
       body: SafeArea(
@@ -574,7 +576,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     Text(
-                      'For ${widget.record.clientName} · ${widget.record.modeLabel}',
+                      context.l10n.enpQuoteForClient(
+                        widget.record.clientName,
+                        widget.record.modeLabel,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     if (widget.record.isConsultation) ...[
@@ -584,8 +589,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           isExpanded: true,
                           isDense: false,
                           itemHeight: null,
-                          decoration: const InputDecoration(
-                            labelText: 'Consultation duration',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.enpQuoteDurationLabel,
                           ),
                           items: [30, 60, 90, 120, 150, 180]
                               .map(
@@ -606,7 +611,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           key: const Key('enp-quote-consultation-time'),
                           icon: const Icon(Icons.schedule),
                           label: Text(
-                            'Time · ${DateFormat('MMM d, yyyy · h:mm a').format(_consultationAt)}',
+                            context.l10n.enpQuoteTimeAt(
+                              DateFormat(
+                                'MMM d, yyyy · h:mm a',
+                              ).format(_consultationAt),
+                            ),
                           ),
                           onPressed: _sending
                               ? null
@@ -625,8 +634,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           onChanged: (_) => setState(() {}),
                           enabled: !_sending,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Consultation fee (PHP)',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.enpQuoteConsultFeeLabel,
                           ),
                           validator: (v) {
                             final error = _money(v);
@@ -642,10 +651,10 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                     ],
                     if (_loadingTypes) const LinearProgressIndicator(),
                     if (_typesError != null) ...[
-                      Text('Could not load document types. ${_typesError!}'),
+                      Text(context.l10n.enpQuoteTypesLoadFailed(_typesError!)),
                       OutlinedButton(
                         onPressed: _loadTypes,
-                        child: const Text('Retry document types'),
+                        child: Text(context.l10n.enpQuoteRetryTypes),
                       ),
                     ],
                     for (final l in _lines)
@@ -697,8 +706,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                 TextFormField(
                                   controller: l.instrument,
                                   enabled: !_sending,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Describe your document',
+                                  decoration: InputDecoration(
+                                    labelText: context.l10n.enpQuoteDescribeLabel,
                                   ),
                                   maxLength: 255,
                                   validator: (v) =>
@@ -714,8 +723,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   isExpanded: true,
                                   isDense: false,
                                   itemHeight: null,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Notarial act',
+                                  decoration: InputDecoration(
+                                    labelText: context.l10n.enpQuoteNotarialActLabel,
                                   ),
                                   items: notarialActs.entries
                                       .map(
@@ -740,8 +749,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   onChanged: (_) => setState(() {}),
                                   enabled: !_sending,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Document fee (PHP)',
+                                  decoration: InputDecoration(
+                                    labelText: context.l10n.enpQuoteDocFeeLabel,
                                   ),
                                   validator: _money,
                                 ),
@@ -752,17 +761,17 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                   isExpanded: true,
                                   isDense: false,
                                   itemHeight: null,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Signing mode',
+                                  decoration: InputDecoration(
+                                    labelText: context.l10n.enpQuoteSigningModeLabel,
                                   ),
-                                  items: const [
+                                  items: [
                                     DropdownMenuItem(
                                       value: 'live',
-                                      child: Text('Live signing'),
+                                      child: Text(context.l10n.enpQuoteModeLive),
                                     ),
                                     DropdownMenuItem(
                                       value: 'pre_signed',
-                                      child: Text('Pre-signed'),
+                                      child: Text(context.l10n.enpQuoteModePreSigned),
                                     ),
                                   ],
                                   onChanged: _sending
@@ -796,19 +805,17 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         isExpanded: true,
                         isDense: false,
                         itemHeight: null,
-                        decoration: const InputDecoration(
-                          labelText: 'Signer admission (REN)',
+                        decoration: InputDecoration(
+                          labelText: context.l10n.enpQuoteAdmissionLabel,
                         ),
-                        items: const [
+                        items: [
                           DropdownMenuItem(
                             value: 'shared_room',
-                            child: Text('Shared room (all signers together)'),
+                            child: Text(context.l10n.enpQuoteAdmissionShared),
                           ),
                           DropdownMenuItem(
                             value: 'queued_1to1',
-                            child: Text(
-                              'Queued one-at-a-time (one ENP, many signers)',
-                            ),
+                            child: Text(context.l10n.enpQuoteAdmissionQueued),
                           ),
                         ],
                         onChanged: _sending
@@ -820,10 +827,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                     if (widget.record.text('sessionMode') != 'in_person')
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Record session'),
-                        subtitle: const Text(
-                          'Recording may add Qredits to the session cost.',
-                        ),
+                        title: Text(context.l10n.enpQuoteRecordTitle),
+                        subtitle: Text(context.l10n.enpQuoteRecordSubtitle),
                         value: _recording,
                         onChanged: _sending
                             ? null
@@ -836,8 +841,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         enabled: !_sending,
                         maxLength: 2000,
                         maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Notes to client (optional)',
+                        decoration: InputDecoration(
+                          labelText: context.l10n.enpQuoteNotesLabel,
                         ),
                       ),
                     ),
@@ -846,7 +851,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         vertical: AppSpacing.md,
                       ),
                       child: Text(
-                        'Total quote: ₱${_lines.isEmpty ? (int.tryParse(_fee.text) ?? 0) : _lines.fold<int>(0, (sum, line) => sum + _lineFee(line))}',
+                        context.l10n.enpQuoteTotal(
+                          _lines.isEmpty
+                              ? (int.tryParse(_fee.text) ?? 0)
+                              : _lines.fold<int>(
+                                  0,
+                                  (sum, line) => sum + _lineFee(line),
+                                ),
+                        ),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),

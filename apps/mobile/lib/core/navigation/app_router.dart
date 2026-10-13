@@ -1054,9 +1054,9 @@ GoRouter appRouter(Ref ref) {
                           final profile = ref.watch(currentProfileProvider);
                           return profile.when(
                             data: (p) => p == null
-                                ? const Center(
+                                ? Center(
                                     child: Text(
-                                      'Sign in to view appointments.',
+                                      context.l10n.enpShellSignInToView,
                                     ),
                                   )
                                 : EnpAppointmentsScreen(
@@ -1070,8 +1070,8 @@ GoRouter appRouter(Ref ref) {
                             loading: () => const Center(
                               child: CircularProgressIndicator(),
                             ),
-                            error: (_, _) => const Center(
-                              child: Text('Unable to load your profile.'),
+                            error: (_, _) => Center(
+                              child: Text(context.l10n.enpShellProfileError),
                             ),
                           );
                         },

@@ -6287,6 +6287,715 @@ class AppL10nEn extends AppL10n {
   @override
   String get msgBlockedSentUnnamed =>
       'This message wasn\'t sent because it contains words that can\'t be used in messages. Your text is still here to edit.';
+
+  @override
+  String get enpApptsReason => 'Reason';
+
+  @override
+  String get enpApptsKeepRequest => 'Keep request';
+
+  @override
+  String get enpApptsConfirm => 'Confirm';
+
+  @override
+  String get enpApptsConfirmTitle => 'Confirm appointment?';
+
+  @override
+  String enpApptsConfirmBody(String client, String date) {
+    return '$client\n$date';
+  }
+
+  @override
+  String get enpApptsCancelAppointment => 'Cancel appointment';
+
+  @override
+  String enpApptsCancelBody(String client, String title) {
+    return 'You are about to cancel $client · $title. Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash.';
+  }
+
+  @override
+  String get enpApptsKeepAppointment => 'Keep appointment';
+
+  @override
+  String get enpApptsTellUsMore => 'Tell us more';
+
+  @override
+  String get enpApptsDetailsTitle => 'Appointment details';
+
+  @override
+  String enpApptsDetailClient(String name) {
+    return 'Client: $name';
+  }
+
+  @override
+  String enpApptsDetailSession(String mode) {
+    return 'Session: $mode';
+  }
+
+  @override
+  String enpApptsDetailQuotedTotal(String amount) {
+    return 'Quoted total: ₱$amount';
+  }
+
+  @override
+  String get enpApptsSigningProgress => 'Signing progress';
+
+  @override
+  String enpApptsSignerRoleStatus(String role, String status) {
+    return '$role · $status';
+  }
+
+  @override
+  String get enpApptsPending => 'Pending';
+
+  @override
+  String get enpApptsReviewDocument => 'Review document';
+
+  @override
+  String get enpApptsOpenSigning => 'Open signing';
+
+  @override
+  String get enpApptsSessionPreparing =>
+      'This session is still being prepared. Complete document plotting in the web portal before opening signing here.';
+
+  @override
+  String get enpApptsUploaded => 'Uploaded';
+
+  @override
+  String get enpApptsGuideTitle => 'Appointments guide';
+
+  @override
+  String get enpApptsGuideBody =>
+      '1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.';
+
+  @override
+  String get enpApptsClose => 'Close';
+
+  @override
+  String enpApptsFileSizeKb(String size) {
+    return '$size KB';
+  }
+
+  @override
+  String get enpApptsReview => 'Review';
+
+  @override
+  String get enpApptsDownloadShare => 'Download or share document';
+
+  @override
+  String enpApptsDocumentImageLabel(String name) {
+    return 'Document image: $name';
+  }
+
+  @override
+  String get enpApptsEstimateTitle => 'Estimated session Qredits';
+
+  @override
+  String get enpApptsEstimateUnavailable =>
+      'Estimate unavailable. Refresh to try again.';
+
+  @override
+  String get enpApptsEstimateLoading => 'Loading estimate…';
+
+  @override
+  String get enpApptsTotal => 'Total';
+
+  @override
+  String enpApptsQreditsAmount(String amount) {
+    return '$amount Qredits';
+  }
+
+  @override
+  String enpApptsBalance(String amount) {
+    return 'Your balance: $amount Qredits';
+  }
+
+  @override
+  String enpApptsOutstanding(String amount) {
+    return 'Outstanding: $amount Qredits';
+  }
+
+  @override
+  String enpApptsReviewMeta(
+    String client,
+    String pool,
+    String created,
+    String mode,
+    String quoted,
+  ) {
+    return 'From $client$pool · $created · $mode$quoted';
+  }
+
+  @override
+  String get enpApptsSharedPoolSuffix => ' · shared pool';
+
+  @override
+  String enpApptsQuotedSuffix(String amount) {
+    return ' · ₱$amount quoted';
+  }
+
+  @override
+  String get enpApptsMessages => 'Messages';
+
+  @override
+  String get enpApptsViewDetails => 'View details';
+
+  @override
+  String get enpApptsSendQuote => 'Send quote';
+
+  @override
+  String get enpApptsOpenSession => 'Open session';
+
+  @override
+  String get enpApptsInPersonSessions => 'In-person sessions';
+
+  @override
+  String get enpApptsNewUploadTitle => 'New client upload';
+
+  @override
+  String get enpApptsNewUploadBody =>
+      'Approve this upload to claim it exclusively, then send a quote.';
+
+  @override
+  String get enpApptsAlreadyApproved =>
+      'You have already approved this upload once.';
+
+  @override
+  String get enpApptsFinishActiveApproval =>
+      'Finish or release an active approval before claiming another upload.';
+
+  @override
+  String enpApptsSessionTimeAndDuration(String date, int minutes) {
+    return '$date · $minutes min';
+  }
+
+  @override
+  String get enpApptsPendingSignature => 'Pending signature';
+
+  @override
+  String enpApptsSignatoryLine(String name, String status) {
+    return '$name · $status';
+  }
+
+  @override
+  String get enpApptsNotEnp => 'Appointments are available to ENP accounts.';
+
+  @override
+  String get enpApptsPaused =>
+      'Appointments are temporarily paused on this platform.';
+
+  @override
+  String get enpApptsTitle => 'Appointments';
+
+  @override
+  String get enpApptsSubtitle =>
+      'Manage your schedule in one place. View upcoming sessions, track appointments, and manage requests with ease.';
+
+  @override
+  String get enpApptsGuides => 'Guides';
+
+  @override
+  String enpApptsFilterLabel(String status) {
+    return 'Filter: $status';
+  }
+
+  @override
+  String get enpApptsInPersonHint =>
+      'Track in-person sessions and each participant’s signing progress.';
+
+  @override
+  String get enpApptsTryAnotherFilter =>
+      'Try another filter or pull down to refresh.';
+
+  @override
+  String get enpApptsPrevious => 'Previous';
+
+  @override
+  String get enpApptsNext => 'Next';
+
+  @override
+  String enpApptsPageOf(int page, int pages) {
+    return '$page of $pages';
+  }
+
+  @override
+  String get enpApptsCloseFilters => 'Close filters';
+
+  @override
+  String get enpQuoteDocTypeLabel => 'Document type';
+
+  @override
+  String get enpQuoteDocTypeSelect => 'Select document type';
+
+  @override
+  String get enpQuoteDocTypeClose => 'Close';
+
+  @override
+  String get enpQuoteDocTypeSearchHint => 'Search document types…';
+
+  @override
+  String get enpQuoteDocTypeNoMatch => 'No document type found.';
+
+  @override
+  String get enpChartsTotal => 'TOTAL';
+
+  @override
+  String enpChartsValueShare(String value, int percent) {
+    return '$value / $percent%';
+  }
+
+  @override
+  String enpChartsBarTooltip(String month, String amount) {
+    return '$month: ₱$amount';
+  }
+
+  @override
+  String get enpShellDashboard => 'Dashboard';
+
+  @override
+  String get enpShellAppointments => 'Appointments';
+
+  @override
+  String get enpShellSignInToView => 'Sign in to view appointments.';
+
+  @override
+  String get enpShellProfileError => 'Unable to load your profile.';
+
+  @override
+  String get enpDetailApprove => 'Approve';
+
+  @override
+  String get enpDetailSendQuote => 'Send quote';
+
+  @override
+  String get enpDetailCancelAppointment => 'Cancel appointment';
+
+  @override
+  String get enpDetailStartMeeting => 'Start meeting';
+
+  @override
+  String get enpDetailPrepareLobby => 'Prepare lobby';
+
+  @override
+  String get enpDetailJoinMeeting => 'Join meeting';
+
+  @override
+  String get enpDetailOpenIenSession => 'Open IEN session';
+
+  @override
+  String get enpDetailReviewQuote => 'Review quote';
+
+  @override
+  String get enpDetailSignerSchedules => 'Signer schedules';
+
+  @override
+  String get enpDetailSignLastNote => 'You sign last in each signer meeting.';
+
+  @override
+  String get enpDetailEditSchedules => 'Edit schedules';
+
+  @override
+  String get enpDetailRescheduleChargeWarning =>
+      'Updating schedules closes the live meeting and charges 1 Qredit.';
+
+  @override
+  String get enpDetailSaveSchedules => 'Save schedules';
+
+  @override
+  String get enpDetailSignerSetup => 'Signer setup';
+
+  @override
+  String get enpDetailRecordingAccessNote =>
+      'Only parties who opted in can access the session recording after the meeting.';
+
+  @override
+  String get enpDetailNoDocuments => 'No documents attached.';
+
+  @override
+  String get enpDetailFilesAttachedUpload => 'Files attached to this upload.';
+
+  @override
+  String get enpDetailInviteWitnessPrincipalButton =>
+      'Invite Witness / Principal';
+
+  @override
+  String get enpDetailSavedPaymentApplied => 'Saved payment applied';
+
+  @override
+  String get enpDetailPaymentReceipt => 'Payment receipt';
+
+  @override
+  String get enpDetailNoPaymentChanges =>
+      'No payment changes are recorded for this appointment yet.';
+
+  @override
+  String get enpDetailWaitingClientPay =>
+      'Waiting for the client to review and pay.';
+
+  @override
+  String get enpDetailInviteDialogTitle => 'Invite Witness or Principal';
+
+  @override
+  String get enpDetailEmail => 'Email';
+
+  @override
+  String get enpDetailRole => 'Role';
+
+  @override
+  String get enpDetailAppearance => 'Appearance';
+
+  @override
+  String get enpDetailEnpAppearance => 'ENP appearance';
+
+  @override
+  String get enpDetailRenMeetingLink => 'REN — meeting link';
+
+  @override
+  String get enpDetailIenSigningLink => 'IEN — signing link';
+
+  @override
+  String get enpDetailRenRemote => 'REN — remote';
+
+  @override
+  String get enpDetailIenInPerson => 'IEN — in person';
+
+  @override
+  String get enpDetailCopyInviteLink => 'Copy invite link';
+
+  @override
+  String get enpDetailSendInvite => 'Send invite';
+
+  @override
+  String get enpDetailSignerSetupIntro =>
+      'Choose IEN or REN for each signer. Saving may send invite emails to new signers.';
+
+  @override
+  String get enpDetailSaveSignerSetup => 'Save signer setup';
+
+  @override
+  String get enpDetailBackToAppointments => 'Back to appointments';
+
+  @override
+  String get enpDetailRetry => 'Retry';
+
+  @override
+  String get enpDetailQuotationSent => 'Quotation sent';
+
+  @override
+  String get enpDetailPaymentReceived => 'Payment received';
+
+  @override
+  String get enpDetailSessionStarted => 'Session started';
+
+  @override
+  String enpDetailSubmittedDocs(String name, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count documents',
+      one: '1 document',
+    );
+    return '$name submitted $_temp0.';
+  }
+
+  @override
+  String enpDetailCreatedMode(String date, String mode) {
+    return '$date · $mode';
+  }
+
+  @override
+  String enpDetailUpdatedAt(String date) {
+    return 'Updated $date';
+  }
+
+  @override
+  String enpDetailProgress(int completed, int total) {
+    return 'Progress · $completed of $total steps';
+  }
+
+  @override
+  String enpDetailNextStep(String step) {
+    return 'Next: $step';
+  }
+
+  @override
+  String enpDetailDocCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count documents',
+      one: '1 document',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String enpDetailDocsCurrentlyAttached(String docLabel) {
+    return '$docLabel currently attached for this appointment.';
+  }
+
+  @override
+  String enpDetailDocsAttached(String docLabel) {
+    return '$docLabel attached to this appointment.';
+  }
+
+  @override
+  String enpDetailInviteRoleDate(String role, String date) {
+    return 'Invite $role · $date';
+  }
+
+  @override
+  String enpDetailSignerNumber(int number) {
+    return 'Signer $number';
+  }
+
+  @override
+  String enpDetailJoinSignerMeeting(String signer) {
+    return 'Join $signer meeting';
+  }
+
+  @override
+  String enpDetailStartSignerMeeting(String signer) {
+    return 'Start $signer meeting';
+  }
+
+  @override
+  String get enpDashCertificateTitle => 'ENP Certificate';
+
+  @override
+  String get enpDashTryAgain => 'Try again';
+
+  @override
+  String get enpDashPortalGuide => 'Portal guide';
+
+  @override
+  String get enpDashClose => 'Close';
+
+  @override
+  String get enpDashNotEnpAccount => 'Dashboard is available to ENP accounts.';
+
+  @override
+  String get enpDashAccountSettings => 'Account settings';
+
+  @override
+  String get enpDashMissingFields => 'Missing fields:';
+
+  @override
+  String get enpDashCompleteProfile => 'Complete ENP Profile';
+
+  @override
+  String get enpDashCertView => 'View';
+
+  @override
+  String get enpDashCertDownload => 'Download';
+
+  @override
+  String get enpDashCertCourse => 'NotarioPH ENP Course';
+
+  @override
+  String get enpDashCertVerify => 'Verify';
+
+  @override
+  String get enpDashFaceAuthEnabled => 'Face authentication enabled';
+
+  @override
+  String get enpDashQreditSymbol => 'Q';
+
+  @override
+  String get enpDashAvailableQredits => 'AVAILABLE QREDITS';
+
+  @override
+  String get enpDashQreditsComingSoon =>
+      'Coming soon. Qredit purchases will be available soon. Thanks for your patience — we’ll open buying shortly.';
+
+  @override
+  String get enpDashOpenHearingLobby => 'Open hearing lobby';
+
+  @override
+  String get enpQuoteTimeInFuture =>
+      'Choose a consultation time in the future.';
+
+  @override
+  String get enpQuoteCheckFields =>
+      'Check the highlighted document type, fee, and signer fields.';
+
+  @override
+  String get enpQuoteSignerCountLabel => 'Number of signers';
+
+  @override
+  String enpQuoteSignerCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count signers',
+      one: '$count signer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get enpQuoteSignerRolesTitle => 'Signer roles & schedules';
+
+  @override
+  String get enpQuoteSignerRolesHelp =>
+      'Same time = one session. Different times = separate signing sessions. You sign last — set schedules for other signers.';
+
+  @override
+  String get enpQuoteSignerOneEnp => 'Signer 1 · ENP (you)';
+
+  @override
+  String enpQuoteSignerN(int number) {
+    return 'Signer $number';
+  }
+
+  @override
+  String get enpQuoteRolePrincipal => 'Client (principal)';
+
+  @override
+  String get enpQuoteRoleWitness => 'Witness';
+
+  @override
+  String enpQuoteScheduleAt(String when) {
+    return 'Schedule · $when';
+  }
+
+  @override
+  String get enpQuoteEdstStamps => 'eDST stamps';
+
+  @override
+  String get enpQuoteRemoveStamp => 'Remove eDST stamp';
+
+  @override
+  String get enpQuoteAddStamp => 'Add eDST stamp';
+
+  @override
+  String get enpQuoteTitle => 'Send quote';
+
+  @override
+  String enpQuoteForClient(String client, String mode) {
+    return 'For $client · $mode';
+  }
+
+  @override
+  String get enpQuoteDurationLabel => 'Consultation duration';
+
+  @override
+  String enpQuoteTimeAt(String when) {
+    return 'Time · $when';
+  }
+
+  @override
+  String get enpQuoteConsultFeeLabel => 'Consultation fee (PHP)';
+
+  @override
+  String enpQuoteTypesLoadFailed(String error) {
+    return 'Could not load document types. $error';
+  }
+
+  @override
+  String get enpQuoteRetryTypes => 'Retry document types';
+
+  @override
+  String get enpQuoteDescribeLabel => 'Describe your document';
+
+  @override
+  String get enpQuoteNotarialActLabel => 'Notarial act';
+
+  @override
+  String get enpQuoteDocFeeLabel => 'Document fee (PHP)';
+
+  @override
+  String get enpQuoteSigningModeLabel => 'Signing mode';
+
+  @override
+  String get enpQuoteModeLive => 'Live signing';
+
+  @override
+  String get enpQuoteModePreSigned => 'Pre-signed';
+
+  @override
+  String get enpQuoteAdmissionLabel => 'Signer admission (REN)';
+
+  @override
+  String get enpQuoteAdmissionShared => 'Shared room (all signers together)';
+
+  @override
+  String get enpQuoteAdmissionQueued =>
+      'Queued one-at-a-time (one ENP, many signers)';
+
+  @override
+  String get enpQuoteRecordTitle => 'Record session';
+
+  @override
+  String get enpQuoteRecordSubtitle =>
+      'Recording may add Qredits to the session cost.';
+
+  @override
+  String get enpQuoteNotesLabel => 'Notes to client (optional)';
+
+  @override
+  String enpQuoteTotal(int amount) {
+    return 'Total quote: ₱$amount';
+  }
+
+  @override
+  String get enpSessionDocsPlotFields => 'Plot signature fields';
+
+  @override
+  String get enpSessionDocsConfirmPlotTitle => 'Confirm signature plotting';
+
+  @override
+  String get enpSessionDocsConfirmPlotBody =>
+      'Did you finish placing the fields and choose Send or Send & Sign Later in the plotter? Confirming will make signing available to the assigned signers.';
+
+  @override
+  String get enpSessionDocsNotYet => 'Not yet';
+
+  @override
+  String get enpSessionDocsYesSent => 'Yes, I sent it';
+
+  @override
+  String get enpSessionDocsTitle => 'Session documents';
+
+  @override
+  String get enpSessionDocsClose => 'Close';
+
+  @override
+  String get enpSessionDocsEmpty => 'No session documents found.';
+
+  @override
+  String get enpSessionDocsRefresh => 'Refresh documents';
+
+  @override
+  String get enpSessionDocsCreateProject => 'Create signing project';
+
+  @override
+  String get enpSessionDocsAssignSigners => 'Assign signers';
+
+  @override
+  String get enpSessionDocsOpenStatus => 'Open signing status';
+
+  @override
+  String get enpSessionDocsAssignHelp =>
+      'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.';
+
+  @override
+  String get enpSessionDocsSelectRequired =>
+      'Select at least one principal and include the notary to continue.';
+
+  @override
+  String get enpSessionDocsSaveAssignments => 'Save signer assignments';
+
+  @override
+  String enpSessionDocsSignerPosition(int position, String name) {
+    return '$position. $name';
+  }
+
+  @override
+  String get enpSessionDocsMoveEarlier => 'Move earlier';
+
+  @override
+  String get enpSessionDocsMoveLater => 'Move later';
 }
 
 /// The translations for English (`en_XA`).
@@ -12778,4 +13487,727 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get msgBlockedSentUnnamed =>
       '«Ţĥîš méššáğé ŵášñ\'ţ šéñţ béçáûšé îţ çôñţáîñš ŵôřðš ţĥáţ çáñ\'ţ bé ûšéð îñ méššáğéš. Ÿôûř ţéxţ îš šţîļļ ĥéřé ţô éðîţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpApptsReason => '«Řéášôñ ng»';
+
+  @override
+  String get enpApptsKeepRequest => '«Ķéép řéqûéšţ ng ang»';
+
+  @override
+  String get enpApptsConfirm => '«Çôñfîřm ng»';
+
+  @override
+  String get enpApptsConfirmTitle => '«Çôñfîřm áppôîñţméñţ? ng ang mga»';
+
+  @override
+  String enpApptsConfirmBody(String client, String date) {
+    return '«$client\n$date ng»';
+  }
+
+  @override
+  String get enpApptsCancelAppointment => '«Çáñçéļ áppôîñţméñţ ng ang mga»';
+
+  @override
+  String enpApptsCancelBody(String client, String title) {
+    return '«Ÿôû ářé ábôûţ ţô çáñçéļ $client · $title. Çĥôôšé á řéášôñ fôř çáñçéļļîñğ ţĥîš áppôîñţméñţ. Îf ţĥé çļîéñţ áļřéáðÿ páîð ôñļîñé, ţĥáţ páÿméñţ îš šávéð áš á çřéðîţ ţôŵářð ţĥéîř ñéxţ qûôţé — îţ îš ñôţ řéfûñðéð áš çášĥ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get enpApptsKeepAppointment => '«Ķéép áppôîñţméñţ ng ang»';
+
+  @override
+  String get enpApptsTellUsMore => '«Ţéļļ ûš môřé ng ang»';
+
+  @override
+  String get enpApptsDetailsTitle => '«Áppôîñţméñţ ðéţáîļš ng ang mga»';
+
+  @override
+  String enpApptsDetailClient(String name) {
+    return '«Çļîéñţ: $name ng ang»';
+  }
+
+  @override
+  String enpApptsDetailSession(String mode) {
+    return '«Šéššîôñ: $mode ng ang»';
+  }
+
+  @override
+  String enpApptsDetailQuotedTotal(String amount) {
+    return '«Qûôţéð ţôţáļ: ₱$amount ng ang»';
+  }
+
+  @override
+  String get enpApptsSigningProgress => '«Šîğñîñğ přôğřéšš ng ang»';
+
+  @override
+  String enpApptsSignerRoleStatus(String role, String status) {
+    return '«$role · $status ng»';
+  }
+
+  @override
+  String get enpApptsPending => '«Péñðîñğ ng»';
+
+  @override
+  String get enpApptsReviewDocument => '«Řévîéŵ ðôçûméñţ ng ang»';
+
+  @override
+  String get enpApptsOpenSigning => '«Ôpéñ šîğñîñğ ng ang»';
+
+  @override
+  String get enpApptsSessionPreparing =>
+      '«Ţĥîš šéššîôñ îš šţîļļ béîñğ přépářéð. Çômpļéţé ðôçûméñţ pļôţţîñğ îñ ţĥé ŵéb pôřţáļ béfôřé ôpéñîñğ šîğñîñğ ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpApptsUploaded => '«Ûpļôáðéð ng ang»';
+
+  @override
+  String get enpApptsGuideTitle => '«Áppôîñţméñţš ğûîðé ng ang mga»';
+
+  @override
+  String get enpApptsGuideBody =>
+      '«1. Řévîéŵ á çļîéñţ ûpļôáð áñð çĥéçķ ţĥé Qřéðîţ éšţîmáţé.\n\n2. Áppřôvé áñ áváîļábļé ûpļôáð ţô çļáîm îţ, ţĥéñ šéñð á qûôţé.\n\n3. Ûšé Šéššîôñš ţô máñáğé bôôķéð mééţîñğš, ôř Îñ-Péřšôñ Šéššîôñ ţô çôñţîñûé šîğñîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpApptsClose => '«Çļôšé ng»';
+
+  @override
+  String enpApptsFileSizeKb(String size) {
+    return '«$size ĶB ng»';
+  }
+
+  @override
+  String get enpApptsReview => '«Řévîéŵ ng»';
+
+  @override
+  String get enpApptsDownloadShare => '«Ðôŵñļôáð ôř šĥářé ðôçûméñţ ng ang mga»';
+
+  @override
+  String enpApptsDocumentImageLabel(String name) {
+    return '«Ðôçûméñţ îmáğé: $name ng ang»';
+  }
+
+  @override
+  String get enpApptsEstimateTitle => '«Éšţîmáţéð šéššîôñ Qřéðîţš ng ang mga»';
+
+  @override
+  String get enpApptsEstimateUnavailable =>
+      '«Éšţîmáţé ûñáváîļábļé. Řéfřéšĥ ţô ţřÿ áğáîñ. ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsEstimateLoading => '«Ļôáðîñğ éšţîmáţé… ng ang»';
+
+  @override
+  String get enpApptsTotal => '«Ţôţáļ ng»';
+
+  @override
+  String enpApptsQreditsAmount(String amount) {
+    return '«$amount Qřéðîţš ng ang»';
+  }
+
+  @override
+  String enpApptsBalance(String amount) {
+    return '«Ÿôûř báļáñçé: $amount Qřéðîţš ng ang mga»';
+  }
+
+  @override
+  String enpApptsOutstanding(String amount) {
+    return '«Ôûţšţáñðîñğ: $amount Qřéðîţš ng ang mga»';
+  }
+
+  @override
+  String enpApptsReviewMeta(
+    String client,
+    String pool,
+    String created,
+    String mode,
+    String quoted,
+  ) {
+    return '«Fřôm $client$pool · $created · $mode$quoted ng ang»';
+  }
+
+  @override
+  String get enpApptsSharedPoolSuffix => '« · šĥářéð pôôļ ng ang»';
+
+  @override
+  String enpApptsQuotedSuffix(String amount) {
+    return '« · ₱$amount qûôţéð ng ang»';
+  }
+
+  @override
+  String get enpApptsMessages => '«Méššáğéš ng ang»';
+
+  @override
+  String get enpApptsViewDetails => '«Vîéŵ ðéţáîļš ng ang»';
+
+  @override
+  String get enpApptsSendQuote => '«Šéñð qûôţé ng ang»';
+
+  @override
+  String get enpApptsOpenSession => '«Ôpéñ šéššîôñ ng ang»';
+
+  @override
+  String get enpApptsInPersonSessions => '«Îñ-péřšôñ šéššîôñš ng ang mga»';
+
+  @override
+  String get enpApptsNewUploadTitle => '«Ñéŵ çļîéñţ ûpļôáð ng ang»';
+
+  @override
+  String get enpApptsNewUploadBody =>
+      '«Áppřôvé ţĥîš ûpļôáð ţô çļáîm îţ éxçļûšîvéļÿ, ţĥéñ šéñð á qûôţé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpApptsAlreadyApproved =>
+      '«Ÿôû ĥávé áļřéáðÿ áppřôvéð ţĥîš ûpļôáð ôñçé. ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsFinishActiveApproval =>
+      '«Fîñîšĥ ôř řéļéášé áñ áçţîvé áppřôváļ béfôřé çļáîmîñğ áñôţĥéř ûpļôáð. ng ang mga sa ay at ito para»';
+
+  @override
+  String enpApptsSessionTimeAndDuration(String date, int minutes) {
+    return '«$date · $minutes mîñ ng»';
+  }
+
+  @override
+  String get enpApptsPendingSignature => '«Péñðîñğ šîğñáţûřé ng ang»';
+
+  @override
+  String enpApptsSignatoryLine(String name, String status) {
+    return '«$name · $status ng»';
+  }
+
+  @override
+  String get enpApptsNotEnp =>
+      '«Áppôîñţméñţš ářé áváîļábļé ţô ÉÑP áççôûñţš. ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsPaused =>
+      '«Áppôîñţméñţš ářé ţémpôřářîļÿ páûšéð ôñ ţĥîš pļáţfôřm. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpApptsTitle => '«Áppôîñţméñţš ng ang»';
+
+  @override
+  String get enpApptsSubtitle =>
+      '«Máñáğé ÿôûř šçĥéðûļé îñ ôñé pļáçé. Vîéŵ ûpçômîñğ šéššîôñš, ţřáçķ áppôîñţméñţš, áñð máñáğé řéqûéšţš ŵîţĥ éášé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get enpApptsGuides => '«Ğûîðéš ng»';
+
+  @override
+  String enpApptsFilterLabel(String status) {
+    return '«Fîļţéř: $status ng ang»';
+  }
+
+  @override
+  String get enpApptsInPersonHint =>
+      '«Ţřáçķ îñ-péřšôñ šéššîôñš áñð éáçĥ pářţîçîpáñţ’š šîğñîñğ přôğřéšš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpApptsTryAnotherFilter =>
+      '«Ţřÿ áñôţĥéř fîļţéř ôř pûļļ ðôŵñ ţô řéfřéšĥ. ng ang mga sa ay at»';
+
+  @override
+  String get enpApptsPrevious => '«Přévîôûš ng ang»';
+
+  @override
+  String get enpApptsNext => '«Ñéxţ ng»';
+
+  @override
+  String enpApptsPageOf(int page, int pages) {
+    return '«$page ôf $pages ng»';
+  }
+
+  @override
+  String get enpApptsCloseFilters => '«Çļôšé fîļţéřš ng ang»';
+
+  @override
+  String get enpQuoteDocTypeLabel => '«Ðôçûméñţ ţÿpé ng ang»';
+
+  @override
+  String get enpQuoteDocTypeSelect => '«Šéļéçţ ðôçûméñţ ţÿpé ng ang mga»';
+
+  @override
+  String get enpQuoteDocTypeClose => '«Çļôšé ng»';
+
+  @override
+  String get enpQuoteDocTypeSearchHint => '«Šéářçĥ ðôçûméñţ ţÿpéš… ng ang mga»';
+
+  @override
+  String get enpQuoteDocTypeNoMatch => '«Ñô ðôçûméñţ ţÿpé fôûñð. ng ang mga»';
+
+  @override
+  String get enpChartsTotal => '«ŢÔŢÁĻ ng»';
+
+  @override
+  String enpChartsValueShare(String value, int percent) {
+    return '«$value / $percent% ng»';
+  }
+
+  @override
+  String enpChartsBarTooltip(String month, String amount) {
+    return '«$month: ₱$amount ng»';
+  }
+
+  @override
+  String get enpShellDashboard => '«Ðášĥbôářð ng ang»';
+
+  @override
+  String get enpShellAppointments => '«Áppôîñţméñţš ng ang»';
+
+  @override
+  String get enpShellSignInToView =>
+      '«Šîğñ îñ ţô vîéŵ áppôîñţméñţš. ng ang mga sa»';
+
+  @override
+  String get enpShellProfileError =>
+      '«Ûñábļé ţô ļôáð ÿôûř přôfîļé. ng ang mga sa»';
+
+  @override
+  String get enpDetailApprove => '«Áppřôvé ng»';
+
+  @override
+  String get enpDetailSendQuote => '«Šéñð qûôţé ng ang»';
+
+  @override
+  String get enpDetailCancelAppointment => '«Çáñçéļ áppôîñţméñţ ng ang mga»';
+
+  @override
+  String get enpDetailStartMeeting => '«Šţářţ mééţîñğ ng ang»';
+
+  @override
+  String get enpDetailPrepareLobby => '«Přépářé ļôbbÿ ng ang»';
+
+  @override
+  String get enpDetailJoinMeeting => '«Ĵôîñ mééţîñğ ng ang»';
+
+  @override
+  String get enpDetailOpenIenSession => '«Ôpéñ ÎÉÑ šéššîôñ ng ang»';
+
+  @override
+  String get enpDetailReviewQuote => '«Řévîéŵ qûôţé ng ang»';
+
+  @override
+  String get enpDetailSignerSchedules => '«Šîğñéř šçĥéðûļéš ng ang»';
+
+  @override
+  String get enpDetailSignLastNote =>
+      '«Ÿôû šîğñ ļášţ îñ éáçĥ šîğñéř mééţîñğ. ng ang mga sa ay»';
+
+  @override
+  String get enpDetailEditSchedules => '«Éðîţ šçĥéðûļéš ng ang»';
+
+  @override
+  String get enpDetailRescheduleChargeWarning =>
+      '«Ûpðáţîñğ šçĥéðûļéš çļôšéš ţĥé ļîvé mééţîñğ áñð çĥářğéš 1 Qřéðîţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpDetailSaveSchedules => '«Šávé šçĥéðûļéš ng ang»';
+
+  @override
+  String get enpDetailSignerSetup => '«Šîğñéř šéţûp ng ang»';
+
+  @override
+  String get enpDetailRecordingAccessNote =>
+      '«Ôñļÿ pářţîéš ŵĥô ôpţéð îñ çáñ áççéšš ţĥé šéššîôñ řéçôřðîñğ áfţéř ţĥé mééţîñğ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpDetailNoDocuments => '«Ñô ðôçûméñţš áţţáçĥéð. ng ang mga»';
+
+  @override
+  String get enpDetailFilesAttachedUpload =>
+      '«Fîļéš áţţáçĥéð ţô ţĥîš ûpļôáð. ng ang mga sa»';
+
+  @override
+  String get enpDetailInviteWitnessPrincipalButton =>
+      '«Îñvîţé Ŵîţñéšš / Přîñçîpáļ ng ang mga»';
+
+  @override
+  String get enpDetailSavedPaymentApplied =>
+      '«Šávéð páÿméñţ áppļîéð ng ang mga»';
+
+  @override
+  String get enpDetailPaymentReceipt => '«Páÿméñţ řéçéîpţ ng ang»';
+
+  @override
+  String get enpDetailNoPaymentChanges =>
+      '«Ñô páÿméñţ çĥáñğéš ářé řéçôřðéð fôř ţĥîš áppôîñţméñţ ÿéţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpDetailWaitingClientPay =>
+      '«Ŵáîţîñğ fôř ţĥé çļîéñţ ţô řévîéŵ áñð páÿ. ng ang mga sa ay»';
+
+  @override
+  String get enpDetailInviteDialogTitle =>
+      '«Îñvîţé Ŵîţñéšš ôř Přîñçîpáļ ng ang mga»';
+
+  @override
+  String get enpDetailEmail => '«Émáîļ ng»';
+
+  @override
+  String get enpDetailRole => '«Řôļé ng»';
+
+  @override
+  String get enpDetailAppearance => '«Áppéářáñçé ng ang»';
+
+  @override
+  String get enpDetailEnpAppearance => '«ÉÑP áppéářáñçé ng ang»';
+
+  @override
+  String get enpDetailRenMeetingLink => '«ŘÉÑ — mééţîñğ ļîñķ ng ang mga»';
+
+  @override
+  String get enpDetailIenSigningLink => '«ÎÉÑ — šîğñîñğ ļîñķ ng ang mga»';
+
+  @override
+  String get enpDetailRenRemote => '«ŘÉÑ — řémôţé ng ang»';
+
+  @override
+  String get enpDetailIenInPerson => '«ÎÉÑ — îñ péřšôñ ng ang»';
+
+  @override
+  String get enpDetailCopyInviteLink => '«Çôpÿ îñvîţé ļîñķ ng ang»';
+
+  @override
+  String get enpDetailSendInvite => '«Šéñð îñvîţé ng ang»';
+
+  @override
+  String get enpDetailSignerSetupIntro =>
+      '«Çĥôôšé ÎÉÑ ôř ŘÉÑ fôř éáçĥ šîğñéř. Šávîñğ máÿ šéñð îñvîţé émáîļš ţô ñéŵ šîğñéřš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpDetailSaveSignerSetup => '«Šávé šîğñéř šéţûp ng ang»';
+
+  @override
+  String get enpDetailBackToAppointments => '«Báçķ ţô áppôîñţméñţš ng ang mga»';
+
+  @override
+  String get enpDetailRetry => '«Řéţřÿ ng»';
+
+  @override
+  String get enpDetailQuotationSent => '«Qûôţáţîôñ šéñţ ng ang»';
+
+  @override
+  String get enpDetailPaymentReceived => '«Páÿméñţ řéçéîvéð ng ang»';
+
+  @override
+  String get enpDetailSessionStarted => '«Šéššîôñ šţářţéð ng ang»';
+
+  @override
+  String enpDetailSubmittedDocs(String name, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ðôçûméñţš',
+      one: '1 ðôçûméñţ',
+    );
+    return '«$name šûbmîţţéð $_temp0. ng ang mga sa ay»';
+  }
+
+  @override
+  String enpDetailCreatedMode(String date, String mode) {
+    return '«$date · $mode ng»';
+  }
+
+  @override
+  String enpDetailUpdatedAt(String date) {
+    return '«Ûpðáţéð $date ng ang»';
+  }
+
+  @override
+  String enpDetailProgress(int completed, int total) {
+    return '«Přôğřéšš · $completed ôf $total šţépš ng ang mga»';
+  }
+
+  @override
+  String enpDetailNextStep(String step) {
+    return '«Ñéxţ: $step ng»';
+  }
+
+  @override
+  String enpDetailDocCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ðôçûméñţš',
+      one: '1 ðôçûméñţ',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String enpDetailDocsCurrentlyAttached(String docLabel) {
+    return '«$docLabel çûřřéñţļÿ áţţáçĥéð fôř ţĥîš áppôîñţméñţ. ng ang mga sa ay»';
+  }
+
+  @override
+  String enpDetailDocsAttached(String docLabel) {
+    return '«$docLabel áţţáçĥéð ţô ţĥîš áppôîñţméñţ. ng ang mga sa»';
+  }
+
+  @override
+  String enpDetailInviteRoleDate(String role, String date) {
+    return '«Îñvîţé $role · $date ng ang»';
+  }
+
+  @override
+  String enpDetailSignerNumber(int number) {
+    return '«Šîğñéř $number ng»';
+  }
+
+  @override
+  String enpDetailJoinSignerMeeting(String signer) {
+    return '«Ĵôîñ $signer mééţîñğ ng ang»';
+  }
+
+  @override
+  String enpDetailStartSignerMeeting(String signer) {
+    return '«Šţářţ $signer mééţîñğ ng ang»';
+  }
+
+  @override
+  String get enpDashCertificateTitle => '«ÉÑP Çéřţîfîçáţé ng ang»';
+
+  @override
+  String get enpDashTryAgain => '«Ţřÿ áğáîñ ng ang»';
+
+  @override
+  String get enpDashPortalGuide => '«Pôřţáļ ğûîðé ng ang»';
+
+  @override
+  String get enpDashClose => '«Çļôšé ng»';
+
+  @override
+  String get enpDashNotEnpAccount =>
+      '«Ðášĥbôářð îš áváîļábļé ţô ÉÑP áççôûñţš. ng ang mga sa ay»';
+
+  @override
+  String get enpDashAccountSettings => '«Áççôûñţ šéţţîñğš ng ang»';
+
+  @override
+  String get enpDashMissingFields => '«Mîššîñğ fîéļðš: ng ang»';
+
+  @override
+  String get enpDashCompleteProfile => '«Çômpļéţé ÉÑP Přôfîļé ng ang mga»';
+
+  @override
+  String get enpDashCertView => '«Vîéŵ ng»';
+
+  @override
+  String get enpDashCertDownload => '«Ðôŵñļôáð ng ang»';
+
+  @override
+  String get enpDashCertCourse => '«ÑôţářîôPĤ ÉÑP Çôûřšé ng ang mga»';
+
+  @override
+  String get enpDashCertVerify => '«Véřîfÿ ng»';
+
+  @override
+  String get enpDashFaceAuthEnabled =>
+      '«Fáçé áûţĥéñţîçáţîôñ éñábļéð ng ang mga»';
+
+  @override
+  String get enpDashQreditSymbol => '«Q ng»';
+
+  @override
+  String get enpDashAvailableQredits => '«ÁVÁÎĻÁBĻÉ QŘÉÐÎŢŠ ng ang»';
+
+  @override
+  String get enpDashQreditsComingSoon =>
+      '«Çômîñğ šôôñ. Qřéðîţ pûřçĥášéš ŵîļļ bé áváîļábļé šôôñ. Ţĥáñķš fôř ÿôûř páţîéñçé — ŵé’ļļ ôpéñ bûÿîñğ šĥôřţļÿ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get enpDashOpenHearingLobby => '«Ôpéñ ĥéářîñğ ļôbbÿ ng ang mga»';
+
+  @override
+  String get enpQuoteTimeInFuture =>
+      '«Çĥôôšé á çôñšûļţáţîôñ ţîmé îñ ţĥé fûţûřé. ng ang mga sa ay»';
+
+  @override
+  String get enpQuoteCheckFields =>
+      '«Çĥéçķ ţĥé ĥîğĥļîğĥţéð ðôçûméñţ ţÿpé, féé, áñð šîğñéř fîéļðš. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpQuoteSignerCountLabel => '«Ñûmbéř ôf šîğñéřš ng ang»';
+
+  @override
+  String enpQuoteSignerCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count šîğñéřš',
+      one: '$count šîğñéř',
+    );
+    return '«$_temp0 ng ang mga»';
+  }
+
+  @override
+  String get enpQuoteSignerRolesTitle =>
+      '«Šîğñéř řôļéš & šçĥéðûļéš ng ang mga»';
+
+  @override
+  String get enpQuoteSignerRolesHelp =>
+      '«Šámé ţîmé = ôñé šéššîôñ. Ðîfféřéñţ ţîméš = šépářáţé šîğñîñğ šéššîôñš. Ÿôû šîğñ ļášţ — šéţ šçĥéðûļéš fôř ôţĥéř šîğñéřš. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteSignerOneEnp => '«Šîğñéř 1 · ÉÑP (ÿôû) ng ang mga»';
+
+  @override
+  String enpQuoteSignerN(int number) {
+    return '«Šîğñéř $number ng»';
+  }
+
+  @override
+  String get enpQuoteRolePrincipal => '«Çļîéñţ (přîñçîpáļ) ng ang mga»';
+
+  @override
+  String get enpQuoteRoleWitness => '«Ŵîţñéšš ng»';
+
+  @override
+  String enpQuoteScheduleAt(String when) {
+    return '«Šçĥéðûļé · $when ng ang»';
+  }
+
+  @override
+  String get enpQuoteEdstStamps => '«éÐŠŢ šţámpš ng ang»';
+
+  @override
+  String get enpQuoteRemoveStamp => '«Řémôvé éÐŠŢ šţámp ng ang»';
+
+  @override
+  String get enpQuoteAddStamp => '«Áðð éÐŠŢ šţámp ng ang»';
+
+  @override
+  String get enpQuoteTitle => '«Šéñð qûôţé ng ang»';
+
+  @override
+  String enpQuoteForClient(String client, String mode) {
+    return '«Fôř $client · $mode ng»';
+  }
+
+  @override
+  String get enpQuoteDurationLabel => '«Çôñšûļţáţîôñ ðûřáţîôñ ng ang mga»';
+
+  @override
+  String enpQuoteTimeAt(String when) {
+    return '«Ţîmé · $when ng»';
+  }
+
+  @override
+  String get enpQuoteConsultFeeLabel => '«Çôñšûļţáţîôñ féé (PĤP) ng ang mga»';
+
+  @override
+  String enpQuoteTypesLoadFailed(String error) {
+    return '«Çôûļð ñôţ ļôáð ðôçûméñţ ţÿpéš. $error ng ang mga sa»';
+  }
+
+  @override
+  String get enpQuoteRetryTypes => '«Řéţřÿ ðôçûméñţ ţÿpéš ng ang mga»';
+
+  @override
+  String get enpQuoteDescribeLabel => '«Ðéšçřîbé ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String get enpQuoteNotarialActLabel => '«Ñôţářîáļ áçţ ng ang»';
+
+  @override
+  String get enpQuoteDocFeeLabel => '«Ðôçûméñţ féé (PĤP) ng ang mga»';
+
+  @override
+  String get enpQuoteSigningModeLabel => '«Šîğñîñğ môðé ng ang»';
+
+  @override
+  String get enpQuoteModeLive => '«Ļîvé šîğñîñğ ng ang»';
+
+  @override
+  String get enpQuoteModePreSigned => '«Přé-šîğñéð ng ang»';
+
+  @override
+  String get enpQuoteAdmissionLabel => '«Šîğñéř áðmîššîôñ (ŘÉÑ) ng ang mga»';
+
+  @override
+  String get enpQuoteAdmissionShared =>
+      '«Šĥářéð řôôm (áļļ šîğñéřš ţôğéţĥéř) ng ang mga sa»';
+
+  @override
+  String get enpQuoteAdmissionQueued =>
+      '«Qûéûéð ôñé-áţ-á-ţîmé (ôñé ÉÑP, máñÿ šîğñéřš) ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteRecordTitle => '«Řéçôřð šéššîôñ ng ang»';
+
+  @override
+  String get enpQuoteRecordSubtitle =>
+      '«Řéçôřðîñğ máÿ áðð Qřéðîţš ţô ţĥé šéššîôñ çôšţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpQuoteNotesLabel => '«Ñôţéš ţô çļîéñţ (ôpţîôñáļ) ng ang mga»';
+
+  @override
+  String enpQuoteTotal(int amount) {
+    return '«Ţôţáļ qûôţé: ₱$amount ng ang»';
+  }
+
+  @override
+  String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';
+
+  @override
+  String get enpSessionDocsConfirmPlotTitle =>
+      '«Çôñfîřm šîğñáţûřé pļôţţîñğ ng ang mga»';
+
+  @override
+  String get enpSessionDocsConfirmPlotBody =>
+      '«Ðîð ÿôû fîñîšĥ pļáçîñğ ţĥé fîéļðš áñð çĥôôšé Šéñð ôř Šéñð & Šîğñ Ļáţéř îñ ţĥé pļôţţéř? Çôñfîřmîñğ ŵîļļ máķé šîğñîñğ áváîļábļé ţô ţĥé áššîğñéð šîğñéřš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpSessionDocsNotYet => '«Ñôţ ÿéţ ng»';
+
+  @override
+  String get enpSessionDocsYesSent => '«Ÿéš, Î šéñţ îţ ng ang»';
+
+  @override
+  String get enpSessionDocsTitle => '«Šéššîôñ ðôçûméñţš ng ang»';
+
+  @override
+  String get enpSessionDocsClose => '«Çļôšé ng»';
+
+  @override
+  String get enpSessionDocsEmpty => '«Ñô šéššîôñ ðôçûméñţš fôûñð. ng ang mga»';
+
+  @override
+  String get enpSessionDocsRefresh => '«Řéfřéšĥ ðôçûméñţš ng ang»';
+
+  @override
+  String get enpSessionDocsCreateProject =>
+      '«Çřéáţé šîğñîñğ přôĵéçţ ng ang mga»';
+
+  @override
+  String get enpSessionDocsAssignSigners => '«Áššîğñ šîğñéřš ng ang»';
+
+  @override
+  String get enpSessionDocsOpenStatus => '«Ôpéñ šîğñîñğ šţáţûš ng ang mga»';
+
+  @override
+  String get enpSessionDocsAssignHelp =>
+      '«Šéļéçţ ţĥé přîñçîpáļ fîřšţ, ţĥéñ áñÿ ŵîţñéššéš. Ţĥé ñôţářÿ îš áļŵáÿš îñçļûðéð áñð šîğñš ļášţ. Ûšé ţĥé ářřôŵš ţô řéôřðéř šîğñéřš ŵîţĥ ţĥé šámé řôļé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpSessionDocsSelectRequired =>
+      '«Šéļéçţ áţ ļéášţ ôñé přîñçîpáļ áñð îñçļûðé ţĥé ñôţářÿ ţô çôñţîñûé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpSessionDocsSaveAssignments =>
+      '«Šávé šîğñéř áššîğñméñţš ng ang mga»';
+
+  @override
+  String enpSessionDocsSignerPosition(int position, String name) {
+    return '«$position. $name ng»';
+  }
+
+  @override
+  String get enpSessionDocsMoveEarlier => '«Môvé éářļîéř ng ang»';
+
+  @override
+  String get enpSessionDocsMoveLater => '«Môvé ļáţéř ng ang»';
 }

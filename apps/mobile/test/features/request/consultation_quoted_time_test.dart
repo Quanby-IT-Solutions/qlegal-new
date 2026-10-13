@@ -18,6 +18,8 @@ void main() {
       final DateTime proposed = DateTime.now().add(const Duration(days: 2));
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
           home: EnpQuoteSheet(
             record: EnpRecord(<String, dynamic>{
               'id': 'review-1',

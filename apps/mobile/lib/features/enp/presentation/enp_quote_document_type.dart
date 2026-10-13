@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 
 // Keep aligned with web document-instrument-options.ts and LEGAL_TEMPLATES.
 const quoteInstrumentTypes = <String>[
@@ -49,7 +50,7 @@ class EnpQuoteDocumentType extends StatelessWidget {
     builder: (field) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Document type'),
+        Text(context.l10n.enpQuoteDocTypeLabel),
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: !enabled
@@ -67,7 +68,7 @@ class EnpQuoteDocumentType extends StatelessWidget {
                 },
           child: Row(
             children: [
-              Expanded(child: Text(options[value] ?? 'Select document type')),
+              Expanded(child: Text(options[value] ?? context.l10n.enpQuoteDocTypeSelect)),
               const SizedBox(width: 8),
               const Icon(Icons.unfold_more),
             ],
@@ -109,18 +110,18 @@ class _TypePickerState extends State<_TypePicker> {
             children: [
               Row(
                 children: [
-                  const Expanded(child: Text('Select document type')),
+                  Expanded(child: Text(context.l10n.enpQuoteDocTypeSelect)),
                   IconButton(
-                    tooltip: 'Close',
+                    tooltip: context.l10n.enpQuoteDocTypeClose,
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
                   ),
                 ],
               ),
               TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Search document types…',
-                  prefixIcon: Icon(Icons.search),
+                decoration: InputDecoration(
+                  hintText: context.l10n.enpQuoteDocTypeSearchHint,
+                  prefixIcon: const Icon(Icons.search),
                 ),
                 onChanged: (v) =>
                     setState(() => _search = v.trim().toLowerCase()),
@@ -128,9 +129,9 @@ class _TypePickerState extends State<_TypePicker> {
               const SizedBox(height: 8),
               Flexible(
                 child: matches.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('No document type found.'),
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(context.l10n.enpQuoteDocTypeNoMatch),
                       )
                     : ListView.builder(
                         shrinkWrap: true,

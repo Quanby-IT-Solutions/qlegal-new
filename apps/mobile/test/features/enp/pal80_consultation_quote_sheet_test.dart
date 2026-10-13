@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
@@ -25,6 +26,8 @@ void main() {
   Future<void> pumpSheet(WidgetTester tester, EnpRecord r) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppL10n.localizationsDelegates,
+        supportedLocales: AppL10n.supportedLocales,
         home: EnpQuoteSheet(record: r, onSend: (_) async {}),
       ),
     );
@@ -44,6 +47,8 @@ void main() {
       Map<String, dynamic>? body;
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
           home: EnpQuoteSheet(
             record: record(purpose: 'consultation'),
             onSend: (Map<String, dynamic> value) async => body = value,

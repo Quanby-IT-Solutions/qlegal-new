@@ -90,15 +90,15 @@ class QAppShell extends ConsumerWidget {
           : current == NavDestination.help
           ? 3
           : 0;
-      destinations[0] = const QNavDestination(
-        label: 'Dashboard',
+      destinations[0] = QNavDestination(
+        label: l10n.enpShellDashboard,
         useBrandIcon: false,
         icon: Icons.dashboard_outlined,
         selectedIcon: Icons.dashboard,
         routeName: 'home',
       );
-      destinations[1] = const QNavDestination(
-        label: 'Appointments',
+      destinations[1] = QNavDestination(
+        label: l10n.enpShellAppointments,
         useBrandIcon: false,
         icon: Icons.calendar_month_outlined,
         selectedIcon: Icons.calendar_month,

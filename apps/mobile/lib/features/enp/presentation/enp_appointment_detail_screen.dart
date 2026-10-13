@@ -288,12 +288,15 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       (
         title: consultation ? 'Request received' : 'Upload received',
         description:
-            '${r.clientName} submitted ${r.objects('files').length} document${r.objects('files').length == 1 ? '' : 's'}.',
+            context.l10n.enpDetailSubmittedDocs(
+              r.clientName,
+              r.objects('files').length,
+            ),
         time: r.data['createdAt'],
         state: 'complete',
       ),
       (
-        title: 'Quotation sent',
+        title: context.l10n.enpDetailQuotationSent,
         description: quoted
             ? consultation
                   ? '${r.text('enpName', 'The lawyer')} issued a quote for this consultation.'
@@ -309,7 +312,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             : 'pending',
       ),
       (
-        title: 'Payment received',
+        title: context.l10n.enpDetailPaymentReceived,
         description: paid
             ? 'Quote accepted${r.text('respondedAt').isEmpty ? ' and payment confirmed' : ''}.'
             : consultation
@@ -323,7 +326,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             : 'pending',
       ),
       (
-        title: 'Session started',
+        title: context.l10n.enpDetailSessionStarted,
         description: started
             ? r.isConsultation
                   ? 'Consultation room opened.'
@@ -422,7 +425,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: !_busy && allowedFor(r) && r.canClaim
                 ? () => _act(() => widget.onClaim(r))
                 : null,
-            child: const Text('Approve'),
+            child: Text(context.l10n.enpDetailApprove),
           ),
         if (widget.review &&
             r.status == 'pending' &&
@@ -431,7 +434,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: !_busy && allowedFor(r)
                 ? () => _act(() => widget.onQuote(r))
                 : null,
-            child: const Text('Send quote'),
+            child: Text(context.l10n.enpDetailSendQuote),
           ),
         if (m != null &&
             owns &&
@@ -445,7 +448,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: !_busy && allowedFor(m)
                 ? () => _act(() => widget.onCancel(m))
                 : null,
-            child: const Text('Cancel appointment'),
+            child: Text(context.l10n.enpDetailCancelAppointment),
           ),
         if (m != null &&
             remote &&
@@ -457,12 +460,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             onPressed: m.flag('canStart')
                 ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
                 : null,
-            child: const Text('Start meeting'),
+            child: Text(context.l10n.enpDetailStartMeeting),
           ),
           if (!m.flag('canStart'))
             OutlinedButton(
               onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
-              child: const Text('Prepare lobby'),
+              child: Text(context.l10n.enpDetailPrepareLobby),
             ),
         ],
         if (m != null &&
@@ -474,7 +477,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             m.flag('canRejoin'))
           FilledButton(
             onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
-            child: const Text('Join meeting'),
+            child: Text(context.l10n.enpDetailJoinMeeting),
           ),
         if (m != null && owns && allowedFor(m) && split)
           for (var i = 0; i < children.length; i++) ...[
@@ -488,16 +491,21 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       AppRoutes.sessionLobbyFor('${children[i]}'),
                     )
                   : null,
-              child: Text(
-                '${_children['${children[i]}']?.status == 'in_session' ? 'Join' : 'Start'} ${i < slots.length ? role('${slots[i]['role']}') : 'Signer ${i + 1}'} meeting',
-              ),
+              child: Text(() {
+                final signer = i < slots.length
+                    ? role('${slots[i]['role']}')
+                    : context.l10n.enpDetailSignerNumber(i + 1);
+                return _children['${children[i]}']?.status == 'in_session'
+                    ? context.l10n.enpDetailJoinSignerMeeting(signer)
+                    : context.l10n.enpDetailStartSignerMeeting(signer);
+              }()),
             ),
             if (_children['${children[i]}']?.status == 'confirmed' &&
                 _children['${children[i]}']?.flag('canStart') != true)
               OutlinedButton(
                 onPressed: () =>
                     context.push(AppRoutes.sessionLobbyFor('${children[i]}')),
-                child: const Text('Prepare lobby'),
+                child: Text(context.l10n.enpDetailPrepareLobby),
               ),
           ],
         if (widget.review &&
@@ -524,12 +532,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       project.text('appointmentId'),
                     );
                   }),
-            child: const Text('Open IEN session'),
+            child: Text(context.l10n.enpDetailOpenIenSession),
           ),
         if (!widget.review && r.status == 'quote_sent')
           OutlinedButton(
             onPressed: _busy ? null : () => _quoteReview(r),
-            child: const Text('Review quote'),
+            child: Text(context.l10n.enpDetailReviewQuote),
           ),
         if (m != null && remote && !allowedFor(m))
           Text(
@@ -560,16 +568,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         if (slots.isEmpty)
           item('Schedule', date(r.data['scheduledAt']))
         else ...[
-          const Text(
-            'Signer schedules',
-            style: TextStyle(fontWeight: FontWeight.w600),
+          Text(
+            context.l10n.enpDetailSignerSchedules,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 10),
           for (final s in slots)
             item(role('${s['role']}'), date(s['scheduledAt'])),
-          const Text(
-            'You sign last in each signer meeting.',
-            style: TextStyle(fontSize: 12),
+          Text(
+            context.l10n.enpDetailSignLastNote,
+            style: const TextStyle(fontSize: 12),
           ),
           if (edit &&
               allowedFor(r) &&
@@ -580,7 +588,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               alignment: Alignment.centerLeft,
               child: OutlinedButton(
                 onPressed: _busy ? null : () => _reschedule(r),
-                child: const Text('Edit schedules'),
+                child: Text(context.l10n.enpDetailEditSchedules),
               ),
             ),
         ],
@@ -598,7 +606,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Signer schedules'),
+          title: Text(context.l10n.enpDetailSignerSchedules),
           content: SizedBox(
             width: 400,
             child: SingleChildScrollView(
@@ -606,9 +614,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (r.status == 'in_session')
-                    const Text(
-                      'Updating schedules closes the live meeting and charges 1 Qredit.',
-                    ),
+                    Text(context.l10n.enpDetailRescheduleChargeWarning),
                   for (final s in slots.where((s) => s['role'] != 'enp'))
                     ListTile(
                       title: Text(role('${s['role']}')),
@@ -649,11 +655,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.commonCancel),
             ),
             FilledButton(
               onPressed: dirty ? () => Navigator.pop(ctx, true) : null,
-              child: const Text('Save schedules'),
+              child: Text(context.l10n.enpDetailSaveSchedules),
             ),
           ],
         ),
@@ -719,7 +725,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ['confirmed', 'in_session'].contains(_meeting!.status))
               OutlinedButton(
                 onPressed: _busy ? null : () => _hybrid(_meeting!),
-                child: const Text('Signer setup'),
+                child: Text(context.l10n.enpDetailSignerSetup),
               ),
             if (!r.isConsultation &&
                 ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
@@ -733,19 +739,22 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                           ? 'Yes — ENP only'
                           : 'No'),
               ),
-              const Text(
-                'Only parties who opted in can access the session recording after the meeting.',
-                style: TextStyle(fontSize: 12, height: 1.5),
+              Text(
+                context.l10n.enpDetailRecordingAccessNote,
+                style: const TextStyle(fontSize: 12, height: 1.5),
               ),
             ],
           ],
-          description: '${date(r.data['createdAt'])} · ${r.modeLabel}',
+          description: context.l10n.enpDetailCreatedMode(
+            date(r.data['createdAt']),
+            r.modeLabel,
+          ),
         ),
         card(
           'Timeline history',
           [
             Text(
-              'Updated ${date(r.data['updatedAt'])}',
+              context.l10n.enpDetailUpdatedAt(date(r.data['updatedAt'])),
               style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 20),
@@ -802,16 +811,18 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               : 'Every step of this notarization, in order.',
         ),
         card(status.$1, [
-          Text('Progress · $completed of ${timeline.length} steps'),
+          Text(
+            context.l10n.enpDetailProgress(completed, timeline.length),
+          ),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: completed / timeline.length),
           const SizedBox(height: 12),
-          Text('Next: ${next(r)}'),
+          Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
         card('Documents', [
           for (final f in files) widget.fileBuilder(f),
-          if (files.isEmpty) const Text('No documents attached.'),
-        ], description: 'Files attached to this upload.'),
+          if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+        ], description: context.l10n.enpDetailFilesAttachedUpload),
       ],
     );
   }
@@ -819,7 +830,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
   Widget session(EnpRecord r) {
     final status = summary(r);
     final count = r.number('documentsCount');
-    final docLabel = '$count document${count == 1 ? '' : 's'}';
+    final docLabel = context.l10n.enpDetailDocCount(count);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -856,12 +867,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 r.text('parentAppointmentId').isEmpty)
               OutlinedButton(
                 onPressed: _busy ? null : () => _hybrid(r),
-                child: const Text('Signer setup'),
+                child: Text(context.l10n.enpDetailSignerSetup),
               ),
             if (_children.isEmpty)
               OutlinedButton(
                 onPressed: _busy ? null : () => _invite(r),
-                child: const Text('Invite Witness / Principal'),
+                child: Text(context.l10n.enpDetailInviteWitnessPrincipalButton),
               )
             else
               ...guestInvites(r),
@@ -871,7 +882,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           'Payment and changes',
           [
             if (r.data['appliedSavedPaymentCredit'] is Map) ...[
-              const Text('Saved payment applied'),
+              Text(context.l10n.enpDetailSavedPaymentApplied),
               Text(
                 money(
                   ((r.data['appliedSavedPaymentCredit'] as Map)['amountPhp']
@@ -891,20 +902,18 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             else if (r.status == 'ended')
               OutlinedButton(
                 onPressed: _busy ? null : () => _receipt(r),
-                child: const Text('Payment receipt'),
+                child: Text(context.l10n.enpDetailPaymentReceipt),
               )
             else
-              const Text(
-                'No payment changes are recorded for this appointment yet.',
-              ),
+              Text(context.l10n.enpDetailNoPaymentChanges),
           ],
           description: r.isConsultation
               ? 'Current payment, receipt, and lawyer change status.'
               : 'Current payment, receipt, and notary change status.',
         ),
         card('Documents', [
-          Text('$docLabel currently attached for this appointment.'),
-        ], description: '$docLabel attached to this appointment.'),
+          Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel)),
+        ], description: context.l10n.enpDetailDocsAttached(docLabel)),
       ],
     );
   }
@@ -915,7 +924,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Review quote'),
+        title: Text(context.l10n.enpDetailReviewQuote),
         content: SizedBox(
           width: 400,
           child: SingleChildScrollView(
@@ -937,7 +946,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ),
                 if (r.text('quoteNotes').isNotEmpty)
                   item('Notes', r.text('quoteNotes')),
-                const Text('Waiting for the client to review and pay.'),
+                Text(context.l10n.enpDetailWaitingClientPay),
               ],
             ),
           ),
@@ -945,7 +954,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: Text(context.l10n.msgProfileClose),
           ),
         ],
       ),
@@ -961,7 +970,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Payment receipt'),
+        title: Text(context.l10n.enpDetailPaymentReceipt),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -998,7 +1007,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: Text(context.l10n.msgProfileClose),
           ),
         ],
       ),
@@ -1026,7 +1035,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         OutlinedButton(
           onPressed: _busy ? null : () => _invite(child, lockedRole: kind),
           child: Text(
-            'Invite ${role(kind)} · ${date(slots[i]['scheduledAt'])}',
+            context.l10n.enpDetailInviteRoleDate(
+              role(kind),
+              date(slots[i]['scheduledAt']),
+            ),
           ),
         ),
       );
@@ -1042,7 +1054,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => AlertDialog(
-          title: const Text('Invite Witness or Principal'),
+          title: Text(context.l10n.enpDetailInviteDialogTitle),
           content: Form(
             key: form,
             child: Column(
@@ -1051,7 +1063,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 TextFormField(
                   controller: email,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.enpDetailEmail,
+                  ),
                   validator: (v) =>
                       RegExp(
                         r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
@@ -1061,12 +1075,17 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: intendedRole,
-                  decoration: const InputDecoration(labelText: 'Role'),
-                  items: const [
-                    DropdownMenuItem(value: 'witness', child: Text('Witness')),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.enpDetailRole,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'witness',
+                      child: Text(context.l10n.enbRoleWitness),
+                    ),
                     DropdownMenuItem(
                       value: 'principal',
-                      child: Text('Principal'),
+                      child: Text(context.l10n.enbRolePrincipal),
                     ),
                   ],
                   onChanged: lockedRole != null
@@ -1076,15 +1095,17 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 if (r.text('sessionMode') == 'hybrid')
                   DropdownButtonFormField<String>(
                     initialValue: appearance,
-                    decoration: const InputDecoration(labelText: 'Appearance'),
-                    items: const [
+                    decoration: InputDecoration(
+                      labelText: context.l10n.enpDetailAppearance,
+                    ),
+                    items: [
                       DropdownMenuItem(
                         value: 'remote',
-                        child: Text('REN — meeting link'),
+                        child: Text(context.l10n.enpDetailRenMeetingLink),
                       ),
                       DropdownMenuItem(
                         value: 'in_person',
-                        child: Text('IEN — signing link'),
+                        child: Text(context.l10n.enpDetailIenSigningLink),
                       ),
                     ],
                     onChanged: (v) => update(() => appearance = v!),
@@ -1095,19 +1116,19 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.commonCancel),
             ),
             OutlinedButton(
               onPressed: () {
                 if (form.currentState!.validate()) Navigator.pop(ctx, false);
               },
-              child: const Text('Copy invite link'),
+              child: Text(context.l10n.enpDetailCopyInviteLink),
             ),
             FilledButton(
               onPressed: () {
                 if (form.currentState!.validate()) Navigator.pop(ctx, true);
               },
-              child: const Text('Send invite'),
+              child: Text(context.l10n.enpDetailSendInvite),
             ),
           ],
         ),
@@ -1152,29 +1173,27 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => AlertDialog(
-          title: const Text('Signer setup'),
+          title: Text(context.l10n.enpDetailSignerSetup),
           content: SizedBox(
             width: 400,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Choose IEN or REN for each signer. Saving may send invite emails to new signers.',
-                  ),
+                  Text(context.l10n.enpDetailSignerSetupIntro),
                   DropdownButtonFormField<String>(
                     initialValue: enpAppearance,
-                    decoration: const InputDecoration(
-                      labelText: 'ENP appearance',
+                    decoration: InputDecoration(
+                      labelText: context.l10n.enpDetailEnpAppearance,
                     ),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: 'remote',
-                        child: Text('REN — remote'),
+                        child: Text(context.l10n.enpDetailRenRemote),
                       ),
                       DropdownMenuItem(
                         value: 'in_person',
-                        child: Text('IEN — in person'),
+                        child: Text(context.l10n.enpDetailIenInPerson),
                       ),
                     ],
                     onChanged: (v) => update(() => enpAppearance = v),
@@ -1190,22 +1209,24 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       TextFormField(
                         initialValue: slots[i]['email'] as String?,
                         keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(labelText: 'Email'),
+                        decoration: InputDecoration(
+                    labelText: context.l10n.enpDetailEmail,
+                  ),
                         onChanged: (v) => slots[i]['email'] = v.trim(),
                       ),
                     DropdownButtonFormField<String>(
                       initialValue: slots[i]['appearanceMode'] as String?,
-                      decoration: const InputDecoration(
-                        labelText: 'Appearance',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.enpDetailAppearance,
                       ),
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: 'remote',
-                          child: Text('REN — meeting link'),
+                          child: Text(context.l10n.enpDetailRenMeetingLink),
                         ),
                         DropdownMenuItem(
                           value: 'in_person',
-                          child: Text('IEN — signing link'),
+                          child: Text(context.l10n.enpDetailIenSigningLink),
                         ),
                       ],
                       onChanged: (v) =>
@@ -1219,11 +1240,11 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.commonCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save signer setup'),
+              child: Text(context.l10n.enpDetailSaveSignerSetup),
             ),
           ],
         ),
@@ -1278,7 +1299,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               child: TextButton.icon(
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back, size: 16),
-                label: const Text('Back to appointments'),
+                label: Text(context.l10n.enpDetailBackToAppointments),
               ),
             ),
             if (_error != null)
@@ -1288,7 +1309,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   child: Column(
                     children: [
                       Text(_error!),
-                      TextButton(onPressed: _load, child: const Text('Retry')),
+                      TextButton(onPressed: _load, child: Text(context.l10n.enpDetailRetry)),
                     ],
                   ),
                 ),

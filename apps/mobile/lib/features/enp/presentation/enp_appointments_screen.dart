@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -283,7 +284,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             autofocus: true,
             maxLength: 2000,
             maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Reason'),
+            decoration: InputDecoration(labelText: ctx.l10n.enpApptsReason),
             validator: (v) =>
                 v == null || v.trim().isEmpty ? 'Enter a reason' : null,
           ),
@@ -291,7 +292,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Keep request'),
+            child: Text(ctx.l10n.enpApptsKeepRequest),
           ),
           FilledButton(
             onPressed: () {
@@ -299,7 +300,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 Navigator.pop(ctx, controller.text.trim());
               }
             },
-            child: const Text('Confirm'),
+            child: Text(ctx.l10n.enpApptsConfirm),
           ),
         ],
       ),
@@ -353,7 +354,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               builder: (ctx) => Scaffold(
                 appBar: AppBar(title: Text(name)),
                 body: Center(
-                  child: InteractiveViewer(child: Image.memory(bytes)),
+                  child: InteractiveViewer(
+                    child: Image.memory(
+                      bytes,
+                      semanticLabel: ctx.l10n.enpApptsDocumentImageLabel(name),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -413,16 +419,21 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final accepted = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirm appointment?'),
-        content: Text('${row.clientName}\n${_date(row.date('scheduledAt'))}'),
+        title: Text(ctx.l10n.enpApptsConfirmTitle),
+        content: Text(
+          ctx.l10n.enpApptsConfirmBody(
+            row.clientName,
+            _date(row.date('scheduledAt')),
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Back'),
+            child: Text(ctx.l10n.commonBack),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirm'),
+            child: Text(ctx.l10n.enpApptsConfirm),
           ),
         ],
       ),
@@ -451,7 +462,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, update) => AlertDialog(
-          title: const Text('Cancel appointment'),
+          title: Text(ctx.l10n.enpApptsCancelAppointment),
           content: SingleChildScrollView(
             child: Form(
               key: form,
@@ -459,12 +470,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'You are about to cancel ${row.clientName} · ${row.title}. Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash.',
+                    ctx.l10n.enpApptsCancelBody(row.clientName, row.title),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Reason'),
+                    decoration: InputDecoration(
+                      labelText: ctx.l10n.enpApptsReason,
+                    ),
                     items: reasons.entries
                         .map(
                           (e) => DropdownMenuItem(
@@ -481,8 +494,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       controller: other,
                       maxLines: 3,
                       maxLength: 2000,
-                      decoration: const InputDecoration(
-                        labelText: 'Tell us more',
+                      decoration: InputDecoration(
+                        labelText: ctx.l10n.enpApptsTellUsMore,
                       ),
                       validator: (v) => v == null || v.trim().isEmpty
                           ? 'Enter a reason'
@@ -495,7 +508,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Keep appointment'),
+              child: Text(ctx.l10n.enpApptsKeepAppointment),
             ),
             FilledButton(
               onPressed: () {
@@ -508,7 +521,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   });
                 }
               },
-              child: const Text('Cancel appointment'),
+              child: Text(ctx.l10n.enpApptsCancelAppointment),
             ),
           ],
         ),
@@ -553,7 +566,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (ctx) => Scaffold(
-          appBar: AppBar(title: const Text('Appointment details')),
+          appBar: AppBar(title: Text(ctx.l10n.enpApptsDetailsTitle)),
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
@@ -561,15 +574,20 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               const SizedBox(height: AppSpacing.md),
               _badge(row.statusLabel),
               const SizedBox(height: AppSpacing.md),
-              if (row.clientName.isNotEmpty) Text('Client: ${row.clientName}'),
-              Text('Session: ${row.modeLabel}'),
+              if (row.clientName.isNotEmpty)
+                Text(ctx.l10n.enpApptsDetailClient(row.clientName)),
+              Text(ctx.l10n.enpApptsDetailSession(row.modeLabel)),
               for (final key in ['scheduledAt', 'createdAt', 'updatedAt'])
                 if (row.date(key) != null)
                   Text(
                     '${{'scheduledAt': 'Scheduled', 'createdAt': 'Uploaded', 'updatedAt': 'Updated'}[key]}: ${_date(row.date(key))}',
                   ),
               if (row.data['quoteTotalPhp'] != null)
-                Text('Quoted total: ₱${row.number('quoteTotalPhp')}'),
+                Text(
+                  ctx.l10n.enpApptsDetailQuotedTotal(
+                    row.number('quoteTotalPhp').toString(),
+                  ),
+                ),
               for (final key in [
                 'note',
                 'description',
@@ -588,9 +606,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   ),
               if (tab == 2) ...[
                 const Divider(),
-                const Text(
-                  'Signing progress',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                Text(
+                  ctx.l10n.enpApptsSigningProgress,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 ...row
                     .objects('signatories')
@@ -608,7 +626,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                               'Signer',
                         ),
                         subtitle: Text(
-                          '${s['role']} · ${s['signedAt'] == null ? 'Pending' : 'Signed'}',
+                          ctx.l10n.enpApptsSignerRoleStatus(
+                            '${s['role']}',
+                            s['signedAt'] == null
+                                ? ctx.l10n.enpApptsPending
+                                : ctx.l10n.vidDocsStateSigned,
+                          ),
                         ),
                       ),
                     ),
@@ -619,7 +642,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     'mimeType': 'application/pdf',
                   }),
                   icon: const Icon(Icons.description_outlined),
-                  label: const Text('Review document'),
+                  label: Text(ctx.l10n.enpApptsReviewDocument),
                 ),
                 if (row.text('appointmentId').isNotEmpty)
                   FilledButton(
@@ -628,14 +651,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       ref,
                       row.text('appointmentId'),
                     ),
-                    child: const Text('Open signing'),
+                    child: Text(ctx.l10n.enpApptsOpenSigning),
                   ),
                 if (row.text('appointmentId').isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                    child: Text(
-                      'This session is still being prepared. Complete document plotting in the web portal before opening signing here.',
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.md,
                     ),
+                    child: Text(ctx.l10n.enpApptsSessionPreparing),
                   ),
               ],
             ],
@@ -708,7 +731,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Close filters',
+                          tooltip: context.l10n.enpApptsCloseFilters,
                           onPressed: () => Navigator.pop(sheet),
                           icon: const Icon(Icons.close, size: 18),
                         ),
@@ -834,9 +857,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
-        const Text(
-          'Uploaded',
-          style: TextStyle(color: EnpTheme.muted, fontSize: 12),
+        Text(
+          context.l10n.enpApptsUploaded,
+          style: const TextStyle(color: EnpTheme.muted, fontSize: 12),
         ),
         const SizedBox(width: 8),
         for (final entry in {
@@ -873,15 +896,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Appointments guide', style: Theme.of(ctx).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          const Text(
-            '1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.',
+          Text(
+            ctx.l10n.enpApptsGuideTitle,
+            style: Theme.of(ctx).textTheme.titleLarge,
           ),
+          const SizedBox(height: 16),
+          Text(ctx.l10n.enpApptsGuideBody),
           const SizedBox(height: 16),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: Text(ctx.l10n.enpApptsClose),
           ),
         ],
       ),
@@ -903,7 +927,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         Text(
-          '${((f['sizeBytes'] as num? ?? 0) / 1024).toStringAsFixed(1)} KB',
+          context.l10n.enpApptsFileSizeKb(
+            ((f['sizeBytes'] as num? ?? 0) / 1024).toStringAsFixed(1),
+          ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
         Row(
@@ -913,10 +939,10 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               onPressed: _busy.contains('file:${f['fileObjectId']}')
                   ? null
                   : () => _file(f),
-              child: const Text('Review'),
+              child: Text(context.l10n.enpApptsReview),
             ),
             IconButton(
-              tooltip: 'Download or share document',
+              tooltip: context.l10n.enpApptsDownloadShare,
               onPressed: _busy.contains('file:${f['fileObjectId']}')
                   ? null
                   : () => _file(f, download: true),
@@ -948,15 +974,15 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Estimated session Qredits',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              Text(
+                ctx.l10n.enpApptsEstimateTitle,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: AppSpacing.xs),
               if (snapshot.hasError)
-                const Text('Estimate unavailable. Refresh to try again.')
+                Text(ctx.l10n.enpApptsEstimateUnavailable)
               else if (p == null)
-                const Text('Loading estimate…')
+                Text(ctx.l10n.enpApptsEstimateLoading)
               else ...[
                 ...mapList(p['breakdown'] ?? []).map(
                   (b) => Padding(
@@ -965,8 +991,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     ),
                     child: Row(
                       children: [
-                        Expanded(child: Text('${b['label']}')),
-                        Text('${b['tokens']}'),
+                        Expanded(child: Text(b['label'].toString())),
+                        Text(b['tokens'].toString()),
                       ],
                     ),
                   ),
@@ -974,14 +1000,16 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 const Divider(),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Total',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        ctx.l10n.enpApptsTotal,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
                     Text(
-                      '${p['totalTokens']} Qredits',
+                      ctx.l10n.enpApptsQreditsAmount(
+                        p['totalTokens'].toString(),
+                      ),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ],
@@ -992,10 +1020,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                 const SizedBox(height: AppSpacing.xs),
-                Text('Your balance: ${p['availableTokens']} Qredits'),
+                Text(
+                  ctx.l10n.enpApptsBalance(p['availableTokens'].toString()),
+                ),
                 if ((p['tokenDebt'] as num? ?? 0) > 0)
                   Text(
-                    'Outstanding: ${p['tokenDebt']} Qredits',
+                    ctx.l10n.enpApptsOutstanding(p['tokenDebt'].toString()),
                     style: TextStyle(color: Theme.of(ctx).colorScheme.error),
                   ),
               ],
@@ -1031,7 +1061,17 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           ),
           const SizedBox(height: 6),
           Text(
-            'From ${row.clientName}${row.status == 'open' ? ' · shared pool' : ''} · ${_date(row.date('createdAt'))} · ${row.modeLabel}${row.data['quoteTotalPhp'] != null ? ' · ₱${row.number('quoteTotalPhp')} quoted' : ''}',
+            context.l10n.enpApptsReviewMeta(
+              row.clientName,
+              row.status == 'open' ? context.l10n.enpApptsSharedPoolSuffix : '',
+              _date(row.date('createdAt')),
+              row.modeLabel,
+              row.data['quoteTotalPhp'] != null
+                  ? context.l10n.enpApptsQuotedSuffix(
+                      row.number('quoteTotalPhp').toString(),
+                    )
+                  : '',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1042,11 +1082,11 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               if (row.text('clientId').isNotEmpty)
                 OutlinedButton(
                   onPressed: busy ? null : () => _message(row),
-                  child: const Text('Messages'),
+                  child: Text(context.l10n.enpApptsMessages),
                 ),
               OutlinedButton(
                 onPressed: busy ? null : () => _details(row),
-                child: const Text('View details'),
+                child: Text(context.l10n.enpApptsViewDetails),
               ),
 
               if (row.status == 'open')
@@ -1070,7 +1110,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             _say('This request has changed.');
                           }
                         }),
-                  child: const Text('Send quote'),
+                  child: Text(context.l10n.enpApptsSendQuote),
                 ),
               if (owned && ['pending', 'quote_sent'].contains(row.status))
                 TextButton(
@@ -1090,13 +1130,13 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             row.text('approvedAppointmentId'),
                           ),
                         ),
-                  child: const Text('Open session'),
+                  child: Text(context.l10n.enpApptsOpenSession),
                 ),
               if (row.status == 'approved' &&
                   row.text('approvedPath') == 'quicksign')
                 OutlinedButton(
                   onPressed: () => _changeTab(2),
-                  child: const Text('In-person sessions'),
+                  child: Text(context.l10n.enpApptsInPersonSessions),
                 ),
             ],
           ),
@@ -1109,25 +1149,21 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: EnpTheme.border),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'New client upload',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    context.l10n.enpApptsNewUploadTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  Text(
-                    'Approve this upload to claim it exclusively, then send a quote.',
-                  ),
+                  Text(context.l10n.enpApptsNewUploadBody),
                 ],
               ),
             ),
           if (row.flag('alreadyApprovedByViewer'))
-            const Text('You have already approved this upload once.'),
+            Text(context.l10n.enpApptsAlreadyApproved),
           if (row.flag('viewerBusyWithExclusiveUpload'))
-            const Text(
-              'Finish or release an active approval before claiming another upload.',
-            ),
+            Text(context.l10n.enpApptsFinishActiveApproval),
           ...[...row.objects('files').map(_fileTile), _qredits(row)],
           const SizedBox(height: AppSpacing.sm),
         ],
@@ -1163,14 +1199,22 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         ),
         if (_tab == 0)
           Text(
-            '${_date(row.date('scheduledAt'))} · ${row.number('durationMinutes')} min',
+            context.l10n.enpApptsSessionTimeAndDuration(
+            _date(row.date('scheduledAt')),
+            row.number('durationMinutes'),
+          ),
           ),
         if (_tab == 2)
           ...row
               .objects('signatories')
               .map(
                 (s) => Text(
-                  '${s['name']} · ${s['signedAt'] == null ? 'Pending signature' : 'Signed'}',
+                  context.l10n.enpApptsSignatoryLine(
+                    '${s['name']}',
+                    s['signedAt'] == null
+                        ? context.l10n.enpApptsPendingSignature
+                        : context.l10n.vidDocsStateSigned,
+                  ),
                 ),
               ),
         const SizedBox(height: AppSpacing.sm),
@@ -1179,7 +1223,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           children: [
             OutlinedButton(
               onPressed: () => _details(row),
-              child: const Text('View details'),
+              child: Text(context.l10n.enpApptsViewDetails),
             ),
             if (_tab == 0 && row.status == 'pending')
               FilledButton(
@@ -1209,12 +1253,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         !widget.profile.identityStatus.isVerified
                     ? null
                     : () => _cancelSession(row),
-                child: const Text('Cancel'),
+                child: Text(context.l10n.commonCancel),
               ),
             if (_tab == 0 && row.text('clientId').isNotEmpty)
               OutlinedButton(
                 onPressed: _busy.contains(row.id) ? null : () => _message(row),
-                child: const Text('Messages'),
+                child: Text(context.l10n.enpApptsMessages),
               ),
             if (_tab == 0 &&
                 (row.text('sessionMode') == 'remote' ||
@@ -1238,7 +1282,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         ref,
                         row.text('appointmentId'),
                       ),
-                child: const Text('Open signing'),
+                child: Text(context.l10n.enpApptsOpenSigning),
               ),
           ],
         ),
@@ -1288,16 +1332,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         ],
       ),
       body: !widget.profile.isEnp
-          ? const Center(
-              child: Text('Appointments are available to ENP accounts.'),
-            )
+          ? Center(child: Text(context.l10n.enpApptsNotEnp))
           : !widget.profile.appointmentsModuleEnabled
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(AppSpacing.xl),
-                child: Text(
-                  'Appointments are temporarily paused on this platform.',
-                ),
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Text(context.l10n.enpApptsPaused),
               ),
             )
           : RefreshIndicator(
@@ -1312,7 +1352,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   Text(
-                    'Appointments',
+                    context.l10n.enpApptsTitle,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -1321,7 +1361,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                   Text(
                     // Neutral (CON copy sweep): this list holds consultations as well as
                     // notarisations, and a lawyer's holds nothing else.
-                    'Manage your schedule in one place. View upcoming sessions, track appointments, and manage requests with ease.',
+                    context.l10n.enpApptsSubtitle,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 14,
                       color: EnpTheme.muted,
@@ -1344,7 +1384,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     child: OutlinedButton.icon(
                       onPressed: _guides,
                       icon: const Icon(Icons.help_outline, size: 14),
-                      label: const Text('Guides'),
+                      label: Text(context.l10n.enpApptsGuides),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -1356,16 +1396,20 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       child: OutlinedButton.icon(
                         onPressed: () => _showFilters(statuses, counts),
                         icon: const Icon(Icons.tune, size: 14),
-                        label: Text('Filter: ${statuses[_status] ?? 'All'}'),
+                        label: Text(
+                          context.l10n.enpApptsFilterLabel(
+                            statuses[_status] ?? context.l10n.docListFilterAll,
+                          ),
+                        ),
                       ),
                     ),
                   const SizedBox(height: 24),
                   if (_tab == 2)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                      child: Text(
-                        'Track in-person sessions and each participant’s signing progress.',
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.md,
                       ),
+                      child: Text(context.l10n.enpApptsInPersonHint),
                     ),
                   if (_loading)
                     const Padding(
@@ -1379,7 +1423,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                           Text(_error!),
                           TextButton(
                             onPressed: _load,
-                            child: const Text('Try again'),
+                            child: Text(context.l10n.shellRetryAction),
                           ),
                         ],
                       ),
@@ -1404,9 +1448,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                   : 'No sessions found',
                               style: theme.textTheme.titleMedium,
                             ),
-                            const Text(
-                              'Try another filter or pull down to refresh.',
-                            ),
+                            Text(context.l10n.enpApptsTryAnotherFilter),
                           ],
                         ),
                       ),
@@ -1423,9 +1465,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                   setState(() => _page--);
                                   unawaited(_load());
                                 },
-                          child: const Text('Previous'),
+                          child: Text(context.l10n.enpApptsPrevious),
                         ),
-                        Text('$_page of $_pages'),
+                        Text(context.l10n.enpApptsPageOf(_page, _pages)),
                         TextButton(
                           onPressed: _loading || _page >= _pages
                               ? null
@@ -1433,7 +1475,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                                   setState(() => _page++);
                                   unawaited(_load());
                                 },
-                          child: const Text('Next'),
+                          child: Text(context.l10n.enpApptsNext),
                         ),
                       ],
                     ),

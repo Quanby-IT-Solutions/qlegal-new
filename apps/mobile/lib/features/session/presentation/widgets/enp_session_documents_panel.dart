@@ -116,7 +116,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
           fullscreenDialog: true,
           builder: (plotContext) => Scaffold(
             body: SessionSigningSheet(
-              title: 'Plot signature fields',
+              title: plotContext.l10n.enpSessionDocsPlotFields,
               isPlotting: true,
               signUrl: link,
               refusal: null,
@@ -143,18 +143,16 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
           await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('Confirm signature plotting'),
-                  content: const Text(
-                    'Did you finish placing the fields and choose Send or Send & Sign Later in the plotter? Confirming will make signing available to the assigned signers.',
-                  ),
+                  title: Text(ctx.l10n.enpSessionDocsConfirmPlotTitle),
+                  content: Text(ctx.l10n.enpSessionDocsConfirmPlotBody),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Not yet'),
+                      child: Text(ctx.l10n.enpSessionDocsNotYet),
                     ),
                     FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Yes, I sent it'),
+                      child: Text(ctx.l10n.enpSessionDocsYesSent),
                     ),
                   ],
                 ),
@@ -174,9 +172,9 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
       child: Column(
         children: [
           ListTile(
-            title: const Text('Session documents'),
+            title: Text(context.l10n.enpSessionDocsTitle),
             trailing: IconButton(
-              tooltip: 'Close',
+              tooltip: context.l10n.enpSessionDocsClose,
               onPressed: _busy ? null : () => Navigator.pop(context),
               icon: const Icon(Icons.close),
             ),
@@ -198,12 +196,12 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (_documents.isEmpty && !_busy)
-                    const Text('No session documents found.'),
+                    Text(context.l10n.enpSessionDocsEmpty),
                   for (final doc in _documents) _card(doc),
                   TextButton.icon(
                     onPressed: _busy ? null : _load,
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Refresh documents'),
+                    label: Text(context.l10n.enpSessionDocsRefresh),
                   ),
                 ],
               ),
@@ -266,19 +264,19 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                             );
                             await _load();
                           }),
-                    child: const Text('Create signing project'),
+                    child: Text(context.l10n.enpSessionDocsCreateProject),
                   ),
                 if (hasProject && !plotted && !complete)
                   OutlinedButton(
                     onPressed: _busy ? null : () => _assign(id),
-                    child: const Text('Assign signers'),
+                    child: Text(context.l10n.enpSessionDocsAssignSigners),
                   ),
                 if (hasProject && !complete)
                   FilledButton(
                     onPressed: _busy || signers.isEmpty
                         ? null
                         : () => _plot(id),
-                    child: const Text('Plot signature fields'),
+                    child: Text(context.l10n.enpSessionDocsPlotFields),
                   ),
                 if (plotted || complete)
                   OutlinedButton(
@@ -288,7 +286,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                             widget.onSelectDocument(id);
                             Navigator.pop(context);
                           },
-                    child: const Text('Open signing status'),
+                    child: Text(context.l10n.enpSessionDocsOpenStatus),
                   ),
               ],
             ),
@@ -376,11 +374,9 @@ class _SignerPickerState extends State<_SignerPicker> {
     height: MediaQuery.sizeOf(context).height * .85,
     child: Column(
       children: [
-        const ListTile(
-          title: Text('Assign signers'),
-          subtitle: Text(
-            'Select the principal first, then any witnesses. The notary is always included and signs last. Use the arrows to reorder signers with the same role.',
-          ),
+        ListTile(
+          title: Text(context.l10n.enpSessionDocsAssignSigners),
+          subtitle: Text(context.l10n.enpSessionDocsAssignHelp),
         ),
         Expanded(
           child: ListView(
@@ -431,11 +427,9 @@ class _SignerPickerState extends State<_SignerPicker> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!_canSave)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Select at least one principal and include the notary to continue.',
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(context.l10n.enpSessionDocsSelectRequired),
                 ),
               FilledButton(
                 onPressed: !_canSave
@@ -444,7 +438,7 @@ class _SignerPickerState extends State<_SignerPicker> {
                         _normalizeOrder();
                         Navigator.pop(context, _selected);
                       },
-                child: const Text('Save signer assignments'),
+                child: Text(context.l10n.enpSessionDocsSaveAssignments),
               ),
             ],
           ),
@@ -464,7 +458,12 @@ class _SignerPickerState extends State<_SignerPicker> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${i + 1}. ${person?['displayName'] ?? s['userId']}'),
+          Text(
+            context.l10n.enpSessionDocsSignerPosition(
+              i + 1,
+              '${person?['displayName'] ?? s['userId']}',
+            ),
+          ),
           Row(
             children: [
               Expanded(
@@ -488,7 +487,7 @@ class _SignerPickerState extends State<_SignerPicker> {
                 ),
               ),
               IconButton(
-                tooltip: 'Move earlier',
+                tooltip: context.l10n.enpSessionDocsMoveEarlier,
                 onPressed: !_canMove(i, -1)
                     ? null
                     : () => setState(() {
@@ -497,7 +496,7 @@ class _SignerPickerState extends State<_SignerPicker> {
                 icon: const Icon(Icons.arrow_upward),
               ),
               IconButton(
-                tooltip: 'Move later',
+                tooltip: context.l10n.enpSessionDocsMoveLater,
                 onPressed: !_canMove(i, 1)
                     ? null
                     : () => setState(() {

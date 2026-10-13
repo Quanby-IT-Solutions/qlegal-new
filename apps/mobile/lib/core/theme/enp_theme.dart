@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/brand/brand_assets.dart';
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 
 /// NotarioPH branding with the compact ENP portal layout.
@@ -111,6 +112,6 @@ class EnpBrandTitle extends StatelessWidget {
     BrandAssets.lockup,
     height: 36,
     fit: BoxFit.contain,
-    semanticLabel: 'NotarioPH',
+    semanticLabel: context.l10n.appTitle,
   );
 }
