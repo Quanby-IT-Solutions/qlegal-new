@@ -28,14 +28,20 @@ class VerifyEmailContentData {
 class VerifyEmailActions {
   const VerifyEmailActions({
     required this.onBack,
-    required this.onChangeEmail,
     required this.onOpenEmailApp,
     required this.onResend,
     required this.onSubmit,
+    this.onChangeEmail,
+    this.onVerifyLater,
   });
 
   final VoidCallback onBack;
-  final VoidCallback onChangeEmail;
+
+  /// Null leaves the link off (PAL-111).
+  final VoidCallback? onChangeEmail;
+
+  /// "Verify later" — null leaves it off (PAL-111).
+  final VoidCallback? onVerifyLater;
   final VoidCallback? onOpenEmailApp;
   final VoidCallback? onResend;
   final VoidCallback onSubmit;
@@ -268,11 +274,12 @@ class VerifyEmailContent extends StatelessWidget {
                                   analyticsAction: 'resend_verification_code',
                                 ),
                               ),
-                              QButton.tertiary(
-                                label: l10n.onbVerifyChangeEmail,
-                                onPressed: actions.onChangeEmail,
-                                analyticsAction: 'change_email_from_verify',
-                              ),
+                              if (actions.onChangeEmail != null)
+                                QButton.tertiary(
+                                  label: l10n.onbVerifyChangeEmail,
+                                  onPressed: actions.onChangeEmail,
+                                  analyticsAction: 'change_email_from_verify',
+                                ),
                             ],
                           );
                         },
@@ -329,6 +336,17 @@ class VerifyEmailContent extends StatelessWidget {
                                   : l10n.onbVerifyCodeIncomplete),
                         analyticsAction: 'submit_verification_code',
                       ),
+                      // PAL-111: the sign-up escape hatch. A tertiary link beneath the
+                      // two real actions, so it is findable without competing with them.
+                      if (actions.onVerifyLater != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.xs),
+                        QButton.tertiary(
+                          key: const Key('verify-email-later'),
+                          label: l10n.onbVerifyLater,
+                          onPressed: actions.onVerifyLater,
+                          analyticsAction: 'verify_email_later',
+                        ),
+                      ],
                     ],
                   ),
                 ),

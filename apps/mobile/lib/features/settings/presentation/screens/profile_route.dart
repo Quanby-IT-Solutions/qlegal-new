@@ -19,9 +19,13 @@ class ProfileRoute extends ConsumerStatefulWidget {
     super.key,
     required this.onVerifyIdentity,
     required this.onBack,
+    this.onConfirmEmail,
   });
 
   final VoidCallback onVerifyIdentity;
+
+  /// Opens the email code step from the email row (PAL-111).
+  final VoidCallback? onConfirmEmail;
   final VoidCallback onBack;
 
   @override
@@ -56,6 +60,7 @@ class _ProfileRouteState extends ConsumerState<ProfileRoute> {
     return ProfileScreen(
       profile: held,
       onVerifyIdentity: widget.onVerifyIdentity,
+      onConfirmEmail: widget.onConfirmEmail,
       onBack: widget.onBack,
     );
   }

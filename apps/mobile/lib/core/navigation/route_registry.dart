@@ -136,6 +136,15 @@ class RouteRegistry {
       helpTopic: 'email_verification',
       isFullScreen: true,
     ),
+    // PAL-111 — the same code screen for a signed-in user, off Annex A so a finished
+    // account is not swept away from it. A session, because the code is bound to one.
+    AppRoute(
+      name: 'confirm_email',
+      path: AppRoutes.confirmEmail,
+      gate: RouteGate.session,
+      helpTopic: 'email_verification',
+      isFullScreen: true,
+    ),
     AppRoute(
       name: 'onboarding_identity_intro',
       path: AppRoutes.identityIntro,

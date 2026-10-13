@@ -67,18 +67,19 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
     if (mounted) setState(() => _draft = values);
   }
 
-  /// **Straight on to identity verification, with no email step** (CON-DEV-10, PAL-89).
+  /// **The email code step is back, in a new shape** (PAL-111; it was removed by
+  /// CON-DEV-10 on 2026-10-10, when the server verified every new address on creation).
   ///
-  /// This pushed "Verify your email" after every email sign-up, but the server marks a
-  /// new account's address verified when it creates it and sends no code, so the screen
-  /// had nothing to verify and, with no code ever requested, opened on "That code has
-  /// expired". Email verification at sign-up is not part of this product (Miguel,
-  /// 2026-10-10).
+  /// A phone sign-up now starts with its address **unconfirmed** (`X-Qlegal-Client:
+  /// mobile`), so a user who will go on to identity verification confirms it first: the
+  /// server refuses an identity check to an unconfirmed address. The destination and the
+  /// push-or-replace choice are still `resolveSignUpHandOff`'s:
   ///
-  /// The destination and the push-or-replace choice are the ones "Verify your email" made
-  /// (`verify_email_route.dart` `_handOff`): the way on to screen 7 pushes, so the signup
-  /// screens stay under it and Back walks them; the way out of Annex A replaces, so Back
-  /// cannot walk into a signup form for an account that already exists.
+  /// * **"I'm just exploring"** resolves to Home and skips the step. The account is left
+  ///   unconfirmed and gets the limited Home, the same state "Verify later" leaves.
+  /// * **Everyone else** resolves to identity verification, which is now reached *through*
+  ///   Verify email (pushed, so Back still walks the signup screens). Verify email sends
+  ///   the hand-off on to identity itself once the code is right.
   Future<void> _handOff() async {
     final String destination = await resolveSignUpHandOff(
       ref,
@@ -86,7 +87,7 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
     );
     if (!mounted) return;
     if (destination == AppRoutes.identityIntro) {
-      context.push(destination);
+      context.push(AppRoutes.verifyEmail);
       return;
     }
     context.go(destination);

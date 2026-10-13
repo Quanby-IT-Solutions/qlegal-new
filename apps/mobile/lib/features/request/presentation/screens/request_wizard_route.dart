@@ -20,6 +20,7 @@ import 'package:mobile/features/request/data/notary_directory.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
@@ -553,6 +554,9 @@ class _RequestVerificationGate extends ConsumerWidget {
   final bool underReview;
 
   Future<void> _verify(BuildContext context, WidgetRef ref) async {
+    // PAL-111: the server refuses an identity check to an unconfirmed address, so the
+    // email code comes first. A confirmed account passes straight through.
+    if (!await confirmEmailFirst(context) || !context.mounted) return;
     // ONB-11's contract, not a second implementation.
     await ref
         .read(interruptedActionControllerProvider.notifier)

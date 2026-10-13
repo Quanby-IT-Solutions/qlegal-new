@@ -9,8 +9,11 @@ import 'package:mobile/core/navigation/step_back.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/onboarding/data/email_verifier.dart';
 import 'package:mobile/features/onboarding/data/http_email_verifier.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
+    show currentProfileProvider;
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/features/onboarding/domain/verify_email_route_state.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/sign_up_hand_off.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
@@ -88,6 +91,9 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
   /// government ID — put the camera in front of the user exactly like the other three, and
   /// there was no way past it. [RouteRules.afterSignUp] owns the choice now.
   Future<void> _handOff() async {
+    // The address is confirmed now (PAL-111). Home, Documents and Messages read the
+    // profile's flag, so a copy fetched before the code was entered must not outlive it.
+    ref.invalidate(currentProfileProvider);
     // The account was created minutes ago and nothing has looked at an ID, so the server's
     // verdict is not in doubt here. It is passed rather than left implicit so the rule
     // reads identically at all three of its call sites.
@@ -112,6 +118,20 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
     context.go(destination);
   }
 
+  /// **Verify later** (PAL-111): the address stays unconfirmed and the user goes to a
+  /// limited Home, the same state "I'm just exploring" leaves.
+  ///
+  /// Not [_handOff]: that leads to identity verification, and the server refuses an
+  /// identity check to an unconfirmed address with a 403. Completion is marked for the
+  /// reason `resolveSignUpHandOff` records: without it the next launch's resume jump pulls
+  /// the user back into Annex A. `go`, not `push`, so Back from Home cannot walk into a
+  /// signup form for an account that already exists.
+  Future<void> _verifyLater() async {
+    await ref.read(onboardingStateProvider.notifier).completeOnboarding();
+    if (!mounted) return;
+    context.go(AppRoutes.home);
+  }
+
   @override
   Widget build(BuildContext context) {
     return switch (_state) {
@@ -127,6 +147,9 @@ class _VerifyEmailRouteState extends ConsumerState<VerifyEmailRoute> {
         verifier: ref.watch(onboardingEmailVerifierProvider)(email),
         onOpenEmailApp: ref.watch(openEmailAppProvider),
         onVerified: _handOff,
+        // PAL-111: a phone sign-up starts unconfirmed and nothing has been sent yet.
+        requestOnEntry: true,
+        onVerifyLater: _verifyLater,
         // AC 4: screen 5 reopens with the value editable and prior data intact — the
         // draft is untouched, so "intact" is the absence of an action rather than a
         // restore.

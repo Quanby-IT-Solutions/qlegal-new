@@ -7053,6 +7053,33 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpSessionDocsMoveLater => 'Move later';
+
+  @override
+  String get shellErrorEmailTitle => 'Confirm your email first';
+
+  @override
+  String get shellErrorEmailBody =>
+      'This needs a confirmed email address. Enter the code we email you, then try again.';
+
+  @override
+  String get onbVerifyLater => 'Verify later';
+
+  @override
+  String get homeConfirmEmailTitle => 'Confirm your email';
+
+  @override
+  String get homeConfirmEmailBody =>
+      'Enter the code we email you to open your documents, messages and requests.';
+
+  @override
+  String get homeConfirmEmailAction => 'Confirm email';
+
+  @override
+  String get gateEmailTitle => 'Confirm your email first';
+
+  @override
+  String get gateEmailBody =>
+      'These open once your email is confirmed. It takes a minute.';
 }
 
 /// The translations for English (`en_XA`).
@@ -14325,4 +14352,31 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpSessionDocsMoveLater => '«Môvé ļáţéř ng ang»';
+
+  @override
+  String get shellErrorEmailTitle => '«Çôñfîřm ÿôûř émáîļ fîřšţ ng ang mga»';
+
+  @override
+  String get shellErrorEmailBody =>
+      '«Ţĥîš ñééðš á çôñfîřméð émáîļ áððřéšš. Éñţéř ţĥé çôðé ŵé émáîļ ÿôû, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbVerifyLater => '«Véřîfÿ ļáţéř ng ang»';
+
+  @override
+  String get homeConfirmEmailTitle => '«Çôñfîřm ÿôûř émáîļ ng ang mga»';
+
+  @override
+  String get homeConfirmEmailBody =>
+      '«Éñţéř ţĥé çôðé ŵé émáîļ ÿôû ţô ôpéñ ÿôûř ðôçûméñţš, méššáğéš áñð řéqûéšţš. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get homeConfirmEmailAction => '«Çôñfîřm émáîļ ng ang»';
+
+  @override
+  String get gateEmailTitle => '«Çôñfîřm ÿôûř émáîļ fîřšţ ng ang mga»';
+
+  @override
+  String get gateEmailBody =>
+      '«Ţĥéšé ôpéñ ôñçé ÿôûř émáîļ îš çôñfîřméð. Îţ ţáķéš á mîñûţé. ng ang mga sa ay at ito»';
 }

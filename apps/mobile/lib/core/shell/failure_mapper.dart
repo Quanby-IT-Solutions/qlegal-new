@@ -25,6 +25,7 @@ class FailureMapper {
     FailureKind.server: 'QL20',
     FailureKind.unauthorized: 'QL30',
     FailureKind.forbidden: 'QL31',
+    FailureKind.emailUnconfirmed: 'QL32',
     FailureKind.notFound: 'QL40',
     FailureKind.conflict: 'QL41',
     FailureKind.validation: 'QL42',
@@ -38,18 +39,22 @@ class FailureMapper {
   /// NFR-OFF-07 exists to prevent. **Unauthorized is `alternative`**, not support: the
   /// user has to sign in again, and telling them to phone a human about their own expired
   /// session wastes everybody's time.
-  static const Map<FailureKind, FailureRecovery> recoveries =
-      <FailureKind, FailureRecovery>{
-        FailureKind.offline: FailureRecovery.alternative,
-        FailureKind.timeout: FailureRecovery.retry,
-        FailureKind.server: FailureRecovery.retry,
-        FailureKind.unauthorized: FailureRecovery.alternative,
-        FailureKind.forbidden: FailureRecovery.contactSupport,
-        FailureKind.notFound: FailureRecovery.alternative,
-        FailureKind.conflict: FailureRecovery.alternative,
-        FailureKind.validation: FailureRecovery.alternative,
-        FailureKind.unknown: FailureRecovery.contactSupport,
-      };
+  static const Map<FailureKind, FailureRecovery>
+  recoveries = <FailureKind, FailureRecovery>{
+    FailureKind.offline: FailureRecovery.alternative,
+    FailureKind.timeout: FailureRecovery.retry,
+    FailureKind.server: FailureRecovery.retry,
+    FailureKind.unauthorized: FailureRecovery.alternative,
+    FailureKind.forbidden: FailureRecovery.contactSupport,
+    // The way out is the app's own code step, which the email interceptor opens, so no
+    // screen has to supply an alternative (`QErrorView` asserts one for
+    // `alternative`). `contactSupport` is the kind that needs no handler.
+    FailureKind.emailUnconfirmed: FailureRecovery.contactSupport,
+    FailureKind.notFound: FailureRecovery.alternative,
+    FailureKind.conflict: FailureRecovery.alternative,
+    FailureKind.validation: FailureRecovery.alternative,
+    FailureKind.unknown: FailureRecovery.contactSupport,
+  };
 
   /// Maps [error] to a failure. Never throws, and never returns null.
   ///
@@ -118,6 +123,35 @@ class FailureMapper {
       return className.trim();
     }
     return null;
+  }
+
+  /// The words `EmailVerifiedGuard` throws with (`email-verified.guard.ts`).
+  static const String emailVerificationRequiredMessage =
+      'Email verification required';
+
+  /// Whether a 403 body is the guard's "Email verification required" (PAL-111).
+  ///
+  /// **The message, not a code, because the server sends no code.** The guard throws a bare
+  /// `ForbiddenException("Email verification required")`, so the only thing that tells it
+  /// from a permission refusal is its sentence, and [readServerCode] rightly refuses a
+  /// sentence. The text is compared and never displayed: the user sees the app's own copy
+  /// for [FailureKind.emailUnconfirmed] (FR-GEN-05). Read at the nested Nest envelope's
+  /// `error.message` and at the flat `message` Nest and Better Auth use.
+  static bool isEmailUnconfirmedBody(Object? rawBody) {
+    final Object? body = _decodedBody(rawBody);
+    if (body is! Map) return false;
+    final Object? nested = body['error'];
+    final List<Object?> candidates = <Object?>[
+      body['message'],
+      if (nested is Map) nested['message'],
+      if (nested is String) nested,
+    ];
+    return candidates.any(
+      (Object? m) =>
+          m is String &&
+          m.trim().toLowerCase() ==
+              emailVerificationRequiredMessage.toLowerCase(),
+    );
   }
 
   /// The body as structure, when it is JSON that arrived in another container (`WN-232`).
@@ -190,7 +224,12 @@ class FailureMapper {
     final String? code = readServerCode(body);
 
     if (status == 401) return of(FailureKind.unauthorized, serverCode: code);
-    if (status == 403) return of(FailureKind.forbidden, serverCode: code);
+    if (status == 403) {
+      if (isEmailUnconfirmedBody(body)) {
+        return of(FailureKind.emailUnconfirmed, serverCode: code);
+      }
+      return of(FailureKind.forbidden, serverCode: code);
+    }
     if (status == 404) return of(FailureKind.notFound);
     if (status == 409) return of(FailureKind.conflict);
     if (status == 422 || status == 400) {

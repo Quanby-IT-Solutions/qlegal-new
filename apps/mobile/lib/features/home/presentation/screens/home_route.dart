@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/features/enp/presentation/enp_dashboard_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +21,7 @@ import 'package:mobile/features/home/presentation/widgets/verification_required_
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 
 /// Wires Home to the deferred-verification contract (NAV-1, FR-NAV-05).
@@ -42,6 +45,15 @@ class HomeRoute extends ConsumerWidget {
     }
     if (profile.isLoading && profile.value == null) {
       return const Center(child: CircularProgressIndicator());
+    }
+
+    // **The limited Home** (PAL-111). An account whose email address is unconfirmed cannot
+    // list documents or read messages (the server answers 403 to both), so Home does not
+    // ask: this returns before the document list is watched, and the unread count is not
+    // passed on. What stays is the front door: the greeting, the "Confirm your email"
+    // card, and the actions, each of which sends the user to the code step first.
+    if (ref.watch(isEmailUnconfirmedProvider)) {
+      return _limitedHome(context, ref);
     }
 
     // **The list Home never had** (`WN-190`-shaped: built, and joined to nothing). This
@@ -121,12 +133,48 @@ class HomeRoute extends ConsumerWidget {
     );
   }
 
+  Widget _limitedHome(BuildContext context, WidgetRef ref) {
+    final UserProfile? profile = ref.watch(currentProfileProvider).value;
+    final HomeSummary data = HomeSummary(
+      // Unknown, not empty: "Nothing here yet" would be a claim about documents nobody
+      // has been allowed to fetch.
+      documentsUnknown: true,
+      isVerified: profile?.identityStatus.isVerified ?? false,
+      firstName: profile?.greetingName,
+    );
+    Future<void> confirm() => confirmEmailFirst(context);
+    return HomeDashboard(
+      summary: data,
+      now: clock?.call(),
+      onRefresh: () async => ref.invalidate(currentProfileProvider),
+      onConfirmEmail: () => unawaited(confirm()),
+      // Each of these asks for the code first; once it is entered the profile refreshes,
+      // Home leaves this state, and the user carries on with what they tapped.
+      onStartRequest: () => unawaited(_startRequest(context, ref, data)),
+      onSeeAllDocuments: () => unawaited(confirm()),
+      onScanQr: () => context.push(AppRoutes.scan),
+      onOpenDocument: (HomeDocument _) => unawaited(confirm()),
+      onOpenSettings: () => context.push(AppRoutes.settings),
+      initials: QScreenHeader.initialsFrom(profile?.name),
+      onOpenMessages: () => unawaited(_openMessages(context)),
+    );
+  }
+
+  Future<void> _openMessages(BuildContext context) async {
+    if (!await confirmEmailFirst(context) || !context.mounted) return;
+    unawaited(context.push(AppRoutes.messages));
+  }
+
   /// FR-NAV-05 — explain, resume, and come back.
   Future<void> _startRequest(
     BuildContext context,
     WidgetRef ref,
     HomeSummary summary,
   ) async {
+    // PAL-111: the address comes first. A confirmed account passes straight through.
+    if (ref.read(isEmailUnconfirmedProvider)) {
+      if (!await confirmEmailFirst(context) || !context.mounted) return;
+    }
     if (summary.isVerified) {
       // REQ-1 owns the wizard. Until it registers its route this is the one place that
       // would send someone to a screen that does not exist, so it is left to the router's

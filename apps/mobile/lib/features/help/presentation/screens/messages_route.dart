@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -73,6 +75,9 @@ final Provider<DmOutbox> dmOutboxProvider = Provider<DmOutbox>((Ref ref) {
 final FutureProvider<int> unreadMessagesProvider = FutureProvider<int>((
   Ref ref,
 ) async {
+  // PAL-111: an unconfirmed address is refused every message route with a 403, so the
+  // count is zero without asking. Watched, so confirming the address re-runs this.
+  if (ref.watch(isEmailUnconfirmedProvider)) return 0;
   final DmEvents events = ref.watch(dmEventsProvider);
   final List<StreamSubscription<Object>> subs = <StreamSubscription<Object>>[
     events.conversationUpdates.listen((String _) => ref.invalidateSelf()),

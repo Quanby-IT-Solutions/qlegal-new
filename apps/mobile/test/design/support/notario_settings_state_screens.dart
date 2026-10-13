@@ -31,6 +31,8 @@ import 'package:mobile/features/settings/domain/legal_document.dart';
 import 'package:mobile/features/settings/presentation/screens/language_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_document_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/legal_screen.dart';
+import 'package:mobile/features/onboarding/data/email_verifier.dart';
+import 'package:mobile/features/onboarding/presentation/screens/verify_email_screen.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/notification_preferences_screen.dart';
 import 'package:mobile/features/settings/presentation/screens/profile_screen.dart';
@@ -280,7 +282,35 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onBack: _noop,
     ),
   ),
+  // PAL-111 — the email code step for a signed-in user: the Verify email screen without
+  // "Change email" or "Verify later", which only the sign-up flow has.
+  _entry(
+    'confirm_email',
+    '73-confirm-email-final.png',
+    (_) => VerifyEmailScreen(
+      email: 'juan@example.ph',
+      verifier: _PackEmailVerifier(),
+      onVerified: _noop,
+      onBack: _noop,
+      onOpenEmailApp: _openSettings,
+      clock: () => DateTime.utc(2026, 10, 13, 9),
+    ),
+  ),
 ];
+
+class _PackEmailVerifier implements EmailVerifier {
+  @override
+  Future<EmailVerificationStatus> status() async => EmailVerificationStatus(
+    isVerified: false,
+    expiresAt: DateTime.utc(2026, 10, 13, 9, 5),
+  );
+
+  @override
+  Future<EmailVerificationStatus> requestCode() => status();
+
+  @override
+  Future<bool> submitCode(String code) async => code == '123456';
+}
 
 void _ignoreEnpClientInvite(ResolvedEnpClientInvite _) {}
 

@@ -7,7 +7,10 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/onboarding/data/email_registrar.dart';
+import 'package:mobile/features/onboarding/domain/onboarding_intent.dart';
 import 'package:mobile/features/onboarding/domain/registration_details.dart';
+import 'package:mobile/features/onboarding/presentation/providers/intent_provider.dart';
+import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,7 +32,7 @@ void main() {
     navigated = <String>[];
   });
 
-  Widget app({EmailRegistrar? registrar}) {
+  Widget app({EmailRegistrar? registrar, OnboardingIntent? intent}) {
     final GoRouter router = GoRouter(
       routes: <RouteBase>[
         GoRoute(
@@ -45,15 +48,14 @@ void main() {
           },
         ),
         GoRoute(
-          // ONB-5 advances past ONB-6 to the identity intro: sign-up has no email step
-          // (CON-DEV-10, PAL-89), the same hand-off Google sign-up takes.
           path: '/onboarding/identity',
           builder: (BuildContext context, GoRouterState state) {
             navigated.add(state.uri.toString());
-            return const Scaffold(body: Text('next step'));
+            return const Scaffold(body: Text('identity'));
           },
         ),
         GoRoute(
+          // PAL-111: ONB-5 advances to ONB-6 again, for every intent but "just exploring".
           path: '/onboarding/verify-email',
           builder: (BuildContext context, GoRouterState state) {
             navigated.add(state.uri.toString());
@@ -67,6 +69,10 @@ void main() {
     return ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        if (intent != null)
+          onboardingIntentControllerProvider.overrideWith(
+            () => _FixedIntent(intent),
+          ),
         draftSecureStorageProvider.overrideWithValue(vault),
         if (registrar != null)
           emailRegistrarProvider.overrideWithValue(registrar),
@@ -111,10 +117,15 @@ void main() {
   });
 
   group('ONB5-T09 — each outcome leads where the ticket says', () {
-    testWidgets('accepted → the next onboarding step', (
+    testWidgets('accepted → Verify email (PAL-111), never straight to identity', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(app(registrar: _FakeRegistrar.accepting()));
+      await tester.pumpWidget(
+        app(
+          registrar: _FakeRegistrar.accepting(),
+          intent: OnboardingIntent.notarize,
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
@@ -125,10 +136,48 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
 
-      expect(find.text('next step'), findsOneWidget);
-      // CONDEV10-T01: never "Verify your email" after sign-up.
+      // PAL111-T01: a phone sign-up starts unconfirmed, and identity verification is
+      // refused to an unconfirmed address, so the code step sits in front of it.
+      expect(find.text('verify email'), findsOneWidget);
+      expect(navigated, contains('/onboarding/verify-email'));
+      expect(navigated, isNot(contains('/onboarding/identity')));
+    });
+
+    testWidgets('accepted with no recorded intent → Verify email too (the safe '
+        'direction)', (WidgetTester tester) async {
+      await tester.pumpWidget(app(registrar: _FakeRegistrar.accepting()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(navigated, contains('/onboarding/verify-email'));
+    });
+
+    testWidgets('"just exploring" skips Verify email and leaves the account '
+        'unconfirmed (PAL111-T02)', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        app(
+          registrar: _FakeRegistrar.accepting(),
+          intent: OnboardingIntent.explore,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'juan@example.ph');
+      await tester.enterText(find.byType(TextField).at(1), 'correcthorse');
+      await tester.enterText(find.byType(TextField).at(2), 'correcthorse');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
       expect(navigated, isNot(contains('/onboarding/verify-email')));
-      expect(find.text('verify email'), findsNothing);
+      expect(navigated, isNot(contains('/onboarding/identity')));
+      // The hand-off marks onboarding done, which is how an explorer leaves Annex A.
+      final ProviderContainer container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
+      expect(container.read(onboardingStateProvider), isTrue);
     });
 
     testWidgets('already registered → sign-in, with the address in the URL', (
@@ -160,6 +209,15 @@ void main() {
       );
     });
   });
+}
+
+class _FixedIntent extends OnboardingIntentController {
+  _FixedIntent(this._intent);
+
+  final OnboardingIntent _intent;
+
+  @override
+  OnboardingIntent? build() => _intent;
 }
 
 class _FakeRegistrar implements EmailRegistrar {

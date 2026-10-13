@@ -70,6 +70,11 @@ Future<Dio> createDio(
         'Accept': 'application/json',
         'Origin': backendOrigin,
         'X-Qlegal-Platform-Id': ApiConstants.platformId,
+        // PAL-111: tells the server this is the phone app. Sent on every request, read
+        // by one: `POST /auth/sign-up/email`, where it makes the account start with its
+        // email address unconfirmed (the user then enters a code, or defers it). Web
+        // sends nothing, so web sign-up is unchanged.
+        'X-Qlegal-Client': 'mobile',
       },
     ),
   );

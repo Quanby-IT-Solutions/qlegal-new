@@ -30,7 +30,13 @@ class HomeDashboard extends StatelessWidget {
     this.now,
     this.onOpenMessages,
     this.unreadMessages,
+    this.onConfirmEmail,
   });
+
+  /// The limited Home's "Confirm your email" card (PAL-111). Non-null only while the
+  /// account's address is unconfirmed: the card is drawn above the rest, and its action
+  /// opens the email code step. Null draws Home exactly as it was.
+  final VoidCallback? onConfirmEmail;
 
   final HomeSummary summary;
 
@@ -148,6 +154,11 @@ class HomeDashboard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
 
+                    if (onConfirmEmail != null) ...<Widget>[
+                      _ConfirmEmailCard(onConfirm: onConfirmEmail!),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
                     // **Only when the list is known to be empty** (`documentsUnknown`).
                     // Home used to say "Nothing here yet" from a field nothing ever filled;
                     // now it can still be asked before the list has been answered, and
@@ -227,6 +238,52 @@ class HomeDashboard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Confirm your email" (PAL-111): what a limited Home leads with.
+///
+/// A tinted card with one primary action, so the single thing that unlocks the rest of the
+/// app is also the loudest thing on the page. Not a banner that can be dismissed: it goes
+/// away when the address is confirmed and not before.
+class _ConfirmEmailCard extends StatelessWidget {
+  const _ConfirmEmailCard({required this.onConfirm});
+
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return QCard(
+      key: const Key('home-confirm-email'),
+      tone: QCardTone.tinted,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.homeConfirmEmailTitle,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          QWordSafeText(
+            l10n.homeConfirmEmailBody,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          QButton.primary(
+            key: const Key('home-confirm-email-action'),
+            label: l10n.homeConfirmEmailAction,
+            onPressed: onConfirm,
+            analyticsAction: 'home_confirm_email',
+          ),
+        ],
       ),
     );
   }

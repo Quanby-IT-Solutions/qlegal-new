@@ -103,10 +103,11 @@ enum ServerOnboardingStage {
 
   /// The last screen belonging to this stage — the limit local progress may refine to.
   OnboardingStep get lastStep => switch (this) {
-    // Not `verifyEmail`: sign-up no longer stops there (CON-DEV-10), so a device that
-    // recorded it resumes at the stage's start rather than on a screen with nothing to do.
-    ServerOnboardingStage.profile => OnboardingStep.yourEmail,
-    ServerOnboardingStage.clientProfile => OnboardingStep.yourEmail,
+    // `verifyEmail` again (PAL-111): a phone sign-up stops there until the code is
+    // entered or deferred, so a device that recorded it resumes on it. CON-DEV-10 had
+    // pulled this back to `yourEmail` while the step was not part of sign-up.
+    ServerOnboardingStage.profile => OnboardingStep.verifyEmail,
+    ServerOnboardingStage.clientProfile => OnboardingStep.verifyEmail,
     ServerOnboardingStage.identityVerification => OnboardingStep.liveness,
     ServerOnboardingStage.review => OnboardingStep.success,
     ServerOnboardingStage.complete => OnboardingStep.success,

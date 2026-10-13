@@ -11915,6 +11915,54 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Move later'**
   String get enpSessionDocsMoveLater;
+
+  /// PAL-111 — a 403 "Email verification required" from the server, mapped to FailureKind.emailUnconfirmed. The user can fix it themselves, so the words say how rather than sending them to support.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email first'**
+  String get shellErrorEmailTitle;
+
+  /// PAL-111 — body of the email-not-confirmed failure.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a confirmed email address. Enter the code we email you, then try again.'**
+  String get shellErrorEmailBody;
+
+  /// PAL-111 — Verify email screen, sign-up only: leaves the address unconfirmed and goes to a limited Home. Same state as choosing "I'm just exploring".
+  ///
+  /// In en, this message translates to:
+  /// **'Verify later'**
+  String get onbVerifyLater;
+
+  /// PAL-111 — title of the card on a limited Home, shown while the account's email address is not confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email'**
+  String get homeConfirmEmailTitle;
+
+  /// PAL-111 — body of the Home card for an account whose email is not confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code we email you to open your documents, messages and requests.'**
+  String get homeConfirmEmailBody;
+
+  /// PAL-111 — the action that opens the email code step. Used on the Home card, the Documents and Messages locked state and the Profile email row.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm email'**
+  String get homeConfirmEmailAction;
+
+  /// PAL-111 — heading of the locked state shown on Documents and Messages while the email address is not confirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email first'**
+  String get gateEmailTitle;
+
+  /// PAL-111 — body of the Documents and Messages locked state.
+  ///
+  /// In en, this message translates to:
+  /// **'These open once your email is confirmed. It takes a minute.'**
+  String get gateEmailBody;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

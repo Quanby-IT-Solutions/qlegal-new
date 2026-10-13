@@ -1,3 +1,4 @@
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/delivery/domain/certified_copy.dart';
@@ -136,6 +137,12 @@ class DocumentListController extends _$DocumentListController {
   /// (`home_route.dart`, QA-HOME-1 AC3). Watched on a real phone at 14:55, pulling to
   /// refresh in airplane mode.
   Future<void> refresh() async {
+    // PAL-111: an unconfirmed address is refused every document route with a 403, so the
+    // fetch is not made. The cached rows (none, for an account that has never been
+    // allowed to list) stay as they are, and the next refresh after the address is
+    // confirmed asks as normal. Read, not watched: this is an action, and the profile
+    // arriving later must not rebuild the controller mid-fetch.
+    if (ref.read(isEmailUnconfirmedProvider)) return;
     final DocumentList fresh = await ref.read(documentSourceProvider).fetch();
     if (fresh.documents.isEmpty &&
         (state.value?.documents.isNotEmpty ?? false)) {

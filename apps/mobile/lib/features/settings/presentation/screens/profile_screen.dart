@@ -32,9 +32,14 @@ class ProfileScreen extends StatelessWidget {
     required this.profile,
     required this.onVerifyIdentity,
     required this.onBack,
+    this.onConfirmEmail,
   });
 
   final UserProfile profile;
+
+  /// Opens the email code step (PAL-111). Offered under the email row while the address is
+  /// not confirmed; null leaves it off.
+  final VoidCallback? onConfirmEmail;
 
   /// Starts the identity check, where the account has not passed one.
   final VoidCallback onVerifyIdentity;
@@ -114,6 +119,20 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       _Row(l10n.proFieldPhone, profile.phone),
                     ],
+                    // PAL-111: the "Not confirmed yet" state is a step not taken, so the
+                    // row offers the step. Under the card's rows rather than inside the
+                    // email row, which is read as one node (SF-30).
+                    footer: !profile.isEmailVerified && onConfirmEmail != null
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: QButton.tertiary(
+                              key: const Key('profile-confirm-email'),
+                              label: l10n.homeConfirmEmailAction,
+                              onPressed: onConfirmEmail,
+                              analyticsAction: 'profile_confirm_email',
+                            ),
+                          )
+                        : null,
                   ),
                   const SizedBox(height: AppSpacing.sm),
 
@@ -287,10 +306,13 @@ class _Row {
 
 /// A headed group of details, drawn on one card surface.
 class _Section extends StatelessWidget {
-  const _Section({required this.heading, required this.rows});
+  const _Section({required this.heading, required this.rows, this.footer});
 
   final String heading;
   final List<_Row> rows;
+
+  /// Drawn under the last row, inside the card.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +383,10 @@ class _Section extends StatelessWidget {
                     ],
                   ),
                 ),
+              ],
+              if (footer != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xxs),
+                footer!,
               ],
             ],
           ),

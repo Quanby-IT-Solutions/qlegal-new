@@ -103,6 +103,10 @@ class FailureCopy {
         l10n.shellErrorForbiddenTitle,
         l10n.shellErrorForbiddenBody,
       ),
+      FailureKind.emailUnconfirmed => (
+        l10n.shellErrorEmailTitle,
+        l10n.shellErrorEmailBody,
+      ),
       FailureKind.notFound => (
         l10n.shellErrorNotFoundTitle,
         l10n.shellErrorNotFoundBody,

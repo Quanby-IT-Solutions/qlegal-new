@@ -1969,5 +1969,13 @@
   "enpSessionDocsSaveAssignments": "«Šávé šîğñéř áššîğñméñţš ng ang mga»",
   "enpSessionDocsSignerPosition": "«{position}. {name} ng»",
   "enpSessionDocsMoveEarlier": "«Môvé éářļîéř ng ang»",
-  "enpSessionDocsMoveLater": "«Môvé ļáţéř ng ang»"
+  "enpSessionDocsMoveLater": "«Môvé ļáţéř ng ang»",
+  "shellErrorEmailTitle": "«Çôñfîřm ÿôûř émáîļ fîřšţ ng ang mga»",
+  "shellErrorEmailBody": "«Ţĥîš ñééðš á çôñfîřméð émáîļ áððřéšš. Éñţéř ţĥé çôðé ŵé émáîļ ÿôû, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang»",
+  "onbVerifyLater": "«Véřîfÿ ļáţéř ng ang»",
+  "homeConfirmEmailTitle": "«Çôñfîřm ÿôûř émáîļ ng ang mga»",
+  "homeConfirmEmailBody": "«Éñţéř ţĥé çôðé ŵé émáîļ ÿôû ţô ôpéñ ÿôûř ðôçûméñţš, méššáğéš áñð řéqûéšţš. ng ang mga sa ay at ito para ng»",
+  "homeConfirmEmailAction": "«Çôñfîřm émáîļ ng ang»",
+  "gateEmailTitle": "«Çôñfîřm ÿôûř émáîļ fîřšţ ng ang mga»",
+  "gateEmailBody": "«Ţĥéšé ôpéñ ôñçé ÿôûř émáîļ îš çôñfîřméð. Îţ ţáķéš á mîñûţé. ng ang mga sa ay at ito»"
 }

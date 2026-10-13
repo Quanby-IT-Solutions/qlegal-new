@@ -25,6 +25,14 @@ enum FailureKind {
   /// Authenticated, but not permitted.
   forbidden,
 
+  /// The account's email address has not been confirmed (PAL-111).
+  ///
+  /// A 403 like [forbidden], but with a remedy of the user's own: the server's
+  /// `EmailVerifiedGuard` answers "Email verification required" to an account made on a
+  /// phone that has not entered its code yet, and entering the code is the way out.
+  /// Distinct from [forbidden] because [forbidden] sends the user to a human.
+  emailUnconfirmed,
+
   /// The thing being asked for is not there.
   notFound,
 
@@ -174,6 +182,7 @@ class QFailure {
     FailureKind.server => 'server_error',
     FailureKind.unauthorized => 'session_expired',
     FailureKind.forbidden => 'not_permitted',
+    FailureKind.emailUnconfirmed => 'email_unconfirmed',
     FailureKind.notFound => 'not_found',
     FailureKind.conflict => 'duplicate_or_stale',
     FailureKind.validation => 'invalid_input',

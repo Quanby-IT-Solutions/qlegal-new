@@ -64,7 +64,7 @@ class UserProfile {
     this.residentialAddress,
     this.residentialBarangay,
     this.residentialCityProvince,
-    this.isEmailVerified = false,
+    this.isEmailVerified = true,
     this.role,
     this.appointmentsModuleEnabled = false,
     this.commissionBlocked = false,
@@ -98,6 +98,13 @@ class UserProfile {
   final String? residentialBarangay;
   final String? residentialCityProvince;
 
+  /// Whether the email address is confirmed.
+  ///
+  /// **Defaults to true, and only an explicit `false` from the server is "not confirmed"**
+  /// (PAL-111). An unconfirmed address now limits what the account may open (Documents,
+  /// Messages, identity checks), so a body that merely omits the field must not lock a
+  /// confirmed account out: the cost of wrongly admitting is a 403 the server still sends,
+  /// the cost of wrongly locking is a customer who cannot reach their documents.
   final bool isEmailVerified;
   final String? role;
   final bool appointmentsModuleEnabled;
@@ -187,7 +194,7 @@ class UserProfile {
       residentialAddress: _text(json['residentialAddress']),
       residentialBarangay: _text(json['residentialBarangay']),
       residentialCityProvince: _text(json['residentialCityProvince']),
-      isEmailVerified: json['emailVerified'] == true,
+      isEmailVerified: json['emailVerified'] != false,
       role: json['role'] as String?,
       appointmentsModuleEnabled: json['appointmentsModuleEnabled'] == true,
       commissionBlocked:

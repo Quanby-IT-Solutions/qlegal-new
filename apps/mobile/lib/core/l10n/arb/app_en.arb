@@ -9128,5 +9128,37 @@
   "enpSessionDocsMoveLater": "Move later",
   "@enpSessionDocsMoveLater": {
     "description": "ENP session documents panel — tooltip of the arrow that moves a signer later in the signing order."
+  },
+  "shellErrorEmailTitle": "Confirm your email first",
+  "@shellErrorEmailTitle": {
+    "description": "PAL-111 \u2014 a 403 \"Email verification required\" from the server, mapped to FailureKind.emailUnconfirmed. The user can fix it themselves, so the words say how rather than sending them to support."
+  },
+  "shellErrorEmailBody": "This needs a confirmed email address. Enter the code we email you, then try again.",
+  "@shellErrorEmailBody": {
+    "description": "PAL-111 \u2014 body of the email-not-confirmed failure."
+  },
+  "onbVerifyLater": "Verify later",
+  "@onbVerifyLater": {
+    "description": "PAL-111 \u2014 Verify email screen, sign-up only: leaves the address unconfirmed and goes to a limited Home. Same state as choosing \"I'm just exploring\"."
+  },
+  "homeConfirmEmailTitle": "Confirm your email",
+  "@homeConfirmEmailTitle": {
+    "description": "PAL-111 \u2014 title of the card on a limited Home, shown while the account's email address is not confirmed."
+  },
+  "homeConfirmEmailBody": "Enter the code we email you to open your documents, messages and requests.",
+  "@homeConfirmEmailBody": {
+    "description": "PAL-111 \u2014 body of the Home card for an account whose email is not confirmed."
+  },
+  "homeConfirmEmailAction": "Confirm email",
+  "@homeConfirmEmailAction": {
+    "description": "PAL-111 \u2014 the action that opens the email code step. Used on the Home card, the Documents and Messages locked state and the Profile email row."
+  },
+  "gateEmailTitle": "Confirm your email first",
+  "@gateEmailTitle": {
+    "description": "PAL-111 \u2014 heading of the locked state shown on Documents and Messages while the email address is not confirmed."
+  },
+  "gateEmailBody": "These open once your email is confirmed. It takes a minute.",
+  "@gateEmailBody": {
+    "description": "PAL-111 \u2014 body of the Documents and Messages locked state."
   }
 }

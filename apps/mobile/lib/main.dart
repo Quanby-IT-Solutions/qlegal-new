@@ -11,9 +11,12 @@ import 'package:mobile/core/security/certificate_pinning.dart';
 import 'package:mobile/core/shell/health_probe.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
+import 'package:mobile/core/auth/email_confirmation_interceptor.dart';
 import 'package:mobile/core/auth/mfa_challenge.dart';
 import 'package:mobile/core/auth/session_expiry.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart'
+    show currentProfileProvider;
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/notifications/presentation/screens/notification_centre_route.dart';
 import 'package:mobile/features/notifications/data/message_alerts.dart';
@@ -154,6 +157,24 @@ Future<void> main() async {
           .uri
           .toString(),
     ),
+  );
+
+  // PAL-111 — "Email verification required" on any request leads to the code step.
+  // Lazy for the same reason as the MFA wiring above: the router is built later, and the
+  // 403 is raised from wherever the user is.
+  final EmailConfirmationPrompt emailPrompt = EmailConfirmationPrompt(
+    currentLocation: () => container
+        .read(appRouterProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .toString(),
+    openCodeStep: () =>
+        container.read(appRouterProvider).push(AppRoutes.confirmEmail),
+    refreshProfile: () => container.invalidate(currentProfileProvider),
+  );
+  dio.interceptors.add(
+    EmailConfirmationInterceptor(onRequired: emailPrompt.raise),
   );
 
   CrashReporter(() => container.read(analyticsServiceProvider)).install();

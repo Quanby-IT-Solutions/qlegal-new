@@ -101,19 +101,19 @@ void main() {
       );
     }
 
-    // **Screen 5 hands off the way screen 6 did** (CON-DEV-10): sign-up no longer stops at
-    // "Verify your email", so the same destination rule and the same push-or-replace
-    // choice now live in `your_email_route.dart` too.
+    // **Screen 5 asks for the code again** (PAL-111, reversing CON-DEV-10): a phone
+    // sign-up starts with its address unconfirmed. The destination rule is still resolved
+    // here, so "just exploring" can leave Annex A, but the way on to identity now goes
+    // through Verify email and is pushed, so Back still walks the signup screens.
     final String yourEmail = File(
       'lib/features/onboarding/presentation/screens/your_email_route.dart',
     ).readAsStringSync();
     expect(yourEmail, contains('destination == AppRoutes.identityIntro'));
     expect(
       yourEmail,
-      contains('context.push(destination)'),
+      contains('context.push(AppRoutes.verifyEmail)'),
       reason: 'your_email_route.dart strands the backs after it',
     );
-    expect(yourEmail, isNot(contains('context.push(AppRoutes.verifyEmail)')));
     expect(yourEmail, isNot(contains('context.go(AppRoutes.identityIntro)')));
 
     // **Screen 6's destination is computed now, so the literal moved** (`QA-ONB-2` AC 2).

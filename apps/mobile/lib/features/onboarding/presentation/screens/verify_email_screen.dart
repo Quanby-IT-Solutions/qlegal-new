@@ -31,8 +31,10 @@ class VerifyEmailScreen extends StatefulWidget {
     required this.email,
     required this.verifier,
     required this.onVerified,
-    required this.onChangeEmail,
     required this.onBack,
+    this.onChangeEmail,
+    this.onVerifyLater,
+    this.requestOnEntry = false,
     this.onOpenEmailApp,
     this.pollInterval = const Duration(seconds: 5),
     this.clock,
@@ -46,8 +48,23 @@ class VerifyEmailScreen extends StatefulWidget {
   /// AUTH-1 issues the session; ONB-7 is where this leads.
   final VoidCallback onVerified;
 
-  /// Reopens screen 5 with the value editable and prior data intact (AC 4).
-  final VoidCallback onChangeEmail;
+  /// Reopens screen 5 with the value editable and prior data intact (AC 4). Null leaves
+  /// the link off: a signed-in user confirming an address from Home has no sign-up form to
+  /// go back to (PAL-111).
+  final VoidCallback? onChangeEmail;
+
+  /// "Verify later" (PAL-111): leaves the address unconfirmed and carries on to a limited
+  /// Home. Null leaves it off, which is right once the user is already inside the app.
+  final VoidCallback? onVerifyLater;
+
+  /// Sends a code when the screen opens and none is known to exist (PAL-111).
+  ///
+  /// A phone sign-up leaves the address unconfirmed **without sending anything**, so
+  /// nothing else would. Skipped when the address is already confirmed, and when the server
+  /// reports a live code, so reopening the screen does not email a second one. The
+  /// `_codeSent` rule from `CON-DEV-10` is untouched: until a code is known, the screen
+  /// never says "expired".
+  final bool requestOnEntry;
 
   final VoidCallback onBack;
 
@@ -90,7 +107,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _start();
     _poll = Timer.periodic(widget.pollInterval, (_) => _refresh());
     // A second timer only for the countdown label, so the poll interval and the
     // once-a-second redraw are not forced to be the same number.
@@ -106,6 +123,16 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     _code.dispose();
     _codeFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _start() async {
+    await _refresh();
+    if (!mounted || !widget.requestOnEntry) return;
+    final EmailVerificationStatus? known = _status;
+    // Unknown status (the first poll failed) is not a reason to send: the user can still
+    // press "Send a new code", and a duplicate email is worse than one more tap.
+    if (known == null || known.isVerified || known.expiresAt != null) return;
+    await _resend(announce: false);
   }
 
   Future<void> _refresh() async {
@@ -128,7 +155,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     }
   }
 
-  Future<void> _resend() async {
+  Future<void> _resend({bool announce = true}) async {
     setState(() {
       _busy = true;
       _codeError = null;
@@ -142,7 +169,9 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         _codeSent = true;
         _expired = false;
       });
-      QSemantics.announce(context, context.l10n.onbVerifyResendAnnouncement);
+      if (announce) {
+        QSemantics.announce(context, context.l10n.onbVerifyResendAnnouncement);
+      }
     } on Object {
       // Left to the countdown to explain: the commonest cause is asking too soon, and
       // the label already says when it will be allowed.
@@ -211,6 +240,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
           actions: VerifyEmailActions(
             onBack: widget.onBack,
             onChangeEmail: widget.onChangeEmail,
+            onVerifyLater: widget.onVerifyLater,
             onOpenEmailApp: widget.onOpenEmailApp == null
                 ? null
                 : () => widget.onOpenEmailApp!(),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/auth/auth.dart';
@@ -51,6 +53,8 @@ import 'package:mobile/features/onboarding/presentation/providers/resume_provide
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/success_screen.dart';
+import 'package:mobile/features/onboarding/presentation/screens/confirm_email_route.dart';
+import 'package:mobile/features/onboarding/presentation/email_confirmation.dart';
 import 'package:mobile/features/onboarding/presentation/screens/verify_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_email_route.dart';
 import 'package:mobile/features/onboarding/presentation/screens/your_name_route.dart';
@@ -83,6 +87,16 @@ class AppRoutes {
 
   /// ONB-6 — Annex A screen 6.
   static const verifyEmail = '/onboarding/verify-email';
+
+  /// PAL-111 — the email code step for a signed-in user, **outside Annex A**.
+  ///
+  /// `/onboarding/verify-email` is an Annex A screen, and rule 2 of `RouteRules.resolve`
+  /// sweeps a finished user off every Annex A screen back to Home — so an account that
+  /// skipped the code at sign-up ("Verify later", "I'm just exploring") could never reach
+  /// it again from Home, Documents, Messages or Profile. This path is not an onboarding
+  /// screen, so the sweep leaves it alone. It is pushed, and pops `true` once the address
+  /// is confirmed.
+  static const confirmEmail = '/confirm-email';
 
   /// ONB-7 — Annex A screen 7. Registered by ONB-11 so a resume can land on it; the
   /// screen and its held provider belong to ONB-7 (`R-04`).
@@ -249,6 +263,15 @@ class AppRoutes {
   /// WN-260 — the Messages surface, at web's own address. A pushed route, not a fifth
   /// destination: Annex A-2 fixes the bar at four and DES-04 forbids inventing another.
   static const messages = '/messages';
+}
+
+/// Settings and Profile's "Verify my identity" (PAL-111): the address is confirmed first.
+///
+/// The server refuses an identity check to an unconfirmed address with a 403, so the code
+/// step comes before screen 7 and the user lands on it once the address is confirmed.
+Future<void> _verifyIdentity(BuildContext context) async {
+  if (!await confirmEmailFirst(context) || !context.mounted) return;
+  unawaited(context.push(AppRoutes.identityIntro));
 }
 
 /// Remembers a guarded location so FR-AU-04 can return the user to it.
@@ -509,6 +532,17 @@ GoRouter appRouter(Ref ref) {
         name: AppRoutes.verifyEmail,
         pageBuilder: (context, state) =>
             QPage.hierarchical(context, state, child: const VerifyEmailRoute()),
+      ),
+      // PAL-111 — the email code step for a signed-in user. Not an Annex A screen, so a
+      // finished account is not swept off it (see `AppRoutes.confirmEmail`).
+      GoRoute(
+        path: AppRoutes.confirmEmail,
+        name: AppRoutes.confirmEmail,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: const ConfirmEmailRoute(),
+        ),
       ),
       // REQ-1 — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
       // Outside the tabbed shell: the wizard is a task with its own progress indicator,
@@ -777,16 +811,22 @@ GoRouter appRouter(Ref ref) {
           // screen lists them.
           child: Consumer(
             builder: (context, ref, _) {
-              return MessagesRoute(
-                conversationId: state.uri.queryParameters[conversationQueryKey],
-                // **`pop` only when there is something to pop** (`WN-263`). A notification is
-                // followed with `go`, which replaces the stack rather than pushing onto it —
-                // so Back threw "There is nothing to pop" and the user was stranded on the
-                // screen the button was meant to leave. Falling back to the centre they came
-                // from, rather than to Home, because that is where the tap started.
+              return EmailConfirmationGate(
                 onBack: () => context.canPop()
                     ? context.pop()
-                    : context.go(AppRoutes.notifications),
+                    : context.go(AppRoutes.home),
+                child: MessagesRoute(
+                  conversationId:
+                      state.uri.queryParameters[conversationQueryKey],
+                  // **`pop` only when there is something to pop** (`WN-263`). A notification is
+                  // followed with `go`, which replaces the stack rather than pushing onto it —
+                  // so Back threw "There is nothing to pop" and the user was stranded on the
+                  // screen the button was meant to leave. Falling back to the centre they came
+                  // from, rather than to Home, because that is where the tap started.
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go(AppRoutes.notifications),
+                ),
               );
             },
           ),
@@ -814,7 +854,7 @@ GoRouter appRouter(Ref ref) {
             // identity screen with nowhere to go back to — and its fallback walked the
             // user into onboarding. Settings is somewhere you come back from.
             onOpenProfile: () => context.push(AppRoutes.settingsProfile),
-            onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
+            onVerifyIdentity: () => _verifyIdentity(context),
             onBack: () => context.go(AppRoutes.home),
           ),
         ),
@@ -826,7 +866,8 @@ GoRouter appRouter(Ref ref) {
           context,
           state,
           child: ProfileRoute(
-            onVerifyIdentity: () => context.push(AppRoutes.identityIntro),
+            onVerifyIdentity: () => _verifyIdentity(context),
+            onConfirmEmail: () => confirmEmailFirst(context),
             onBack: () => _leave(context, AppRoutes.settings),
           ),
         ),
@@ -1089,8 +1130,13 @@ GoRouter appRouter(Ref ref) {
                 name: AppRoutes.documents,
                 pageBuilder: (context, state) => QPage.branch(
                   state,
-                  child: DocumentListRoute(
-                    onGetHelp: () => context.go(AppRoutes.help),
+                  // PAL-111: an unconfirmed address cannot list documents (the server
+                  // answers 403), so the tab says so instead of building the screen that
+                  // would ask.
+                  child: EmailConfirmationGate(
+                    child: DocumentListRoute(
+                      onGetHelp: () => context.go(AppRoutes.help),
+                    ),
                   ),
                 ),
               ),
