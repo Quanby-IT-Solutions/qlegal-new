@@ -21,6 +21,7 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import {
 	DocumentReviewQreditEstimate,
@@ -734,6 +735,10 @@ export function DocumentReviewCard({
 							) : null}
 						</ReviewCallout>
 					)}
+
+					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
+						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />
+					) : null}
 
 					{r.status === "approved" &&
 						!isNotarizationComplete &&

@@ -8,6 +8,7 @@ import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { IenAttestationModule } from "../ien-attestation/ien-attestation.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
+import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { DocumentReviewRequestsController } from "./document-review-requests.controller"
@@ -22,6 +23,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		forwardRef(() => IenAttestationModule),
 		QuicksignModule,
 		QuoteEinvoiceModule,
+		QuoteExternalPaymentModule,
 		TokensModule,
 		WalletModule,
 	],

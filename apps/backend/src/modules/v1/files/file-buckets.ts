@@ -24,6 +24,8 @@ export type QlegalFilePurpose =
 	| "void_request_attachment"
 	| "enp_commission_certificate"
 	| "profile_photo"
+	| "quote_payment_proof"
+	| "qredit_purchase_proof"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -43,6 +45,8 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"void_request_attachment",
 		"enp_commission_certificate",
 		"profile_photo",
+		"quote_payment_proof",
+		"qredit_purchase_proof",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -82,6 +86,8 @@ export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
 export const VOID_REQUEST_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 
 export const ENP_COMMISSION_CERTIFICATE_MAX_BYTES = 10 * 1024 * 1024
+
+export const QUOTE_PAYMENT_PROOF_MAX_BYTES = 10 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
 export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -175,6 +181,12 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		}
 		throw new BadRequestException("Commission certificates must be a PDF, PNG, JPG, or WEBP file")
 	}
+	if (purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") {
+		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
+			return
+		}
+		throw new BadRequestException("Proof of payment must be a PDF, PNG, JPG, or WEBP file")
+	}
 }
 
 export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: number): void {
@@ -201,5 +213,11 @@ export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: 
 		sizeBytes > ENP_COMMISSION_CERTIFICATE_MAX_BYTES
 	) {
 		throw new PayloadTooLargeException("Commission certificate exceeds the 10MB limit")
+	}
+	if (
+		(purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") &&
+		sizeBytes > QUOTE_PAYMENT_PROOF_MAX_BYTES
+	) {
+		throw new PayloadTooLargeException("Proof of payment exceeds the 10MB limit")
 	}
 }

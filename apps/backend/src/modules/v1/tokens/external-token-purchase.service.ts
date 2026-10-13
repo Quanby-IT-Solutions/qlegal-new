@@ -1,0 +1,305 @@
+import { Injectable } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
+import { and, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
+
+import type {
+	AdminExternalTokenPurchase,
+	AdminListExternalTokenPurchasesInput,
+	AdminListExternalTokenPurchasesResult,
+	ExternalTokenPurchaseProofUrl,
+	OpenExternalTokenPurchase,
+	TokenPurchaseStatus,
+} from "@repo/contracts"
+import { fileObjects, paymentIntents, users } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+import {
+	applyTokenPurchaseProofRejection,
+	applyTokenPurchaseProofSubmission,
+	assertCanCancelTokenPurchase,
+	assertCanConfirmTokenPurchase,
+	externalTokenPurchaseMetadata,
+	externalTokenPurchaseSummary,
+} from "./lib/external-token-purchase-state"
+import { tokensToCreditFromPurchaseAmount } from "./lib/token-purchase"
+import { TokensService } from "./tokens.service"
+
+type PaymentIntentRow = typeof paymentIntents.$inferSelect
+
+const PROOF_URL_TTL_SECONDS = 300
+
+function requireUser(ctx: QlegalSessionContext | null): QlegalSessionContext {
+	if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	return ctx
+}
+
+const externalTokenPurchaseWhere = and(
+	eq(paymentIntents.purpose, "token_purchase"),
+	eq(paymentIntents.provider, "external")
+)
+
+/** Proof filter for the admin list; rejected transfers are back in pending with a reason. */
+function adminStatusWhere(status: AdminListExternalTokenPurchasesInput["status"]): SQL | undefined {
+	switch (status) {
+		case "submitted":
+			return eq(paymentIntents.status, "processing")
+		case "confirmed":
+			return eq(paymentIntents.status, "succeeded")
+		case "rejected":
+			return and(
+				eq(paymentIntents.status, "pending"),
+				sql`coalesce(${paymentIntents.metadata}->>'rejectionReason', '') <> ''`
+			)
+		case "awaiting_proof":
+			return and(
+				eq(paymentIntents.status, "pending"),
+				sql`coalesce(${paymentIntents.metadata}->>'rejectionReason', '') = ''`
+			)
+		default:
+			return inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+	}
+}
+
+export function toAdminExternalTokenPurchase(
+	row: PaymentIntentRow,
+	enp: { name: string | null; email: string | null }
+): AdminExternalTokenPurchase {
+	const summary = externalTokenPurchaseSummary(row)
+	const meta = externalTokenPurchaseMetadata(row)
+	const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
+	return {
+		paymentIntentId: row.id,
+		enpUserId: row.userId,
+		enpName: enp.name,
+		enpEmail: enp.email,
+		amountPhp,
+		tokensToCredit: tokensToCreditFromPurchaseAmount(amountPhp),
+		status: row.status,
+		proofStatus: summary?.proofStatus ?? "awaiting_proof",
+		referenceNo: summary?.referenceNo ?? null,
+		proofSubmittedAt: summary?.proofSubmittedAt ?? null,
+		rejectionReason: summary?.rejectionReason ?? null,
+		hasProof: summary?.hasProof ?? false,
+		createdAt: row.createdAt.toISOString(),
+		confirmedAt: meta.confirmedAt ?? row.paidAt?.toISOString() ?? null,
+	}
+}
+
+/** Qredit purchases paid by bank transfer to Quanby: ENP proof upload → super admin review. */
+@Injectable()
+export class ExternalTokenPurchaseService {
+	constructor(
+		private readonly tokens: TokensService,
+		private readonly files: FilesService
+	) {}
+
+	async getOpen(ctx: QlegalSessionContext | null): Promise<OpenExternalTokenPurchase> {
+		const user = requireUser(ctx)
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					externalTokenPurchaseWhere,
+					eq(paymentIntents.userId, user.userId),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+			.limit(1)
+		return { purchase: row ? await this.tokens.purchaseStatusForRow(user, row) : null }
+	}
+
+	async submitProof(
+		ctx: QlegalSessionContext | null,
+		input: { paymentIntentId: string; proofFileObjectId: string; referenceNo: string }
+	): Promise<TokenPurchaseStatus> {
+		const user = requireUser(ctx)
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, input.proofFileObjectId),
+					eq(fileObjects.ownerUserId, user.userId),
+					eq(fileObjects.purpose, "qredit_purchase_proof"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", { message: "Upload your proof of payment first" })
+		}
+
+		const updated = await db.transaction(async tx => {
+			const current = await this.lockOwnIntent(tx, input.paymentIntentId, user.userId)
+			const next = applyTokenPurchaseProofSubmission(current, input, new Date())
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({ status: next.status, metadata: next.metadata, updatedAt: new Date() })
+				.where(eq(paymentIntents.id, input.paymentIntentId))
+				.returning()
+			return row ?? current
+		})
+		return this.tokens.purchaseStatusForRow(user, updated)
+	}
+
+	async cancel(
+		ctx: QlegalSessionContext | null,
+		paymentIntentId: string
+	): Promise<TokenPurchaseStatus> {
+		const user = requireUser(ctx)
+		const updated = await db.transaction(async tx => {
+			const current = await this.lockOwnIntent(tx, paymentIntentId, user.userId)
+			assertCanCancelTokenPurchase(current)
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: new Date() })
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.returning()
+			return row ?? current
+		})
+		return this.tokens.purchaseStatusForRow(user, updated)
+	}
+
+	/** The ENP who made the purchase, or any super admin. */
+	async getProofUrl(
+		ctx: QlegalSessionContext | null,
+		paymentIntentId: string
+	): Promise<ExternalTokenPurchaseProofUrl> {
+		const user = requireUser(ctx)
+		const [row] = await db
+			.select()
+			.from(paymentIntents)
+			.where(and(eq(paymentIntents.id, paymentIntentId), externalTokenPurchaseWhere))
+			.limit(1)
+		if (!row || (row.userId !== user.userId && user.role !== "super_admin")) {
+			throw new ORPCError("NOT_FOUND", { message: "Qredit purchase not found" })
+		}
+		const proofFileObjectId = externalTokenPurchaseMetadata(row).proofFileObjectId
+		if (!proofFileObjectId) {
+			throw new ORPCError("NOT_FOUND", { message: "No proof of payment has been submitted" })
+		}
+		const [file] = await db
+			.select({ mime: fileObjects.mime })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, proofFileObjectId))
+			.limit(1)
+		const { url } = await this.files.getSignedDownloadUrlById(
+			proofFileObjectId,
+			PROOF_URL_TTL_SECONDS
+		)
+		return { url, mimeType: file?.mime ?? null }
+	}
+
+	async adminList(
+		input: AdminListExternalTokenPurchasesInput
+	): Promise<AdminListExternalTokenPurchasesResult> {
+		const page = input.page ?? 1
+		const pageSize = input.pageSize ?? 20
+		const where = and(externalTokenPurchaseWhere, adminStatusWhere(input.status ?? "submitted"))
+		const [rows, [totalRow]] = await Promise.all([
+			db
+				.select({ intent: paymentIntents, name: users.name, email: users.email })
+				.from(paymentIntents)
+				.leftJoin(users, eq(users.id, paymentIntents.userId))
+				.where(where)
+				.orderBy(desc(paymentIntents.updatedAt))
+				.limit(pageSize)
+				.offset((page - 1) * pageSize),
+			db.select({ total: count() }).from(paymentIntents).where(where),
+		])
+		return {
+			items: rows.map(r => toAdminExternalTokenPurchase(r.intent, r)),
+			total: Number(totalRow?.total ?? 0),
+			page,
+			pageSize,
+		}
+	}
+
+	async adminConfirm(
+		paymentIntentId: string,
+		actorUserId: string
+	): Promise<AdminExternalTokenPurchase> {
+		const confirmed = await db.transaction(async tx => {
+			const current = assertCanConfirmTokenPurchase(await this.lockIntent(tx, paymentIntentId))
+			const now = new Date()
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({
+					...buildPaymentCaptureUpdate({ provider: current.provider, now }),
+					metadata: {
+						...externalTokenPurchaseMetadata(current),
+						confirmedByUserId: actorUserId,
+						confirmedAt: now.toISOString(),
+					},
+				})
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.returning()
+			return row ?? current
+		})
+		await this.tokens.creditFromSucceededPurchase(confirmed)
+		return this.toAdminRow(confirmed)
+	}
+
+	async adminReject(
+		paymentIntentId: string,
+		reason: string,
+		actorUserId: string
+	): Promise<AdminExternalTokenPurchase> {
+		const rejected = await db.transaction(async tx => {
+			const current = await this.lockIntent(tx, paymentIntentId)
+			const next = applyTokenPurchaseProofRejection(
+				current,
+				{ reason, rejectedByUserId: actorUserId },
+				new Date()
+			)
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({ status: next.status, metadata: next.metadata, updatedAt: new Date() })
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.returning()
+			return row ?? (current as PaymentIntentRow)
+		})
+		await this.tokens.emitPurchaseUpdate(rejected)
+		return this.toAdminRow(rejected)
+	}
+
+	private async lockIntent(
+		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+		paymentIntentId: string
+	): Promise<PaymentIntentRow | null> {
+		const [row] = await tx
+			.select()
+			.from(paymentIntents)
+			.where(and(eq(paymentIntents.id, paymentIntentId), externalTokenPurchaseWhere))
+			.for("update")
+			.limit(1)
+		return row ?? null
+	}
+
+	private async lockOwnIntent(
+		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+		paymentIntentId: string,
+		userId: string
+	): Promise<PaymentIntentRow> {
+		const row = await this.lockIntent(tx, paymentIntentId)
+		if (!row || row.userId !== userId) {
+			throw new ORPCError("NOT_FOUND", { message: "Qredit purchase not found" })
+		}
+		return row
+	}
+
+	private async toAdminRow(row: PaymentIntentRow): Promise<AdminExternalTokenPurchase> {
+		const [enp] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, row.userId))
+			.limit(1)
+		return toAdminExternalTokenPurchase(row, { name: enp?.name ?? null, email: enp?.email ?? null })
+	}
+}

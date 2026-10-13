@@ -49,6 +49,10 @@ import {
 	useEsnappedQuoteBlocked,
 } from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
+	QuotePaymentChannelFields,
+	useQuotePaymentChannelDraft,
+} from "@/features/appointments/components/quote-payment-channel-fields"
+import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -107,6 +111,10 @@ export function SendBookingQuoteDialog({
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const paymentChannel = useQuotePaymentChannelDraft({
+		open,
+		saved: profileQ.data?.externalPaymentDetails,
+	})
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -252,9 +260,16 @@ export function SendBookingQuoteDialog({
 			return
 		}
 
+		const payment = needsPaymentChannel ? paymentChannel.resolve() : { paymentChannel: "altpaynet" as const }
+		if (!payment) {
+			toast.error("Check the payment details before sending")
+			return
+		}
+
 		sendQuote.mutate(
 			{
 				id: appointment.id,
+				...payment,
 				notes: notes.trim() || undefined,
 				enpRecordingRequested: sessionUsesVideoMeeting(appointment.sessionMode)
 					? enpRecordingRequested
@@ -303,8 +318,9 @@ export function SendBookingQuoteDialog({
 		vatApplicable: enpVatRegistered,
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
+	const needsPaymentChannel = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
 	const esnappedBlocked = useEsnappedQuoteBlocked(
-		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 
 	return (
@@ -537,7 +553,16 @@ export function SendBookingQuoteDialog({
 							<p className="text-sm font-medium">
 								Total quoted: {formatPhpLabel(quotedClientTotalPhp)}
 							</p>
-							<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
+							{needsPaymentChannel ? (
+								<QuotePaymentChannelFields
+									state={paymentChannel}
+									disabled={sendQuote.isPending}
+									idPrefix="booking-quote-payment"
+								/>
+							) : null}
+							{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
+								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
+							) : null}
 						</form>
 					)}
 				</div>

@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import type { Appointment } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	ensureNotificationServiceWorker,
@@ -64,6 +65,17 @@ function quotePaidCopy(appointment: Appointment): { title: string; description: 
 	}
 }
 
+function proofSubmittedCopy(appointment: Appointment): { title: string; description: string } {
+	const clientLabel = appointment.clientName?.trim() || "A client"
+	const title = appointment.title?.trim()
+	return {
+		title: "Proof of payment received",
+		description: title
+			? `${clientLabel} sent proof of payment for ${title}. Check it and confirm.`
+			: `${clientLabel} sent proof of payment. Check it and confirm to book the appointment.`,
+	}
+}
+
 function quotePaidAppointmentHref(appointmentId: string): Route {
 	return `/appointments/${encodeURIComponent(appointmentId)}` as Route
 }
@@ -75,6 +87,12 @@ function quotePaidAppointmentHref(appointmentId: string): Route {
 export function EnpQuotePaidNotifier() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const viewerId = profileQ.data?.id
+	const viewerIdRef = React.useRef<string | undefined>(viewerId)
+	React.useEffect(() => {
+		viewerIdRef.current = viewerId
+	}, [viewerId])
 
 	React.useEffect(() => {
 		void ensureNotificationServiceWorker()
@@ -148,13 +166,46 @@ export function EnpQuotePaidNotifier() {
 			})
 		}
 
+		const alertProofSubmitted = (appointmentId: string) => {
+			const prefs = loadNotificationPreferences()
+			if (!prefs.appointmentReminders) return
+			void fetchAppointment(appointmentId).then(appointment => {
+				if (!appointment || appointment.status !== "quote_sent") return
+				if (!viewerIdRef.current || appointment.enpId !== viewerIdRef.current) return
+				const copy = proofSubmittedCopy(appointment)
+				const appointmentHref = quotePaidAppointmentHref(appointmentId)
+				const toastId = `quote-proof-${appointmentId}`
+				const goToAppointment = () => {
+					router.push(appointmentHref)
+				}
+				toast.message(copy.title, {
+					id: toastId,
+					description: copy.description,
+					duration: 12_000,
+					action: { label: "Open", onClick: goToAppointment },
+				})
+				void showDocumentUploadDesktopNotification({
+					title: copy.title,
+					body: copy.description,
+					tag: toastId,
+					href: appointmentHref,
+					onClickNavigate: goToAppointment,
+				})
+			})
+		}
+
 		const offUpdated = subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.status !== "confirmed") return
 			alertQuotePaid(payload.appointmentId)
 		})
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", payload => {
+			if (payload.status !== "external_proof_submitted") return
+			alertProofSubmitted(payload.appointmentId)
+		})
 
 		return () => {
 			offUpdated()
+			offPayment()
 		}
 	}, [queryClient, router])
 
