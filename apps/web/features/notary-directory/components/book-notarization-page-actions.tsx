@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { Message01FreeIcons, Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -22,6 +22,14 @@ export function BookNotarizationPageActions() {
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [open, setOpen] = React.useState(false)
+	/**
+	 * Starting a consultation from this page, rather than arriving from a lawyer's profile.
+	 *
+	 * The dialog has always been able to do it — "Consultation" is one of the two cards in
+	 * its Mode section — but nothing on the page said the word, so the only way in was
+	 * through Find a Lawyer. This opens the same dialog already set to it.
+	 */
+	const [consultationOpen, setConsultationOpen] = React.useState(false)
 	const [lockedEnp, setLockedEnp] = React.useState<EnpClientInviteTarget | null>(null)
 	const autoOpenedRef = React.useRef(false)
 
@@ -103,6 +111,17 @@ export function BookNotarizationPageActions() {
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
+			<Button type="button" variant="secondary" onClick={() => setConsultationOpen(true)}>
+				<HugeiconsIcon icon={Message01FreeIcons} className="size-4" aria-hidden />
+				Book a Consultation
+			</Button>
+			<UploadDocumentDialog
+				open={consultationOpen}
+				onOpenChange={setConsultationOpen}
+				lockedEnp={null}
+				initialScheduledAtIso={null}
+				lockConsultationRen
+			/>
 			<Button
 				type="button"
 				variant="outline"

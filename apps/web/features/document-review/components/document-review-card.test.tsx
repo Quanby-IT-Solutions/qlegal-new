@@ -194,4 +194,13 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
 		expect(screen.queryByText("Rejected")).not.toBeInTheDocument()
 	})
+
+	it("tells a client which service a request is for", () => {
+		// Consultations and notarizations share this card, and the word for which one it was
+		// only ever rendered on the notary's side — so a client's list showed two services
+		// that looked identical.
+		render(<DocumentReviewCard request={request({ appointmentPurpose: "consultation" })} />)
+
+		expect(screen.getByText("Consultation")).toBeInTheDocument()
+	})
 })

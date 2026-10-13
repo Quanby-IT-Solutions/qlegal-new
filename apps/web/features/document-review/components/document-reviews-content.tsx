@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -30,6 +31,12 @@ import {
 	type BookingQuotePaymentReturnSynced,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	matchesPurposeTab,
+	PURPOSE_TABS,
+	shouldShowPurposeTabs,
+	type PurposeTab,
+} from "@/features/document-review/lib/review-purpose-tabs"
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
@@ -210,6 +217,7 @@ export function DocumentReviewsContent({
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
+	const [purposeTab, setPurposeTab] = React.useState<PurposeTab>("all")
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
@@ -361,9 +369,16 @@ export function DocumentReviewsContent({
 		})
 	}, [isEnp])
 
+	// Service first, then status: the status counts have to describe the list you are looking
+	// at, not the one you would see if you switched service.
+	const purposeScopedRequests = React.useMemo(
+		() => dateScopedRequests.filter(r => matchesPurposeTab(r, purposeTab)),
+		[dateScopedRequests, purposeTab]
+	)
+
 	const counts = React.useMemo(() => {
 		const c: Record<StatusTab, number> = {
-			all: dateScopedRequests.length,
+			all: purposeScopedRequests.length,
 			for_approval: 0,
 			open: 0,
 			pending: 0,
@@ -373,14 +388,14 @@ export function DocumentReviewsContent({
 			declined: 0,
 			cancelled: 0,
 		}
-		for (const r of dateScopedRequests) {
+		for (const r of purposeScopedRequests) {
 			if (r.status === "open" || r.status === "pending") c.for_approval++
 			// Legacy `rejected` / `declined` rows count under the one tab that shows them, or
 			// the badge beside "Cancelled" reads lower than the list beneath it.
 			c[r.status === "rejected" || r.status === "declined" ? "cancelled" : r.status]++
 		}
 		return c
-	}, [dateScopedRequests])
+	}, [purposeScopedRequests])
 
 	const visibleTabs = React.useMemo(
 		() =>
@@ -396,9 +411,14 @@ export function DocumentReviewsContent({
 		if (isFirmEnp && activeTab === "open") setActiveTab("all")
 	}, [isFirmEnp, activeTab])
 
+	const showPurposeTabs = React.useMemo(
+		() => shouldShowPurposeTabs(dateScopedRequests, { consultationsOnly }),
+		[consultationsOnly, dateScopedRequests]
+	)
+
 	const filtered = React.useMemo(
-		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
-		[dateScopedRequests, activeTab]
+		() => purposeScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
+		[purposeScopedRequests, activeTab]
 	)
 
 	async function cancelRequest(id: string) {
@@ -440,6 +460,38 @@ export function DocumentReviewsContent({
 					<PrincipalReviewQuoteDemoDialog />
 					<PrincipalPayQuoteDemoDialog />
 				</>
+			) : null}
+			{/*
+			 * Which service, above which status.
+			 *
+			 * Hidden for a lawyer account, whose list is consultations and nothing else, and
+			 * for anyone who has only ever asked for one of the two — a filter with one real
+			 * option is furniture.
+			 */}
+			{showPurposeTabs ? (
+				<div
+					role="tablist"
+					aria-label="Service"
+					className="bg-muted/60 mb-3 inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg p-1"
+				>
+					{PURPOSE_TABS.map(t => (
+						<button
+							key={t.key}
+							type="button"
+							role="tab"
+							aria-selected={purposeTab === t.key}
+							onClick={() => setPurposeTab(t.key)}
+							className={cn(
+								"rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+								purposeTab === t.key
+									? "bg-background text-foreground shadow-sm"
+									: "text-muted-foreground hover:text-foreground"
+							)}
+						>
+							{t.label}
+						</button>
+					))}
+				</div>
 			) : null}
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
 				{isEnp ? (

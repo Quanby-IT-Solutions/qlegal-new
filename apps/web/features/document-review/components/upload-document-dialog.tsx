@@ -179,8 +179,10 @@ function UploadDocumentDialogShell({
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									{guestMode
 										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-										: lockConsultationRen && lockedEnp
-											? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
+										: lockConsultationRen
+											? lockedEnp
+												? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
+												: "Remote consultation (REN) with a lawyer. Documents are optional — attach anything you want them to read first."
 											: lockedEnp
 												? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
 												: isFirmClient

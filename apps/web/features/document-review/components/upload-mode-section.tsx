@@ -123,7 +123,7 @@ export function UploadModeSection({
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{lockedToNotarizationRen
 							? "Upload your document for remote notarization with your selected ENP."
-							: "Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not available for consultations."}
+							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
 					</p>
 				</div>
 				{showRecordingCheckbox ? (

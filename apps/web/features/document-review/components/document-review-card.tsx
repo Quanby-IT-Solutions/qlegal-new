@@ -334,7 +334,10 @@ export function DocumentReviewCard({
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
-	const showConsultationBadge = isEnp && isConsultation
+	// The client sees it too. Their consultations and notarizations sat in one list looking
+	// identical — same card, same statuses — and the word for which service this was appeared
+	// only on the notary's side of the same component.
+	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
