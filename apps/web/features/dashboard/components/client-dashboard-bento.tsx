@@ -309,7 +309,7 @@ export function ClientActivityBento({
 							) : (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
+										? "Your identity is verified. You can book notaries and use secure messaging."
 										: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
 								</p>
 							)}
