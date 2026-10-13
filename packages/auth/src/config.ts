@@ -122,6 +122,20 @@ export type AuthLifecycleHandlers = {
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired when a new session needs an MFA code before it can be used.
+	 *
+	 * **The code has to be sent by whoever creates the challenge.** Marking the session
+	 * `mfaRequiredAt` is not a delivery: the OAuth callback asks for a code itself, and the
+	 * password sign-in had nobody to ask for it — reported from a sign-in where no email
+	 * arrived until "Resend code" was pressed, a minute into a cooldown that had nothing to
+	 * count down from. Sent from here so every entry point behaves the same, including
+	 * native clients, which have no callback screen to put the request in.
+	 *
+	 * Idempotent on the server: an implicit request reuses a live code rather than sending
+	 * a second one.
+	 */
+	onMfaChallengeRequired?: (payload: { userId: string; sessionId: string }) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -160,6 +174,23 @@ async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPaylo
 		id: row.id,
 		email: row.email,
 		name: row.name?.trim() || "",
+	}
+}
+
+/**
+ * Notify that a session is waiting on an MFA code, so one can be sent.
+ *
+ * Never awaited by the hook and never allowed to throw: a code that fails to send leaves
+ * the user on a screen with a working "Resend", while a sign-in that fails because of it
+ * leaves them with nothing.
+ */
+export async function notifyMfaChallengeRequired(userId: string, sessionId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onMfaChallengeRequired
+	if (!handler) return
+	try {
+		await handler({ userId, sessionId })
+	} catch {
+		// Handlers must never break auth.
 	}
 }
 
@@ -748,6 +779,9 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.update(sessions)
 								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
 								.where(eq(sessions.id, session.id))
+							// The code itself, for whichever door this sign-in came through. Marking
+							// the session is not delivery, and only the OAuth callback asked.
+							void notifyMfaChallengeRequired(session.userId, session.id)
 							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
 							return
 						}
