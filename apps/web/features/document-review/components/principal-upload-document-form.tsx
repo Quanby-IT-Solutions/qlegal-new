@@ -218,6 +218,7 @@ export function PrincipalUploadDocumentForm({
 			appointmentPurpose,
 			documents: uploadedDocs,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!isConsultation || isFutureSlot(scheduledSlotIso)) &&
@@ -246,6 +247,11 @@ export function PrincipalUploadDocumentForm({
 
 		if (isConsultation && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your consultation.")
+			return
+		}
+
+		if (isConsultation && !disclaimerAccepted) {
+			toast.error("Read and accept the Online Consultation Disclaimer to continue.")
 			return
 		}
 
@@ -413,6 +419,14 @@ export function PrincipalUploadDocumentForm({
 						onChange={setScheduledSlotIso}
 						durationMinutes={consultationDurationMinutes}
 						enpId={targetEnpId}
+					/>
+				) : null}
+
+				{/* Under the time, where the client is deciding to book, not after they have. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
 					/>
 				) : null}
 
