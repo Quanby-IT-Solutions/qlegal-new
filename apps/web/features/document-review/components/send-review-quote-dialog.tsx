@@ -48,6 +48,10 @@ import {
 	useEsnappedQuoteBlocked,
 } from "@/features/appointments/components/quote-einvoice-requirement-notice"
 import {
+	QuotePaymentChannelFields,
+	useQuotePaymentChannelDraft,
+} from "@/features/appointments/components/quote-payment-channel-fields"
+import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
@@ -133,6 +137,10 @@ export function SendReviewQuoteDialog({
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const paymentChannel = useQuotePaymentChannelDraft({
+		open,
+		saved: profileQ.data?.externalPaymentDetails,
+	})
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
@@ -250,9 +258,17 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		const payment =
+			totalPhp > 0 ? paymentChannel.resolve() : { paymentChannel: "altpaynet" as const }
+		if (!payment) {
+			toast.error("Check the payment details before sending")
+			return
+		}
+
 		sendQuote.mutate(
 			{
 				id: draft.id,
+				...payment,
 				quoteProposedSlots: draft.quoteProposedSlots,
 				notes: draft.notes,
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
@@ -459,7 +475,9 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
-	const esnappedBlocked = useEsnappedQuoteBlocked(totalPhp > 0)
+	const esnappedBlocked = useEsnappedQuoteBlocked(
+		totalPhp > 0 && paymentChannel.channel === "altpaynet"
+	)
 
 	return (
 		<>
@@ -937,7 +955,19 @@ export function SendReviewQuoteDialog({
 										showVat={enpVatRegistered}
 									/>
 								) : null}
-								<QuoteEinvoiceRequirementNotice error={sendQuote.error} blocked={esnappedBlocked} />
+								{totalPhp > 0 ? (
+									<QuotePaymentChannelFields
+										state={paymentChannel}
+										disabled={sendQuote.isPending}
+										idPrefix="review-quote-payment"
+									/>
+								) : null}
+								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
+									<QuoteEinvoiceRequirementNotice
+										error={sendQuote.error}
+										blocked={esnappedBlocked}
+									/>
+								) : null}
 							</form>
 						)}
 					</div>
