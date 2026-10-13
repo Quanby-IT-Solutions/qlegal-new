@@ -101,6 +101,7 @@ const PURPOSES = [
 	"void_request_attachment",
 	"enp_commission_certificate",
 	"profile_photo",
+	"quote_payment_proof",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -502,6 +503,38 @@ export class FilesService {
 			.where(eq(enpProfiles.userId, args.userId))
 
 		return { fileObjectId, status: "pending" }
+	}
+
+	/** Client's proof of a direct (GCash, Maya, bank) quote payment; stored in their own workspace. */
+	async uploadQuotePaymentProof(args: {
+		userId: string
+		appointmentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [apt] = await db
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				quotePaymentChannel: appointments.quotePaymentChannel,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		if (!apt || apt.clientUserId !== args.userId) {
+			throw new BadRequestException("Appointment not found")
+		}
+		if (apt.status !== "quote_sent" || apt.quotePaymentChannel !== "external") {
+			throw new BadRequestException("This quote does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "quote_payment_proof",
+		})
+		return { fileObjectId }
 	}
 
 	async uploadIntakeTemplateForFirmAdmin(args: {
