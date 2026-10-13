@@ -16,7 +16,9 @@ import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
 import {
 	createDrizzleGlobalProfileStore,
 	ensureGlobalProfileForAuthUser,
+	syncGlobalProfileEmailVerified,
 } from "./global-profile.js"
+import { resolveNewUserEmailVerified } from "./email-verified-policy.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
 	DEFAULT_PLATFORM_ID,
@@ -1084,13 +1086,14 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 								...user,
 								platformId,
 								globalProfileId: globalProfile?.id,
-								emailVerified: true,
+								// PAL-111: false only for a phone email sign-up; true for everything else.
+								emailVerified: resolveNewUserEmailVerified(context),
 								// Super-admin controlled default; users can still change it in Settings → Security.
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 							},
 						}
 					},
-					after: async user => {
+					after: async (user, context) => {
 						const createdPlatformId =
 							(user as { platformId?: string | null }).platformId ?? resolvePlatformIdFromHeaders()
 						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
@@ -1106,7 +1109,7 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 							.set({
 								platformId: createdPlatformId,
 								globalProfileId: globalProfile?.id,
-								emailVerified: true,
+								emailVerified: resolveNewUserEmailVerified(context),
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
@@ -1141,6 +1144,20 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 							} catch {
 								// Handlers must never break auth.
 							}
+						}
+					},
+				},
+				update: {
+					// PAL-111: Better Auth's own verification routes (email-otp sign-in,
+					// /email-otp/verify-email, /email-otp/reset-password) flip users.email_verified through
+					// internalAdapter.updateUser; mirror the new value onto the global profile.
+					after: async user => {
+						const userId = (user as { id?: string } | null)?.id
+						if (!userId) return
+						try {
+							await syncGlobalProfileEmailVerified(db, userId)
+						} catch {
+							// The user row is already correct; a profile sync failure must not fail the request.
 						}
 					},
 				},

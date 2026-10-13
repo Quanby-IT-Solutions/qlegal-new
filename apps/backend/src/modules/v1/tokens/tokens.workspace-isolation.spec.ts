@@ -59,6 +59,12 @@ describe("Token wallet workspace isolation wiring", () => {
 		expect(tokensSource).toMatch(
 			/private async loadWalletState\([\s\S]*walletScope: QreditWalletScope = "global_profile"[\s\S]*globalProfileQreditWallets/
 		)
+		expect(tokensSource).toMatch(
+			/private async loadWalletBucketsTx\([\s\S]*globalProfileQreditWallets\.bonusTokens[\s\S]*globalProfileQreditWallets\.purchasedTokens/
+		)
+		expect(tokensSource).toMatch(
+			/syncWalletWithBilleroo\([\s\S]*walletScopeForWorkspace\(userId,\s*workspaceSubOrgId\)[\s\S]*globalProfileQreditLedger/
+		)
 		expect(grantSource).toMatch(/walletScope:\s*"workspace"/)
 	})
 

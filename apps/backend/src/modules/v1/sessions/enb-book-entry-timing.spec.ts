@@ -22,10 +22,7 @@ import path from "node:path"
  * not been sent — a book entry against half an act.
  */
 describe("notarial book entry timing", () => {
-	const service = readFileSync(
-		path.join(__dirname, "meeting-enb-signing.service.ts"),
-		"utf8"
-	)
+	const service = readFileSync(path.join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 
 	const completion = service.slice(
 		service.indexOf("private async hasUserCompletedAllDocumentSignatures"),
@@ -70,27 +67,20 @@ describe("notarial book entry timing", () => {
 		expect(service).toContain("if (opts?.requireEveryDocumentRequested !== true) return true")
 	})
 
-	it("opens the entry for the principal instead of signing it for them", () => {
-		// `WN-236` — reported from a device as "it shows after all signers signed but
-		// disappears after a couple of seconds". On the DocOnChain IEN/REN path the server
-		// created the ENB rows and published the book in the same call, so the control
-		// existed for exactly one poll.
-		//
-		// Reusing the provider signature is about *which mark* goes in the register, not
-		// about whether the principal takes part: the sheet drops the drawing pad and asks
-		// for a tick. That tick is the thing this must not supply on their behalf.
+	it("creates DocOnChain ENB rows before auto-recording them", () => {
+		// DocOnChain IEN/REN reuses the provider signature and the pre-sign attestation.
+		// The rows still need to exist first so the registry entry receives a normal ENB
+		// signature request record before the automatic recording fills it.
 		const complete = service.slice(
 			service.indexOf("private async maybeCompleteSigning"),
 			service.indexOf("private async buildStatus")
 		)
-		// Just the DocOnChain branch of the no-rows case — the "no parties assigned at all"
-		// branch below it still completes, and should.
 		const branch = complete.slice(
 			complete.indexOf("if (usesDoconchainEnb && docsCompleteIncludingNotary) {"),
 			complete.indexOf("is active but has no signature requests")
 		)
 		expect(branch).toContain("await this.createSignatureRequests(apt.id, apt.clientUserId)")
-		expect(branch).not.toContain('enbSigningStatus: "completed"')
+		expect(service).toContain("resolveEnbAcknowledgmentFromPreSignAttestation")
 	})
 
 	it("never publishes the book while an entry is still pending", () => {

@@ -7,6 +7,7 @@ import { emailVerificationOtps, users } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
+import { syncGlobalProfileEmailVerified } from "@/common/database/sync-global-profile-email-verified"
 import { env } from "@/config/env.config"
 
 const OTP_TTL_MS = 5 * 60_000
@@ -191,6 +192,9 @@ export class EmailVerificationService {
 				.update(users)
 				.set({ emailVerified: true, updatedAt: now })
 				.where(eq(users.id, opts.userId))
+
+			// PAL-111: this write bypasses Better Auth, so mirror it onto the global profile.
+			await syncGlobalProfileEmailVerified(tx, opts.userId, true, now)
 		})
 
 		return { ok: true as const }

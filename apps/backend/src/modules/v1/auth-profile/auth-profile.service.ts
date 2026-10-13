@@ -18,6 +18,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { syncGlobalProfileEmailVerified } from "@/common/database/sync-global-profile-email-verified"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import {
@@ -1046,6 +1047,9 @@ export class AuthProfileService {
 					.update(users)
 					.set({ emailVerified: true, updatedAt: new Date() })
 					.where(eq(users.id, userId))
+					// PAL-111: this write bypasses Better Auth, so mirror it onto the global profile.
+					.then(() => syncGlobalProfileEmailVerified(db, userId, true))
+					.catch(() => undefined)
 			}
 		}
 

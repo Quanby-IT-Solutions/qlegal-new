@@ -20,7 +20,9 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
+	globalProfileQreditLedger,
 	globalProfileQreditWallets,
+	globalProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
 	sessionRoomGuests,
@@ -337,10 +339,7 @@ export class TokensService {
 			await this.ensureWalletTx(tx, ctx.userId, workspaceSubOrgId)
 		})
 		const walletScope = ctx.activeContext === "firm" ? "workspace" : "global_profile"
-		const sync =
-			walletScope === "workspace"
-				? await this.syncWalletWithBilleroo(ctx.userId, workspaceSubOrgId)
-				: undefined
+		const sync = await this.syncWalletWithBilleroo(ctx.userId, workspaceSubOrgId)
 		return this.loadBalance(ctx.userId, workspaceSubOrgId, { walletScope, sync })
 	}
 
@@ -1094,6 +1093,8 @@ export class TokensService {
 		workspaceSubOrgId: string,
 		tokensToCredit: number
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		const walletScope = await this.walletScopeForWorkspace(intent.userId, workspaceSubOrgId)
+		const sourcePlatformId = await this.resolvePlatformIdForUser(intent.userId)
 		const credited = await db
 			.transaction(async tx => {
 				const [existing] = await tx
@@ -1109,6 +1110,15 @@ export class TokensService {
 					workspaceSubOrgId,
 					creditTokens: tokensToCredit,
 					now,
+					walletScope,
+					sourcePlatformId,
+					metadata: {
+						paymentIntentId: intent.id,
+						amountPhp: Number(intent.amount),
+						provider: intent.provider,
+						tokensToCredit,
+						phpPerToken: TOKEN_PHP_PER_TOKEN,
+					},
 				})
 				await tx.insert(clientTokenLedger).values({
 					userId: intent.userId,
@@ -1161,7 +1171,8 @@ export class TokensService {
 		workspaceSubOrgId: string,
 		opts?: { fresh?: boolean }
 	): Promise<BillerooWalletSync> {
-		const stored = await this.loadWalletBuckets(userId, workspaceSubOrgId)
+		const walletScope = await this.walletScopeForWorkspace(userId, workspaceSubOrgId)
+		const stored = await this.loadWalletBuckets(userId, workspaceSubOrgId, walletScope)
 		const storedResult: BillerooWalletSync = {
 			availableTokens: stored.availableTokens,
 			tokenDebt: stored.tokenDebt,
@@ -1175,24 +1186,42 @@ export class TokensService {
 			const companyCode = await this.personalBillerooCompanyCode(userId, workspaceSubOrgId)
 			if (!companyCode) return storedResult
 			const billerooAvailable = await this.billerooVoucherCountCached(companyCode, opts?.fresh)
+			const sourcePlatformId = await this.resolvePlatformIdForUser(userId)
 
 			const synced = await db.transaction(async tx => {
-				const [row] = await tx
-					.select({
-						availableTokens: clientTokenWallets.availableTokens,
-						tokenDebt: clientTokenWallets.tokenDebt,
-						bonusTokens: clientTokenWallets.bonusTokens,
-						purchasedTokens: clientTokenWallets.purchasedTokens,
-					})
-					.from(clientTokenWallets)
-					.where(
-						and(
-							eq(clientTokenWallets.userId, userId),
-							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
-						)
-					)
-					.for("update")
-					.limit(1)
+				const globalProfileId =
+					walletScope === "workspace"
+						? null
+						: await this.resolveGlobalProfileIdForWalletTx(tx, userId)
+				const [row] =
+					walletScope === "workspace" || !globalProfileId
+						? await tx
+								.select({
+									availableTokens: clientTokenWallets.availableTokens,
+									tokenDebt: clientTokenWallets.tokenDebt,
+									bonusTokens: clientTokenWallets.bonusTokens,
+									purchasedTokens: clientTokenWallets.purchasedTokens,
+								})
+								.from(clientTokenWallets)
+								.where(
+									and(
+										eq(clientTokenWallets.userId, userId),
+										eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+									)
+								)
+								.for("update")
+								.limit(1)
+						: await tx
+								.select({
+									availableTokens: globalProfileQreditWallets.availableTokens,
+									tokenDebt: globalProfileQreditWallets.tokenDebt,
+									bonusTokens: globalProfileQreditWallets.bonusTokens,
+									purchasedTokens: globalProfileQreditWallets.purchasedTokens,
+								})
+								.from(globalProfileQreditWallets)
+								.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+								.for("update")
+								.limit(1)
 				if (!row) return null
 
 				const purchasedTokens = Math.max(row.purchasedTokens, billerooAvailable)
@@ -1201,15 +1230,22 @@ export class TokensService {
 				const delta = availableTokens - row.availableTokens
 				if (delta !== 0 || purchasedTokens !== row.purchasedTokens) {
 					const now = new Date()
-					await tx
-						.update(clientTokenWallets)
-						.set({ availableTokens, purchasedTokens, updatedAt: now })
-						.where(
-							and(
-								eq(clientTokenWallets.userId, userId),
-								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					if (walletScope === "workspace" || !globalProfileId) {
+						await tx
+							.update(clientTokenWallets)
+							.set({ availableTokens, purchasedTokens, updatedAt: now })
+							.where(
+								and(
+									eq(clientTokenWallets.userId, userId),
+									eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+								)
 							)
-						)
+					} else {
+						await tx
+							.update(globalProfileQreditWallets)
+							.set({ availableTokens, purchasedTokens, updatedAt: now })
+							.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+					}
 					if (delta !== 0) {
 						await tx.insert(clientTokenLedger).values({
 							userId,
@@ -1226,6 +1262,23 @@ export class TokensService {
 							},
 							createdAt: now,
 						})
+						if (globalProfileId) {
+							await tx.insert(globalProfileQreditLedger).values({
+								globalProfileId,
+								sourcePlatformId,
+								actorUserId: userId,
+								amount: delta,
+								entryType: "billeroo_sync",
+								metadata: {
+									companyCode,
+									billerooAvailableVouchers: billerooAvailable,
+									purchasedTokens,
+									bonusTokens: row.bonusTokens,
+									pendingApprovalTokens,
+								},
+								createdAt: now,
+							})
+						}
 					}
 				}
 				return {
@@ -1262,13 +1315,16 @@ export class TokensService {
 	): Promise<string | null> {
 		const [profile] = await db
 			.select({
-				companyCode: enpProfiles.billerooCompanyCode,
+				companyCode: globalProfiles.billerooCompanyCode,
+				legacyCompanyCode: enpProfiles.billerooCompanyCode,
 				firmSubOrgId: enpProfiles.firmSubOrgId,
 			})
 			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.leftJoin(globalProfiles, eq(globalProfiles.id, users.globalProfileId))
 			.where(eq(enpProfiles.userId, userId))
 			.limit(1)
-		const companyCode = profile?.companyCode?.trim()
+		const companyCode = profile?.companyCode?.trim() || profile?.legacyCompanyCode?.trim()
 		if (!companyCode) return null
 		if (profile?.firmSubOrgId && profile.firmSubOrgId === workspaceSubOrgId) return null
 		const [org] = await db
@@ -1404,7 +1460,17 @@ export class TokensService {
 		try {
 			const result = await db.transaction(async tx => {
 				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
-				const before = await this.loadWalletBucketsTx(tx, input.userId, workspaceSubOrgId)
+				const walletScope = await this.walletScopeForWorkspaceTx(
+					tx,
+					input.userId,
+					workspaceSubOrgId
+				)
+				const before = await this.loadWalletBucketsTx(
+					tx,
+					input.userId,
+					workspaceSubOrgId,
+					walletScope
+				)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
@@ -1426,34 +1492,35 @@ export class TokensService {
 
 				const now = new Date()
 				const { fromBonus, fromPurchased } = splitBonusFirst(before.bonusTokens, 1)
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens: applied.availableTokens,
-						tokenDebt: applied.tokenDebt,
-						bonusTokens: before.bonusTokens - fromBonus,
-						purchasedTokens: Math.max(0, before.purchasedTokens - fromPurchased),
-						updatedAt: now,
-					})
-					.where(
-						and(
-							eq(clientTokenWallets.userId, input.userId),
-							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
-						)
-					)
+				const debited = await atomicApplySessionTokenDebit(tx, {
+					userId: input.userId,
+					workspaceSubOrgId,
+					chargeTokens: 1,
+					now,
+					walletScope,
+					entryType: "ren_reschedule",
+					metadata: {
+						reason: "ren_in_session_reschedule",
+						appointmentId,
+						bonusTokensUsed: fromBonus,
+						purchasedTokensUsed: fromPurchased,
+						...billerooRedeemLedgerMetadata(redeem),
+					},
+					apply: () => applied,
+				})
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
 					workspaceSubOrgId,
 					amountTokens: -1,
-					balanceAfterTokens: applied.availableTokens,
+					balanceAfterTokens: debited.availableTokens,
 					entryType: "ren_reschedule" satisfies ClientTokenLedgerEntryType,
 					appointmentId,
 					metadata: {
 						reason: "ren_in_session_reschedule",
-						debitedFromBalance: applied.debitedFromBalance,
-						addedToDebt: applied.addedToDebt,
-						tokenDebtAfter: applied.tokenDebt,
+						debitedFromBalance: debited.debitedFromBalance,
+						addedToDebt: debited.addedToDebt,
+						tokenDebtAfter: debited.tokenDebt,
 						bonusTokensUsed: fromBonus,
 						...billerooRedeemLedgerMetadata(redeem),
 					},
@@ -1462,8 +1529,8 @@ export class TokensService {
 
 				return {
 					charged: true as const,
-					availableTokens: applied.availableTokens,
-					tokenDebt: applied.tokenDebt,
+					availableTokens: debited.availableTokens,
+					tokenDebt: debited.tokenDebt,
 				}
 			})
 
@@ -1928,6 +1995,13 @@ export class TokensService {
 						workspaceSubOrgId,
 						chargeTokens: debit.amountTokens,
 						now,
+						entryType: debit.entryType,
+						metadata: {
+							appointmentId,
+							documentCount:
+								debit.entryType === "session_documents" ? computed.documentCount : undefined,
+							...redeemMetadata,
+						},
 						apply: before =>
 							applySessionTokenDebit({
 								availableTokens: before.availableTokens,
@@ -3123,7 +3197,7 @@ export class TokensService {
 	}
 
 	private async resolveGlobalProfileIdForWalletTx(
-		tx: DbTx,
+		tx: DbTx | typeof db,
 		userId: string
 	): Promise<string | null> {
 		const [user] = await tx
@@ -3179,16 +3253,43 @@ export class TokensService {
 
 	private async loadWalletBuckets(
 		userId: string,
-		workspaceSubOrgId: string
+		workspaceSubOrgId: string,
+		walletScope?: QreditWalletScope
 	): Promise<WalletBuckets> {
-		return this.loadWalletBucketsTx(db, userId, workspaceSubOrgId)
+		return this.loadWalletBucketsTx(db, userId, workspaceSubOrgId, walletScope)
 	}
 
 	private async loadWalletBucketsTx(
 		tx: DbTx | typeof db,
 		userId: string,
-		workspaceSubOrgId: string
+		workspaceSubOrgId: string,
+		walletScope?: QreditWalletScope
 	): Promise<WalletBuckets> {
+		const scope =
+			walletScope ?? (await this.walletScopeForWorkspaceTx(tx, userId, workspaceSubOrgId))
+		if (scope !== "workspace") {
+			const globalProfileId = await this.resolveGlobalProfileIdForWalletTx(tx, userId)
+			if (globalProfileId) {
+				const [row] = await tx
+					.select({
+						availableTokens: globalProfileQreditWallets.availableTokens,
+						tokenDebt: globalProfileQreditWallets.tokenDebt,
+						bonusTokens: globalProfileQreditWallets.bonusTokens,
+						purchasedTokens: globalProfileQreditWallets.purchasedTokens,
+					})
+					.from(globalProfileQreditWallets)
+					.where(eq(globalProfileQreditWallets.globalProfileId, globalProfileId))
+					.limit(1)
+				if (row) {
+					return {
+						availableTokens: row.availableTokens,
+						tokenDebt: row.tokenDebt,
+						bonusTokens: row.bonusTokens,
+						purchasedTokens: row.purchasedTokens,
+					}
+				}
+			}
+		}
 		const [row] = await tx
 			.select({
 				availableTokens: clientTokenWallets.availableTokens,
@@ -3210,6 +3311,26 @@ export class TokensService {
 			bonusTokens: row?.bonusTokens ?? 0,
 			purchasedTokens: row?.purchasedTokens ?? 0,
 		}
+	}
+
+	private async walletScopeForWorkspace(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<QreditWalletScope> {
+		return this.walletScopeForWorkspaceTx(db, userId, workspaceSubOrgId)
+	}
+
+	private async walletScopeForWorkspaceTx(
+		tx: DbTx | typeof db,
+		_userId: string,
+		workspaceSubOrgId: string
+	): Promise<QreditWalletScope> {
+		const [org] = await tx
+			.select({ kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, workspaceSubOrgId))
+			.limit(1)
+		return org?.kind === "firm" ? "workspace" : "global_profile"
 	}
 
 	private async loadWalletState(
