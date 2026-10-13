@@ -3837,7 +3837,7 @@ class AppL10nEn extends AppL10n {
       'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.';
 
   @override
-  String get vidConsultationDocumentsTitle => 'Documents (view only)';
+  String get vidConsultationDocumentsTitle => 'Documents';
 
   @override
   String vidConsultationDocumentOpen(String name) {
@@ -3868,7 +3868,64 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidConsultationDocumentsHint =>
-      'Documents are shared by attaching them when the consultation is booked.';
+      'Share a document with your lawyer while you talk. You can send a PDF, a Word (.docx) file or a photo (JPG or PNG), up to 25 MB.';
+
+  @override
+  String get vidConsultationDocumentsHintLawyer =>
+      'Documents your client shares during the consultation appear here.';
+
+  @override
+  String get vidConsultationShareAction => 'Share a document';
+
+  @override
+  String get vidConsultationShareSending => 'Sending your document';
+
+  @override
+  String vidConsultationShareDone(String name) {
+    return '$name is shared. Your lawyer can see it now.';
+  }
+
+  @override
+  String get vidConsultationShareTypeTitle => 'What is this document?';
+
+  @override
+  String get vidConsultationShareTypeHint =>
+      'Pick the type you booked this consultation for.';
+
+  @override
+  String get vidConsultationShareTypeCancel => 'Cancel';
+
+  @override
+  String get vidConsultationShareNotInSession =>
+      'Documents can only be shared while the consultation is in progress.';
+
+  @override
+  String get vidConsultationShareTooLarge =>
+      'That file is bigger than 25 MB. Compress it or choose a smaller one.';
+
+  @override
+  String get vidConsultationShareDuplicate =>
+      'That document is already in this consultation.';
+
+  @override
+  String get vidConsultationShareRateLimit =>
+      'You\'re sharing too quickly. Wait a minute, then try again.';
+
+  @override
+  String get vidConsultationShareUnsupported =>
+      'Share a PDF, a Word (.docx) file or a JPG or PNG photo.';
+
+  @override
+  String get vidConsultationShareLegacyWord =>
+      'Old Word (.doc) files can\'t be shared. Save it as .docx or PDF and try again.';
+
+  @override
+  String get vidConsultationShareEmpty =>
+      'That file is empty. Choose another one.';
+
+  @override
+  String get vidConsultationShareFailed =>
+      'We couldn\'t share that document. Check your connection and try again.';
 
   @override
   String get vidEndedConsultationTitle =>
@@ -10957,8 +11014,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥîš îš á çôñšûļţáţîôñ. Ÿôûř ļáŵÿéř ğôéš ţĥřôûğĥ ÿôûř ðôçûméñţš ŵîţĥ ÿôû, áñð ţĥéřé\'š ñôţĥîñğ ţô šîğñ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
-  String get vidConsultationDocumentsTitle =>
-      '«Ðôçûméñţš (vîéŵ ôñļÿ) ng ang mga»';
+  String get vidConsultationDocumentsTitle => '«Ðôçûméñţš ng ang»';
 
   @override
   String vidConsultationDocumentOpen(String name) {
@@ -10991,7 +11047,66 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidConsultationDocumentsHint =>
-      '«Ðôçûméñţš ářé šĥářéð bÿ áţţáçĥîñğ ţĥém ŵĥéñ ţĥé çôñšûļţáţîôñ îš bôôķéð. ng ang mga sa ay at ito para»';
+      '«Šĥářé á ðôçûméñţ ŵîţĥ ÿôûř ļáŵÿéř ŵĥîļé ÿôû ţáļķ. Ÿôû çáñ šéñð á PÐF, á Ŵôřð (.ðôçx) fîļé ôř á pĥôţô (ĴPĞ ôř PÑĞ), ûp ţô 25 MB. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get vidConsultationDocumentsHintLawyer =>
+      '«Ðôçûméñţš ÿôûř çļîéñţ šĥářéš ðûřîñğ ţĥé çôñšûļţáţîôñ áppéář ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidConsultationShareAction => '«Šĥářé á ðôçûméñţ ng ang»';
+
+  @override
+  String get vidConsultationShareSending =>
+      '«Šéñðîñğ ÿôûř ðôçûméñţ ng ang mga»';
+
+  @override
+  String vidConsultationShareDone(String name) {
+    return '«$name îš šĥářéð. Ÿôûř ļáŵÿéř çáñ šéé îţ ñôŵ. ng ang mga sa ay»';
+  }
+
+  @override
+  String get vidConsultationShareTypeTitle =>
+      '«Ŵĥáţ îš ţĥîš ðôçûméñţ? ng ang mga»';
+
+  @override
+  String get vidConsultationShareTypeHint =>
+      '«Pîçķ ţĥé ţÿpé ÿôû bôôķéð ţĥîš çôñšûļţáţîôñ fôř. ng ang mga sa ay at»';
+
+  @override
+  String get vidConsultationShareTypeCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get vidConsultationShareNotInSession =>
+      '«Ðôçûméñţš çáñ ôñļÿ bé šĥářéð ŵĥîļé ţĥé çôñšûļţáţîôñ îš îñ přôğřéšš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidConsultationShareTooLarge =>
+      '«Ţĥáţ fîļé îš bîğğéř ţĥáñ 25 MB. Çômpřéšš îţ ôř çĥôôšé á šmáļļéř ôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get vidConsultationShareDuplicate =>
+      '«Ţĥáţ ðôçûméñţ îš áļřéáðÿ îñ ţĥîš çôñšûļţáţîôñ. ng ang mga sa ay at»';
+
+  @override
+  String get vidConsultationShareRateLimit =>
+      '«Ÿôû\'řé šĥářîñğ ţôô qûîçķļÿ. Ŵáîţ á mîñûţé, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidConsultationShareUnsupported =>
+      '«Šĥářé á PÐF, á Ŵôřð (.ðôçx) fîļé ôř á ĴPĞ ôř PÑĞ pĥôţô. ng ang mga sa ay at ito»';
+
+  @override
+  String get vidConsultationShareLegacyWord =>
+      '«Ôļð Ŵôřð (.ðôç) fîļéš çáñ\'ţ bé šĥářéð. Šávé îţ áš .ðôçx ôř PÐF áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get vidConsultationShareEmpty =>
+      '«Ţĥáţ fîļé îš émpţÿ. Çĥôôšé áñôţĥéř ôñé. ng ang mga sa ay»';
+
+  @override
+  String get vidConsultationShareFailed =>
+      '«Ŵé çôûļðñ\'ţ šĥářé ţĥáţ ðôçûméñţ. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
 
   @override
   String get vidEndedConsultationTitle =>

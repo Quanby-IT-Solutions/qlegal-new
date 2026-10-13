@@ -112,6 +112,13 @@ abstract interface class SessionEvents {
   /// that means nothing to it.
   Stream<SessionMessage> get chat;
 
+  /// The appointment id of each document the booking client shared into a session
+  /// (`appointments:meeting-document-added`, CON-10).
+  ///
+  /// **A separate stream for the same reason as [chat]:** [SessionEvent] carries no payload,
+  /// and the receiver must tell its own appointment from another's, so the id travels.
+  Stream<String> get documentAdded;
+
   Future<void> connect(String roomName);
   Future<void> disconnect();
 }
@@ -184,6 +191,9 @@ class UnavailableSessionEvents implements SessionEvents {
 
   @override
   Stream<SessionMessage> get chat => const Stream<SessionMessage>.empty();
+
+  @override
+  Stream<String> get documentAdded => const Stream<String>.empty();
 
   @override
   Future<void> connect(String roomName) async =>

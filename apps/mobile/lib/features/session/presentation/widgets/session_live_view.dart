@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
+import 'package:mobile/features/session/data/consultation_share.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_controls.dart';
@@ -38,6 +42,8 @@ class SessionLiveView extends StatelessWidget {
     this.onViewDocument,
     this.documentQueue = const <SessionDocumentRow>[],
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
+    this.consultationShare,
+    this.consultationEntryOf,
     this.isConsultation = false,
     this.onManageDocuments,
     this.onRetryMedia,
@@ -79,6 +85,13 @@ class SessionLiveView extends StatelessWidget {
 
   /// A consultation's attached documents, view-only (CON-9). Empty for a notarisation.
   final List<ConsultationDocumentEntry> consultationDocuments;
+
+  /// The live list, and the client's way of sharing into it (CON-10). When set, the sheet
+  /// draws [ConsultationShareController.documents] through [consultationEntryOf] instead of
+  /// the fixed [consultationDocuments], so a shared document appears without leaving.
+  final ConsultationShareController? consultationShare;
+  final ConsultationDocumentEntry Function(SessionDocument)?
+  consultationEntryOf;
 
   /// Words the shared live view for a consultation (CON-9).
   final bool isConsultation;
@@ -263,8 +276,11 @@ class SessionLiveView extends StatelessWidget {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
-            builder: (BuildContext context) =>
-                ConsultationDocumentsSheet(documents: consultationDocuments),
+            builder: (BuildContext context) => ConsultationDocumentsSheet(
+              documents: consultationDocuments,
+              share: consultationShare,
+              entryOf: consultationEntryOf,
+            ),
           ),
           analyticsAction: 'session_consultation_documents',
         ),
@@ -429,16 +445,50 @@ class ConsultationDocumentEntry {
   final VoidCallback? onOpen;
 }
 
-/// A consultation's documents, view-only, with where they come from (CON-9, CON-10).
+/// A consultation's documents with where they come from, and, for the booking client, a
+/// way to share one (CON-9, CON-10).
 class ConsultationDocumentsSheet extends StatelessWidget {
-  const ConsultationDocumentsSheet({super.key, required this.documents});
+  const ConsultationDocumentsSheet({
+    super.key,
+    required this.documents,
+    this.share,
+    this.entryOf,
+  });
 
+  /// The fixed list, used when there is no [share] controller.
   final List<ConsultationDocumentEntry> documents;
+
+  /// The live list and the share action. Null draws the plain view-only sheet.
+  final ConsultationShareController? share;
+  final ConsultationDocumentEntry Function(SessionDocument)? entryOf;
 
   @override
   Widget build(BuildContext context) {
+    final ConsultationShareController? controller = share;
+    if (controller == null) return _body(context, documents, null);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, Widget? _) => _body(
+        context,
+        entryOf == null
+            ? documents
+            : <ConsultationDocumentEntry>[
+                for (final SessionDocument doc in controller.documents)
+                  entryOf!(doc),
+              ],
+        controller,
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    List<ConsultationDocumentEntry> entries,
+    ConsultationShareController? controller,
+  ) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
+    final bool canShare = controller?.canShare ?? false;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
@@ -454,11 +504,13 @@ class ConsultationDocumentsSheet extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            l10n.vidConsultationDocumentsHint,
+            controller == null || canShare
+                ? l10n.vidConsultationDocumentsHint
+                : l10n.vidConsultationDocumentsHintLawyer,
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.md),
-          for (final ConsultationDocumentEntry doc in documents)
+          for (final ConsultationDocumentEntry doc in entries)
             Padding(
               padding: const EdgeInsets.only(
                 bottom: AppSizing.minNeighbourSpacing,
@@ -477,8 +529,143 @@ class ConsultationDocumentsSheet extends StatelessWidget {
                       analyticsAction: 'session_consultation_open_document',
                     ),
             ),
+          if (controller != null && canShare)
+            ..._shareSection(context, theme, l10n, controller),
         ],
       ),
     );
   }
+
+  List<Widget> _shareSection(
+    BuildContext context,
+    ThemeData theme,
+    AppL10n l10n,
+    ConsultationShareController controller,
+  ) {
+    final ConsultationShareStage stage = controller.stage;
+    return <Widget>[
+      if (stage == ConsultationShareStage.choosingType) ...<Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.vidConsultationShareTypeTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          l10n.vidConsultationShareTypeHint,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        for (final BookedDocumentType type in controller.typeChoices)
+          Padding(
+            padding: const EdgeInsets.only(
+              bottom: AppSizing.minNeighbourSpacing,
+            ),
+            child: QButton.secondary(
+              key: Key('consultation-share-type-${type.id}'),
+              label: type.name,
+              onPressed: () => controller.chooseType(type.id),
+              analyticsAction: 'session_consultation_share_type',
+            ),
+          ),
+        QButton.tertiary(
+          key: const Key('consultation-share-type-cancel'),
+          label: l10n.vidConsultationShareTypeCancel,
+          onPressed: controller.cancelTypeChoice,
+        ),
+      ] else ...<Widget>[
+        QButton.primary(
+          key: const Key('consultation-share-document'),
+          label: l10n.vidConsultationShareAction,
+          onPressed: controller.isBusy ? null : () => _choose(context),
+          disabledReason: l10n.vidConsultationShareSending,
+          analyticsAction: 'session_consultation_share_document',
+        ),
+        if (stage == ConsultationShareStage.uploading) ...<Widget>[
+          // The button's own reason line says "Sending your document" while this runs.
+          const SizedBox(height: AppSpacing.xs),
+          LinearProgressIndicator(
+            key: const Key('consultation-share-progress'),
+            value: controller.progress,
+          ),
+        ],
+        if (stage == ConsultationShareStage.done)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.vidConsultationShareDone(controller.sharedName ?? ''),
+                key: const Key('consultation-share-done'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        if (stage == ConsultationShareStage.failed &&
+            controller.failure != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _failureText(l10n, controller.failure!),
+                key: const Key('consultation-share-error'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
+
+  /// A photo or a file, the two ways the app already adds a document.
+  Future<void> _choose(BuildContext context) async {
+    final AppL10n l10n = context.l10n;
+    final ConsultationShareController controller = share!;
+    final DocumentSource? source = await showModalBottomSheet<DocumentSource>(
+      context: context,
+      builder: (BuildContext sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              key: const Key('consultation-share-source-photo'),
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(l10n.docSourcePhotosTitle),
+              onTap: () => Navigator.of(sheet).pop(DocumentSource.photos),
+            ),
+            ListTile(
+              key: const Key('consultation-share-source-file'),
+              leading: const Icon(Icons.folder_open_outlined),
+              title: Text(l10n.docSourceFileTitle),
+              onTap: () => Navigator.of(sheet).pop(DocumentSource.deviceFile),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    await controller.share(source);
+  }
+
+  static String _failureText(
+    AppL10n l10n,
+    ConsultationShareFailure failure,
+  ) => switch (failure) {
+    ConsultationShareFailure.notInSession =>
+      l10n.vidConsultationShareNotInSession,
+    ConsultationShareFailure.tooLarge => l10n.vidConsultationShareTooLarge,
+    ConsultationShareFailure.duplicate => l10n.vidConsultationShareDuplicate,
+    ConsultationShareFailure.rateLimit => l10n.vidConsultationShareRateLimit,
+    ConsultationShareFailure.unsupported =>
+      l10n.vidConsultationShareUnsupported,
+    ConsultationShareFailure.legacyWord => l10n.vidConsultationShareLegacyWord,
+    ConsultationShareFailure.empty => l10n.vidConsultationShareEmpty,
+    ConsultationShareFailure.pickerUnavailable => l10n.docSourceUnavailable,
+    ConsultationShareFailure.generic => l10n.vidConsultationShareFailed,
+  };
 }

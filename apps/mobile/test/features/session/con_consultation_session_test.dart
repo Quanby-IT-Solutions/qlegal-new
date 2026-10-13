@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,7 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:mobile/core/l10n/ph_formats.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/data/document_picker.dart';
+import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/session/data/consultation_share.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
@@ -17,6 +22,7 @@ import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
+import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 import 'package:mobile/features/session/presentation/widgets/session_processing_panel.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -65,6 +71,86 @@ class _Con8Fail implements HttpClientAdapter {
     },
   );
 }
+
+/// Answers every request and keeps what was asked, so a test can read the multipart body.
+class _Recorder implements HttpClientAdapter {
+  _Recorder(this.answer);
+
+  final ResponseBody Function(RequestOptions) answer;
+  final List<RequestOptions> sent = <RequestOptions>[];
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    sent.add(options);
+    return answer(options);
+  }
+}
+
+ResponseBody _json(Object? body, [int status = 200]) => ResponseBody.fromString(
+  jsonEncode(body),
+  status,
+  headers: <String, List<String>>{
+    Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+  },
+);
+
+/// A picker that hands back one fixed answer, so no platform dialog is needed.
+class _FixedPicker implements DocumentPicker {
+  _FixedPicker(this.choice);
+
+  DocumentChoice choice;
+  final List<DocumentSource> asked = <DocumentSource>[];
+
+  @override
+  Future<DocumentChoice> choose(DocumentSource source) async {
+    asked.add(source);
+    return choice;
+  }
+}
+
+/// The share client with the network taken out: it records what would be sent.
+class _FakeShareClient extends ConsultationShareClient {
+  _FakeShareClient() : super(Dio());
+
+  List<BookedDocumentType> booked = const <BookedDocumentType>[];
+  ConsultationShareFailure? failWith;
+  final List<String?> sentTypeIds = <String?>[];
+  final List<String> sentNames = <String>[];
+  Completer<void>? hold;
+
+  @override
+  Future<List<BookedDocumentType>> bookedTypes(String appointmentId) async =>
+      booked;
+
+  @override
+  Future<void> share(
+    String appointmentId,
+    ChosenDocument file, {
+    String? enpDocumentTypeId,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    onProgress?.call(1, 4);
+    await hold?.future;
+    final ConsultationShareFailure? failure = failWith;
+    if (failure != null) throw ConsultationShareException(failure);
+    sentTypeIds.add(enpDocumentTypeId);
+    sentNames.add(ConsultationShareClient.nameOf(file));
+  }
+}
+
+const ChosenDocument _contract = ChosenDocument(
+  path: '/tmp/contract.pdf',
+  mimeType: 'application/pdf',
+  sizeBytes: 2048,
+  displayName: 'Lease contract.pdf',
+);
 
 /// The consultation session: purpose, view-only room, window, ended panel (CON-20, PAL-71).
 ///
@@ -207,6 +293,7 @@ void main() {
           const <ConsultationDocumentEntry>[],
       VoidCallback? onSign,
       NotarialSessionState state = const NotarialSessionState(),
+      ConsultationShareController? share,
     }) => pumpComponent(
       tester,
       NotarialSessionScreen(
@@ -219,6 +306,13 @@ void main() {
         onDone: () {},
         isConsultation: isConsultation,
         consultationDocuments: documents,
+        consultationShare: share,
+        consultationEntryOf: share == null
+            ? null
+            : (SessionDocument doc) => ConsultationDocumentEntry(
+                name: doc.name,
+                onOpen: doc.isPdf ? () {} : null,
+              ),
         onSign: onSign,
         signingStatus: isConsultation
             ? "This is a consultation. Your lawyer goes through your documents "
@@ -268,7 +362,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.text('Documents (view only)'), findsWidgets);
+      expect(find.text('Documents'), findsWidgets);
       final Finder open = find.text('Open Lease contract');
       await tester.ensureVisible(open);
       await tester.pumpAndSettle();
@@ -302,32 +396,506 @@ void main() {
       );
     });
 
-    // CON10-T01 and T02 are the "if yes" branch: the client sharing a document mid-session.
+    // CON-10 (PAL-60) — the booking client shares a document mid-session.
+    //
+    // Decided yes, and built on `POST /appointments/{id}/meeting-documents/principal-upload`:
+    // the route web's client uses (`uploadPrincipalMeetingDocumentFile`). The earlier note
+    // that the client upload 403s was about the ENP's `linkMeetingDocument`, which web never
+    // calls for a client. The server stores the file and links it in one call for the
+    // booking client of an `in_session` appointment, converts JPEG, PNG and Word to PDF
+    // (`CONVERTIBLE_MIMES`) and caps the file at 25 MB (`SIGNABLE_DOCUMENT_MAX_BYTES`).
+    group('CON-10 (PAL-60) — the client shares a document during the consultation.', () {
+      late _FakeShareClient client;
+      late _FixedPicker picker;
+      late List<SessionDocument> onServer;
 
-    // Decided yes (CON-10), but the server refuses it until PAL-76 (CON-BE-3) lands, so this
+      setUp(() {
+        client = _FakeShareClient();
+        picker = _FixedPicker(_contract);
+        onServer = <SessionDocument>[
+          const SessionDocument(
+            fileObjectId: 'booked-1',
+            name: 'Photo of title',
+            mimeType: 'image/jpeg',
+          ),
+        ];
+      });
 
-    // pins the interim: no client upload control.
+      ConsultationShareController controller({
+        bool canShare = true,
+      }) => ConsultationShareController(
+        appointmentId: 'apt-1',
+        canShare: canShare,
+        client: client,
+        picker: picker,
+        // What the server would now list: the booked file, and the shared one.
+        loadDocuments: () async => <SessionDocument>[
+          ...onServer,
+          for (final String name in client.sentNames)
+            SessionDocument(
+              fileObjectId: 'shared-$name',
+              name: name,
+              mimeType: 'application/pdf',
+            ),
+        ],
+      );
 
-    testWidgets(
-      'CON10-T03: a consultation offers the client no upload control, '
-      'and says where documents come from',
-      (WidgetTester tester) async {
-        await pumpLive(tester, isConsultation: true);
+      Future<void> openSheet(WidgetTester tester) async {
+        final Finder button = find.byKey(
+          const Key('session-consultation-documents'),
+        );
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> shareFromFiles(WidgetTester tester) async {
+        final Finder share = find.byKey(
+          const Key('consultation-share-document'),
+        );
+        await tester.ensureVisible(share);
+        await tester.pumpAndSettle();
+        await tester.tap(share);
+        await tester.pumpAndSettle();
         await tester.tap(
-          find.byKey(const Key('session-consultation-documents')),
+          find.byKey(const Key('consultation-share-source-file')),
         );
         await tester.pumpAndSettle();
+      }
+
+      testWidgets(
+        'CON10-T01: the client sees "Share a document"; sharing sends '
+        'the file and the new document appears in the sheet',
+        (WidgetTester tester) async {
+          final ConsultationShareController c = controller();
+          c.setDocuments(onServer);
+          await pumpLive(tester, isConsultation: true, share: c);
+          await openSheet(tester);
+          expect(find.text('Share a document'), findsOneWidget);
+          expect(find.text('Open Lease contract.pdf'), findsNothing);
+
+          await shareFromFiles(tester);
+
+          expect(picker.asked, <DocumentSource>[DocumentSource.deviceFile]);
+          expect(client.sentNames, <String>['Lease contract.pdf']);
+          // The same sheet, without leaving the screen.
+          expect(find.text('Open Lease contract.pdf'), findsOneWidget);
+          expect(
+            find.text(
+              'Lease contract.pdf is shared. Your lawyer can see it now.',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              "Photo of title can't be opened here. You'll find it in My requests.",
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      test(
+        'CON10-T01b: the upload is a multipart POST to principal-upload with '
+        'the right fields, and none of the optional ones',
+        () async {
+          final Directory dir = Directory.systemTemp.createTempSync('con10');
+          addTearDown(() => dir.deleteSync(recursive: true));
+          final File file = File('${dir.path}/Lease contract.pdf')
+            ..writeAsBytesSync(<int>[0x25, 0x50, 0x44, 0x46]);
+          final _Recorder server = _Recorder(
+            (RequestOptions o) => o.method == 'GET'
+                ? _json(<Object?>[])
+                : _json(<String, Object?>{}),
+          );
+          final ConsultationShareClient real = ConsultationShareClient(
+            Dio()..httpClientAdapter = server,
+          );
+
+          expect(await real.bookedTypes('apt-1'), isEmpty);
+          await real.share(
+            'apt-1',
+            ChosenDocument(
+              path: file.path,
+              mimeType: 'application/pdf',
+              sizeBytes: 4,
+              displayName: '  Lease contract.pdf ',
+            ),
+          );
+
+          final RequestOptions post = server.sent.last;
+          expect(post.method, 'POST');
+          expect(
+            post.uri.path,
+            endsWith('/appointments/apt-1/meeting-documents/principal-upload'),
+          );
+          final FormData form = post.data as FormData;
+          final Map<String, String> fields = <String, String>{
+            for (final MapEntry<String, String> f in form.fields)
+              f.key: f.value,
+          };
+          expect(fields['document_name'], 'Lease contract.pdf');
+          expect(fields['document_type'], 'Lease contract.pdf');
+          expect(fields.containsKey('enp_document_type_id'), isFalse);
+          expect(form.files.single.key, 'file');
+          expect(
+            form.files.single.value.contentType.toString(),
+            'application/pdf',
+          );
+        },
+      );
+
+      test(
+        'CON10-T04: a booking with document types sends the chosen id',
+        () async {
+          final Directory dir = Directory.systemTemp.createTempSync('con10');
+          addTearDown(() => dir.deleteSync(recursive: true));
+          final File file = File('${dir.path}/a.pdf')
+            ..writeAsBytesSync(<int>[1, 2, 3]);
+          final _Recorder server = _Recorder(
+            (RequestOptions o) => o.method == 'GET'
+                ? _json(<Object?>[
+                    <String, Object?>{
+                      'id': 'type-7',
+                      'name': 'Lease',
+                      'pricePhpSnapshot': 500,
+                    },
+                  ])
+                : _json(<String, Object?>{}),
+          );
+          final ConsultationShareClient real = ConsultationShareClient(
+            Dio()..httpClientAdapter = server,
+          );
+          final List<BookedDocumentType> booked = await real.bookedTypes(
+            'apt-1',
+          );
+          expect(booked.single.id, 'type-7');
+          expect(
+            server.sent.single.uri.path,
+            endsWith('/appointments/apt-1/booked-document-types'),
+          );
+
+          await real.share(
+            'apt-1',
+            ChosenDocument(
+              path: file.path,
+              mimeType: 'application/pdf',
+              sizeBytes: 3,
+              displayName: 'a.pdf',
+            ),
+            enpDocumentTypeId: booked.single.id,
+          );
+          final FormData form = server.sent.last.data as FormData;
+          expect(
+            form.fields
+                .where(
+                  (MapEntry<String, String> f) =>
+                      f.key == 'enp_document_type_id',
+                )
+                .single
+                .value,
+            'type-7',
+          );
+        },
+      );
+
+      testWidgets('CON10-T04b: one booked type is used without asking; several '
+          'are asked, and the choice is what is sent', (
+        WidgetTester tester,
+      ) async {
+        client.booked = const <BookedDocumentType>[
+          BookedDocumentType(id: 'only', name: 'Lease'),
+        ];
+        final ConsultationShareController c = controller();
+        await pumpLive(tester, isConsultation: true, share: c);
+        await openSheet(tester);
+        await shareFromFiles(tester);
+        expect(client.sentTypeIds, <String?>['only']);
+        expect(find.text('What is this document?'), findsNothing);
+
+        client.booked = const <BookedDocumentType>[
+          BookedDocumentType(id: 'lease', name: 'Lease'),
+          BookedDocumentType(id: 'poa', name: 'Power of attorney'),
+        ];
+        await shareFromFiles(tester);
+        expect(client.sentTypeIds, <String?>['only']);
+        expect(find.text('What is this document?'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('consultation-share-type-poa')));
+        await tester.pumpAndSettle();
+        expect(client.sentTypeIds, <String?>['only', 'poa']);
+        expect(find.text('What is this document?'), findsNothing);
+      });
+
+      testWidgets('CON10-T04c: no booked types means no type is sent', (
+        WidgetTester tester,
+      ) async {
+        final ConsultationShareController c = controller();
+        await pumpLive(tester, isConsultation: true, share: c);
+        await openSheet(tester);
+        await shareFromFiles(tester);
+        expect(client.sentTypeIds, <String?>[null]);
+      });
+
+      testWidgets('CON10-T08: progress shows while it uploads, and the button '
+          'cannot be pressed twice', (WidgetTester tester) async {
+        client.hold = Completer<void>();
+        final ConsultationShareController c = controller();
+        await pumpLive(tester, isConsultation: true, share: c);
+        await openSheet(tester);
+        await tester.tap(find.byKey(const Key('consultation-share-document')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('consultation-share-source-file')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Sending your document'), findsOneWidget);
+        final LinearProgressIndicator bar = tester.widget(
+          find.byKey(const Key('consultation-share-progress')),
+        );
+        expect(bar.value, 0.25);
+        client.hold!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Sending your document'), findsNothing);
+        expect(client.sentNames, hasLength(1));
+      });
+
+      testWidgets('CON10-T02: the action is absent for the lawyer and absent on '
+          'a notarisation', (WidgetTester tester) async {
+        // The lawyer: the same controller, sharing off.
+        await pumpLive(
+          tester,
+          isConsultation: true,
+          share: controller(canShare: false),
+        );
+        await openSheet(tester);
+        expect(find.text('Share a document'), findsNothing);
         expect(
           find.text(
-            'Documents are shared by attaching them when the consultation is '
-            'booked.',
+            'Documents your client shares during the consultation appear here.',
           ),
           findsOneWidget,
         );
-        expect(find.textContaining('Upload'), findsNothing);
-        expect(find.textContaining('upload'), findsNothing);
-      },
-    );
+
+        // A notarisation has no consultation button at all.
+        await pumpLive(tester, isConsultation: false, share: controller());
+        expect(
+          find.byKey(const Key('session-consultation-documents')),
+          findsNothing,
+        );
+        expect(find.text('Share a document'), findsNothing);
+      });
+
+      testWidgets('CON10-T03: the sheet tells the client they can share now, '
+          'and no longer says documents come only from booking', (
+        WidgetTester tester,
+      ) async {
+        await pumpLive(tester, isConsultation: true, share: controller());
+        await openSheet(tester);
+        expect(
+          find.text(
+            'Share a document with your lawyer while you talk. You can send a PDF, '
+            'a Word (.docx) file or a photo (JPG or PNG), up to 25 MB.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('when the consultation is booked'),
+          findsNothing,
+        );
+      });
+
+      group('CON10-T05: every failure has its own sentence', () {
+        final Map<ConsultationShareFailure, String>
+        sentences = <ConsultationShareFailure, String>{
+          ConsultationShareFailure.notInSession:
+              'Documents can only be shared while the consultation is in progress.',
+          ConsultationShareFailure.tooLarge:
+              'That file is bigger than 25 MB. Compress it or choose a smaller one.',
+          ConsultationShareFailure.duplicate:
+              'That document is already in this consultation.',
+          ConsultationShareFailure.rateLimit:
+              "You're sharing too quickly. Wait a minute, then try again.",
+          ConsultationShareFailure.unsupported:
+              'Share a PDF, a Word (.docx) file or a JPG or PNG photo.',
+          ConsultationShareFailure.generic:
+              "We couldn't share that document. Check your connection and try again.",
+        };
+
+        for (final MapEntry<ConsultationShareFailure, String> e
+            in sentences.entries) {
+          testWidgets('${e.key.name} shows its message', (
+            WidgetTester tester,
+          ) async {
+            client.failWith = e.key;
+            await pumpLive(tester, isConsultation: true, share: controller());
+            await openSheet(tester);
+            await shareFromFiles(tester);
+            expect(find.text(e.value), findsOneWidget);
+            expect(find.textContaining('Failed query'), findsNothing);
+            expect(find.text('Open Lease contract.pdf'), findsNothing);
+          });
+        }
+      });
+
+      group(
+        'CON10-T06: the server\'s answer picks the sentence, and is never shown',
+        () {
+          Future<ConsultationShareFailure> failureOf(
+            int status,
+            Object? body,
+          ) async {
+            final Directory dir = Directory.systemTemp.createTempSync('con10');
+            addTearDown(() => dir.deleteSync(recursive: true));
+            final File file = File('${dir.path}/a.pdf')
+              ..writeAsBytesSync(<int>[1]);
+            final ConsultationShareClient real = ConsultationShareClient(
+              Dio()..httpClientAdapter = _Recorder((_) => _json(body, status)),
+            );
+            try {
+              await real.share(
+                'apt-1',
+                ChosenDocument(
+                  path: file.path,
+                  mimeType: 'application/pdf',
+                  sizeBytes: 1,
+                  displayName: 'a.pdf',
+                ),
+              );
+            } on ConsultationShareException catch (e) {
+              return e.failure;
+            }
+            fail('expected a failure');
+          }
+
+          test('not in session', () async {
+            expect(
+              await failureOf(400, <String, Object?>{
+                'message':
+                    'Documents can only be uploaded while the meeting is in session',
+              }),
+              ConsultationShareFailure.notInSession,
+            );
+          });
+          test('too large', () async {
+            expect(
+              await failureOf(413, <String, Object?>{'message': 'x'}),
+              ConsultationShareFailure.tooLarge,
+            );
+          });
+          test('duplicate', () async {
+            expect(
+              await failureOf(400, <String, Object?>{
+                'message':
+                    'This document is already attached to the session (from your review).',
+              }),
+              ConsultationShareFailure.duplicate,
+            );
+          });
+          test('rate limit', () async {
+            expect(
+              await failureOf(429, <String, Object?>{
+                'message': 'File upload rate limit exceeded.',
+              }),
+              ConsultationShareFailure.rateLimit,
+            );
+          });
+          test(
+            'a raw Drizzle message is generic, so it can never be shown',
+            () async {
+              expect(
+                await failureOf(500, <String, Object?>{
+                  'message':
+                      'Failed query: insert into "appointment_documents" params: secret',
+                }),
+                ConsultationShareFailure.generic,
+              );
+            },
+          );
+        },
+      );
+
+      group('CON10-T07: refused on the phone, before anything is sent', () {
+        Future<ConsultationShareFailure?> refused(ChosenDocument file) async {
+          picker.choice = file;
+          final ConsultationShareController c = controller();
+          await c.share(DocumentSource.deviceFile);
+          expect(client.sentNames, isEmpty);
+          return c.failure;
+        }
+
+        test('over 25 MB', () async {
+          expect(
+            await refused(
+              const ChosenDocument(
+                path: '/x.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 25 * 1024 * 1024 + 1,
+                displayName: 'x.pdf',
+              ),
+            ),
+            ConsultationShareFailure.tooLarge,
+          );
+        });
+        test('exactly 25 MB is allowed', () async {
+          picker.choice = const ChosenDocument(
+            path: '/x.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 25 * 1024 * 1024,
+            displayName: 'x.pdf',
+          );
+          final ConsultationShareController c = controller();
+          await c.share(DocumentSource.deviceFile);
+          expect(c.stage, ConsultationShareStage.done);
+        });
+        test('an old Word file', () async {
+          expect(
+            await refused(
+              const ChosenDocument(
+                path: '/x.doc',
+                mimeType: 'application/msword',
+                sizeBytes: 5,
+                displayName: 'x.doc',
+              ),
+            ),
+            ConsultationShareFailure.legacyWord,
+          );
+        });
+        test('a WEBP photo the server cannot convert', () async {
+          expect(
+            await refused(
+              const ChosenDocument(
+                path: '/x.webp',
+                mimeType: 'image/webp',
+                sizeBytes: 5,
+                displayName: 'x.webp',
+              ),
+            ),
+            ConsultationShareFailure.unsupported,
+          );
+        });
+        test('an empty file', () async {
+          expect(
+            await refused(
+              const ChosenDocument(
+                path: '/x.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 0,
+                displayName: 'x.pdf',
+              ),
+            ),
+            ConsultationShareFailure.empty,
+          );
+        });
+        test('backing out of the picker is not an error', () async {
+          picker.choice = const DocumentChoiceCancelled();
+          final ConsultationShareController c = controller();
+          await c.share(DocumentSource.deviceFile);
+          expect(c.stage, ConsultationShareStage.idle);
+          expect(c.failure, isNull);
+        });
+      });
+    });
   });
 
   // CON-11 (PAL-62) — the consultation window, stated in the lobby.

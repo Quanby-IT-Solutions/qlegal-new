@@ -49,6 +49,10 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_route
 import 'package:mobile/features/documents/data/document_file_reader.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
 import 'package:mobile/features/session/data/http_session_join.dart';
+import 'package:mobile/features/session/data/consultation_share.dart';
+import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
+import 'package:mobile/features/documents/presentation/screens/add_document_route.dart'
+    show documentPickerProvider;
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 
 part 'notarial_session_route.g.dart';
@@ -237,6 +241,8 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         // rosters the queue does, so it never has to be thrown away to keep them agreeing.
         rosterOf: (doc) => _rosters[doc],
         readRoster: _readRosterForPanel,
+        // The client's shared document arrives while this is open (CON-10).
+        refresh: _documentsRevision,
       ),
     );
     if (mounted) await _refreshSigning(awaitProviderSync: true);
@@ -318,9 +324,50 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     _events;
     _videoRoom;
     _statusPollInterval;
+    _initConsultationShare();
     _start();
     unawaited(_loadConsultationDocuments());
   }
+
+  /// A consultation's documents, and the booking client's way of adding one (CON-10).
+  ///
+  /// Built for every appointment and handed to the screen only on a consultation. The
+  /// lawyer gets the same controller with sharing off, so the list they read updates when
+  /// the client's document arrives.
+  ConsultationShareController? _share;
+
+  /// Bumped when the client shares a document, so an open lawyer panel re-reads its list.
+  final ValueNotifier<int> _documentsRevision = ValueNotifier<int>(0);
+
+  StreamSubscription<String>? _documentAddedFeed;
+
+  void _initConsultationShare() {
+    final String? id = widget.appointmentId;
+    if (id == null) return;
+    _share = ConsultationShareController(
+      appointmentId: id,
+      canShare: !_isEnp,
+      client: ConsultationShareClient(ref.read(dioProvider)),
+      picker: ref.read(documentPickerProvider),
+      loadDocuments: () =>
+          ref.read(sessionJoinClientProvider).sessionDocuments(id),
+    );
+    // **Only the lawyer is told** (`linkPrincipalMeetingDocument` emits to the ENP), and
+    // only for this appointment: the socket carries other appointments' events too.
+    _documentAddedFeed = _events.documentAdded.listen((String added) {
+      if (!mounted || !_isEnp || added != id) return;
+      unawaited(_share?.refresh());
+      _documentsRevision.value++;
+    });
+  }
+
+  ConsultationDocumentEntry _consultationEntry(SessionDocument doc) =>
+      ConsultationDocumentEntry(
+        name: doc.name,
+        onOpen: doc.isPdf
+            ? () => unawaited(_openConsultationDocument(doc))
+            : null,
+      );
 
   /// Stops listening to the room when the screen goes.
   StreamSubscription<VideoRoomState>? _video;
@@ -888,6 +935,9 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     unawaited(_video?.cancel());
     unawaited(_chatFeed?.cancel());
     unawaited(_signingFeed?.cancel());
+    unawaited(_documentAddedFeed?.cancel());
+    _share?.dispose();
+    _documentsRevision.dispose();
     _clock?.cancel();
     _statusPoll?.cancel();
     _wakeLock.release();
@@ -1343,9 +1393,6 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     isConsultation: _isConsultation,
   );
 
-  /// A consultation's attached documents (CON-9), read once the purpose is known.
-  List<SessionDocument> _consultationDocuments = const <SessionDocument>[];
-
   /// Reads the consultation's documents for the view-only list. Nothing for a
   /// notarisation; a failed read leaves the list empty and says so in the log.
   Future<void> _loadConsultationDocuments() async {
@@ -1359,7 +1406,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       final List<SessionDocument> docs = await ref
           .read(sessionJoinClientProvider)
           .sessionDocuments(id);
-      if (mounted) setState(() => _consultationDocuments = docs);
+      if (mounted) setState(() => _share?.setDocuments(docs));
     } on Object catch (error) {
       QDiagnostics.debugPrint('[consultation] documents not read: $error');
     }
@@ -1973,14 +2020,12 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     body: NotarialSessionScreen(
       isConsultation: _isConsultation,
       consultationDocuments: <ConsultationDocumentEntry>[
-        for (final SessionDocument doc in _consultationDocuments)
-          ConsultationDocumentEntry(
-            name: doc.name,
-            onOpen: doc.isPdf
-                ? () => unawaited(_openConsultationDocument(doc))
-                : null,
-          ),
+        for (final SessionDocument doc
+            in _share?.documents ?? const <SessionDocument>[])
+          _consultationEntry(doc),
       ],
+      consultationShare: _isConsultation ? _share : null,
+      consultationEntryOf: _consultationEntry,
       state: _state,
       notaryName: _isEnp && _room.remotes.isEmpty
           ? context.l10n.vidEnpWaitingParticipants

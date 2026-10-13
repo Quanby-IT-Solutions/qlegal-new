@@ -56,6 +56,14 @@ abstract final class LiveEvents {
   /// Emitted by `meeting-enb-signing.service.ts`. This is how a signer learns the notary
   /// has opened the book, which is otherwise invisible from the client side.
   static const String enbSigning = 'session:enb-signing';
+
+  /// The booking client shared a document into the session (CON-10).
+  ///
+  /// Emitted to the lawyer by `linkPrincipalMeetingDocument` in `appointments.service.ts` as
+  /// `{appointmentId, fileObjectId, uploadedByUserId}`, after the file is linked. Without
+  /// it the lawyer's list would show the document only after leaving and reopening it.
+  static const String meetingDocumentAdded =
+      'appointments:meeting-document-added';
 }
 
 /// The realtime session channel over Socket.IO (WIR-18, INT-05, FR-VID-05).
@@ -81,6 +89,9 @@ class SocketSessionEvents implements SessionEvents {
   /// unsubscribe without closing the channel for anyone else.
   final StreamController<SessionMessage> _chat =
       StreamController<SessionMessage>.broadcast();
+
+  final StreamController<String> _documentAdded =
+      StreamController<String>.broadcast();
 
   final StreamController<SessionEvent> _events =
       StreamController<SessionEvent>.broadcast();
@@ -111,6 +122,9 @@ class SocketSessionEvents implements SessionEvents {
 
   @override
   Stream<SessionMessage> get chat => _chat.stream;
+
+  @override
+  Stream<String> get documentAdded => _documentAdded.stream;
 
   /// The channel's own health, for the screen that must say when it is not live.
   Stream<LiveChannelState> get channelState => _states.stream;
@@ -209,6 +223,14 @@ class SocketSessionEvents implements SessionEvents {
         LiveEvents.appointmentUpdated,
         (Object? data) => _handleAppointment(data),
       )
+      // The client shared a document (CON-10). The payload names the appointment; the
+      // screen compares it with its own, because this socket also hears about others.
+      ..on(LiveEvents.meetingDocumentAdded, (Object? data) {
+        final Object? id = data is Map ? data['appointmentId'] : null;
+        if (id is String && id.isNotEmpty && !_documentAdded.isClosed) {
+          _documentAdded.add(id);
+        }
+      })
       // **`session:chat` was declared and never subscribed** (`WN-205`). The event name
       // sat in `LiveEvents` from the start; nothing listened, so a message the notary
       // typed reached the device and was dropped on the floor.
@@ -289,6 +311,7 @@ class SocketSessionEvents implements SessionEvents {
     await disconnect();
     await _events.close();
     await _chat.close();
+    await _documentAdded.close();
     await _states.close();
   }
 }

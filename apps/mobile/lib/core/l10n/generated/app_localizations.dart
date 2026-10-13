@@ -6510,10 +6510,10 @@ abstract class AppL10n {
   /// **'This is a consultation. Your lawyer goes through your documents with you, and there\'s nothing to sign.'**
   String get vidSignConsultationViewOnly;
 
-  /// CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing.
+  /// CON-9 / CON-10 — heads the list of documents attached to a consultation, and labels the button that opens it. No longer says view only: the booking client can share a document during the session, and a consultation still signs nothing.
   ///
   /// In en, this message translates to:
-  /// **'Documents (view only)'**
+  /// **'Documents'**
   String get vidConsultationDocumentsTitle;
 
   /// CON-9 — opens one attached document in the in-app reader. {name} is the document's own name, so each button says which file it opens.
@@ -6558,11 +6558,101 @@ abstract class AppL10n {
   /// **'The consultation isn\'t finished. If you leave now, you can rejoin while its time lasts.'**
   String get vidLeaveConsequenceConsultation;
 
-  /// CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md).
+  /// CON-10 — the client's consultation documents sheet. The booking client can share one document during the session (POST /appointments/{id}/meeting-documents/principal-upload, the route web uses); the formats are what the server stores or converts to PDF and the size is SIGNABLE_DOCUMENT_MAX_BYTES (docs/integrations/con-10-consultation-mutual-upload.md).
   ///
   /// In en, this message translates to:
-  /// **'Documents are shared by attaching them when the consultation is booked.'**
+  /// **'Share a document with your lawyer while you talk. You can send a PDF, a Word (.docx) file or a photo (JPG or PNG), up to 25 MB.'**
   String get vidConsultationDocumentsHint;
+
+  /// CON-10 — the lawyer's consultation documents sheet. Only the booking client can share during the session, so the lawyer is told where the client's documents arrive.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents your client shares during the consultation appear here.'**
+  String get vidConsultationDocumentsHintLawyer;
+
+  /// CON-10 — the client's button, in the consultation documents sheet, that picks a file or photo and sends it into the session. Never shown to the lawyer or on a notarisation.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a document'**
+  String get vidConsultationShareAction;
+
+  /// CON-10 — shown with a progress bar while the shared document uploads.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending your document'**
+  String get vidConsultationShareSending;
+
+  /// CON-10 — confirmation after the server linked the document to the session. {name} is the document's own name.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is shared. Your lawyer can see it now.'**
+  String vidConsultationShareDone(String name);
+
+  /// CON-10 — heads the choice shown when the consultation was booked with document types. The server then requires each upload to name which booked type it is for (resolveBookedDocumentTypeForUpload).
+  ///
+  /// In en, this message translates to:
+  /// **'What is this document?'**
+  String get vidConsultationShareTypeTitle;
+
+  /// CON-10 — explains why the type choice appears; shown under vidConsultationShareTypeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick the type you booked this consultation for.'**
+  String get vidConsultationShareTypeHint;
+
+  /// CON-10 — drops the picked file when the client decides not to name a booked type.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get vidConsultationShareTypeCancel;
+
+  /// CON-10 — the server refused the upload because the appointment is not in_session ("Documents can only be uploaded while the meeting is in session").
+  ///
+  /// In en, this message translates to:
+  /// **'Documents can only be shared while the consultation is in progress.'**
+  String get vidConsultationShareNotInSession;
+
+  /// CON-10 — the file is over SIGNABLE_DOCUMENT_MAX_BYTES (25 MB). Checked on the phone before sending, and shown again if the server answers 413.
+  ///
+  /// In en, this message translates to:
+  /// **'That file is bigger than 25 MB. Compress it or choose a smaller one.'**
+  String get vidConsultationShareTooLarge;
+
+  /// CON-10 — the server found the same file (same sha256) already attached ("This document is already attached to the session").
+  ///
+  /// In en, this message translates to:
+  /// **'That document is already in this consultation.'**
+  String get vidConsultationShareDuplicate;
+
+  /// CON-10 — the server's file-upload rate limit (HTTP 429).
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re sharing too quickly. Wait a minute, then try again.'**
+  String get vidConsultationShareRateLimit;
+
+  /// CON-10 — the file type is one the server cannot store or convert to PDF.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a PDF, a Word (.docx) file or a JPG or PNG photo.'**
+  String get vidConsultationShareUnsupported;
+
+  /// CON-10 — a .doc file; the converter route accepts .docx only.
+  ///
+  /// In en, this message translates to:
+  /// **'Old Word (.doc) files can\'t be shared. Save it as .docx or PDF and try again.'**
+  String get vidConsultationShareLegacyWord;
+
+  /// CON-10 — a zero-byte file, refused before sending.
+  ///
+  /// In en, this message translates to:
+  /// **'That file is empty. Choose another one.'**
+  String get vidConsultationShareEmpty;
+
+  /// CON-10 — any failure with no more specific sentence. The server's own message is never shown: some carry SQL or internal detail.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t share that document. Check your connection and try again.'**
+  String get vidConsultationShareFailed;
 
   /// CON-12 / FR-VID-10 — the ended panel for a consultation. A consultation produces no notarised document, so vidEndedTitle's promise does not apply. Same first line as web's sessionEndedPanelContent.
   ///

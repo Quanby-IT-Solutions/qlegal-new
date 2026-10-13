@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
@@ -21,6 +23,7 @@ class EnpSessionDocumentsPanel extends StatefulWidget {
     required this.onSelectDocument,
     required this.rosterOf,
     required this.readRoster,
+    this.refresh,
   });
   final EnpSessionDocuments api;
   final String meetingId;
@@ -31,6 +34,10 @@ class EnpSessionDocumentsPanel extends StatefulWidget {
 
   /// Has the session re-read a document's roster, reconciled with the signing provider.
   final Future<void> Function(String documentId) readRoster;
+
+  /// Fires when the booking client shares a document into this meeting (CON-10): the list
+  /// is read again, without the lawyer leaving the panel.
+  final Listenable? refresh;
 
   @override
   State<EnpSessionDocumentsPanel> createState() =>
@@ -46,7 +53,20 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
   @override
   void initState() {
     super.initState();
+    widget.refresh?.addListener(_onRefresh);
     _load();
+  }
+
+  /// Not while the lawyer is mid-edit: a reload would close the signer picker under them.
+  void _onRefresh() {
+    if (!mounted || _editing) return;
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    widget.refresh?.removeListener(_onRefresh);
+    super.dispose();
   }
 
   Future<void> _load() async {

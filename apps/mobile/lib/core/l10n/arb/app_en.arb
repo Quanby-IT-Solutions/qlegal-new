@@ -4892,9 +4892,9 @@
   "@vidSignConsultationViewOnly": {
     "description": "CON-9 — the live session's status line for a consultation, in place of every signing stage. The server refuses signing, the book entry and the attestation for a consultation."
   },
-  "vidConsultationDocumentsTitle": "Documents (view only)",
+  "vidConsultationDocumentsTitle": "Documents",
   "@vidConsultationDocumentsTitle": {
-    "description": "CON-9 — heads the list of documents attached to a consultation. View only: a consultation signs nothing."
+    "description": "CON-9 / CON-10 — heads the list of documents attached to a consultation, and labels the button that opens it. No longer says view only: the booking client can share a document during the session, and a consultation still signs nothing."
   },
   "vidConsultationDocumentOpen": "Open {name}",
   "@vidConsultationDocumentOpen": {
@@ -4934,9 +4934,74 @@
   "@vidLeaveConsequenceConsultation": {
     "description": "CON-9 — vidLeaveConsequence for a consultation, which has no notarization to finish; a consultation can be rejoined until its window ends (computeCanStart)."
   },
-  "vidConsultationDocumentsHint": "Documents are shared by attaching them when the consultation is booked.",
+  "vidConsultationDocumentsHint": "Share a document with your lawyer while you talk. You can send a PDF, a Word (.docx) file or a photo (JPG or PNG), up to 25 MB.",
   "@vidConsultationDocumentsHint": {
-    "description": "CON-10 — where a consultation's documents come from. The server refuses a client upload during the session today (linkMeetingDocument is ENP-only), so the app offers no upload control and says how documents get here instead (docs/integrations/con-10-consultation-mutual-upload.md)."
+    "description": "CON-10 — the client's consultation documents sheet. The booking client can share one document during the session (POST /appointments/{id}/meeting-documents/principal-upload, the route web uses); the formats are what the server stores or converts to PDF and the size is SIGNABLE_DOCUMENT_MAX_BYTES (docs/integrations/con-10-consultation-mutual-upload.md)."
+  },
+  "vidConsultationDocumentsHintLawyer": "Documents your client shares during the consultation appear here.",
+  "@vidConsultationDocumentsHintLawyer": {
+    "description": "CON-10 — the lawyer's consultation documents sheet. Only the booking client can share during the session, so the lawyer is told where the client's documents arrive."
+  },
+  "vidConsultationShareAction": "Share a document",
+  "@vidConsultationShareAction": {
+    "description": "CON-10 — the client's button, in the consultation documents sheet, that picks a file or photo and sends it into the session. Never shown to the lawyer or on a notarisation."
+  },
+  "vidConsultationShareSending": "Sending your document",
+  "@vidConsultationShareSending": {
+    "description": "CON-10 — shown with a progress bar while the shared document uploads."
+  },
+  "vidConsultationShareDone": "{name} is shared. Your lawyer can see it now.",
+  "@vidConsultationShareDone": {
+    "description": "CON-10 — confirmation after the server linked the document to the session. {name} is the document's own name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vidConsultationShareTypeTitle": "What is this document?",
+  "@vidConsultationShareTypeTitle": {
+    "description": "CON-10 — heads the choice shown when the consultation was booked with document types. The server then requires each upload to name which booked type it is for (resolveBookedDocumentTypeForUpload)."
+  },
+  "vidConsultationShareTypeHint": "Pick the type you booked this consultation for.",
+  "@vidConsultationShareTypeHint": {
+    "description": "CON-10 — explains why the type choice appears; shown under vidConsultationShareTypeTitle."
+  },
+  "vidConsultationShareTypeCancel": "Cancel",
+  "@vidConsultationShareTypeCancel": {
+    "description": "CON-10 — drops the picked file when the client decides not to name a booked type."
+  },
+  "vidConsultationShareNotInSession": "Documents can only be shared while the consultation is in progress.",
+  "@vidConsultationShareNotInSession": {
+    "description": "CON-10 — the server refused the upload because the appointment is not in_session (\"Documents can only be uploaded while the meeting is in session\")."
+  },
+  "vidConsultationShareTooLarge": "That file is bigger than 25 MB. Compress it or choose a smaller one.",
+  "@vidConsultationShareTooLarge": {
+    "description": "CON-10 — the file is over SIGNABLE_DOCUMENT_MAX_BYTES (25 MB). Checked on the phone before sending, and shown again if the server answers 413."
+  },
+  "vidConsultationShareDuplicate": "That document is already in this consultation.",
+  "@vidConsultationShareDuplicate": {
+    "description": "CON-10 — the server found the same file (same sha256) already attached (\"This document is already attached to the session\")."
+  },
+  "vidConsultationShareRateLimit": "You're sharing too quickly. Wait a minute, then try again.",
+  "@vidConsultationShareRateLimit": {
+    "description": "CON-10 — the server's file-upload rate limit (HTTP 429)."
+  },
+  "vidConsultationShareUnsupported": "Share a PDF, a Word (.docx) file or a JPG or PNG photo.",
+  "@vidConsultationShareUnsupported": {
+    "description": "CON-10 — the file type is one the server cannot store or convert to PDF."
+  },
+  "vidConsultationShareLegacyWord": "Old Word (.doc) files can't be shared. Save it as .docx or PDF and try again.",
+  "@vidConsultationShareLegacyWord": {
+    "description": "CON-10 — a .doc file; the converter route accepts .docx only."
+  },
+  "vidConsultationShareEmpty": "That file is empty. Choose another one.",
+  "@vidConsultationShareEmpty": {
+    "description": "CON-10 — a zero-byte file, refused before sending."
+  },
+  "vidConsultationShareFailed": "We couldn't share that document. Check your connection and try again.",
+  "@vidConsultationShareFailed": {
+    "description": "CON-10 — any failure with no more specific sentence. The server's own message is never shown: some carry SQL or internal detail."
   },
   "vidEndedConsultationTitle": "This consultation session is complete.",
   "@vidEndedConsultationTitle": {

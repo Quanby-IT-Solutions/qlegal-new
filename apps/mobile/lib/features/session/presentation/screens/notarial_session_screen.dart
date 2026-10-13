@@ -4,7 +4,9 @@ import 'package:mobile/core/analytics/analytics.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/security/q_protected_surface.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/data/http_session_join.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
+import 'package:mobile/features/session/presentation/widgets/consultation_share_controller.dart';
 import 'package:mobile/features/session/presentation/widgets/session_document_queue.dart';
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
 import 'package:mobile/features/session/presentation/widgets/session_processing_panel.dart';
@@ -64,6 +66,8 @@ class NotarialSessionScreen extends StatelessWidget {
     this.sealedDocuments = const <SessionSealedDocument>[],
     this.isConsultation = false,
     this.consultationDocuments = const <ConsultationDocumentEntry>[],
+    this.consultationShare,
+    this.consultationEntryOf,
   });
 
   final NotarialSessionState state;
@@ -140,6 +144,12 @@ class NotarialSessionScreen extends StatelessWidget {
 
   /// A consultation's attached documents, view-only (CON-9).
   final List<ConsultationDocumentEntry> consultationDocuments;
+
+  /// The live document list and the client's share action (CON-10). Null on a
+  /// notarisation and before the route has built it.
+  final ConsultationShareController? consultationShare;
+  final ConsultationDocumentEntry Function(SessionDocument)?
+  consultationEntryOf;
 
   /// Whether the document can be fetched at all. False puts
   /// [documentUnavailableReason] in place of the controls rather than offering one that
@@ -419,6 +429,8 @@ class NotarialSessionScreen extends StatelessWidget {
       signingStatus: signingStatus,
       onViewDocument: onViewDocument,
       consultationDocuments: consultationDocuments,
+      consultationShare: consultationShare,
+      consultationEntryOf: consultationEntryOf,
       isConsultation: isConsultation,
       onManageDocuments: onManageDocuments,
       onRetryMedia: onRetryMedia,
