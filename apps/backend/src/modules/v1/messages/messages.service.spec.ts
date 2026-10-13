@@ -710,3 +710,62 @@ describe("MessagesService.searchPeers scoping (PAL-126)", () => {
 		}
 	})
 })
+
+describe("MessagesService.listSupportPeers platform naming (PAL-128)", () => {
+	const contentFilter = {
+		getActiveTerms: jest.fn(async () => []),
+	} as unknown as ContentFilterService
+	const service = new MessagesService({ emit: jest.fn() } as never, contentFilter)
+
+	function mockSupportRoleQuery(rows: unknown[]) {
+		const limit = jest.fn().mockResolvedValue(rows)
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const where = jest.fn().mockReturnValue({ orderBy })
+		const leftJoin2 = jest.fn().mockReturnValue({ where })
+		const leftJoin1 = jest.fn().mockReturnValue({ leftJoin: leftJoin2 })
+		const from = jest.fn().mockReturnValue({ leftJoin: leftJoin1 })
+		mockDb.select.mockReturnValueOnce({ from })
+	}
+
+	const support = (id: string, platformRole: string) => ({
+		id,
+		name: `raw-${id}`,
+		email: `${id}@example.com`,
+		platformRole,
+		clientIdentityStatus: null,
+		enpIdentityStatus: null,
+	})
+
+	async function namesFor(platformId: string) {
+		jest.resetAllMocks()
+		;(resolveDmParticipantKind as jest.Mock).mockResolvedValue("client")
+		// One query per allowed role for a client: super_admin, sales, accounting, warehouse.
+		mockSupportRoleQuery([support("t", "super_admin")])
+		mockSupportRoleQuery([support("s", "sales")])
+		mockSupportRoleQuery([support("a", "accounting")])
+		mockSupportRoleQuery([support("w", "warehouse")])
+		mockSelectWhereOnce([])
+		const result = await service.listSupportPeers("client-1", platformId)
+		return result.map(peer => peer.name)
+	}
+
+	it("uses the Notario.ph name on notarioph, with no QLegal in any support contact", async () => {
+		const names = await namesFor("notarioph")
+		expect(names).toEqual([
+			"Notario.ph Tech Team",
+			"Notario.ph Sales",
+			"Notario.ph Accounting",
+			"Notario.ph Token Warehouse",
+		])
+		expect(names.join(" ")).not.toMatch(/qlegal|quanby legal/i)
+	})
+
+	it("leaves the QLegal names unchanged on qlegal", async () => {
+		expect(await namesFor("qlegal")).toEqual([
+			"Quanby Legal Tech Team",
+			"QLegal Sales",
+			"QLegal Accounting",
+			"QLegal Token Warehouse",
+		])
+	})
+})

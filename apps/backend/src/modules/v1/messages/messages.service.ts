@@ -416,12 +416,12 @@ export class MessagesService {
 			enpIdentityStatus: string | null
 		},
 		existingConversationId: string | null,
-		options: { includeEmail?: boolean } = {}
+		options: { includeEmail?: boolean; platformId?: string } = {}
 	) {
-		const { includeEmail = true } = options
+		const { includeEmail = true, platformId = DEFAULT_PLATFORM_ID } = options
 		return {
 			id: peer.id,
-			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name, platformId),
 			// Absent (not blank) when withheld, so a client never receives another user's address.
 			...(includeEmail ? { email: peer.email } : {}),
 			isVerified: Boolean(
@@ -432,7 +432,7 @@ export class MessagesService {
 		}
 	}
 
-	private async getUsersMeta(userIds: string[]) {
+	private async getUsersMeta(userIds: string[], platformId = DEFAULT_PLATFORM_ID) {
 		if (userIds.length === 0) {
 			return {
 				namesByUserId: new Map<string, string>(),
@@ -461,7 +461,7 @@ export class MessagesService {
 				row.id,
 				isQuanbyLegalSystemUserId(row.id)
 					? QUANBY_LEGAL_SYSTEM_SENDER
-					: resolveSupportPeerDisplayName(row.platformRole, row.name),
+					: resolveSupportPeerDisplayName(row.platformRole, row.name, platformId),
 			])
 		)
 		const supportTagsByUserId = new Map(
@@ -526,9 +526,10 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			...userIds,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta(
+			[...userIds],
+			platformId
+		)
 
 		return Promise.all(
 			allowedRows.map(row =>
@@ -630,7 +631,7 @@ export class MessagesService {
 				s.id,
 				isQuanbyLegalSystemUserId(s.id)
 					? QUANBY_LEGAL_SYSTEM_SENDER
-					: resolveSupportPeerDisplayName(s.platformRole, s.name),
+					: resolveSupportPeerDisplayName(s.platformRole, s.name, platformId),
 			])
 		)
 
@@ -715,10 +716,10 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
-			conv.lowUserId,
-			conv.highUserId,
-		])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta(
+			[conv.lowUserId, conv.highUserId],
+			platformId
+		)
 		return this.mapConversation(
 			conv,
 			viewerUserId,
@@ -777,7 +778,7 @@ export class MessagesService {
 			)
 			.limit(1)
 
-		return this.mapDmPeer(peer, existingConversation?.id ?? null)
+		return this.mapDmPeer(peer, existingConversation?.id ?? null, { platformId })
 	}
 
 	/**
@@ -902,6 +903,7 @@ export class MessagesService {
 		return allowedPeers.map(peer =>
 			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null, {
 				includeEmail: !isClientViewer,
+				platformId,
 			})
 		)
 	}
@@ -958,7 +960,9 @@ export class MessagesService {
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
 		return ordered.map(peer =>
-			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null, {
+				platformId,
+			})
 		)
 	}
 
@@ -1032,7 +1036,7 @@ export class MessagesService {
 			peer.platformRole === "accounting" ||
 			peer.platformRole === "warehouse"
 				? {
-						name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+						name: resolveSupportPeerDisplayName(peer.platformRole, peer.name, platformId),
 						supportTag: resolveSupportPeerTag(peer.platformRole),
 					}
 				: null
