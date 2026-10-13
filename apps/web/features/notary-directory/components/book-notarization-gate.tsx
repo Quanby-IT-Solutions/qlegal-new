@@ -41,7 +41,7 @@ export function BookNotarizationGate({
 		return (
 			<div className="space-y-6">
 				<PageHeader
-					title="Notarize"
+					title="Transactions"
 					description={bootstrap.role === "enp" ? ENP_ENABLED_DESCRIPTION : ENABLED_DESCRIPTION}
 				/>
 				<Suspense fallback={<BookNotarizationSkeleton />}>
@@ -55,7 +55,7 @@ export function BookNotarizationGate({
 		return (
 			<div className="space-y-6">
 				<PageHeader
-					title="Notarize"
+					title="Transactions"
 					description="Notarization is temporarily paused on this platform."
 					actions={
 						<Link
@@ -87,7 +87,7 @@ export function BookNotarizationGate({
 	if (!bootstrapQuery.isError) {
 		return (
 			<div className="space-y-6">
-				<PageHeader title="Notarize" description={ENABLED_DESCRIPTION} />
+				<PageHeader title="Transactions" description={ENABLED_DESCRIPTION} />
 				<BookNotarizationSkeleton />
 			</div>
 		)
@@ -96,7 +96,7 @@ export function BookNotarizationGate({
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Notarize"
+				title="Transactions"
 				description="We could not confirm notarization availability. Please try again."
 			/>
 			<Card>
