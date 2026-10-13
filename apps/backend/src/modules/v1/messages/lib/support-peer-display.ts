@@ -1,24 +1,42 @@
 import type { users } from "@repo/db/schema"
 
+import { currentBrand } from "@/common/brand/brand-context"
+
 type PlatformRole = (typeof users.$inferSelect)["platformRole"]
 
 export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
 /** Shown in chat UI — what this contact is for. */
 export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 
-export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
+/**
+ * Support contacts name the brand the client is talking to (`SET-3`).
+ *
+ * These were "QLegal Sales" and "Quanby Legal Tech Team" — fine until the same backend
+ * started serving NotarioPH, where a client who has only ever seen NotarioPH opens the
+ * chat list and finds four strangers from another company. The tags are *not* branded:
+ * they are matching keys the web client compares against, so they stay literal.
+ */
+export function techSupportDisplayName(): string {
+	return `${currentBrand().shortName} Tech Team`
+}
 /** Shown in chat UI — what this contact is for. */
 export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 
-export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
+export function salesSupportDisplayName(): string {
+	return `${currentBrand().shortName} Sales`
+}
 /** Shown in chat UI — what this contact is for. */
 export const SALES_SUPPORT_TAG = "Sales & enterprise"
 
-export const ACCOUNTING_SUPPORT_DISPLAY_NAME = "QLegal Accounting"
+export function accountingSupportDisplayName(): string {
+	return `${currentBrand().shortName} Accounting`
+}
 /** Shown in chat UI — what this contact is for. */
 export const ACCOUNTING_SUPPORT_TAG = "Billing & payments"
 
-export const WAREHOUSE_SUPPORT_DISPLAY_NAME = "QLegal Token Warehouse"
+export function warehouseSupportDisplayName(): string {
+	return `${currentBrand().shortName} Token Warehouse`
+}
 /** Shown in chat UI — what this contact is for. */
 export const WAREHOUSE_SUPPORT_TAG = "Token supply"
 
@@ -30,16 +48,16 @@ export function supportPeerPresentation(platformRole: PlatformRole | null | unde
 		return { displayName: ENA_SUPPORT_DISPLAY_NAME, supportTag: ENA_SUPPORT_TAG }
 	}
 	if (platformRole === "super_admin") {
-		return { displayName: QUANBY_TECH_SUPPORT_DISPLAY_NAME, supportTag: QUANBY_TECH_SUPPORT_TAG }
+		return { displayName: techSupportDisplayName(), supportTag: QUANBY_TECH_SUPPORT_TAG }
 	}
 	if (platformRole === "sales") {
-		return { displayName: SALES_SUPPORT_DISPLAY_NAME, supportTag: SALES_SUPPORT_TAG }
+		return { displayName: salesSupportDisplayName(), supportTag: SALES_SUPPORT_TAG }
 	}
 	if (platformRole === "accounting") {
-		return { displayName: ACCOUNTING_SUPPORT_DISPLAY_NAME, supportTag: ACCOUNTING_SUPPORT_TAG }
+		return { displayName: accountingSupportDisplayName(), supportTag: ACCOUNTING_SUPPORT_TAG }
 	}
 	if (platformRole === "warehouse") {
-		return { displayName: WAREHOUSE_SUPPORT_DISPLAY_NAME, supportTag: WAREHOUSE_SUPPORT_TAG }
+		return { displayName: warehouseSupportDisplayName(), supportTag: WAREHOUSE_SUPPORT_TAG }
 	}
 	return null
 }
