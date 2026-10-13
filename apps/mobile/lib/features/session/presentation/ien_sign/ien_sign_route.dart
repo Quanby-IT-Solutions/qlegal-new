@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
@@ -13,25 +15,89 @@ import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.da
 ///
 /// Wires [IenSignController] to [IenSignScreen]. The path and the two query names match
 /// web's, so a signing link pasted into a message parses the same on both.
-class IenSignRoute extends ConsumerWidget {
+class IenSignRoute extends StatelessWidget {
   const IenSignRoute({
     super.key,
     required this.appointmentId,
     this.documentFileId = '',
     this.role = 'principal',
-  });
+  }) : bookOnly = false;
+
+  /// `/appointments/:id/enb-sign` (IEN-4): the same page, opened at the notarial book.
+  /// A QR code or a link from the notary lands here and the page starts at the book.
+  const IenSignRoute.book({super.key, required this.appointmentId})
+    : documentFileId = '',
+      role = 'principal',
+      bookOnly = true;
 
   final String appointmentId;
   final String documentFileId;
   final String role;
+  final bool bookOnly;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final IenSignArgs args = IenSignArgs(
+  Widget build(BuildContext context) => _IenSignView(
+    args: IenSignArgs(
       appointmentId: appointmentId,
       documentFileId: documentFileId,
       role: IenSignArgs.roleFrom(role),
+      bookOnly: bookOnly,
+    ),
+  );
+}
+
+class _IenSignView extends ConsumerStatefulWidget {
+  const _IenSignView({required this.args});
+
+  final IenSignArgs args;
+
+  @override
+  ConsumerState<_IenSignView> createState() => _IenSignViewState();
+}
+
+class _IenSignViewState extends ConsumerState<_IenSignView>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back to the app re-reads the book at once instead of waiting out the poll.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(
+      ref.read(ienSignControllerProvider(widget.args).notifier).refreshBook(),
     );
+  }
+
+  Future<void> _openSealed(IenSignController controller) async {
+    final String title = context.l10n.delDocumentTitle;
+    final ({String path, String? password})? opened = await controller
+        .openSealed();
+    if (opened == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => NotarizedPdfViewerScreen(
+          path: opened.path,
+          title: title,
+          password: opened.password,
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final IenSignArgs args = widget.args;
     final IenSignController controller = ref.read(
       ienSignControllerProvider(args).notifier,
     );
@@ -49,6 +115,13 @@ class IenSignRoute extends ConsumerWidget {
           unawaited(controller.signingOutcome(outcome)),
       onSigningClosed: () => unawaited(controller.signingClosed()),
       onCheckSigned: () => unawaited(controller.checkSigned()),
+      onBookRetry: () => unawaited(controller.refreshBook()),
+      onBookSign: (String requestId, signature) =>
+          unawaited(controller.signBook(requestId, signature)),
+      onBookSheetOpen: controller.openBookSheet,
+      onBookSheetClose: controller.closeBookSheet,
+      onOpenSealed: () => unawaited(_openSealed(controller)),
+      onCopyPassword: controller.copyPassword,
     );
   }
 }

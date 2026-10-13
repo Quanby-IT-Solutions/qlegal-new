@@ -149,6 +149,13 @@ class AppRoutes {
   /// on both. `documentFileId` and `role` are query parameters, as on web.
   static const ienSign = '/appointments/:id/ien-sign';
 
+  /// IEN-4 — the notarial book and the sealed PDF, at web's own path. The notary's book
+  /// QR code and the scanner (IEN-5) land here.
+  static const ienEnbSign = '/appointments/:id/enb-sign';
+
+  static String ienEnbSignFor(String appointmentId) =>
+      '/appointments/${Uri.encodeComponent(appointmentId)}/enb-sign';
+
   static String ienSignFor(
     String appointmentId, {
     String? documentFileId,
@@ -669,6 +676,21 @@ GoRouter appRouter(Ref ref) {
               documentFileId:
                   state.uri.queryParameters['documentFileId']?.trim() ?? '',
               role: state.uri.queryParameters['role'] ?? '',
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.ienEnbSign,
+        name: AppRoutes.ienEnbSign,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.sessions,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: IenSignRoute.book(
+              appointmentId: state.pathParameters['id'] ?? '',
             ),
           ),
         ),

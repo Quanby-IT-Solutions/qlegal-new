@@ -320,6 +320,15 @@ class RouteRegistry {
     ),
 
     AppRoute(
+      name: 'ien_enb_sign',
+      path: AppRoutes.ienEnbSign,
+      gate: RouteGate.session,
+      helpTopic: 'signing',
+      // Full screen for the reason the sign page is: the book is part of the same act.
+      isFullScreen: true,
+    ),
+
+    AppRoute(
       name: 'signing',
       path: AppRoutes.signing,
       gate: RouteGate.session,

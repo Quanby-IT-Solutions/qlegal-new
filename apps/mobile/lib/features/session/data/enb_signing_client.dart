@@ -101,12 +101,14 @@ class EnbSigningStatus {
     required this.phase,
     required this.myPending,
     required this.usesProviderSignature,
+    this.requiresPresence = false,
   });
 
   const EnbSigningStatus.notStarted()
     : phase = EnbPhase.notStarted,
       myPending = const <EnbSignatureRequest>[],
-      usesProviderSignature = false;
+      usesProviderSignature = false,
+      requiresPresence = false;
 
   final EnbPhase phase;
 
@@ -128,6 +130,12 @@ class EnbSigningStatus {
   /// it and substitutes the provider's**, so drawing one would be theatre.
   final bool usesProviderSignature;
 
+  /// Pre-signed in-person: before signing the pending entries the signer passes today's
+  /// liveness and the location check near the notary again (`myPendingRequiresPresence`).
+  /// The server refuses the sign call without an open gate, so this decides whether the
+  /// page runs the check before it shows the pad.
+  final bool requiresPresence;
+
   bool get hasWork => myPending.isNotEmpty;
 
   /// Signing one entry signs every entry this user owes.
@@ -148,6 +156,7 @@ class EnbSigningStatus {
       ],
       usesProviderSignature:
           json['ienLiveUsesDoconchainPrincipalSignature'] == true,
+      requiresPresence: json['myPendingRequiresPresence'] == true,
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
@@ -337,9 +338,56 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onSigningOutcome: _ignoreOutcome,
       onSigningClosed: _noop,
       onCheckSigned: _noop,
+      onBookRetry: _noop,
+      onBookSign: _ignoreBookSign,
+      onBookSheetOpen: _noop,
+      onBookSheetClose: _noop,
+      onOpenSealed: _noop,
+      onCopyPassword: _ignoreAsync,
+    ),
+  ),
+  // IEN-4: the page opened at the notarial book link, once the appointment has ended and
+  // the sealed PDF exists.
+  _entry(
+    'ien_enb_sign',
+    '75-ien-enb-sign-final.png',
+    (_) => IenSignScreen(
+      state: IenSignState(
+        phase: IenSignPhase.book,
+        bookStep: IenBookStep.notarised,
+        ended: true,
+        roster: const MeetingDocumentSigners(
+          signers: <DocumentSigner>[],
+          signedCount: 2,
+          totalCount: 2,
+          completed: true,
+          declined: false,
+          notarizedPdfReady: true,
+          documentPassword: 'Xk3p-91fa',
+        ),
+      ),
+      onBack: _noop,
+      onReload: _noop,
+      onTickStatement: _ignoreBool,
+      onStartLiveness: _noop,
+      onCheckLocation: _noop,
+      onContinue: _noop,
+      onSigningReturn: _ignoreString,
+      onSigningOutcome: _ignoreOutcome,
+      onSigningClosed: _noop,
+      onCheckSigned: _noop,
+      onBookRetry: _noop,
+      onBookSign: _ignoreBookSign,
+      onBookSheetOpen: _noop,
+      onBookSheetClose: _noop,
+      onOpenSealed: _noop,
+      onCopyPassword: _ignoreAsync,
     ),
   ),
 ];
+
+void _ignoreBookSign(String _, QSignature? _) {}
+Future<void> _ignoreAsync() async {}
 
 void _ignoreOutcome(SigningOutcome _) {}
 

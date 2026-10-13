@@ -11300,5 +11300,89 @@
   "scanSigningRefused": "That is not a signing code from your notary. Ask them to show it again.",
   "@scanSigningRefused": {
     "description": "IEN-5 - a signing-shaped link from a host this app does not belong to, or one it cannot read."
+  },
+  "ienBookPageTitle": "Notarial book",
+  "@ienBookPageTitle": {
+    "description": "IEN-4 (PAL-136) — Heading of the page opened from the notarial book link."
+  },
+  "ienBookLoading": "Checking the notarial book",
+  "@ienBookLoading": {
+    "description": "IEN-4 (PAL-136) — Shown while the book phase is first read."
+  },
+  "ienBookLoadFailed": "We could not read the notarial book. Check your connection and try again.",
+  "@ienBookLoadFailed": {
+    "description": "IEN-4 (PAL-136) — The first read of the book phase failed."
+  },
+  "ienBookWaitingTitle": "Notarial book not open yet",
+  "@ienBookWaitingTitle": {
+    "description": "IEN-4 (PAL-136) — Heading while the notary has not opened the book."
+  },
+  "ienBookWaitingBody": "Your notary opens it after the notarisation. This page updates by itself.",
+  "@ienBookWaitingBody": {
+    "description": "IEN-4 (PAL-136) — Body while the notary has not opened the book."
+  },
+  "ienBookTurnTitle": "Waiting for your turn",
+  "@ienBookTurnTitle": {
+    "description": "IEN-4 (PAL-136) — Heading while no book entry is pending for this signer."
+  },
+  "ienBookTurnBody": "Another party signs first. This page updates by itself.",
+  "@ienBookTurnBody": {
+    "description": "IEN-4 (PAL-136) — Body while no book entry is pending for this signer."
+  },
+  "ienBookLiveTitle": "Nothing to sign for the notarial book",
+  "@ienBookLiveTitle": {
+    "description": "IEN-4 (PAL-136) — Live mode heading: the book uses the signature given on the document."
+  },
+  "ienBookLiveBody": "Your notary completes it with the signature you already gave. You can close this page.",
+  "@ienBookLiveBody": {
+    "description": "IEN-4 (PAL-136) — Live mode body."
+  },
+  "ienBookGateTitle": "Check in again for the notarial book",
+  "@ienBookGateTitle": {
+    "description": "IEN-4 (PAL-136) — Heading of the second presence check before the book pad."
+  },
+  "ienBookGateBody": "Stand near your notary. This check is needed again before you sign the book.",
+  "@ienBookGateBody": {
+    "description": "IEN-4 (PAL-136) — Body of the second presence check."
+  },
+  "ienBookSignTitle": "Sign the notarial book",
+  "@ienBookSignTitle": {
+    "description": "IEN-4 (PAL-136) — Heading when the book entry is ready to sign."
+  },
+  "ienBookSignBody": "Your notary has opened the book. Read the entry and sign it.",
+  "@ienBookSignBody": {
+    "description": "IEN-4 (PAL-136) — Body when the book entry is ready to sign."
+  },
+  "ienBookOpenSheet": "Open the notarial book",
+  "@ienBookOpenSheet": {
+    "description": "IEN-4 (PAL-136) — Action that reopens the book signing sheet after it was closed."
+  },
+  "ienBookRecordedTitle": "Your book signature is recorded",
+  "@ienBookRecordedTitle": {
+    "description": "IEN-4 (PAL-136) — Heading once this signer's book entries are signed."
+  },
+  "ienBookRecordedBody": "Your notary finishes the notarisation next. This page updates by itself.",
+  "@ienBookRecordedBody": {
+    "description": "IEN-4 (PAL-136) — Body once this signer's book entries are signed."
+  },
+  "ienBookNotarisedTitle": "Notarised",
+  "@ienBookNotarisedTitle": {
+    "description": "IEN-4 (PAL-136) — Heading once the appointment has ended or the sealed PDF exists."
+  },
+  "ienBookNotarisedBody": "Your document is notarised and sealed.",
+  "@ienBookNotarisedBody": {
+    "description": "IEN-4 (PAL-136) — Body once the document is notarised."
+  },
+  "ienBookSealPending": "Your sealed PDF is being prepared. This page updates by itself.",
+  "@ienBookSealPending": {
+    "description": "IEN-4 (PAL-136) — Shown when the appointment ended but the sealed PDF is not ready yet."
+  },
+  "ienBookOpenPdf": "Open sealed PDF",
+  "@ienBookOpenPdf": {
+    "description": "IEN-4 (PAL-136) — Action that opens the sealed PDF in the app."
+  },
+  "ienBookOpeningPdf": "Opening the sealed PDF",
+  "@ienBookOpeningPdf": {
+    "description": "IEN-4 (PAL-136) — Loading label of the open-PDF action."
   }
 }

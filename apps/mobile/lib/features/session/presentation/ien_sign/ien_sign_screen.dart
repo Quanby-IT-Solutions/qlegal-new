@@ -4,11 +4,14 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/presentation/ien_sign/ien_book_section.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
+import 'package:mobile/features/session/presentation/widgets/enb_book_signing_sheet.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -30,6 +33,12 @@ class IenSignScreen extends StatelessWidget {
     required this.onSigningOutcome,
     required this.onSigningClosed,
     required this.onCheckSigned,
+    required this.onBookRetry,
+    required this.onBookSign,
+    required this.onBookSheetOpen,
+    required this.onBookSheetClose,
+    required this.onOpenSealed,
+    required this.onCopyPassword,
   });
 
   final IenSignState state;
@@ -45,6 +54,14 @@ class IenSignScreen extends StatelessWidget {
   final ValueChanged<SigningOutcome> onSigningOutcome;
   final VoidCallback onSigningClosed;
   final VoidCallback onCheckSigned;
+
+  /// The notarial book and the sealed PDF (IEN-4).
+  final VoidCallback onBookRetry;
+  final void Function(String requestId, QSignature? signature) onBookSign;
+  final VoidCallback onBookSheetOpen;
+  final VoidCallback onBookSheetClose;
+  final VoidCallback onOpenSealed;
+  final Future<void> Function() onCopyPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +79,27 @@ class IenSignScreen extends StatelessWidget {
           onClose: onSigningClosed,
           onOutcome: onSigningOutcome,
           onProviderReturn: onSigningReturn,
+        ),
+      );
+    }
+    final EnbSigningStatus? enb = state.enb;
+    if (state.bookStep == IenBookStep.sign &&
+        state.bookSheetOpen &&
+        enb != null) {
+      // The book entry owns the whole screen, as the video room's sheet does.
+      final Object? failure = state.bookFailure;
+      return Scaffold(
+        body: EnbBookSigningSheet(
+          key: const Key('ien-book-sheet'),
+          status: enb,
+          isBusy: state.bookBusy,
+          failure: failure == null
+              ? null
+              : failure is IenBookSignatureLost
+              ? l10n.enbSignatureLost
+              : FailureCopy.of(l10n, FailureMapper.map(failure)).body,
+          onSign: onBookSign,
+          onClose: onBookSheetClose,
         ),
       );
     }
@@ -137,18 +175,92 @@ class IenSignScreen extends StatelessWidget {
       case IenSignPhase.signed:
         return _signed(context, l10n);
       case IenSignPhase.attested:
-        return _Notice(
-          key: const Key('ien-sign-attested'),
-          title: l10n.ienSignAttestedTitle,
-          body: l10n.ienSignAttestedBody,
-          action: QButton.primary(
-            key: const Key('ien-sign-attested-done'),
-            label: l10n.ienSignDone,
-            onPressed: onBack,
-            analyticsAction: 'ien_sign_attested_done',
-          ),
-        );
+        return _attested(context, l10n);
+      case IenSignPhase.book:
+        return _bookOnly(context, l10n);
     }
+  }
+
+  IenBookSection _bookSection() => IenBookSection(
+    state: state,
+    gateSteps: <Widget>[
+      Builder(builder: (BuildContext c) => _liveness(c, c.l10n)),
+      Builder(builder: (BuildContext c) => _location(c, c.l10n)),
+      if (state.location == IenLocationStatus.verified ||
+          state.presence != null ||
+          state.presenceError != null)
+        Builder(builder: (BuildContext c) => _presence(c, c.l10n)),
+    ],
+    onRetry: onBookRetry,
+    onOpenSheet: onBookSheetOpen,
+    onOpenSealed: onOpenSealed,
+    onCopyPassword: onCopyPassword,
+  );
+
+  /// Pre-signed: the statement is recorded, then the book follows (IEN-4).
+  Widget _attested(BuildContext context, AppL10n l10n) {
+    final ThemeData theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: AppLayout.pagePadding,
+      child: QReadableWidth(
+        child: Column(
+          key: const Key('ien-sign-attested'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.ienSignAttestedTitle,
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.ienSignAttestedBody, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.md),
+            _bookSection(),
+            const SizedBox(height: AppSpacing.lg),
+            QButton.primary(
+              key: const Key('ien-sign-attested-done'),
+              label: l10n.ienSignDone,
+              onPressed: onBack,
+              analyticsAction: 'ien_sign_attested_done',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Opened at the notarial book link: only the book (IEN-4).
+  Widget _bookOnly(BuildContext context, AppL10n l10n) {
+    final ThemeData theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: AppLayout.pagePadding,
+      child: QReadableWidth(
+        child: Column(
+          key: const Key('ien-book-page'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.ienBookPageTitle,
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _bookSection(),
+            const SizedBox(height: AppSpacing.lg),
+            QButton.primary(
+              key: const Key('ien-book-done'),
+              label: l10n.ienSignDone,
+              onPressed: onBack,
+              analyticsAction: 'ien_book_done',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Why the signer is back at the gate, or waiting on the server (IEN-3).
@@ -212,11 +324,8 @@ class IenSignScreen extends StatelessWidget {
     );
   }
 
-  /// The end of the live path: this signer's row reads signed.
-  ///
-  /// **PAL-136 seam.** The notarial book entry and the sealed PDF follow here. Add the
-  /// next step as a card above the Done button; the roster already carries
-  /// `notarizedPdfReady` and the document password for it.
+  /// The end of the document step: this signer's row reads signed. The notarial book and
+  /// the sealed PDF follow below it (IEN-4).
   Widget _signed(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
     return SingleChildScrollView(
@@ -239,6 +348,8 @@ class IenSignScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               _Roster(roster: state.roster!),
             ],
+            const SizedBox(height: AppSpacing.md),
+            _bookSection(),
             const SizedBox(height: AppSpacing.lg),
             QButton.primary(
               key: const Key('ien-sign-signed-done'),

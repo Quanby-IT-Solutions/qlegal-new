@@ -8739,6 +8739,77 @@ class AppL10nEn extends AppL10n {
   @override
   String get scanSigningRefused =>
       'That is not a signing code from your notary. Ask them to show it again.';
+
+  @override
+  String get ienBookPageTitle => 'Notarial book';
+
+  @override
+  String get ienBookLoading => 'Checking the notarial book';
+
+  @override
+  String get ienBookLoadFailed =>
+      'We could not read the notarial book. Check your connection and try again.';
+
+  @override
+  String get ienBookWaitingTitle => 'Notarial book not open yet';
+
+  @override
+  String get ienBookWaitingBody =>
+      'Your notary opens it after the notarisation. This page updates by itself.';
+
+  @override
+  String get ienBookTurnTitle => 'Waiting for your turn';
+
+  @override
+  String get ienBookTurnBody =>
+      'Another party signs first. This page updates by itself.';
+
+  @override
+  String get ienBookLiveTitle => 'Nothing to sign for the notarial book';
+
+  @override
+  String get ienBookLiveBody =>
+      'Your notary completes it with the signature you already gave. You can close this page.';
+
+  @override
+  String get ienBookGateTitle => 'Check in again for the notarial book';
+
+  @override
+  String get ienBookGateBody =>
+      'Stand near your notary. This check is needed again before you sign the book.';
+
+  @override
+  String get ienBookSignTitle => 'Sign the notarial book';
+
+  @override
+  String get ienBookSignBody =>
+      'Your notary has opened the book. Read the entry and sign it.';
+
+  @override
+  String get ienBookOpenSheet => 'Open the notarial book';
+
+  @override
+  String get ienBookRecordedTitle => 'Your book signature is recorded';
+
+  @override
+  String get ienBookRecordedBody =>
+      'Your notary finishes the notarisation next. This page updates by itself.';
+
+  @override
+  String get ienBookNotarisedTitle => 'Notarised';
+
+  @override
+  String get ienBookNotarisedBody => 'Your document is notarised and sealed.';
+
+  @override
+  String get ienBookSealPending =>
+      'Your sealed PDF is being prepared. This page updates by itself.';
+
+  @override
+  String get ienBookOpenPdf => 'Open sealed PDF';
+
+  @override
+  String get ienBookOpeningPdf => 'Opening the sealed PDF';
 }
 
 /// The translations for English (`en_XA`).
@@ -17763,4 +17834,79 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get scanSigningRefused =>
       '«Ţĥáţ îš ñôţ á šîğñîñğ çôðé fřôm ÿôûř ñôţářÿ. Ášķ ţĥém ţô šĥôŵ îţ áğáîñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienBookPageTitle => '«Ñôţářîáļ bôôķ ng ang»';
+
+  @override
+  String get ienBookLoading => '«Çĥéçķîñğ ţĥé ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get ienBookLoadFailed =>
+      '«Ŵé çôûļð ñôţ řéáð ţĥé ñôţářîáļ bôôķ. Çĥéçķ ÿôûř çôññéçţîôñ áñð ţřÿ áğáîñ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienBookWaitingTitle => '«Ñôţářîáļ bôôķ ñôţ ôpéñ ÿéţ ng ang mga»';
+
+  @override
+  String get ienBookWaitingBody =>
+      '«Ÿôûř ñôţářÿ ôpéñš îţ áfţéř ţĥé ñôţářîšáţîôñ. Ţĥîš páğé ûpðáţéš bÿ îţšéļf. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienBookTurnTitle => '«Ŵáîţîñğ fôř ÿôûř ţûřñ ng ang mga»';
+
+  @override
+  String get ienBookTurnBody =>
+      '«Áñôţĥéř pářţÿ šîğñš fîřšţ. Ţĥîš páğé ûpðáţéš bÿ îţšéļf. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienBookLiveTitle =>
+      '«Ñôţĥîñğ ţô šîğñ fôř ţĥé ñôţářîáļ bôôķ ng ang mga sa ay»';
+
+  @override
+  String get ienBookLiveBody =>
+      '«Ÿôûř ñôţářÿ çômpļéţéš îţ ŵîţĥ ţĥé šîğñáţûřé ÿôû áļřéáðÿ ğávé. Ÿôû çáñ çļôšé ţĥîš páğé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get ienBookGateTitle =>
+      '«Çĥéçķ îñ áğáîñ fôř ţĥé ñôţářîáļ bôôķ ng ang mga sa ay»';
+
+  @override
+  String get ienBookGateBody =>
+      '«Šţáñð ñéář ÿôûř ñôţářÿ. Ţĥîš çĥéçķ îš ñééðéð áğáîñ béfôřé ÿôû šîğñ ţĥé bôôķ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienBookSignTitle => '«Šîğñ ţĥé ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get ienBookSignBody =>
+      '«Ÿôûř ñôţářÿ ĥáš ôpéñéð ţĥé bôôķ. Řéáð ţĥé éñţřÿ áñð šîğñ îţ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienBookOpenSheet => '«Ôpéñ ţĥé ñôţářîáļ bôôķ ng ang mga»';
+
+  @override
+  String get ienBookRecordedTitle =>
+      '«Ÿôûř bôôķ šîğñáţûřé îš řéçôřðéð ng ang mga sa»';
+
+  @override
+  String get ienBookRecordedBody =>
+      '«Ÿôûř ñôţářÿ fîñîšĥéš ţĥé ñôţářîšáţîôñ ñéxţ. Ţĥîš páğé ûpðáţéš bÿ îţšéļf. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienBookNotarisedTitle => '«Ñôţářîšéð ng ang»';
+
+  @override
+  String get ienBookNotarisedBody =>
+      '«Ÿôûř ðôçûméñţ îš ñôţářîšéð áñð šéáļéð. ng ang mga sa ay»';
+
+  @override
+  String get ienBookSealPending =>
+      '«Ÿôûř šéáļéð PÐF îš béîñğ přépářéð. Ţĥîš páğé ûpðáţéš bÿ îţšéļf. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienBookOpenPdf => '«Ôpéñ šéáļéð PÐF ng ang»';
+
+  @override
+  String get ienBookOpeningPdf => '«Ôpéñîñğ ţĥé šéáļéð PÐF ng ang mga»';
 }

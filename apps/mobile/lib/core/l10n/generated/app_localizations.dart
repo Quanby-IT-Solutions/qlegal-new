@@ -14873,6 +14873,132 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'That is not a signing code from your notary. Ask them to show it again.'**
   String get scanSigningRefused;
+
+  /// IEN-4 (PAL-136) — Heading of the page opened from the notarial book link.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book'**
+  String get ienBookPageTitle;
+
+  /// IEN-4 (PAL-136) — Shown while the book phase is first read.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the notarial book'**
+  String get ienBookLoading;
+
+  /// IEN-4 (PAL-136) — The first read of the book phase failed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not read the notarial book. Check your connection and try again.'**
+  String get ienBookLoadFailed;
+
+  /// IEN-4 (PAL-136) — Heading while the notary has not opened the book.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial book not open yet'**
+  String get ienBookWaitingTitle;
+
+  /// IEN-4 (PAL-136) — Body while the notary has not opened the book.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary opens it after the notarisation. This page updates by itself.'**
+  String get ienBookWaitingBody;
+
+  /// IEN-4 (PAL-136) — Heading while no book entry is pending for this signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your turn'**
+  String get ienBookTurnTitle;
+
+  /// IEN-4 (PAL-136) — Body while no book entry is pending for this signer.
+  ///
+  /// In en, this message translates to:
+  /// **'Another party signs first. This page updates by itself.'**
+  String get ienBookTurnBody;
+
+  /// IEN-4 (PAL-136) — Live mode heading: the book uses the signature given on the document.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to sign for the notarial book'**
+  String get ienBookLiveTitle;
+
+  /// IEN-4 (PAL-136) — Live mode body.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary completes it with the signature you already gave. You can close this page.'**
+  String get ienBookLiveBody;
+
+  /// IEN-4 (PAL-136) — Heading of the second presence check before the book pad.
+  ///
+  /// In en, this message translates to:
+  /// **'Check in again for the notarial book'**
+  String get ienBookGateTitle;
+
+  /// IEN-4 (PAL-136) — Body of the second presence check.
+  ///
+  /// In en, this message translates to:
+  /// **'Stand near your notary. This check is needed again before you sign the book.'**
+  String get ienBookGateBody;
+
+  /// IEN-4 (PAL-136) — Heading when the book entry is ready to sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign the notarial book'**
+  String get ienBookSignTitle;
+
+  /// IEN-4 (PAL-136) — Body when the book entry is ready to sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has opened the book. Read the entry and sign it.'**
+  String get ienBookSignBody;
+
+  /// IEN-4 (PAL-136) — Action that reopens the book signing sheet after it was closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the notarial book'**
+  String get ienBookOpenSheet;
+
+  /// IEN-4 (PAL-136) — Heading once this signer's book entries are signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your book signature is recorded'**
+  String get ienBookRecordedTitle;
+
+  /// IEN-4 (PAL-136) — Body once this signer's book entries are signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary finishes the notarisation next. This page updates by itself.'**
+  String get ienBookRecordedBody;
+
+  /// IEN-4 (PAL-136) — Heading once the appointment has ended or the sealed PDF exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarised'**
+  String get ienBookNotarisedTitle;
+
+  /// IEN-4 (PAL-136) — Body once the document is notarised.
+  ///
+  /// In en, this message translates to:
+  /// **'Your document is notarised and sealed.'**
+  String get ienBookNotarisedBody;
+
+  /// IEN-4 (PAL-136) — Shown when the appointment ended but the sealed PDF is not ready yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sealed PDF is being prepared. This page updates by itself.'**
+  String get ienBookSealPending;
+
+  /// IEN-4 (PAL-136) — Action that opens the sealed PDF in the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open sealed PDF'**
+  String get ienBookOpenPdf;
+
+  /// IEN-4 (PAL-136) — Loading label of the open-PDF action.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the sealed PDF'**
+  String get ienBookOpeningPdf;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

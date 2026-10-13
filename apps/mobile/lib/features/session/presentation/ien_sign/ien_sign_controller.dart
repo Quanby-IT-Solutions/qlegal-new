@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/location_pipeline.dart';
@@ -16,6 +19,9 @@ import 'package:mobile/features/session/presentation/screens/session_lobby_route
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/shared/widgets/q_signature_image.dart';
+import 'package:mobile/shared/widgets/q_signature_pad.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// The in-person presence gate's transport.
 final Provider<PresenceClient> presenceClientProvider =
@@ -31,6 +37,23 @@ final Provider<DateTime Function()> ienSignClockProvider =
 final Provider<Duration> ienSignPollIntervalProvider = Provider<Duration>(
   (Ref ref) => const Duration(seconds: 5),
 );
+
+/// Writes the sealed PDF where only this app can read it, and answers with its path.
+///
+/// A provider so a test can write to a temp folder. The shipped one is the folder the
+/// session's ended screen uses for the same file (`<documents>/notarized/<file>.pdf`).
+final Provider<Future<String> Function(String name, List<int> bytes)>
+ienSealedFileWriterProvider =
+    Provider<Future<String> Function(String name, List<int> bytes)>(
+      (Ref ref) => (String name, List<int> bytes) async {
+        final Directory root = await getApplicationDocumentsDirectory();
+        final Directory folder = Directory('${root.path}/notarized');
+        if (!folder.existsSync()) folder.createSync(recursive: true);
+        final File file = File('${folder.path}/$name.pdf');
+        await file.writeAsBytes(bytes, flush: true);
+        return file.path;
+      },
+    );
 
 /// Everything the page needs once the gate is open and the signer taps Continue.
 @immutable
@@ -61,9 +84,14 @@ class IenSignArgs {
     required this.appointmentId,
     this.documentFileId = '',
     this.role = 'principal',
+    this.bookOnly = false,
   });
 
   final String appointmentId;
+
+  /// The page was opened at `/appointments/:id/enb-sign` (IEN-4): the document is already
+  /// signed, or is not this page's business, and only the notarial book follows.
+  final bool bookOnly;
 
   /// Empty means "the appointment's first booked document".
   final String documentFileId;
@@ -83,10 +111,12 @@ class IenSignArgs {
       other is IenSignArgs &&
       other.appointmentId == appointmentId &&
       other.documentFileId == documentFileId &&
+      other.bookOnly == bookOnly &&
       other.role == role;
 
   @override
-  int get hashCode => Object.hash(appointmentId, documentFileId, role);
+  int get hashCode =>
+      Object.hash(appointmentId, documentFileId, role, bookOnly);
 }
 
 enum IenSignPhase {
@@ -118,12 +148,57 @@ enum IenSignPhase {
   /// row reads signed. Shows the roster as it comes.
   confirming,
 
-  /// This signer's row reads signed. **The seam for the notarial book (PAL-136) is here.**
+  /// This signer's row reads signed. The notarial book follows on this same page
+  /// ([IenSignState.bookStep], IEN-4).
   signed,
 
   /// Pre-signed mode: the statement is recorded and there is nothing to sign on this
   /// page (IEN-3).
   attested,
+
+  /// Opened at the notarial book link: only the book and the sealed PDF (IEN-4).
+  book,
+}
+
+/// Where the notarial book stands for this signer (IEN-4). Read from
+/// `GET /sessions/meetings/{id}/enb-signing` and the appointment's own status.
+enum IenBookStep {
+  /// Not started: the page has not reached the book yet.
+  none,
+
+  /// The first read is in flight.
+  loading,
+
+  /// The first read failed.
+  failed,
+
+  /// The notary has not opened the book yet.
+  waiting,
+
+  /// Active, and nothing is pending for this signer: another party signs first, or this
+  /// signer already has.
+  waitingTurn,
+
+  /// Live mode: the provider signature is copied into the book. Nothing to do.
+  nothingToSign,
+
+  /// Pre-signed: the presence check runs again before the pad.
+  gate,
+
+  /// Pre-signed, gate open: the book entry is ready to sign.
+  sign,
+
+  /// This signer's entries are signed. The notary ends the session next.
+  recorded,
+
+  /// The appointment ended or the sealed PDF exists.
+  notarised,
+}
+
+/// The pad's drawing could not be turned into an image. Not a server answer.
+@immutable
+class IenBookSignatureLost {
+  const IenBookSignatureLost();
 }
 
 /// Why a signer is back at the open gate, or stuck confirming, after the signing page.
@@ -169,6 +244,17 @@ class IenSignState {
     this.notice,
     this.roster,
     this.rosterPolling = false,
+    this.bookStep = IenBookStep.none,
+    this.enb,
+    this.bookSheetOpen = false,
+    this.bookBusy = false,
+    this.bookFailure,
+    this.bookGateCleared = false,
+    this.bookSigned = false,
+    this.ended = false,
+    this.sealedBusy = false,
+    this.sealedFailure,
+    this.passwordCopied = false,
   });
 
   final IenSignPhase phase;
@@ -215,8 +301,49 @@ class IenSignState {
   /// The page is still re-reading the roster by itself.
   final bool rosterPolling;
 
+  // ---- The notarial book and the sealed PDF (IEN-4) -------------------------------
+
+  final IenBookStep bookStep;
+
+  /// The book phase as the server last reported it.
+  final EnbSigningStatus? enb;
+
+  /// The pad sheet is on screen.
+  final bool bookSheetOpen;
+  final bool bookBusy;
+
+  /// A refused sign call, or [IenBookSignatureLost].
+  final Object? bookFailure;
+
+  /// The second presence check has passed, so the pad may open.
+  final bool bookGateCleared;
+
+  /// This signer signed the book on this page.
+  final bool bookSigned;
+
+  /// The appointment reads `ended`.
+  final bool ended;
+
+  /// The sealed PDF is being fetched.
+  final bool sealedBusy;
+  final Object? sealedFailure;
+
+  /// The sealed PDF's password is on the clipboard.
+  final bool passwordCopied;
+
+  /// The sealed PDF exists on the server.
+  bool get sealedReady => roster?.notarizedPdfReady ?? false;
+
+  /// The password that opens the sealed PDF, when the document has one.
+  String? get sealedPassword =>
+      sealedReady && (roster?.isPasswordProtected ?? false)
+      ? roster!.documentPassword!.trim()
+      : null;
+
   /// The statement owes nothing, or has been ticked.
   bool get statementOk {
+    // The book's second check owes no statement: the sheet takes the acknowledgement.
+    if (bookStep == IenBookStep.gate) return true;
     final SignerAttestation? a = attestation;
     if (a == null) return false;
     return !a.isOutstanding || statementTicked;
@@ -255,6 +382,17 @@ class IenSignState {
     Object? notice = _unset,
     MeetingDocumentSigners? roster,
     bool? rosterPolling,
+    IenBookStep? bookStep,
+    Object? enb = _unset,
+    bool? bookSheetOpen,
+    bool? bookBusy,
+    Object? bookFailure = _unset,
+    bool? bookGateCleared,
+    bool? bookSigned,
+    bool? ended,
+    bool? sealedBusy,
+    Object? sealedFailure = _unset,
+    bool? passwordCopied,
   }) => IenSignState(
     phase: phase ?? this.phase,
     role: role,
@@ -289,6 +427,21 @@ class IenSignState {
     notice: identical(notice, _unset) ? this.notice : notice as IenSignNotice?,
     roster: roster ?? this.roster,
     rosterPolling: rosterPolling ?? this.rosterPolling,
+    bookStep: bookStep ?? this.bookStep,
+    enb: identical(enb, _unset) ? this.enb : enb as EnbSigningStatus?,
+    bookSheetOpen: bookSheetOpen ?? this.bookSheetOpen,
+    bookBusy: bookBusy ?? this.bookBusy,
+    bookFailure: identical(bookFailure, _unset)
+        ? this.bookFailure
+        : bookFailure,
+    bookGateCleared: bookGateCleared ?? this.bookGateCleared,
+    bookSigned: bookSigned ?? this.bookSigned,
+    ended: ended ?? this.ended,
+    sealedBusy: sealedBusy ?? this.sealedBusy,
+    sealedFailure: identical(sealedFailure, _unset)
+        ? this.sealedFailure
+        : sealedFailure,
+    passwordCopied: passwordCopied ?? this.passwordCopied,
   );
 }
 
@@ -321,6 +474,7 @@ class IenSignController extends Notifier<IenSignState> {
       _unlockTimer?.cancel();
       _poll?.cancel();
       _rosterPoll?.cancel();
+      _bookPoll?.cancel();
     });
     ref.listen<AsyncValue<DailyLiveness>>(dailyLivenessControllerProvider, (
       AsyncValue<DailyLiveness>? _,
@@ -352,6 +506,12 @@ class IenSignController extends Notifier<IenSignState> {
   }
 
   Future<void> _load() async {
+    if (args.bookOnly) {
+      // The notarial book link: the document is not this page's business.
+      state = state.copyWith(phase: IenSignPhase.book);
+      _startBook();
+      return;
+    }
     try {
       final SessionAppointment appointment = await ref
           .read(sessionJoinClientProvider)
@@ -388,6 +548,8 @@ class IenSignController extends Notifier<IenSignState> {
 
   /// Re-reads everything after a failed load.
   void reload() {
+    _bookPoll?.cancel();
+    _bookStarted = false;
     state = IenSignState(role: args.role);
     _onLiveness(ref.read(dailyLivenessControllerProvider));
     unawaited(_load());
@@ -452,7 +614,7 @@ class IenSignController extends Notifier<IenSignState> {
       if (await _principalsSigned() && _alive) await _afterLoad();
       return;
     }
-    if (state.phase == IenSignPhase.checking && state.presence != null) {
+    if (_inGate && state.presence != null) {
       await _refreshStatus();
     }
   }
@@ -471,9 +633,25 @@ class IenSignController extends Notifier<IenSignState> {
     state = state.copyWith(presence: status, presenceError: null);
     if (status.gateOpen) {
       _poll?.cancel();
+      if (state.bookStep == IenBookStep.gate) {
+        // The book's second check: the pad opens by itself, as on web.
+        state = state.copyWith(
+          bookStep: IenBookStep.sign,
+          bookGateCleared: true,
+          bookSheetOpen: true,
+          bookFailure: null,
+        );
+        return;
+      }
       state = state.copyWith(phase: IenSignPhase.ready);
     }
   }
+
+  /// The checks (statement, liveness, location, presence) are the ones on screen: the
+  /// document's gate, or the notarial book's second one (IEN-4).
+  bool get _inGate =>
+      state.phase == IenSignPhase.checking ||
+      state.bookStep == IenBookStep.gate;
 
   void tickStatement(bool value) {
     state = state.copyWith(statementTicked: value);
@@ -484,7 +662,7 @@ class IenSignController extends Notifier<IenSignState> {
   void _advance() {
     if (!_alive) return;
     final IenSignState s = state;
-    if (s.phase != IenSignPhase.checking || !s.stepsEnabled) return;
+    if (!_inGate || !s.stepsEnabled) return;
     if (s.liveness != IenLivenessStatus.done) return;
     if (s.location != IenLocationStatus.idle) return;
     unawaited(checkLocation());
@@ -591,6 +769,7 @@ class IenSignController extends Notifier<IenSignState> {
             handingOff: false,
             phase: IenSignPhase.attested,
           );
+          _startBook();
         }
         return;
       }
@@ -749,6 +928,7 @@ class IenSignController extends Notifier<IenSignState> {
         rosterPolling: false,
         notice: null,
       );
+      _startBook();
       return true;
     }
     if (roster.declined) {
@@ -816,5 +996,258 @@ class IenSignController extends Notifier<IenSignState> {
     } finally {
       _reading = false;
     }
+  }
+
+  // ---- The notarial book and the sealed PDF (IEN-4) ----------------------------------
+
+  Timer? _bookPoll;
+  bool _bookStarted = false;
+  bool _readingBook = false;
+
+  EnbSigningClient get _enbClient => ref.read(enbSigningClientProvider);
+
+  /// Starts following the book phase. Idempotent: the signed and attested ends both call
+  /// it, and a reload starts it again.
+  void _startBook() {
+    if (_bookStarted || !_alive) return;
+    _bookStarted = true;
+    state = state.copyWith(bookStep: IenBookStep.loading);
+    _bookPoll?.cancel();
+    _bookPoll = Timer.periodic(ref.read(ienSignPollIntervalProvider), (
+      Timer _,
+    ) {
+      unawaited(_readBook());
+    });
+    unawaited(_readBook());
+  }
+
+  /// Reads the book again now. The page calls it when the app comes back to the front.
+  Future<void> refreshBook() async {
+    if (!_bookStarted || state.bookStep == IenBookStep.notarised) return;
+    if (state.bookStep == IenBookStep.failed) {
+      state = state.copyWith(bookStep: IenBookStep.loading);
+    }
+    await _readBook();
+  }
+
+  Future<void> _readBook() async {
+    if (!_alive || _readingBook || state.bookBusy) return;
+    if (state.bookStep == IenBookStep.notarised) return;
+    _readingBook = true;
+    try {
+      final EnbSigningStatus enb;
+      try {
+        enb = await _enbClient.status(args.appointmentId);
+      } on Object {
+        // A read that fails says nothing once the page has a picture; before that it
+        // offers a retry.
+        if (_alive && state.enb == null) {
+          state = state.copyWith(bookStep: IenBookStep.failed);
+        }
+        return;
+      }
+      if (!_alive) return;
+
+      bool ended = state.ended;
+      try {
+        final SessionAppointment appointment = await ref
+            .read(sessionJoinClientProvider)
+            .sessionAppointment(args.appointmentId);
+        ended = appointment.status == 'ended';
+      } on Object {
+        // Keeps the last answer.
+      }
+      if (!_alive) return;
+
+      MeetingDocumentSigners? roster = state.roster;
+      if (ended || enb.phase == EnbPhase.completed) {
+        roster = await _readSealRoster() ?? roster;
+      }
+      if (!_alive) return;
+      _applyBook(enb: enb, ended: ended, roster: roster);
+    } finally {
+      _readingBook = false;
+    }
+  }
+
+  /// The roster of the booked document, for the sealed PDF and its password.
+  Future<MeetingDocumentSigners?> _readSealRoster() async {
+    try {
+      String documentId = state.documentFileId;
+      if (documentId.isEmpty) {
+        final AppointmentSigning read = await ref
+            .read(ienSigningReaderProvider)
+            .read(args.appointmentId);
+        documentId = read.documentFileId ?? '';
+        if (documentId.isEmpty) return null;
+        if (_alive) state = state.copyWith(documentFileId: documentId);
+      }
+      return await _signing.signers(
+        meetingId: args.appointmentId,
+        documentId: documentId,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  void _applyBook({
+    required EnbSigningStatus enb,
+    required bool ended,
+    required MeetingDocumentSigners? roster,
+  }) {
+    final bool sealed = roster?.notarizedPdfReady ?? false;
+    final IenBookStep before = state.bookStep;
+    final bool hasWork = enb.hasWork;
+    final IenBookStep next;
+    if (ended || sealed) {
+      next = IenBookStep.notarised;
+    } else if (enb.usesProviderSignature) {
+      next = enb.phase == EnbPhase.completed
+          ? IenBookStep.recorded
+          : IenBookStep.nothingToSign;
+    } else if (enb.phase == EnbPhase.completed) {
+      next = IenBookStep.recorded;
+    } else if (enb.phase == EnbPhase.notStarted) {
+      next = IenBookStep.waiting;
+    } else if (!hasWork) {
+      next = state.bookSigned ? IenBookStep.recorded : IenBookStep.waitingTurn;
+    } else if (enb.requiresPresence && !state.bookGateCleared) {
+      next = IenBookStep.gate;
+    } else {
+      next = IenBookStep.sign;
+    }
+
+    state = state.copyWith(
+      enb: enb,
+      ended: ended,
+      roster: roster,
+      bookStep: next,
+      // The pad opens on the way in, once. Closing it leaves a button.
+      bookSheetOpen: next == IenBookStep.sign
+          ? (before == IenBookStep.sign ? state.bookSheetOpen : true)
+          : false,
+    );
+
+    if (next == IenBookStep.gate && before != IenBookStep.gate) {
+      _enterGate();
+    }
+    if (next == IenBookStep.notarised) _bookPoll?.cancel();
+  }
+
+  /// Starts the second presence check from the top, on the same steps as the document's.
+  void _enterGate() {
+    _poll?.cancel();
+    state = state.copyWith(
+      location: IenLocationStatus.idle,
+      locationFailure: null,
+      presence: null,
+      presenceError: null,
+      capturing: false,
+    );
+    _advance();
+  }
+
+  void openBookSheet() {
+    if (state.bookStep != IenBookStep.sign) return;
+    state = state.copyWith(bookSheetOpen: true, bookFailure: null);
+  }
+
+  void closeBookSheet() {
+    state = state.copyWith(bookSheetOpen: false, bookFailure: null);
+  }
+
+  /// Signs the notarial book entry, and with it every entry this signer owes.
+  Future<void> signBook(String requestId, QSignature? signature) async {
+    if (state.bookBusy) return;
+    state = state.copyWith(bookBusy: true, bookFailure: null);
+    try {
+      String? image;
+      if (signature != null) {
+        image = await encodeSignatureAsPngDataUrl(signature);
+        if (image == null) {
+          if (_alive) {
+            state = state.copyWith(
+              bookBusy: false,
+              bookFailure: const IenBookSignatureLost(),
+            );
+          }
+          return;
+        }
+      }
+      final EnbSigningStatus after = await _enbClient.sign(
+        meetingId: args.appointmentId,
+        requestId: requestId,
+        acknowledgment: EnbAcknowledgment.text,
+        signatureImageData: image,
+      );
+      if (!_alive) return;
+      state = state.copyWith(bookBusy: false, bookSigned: true);
+      _applyBook(enb: after, ended: state.ended, roster: state.roster);
+      unawaited(_readBook());
+    } on Object catch (error) {
+      if (!_alive) return;
+      state = state.copyWith(bookBusy: false, bookFailure: error);
+      await _gateStillOpen();
+    }
+  }
+
+  /// After a refused sign call: if the server's gate has closed (the notary's location
+  /// goes stale after 15 minutes), run the check again instead of leaving the pad stuck.
+  Future<void> _gateStillOpen() async {
+    if (state.enb?.requiresPresence != true) return;
+    try {
+      final PresenceStatus status = await _presence.status(args.appointmentId);
+      if (!_alive || status.gateOpen) return;
+      state = state.copyWith(
+        bookStep: IenBookStep.gate,
+        bookGateCleared: false,
+        bookSheetOpen: false,
+      );
+      _enterGate();
+    } on Object {
+      // The refusal on screen is the answer; the next poll asks again.
+    }
+  }
+
+  /// Fetches the sealed PDF to a private file and puts its password on the clipboard.
+  /// Null on failure, which is on the state.
+  Future<({String path, String? password})?> openSealed() async {
+    if (state.sealedBusy || !state.sealedReady) return null;
+    final String documentId = state.documentFileId;
+    if (documentId.isEmpty) return null;
+    state = state.copyWith(sealedBusy: true, sealedFailure: null);
+    try {
+      final List<int> bytes = await _signing.notarizedPdf(
+        meetingId: args.appointmentId,
+        documentId: documentId,
+      );
+      final String path = await ref.read(ienSealedFileWriterProvider)(
+        documentId,
+        bytes,
+      );
+      final String? password = state.sealedPassword;
+      if (password != null) {
+        await ref.read(clipboardWriterProvider).copy(password);
+      }
+      if (!_alive) return null;
+      state = state.copyWith(
+        sealedBusy: false,
+        passwordCopied: password != null ? true : state.passwordCopied,
+      );
+      return (path: path, password: password);
+    } on Object catch (error) {
+      if (_alive) {
+        state = state.copyWith(sealedBusy: false, sealedFailure: error);
+      }
+      return null;
+    }
+  }
+
+  Future<void> copyPassword() async {
+    final String? password = state.sealedPassword;
+    if (password == null) return;
+    await ref.read(clipboardWriterProvider).copy(password);
+    if (_alive) state = state.copyWith(passwordCopied: true);
   }
 }
