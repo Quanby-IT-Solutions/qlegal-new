@@ -396,6 +396,13 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
+/** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
+export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	previousFileObjectId: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
+})
+
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
@@ -458,6 +465,7 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

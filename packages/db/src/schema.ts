@@ -115,6 +115,17 @@ export const users = createTable(
 		/** Super-admin verification bypass; real KYC verification is stored on profile/global identity rows. */
 		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 		/**
+		 * Admin-assigned account tier. Enterprise lawyers/ENPs can be surfaced in
+		 * consultation-oriented views without changing their platform role.
+		 */
+		accountTier: t
+			.text("account_tier")
+			.notNull()
+			.default("normal")
+			.$type<"normal" | "enterprise">(),
+		/** Brand/front door where the account first signed up; used for brand-safe background work. */
+		signupBrand: t.text("signup_brand"),
+		/**
 		 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 		 * Kept for backfill; no longer written by presence heartbeats.
 		 */
@@ -1912,9 +1923,12 @@ export const enpProfiles = createTable(
 		ibpNo: t.text("ibp_no"),
 		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
 		ibpDate: t.text("ibp_date"),
+		ibpChapter: t.text("ibp_chapter"),
+		mcleStatus: t.text("mcle_status").$type<"newly_admitted" | "practicing">(),
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		ulasCompliance: t.text("ulas_compliance"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -5417,6 +5431,7 @@ export const dmMessages = createTable(
 			.default("text")
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
+		dedupeKey: t.text("dedupe_key"),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -5424,6 +5439,9 @@ export const dmMessages = createTable(
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 
