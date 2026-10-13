@@ -55,6 +55,7 @@ import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-cer
 import {
 	EnpAccountStatusBento,
 	EnpActivityBento,
+	EnpWorkspaceBento,
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
@@ -516,8 +517,26 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
-			{/* Activity statistics + account status */}
+			{/* My workspace, then activities + account status */}
 			<div className="space-y-8">
+				<EnpWorkspaceBento
+					appointmentsLoading={apptQ.isPending}
+					pendingRequests={pendingCount}
+					verificationRequired={profile.identityStatus !== "verified"}
+					verificationLabel={identityStatusLabel(profile.identityStatus)}
+					organizationName={profile.subOrgName}
+					profileHref={profilePath(profile.role)}
+					icons={{
+						workspace: Calendar03FreeIcons,
+						actionRequired: Message01FreeIcons,
+						quickActions: CheckmarkCircleFreeIcons,
+						appointments: CalendarUserFreeIcons,
+						notarialBook: StampFreeIcons,
+						messages: Message01FreeIcons,
+						profile: UserCircleFreeIcons,
+					}}
+				/>
+
 				{profile.role === "enp" ? (
 					<EnpActivityBento
 						appointmentsLoading={apptQ.isPending}

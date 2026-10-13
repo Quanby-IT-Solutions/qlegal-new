@@ -16,6 +16,9 @@ export default function PrivacyPolicyPage() {
 			document={PRIVACY_POLICY}
 			relatedHref={"/terms-of-use" as Route}
 			relatedLabel="Terms of Use"
+			supportEmail="support@notario.ph"
+			dpoEmail="dpo@notario.ph"
+			compactHeading
 		/>
 	)
 }

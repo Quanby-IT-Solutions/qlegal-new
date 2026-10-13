@@ -1,3 +1,5 @@
+import { DEFAULT_BRAND_ID, type Brand } from "@/common/brand/brand"
+import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
 import type { TransactionalEmailTemplate } from "./email-adapter"
@@ -28,23 +30,72 @@ function escapeHtml(input: string): string {
 		.replaceAll("'", "&#39;")
 }
 
-function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp") {
+function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp", brand: Brand) {
+	// The short name, not the lockup: these read inside sentences, where "NotarioPH by
+	// Qlegal account" would be said three times in one paragraph.
+	const label = brand.shortName
 	if (template === "login_mfa_otp") {
 		return {
 			title: "Verify Your Login",
-			tagline: "Secure sign-in to your QLegal account",
-			subject: "Your QLegal login code",
-			intro:
-				"We received a request to sign in to your QLegal account. To continue, enter the 6-digit verification code below. For your security, this code is required to complete your sign-in.",
+			tagline: `Secure sign-in to your ${label} account`,
+			subject: `Your ${label} login code`,
+			intro: `We received a request to sign in to your ${label} account. To continue, enter the 6-digit verification code below. For your security, this code is required to complete your sign-in.`,
+			security: `This code is confidential. ${label} will never ask you to share it. If you didn't request this code, you can safely ignore this email.`,
+			securityHtml: `This code is confidential. ${label} will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.`,
 		}
 	}
 	return {
-		title: "Verify Your Email Address",
-		tagline: "Thank you for registering with QLegal",
-		subject: "Verify your email — QLegal",
-		intro:
-			"Welcome to QLegal! To complete your registration and secure your account, please verify your email address using the 6-digit code below.",
+		title: "Verify Your Email",
+		tagline: `Thank you for registering with ${label}`,
+		subject: `Verify your email — ${label}`,
+		intro: `Welcome to ${brand.name}! To complete your registration and secure your account, please verify your email address using the 6-digit code below.`,
+		security: `This code is confidential. ${label} will never ask you to share it. If you didn't request this code, you can safely ignore this email.`,
+		securityHtml: `This code is confidential. ${label} will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.`,
 	}
+}
+
+/**
+ * The brand an email is being rendered for (`SET-3`).
+ *
+ * **Explicit vars first, then the request.** A caller that knows whose mail this is — the
+ * welcome, which has already resolved the recipient's brand — passes it; everything else is
+ * rendered inside the request that triggered it, where the async store already holds the
+ * door the user came through. Neither is available for a queued send, and then it falls
+ * back to the brand the product shipped as.
+ *
+ * This is why no sender had to change to get the right wordmark: every template that draws
+ * one reads it from here.
+ */
+function brandForRender(vars: Vars): Brand {
+	const live = currentBrand()
+	const explicit = {
+		name: String(vars.brandName ?? "").trim(),
+		operator: String(vars.brandOperator ?? "").trim(),
+		appUrl: String(vars.appUrl ?? "").trim(),
+		logoPath: String(vars.logoPath ?? "").trim(),
+	}
+	// **The deployment's env describes the deployment's own brand.** `PUBLIC_APP_URL` is one
+	// value and this process serves both front doors: right for the default brand — and what
+	// keeps local mail pointing at localhost — silently wrong for the white label, which
+	// carries its own. That is also what serves its logo from the origin its sender domain
+	// matches, which Gmail weighs.
+	const appUrl = explicit.appUrl || (live.id === DEFAULT_BRAND_ID ? publicAppUrl() : live.appUrl)
+	return {
+		...live,
+		appUrl,
+		...(explicit.name ? { name: explicit.name, shortName: explicit.name } : {}),
+		...(explicit.operator ? { operator: explicit.operator } : {}),
+		...(explicit.logoPath ? { logoPath: explicit.logoPath } : {}),
+	}
+}
+
+/** The origin a brand's mail points at: its links and its wordmark. */
+function brandOrigin(brand: Brand): string {
+	return (brand.appUrl || publicAppUrl()).replace(/\/$/, "")
+}
+
+function brandLogoUrl(brand: Brand): string {
+	return `${brandOrigin(brand)}${brand.logoPath}`
 }
 
 function firstName(raw: string): string {
@@ -61,9 +112,10 @@ function renderOtpEmail(
 	const expiresMinutes = String(vars.expiresMinutes ?? "5").trim()
 	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
 	const safeOtp = otp.replace(/\D+/g, "")
-	const copy = otpEmailCopy(template)
+	const brand = brandForRender(vars)
+	const copy = otpEmailCopy(template, brand)
 	const name = firstName(String(vars.name ?? ""))
-	const logoUrl = `${publicAppUrl()}/qlegal_long.png`
+	const logoUrl = brandLogoUrl(brand)
 	const year = new Date().getFullYear()
 
 	const text = [
@@ -78,9 +130,9 @@ function renderOtpEmail(
 		`This code expires in ${expiresMinutes} minutes.`,
 		"",
 		"Security Notice:",
-		"This code is confidential. QLegal will never ask you to share it. If you didn't request this code, you can safely ignore this email.",
+		copy.security,
 		"",
-		`© ${year} Quanby Legal. All rights reserved.`,
+		`© ${year} ${brand.operator}. All rights reserved.`,
 	].join("\n")
 
 	// Table-based layout + inline styles for broad email client compatibility.
@@ -107,7 +159,7 @@ function renderOtpEmail(
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="Quanby Legal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="${escapeHtml(brand.name)}" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
@@ -165,7 +217,7 @@ function renderOtpEmail(
                               🔒 Security Notice
                             </div>
                             <div style="margin-top:6px; font-size:12px; line-height:1.6; color:${BRAND.muted};">
-                              This code is confidential. QLegal will never ask you to share it over the phone, email, or chat. If you didn't request this code, you can safely ignore this email.
+                              ${escapeHtml(copy.securityHtml)}
                             </div>
                           </td>
                         </tr>
@@ -183,7 +235,7 @@ function renderOtpEmail(
                     <td style="padding:24px 32px 28px 32px;">
                       <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
                       <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
-                        © ${year} Quanby Legal. All rights reserved.<br>
+                        © ${year} ${escapeHtml(brandForRender(vars).operator)}. All rights reserved.<br>
                         <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
                         <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
@@ -205,14 +257,20 @@ function renderOtpEmail(
 
 function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
-	const appUrl = publicAppUrl()
-	const logoUrl = `${publicAppUrl()}/qlegal_long.png`
+	// **The door this user came through, not the one the process was started with**
+	// (`SET-3`). One backend serves both brands, so `publicAppUrl()` and the QLegal wordmark
+	// were sending NotarioPH users mail that named the wrong product and linked to the wrong
+	// site. The caller passes what it knows; the old values remain the fallback.
+	const brand = brandForRender(vars)
+	const brandName = brand.name
+	const brandOperator = brand.operator
+	const appUrl = brandOrigin(brand)
+	const logoUrl = brandLogoUrl(brand)
 	const year = new Date().getFullYear()
-	const subject = "Welcome to Quanby Legal"
-	const title = "Welcome to Quanby Legal"
+	const subject = `Welcome to ${brandName}`
+	const title = `Welcome to ${brandName}`
 	const tagline = "Thank you for signing up"
-	const intro =
-		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
+	const intro = `Thanks for joining ${brand.shortName}. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more.`
 	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
 
 	const text = [
@@ -227,7 +285,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 		"",
 		`Get started: ${appUrl}`,
 		"",
-		`© ${year} Quanby Legal. All rights reserved.`,
+		`© ${year} ${brandOperator}. All rights reserved.`,
 	].join("\n")
 
 	const html = `<!doctype html>
@@ -253,7 +311,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 
                   <tr>
                     <td align="center" style="padding:30px 32px 6px 32px;">
-                      <img src="${escapeHtml(logoUrl)}" width="200" alt="Quanby Legal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="${escapeHtml(brandName)}" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
                     </td>
                   </tr>
                   <tr>
@@ -298,7 +356,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
                   <tr>
                     <td align="center" style="padding:28px 32px 4px 32px;">
                       <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${BRAND.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
-                        Open Quanby Legal
+                        Open ${escapeHtml(brandName)}
                       </a>
                     </td>
                   </tr>
@@ -313,7 +371,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
                     <td style="padding:24px 32px 28px 32px;">
                       <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
                       <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
-                        © ${year} Quanby Legal. All rights reserved.<br>
+                        © ${year} ${escapeHtml(brandOperator)}. All rights reserved.<br>
                         <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
                         &nbsp;&nbsp;|&nbsp;&nbsp;
                         <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Use</a>
@@ -340,11 +398,13 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
-	const subject = subjectFallback ?? "Create your Quanby Legal sub-organization admin account"
+	const subject =
+		subjectFallback ??
+		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited to administer ${orgName} on Quanby Legal.`,
+		`You have been invited to administer ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Create your account with this email (or open the invite link):",
 		registerUrl,
 		"",
@@ -361,7 +421,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your admin account</h1>
               </td>
             </tr>
@@ -395,11 +455,12 @@ function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): Rende
 	const registerUrl =
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
-	const subject = subjectFallback ?? "Create your Quanby Legal secretary account"
+	const subject =
+		subjectFallback ?? `Create your ${brandForRender(vars).shortName} secretary account`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited as ${roleLabel} for ${orgName} on Quanby Legal.`,
+		`You have been invited as ${roleLabel} for ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Create your account with this email, or continue with Google using the same address:",
 		registerUrl,
 		"",
@@ -414,7 +475,7 @@ function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): Rende
           <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Create your secretary account</h1>
               </td>
             </tr>
@@ -446,11 +507,11 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your law firm"
 	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Join your law firm on Quanby Legal"
+	const subject = subjectFallback ?? `Join your law firm on ${brandForRender(vars).shortName}`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`You have been invited to join ${orgName} on Quanby Legal.`,
+		`You have been invited to join ${orgName} on ${brandForRender(vars).shortName}.`,
 		"Accept the invite using this link (expires in 7 days):",
 		inviteUrl,
 		"",
@@ -507,13 +568,14 @@ function renderEnpTokenGrantDecisionEmail(
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "Reset your QLegal password"
+	const brand = brandForRender(vars)
+	const subject = subjectFallback ?? `Reset your ${brand.shortName} password`
 	const text = [
-		"Reset your QLegal password",
+		`Reset your ${brand.shortName} password`,
 		"",
 		`Hello ${name},`,
 		"",
-		"We received a request to reset the password for your QLegal account.",
+		`We received a request to reset the password for your ${brand.shortName} account.`,
 		"This works whether you sign in with email or Google.",
 		"",
 		"Set a new password using this link (expires in 1 hour):",
@@ -533,13 +595,13 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Reset your password</h1>
               </td>
             </tr>
             <tr>
               <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
-                Hello ${escapeHtml(name)}, we received a request to reset the password for your QLegal account.
+                Hello ${escapeHtml(name)}, we received a request to reset the password for your ${escapeHtml(brand.shortName)} account.
                 This works whether you sign in with email or Google. The link expires in 1 hour.
               </td>
             </tr>
@@ -601,7 +663,7 @@ function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): R
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(brandForRender(vars).name)}</div>
                 <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">Your support ticket status was updated</h1>
               </td>
             </tr>
@@ -680,7 +742,7 @@ function renderNoticeEmail(args: {
 		...(args.cta ? ["", `${args.cta.label}: ${args.cta.url}`] : []),
 		...(args.footerNote ? ["", args.footerNote] : []),
 		"",
-		`© ${year} Quanby Legal. All rights reserved.`,
+		`© ${year} ${escapeHtml(currentBrand().operator)}. All rights reserved.`,
 	].join("\n")
 
 	const html = `<!doctype html>
@@ -700,7 +762,7 @@ function renderNoticeEmail(args: {
             </tr>
             <tr>
               <td style="padding:28px 32px 8px 32px;">
-                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">${escapeHtml(currentBrand().name)}</div>
                 <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;">${escapeHtml(args.heading)}</h1>
               </td>
             </tr>
@@ -756,7 +818,7 @@ function renderNoticeEmail(args: {
               <td style="padding:24px 32px 28px 32px;">
                 <div style="height:1px;background:${BRAND.border};line-height:1px;font-size:0;">&nbsp;</div>
                 <div style="margin-top:16px;text-align:center;font-size:12px;line-height:1.7;color:${BRAND.muted};">
-                  &copy; ${year} Quanby Legal. All rights reserved.<br>
+                  &copy; ${year} ${escapeHtml(currentBrand().operator)}. All rights reserved.<br>
                   <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Privacy Policy</a>
                   &nbsp;&nbsp;|&nbsp;&nbsp;
                   <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted};text-decoration:underline;">Terms of Use</a>

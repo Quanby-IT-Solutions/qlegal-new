@@ -5,7 +5,7 @@ import type Mail from "nodemailer/lib/mailer"
 import { env } from "@/config/env.config"
 
 import {
-	TRANSACTIONAL_EMAIL_SUBJECTS,
+	transactionalSubject,
 	type EmailAdapter,
 	type EmailAttachment,
 	type TransactionalEmailTemplate,
@@ -34,8 +34,11 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		return this.transporter
 	}
 
-	private formatFrom(): string {
-		const name = env.EMAIL_FROM_NAME?.trim() || "Quanby Legal"
+	private formatFrom(fromName?: string): string {
+		// The brand of the message when the caller knows it, the env when nobody does
+		// (`SET-3`): one backend serves both front doors, so a single env name signed mail
+		// to NotarioPH users as Quanby Legal.
+		const name = fromName?.trim() || env.EMAIL_FROM_NAME?.trim() || "Quanby Legal"
 		const isGmail = env.EMAIL_HOST?.toLowerCase().includes("gmail") ?? false
 		// Gmail app passwords require the authenticated mailbox as From.
 		const address = isGmail
@@ -51,6 +54,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		opts?: {
 			html?: string
 			attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
+			fromName?: string
 		}
 	) {
 		if (!isSmtpEmailConfigured()) {
@@ -60,7 +64,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
 
 		try {
 			const info = await this.getTransporter().sendMail({
-				from: this.formatFrom(),
+				from: this.formatFrom(opts?.fromName),
 				to,
 				subject,
 				text,
@@ -79,14 +83,15 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		to: string,
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>,
-		opts?: { attachments?: EmailAttachment[] }
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
 		const rendered = renderTransactionalEmail(template, vars, {
-			subjectFallback: TRANSACTIONAL_EMAIL_SUBJECTS[template],
+			subjectFallback: transactionalSubject(template),
 		})
 		await this.deliver(to, rendered.subject, rendered.text, {
 			...(rendered.html ? { html: rendered.html } : {}),
 			...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+			...(opts?.fromName ? { fromName: opts.fromName } : {}),
 		})
 	}
 

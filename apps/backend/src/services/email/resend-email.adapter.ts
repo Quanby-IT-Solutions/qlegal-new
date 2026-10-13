@@ -3,12 +3,25 @@ import { Injectable, Logger } from "@nestjs/common"
 import { env } from "@/config/env.config"
 
 import {
-	TRANSACTIONAL_EMAIL_SUBJECTS,
+	transactionalSubject,
 	type EmailAdapter,
 	type EmailAttachment,
 	type TransactionalEmailTemplate,
 } from "./email-adapter"
 import { renderTransactionalEmail } from "./transactional-templates"
+
+/**
+ * `"Name" <address>` with the brand's name in front of the verified sender (`SET-3`).
+ *
+ * The address must stay whatever Resend has verified; only the display name changes, and
+ * only when a caller knows which brand the message is for.
+ */
+function brandedFrom(from: string, fromName?: string): string {
+	const name = fromName?.trim()
+	if (!name) return from
+	const address = from.match(/<([^>]+)>/)?.[1]?.trim() ?? from.trim()
+	return `"${name}" <${address}>`
+}
 
 @Injectable()
 export class ResendEmailAdapter implements EmailAdapter {
@@ -36,16 +49,17 @@ export class ResendEmailAdapter implements EmailAdapter {
 		to: string,
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>,
-		opts?: { attachments?: EmailAttachment[] }
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
 		const key = env.RESEND_API_KEY
 		if (!key) {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
 			return
 		}
-		const from = this.fromAddress()
+		// The verified sender stays; only the name in front of it is the brand's (`SET-3`).
+		const from = brandedFrom(this.fromAddress(), opts?.fromName)
 		const rendered = renderTransactionalEmail(template, vars, {
-			subjectFallback: TRANSACTIONAL_EMAIL_SUBJECTS[template],
+			subjectFallback: transactionalSubject(template),
 		})
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",

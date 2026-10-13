@@ -5,10 +5,11 @@ import Image from "next/image"
 import Link from "next/link"
 import {
 	ArrowRight01Icon,
-	Building03Icon,
+	Calendar03Icon,
 	Coins01Icon,
+	LaptopIcon,
+	PresentationBarChart01Icon,
 	ThumbsUpIcon,
-	UserGroupIcon,
 	UserIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -17,30 +18,29 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { ConnectedPhilippinesAccent } from "@/features/home/connected-philippines-accent"
 import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
-import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { notarioEvents } from "@/features/home/lib/notario-events"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const networkNodes = [
 	{
 		icon: UserIcon,
-		title: "Consumers",
-		subtitle: "Individuals and families",
+		title: "Webinars",
+		subtitle: "Platform walkthrough and onboarding",
 	},
 	{
-		icon: null,
-		title: "NotarioPH by QLegal",
-		subtitle: "Trusted Digital Notarization Platform",
-		isBrand: true,
+		icon: LaptopIcon,
+		title: "Online Training Sessions",
+		subtitle: "Online hands-on training",
 	},
 	{
-		icon: UserGroupIcon,
-		title: "Electronic Notary Publics (ENPs)",
-		subtitle: "Commissioned and verified professionals",
+		icon: PresentationBarChart01Icon,
+		title: "Onsite Training Schedule",
+		subtitle: "Enterprise onsite training",
 	},
 	{
-		icon: Building03Icon,
-		title: "Law Firms • Banks • Real Estate • Government",
-		subtitle: "A more connected legal ecosystem",
+		icon: Calendar03Icon,
+		title: "Join us at these events",
+		subtitle: "Meet the NotarioPH team and discover what’s next",
 	},
 ] as const
 
@@ -97,71 +97,9 @@ export function NetworkSection() {
 					</div>
 				</div>
 
-				<ol className="mt-12 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4 lg:gap-6">
-					{networkNodes.map((node, index) => (
-						<li key={node.title} className="relative min-w-0">
-							{index < networkNodes.length - 1 ? (
-								<span
-									className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
-									aria-hidden
-								>
-									<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
-									<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
-								</span>
-							) : null}
-
-							<MotionEffect
-								inView
-								fade
-								slide={{ direction: "up", offset: 22 }}
-								delay={index * 0.05}
-								transition={{ duration: 0.45, ease: "easeOut" }}
-								className="h-full"
-							>
-								<div
-									className={cn(
-										"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
-										landingCardHoverClassName
-									)}
-								>
-									{"isBrand" in node && node.isBrand ? (
-										<div className="mb-2 aspect-square w-[7.5rem] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
-											<NotarioPhLogo href={null} size="lg" variant="orbit" className="size-full" />
-										</div>
-									) : (
-										<span className="mb-2 flex aspect-square w-[7.5rem] items-center justify-center text-[var(--brand-royal)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] sm:mb-3 sm:w-[8.75rem]">
-											{node.icon ? (
-												<HugeiconsIcon
-													icon={node.icon}
-													strokeWidth={1.75}
-													className="size-12 sm:size-14"
-													aria-hidden
-												/>
-											) : null}
-										</span>
-									)}
-									{"isBrand" in node && node.isBrand ? (
-										<span className="sr-only">{node.title}</span>
-									) : (
-										<h3 className="text-base font-bold tracking-tight text-[var(--brand-navy)] sm:text-lg dark:text-white">
-											{node.title}
-										</h3>
-									)}
-									<p
-										className={cn(
-											"mt-1 leading-relaxed",
-											"isBrand" in node && node.isBrand
-												? "text-sm font-medium text-[var(--brand-navy)]/80 dark:text-white/80"
-												: "text-muted-foreground text-xs sm:text-sm"
-										)}
-									>
-										{node.subtitle}
-									</p>
-								</div>
-							</MotionEffect>
-						</li>
-					))}
-				</ol>
+				<div className="mt-12">
+					<EventsGrid />
+				</div>
 
 				<div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
 					<MotionEffect
@@ -250,5 +188,113 @@ export function NetworkSection() {
 				</div>
 			</div>
 		</section>
+	)
+}
+
+export function EventsGrid() {
+	return (
+		<ol className="grid gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-3 lg:gap-6">
+			{networkNodes.map((node, index) => (
+				<li
+					key={node.title}
+					className={cn(
+						"relative min-w-0",
+						index === networkNodes.length - 1 && "sm:col-span-3 lg:col-span-3"
+					)}
+				>
+					{index < networkNodes.length - 2 ? (
+						<span
+							className="pointer-events-none absolute top-1/2 left-full z-20 hidden h-0.5 w-6 -translate-y-1/2 lg:block"
+							aria-hidden
+						>
+							<span className="absolute inset-y-0 right-2 left-0 my-auto h-0.5 rounded-full bg-[var(--brand-royal)] dark:bg-[var(--brand-royal-soft)]" />
+							<span className="absolute top-1/2 right-0 size-0 -translate-y-1/2 border-y-[7px] border-l-[11px] border-y-transparent border-l-[var(--brand-royal)] dark:border-l-[var(--brand-royal-soft)]" />
+						</span>
+					) : null}
+
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 22 }}
+						delay={index * 0.05}
+						transition={{ duration: 0.45, ease: "easeOut" }}
+						className="h-full"
+					>
+						<div
+							className={cn(
+								"group border-border/60 bg-background flex h-full w-full flex-col items-center rounded-2xl border px-4 py-5 text-center sm:px-5 sm:py-6",
+								landingCardHoverClassName
+							)}
+						>
+							<span className="mb-3 flex size-16 items-center justify-center rounded-2xl bg-[var(--brand-royal)]/8 text-[var(--brand-royal)] sm:size-20">
+								<HugeiconsIcon
+									icon={node.icon}
+									strokeWidth={1.75}
+									className="size-10 sm:size-12"
+									aria-hidden
+								/>
+							</span>
+							<h3 className="text-lg font-bold tracking-tight text-[var(--brand-navy)] dark:text-white">
+								{node.title}
+							</h3>
+							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{node.subtitle}</p>
+							{index === networkNodes.length - 1 ? (
+								<ul className="mt-4 grid w-full gap-4 text-left lg:grid-cols-2">
+									{notarioEvents.map(event => (
+										<li
+											key={event.id}
+											className="grid items-start gap-4 rounded-xl border border-[var(--brand-royal)]/15 bg-[var(--brand-royal)]/5 p-4 sm:grid-cols-[7rem_minmax(0,1fr)]"
+										>
+											<a
+												href="#notarioph-events"
+												className="mx-auto block w-28 overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
+												aria-label={`View poster: ${event.title}`}
+											>
+												<Image
+													src={event.src}
+													alt={event.alt}
+													width={event.width}
+													height={event.height}
+													sizes="112px"
+													className="h-auto w-full"
+												/>
+											</a>
+											<div className="min-w-0">
+												<p className="text-xs font-semibold text-[var(--brand-royal)]">
+													{event.category}
+												</p>
+												<h4 className="mt-1 text-lg font-bold text-[var(--brand-navy)] dark:text-white">
+													{event.title}
+												</h4>
+												<time dateTime={event.date} className="mt-2 block text-sm font-semibold">
+													{event.dateLabel}
+												</time>
+												{event.time ? (
+													<p className="text-muted-foreground mt-1 text-sm">{event.time}</p>
+												) : null}
+												{event.location ? (
+													<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+														{event.location}
+													</p>
+												) : null}
+											</div>
+										</li>
+									))}
+								</ul>
+							) : null}
+							{index === networkNodes.length - 1 ? (
+								<a
+									href="#notarioph-events"
+									className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--brand-royal)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+								>
+									View event posters{" "}
+									<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" aria-hidden />
+								</a>
+							) : null}
+						</div>
+					</MotionEffect>
+				</li>
+			))}
+		</ol>
 	)
 }

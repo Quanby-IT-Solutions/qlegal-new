@@ -21,8 +21,8 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 	effectiveDate: "August 6, 2026",
 	intro: [
 		"Welcome! Thank you for choosing NotarioPH by QLegal.",
-		'Please read these Terms of Use carefully. They govern your access to and use of the NotarioPH by QLegal electronic notarization platform of Quanby Solutions Inc., including the NotarioPH by QLegal website, dashboard, mobile applications, APIs, electronic notarization services, identity verification services, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").',
-		'These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc., doing business as NotarioPH by QLegal ("NotarioPH by QLegal," "Quanby," "we," "our," or "us") and every person or entity accessing or using the NotarioPH by QLegal electronic notarization platform (the "Platform").',
+		'Please read these Terms of Use carefully. They govern your access to and use of the NotarioPH by QLegal electronic notarization network which uses QLegal Electronic Notarization Facility of Quanby Solutions Inc operated by INNOVATECH SOLUTIONS CORPORATION, including the NotarioPH by QLegal website, dashboard, mobile applications, APIs, electronic notarization services, identity verification services, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").',
+		'These General Terms of Use ("General Terms") constitute a legally binding agreement between INNOVATECH SOLUTIONS CORPORATION, doing business as NotarioPH by  QLegal ("NotarioPH," "NotarioPH by QLegal" "we," "our," or "us") and every person or entity accessing or using the NotarioPH by QLegal electronic notarization network platform (the "Platform").',
 		'These General Terms govern the use of the Platform, including electronic notarization services; electronic signature services; identity verification services; Know Your Customer (KYC) procedures; document preparation and management; video conferencing for remote notarization; electronic notarial books; audit trails; timestamping; Digital notarial certificates; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered by NotarioPH by QLegal (collectively, the "Services").',
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
@@ -255,7 +255,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 					title: "Taxes and refunds",
 					paragraphs: [
 						"Unless otherwise stated, fees are exclusive of applicable taxes.",
-						"Payments are generally non-refundable except where required by Philippine law or expressly provided by NotarioPH by QLegal.",
+						"Payments are generally non-refundable except where required by Philippine law or expressly provided by Quanby Legal.",
 					],
 				},
 			],
@@ -287,7 +287,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				},
 				{
 					title: "Further details",
-					paragraphs: ["Further details are contained in the NotarioPH by QLegal Privacy Notice."],
+					paragraphs: ["Further details are contained in the Quanby Legal Privacy Notice."],
 				},
 			],
 		},
@@ -341,7 +341,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XIV — LIMITATION OF LIABILITY",
 			paragraphs: [
-				"To the fullest extent permitted by Philippine law, NotarioPH by QLegal shall not be liable for any:",
+				"To the fullest extent permitted by Philippine law, Quanby Legal shall not be liable for any:",
 			],
 			bullets: [
 				"indirect damages;",
@@ -365,7 +365,9 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART XV — SUSPENSION AND TERMINATION",
-			paragraphs: ["NotarioPH by QLegal may suspend or terminate access to the Platform if a User:"],
+			paragraphs: [
+				"NotarioPH by QLegal may suspend or terminate access to the Platform if a User:",
+			],
 			bullets: [
 				"violates these General Terms;",
 				"submits fraudulent information;",
@@ -389,7 +391,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				"These General Terms shall be governed by the laws of the Republic of the Philippines.",
 				"The parties agree to first attempt to resolve disputes through good-faith negotiations.",
 				"If the dispute cannot be resolved amicably within thirty (30) days, either party may submit the matter to mediation or arbitration where mutually agreed.",
-				"If litigation becomes necessary, the parties agree that the proper courts of Legazpi City, Albay, or, if designated by NotarioPH by QLegal in the applicable service agreement, the proper courts of City of Manila, shall have exclusive jurisdiction, subject to applicable Philippine procedural law.",
+				"If litigation becomes necessary, the parties agree that the proper courts of Taguig City, Metro Manila, or, if designated by NotarioPH by QLegal in the applicable service agreement, the proper courts of City of Taguig, shall have exclusive jurisdiction, subject to applicable Philippine procedural law.",
 			],
 		},
 		{
@@ -421,11 +423,10 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		{
 			title: "PART XXI — CONTACT INFORMATION",
 			paragraphs: [
-				"Quanby Solutions, Inc.",
-				"NotarioPH by QLegal",
-				"Email: support@quanbyit.com",
-				"Data Protection Officer: dpo@quanbyit.com",
-				"Website: www.quanbylegal.com",
+				"NOTARIOPH BY QLEGAL (INNOVATECH SOLUTIONS CORPORATION)",
+				"Email: support@notario.ph",
+				"Data Protection Officer: dpo@notario.ph",
+				"Website: www.notario.ph",
 			],
 		},
 		{

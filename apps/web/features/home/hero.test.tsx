@@ -14,7 +14,7 @@ describe("Hero", () => {
 			"href",
 			"/login"
 		)
-		expect(screen.getByRole("link", { name: /find an enp/i })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: /find a notary/i })).toHaveAttribute(
 			"href",
 			"/consultation?purpose=notarization"
 		)

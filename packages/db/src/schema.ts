@@ -30,6 +30,16 @@ export const users = createTable("users", t => ({
 		>(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+	/**
+	 * The brand this account was first seen on (`qlegal` | `notarioph`); null predates the
+	 * stamp.
+	 *
+	 * **A fallback, not an owner.** One database serves both front doors and `email` is
+	 * unique across it, so the same person can sign in at either — the brand of anything
+	 * being written is the request's. This is only consulted when there is no request:
+	 * a cron, a webhook, a queued email.
+	 */
+	signupBrand: t.text("signup_brand"),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
@@ -5156,11 +5166,25 @@ export const dmMessages = createTable(
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+		/**
+		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
+		 * follows it. Null for everything a person typed.
+		 *
+		 * **The identity of the message, which its words are not.** One-shot system DMs used
+		 * to be deduped by exact `content`, so editing the text re-delivered the message to
+		 * every user who already had it: a typo fix, a punctuation change, or naming the
+		 * brand the user actually signed up under would each have greeted everyone a second
+		 * time.
+		 */
+		dedupeKey: t.text("dedupe_key"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 

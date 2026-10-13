@@ -50,6 +50,24 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("@/utils/quanby-legal-system-user", () => ({
+	getOrCreateQuanbyLegalSystemUserId: jest.fn(async () => "system-1"),
+	isQuanbyLegalSystemUserId: jest.fn((id: string) => id === "system-1"),
+}))
+
+jest.mock("@/common/brand/brand-account", () => ({
+	brandForUser: jest.fn(async () => ({
+		id: "notarioph",
+		name: "NotarioPH",
+		operator: "Quanby Legal",
+		appUrl: "https://notario.ph",
+		logoPath: "/notarioph_long.png",
+		emailFromName: "NotarioPH",
+		supportEmail: "support@notario.ph",
+	})),
+	stampSignupBrand: jest.fn(async () => undefined),
+}))
+
 jest.mock("./lib/assert-client-ena-dm-allowed", () => ({
 	assertClientEnaDmAllowed: jest.fn(async () => undefined),
 	isClientEnaDmPair: jest.fn(() => false),
@@ -232,6 +250,63 @@ describe("MessagesService content filtering", () => {
 		)
 		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "client-allowed")
 		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "enp-denied")
+	})
+})
+
+describe("MessagesService welcome message", () => {
+	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const contentFilter = {
+		scan: jest.fn(),
+		getActiveTerms: jest.fn(),
+	} as unknown as jest.Mocked<ContentFilterService>
+
+	let service: MessagesService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		service = new MessagesService(events as never, contentFilter)
+	})
+
+	/** The conversation lookup `ensureConversationForUsers` makes before anything else. */
+	function conversationExists() {
+		mockSelectLimitOnce([
+			{ id: "conv-1", lowUserId: "system-1", highUserId: "user-1", convKey: "k" },
+		])
+	}
+
+	it("greets the user in the brand they came through", async () => {
+		conversationExists()
+		mockSelectLimitOnce([]) // no welcome on this conversation yet
+		const insert = mockInsertReturningOnce([
+			{ id: "dm-1", type: "notification", content: "x", createdAt: new Date() },
+		])
+		mockUpdateOnce()
+
+		await service.postWelcomeSystemMessage("user-1")
+
+		const values = insert.values.mock.calls[0]?.[0] as { content: string; dedupeKey: string }
+		expect(values.content).toContain("Welcome to NotarioPH")
+		// SET-3: the identity of a one-shot message is its key, never its words.
+		expect(values.dedupeKey).toBe("welcome")
+	})
+
+	it("is one-shot on the key, so changing the words does not greet anyone twice", async () => {
+		// The dedupe used to compare `content`: a typo fix — or naming the brand the user
+		// actually signed up under — re-delivered this message to every user who had it.
+		conversationExists()
+		const where = jest
+			.fn()
+			.mockReturnValue({ limit: jest.fn().mockResolvedValue([{ id: "dm-0" }]) })
+		mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ where }) })
+
+		const posted = await service.postWelcomeSystemMessage("user-1")
+
+		expect(posted).toBe(false)
+		expect(mockDb.insert).not.toHaveBeenCalled()
+		// What it matched on, not merely that it matched: the key, never the words.
+		const matched = JSON.stringify(where.mock.calls[0]?.[0] ?? {})
+		expect(matched).toContain("dedupeKey")
+		expect(matched).not.toContain("Welcome to")
 	})
 })
 

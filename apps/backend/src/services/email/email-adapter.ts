@@ -1,3 +1,5 @@
+import { currentBrand } from "@/common/brand/brand-context"
+
 export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
 export type TransactionalEmailTemplate =
@@ -36,7 +38,13 @@ export interface EmailAdapter {
 		to: string,
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>,
-		opts?: { attachments?: EmailAttachment[] }
+		/**
+		 * `fromName` brands the sender per message (`SET-3`). One backend serves both front
+		 * doors, so a single `EMAIL_FROM_NAME` env put "Quanby Legal" on mail to people who
+		 * had only ever seen NotarioPH. Omitted falls back to the env, which is what every
+		 * caller that has no brand in hand should do.
+		 */
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	): Promise<void>
 
 	/** HTML invite for QuickSign hybrid sessions (join lobby + direct signing link). */
@@ -77,11 +85,15 @@ export interface EmailAdapter {
  * Default subject per template, used when a rendered template does not supply its own.
  * Shared by every adapter so the two transports cannot drift apart.
  */
-export const TRANSACTIONAL_EMAIL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to Quanby Legal",
-	password_reset: "Reset your QLegal password",
-	login_mfa_otp: "Your QLegal Login Code",
-	email_verification_otp: "Verify your email — QLegal Code",
+const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, string> = {
+	// `{brand}` is the product the recipient is in — QLegal, or NotarioPH under the white
+	// label (`SET-3`). Substituted by `transactionalSubject`; a subject that reached a user
+	// with the placeholder still in it would be worse than one naming the wrong brand, which
+	// is why the map is not exported for direct reads any more.
+	welcome: "Welcome to {brand}",
+	password_reset: "Reset your {brand} password",
+	login_mfa_otp: "Your {brand} Login Code",
+	email_verification_otp: "Verify your email — {brand} Code",
 	exam_pass: "Congratulations — you passed the certification exam",
 	exam_fail: "Certification exam results",
 	certificate_issued: "Your ENP certificate is ready",
@@ -100,4 +112,18 @@ export const TRANSACTIONAL_EMAIL_SUBJECTS: Record<TransactionalEmailTemplate, st
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
 	ticket_status_updated: "Your support ticket status was updated",
+}
+
+/**
+ * The default subject for a template, in the brand the recipient is in (`SET-3`).
+ *
+ * Renderers that build their own subject still win; this is what the adapters hand them as
+ * the fallback, and for several templates it is the only subject there is.
+ */
+export function transactionalSubject(
+	template: TransactionalEmailTemplate,
+	brand?: { name: string }
+): string {
+	const name = brand?.name?.trim() || currentBrand().name
+	return TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES[template].replaceAll("{brand}", name)
 }
