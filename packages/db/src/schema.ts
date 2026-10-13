@@ -56,11 +56,7 @@ export const users = createTable("users", t => ({
 	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
 	 * "Book a consultation" and may take consultation bookings.
 	 */
-	accountTier: t
-		.text("account_tier")
-		.notNull()
-		.default("normal")
-		.$type<"normal" | "enterprise">(),
+	accountTier: t.text("account_tier").notNull().default("normal").$type<"normal" | "enterprise">(),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1371,6 +1367,8 @@ export const fileObjects = createTable(
 				| "void_request_attachment"
 				| "enp_commission_certificate"
 				| "profile_photo"
+				| "quote_payment_proof"
+				| "qredit_purchase_proof"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1783,6 +1781,14 @@ export const enpProfiles = createTable(
 			.$type<"vat" | "non_vat">(),
 		/** BIR Taxpayer Identification Number, stored as `123-456-789` or `123-456-789-000`. */
 		tin: t.text("tin"),
+		/** Last GCash / Maya / bank details the ENP used on an external-payment quote (prefill). */
+		externalPaymentDetails: t.jsonb("external_payment_details").$type<{
+			method: "gcash" | "maya" | "bank_transfer"
+			accountName: string
+			accountNumber: string
+			bankName?: string
+			instructions?: string
+		} | null>(),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -2562,7 +2568,15 @@ export const paymentIntents = createTable(
 			.notNull()
 			.default("stub")
 			.$type<
-				"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo" | "esnapped"
+				| "stub"
+				| "paymongo"
+				| "hitpay"
+				| "tlpe"
+				| "visa_src"
+				| "wallet"
+				| "billeroo"
+				| "esnapped"
+				| "external"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -3464,6 +3478,12 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		quotePaymentChannel: t
+			.text("quote_payment_channel")
+			.notNull()
+			.default("altpaynet")
+			.$type<"altpaynet" | "external">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),

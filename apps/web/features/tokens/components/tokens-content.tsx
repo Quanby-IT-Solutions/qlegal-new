@@ -14,6 +14,7 @@ import {
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
+	type TokenPurchaseChannel,
 	type TokenPurchaseStatus,
 } from "@repo/contracts"
 
@@ -56,17 +57,21 @@ import {
 
 import {
 	clearStoredLastTokenPurchaseIntentId,
+	OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY,
 	patchTokenBalanceCache,
 	readStoredLastTokenPurchaseIntentId,
 	storeLastTokenPurchaseIntentId,
 	tokenPurchaseStatusQueryKey,
+	useCreateExternalTokenPurchaseMutation,
 	useCreateTokenPurchaseMutation,
+	useOpenExternalTokenPurchaseQuery,
 	useTokenBalanceQuery,
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
+import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
 import { TokenCoinMark } from "./token-coin-mark"
 import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
@@ -81,6 +86,11 @@ function formatPhp(n: number): string {
 function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
+
+const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
+	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
+	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
+]
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(
@@ -170,6 +180,17 @@ export function TokensContent({
 		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
 	)
 	const presetOptions = purchasePresetOptions(amountPhp)
+
+	const [channel, setChannel] = React.useState<TokenPurchaseChannel>("altpaynet")
+	const [externalIntentId, setExternalIntentId] = React.useState<string | null>(null)
+	const openExternalQ = useOpenExternalTokenPurchaseQuery(buyOpen && !tokenPurchaseDisabled)
+	const createExternal = useCreateExternalTokenPurchaseMutation(
+		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
+	)
+	const externalStatusQ = useTokenPurchaseStatusQuery(externalIntentId, {
+		enabled: buyOpen && Boolean(externalIntentId),
+	})
+	const externalStatus = externalStatusQ.data as TokenPurchaseStatus | undefined
 
 	const trackIntentId = React.useCallback(
 		(paymentIntentId: string, opts?: { confirming?: boolean }) => {
@@ -322,6 +343,7 @@ export function TokensContent({
 		!confirmingReturn &&
 		supplementAckReady &&
 		purchaseConfirmed &&
+		channel === "altpaynet" &&
 		/** Once a Billeroo invoice exists, never auto-create again. */
 		!billerooInvoiceReference
 
@@ -331,6 +353,36 @@ export function TokensContent({
 		createPayment,
 		resetKey: `${lockedAmountKey}:${confirmNonce}`,
 	})
+
+	const altPayNetInProgress =
+		purchaseConfirmed || awaitingBillerooEmail || confirmingReturn || paid || preparing
+
+	/** Reopen an unfinished bank transfer instead of starting a new purchase. */
+	const openExternalPurchase = openExternalQ.data?.purchase ?? null
+	React.useEffect(() => {
+		if (!openExternalPurchase || externalIntentId || altPayNetInProgress) return
+		setExternalIntentId(openExternalPurchase.paymentIntentId)
+		setChannel("external")
+		const n = Math.floor(openExternalPurchase.amountPhp)
+		if (Number.isFinite(n) && n > 0) {
+			prevLockedAmountRef.current = String(n)
+			setAmountPhp(n)
+		}
+	}, [altPayNetInProgress, externalIntentId, openExternalPurchase])
+
+	function startExternalPurchase() {
+		createExternal.mutate(amountPhp, {
+			onSuccess: result => setExternalIntentId(result.paymentIntentId),
+			onError: err => {
+				toast.error(getOrpcMutationErrorMessage(err, "Could not start the bank transfer purchase."))
+			},
+		})
+	}
+
+	function resetExternalPurchase() {
+		createExternal.reset()
+		setExternalIntentId(null)
+	}
 
 	/** Allow another Confirm after a failed purchase attempt. */
 	React.useEffect(() => {
@@ -380,6 +432,7 @@ export function TokensContent({
 				void queryClient.invalidateQueries({
 					queryKey: tokenPurchaseStatusQueryKey(payload.paymentIntentId),
 				})
+				void queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY })
 			}
 			void balanceQ.refetch()
 			if (activeIntentId) void statusQ.refetch()
@@ -420,6 +473,8 @@ export function TokensContent({
 		setSupplementAckChecked(false)
 		setAmountPhp(TOKEN_PURCHASE_DEFAULT_PHP)
 		prevLockedAmountRef.current = String(TOKEN_PURCHASE_DEFAULT_PHP)
+		resetExternalPurchase()
+		setChannel("altpaynet")
 	}
 
 	function beginPurchaseFlow() {
@@ -453,7 +508,7 @@ export function TokensContent({
 			void balanceQ.refetch()
 			setSupplementAckChecked(false)
 			setPurchaseConfirmed(false)
-			if (paid) resetPurchaseState()
+			if (paid || externalStatus?.paid) resetPurchaseState()
 		}
 	}
 
@@ -775,7 +830,10 @@ export function TokensContent({
 						<DialogTitle>Increase Your Qredits</DialogTitle>
 						<DialogDescription>
 							Choose a Qredit package to support your legal consultations and electronic
-							notarization needs.
+							notarization needs.{" "}
+							{channel === "external"
+								? "You'll pay by bank transfer to Quanby and upload your receipt."
+								: "You'll pay via the invoice Billeroo sends to your email."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -806,7 +864,7 @@ export function TokensContent({
 										<button
 											key={preset}
 											type="button"
-											disabled={confirmingReturn || paid}
+											disabled={confirmingReturn || paid || Boolean(externalIntentId)}
 											aria-pressed={selected}
 											onClick={() => setAmountPhp(preset)}
 											className={cn(
@@ -836,7 +894,68 @@ export function TokensContent({
 							) : null}
 						</div>
 
-						{paid ? (
+						<div className="space-y-2">
+							<Label id="token-channel-label">Payment method</Label>
+							<div
+								role="radiogroup"
+								aria-labelledby="token-channel-label"
+								className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+							>
+								{PAYMENT_CHANNEL_OPTIONS.map(option => {
+									const selected = channel === option.value
+									return (
+										<button
+											key={option.value}
+											type="button"
+											role="radio"
+											aria-checked={selected}
+											disabled={altPayNetInProgress || Boolean(externalIntentId)}
+											onClick={() => setChannel(option.value)}
+											className={cn(
+												"rounded-lg border px-3 py-2.5 text-left transition-colors",
+												"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+												"disabled:pointer-events-none disabled:opacity-50",
+												selected
+													? "border-emerald-600 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950/40"
+													: "hover:bg-muted/50"
+											)}
+										>
+											<p className="text-sm font-semibold">{option.label}</p>
+											<p className="text-muted-foreground text-xs">{option.hint}</p>
+										</button>
+									)
+								})}
+							</div>
+						</div>
+
+						{channel === "external" ? (
+							externalIntentId && externalStatus ? (
+								<ExternalTokenPurchasePanel
+									status={externalStatus}
+									onCancelled={resetExternalPurchase}
+									onBuyMore={resetPurchaseState}
+									onDone={() => handleBuyOpenChange(false)}
+								/>
+							) : externalIntentId ? (
+								<p className="text-muted-foreground text-center text-sm">Loading your purchase…</p>
+							) : amountValid ? (
+								<div className="space-y-2">
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Confirming shows Quanby&apos;s bank accounts. Transfer the amount, then upload
+										your receipt — your Qredits are added once Quanby confirms the transfer.
+									</p>
+									<Button
+										type="button"
+										className="w-full"
+										disabled={createExternal.isPending}
+										onClick={startExternalPurchase}
+									>
+										Confirm purchase · {formatPhp(amountPhp)} ·{" "}
+										{formatQreditsLabel(tokensFromPhp(amountPhp))}
+									</Button>
+								</div>
+							) : null
+						) : paid ? (
 							<div className="space-y-3">
 								<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
 									<HugeiconsIcon

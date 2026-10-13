@@ -230,6 +230,7 @@ export class QuoteEinvoiceService {
 			.limit(1)
 		if (!apt || apt.status !== "quote_sent") return null
 		if (apt.bookingPaymentMethod === "cash") return null
+		if (apt.quotePaymentChannel === "external") return null
 
 		const pricing = await this.appointmentPricing(apt)
 		if (pricing.totalPhp <= 0) {
@@ -777,7 +778,8 @@ export class QuoteEinvoiceService {
 		return row
 	}
 
-	private async appointmentPricing(apt: typeof appointments.$inferSelect): Promise<{
+	/** Client total for a quote appointment (notarial fees + platform fees + pending cancellation fees). */
+	async appointmentPricing(apt: typeof appointments.$inferSelect): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 		outstandingCancellationFeesPhp: number

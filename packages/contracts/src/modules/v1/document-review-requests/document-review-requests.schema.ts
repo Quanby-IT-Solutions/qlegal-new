@@ -14,6 +14,11 @@ import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.j
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
+	ExternalPaymentDetailsSchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
+import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
@@ -388,7 +393,10 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	consultationFeePhp: z.number().int().nonnegative().optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
-})
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */

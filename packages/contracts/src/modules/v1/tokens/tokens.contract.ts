@@ -1,18 +1,26 @@
 import { oc } from "@orpc/contract"
 
 import {
+	AdminExternalTokenPurchaseSchema,
+	AdminListExternalTokenPurchasesInputSchema,
+	AdminListExternalTokenPurchasesResultSchema,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	ExternalTokenPurchaseProofUrlSchema,
 	GetDocumentReviewTokenEstimateInputSchema,
 	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
+	OpenExternalTokenPurchaseSchema,
+	RejectExternalTokenPurchaseInputSchema,
 	SessionTokenChargePreviewSchema,
+	SubmitExternalTokenPurchaseProofInputSchema,
 	TokenApplyToQuoteInputSchema,
 	TokenApplyToQuoteResultSchema,
 	TokenBalanceSchema,
 	TokenListLedgerInputSchema,
 	TokenListLedgerResultSchema,
 	TokenPaymentBrandsSchema,
+	TokenPurchaseIntentIdSchema,
 	TokenPurchaseStatusSchema,
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
@@ -86,6 +94,75 @@ export const tokensContract = {
 		})
 		.input(GetTokenPurchaseStatusInputSchema)
 		.output(TokenPurchaseStatusSchema),
+
+	getOpenExternalPurchase: oc
+		.route({
+			method: "GET",
+			path: "/tokens/external-purchase/open",
+			summary: "ENP's unfinished bank-transfer Qredit purchase, if any",
+			tags: ["Tokens"],
+		})
+		.output(OpenExternalTokenPurchaseSchema),
+
+	submitExternalPurchaseProof: oc
+		.route({
+			method: "POST",
+			path: "/tokens/purchase/{paymentIntentId}/external/proof",
+			summary: "ENP submits proof of a bank transfer to Quanby for a Qredit purchase",
+			tags: ["Tokens"],
+		})
+		.input(SubmitExternalTokenPurchaseProofInputSchema)
+		.output(TokenPurchaseStatusSchema),
+
+	cancelExternalPurchase: oc
+		.route({
+			method: "POST",
+			path: "/tokens/purchase/{paymentIntentId}/external/cancel",
+			summary: "ENP cancels a bank-transfer Qredit purchase that has no proof under review",
+			tags: ["Tokens"],
+		})
+		.input(TokenPurchaseIntentIdSchema)
+		.output(TokenPurchaseStatusSchema),
+
+	getExternalPurchaseProofUrl: oc
+		.route({
+			method: "GET",
+			path: "/tokens/purchase/{paymentIntentId}/external/proof",
+			summary: "Short-lived URL to view the proof of a bank-transfer Qredit purchase",
+			tags: ["Tokens"],
+		})
+		.input(TokenPurchaseIntentIdSchema)
+		.output(ExternalTokenPurchaseProofUrlSchema),
+
+	adminListExternalPurchases: oc
+		.route({
+			method: "GET",
+			path: "/tokens/admin/external-purchases",
+			summary: "Super admin: list Qredit purchases paid by bank transfer to Quanby",
+			tags: ["Tokens"],
+		})
+		.input(AdminListExternalTokenPurchasesInputSchema)
+		.output(AdminListExternalTokenPurchasesResultSchema),
+
+	adminConfirmExternalPurchase: oc
+		.route({
+			method: "POST",
+			path: "/tokens/admin/external-purchases/{paymentIntentId}/confirm",
+			summary: "Super admin: confirm a bank transfer and credit the ENP's Qredits",
+			tags: ["Tokens"],
+		})
+		.input(TokenPurchaseIntentIdSchema)
+		.output(AdminExternalTokenPurchaseSchema),
+
+	adminRejectExternalPurchase: oc
+		.route({
+			method: "POST",
+			path: "/tokens/admin/external-purchases/{paymentIntentId}/reject",
+			summary: "Super admin: reject the proof of a bank-transfer Qredit purchase",
+			tags: ["Tokens"],
+		})
+		.input(RejectExternalTokenPurchaseInputSchema)
+		.output(AdminExternalTokenPurchaseSchema),
 
 	getSessionChargePreview: oc
 		.route({

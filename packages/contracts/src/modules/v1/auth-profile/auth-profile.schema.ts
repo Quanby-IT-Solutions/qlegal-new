@@ -10,6 +10,7 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
 import { EnpTinInputSchema, EnpVatRegistrationTypeSchema } from "./enp-tax-registration.js"
 import { LegalSpecializationsSchema } from "./legal-specializations.js"
@@ -121,6 +122,8 @@ export const UserProfileSchema = z.object({
 	vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
 	/** BIR Taxpayer Identification Number. ENP-only. */
 	tin: z.string().nullable().optional(),
+	/** Last GCash / Maya / bank details used on an external-payment quote. ENP-only. */
+	externalPaymentDetails: ExternalPaymentDetailsSchema.nullable().optional(),
 	/** Secretary accounts only: `enp` (signing prep) or `enterprise` (view-only). */
 	secretaryKind: z.enum(["enp", "enterprise"]).nullable().optional(),
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
