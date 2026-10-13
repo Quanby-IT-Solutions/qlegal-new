@@ -106,6 +106,7 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetUserAccountTierSchema,
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
@@ -366,6 +367,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	setUserAccountTier: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/account-tier",
+			summary: "Set a user's account tier (normal / enterprise); enterprise enables consultations",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserAccountTierSchema)
 		.output(AdminUserSchema),
 
 	promoteUserToEnp: oc
