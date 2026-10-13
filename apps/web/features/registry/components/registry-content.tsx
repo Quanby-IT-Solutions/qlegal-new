@@ -22,7 +22,9 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
+	useLedgerSignatureQuery,
 	useRegistryActsQuery,
+	useRegistryExportContextQuery,
 	useRegistryBulkScSyncMutation,
 	useSubmitMonthlyNotarialBookMutation,
 } from "../api/registry.hooks"
@@ -78,6 +80,8 @@ export function RegistryContent({
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
+	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
@@ -238,13 +242,18 @@ export function RegistryContent({
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
 				assetOrigin: window.location.origin,
+				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
 			})
 			openNotarialRegisterPrintWindow(html)
+			if (!ledgerSignatureQ.data?.imageData) {
+				toast.info("No ENP signature on file — add one with the “ENP signature” button.")
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile])
+	}, [filtered, profile, ledgerSignatureQ.data?.imageData, exportContextQ.data?.enfAccreditationNo])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
@@ -260,7 +269,7 @@ export function RegistryContent({
 
 	const tableEmptyMessage =
 		acts.length === 0
-			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
+			? "No registry entries yet. Acts are added when you end a meeting, after Blockchain marks each document as completed."
 			: "No registry acts match your search or filters."
 
 	return (
@@ -484,7 +493,7 @@ function RegistryContentSkeleton() {
 			</div>
 
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table className="w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm">
 						<TableHeader>
 							<TableRow>

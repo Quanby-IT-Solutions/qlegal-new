@@ -38,6 +38,7 @@ import {
 	billerooVoucherCount,
 	type BillerooRedeemResult,
 } from "@/services/billeroo/billeroo-vouchers"
+import { isTransientBillerooError } from "@/services/billeroo/billeroo.client"
 import { BillerooService } from "@/services/billeroo/billeroo.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
@@ -64,8 +65,10 @@ import { resolveUploadLimitMbForAppointment } from "@/modules/v1/appointments/li
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	atomicApplySessionTokenDebit,
+	atomicCreditPurchasedTokensPending,
 	atomicCreditTokenWalletAgainstDebt,
 	atomicDebitTokenWallet,
+	splitBonusFirst,
 } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
@@ -106,6 +109,45 @@ type TokenLedgerRow = typeof clientTokenLedger.$inferSelect
 export const SESSION_QREDIT_REDEEM_FAILED_MESSAGE =
 	"Not enough Qredits on your Billeroo account to complete this session. Buy Qredits, then end the session again."
 
+export const SPEND_QREDIT_REDEEM_FAILED_MESSAGE =
+	"Not enough approved Qredits on your Billeroo account. Purchases still pending approval can't be used yet."
+
+type WalletBuckets = {
+	availableTokens: number
+	tokenDebt: number
+	bonusTokens: number
+	purchasedTokens: number
+}
+
+export type BillerooWalletSync = {
+	availableTokens: number
+	tokenDebt: number
+	bonusTokens: number
+	/** Paid Billeroo Qredits AltPayNet hasn't approved yet (not spendable). */
+	pendingApprovalTokens: number
+	/** Null when Billeroo isn't configured, the wallet isn't synced, or the count failed. */
+	billerooAvailableVouchers: number | null
+}
+
+/** Purchased Qredits not yet backed by approved vouchers, derived from the stored buckets. */
+function storedPendingApprovalTokens(w: WalletBuckets): number {
+	return Math.max(0, w.purchasedTokens - Math.max(0, w.availableTokens - w.bonusTokens))
+}
+
+export function billerooRedeemLedgerMetadata(
+	redeem: SessionQreditRedeem | null
+): Record<string, unknown> {
+	if (!redeem) return {}
+	return {
+		billerooRedeemReference: redeem.transactionReference,
+		billerooCompanyCode: redeem.companyCode,
+		billerooVoucherCount: redeem.voucherCount,
+		billerooVoucherReferences: redeem.voucherReferences,
+		billerooVoucherAmount: redeem.voucherAmount,
+		billerooRedeemConfirmed: false,
+	}
+}
+
 type SessionChargeComputation = {
 	alreadyCharged: boolean
 	legacyCharged: boolean
@@ -140,6 +182,8 @@ export type PreparedSessionCharge = {
 	computed: SessionChargeComputation
 	/** Null when Billeroo is not configured, nothing is owed, or the session was already charged. */
 	redeem: SessionQreditRedeem | null
+	/** ENP bonus Qredits covering part of the charge (not redeemed on Billeroo). */
+	bonusTokensUsed?: number
 }
 
 function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
@@ -164,6 +208,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"storage_upgrade",
 		"ren_reschedule",
 		"voucher_redeem",
+		"billeroo_sync",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -262,6 +307,8 @@ const TOKEN_PURCHASE_STALE_MS = 45 * 60_000
 const lastPendingPurchaseSyncAt = new Map<string, number>()
 const BILLEROO_VOUCHER_COUNT_TTL_MS = 60_000
 const billerooVoucherCountCache = new Map<string, { available: number; expiresAt: number }>()
+/** Waits between session-redeem attempts; length + 1 = max attempts. */
+const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 
 @Injectable()
 export class TokensService {
@@ -287,7 +334,8 @@ export class TokensService {
 		await db.transaction(async tx => {
 			await this.ensureWalletTx(tx, ctx.userId, workspaceSubOrgId)
 		})
-		return this.loadBalance(ctx.userId, workspaceSubOrgId)
+		const sync = await this.syncWalletWithBilleroo(ctx.userId, workspaceSubOrgId)
+		return this.loadBalance(ctx.userId, workspaceSubOrgId, sync)
 	}
 
 	/**
@@ -915,6 +963,10 @@ export class TokensService {
 			return { credited: false, ...wallet }
 		}
 
+		if (intent.provider === "billeroo" && this.billeroo.isConfigured()) {
+			return this.creditBillerooPurchasePending(intent, workspaceSubOrgId, tokensToCredit)
+		}
+
 		const result = await db
 			.transaction(async tx => {
 				const [existing] = await tx
@@ -1010,6 +1062,244 @@ export class TokensService {
 		return result
 	}
 
+	/**
+	 * Billeroo generate webhook: the invoice is paid but AltPayNet approves voucher generation
+	 * manually, so the Qredits go to `purchasedTokens` (pending) and only become spendable once
+	 * the Billeroo voucher count shows them.
+	 */
+	private async creditBillerooPurchasePending(
+		intent: PaymentIntentRow,
+		workspaceSubOrgId: string,
+		tokensToCredit: number
+	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		const credited = await db
+			.transaction(async tx => {
+				const [existing] = await tx
+					.select({ id: clientTokenLedger.id })
+					.from(clientTokenLedger)
+					.where(eq(clientTokenLedger.paymentIntentId, intent.id))
+					.limit(1)
+				if (existing) return false
+
+				const now = new Date()
+				const applied = await atomicCreditPurchasedTokensPending(tx, {
+					userId: intent.userId,
+					workspaceSubOrgId,
+					creditTokens: tokensToCredit,
+					now,
+				})
+				await tx.insert(clientTokenLedger).values({
+					userId: intent.userId,
+					workspaceSubOrgId,
+					amountTokens: tokensToCredit,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "purchase" satisfies ClientTokenLedgerEntryType,
+					paymentIntentId: intent.id,
+					metadata: {
+						amountPhp: Number(intent.amount),
+						tokensToCredit,
+						phpPerToken: TOKEN_PHP_PER_TOKEN,
+						provider: intent.provider,
+						pendingApproval: true,
+						purchasedTokensAfter: applied.purchasedTokens,
+					},
+					createdAt: now,
+				})
+				return true
+			})
+			.catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				if (msg.includes("client_token_ledger_payment_intent_uidx") || msg.includes("unique")) {
+					return false
+				}
+				throw e
+			})
+
+		const synced = await this.syncWalletWithBilleroo(intent.userId, workspaceSubOrgId, {
+			fresh: true,
+		})
+		if (credited) {
+			this.emitBalance(intent.userId, synced.availableTokens, synced.tokenDebt, {
+				paymentIntentId: intent.id,
+				pendingApprovalTokens: synced.pendingApprovalTokens,
+			})
+		}
+		return { credited, availableTokens: synced.availableTokens, tokenDebt: synced.tokenDebt }
+	}
+
+	/**
+	 * Billeroo is the source of truth for purchased Qredits: spendable purchased =
+	 * min(purchased, approved vouchers on Billeroo); Billeroo showing more raises `purchasedTokens`.
+	 * Bonus Qredits are local and always spendable. Only personal ENP wallets with a Billeroo
+	 * company are synced (firm inventories are out of scope). Never throws: on any failure the
+	 * stored balance is returned.
+	 */
+	async syncWalletWithBilleroo(
+		userId: string,
+		workspaceSubOrgId: string,
+		opts?: { fresh?: boolean }
+	): Promise<BillerooWalletSync> {
+		const stored = await this.loadWalletBuckets(userId, workspaceSubOrgId)
+		const storedResult: BillerooWalletSync = {
+			availableTokens: stored.availableTokens,
+			tokenDebt: stored.tokenDebt,
+			bonusTokens: stored.bonusTokens,
+			pendingApprovalTokens: storedPendingApprovalTokens(stored),
+			billerooAvailableVouchers: null,
+		}
+		if (!this.billeroo.isConfigured()) return storedResult
+
+		try {
+			const companyCode = await this.personalBillerooCompanyCode(userId, workspaceSubOrgId)
+			if (!companyCode) return storedResult
+			const billerooAvailable = await this.billerooVoucherCountCached(companyCode, opts?.fresh)
+
+			const synced = await db.transaction(async tx => {
+				const [row] = await tx
+					.select({
+						availableTokens: clientTokenWallets.availableTokens,
+						tokenDebt: clientTokenWallets.tokenDebt,
+						bonusTokens: clientTokenWallets.bonusTokens,
+						purchasedTokens: clientTokenWallets.purchasedTokens,
+					})
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
+					.for("update")
+					.limit(1)
+				if (!row) return null
+
+				const purchasedTokens = Math.max(row.purchasedTokens, billerooAvailable)
+				const availableTokens = Math.min(purchasedTokens, billerooAvailable) + row.bonusTokens
+				const pendingApprovalTokens = Math.max(0, purchasedTokens - billerooAvailable)
+				const delta = availableTokens - row.availableTokens
+				if (delta !== 0 || purchasedTokens !== row.purchasedTokens) {
+					const now = new Date()
+					await tx
+						.update(clientTokenWallets)
+						.set({ availableTokens, purchasedTokens, updatedAt: now })
+						.where(
+							and(
+								eq(clientTokenWallets.userId, userId),
+								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+							)
+						)
+					if (delta !== 0) {
+						await tx.insert(clientTokenLedger).values({
+							userId,
+							workspaceSubOrgId,
+							amountTokens: delta,
+							balanceAfterTokens: availableTokens,
+							entryType: "billeroo_sync" satisfies ClientTokenLedgerEntryType,
+							metadata: {
+								companyCode,
+								billerooAvailableVouchers: billerooAvailable,
+								purchasedTokens,
+								bonusTokens: row.bonusTokens,
+								pendingApprovalTokens,
+							},
+							createdAt: now,
+						})
+					}
+				}
+				return {
+					changed: delta !== 0,
+					result: {
+						availableTokens,
+						tokenDebt: row.tokenDebt,
+						bonusTokens: row.bonusTokens,
+						pendingApprovalTokens,
+						billerooAvailableVouchers: billerooAvailable,
+					},
+				}
+			})
+			if (!synced) return { ...storedResult, billerooAvailableVouchers: billerooAvailable }
+			if (synced.changed) {
+				this.emitBalance(userId, synced.result.availableTokens, synced.result.tokenDebt, {
+					reason: "billeroo_sync",
+					pendingApprovalTokens: synced.result.pendingApprovalTokens,
+				})
+			}
+			return synced.result
+		} catch (e) {
+			this.log.warn(
+				`Billeroo wallet sync failed for user ${userId}: ${e instanceof Error ? e.message : String(e)}`
+			)
+			return storedResult
+		}
+	}
+
+	/** Personal ENP Billeroo company code, or null for firm workspaces / users without one. */
+	private async personalBillerooCompanyCode(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<string | null> {
+		const [profile] = await db
+			.select({
+				companyCode: enpProfiles.billerooCompanyCode,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const companyCode = profile?.companyCode?.trim()
+		if (!companyCode) return null
+		if (profile?.firmSubOrgId && profile.firmSubOrgId === workspaceSubOrgId) return null
+		const [org] = await db
+			.select({ kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, workspaceSubOrgId))
+			.limit(1)
+		if (org?.kind === "firm") return null
+		return companyCode
+	}
+
+	private async billerooVoucherCountCached(companyCode: string, fresh?: boolean): Promise<number> {
+		const cached = billerooVoucherCountCache.get(companyCode)
+		if (!fresh && cached && cached.expiresAt > Date.now()) return cached.available
+		const { available } = await billerooVoucherCount(companyCode)
+		billerooVoucherCountCache.set(companyCode, {
+			available,
+			expiresAt: Date.now() + BILLEROO_VOUCHER_COUNT_TTL_MS,
+		})
+		return available
+	}
+
+	/**
+	 * Before a non-session Qredit spend: redeem the part not covered by local bonus Qredits on
+	 * the wallet owner's Billeroo company. Skips the redeem when the local balance can't cover
+	 * the spend (the caller's debit then fails with its own message). `referenceId` must be
+	 * unique per spend and stable across retries so a retry inquires instead of redeeming twice.
+	 */
+	async redeemNonBonusQreditsOnBilleroo(input: {
+		userId: string
+		workspaceSubOrgId: string
+		tokens: number
+		referenceId: string
+		entryType: ClientTokenLedgerEntryType
+	}): Promise<{ redeem: SessionQreditRedeem | null; fromBonus: number; voucherCount: number }> {
+		const tokens = Math.max(0, Math.floor(input.tokens))
+		const wallet = await this.loadWalletBuckets(input.userId, input.workspaceSubOrgId)
+		const { fromBonus, fromPurchased } = splitBonusFirst(wallet.bonusTokens, tokens)
+		if (wallet.availableTokens < tokens || fromPurchased <= 0) {
+			return { redeem: null, fromBonus, voucherCount: 0 }
+		}
+		const redeem = await this.redeemQreditsOnBilleroo({
+			transactionReference: billerooRedeemReference(input.referenceId, input.entryType),
+			label: `${input.entryType} ${input.referenceId}`,
+			enpUserId: input.userId,
+			workspaceSubOrgId: input.workspaceSubOrgId,
+			voucherCount: fromPurchased,
+			unreachableMessage: "Could not reach Billeroo to redeem your Qredits. Try again.",
+			refusedMessage: SPEND_QREDIT_REDEEM_FAILED_MESSAGE,
+		})
+		return { redeem, fromBonus, voucherCount: redeem ? fromPurchased : 0 }
+	}
+
 	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
 	async assertSufficientSessionQredits(input: {
 		enpUserId: string
@@ -1071,10 +1361,28 @@ export class TokensService {
 		}
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
 
+		const [reschedules] = await db
+			.select({ priorReschedules: count() })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, input.userId),
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "ren_reschedule")
+				)
+			)
+		const { redeem } = await this.redeemNonBonusQreditsOnBilleroo({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: `${appointmentId}:${reschedules?.priorReschedules ?? 0}`,
+			entryType: "ren_reschedule",
+		})
+
 		try {
 			const result = await db.transaction(async tx => {
 				await this.ensureWalletTx(tx, input.userId, workspaceSubOrgId)
-				const before = await this.loadWalletStateTx(tx, input.userId, workspaceSubOrgId)
+				const before = await this.loadWalletBucketsTx(tx, input.userId, workspaceSubOrgId)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
@@ -1095,11 +1403,14 @@ export class TokensService {
 				}
 
 				const now = new Date()
+				const { fromBonus, fromPurchased } = splitBonusFirst(before.bonusTokens, 1)
 				await tx
 					.update(clientTokenWallets)
 					.set({
 						availableTokens: applied.availableTokens,
 						tokenDebt: applied.tokenDebt,
+						bonusTokens: before.bonusTokens - fromBonus,
+						purchasedTokens: Math.max(0, before.purchasedTokens - fromPurchased),
 						updatedAt: now,
 					})
 					.where(
@@ -1121,6 +1432,8 @@ export class TokensService {
 						debitedFromBalance: applied.debitedFromBalance,
 						addedToDebt: applied.addedToDebt,
 						tokenDebtAfter: applied.tokenDebt,
+						bonusTokensUsed: fromBonus,
+						...billerooRedeemLedgerMetadata(redeem),
 					},
 					createdAt: now,
 				})
@@ -1136,6 +1449,7 @@ export class TokensService {
 				reason: "ren_in_session_reschedule",
 				appointmentId,
 			})
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
 			return result
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
@@ -1207,12 +1521,10 @@ export class TokensService {
 		})
 		const walletUserId = row.enpUserId === ctx.userId ? ctx.userId : row.enpUserId
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, walletUserId)
-		const [wallet, billerooAvailableVouchers] = await Promise.all([
-			this.loadWalletState(walletUserId, workspaceSubOrgId),
+		const wallet =
 			row.clientUserId === ctx.userId || computed.alreadyCharged
-				? Promise.resolve(null)
-				: this.billerooAvailableVouchersFor(row.enpUserId, workspaceSubOrgId),
-		])
+				? await this.storedWalletSync(walletUserId, workspaceSubOrgId)
+				: await this.syncWalletWithBilleroo(walletUserId, workspaceSubOrgId)
 
 		return {
 			appointmentId,
@@ -1230,7 +1542,9 @@ export class TokensService {
 			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
-			billerooAvailableVouchers,
+			bonusTokens: wallet.bonusTokens,
+			pendingApprovalTokens: wallet.pendingApprovalTokens,
+			billerooAvailableVouchers: wallet.billerooAvailableVouchers,
 		}
 	}
 
@@ -1310,7 +1624,7 @@ export class TokensService {
 			enpUserId,
 		})
 		const workspaceSubOrgId = await this.resolveEnpWalletWorkspaceForActor(ctx, enpUserId)
-		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
+		const wallet = await this.syncWalletWithBilleroo(enpUserId, workspaceSubOrgId)
 
 		return {
 			reviewRequestId,
@@ -1328,6 +1642,9 @@ export class TokensService {
 			meetingTimeNote: estimate.meetingTimeNote,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
+			bonusTokens: wallet.bonusTokens,
+			pendingApprovalTokens: wallet.pendingApprovalTokens,
+			billerooAvailableVouchers: wallet.billerooAvailableVouchers,
 		}
 	}
 
@@ -1368,16 +1685,24 @@ export class TokensService {
 		const loaded = await this.prepareSessionChargeWithoutRedeem(appointmentId)
 		if (!loaded) return null
 		const { computed } = loaded
-		const voucherCount = computed.alreadyCharged
-			? 0
-			: computed.debits.reduce((sum, d) => sum + Math.max(0, d.amountTokens), 0)
+		if (computed.alreadyCharged) return loaded
+		const enpUserId = loaded.row.enpUserId
+		let totalTokens = 0
+		let enpTokens = 0
+		for (const d of computed.debits) {
+			const amount = Math.max(0, d.amountTokens)
+			totalTokens += amount
+			if (d.userId === enpUserId) enpTokens += amount
+		}
+		const { bonusTokens } = await this.loadWalletBuckets(enpUserId, loaded.workspaceSubOrgId)
+		const { fromBonus } = splitBonusFirst(bonusTokens, enpTokens)
 		const redeem = await this.redeemSessionQreditsOnBilleroo({
 			appointmentId,
-			enpUserId: loaded.row.enpUserId,
+			enpUserId,
 			workspaceSubOrgId: loaded.workspaceSubOrgId,
-			voucherCount,
+			voucherCount: totalTokens - fromBonus,
 		})
-		return { ...loaded, redeem }
+		return { ...loaded, redeem, bonusTokensUsed: fromBonus }
 	}
 
 	private async prepareSessionChargeWithoutRedeem(
@@ -1407,35 +1732,36 @@ export class TokensService {
 		return { appointmentId, row, workspaceSubOrgId, computed, redeem: null }
 	}
 
-	/** Best-effort voucher balance for the session-start warning; never throws. */
-	private async billerooAvailableVouchersFor(
-		enpUserId: string,
-		workspaceSubOrgId: string
-	): Promise<number | null> {
-		if (!this.billeroo.isConfigured()) return null
-		try {
-			const company = await this.billeroo.ensureCompanyForQuote(enpUserId, workspaceSubOrgId)
-			const cached = billerooVoucherCountCache.get(company.companyCode)
-			if (cached && cached.expiresAt > Date.now()) return cached.available
-			const { available } = await billerooVoucherCount(company.companyCode)
-			billerooVoucherCountCache.set(company.companyCode, {
-				available,
-				expiresAt: Date.now() + BILLEROO_VOUCHER_COUNT_TTL_MS,
-			})
-			return available
-		} catch (e) {
-			this.log.warn(
-				`Billeroo voucher count failed for ENP ${enpUserId}: ${e instanceof Error ? e.message : String(e)}`
-			)
-			return null
-		}
-	}
-
-	private async redeemSessionQreditsOnBilleroo(input: {
+	private redeemSessionQreditsOnBilleroo(input: {
 		appointmentId: string
 		enpUserId: string
 		workspaceSubOrgId: string
 		voucherCount: number
+	}): Promise<SessionQreditRedeem | null> {
+		return this.redeemQreditsOnBilleroo({
+			transactionReference: billerooRedeemReference(input.appointmentId, "session_qredits"),
+			label: `appointment ${input.appointmentId}`,
+			enpUserId: input.enpUserId,
+			workspaceSubOrgId: input.workspaceSubOrgId,
+			voucherCount: input.voucherCount,
+			unreachableMessage:
+				"Could not reach Billeroo to redeem this session's Qredits. End the session again.",
+			refusedMessage: SESSION_QREDIT_REDEEM_FAILED_MESSAGE,
+		})
+	}
+
+	/**
+	 * Redeem `voucherCount` vouchers on the wallet owner's Billeroo company. Inquires first so a
+	 * retry with the same reference never redeems twice; retries transient failures.
+	 */
+	private async redeemQreditsOnBilleroo(input: {
+		transactionReference: string
+		label: string
+		enpUserId: string
+		workspaceSubOrgId: string
+		voucherCount: number
+		unreachableMessage: string
+		refusedMessage: string
 	}): Promise<SessionQreditRedeem | null> {
 		if (input.voucherCount <= 0 || !this.billeroo.isConfigured()) return null
 
@@ -1443,39 +1769,49 @@ export class TokensService {
 			input.enpUserId,
 			input.workspaceSubOrgId
 		)
-		const transactionReference = billerooRedeemReference(input.appointmentId, "session_qredits")
+		const { transactionReference } = input
 
-		let result: BillerooRedeemResult | null
-		try {
-			result = await billerooInquireRedeem(transactionReference).catch(e => {
-				this.log.warn(
-					`Billeroo inquire ${transactionReference} failed; redeeming: ${e instanceof Error ? e.message : String(e)}`
-				)
-				return null
-			})
-			if (!result?.ok) {
-				result = await billerooRedeemVouchers({
-					transactionReference,
-					companyCode: company.companyCode,
-					voucherCount: input.voucherCount,
+		const maxAttempts = BILLEROO_REDEEM_RETRY_DELAYS_MS.length + 1
+		let result: BillerooRedeemResult | null = null
+		for (let attempt = 1; ; attempt++) {
+			try {
+				result = await billerooInquireRedeem(transactionReference).catch(e => {
+					this.log.warn(
+						`Billeroo inquire ${transactionReference} failed; redeeming: ${e instanceof Error ? e.message : String(e)}`
+					)
+					return null
 				})
+				if (!result?.ok) {
+					result = await billerooRedeemVouchers({
+						transactionReference,
+						companyCode: company.companyCode,
+						voucherCount: input.voucherCount,
+					})
+				}
+				break
+			} catch (e) {
+				const message = e instanceof Error ? e.message : String(e)
+				if (attempt < maxAttempts && isTransientBillerooError(e)) {
+					this.log.warn(
+						`Billeroo redeem ${transactionReference} attempt ${attempt}/${maxAttempts} failed; retrying: ${message}`
+					)
+					await this.waitBeforeBillerooRetry(BILLEROO_REDEEM_RETRY_DELAYS_MS[attempt - 1]!)
+					continue
+				}
+				this.log.error(
+					`Billeroo redeem ${transactionReference} for ${input.label} failed after ${attempt} attempt(s): ${message}`
+				)
+				throw new ORPCError("BAD_GATEWAY", { message: input.unreachableMessage })
 			}
-		} catch (e) {
-			this.log.error(
-				`Billeroo redeem ${transactionReference} for appointment ${input.appointmentId} failed: ${e instanceof Error ? e.message : String(e)}`
-			)
-			throw new ORPCError("BAD_GATEWAY", {
-				message:
-					"Could not reach Billeroo to redeem this session's Qredits. End the session again.",
-			})
 		}
+		billerooVoucherCountCache.delete(company.companyCode)
 
 		if (!result.ok) {
 			this.log.warn(
 				`Billeroo refused redeem ${transactionReference} (${input.voucherCount} vouchers, company ${company.companyCode}): ${result.statusCode} ${result.statusDescription ?? ""}`
 			)
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: SESSION_QREDIT_REDEEM_FAILED_MESSAGE,
+				message: input.refusedMessage,
 				data: {
 					reason: "billeroo_redeem_failed",
 					statusCode: result.statusCode,
@@ -1491,6 +1827,10 @@ export class TokensService {
 			voucherReferences: result.voucherReferences,
 			voucherAmount: result.voucherAmount,
 		}
+	}
+
+	private waitBeforeBillerooRetry(ms: number): Promise<void> {
+		return new Promise(resolve => setTimeout(resolve, ms))
 	}
 
 	async chargeSessionTokensForCompletedSession(
@@ -1520,16 +1860,10 @@ export class TokensService {
 		}
 
 		const { row, workspaceSubOrgId, computed, redeem } = prepared
-		const redeemMetadata = redeem
-			? {
-					billerooRedeemReference: redeem.transactionReference,
-					billerooCompanyCode: redeem.companyCode,
-					billerooVoucherCount: redeem.voucherCount,
-					billerooVoucherReferences: redeem.voucherReferences,
-					billerooVoucherAmount: redeem.voucherAmount,
-					billerooRedeemConfirmed: false,
-				}
-			: {}
+		const redeemMetadata = {
+			...billerooRedeemLedgerMetadata(redeem),
+			...(prepared.bonusTokensUsed ? { sessionBonusTokensUsed: prepared.bonusTokensUsed } : {}),
+		}
 
 		if (computed.alreadyCharged) {
 			const wallet = await this.loadWalletState(row.enpUserId, workspaceSubOrgId)
@@ -1624,6 +1958,7 @@ export class TokensService {
 		for (const [userId, bal] of balanceUpdates) {
 			this.emitBalance(userId, bal.availableTokens, bal.tokenDebt, { appointmentId })
 		}
+		if (redeem) void this.syncWalletWithBilleroo(row.enpUserId, workspaceSubOrgId, { fresh: true })
 
 		const enpWallet =
 			balanceUpdates.get(row.enpUserId) ??
@@ -2524,6 +2859,7 @@ export class TokensService {
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				enpUserId: appointments.enpUserId,
 				durationMinutes: appointments.durationMinutes,
+				quoteVatApplied: appointments.quoteVatApplied,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2543,7 +2879,8 @@ export class TokensService {
 			: 0
 		const breakdownTotal = computeTokensMeetingPaymentBreakdown(
 			notarialFeePhp,
-			qreditsConsumed
+			qreditsConsumed,
+			row?.quoteVatApplied ?? false
 		).totalPhp
 		const outstanding = row?.clientUserId
 			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
@@ -2655,8 +2992,12 @@ export class TokensService {
 		}
 	}
 
-	private async loadBalance(userId: string, workspaceSubOrgId: string): Promise<TokenBalance> {
-		const wallet = await this.loadWalletState(userId, workspaceSubOrgId)
+	private async loadBalance(
+		userId: string,
+		workspaceSubOrgId: string,
+		sync?: BillerooWalletSync
+	): Promise<TokenBalance> {
+		const wallet = sync ?? (await this.storedWalletSync(userId, workspaceSubOrgId))
 		const fromCancellationTokens = await this.loadFromCancellationTokens(
 			userId,
 			workspaceSubOrgId,
@@ -2728,10 +3069,59 @@ export class TokensService {
 		return {
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
+			bonusTokens: wallet.bonusTokens,
+			pendingApprovalTokens: wallet.pendingApprovalTokens,
+			billerooAvailableVouchers: wallet.billerooAvailableVouchers,
 			fromCancellationTokens,
 			outstandingDebts: wallet.tokenDebt > 0 ? outstandingDebts : [],
 			recentLedger: recent.map(shapeLedger),
 			updatedAt: walletRow?.updatedAt?.toISOString(),
+		}
+	}
+
+	private async storedWalletSync(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<BillerooWalletSync> {
+		const w = await this.loadWalletBuckets(userId, workspaceSubOrgId)
+		return {
+			availableTokens: w.availableTokens,
+			tokenDebt: w.tokenDebt,
+			bonusTokens: w.bonusTokens,
+			pendingApprovalTokens: storedPendingApprovalTokens(w),
+			billerooAvailableVouchers: null,
+		}
+	}
+
+	private async loadWalletBuckets(userId: string, workspaceSubOrgId: string): Promise<WalletBuckets> {
+		return this.loadWalletBucketsTx(db, userId, workspaceSubOrgId)
+	}
+
+	private async loadWalletBucketsTx(
+		tx: DbTx | typeof db,
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<WalletBuckets> {
+		const [row] = await tx
+			.select({
+				availableTokens: clientTokenWallets.availableTokens,
+				tokenDebt: clientTokenWallets.tokenDebt,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				purchasedTokens: clientTokenWallets.purchasedTokens,
+			})
+			.from(clientTokenWallets)
+			.where(
+				and(
+					eq(clientTokenWallets.userId, userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+			)
+			.limit(1)
+		return {
+			availableTokens: row?.availableTokens ?? 0,
+			tokenDebt: row?.tokenDebt ?? 0,
+			bonusTokens: row?.bonusTokens ?? 0,
+			purchasedTokens: row?.purchasedTokens ?? 0,
 		}
 	}
 

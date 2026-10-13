@@ -161,6 +161,8 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
@@ -179,6 +181,16 @@ export const DocumentReviewRequestSchema = z.object({
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** IEN QuickSign: active document's signing session once the ENP sent sign links. */
+	activeIenSigning: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+			linksSentAt: z.string(),
+		})
+		.nullable()
+		.optional()
+		.default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */
@@ -276,6 +288,15 @@ export const CreateDocumentReviewRequestSchema = z
 			})
 		}
 		if (purpose === "consultation") {
+			const slots = value.proposedSlots ?? []
+			const slotTime = slots.length === 1 ? Date.parse(slots[0] ?? "") : Number.NaN
+			if (slots.length !== 1 || Number.isNaN(slotTime) || slotTime <= Date.now()) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["proposedSlots"],
+					message: "Choose a date and time for your consultation.",
+				})
+			}
 			if (typeof value.durationMinutes !== "number") {
 				ctx.addIssue({
 					code: z.ZodIssueCode.custom,
@@ -354,6 +375,8 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
+	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
+	consultationScheduledAt: z.string().optional(),
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
@@ -371,6 +394,13 @@ export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.ext
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+/** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
+export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	previousFileObjectId: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
@@ -435,6 +465,7 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >

@@ -10,6 +10,7 @@ import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
+	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
 	RequiredSessionSignerSlotsSchema,
@@ -124,6 +125,8 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
@@ -429,6 +432,8 @@ export const EsnappedInvoiceSummarySchema = z.object({
 	/** True while the invoice has not been emailed yet (created/sending or retrying). */
 	issuing: z.boolean(),
 	lastError: z.string().nullable(),
+	/** e-Snapped hosted pay page for this invoice; null once paid/closed or when unknown. */
+	paymentUrl: z.string().nullable(),
 })
 
 export const MeetingPaymentStatusSchema = z.object({
@@ -571,7 +576,10 @@ export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",
@@ -838,6 +846,8 @@ export const DirectorySearchSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum.optional(),
 	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
+	/** `consultation` lists only enterprise-tier professionals (the only ones who take consultations). */
+	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({
@@ -916,7 +926,8 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	/**
 	 * Available times for each date in the requested window.
 	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 * Any 30-minute start from 00:00 to 23:30 is valid; unsaved dates fall back
+	 * to the Mon–Fri 09:00–17:00 starter template.
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**

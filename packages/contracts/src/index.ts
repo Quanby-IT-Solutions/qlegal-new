@@ -337,6 +337,8 @@ export type {
 	DecideEnbAccessRequest,
 	EnbAccessRequest,
 	SendCtcQuote,
+	EnpLedgerSignature,
+	RegistryExportContext,
 	EnpRegistryStats,
 	EnpMonthlyActCount,
 	EnpScSyncBreakdown,
@@ -366,6 +368,7 @@ export {
 	type NotarialBookFooterFields,
 } from "./utils/enb-entry-number.js"
 export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
+export { manilaBookYearKey, manilaMonthBounds, manilaYearMonth } from "./utils/manila-time.js"
 export {
 	CALENDAR_YMD_REGEX,
 	CalendarYmdStringSchema,
@@ -389,6 +392,7 @@ export {
 	resizeSessionSignerRoles,
 	resizeSessionSignerSlots,
 	rolesFromSessionSignerSlots,
+	inferSessionSigningModeFromRoles,
 	areSignerSchedulesShared,
 	earliestSessionSignerScheduledAt,
 	latestSessionSignerScheduledAt,
@@ -421,9 +425,12 @@ export {
 	isValidIbpDate,
 	isValidMcleComplianceNote,
 	MCLE_NUMBER_REGEX,
+	MCLE_STATUSES,
 	NPN_COMMISSION_REGEX,
 	PTR_NUMBER_REGEX,
 	ROLL_NUMBER_REGEX,
+	ULAS_NOT_APPLICABLE,
+	type McleStatus,
 	type NotarialCredentialField,
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
@@ -442,6 +449,12 @@ export {
 	notarialActRateFor,
 	type NotarialActRates,
 } from "./modules/v1/auth-profile/notarial-act-rates.js"
+export {
+	EnpTinInputSchema,
+	EnpVatRegistrationTypeSchema,
+	formatEnpTin,
+	type EnpVatRegistrationType,
+} from "./modules/v1/auth-profile/enp-tax-registration.js"
 export type {
 	BootstrapRole,
 	DismissCommissionExpiryWarning,
@@ -797,6 +810,7 @@ export type {
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
+	RequestEmailMfaOtpInput,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
@@ -863,6 +877,7 @@ export type {
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
+	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -894,6 +909,21 @@ export type {
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+	EnpCommissionCertificateSchema,
+	EnpCommissionCertificateStatusEnum,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export type {
+	AdminApproveEnpCommissionCertificateInput,
+	AdminEnpCommissionCertificate,
+	AdminListEnpCommissionCertificatesInput,
+	AdminRejectEnpCommissionCertificateInput,
+	EnpCommissionCertificate,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,
@@ -922,9 +952,16 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
+export type {
+	AccountRoleBadge,
+	AccountTier,
+	IdentityStatus,
+	UserRole,
+} from "./modules/v1/shared/enums.js"
+export { AccountTierEnum } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
+	HypervergeSdkConfigResponse,
 	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,

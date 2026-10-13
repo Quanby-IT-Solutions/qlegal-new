@@ -6,7 +6,6 @@ import {
 	Building03Icon,
 	Certificate01Icon,
 	File02Icon,
-	Home01Icon,
 	NoteIcon,
 	SignatureIcon,
 } from "@hugeicons/core-free-icons"
@@ -21,40 +20,36 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const services = [
 	{
-		slug: "affidavit",
-		icon: NoteIcon,
-		title: "Affidavit",
-		description: "Personal, financial and other affidavits",
-	},
-	{
 		slug: "spa-authorization",
 		icon: SignatureIcon,
-		title: "SPA / Authorization",
-		description: "Special Power of Attorney and authorizations",
+		title: "Powers of Attorney",
+		description:
+			"Special Powers of Attorney (SPA), General Powers of Attorney, and authorizations.",
+	},
+	{
+		slug: "affidavit",
+		icon: NoteIcon,
+		title: "Affidavits & Sworn Statements",
+		description: "Affidavits of Loss, Joint Affidavits, Sworn Declarations, and Verifications.",
 	},
 	{
 		slug: "contract",
 		icon: File02Icon,
-		title: "Contract",
-		description: "Business, employment, lease and other agreements",
-	},
-	{
-		slug: "deed-real-estate",
-		icon: Home01Icon,
-		title: "Deed / Real Estate",
-		description: "Deeds of sale, donation, pledge and other property documents",
+		title: "Commercial Contracts & Deeds",
+		description: "Deeds of Sale, Lease Agreements, Deeds of Assignment, and loan documents.",
 	},
 	{
 		slug: "corporate-document",
 		icon: Building03Icon,
-		title: "Corporate Document",
-		description: "Corporate resolutions, by-laws and organizational documents",
+		title: "Corporate Documents",
+		description:
+			"Board Resolutions, Secretary's Certificates, Articles of Incorporation, and By-Laws.",
 	},
 	{
-		slug: "government-document",
+		slug: "academic-employment-records",
 		icon: Certificate01Icon,
-		title: "Government Document",
-		description: "Applications, certifications and official documents",
+		title: "Academic & Employment Records",
+		description: "Certifications, Diplomas, Transcripts (TOR), and employment contracts.",
 	},
 ] as const
 
@@ -126,11 +121,10 @@ export function ServicesGrid({
 							id="services-title"
 							className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 						>
-							What do you need ENotarized?
+							What Documents Can Be Electronically Notarized?
 						</h2>
 						<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-							Choose a common document type to start electronic notarization with a verified ENP, or
-							continue to booking for the full list of notarial services.
+							Eligible Documents for Electronic Notarization (IEN &amp; REN):
 						</p>
 					</MotionEffect>
 				</header>
@@ -139,12 +133,15 @@ export function ServicesGrid({
 				  SEO layout: semantic list of linked services, full visible copy,
 				  and a readable 1/2/3 grid (not a cramped 6-up strip).
 				*/}
-				<ul className="mt-8 grid list-none grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+				<ul className="mt-8 grid list-none grid-cols-1 gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
 					{services.map((service, index) => {
 						const href = startEnotarizationHref(isLoggedIn, homeHref) as Route
 
 						return (
-							<li key={service.slug} className="min-w-0">
+							<li
+								key={service.slug}
+								className={cn("min-w-0", index < 3 ? "lg:col-span-2" : "lg:col-span-3")}
+							>
 								<MotionEffect
 									inView
 									fade
@@ -188,6 +185,54 @@ export function ServicesGrid({
 						)
 					})}
 				</ul>
+
+				<div className="mt-10 sm:mt-12" aria-labelledby="document-preparation-title">
+					<h2
+						id="document-preparation-title"
+						className="text-xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-2xl dark:text-white"
+					>
+						Document preparation &amp; eligibility
+					</h2>
+					<div className="mt-5 space-y-4">
+						<article className="border-border/60 bg-background/95 rounded-xl border p-5 sm:p-6">
+							<h3 className="text-base font-semibold text-[var(--brand-navy)] dark:text-white">
+								Do I have to sign the electronic document before uploading?
+							</h3>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
+								As in the 2004 Notarial Rules, electronic documents requiring a{" "}
+								<strong className="text-foreground font-semibold">
+									jurat must be electronically signed in the presence of the ENP
+								</strong>
+								. Thus, they should not be signed before uploading to the ENF.{" "}
+								<strong className="text-foreground font-semibold">
+									Acknowledgement, affirmation and oath can be digitally signed
+								</strong>{" "}
+								and uploaded in the system prior to notarization.
+							</p>
+						</article>
+						<article className="border-border/60 bg-background/95 rounded-xl border p-5 sm:p-6">
+							<h3 className="text-base font-semibold text-[var(--brand-navy)] dark:text-white">
+								Can I scan a paper document with wet signatures?
+							</h3>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
+								Yes. Scanned copies of paper documents with wet signatures are considered electronic
+								documents for purposes of the Rules on eNotarization.
+							</p>
+						</article>
+						<article className="border-border/60 bg-background/95 rounded-xl border p-5 sm:p-6">
+							<h3 className="text-base font-semibold text-[var(--brand-navy)] dark:text-white">
+								What document cannot be electronically notarized?
+							</h3>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
+								<strong className="text-foreground font-semibold">
+									Execution of notarial wills, deposition taking, and paper documents and
+									instruments with wet signatures or marks
+								</strong>{" "}
+								are strictly not covered and cannot be notarized electronically.
+							</p>
+						</article>
+					</div>
+				</div>
 			</div>
 		</section>
 	)

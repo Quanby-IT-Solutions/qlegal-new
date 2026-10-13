@@ -532,7 +532,7 @@ function DemoSignConfirmDialog() {
 					Confirm document signing
 				</h2>
 				<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-					Did you finish signing <strong>{REN.fileName}</strong> in DocOnChain?
+					Did you finish signing <strong>{REN.fileName}</strong> in Blockchain?
 					<br />
 					<br />
 					Choose <strong>Yes</strong> only if you completed your signature on the document.

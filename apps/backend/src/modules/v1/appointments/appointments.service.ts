@@ -27,6 +27,7 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
+	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
@@ -106,6 +107,7 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -129,7 +131,7 @@ import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
@@ -216,6 +218,7 @@ import {
 	resolveOpenSlotsWindow,
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
+import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -503,50 +506,50 @@ export class AppointmentsService {
 		appointmentId: string,
 		enpUserId: string
 	): Promise<boolean> {
+		const { ended } = await this.publishIenQuicksignAppointmentToNotarialBook(
+			appointmentId,
+			enpUserId
+		)
+		return ended
+	}
+
+	/**
+	 * Ends a finished IEN QuickSign appointment so its acts appear in the notarial book.
+	 * Live IEN: after every document is ENP-sealed. Pre-signed: after every principal/witness
+	 * signed the ENB. Returns why it could not end yet.
+	 */
+	async publishIenQuicksignAppointmentToNotarialBook(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<{ ended: boolean; reason: string | null }> {
 		const [row] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row || row.enpUserId !== enpUserId) return false
-		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") return false
+		if (!row || row.enpUserId !== enpUserId) {
+			return { ended: false, reason: "Appointment not found." }
+		}
+		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") {
+			return { ended: false, reason: "Not an in-person (IEN) signing appointment." }
+		}
 
 		const now = new Date()
 
 		if (row.status === "ended") {
 			this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
 			await this.scheduleNotarizedPdfDeliveryForMeeting(appointmentId, enpUserId)
-			return true
+			return { ended: true, reason: null }
 		}
 
-		if (row.status !== "in_session") return false
-
-		// Live IEN: ENP DocOnChain seal is the final gate for book populate.
-		const notaryRows = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.signerRole, "notary")
-				)
-			)
-		if (notaryRows.length > 0 && notaryRows.some(r => r.status !== "signed")) {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until ENP seals the document`
-			)
-			return false
+		if (row.status !== "in_session") {
+			return { ended: false, reason: `Appointment is ${row.status}, not in session.` }
 		}
 
-		const allDocRows = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
-		if (allDocRows.length > 0 && allDocRows.some(r => r.status !== "signed")) {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until all document signatures are complete`
-			)
-			return false
+		const readiness = await this.meetingEnbSigning.resolveIenNotarialBookReadiness(appointmentId)
+		if (!readiness.ready) {
+			this.log.debug(`IEN QuickSign appointment ${appointmentId}: defer end — ${readiness.reason}`)
+			return { ended: false, reason: readiness.reason }
 		}
 
 		if (row.enbSigningStatus !== "completed") {
@@ -560,14 +563,18 @@ export class AppointmentsService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
-		let preparedCharge: PreparedSessionCharge | null
+		// The notarial book entry must not depend on billing: when Billeroo fails, end anyway and
+		// let the token charge retry Billeroo / fall back to a local debit in the background.
+		let preparedCharge: PreparedSessionCharge | null = null
+		let chargeDeferred = false
 		try {
 			preparedCharge = await this.tokens.prepareSessionCharge(appointmentId)
 		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
-				`IEN QuickSign appointment ${appointmentId}: defer end, Qredit redeem failed: ${e instanceof Error ? e.message : String(e)}`
+				`IEN QuickSign appointment ${appointmentId}: Qredit redeem failed, publishing to notarial book anyway: ${msg}`
 			)
-			return false
+			chargeDeferred = true
 		}
 
 		const [updated] = await db
@@ -581,12 +588,21 @@ export class AppointmentsService {
 			.where(eq(appointments.id, appointmentId))
 			.returning()
 
-		if (!updated) return false
+		if (!updated) return { ended: false, reason: "Could not update the appointment." }
 
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
-		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
+		if (chargeDeferred) {
+			void this.tokens.chargeEnpTokensForCompletedSession(appointmentId, null).catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(
+					`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`
+				)
+			})
+		} else {
+			await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
+		}
 
 		const payload = { appointmentId, status: "ended" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
@@ -598,7 +614,7 @@ export class AppointmentsService {
 		this.log.log(
 			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
 		)
-		return true
+		return { ended: true, reason: null }
 	}
 
 	/** Backfill IEN review QuickSign rows that finished sealing but stayed in_session, or lack registry acts. */
@@ -671,6 +687,15 @@ export class AppointmentsService {
 					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
 					if (row.status === "in_session") {
 						await this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(row.appointmentId)
+						const { ended, reason } = await this.publishIenQuicksignAppointmentToNotarialBook(
+							row.appointmentId,
+							enpUserId
+						)
+						if (!ended) {
+							this.log.warn(
+								`IEN QuickSign appointment ${row.appointmentId} still in session: ${reason ?? "unknown"}`
+							)
+						}
 					} else if (missingActs) {
 						this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
 					}
@@ -1718,10 +1743,6 @@ export class AppointmentsService {
 		const nextSlots = syncEnpScheduledAtFromNonEnpSigners(
 			input.sessionSignerSlots as SessionSignerSlot[]
 		)
-		const slotError = validateSessionSignerSlotsForReschedule(nextSlots, "live")
-		if (slotError) {
-			throw new ORPCError("BAD_REQUEST", { message: slotError })
-		}
 
 		const [row] = await db
 			.select()
@@ -1759,6 +1780,15 @@ export class AppointmentsService {
 			currentSlots.length > 0
 				? rolesFromSessionSignerSlots(currentSlots)
 				: ((row.sessionSignerRoles ?? []) as SessionSignerSlot["role"][])
+		const slotError = validateSessionSignerSlotsForReschedule(
+			nextSlots,
+			inferSessionSigningModeFromRoles(
+				currentRoles.length > 0 ? currentRoles : rolesFromSessionSignerSlots(nextSlots)
+			)
+		)
+		if (slotError) {
+			throw new ORPCError("BAD_REQUEST", { message: slotError })
+		}
 		if (currentRoles.length > 0) {
 			const nextRoles = rolesFromSessionSignerSlots(nextSlots)
 			if (
@@ -2037,6 +2067,15 @@ export class AppointmentsService {
 					`REN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)}`
 				)
 			}
+			const firstChanged = changedNonEnp[0]
+			if (firstChanged) {
+				await this.emailSignerScheduleChange({
+					userId: args.clientUserId,
+					documentTitle: args.documentTitle,
+					scheduledAt: firstChanged.scheduledAt,
+					url: `${publicAppUrl()}/appointments/${encodeURIComponent(args.appointmentId)}`,
+				})
+			}
 		} catch (error) {
 			this.log.warn(
 				`Failed REN schedule-update DM: ${error instanceof Error ? error.message : String(error)}`
@@ -2127,6 +2166,12 @@ export class AppointmentsService {
 							`IEN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)} role=${slot.role}`
 						)
 					}
+					await this.emailSignerScheduleChange({
+						userId: match.signerUserId,
+						documentTitle: title,
+						scheduledAt: slot.scheduledAt,
+						url: signDocumentUrl,
+					})
 				} catch (error) {
 					this.log.warn(
 						`Failed IEN schedule-update DM: ${
@@ -3894,6 +3939,13 @@ export class AppointmentsService {
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
 
+		// Booking acknowledgement: previously nothing was sent until the ENP confirmed or
+		// declined, so a client had no record that the request had gone through.
+		await this.notifyAppointmentLifecycle(inserted, "appointment_requested", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
+
 		this.events.emitToUser(input.enpId, "appointments:pending", {
 			appointmentId: inserted.id,
 			clientId: ctx.userId,
@@ -4003,12 +4055,14 @@ export class AppointmentsService {
 		}
 
 		const primaryAct = input.lineItems[0]!.notarizationType
+		const quoteVatApplied = await resolveEnpQuoteVatApplied(row.enpUserId)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "quote_sent",
 				notarizationType: primaryAct,
 				quoteSentAt: now,
+				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
@@ -4101,6 +4155,122 @@ export class AppointmentsService {
 		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
+	/**
+	 * Calendar attachment for a confirmed appointment.
+	 *
+	 * Lets any mail client — Outlook, Apple Calendar, Thunderbird — add the appointment in one
+	 * click, covering the providers the Google Calendar OAuth sync does not. One-way publish:
+	 * a later reschedule needs a fresh email, it does not update a previously added entry.
+	 */
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+	}
+
+	/**
+	 * Email the appointment lifecycle notice to the client and, optionally, the notary.
+	 *
+	 * Centralised so every lifecycle event sends the same fields. Failures are logged and
+	 * swallowed: a notification must never roll back a booking, a cancellation or a decline that
+	 * has already been committed.
+	 */
+	/**
+	 * Email one participant that their signing window moved.
+	 *
+	 * Complements the existing in-app DM: a DM is only seen on next sign-in, which is no use when
+	 * the point of the message is that a time has changed. Failures are logged and swallowed so a
+	 * mail problem cannot fail the reschedule itself.
+	 */
+	private async emailSignerScheduleChange(args: {
+		userId: string
+		documentTitle: string
+		scheduledAt: string
+		url?: string
+	}): Promise<void> {
+		try {
+			const [recipient] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, args.userId))
+				.limit(1)
+			if (!recipient?.email) return
+			await this.email.sendTransactional(recipient.email, "appointment_signing_slot_rescheduled", {
+				appointmentTitle: args.documentTitle,
+				scheduledAt: args.scheduledAt,
+				appointmentUrl: args.url ?? "",
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed signing-schedule email for user ${args.userId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
+	private async notifyAppointmentLifecycle(
+		row: typeof appointments.$inferSelect,
+		template:
+			| "appointment_requested"
+			| "appointment_confirmed"
+			| "appointment_declined"
+			| "appointment_cancelled",
+		opts: { enpName?: string | null; reason?: string; notifyEnp?: boolean } = {}
+	): Promise<void> {
+		try {
+			const recipientIds = [row.clientUserId, ...(opts.notifyEnp ? [row.enpUserId] : [])].filter(
+				(id, i, all) => all.indexOf(id) === i
+			)
+			const recipients = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(inArray(users.id, recipientIds))
+
+			const vars: Record<string, string> = {
+				appointmentTitle: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				enpName: opts.enpName ?? "",
+				location: row.location ?? "",
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				reason: opts.reason ?? "",
+				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
+			}
+			// Only a confirmed appointment is worth adding to a calendar.
+			const attachments =
+				template === "appointment_confirmed"
+					? this.confirmedAppointmentIcs(row, opts.enpName)
+					: undefined
+
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				await this.email.sendTransactional(
+					recipient.email,
+					template,
+					vars,
+					attachments ? { attachments } : undefined
+				)
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send ${template} email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
 		bookingPaymentMethod: "cash" | "online" | null
@@ -4140,19 +4310,10 @@ export class AppointmentsService {
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-		if (clientUser?.email) {
-			await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
-				appointmentTitle: row.title,
-				scheduledAt: row.scheduledAt.toISOString(),
-				enpName: shaped.enpName,
-				declineReason: "",
-			})
-		}
+		await this.notifyAppointmentLifecycle(row, "appointment_confirmed", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
 
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			row.id,
@@ -4505,6 +4666,7 @@ export class AppointmentsService {
 					clientRecordingRequested: source.clientRecordingRequested,
 					enpRecordingRequested: source.enpRecordingRequested,
 					quoteSentAt: source.quoteSentAt,
+					quoteVatApplied: source.quoteVatApplied,
 					quoteNotes: source.quoteNotes,
 					bookingPaymentMethod:
 						succeeded || source.bookingPaymentMethod === "cash"
@@ -4899,6 +5061,14 @@ export class AppointmentsService {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+		// This is the real cancellation path for every caller — both UI buttons and the two
+		// system-initiated cancellations. It writes the status directly rather than going through
+		// updateStatus, so the email must be sent here or a cancellation emails nobody.
+		await this.notifyAppointmentLifecycle(updated, "appointment_cancelled", {
+			enpName: shaped.enpName,
+			reason: reason.trim(),
+			notifyEnp: true,
+		})
 		return shaped
 	}
 
@@ -4906,6 +5076,27 @@ export class AppointmentsService {
 	 * ENP confirms client no-show after the grace window (no silent auto-cancel).
 	 * Deducts the fixed no-show fee from any held meeting payment and credits the remainder.
 	 */
+	async publishIenToNotarialBookForEnp(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<{ ended: boolean; reason: string | null }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		}
+		if (ctx.userId !== row.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can publish this session.",
+			})
+		}
+		return this.publishIenQuicksignAppointmentToNotarialBook(appointmentId, row.enpUserId)
+	}
+
 	async applyClientNoShow(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
@@ -5312,14 +5503,16 @@ export class AppointmentsService {
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
 		bookingPaymentMethod?: "cash" | "online" | null,
-		feeMode: "card" | "tokens" = "card"
+		feeMode: "card" | "tokens" = "card",
+		includeProcessingFee = true
 	): Promise<{
 		notarialFeePhp: number
 		breakdown: MeetingFeeBreakdown
 	}> {
-		const [notarialFeePhp, qreditsConsumed] = await Promise.all([
+		const [notarialFeePhp, qreditsConsumed, vatApplicable] = await Promise.all([
 			this.computeMeetingSessionFeeTotal(appointmentId),
 			this.resolveMeetingQreditsConsumed(appointmentId),
+			resolveAppointmentQuoteVatApplied(appointmentId),
 		])
 		if (bookingPaymentMethod === "cash") {
 			return {
@@ -5330,12 +5523,18 @@ export class AppointmentsService {
 		if (feeMode === "tokens") {
 			return {
 				notarialFeePhp,
-				breakdown: computeTokensMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed),
+				breakdown: computeTokensMeetingPaymentBreakdown(
+					notarialFeePhp,
+					qreditsConsumed,
+					vatApplicable
+				),
 			}
 		}
 		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, {
 			paymentBrandLabel,
 			qreditsConsumed,
+			vatApplicable,
+			includeProcessingFee,
 		})
 		return { notarialFeePhp, breakdown }
 	}
@@ -7408,7 +7607,14 @@ export class AppointmentsService {
 						const coveredByTokens = walletApplied >= tokensDuePhp
 						let coveredByCard = false
 						if (!coveredByTokens && paidOnline > 0) {
-							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(id)
+							// e-Snapped invoices are issued before a payment method is chosen, so they carry no MDR.
+							const { breakdown: cardBreakdown } = await this.resolveMeetingPaymentFees(
+								id,
+								undefined,
+								undefined,
+								"card",
+								succeeded?.provider !== "esnapped"
+							)
 							const cardDuePhp = cardBreakdown.totalPhp + outstandingPhp
 							coveredByCard = walletApplied + paidOnline >= cardDuePhp
 						}
@@ -7563,21 +7769,20 @@ export class AppointmentsService {
 			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		}
 
-		if (status === "confirmed" || status === "declined") {
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			if (clientUser?.email) {
-				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
-				await this.email.sendTransactional(clientUser.email, template, {
-					appointmentTitle: row.title,
-					scheduledAt: row.scheduledAt.toISOString(),
-					enpName: shaped.enpName,
-					declineReason: status === "declined" ? (declineReason ?? "") : "",
-				})
-			}
+		// Cancellation used to emit only a websocket event, so a client whose appointment was
+		// cancelled while offline was never told.
+		if (status === "confirmed" || status === "declined" || status === "cancelled") {
+			const template =
+				status === "confirmed"
+					? "appointment_confirmed"
+					: status === "declined"
+						? "appointment_declined"
+						: "appointment_cancelled"
+			await this.notifyAppointmentLifecycle(row, template, {
+				enpName: shaped.enpName,
+				reason: status === "confirmed" ? "" : (declineReason ?? reasonCode ?? ""),
+				notifyEnp: true,
+			})
 		}
 
 		return shaped
@@ -8347,6 +8552,7 @@ export class AppointmentsService {
 				cancelledBy: row.cancelledBy ?? null,
 				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,

@@ -70,6 +70,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
+		label: "Commission Certificates",
+		shortLabel: "Certificates",
+		href: "/admin/commission-certificates" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Users & Roles",
 		shortLabel: "Users",
 		href: "/admin/users" as Route,
@@ -239,7 +245,10 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "QChat", href: "/secretary/messages" as Route },
 ]
 
-export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
+export const warehouseNavItems: NavItem[] = [
+	{ label: "Token supply", href: "/warehouse" as Route, activeMatch: "exact" },
+	{ label: "QChat", href: "/warehouse/messages" as Route },
+]
 
 export const accountingNavItems: NavItem[] = [
 	{ label: "Payments", href: "/accounting/payments" as Route },

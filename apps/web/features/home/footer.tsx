@@ -23,6 +23,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { BrandWave } from "@/features/home/brand-wave"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
@@ -40,13 +41,7 @@ const OFFICE_ADDRESS = {
 
 const CONTACT_EMAIL = "inquiries@quanbyit.com"
 
-const navLinks = [
-	{ title: "Services", href: "/#services" },
-	{ title: "How It Works", href: "/#how-it-works" },
-	{ title: "Notarize Options", href: "/#notarize-options" },
-	{ title: "Network", href: "/#network" },
-	{ title: "Frequently Asked Questions", href: "/#faqs" },
-] as const
+const navLinks = landingNavItemsForSubpage()
 
 const legalLinks = [
 	{
@@ -234,14 +229,17 @@ export function Footer() {
 						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
 							Explore
 						</p>
-						<nav className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-1">
+						<nav
+							aria-label="Explore"
+							className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-1"
+						>
 							{navLinks.map(link => (
 								<Link
 									key={link.href}
 									href={link.href as Route}
 									className="text-muted-foreground text-sm font-medium transition-colors hover:text-[var(--brand-navy)] dark:hover:text-white"
 								>
-									{link.title}
+									{link.label}
 								</Link>
 							))}
 						</nav>

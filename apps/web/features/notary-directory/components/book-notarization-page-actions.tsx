@@ -79,6 +79,8 @@ export function BookNotarizationPageActions() {
 
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
+	const lockNotarizationRen =
+		searchParams.get("purpose") === "notarization" && searchParams.get("mode") === "remote"
 	const durationParam = Number(searchParams.get("durationMinutes"))
 	const initialDurationMinutes = Number.isFinite(durationParam) ? durationParam : null
 
@@ -97,6 +99,7 @@ export function BookNotarizationPageActions() {
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
+					lockNotarizationRen={lockNotarizationRen}
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>

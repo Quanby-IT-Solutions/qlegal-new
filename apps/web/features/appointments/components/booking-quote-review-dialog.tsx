@@ -16,6 +16,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
@@ -102,11 +103,13 @@ export function BookingQuoteReviewDialog({
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})
 		: null
+	const quoteVatApplied = liveAppointment?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
 				onlineFacilityFeePhp: 0,
+				vatApplicable: quoteVatApplied,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -149,14 +152,16 @@ export function BookingQuoteReviewDialog({
 					<DialogHeader className="gap-1.5">
 						<DialogTitle>Review notary quote</DialogTitle>
 						<DialogDescription>
-							Your notary reviewed your document and proposed the following fees and meeting time.
+							{HIDE_SCHEDULE_TIMES
+								? "Your notary reviewed your document and proposed the following fees."
+								: "Your notary reviewed your document and proposed the following fees and meeting time."}{" "}
 							To cancel, contact your notary — only they can withdraw this booking.
 						</DialogDescription>
 					</DialogHeader>
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
-					{appointment?.scheduledAt ? (
+					{!HIDE_SCHEDULE_TIMES && appointment?.scheduledAt ? (
 						<div className="space-y-1">
 							<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
 							<p className="text-sm font-medium">
@@ -201,7 +206,7 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
-					{quotation?.show ? (
+					{quotation?.show && feeRequired ? (
 						<SessionQuotationBreakdown
 							audience="client"
 							qreditLines={quotation.qreditLines}
@@ -212,10 +217,11 @@ export function BookingQuoteReviewDialog({
 							signerCountLabel={quotation.signerCountLabel}
 							onlineFacilityFeePhp={0}
 							onlineFacilityHint={null}
+							showVat={quoteVatApplied}
 						/>
-					) : quoteTotalPhp > 0 ? (
+					) : attachmentsQ.isLoading ? null : (
 						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
-					) : null}
+					)}
 
 					{feeRequired && paymentAppointment && !paymentsDisabled ? (
 						<BookingQuotePaymentContent
@@ -223,6 +229,7 @@ export function BookingQuoteReviewDialog({
 							enabled={open}
 							hideFeeBreakdown
 							quoteFeeBasePhp={quoteFeeBasePhp}
+							expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 							onConfirmed={handlePaymentConfirmed}
 							idPrefix="booking-quote-review"
 						/>

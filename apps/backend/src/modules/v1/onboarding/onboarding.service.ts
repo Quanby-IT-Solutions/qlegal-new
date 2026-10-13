@@ -14,7 +14,6 @@ import {
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
-	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
@@ -48,6 +47,7 @@ type OnboardingStepKey = (typeof STEP_ORDER)[number]
 type OnboardingProgressDto = V1Outputs["onboarding"]["progress"]
 type StartAttemptDto = V1Outputs["onboarding"]["startHypervergeAttempt"]
 type SdkCallbackDto = V1Outputs["onboarding"]["syncHypervergeSdkCallback"]
+type HypervergeSdkConfigDto = V1Outputs["onboarding"]["hypervergeSdkConfig"]
 
 const FLOW_ENP = [
 	"professional_profile",
@@ -260,7 +260,7 @@ export class OnboardingService {
 
 	async startHypervergeAttempt(
 		userId: string,
-		workflow: HypervergeWorkflowKind = "onboarding"
+		workflow: "onboarding" = "onboarding"
 	): Promise<StartAttemptDto> {
 		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
@@ -294,6 +294,10 @@ export class OnboardingService {
 			workflowId: attempt.workflowId,
 			sdkVersion: attempt.sdkVersion,
 		}
+	}
+
+	getHypervergeSdkConfig(workflow: "onboarding" = "onboarding"): HypervergeSdkConfigDto {
+		return this.hypervergeClient.workflowMetadata(workflow)
 	}
 
 	async syncHypervergeSdkCallback(

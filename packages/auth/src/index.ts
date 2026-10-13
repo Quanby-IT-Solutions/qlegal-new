@@ -6,6 +6,7 @@ export {
 	setAuthLifecycleHandlers,
 	clearAuthLifecycleHandlers,
 	notifyAuthenticatedAccess,
+	notifyMfaChallengeRequired,
 	notifyPasswordResetEmail,
 	type AuthLifecycleHandlers,
 	type AuthUserCreatedPayload,

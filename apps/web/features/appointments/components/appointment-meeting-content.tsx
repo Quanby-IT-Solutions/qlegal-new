@@ -161,6 +161,11 @@ const LiveKitRoomBoundary = dynamic(
 	{ ssr: false }
 )
 
+/** The no-show prompts are narrow and the cancel label is long, so stack the buttons full width. */
+const NO_SHOW_PROMPT_FOOTER_CLASS = "sm:flex-col-reverse"
+const NO_SHOW_CANCEL_ACTION_CLASS =
+	"bg-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90 h-auto min-h-8 whitespace-normal text-white"
+
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
 	error,
@@ -225,7 +230,7 @@ export function AppointmentMeetingConnectionIssueDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 flex-row items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
+				<DialogFooter className="mx-0 mb-0 w-full flex-row flex-wrap items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
@@ -1119,12 +1124,12 @@ export function AppointmentMeetingContent({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Party DocOnChain signatures record automatically when you seal as ENP."
+					? "Notarial book is ready. Party Blockchain signatures record automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who have not signed yet."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization opened. Seal as ENP to finish — party DocOnChain signatures are recorded on the notarial book automatically."
+				"Notarization opened. Seal as ENP to finish — party Blockchain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -1294,7 +1299,7 @@ export function AppointmentMeetingContent({
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
-					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
+					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
 			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
@@ -2100,7 +2105,7 @@ export function AppointmentMeetingContent({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party Blockchain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
@@ -2268,12 +2273,13 @@ export function AppointmentMeetingContent({
 								full to their wallet.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyClientNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()
@@ -2368,12 +2374,13 @@ export function AppointmentMeetingContent({
 								another notary at no cancellation fee.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyEnpNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()

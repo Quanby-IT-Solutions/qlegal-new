@@ -62,6 +62,7 @@ export class NotarizedPdfArchiveService {
 	/** Avoid re-hitting DocOnChain on every meeting poll after a background archive pass finishes. */
 	private readonly archivePollCooldownUntil = new Map<string, number>()
 	private readonly notarizedProbeCache = new Map<string, { until: number; ready: boolean }>()
+	private readonly archivedListeners = new Map<string, Array<() => void | Promise<void>>>()
 
 	constructor(
 		private readonly files: FilesService,
@@ -70,9 +71,41 @@ export class NotarizedPdfArchiveService {
 		private readonly integratedBundle: IntegratedNotarizedBundleService
 	) {}
 
-	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
-	scheduleArchiveToS3(projectId: string, opts?: { force?: boolean }): void {
-		void this.maybeScheduleArchive(projectId, opts)
+	/**
+	 * Background job: fetch from DocOnChain vault and copy into our object storage (idempotent).
+	 * `onArchived` runs once a readable sealed copy is stored (immediately when one already is).
+	 */
+	scheduleArchiveToS3(
+		projectId: string,
+		opts?: { force?: boolean; onArchived?: () => void | Promise<void> }
+	): void {
+		if (opts?.onArchived) {
+			const listeners = this.archivedListeners.get(projectId) ?? []
+			listeners.push(opts.onArchived)
+			this.archivedListeners.set(projectId, listeners)
+		}
+		void this.maybeScheduleArchive(projectId, opts).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`Notarized PDF S3 archive schedule failed project=${projectId}: ${msg.slice(0, 280)}`
+			)
+		})
+	}
+
+	private notifyArchived(projectId: string): void {
+		const listeners = this.archivedListeners.get(projectId)
+		if (!listeners?.length) return
+		this.archivedListeners.delete(projectId)
+		for (const listener of listeners) {
+			void Promise.resolve()
+				.then(listener)
+				.catch(e => {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`Notarized PDF archived listener failed project=${projectId}: ${msg.slice(0, 200)}`
+					)
+				})
+		}
 	}
 
 	private async maybeScheduleArchive(projectId: string, opts?: { force?: boolean }): Promise<void> {
@@ -87,6 +120,7 @@ export class NotarizedPdfArchiveService {
 		if (existing?.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(existing.notarizedFileObjectId)
 			if (this.isValidPdfBuffer(stored) && !this.isUnusableStoredNotarizedPdf(stored)) {
+				this.notifyArchived(projectId)
 				return
 			}
 			await this.clearInvalidStoredNotarizedPdf(projectId)
@@ -114,11 +148,13 @@ export class NotarizedPdfArchiveService {
 				if (fileId) {
 					this.log.log(`Notarized PDF archived to S3 project=${projectId} file=${fileId}`)
 					this.archivePollCooldownUntil.delete(projectId)
+					this.notifyArchived(projectId)
 					return
 				}
 			}
 			this.log.warn(`Notarized PDF S3 archive gave up after retries (project ${projectId})`)
 			this.archivePollCooldownUntil.set(projectId, Date.now() + 90_000)
+			this.archivedListeners.delete(projectId)
 		} finally {
 			this.activeJobs.delete(projectId)
 		}
@@ -596,6 +632,8 @@ export class NotarizedPdfArchiveService {
 			fetchFromDoconchain?: boolean
 			/** Shorter resolve loop for notarial-book View/Download. */
 			registryResolve?: boolean
+			/** Short resolve loop for callers whose client already retries on 425 (meeting / QuickSign View). */
+			quickResolve?: boolean
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -615,7 +653,10 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
-		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
+		const retryDelaysMs =
+			opts?.registryResolve || opts?.quickResolve
+				? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS
+				: undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)

@@ -6,7 +6,7 @@ import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
 export const metadata: Metadata = {
 	title: "Privacy Policy",
 	description:
-		"Quanby Legal Privacy Policy and Data Processing Addendum for personal information processed through the platform.",
+		"NotarioPH by QLegal Privacy Policy and Data Processing Addendum for personal information processed through the platform.",
 	alternates: { canonical: "/privacy-policy" },
 }
 
@@ -16,6 +16,9 @@ export default function PrivacyPolicyPage() {
 			document={PRIVACY_POLICY}
 			relatedHref={"/terms-of-use" as Route}
 			relatedLabel="Terms of Use"
+			supportEmail="support@notario.ph"
+			dpoEmail="dpo@notario.ph"
+			compactHeading
 		/>
 	)
 }

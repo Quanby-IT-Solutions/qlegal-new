@@ -20,13 +20,7 @@ import {
 } from "@/features/profile/lib/account-role-badge"
 import { TokensContent } from "@/features/tokens/components/tokens-content"
 
-function profileInitials(name: string): string {
-	const parts = name.trim().split(/\s+/).filter(Boolean)
-	if (parts.length === 0) return "EN"
-	const first = parts[0]?.[0] ?? ""
-	const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : ""
-	return `${first}${last}`.toUpperCase()
-}
+import { ProfileAvatarUploader } from "./profile-avatar-uploader"
 
 function accountTypeTooltip(badge: ReturnType<typeof resolveProfileAccountRoleBadge>): string {
 	switch (badge) {
@@ -52,13 +46,11 @@ export function EnpProfileHero({
 	return (
 		<section className={cn("space-y-5 py-2", className)}>
 			<div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center">
-				<div className="bg-primary/15 text-primary relative flex size-32 items-center justify-center overflow-hidden rounded-full text-4xl font-semibold md:size-36">
-					{profile.avatarUrl ? (
-						<img src={profile.avatarUrl} alt="" className="size-full object-cover" />
-					) : (
-						<span aria-hidden>{profileInitials(profile.name)}</span>
-					)}
-				</div>
+				<ProfileAvatarUploader
+					name={profile.name}
+					avatarUrl={profile.avatarUrl}
+					className="size-32 text-4xl md:size-36"
+				/>
 
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0">

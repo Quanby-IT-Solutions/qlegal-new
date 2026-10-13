@@ -29,7 +29,7 @@ const paths = [
 	{
 		id: "explore-enps" as const,
 		icon: Briefcase01Icon,
-		title: "I'm an Electronic Notary Public / Lawyer",
+		title: "I'm a lawyer or Electronic Notary Public",
 		description:
 			"Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
 		cta: "Explore for ENPs",

@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { EnsCommissionAnnouncement } from "./ens-commission-announcement"
 
@@ -13,8 +13,88 @@ vi.mock("next/image", async () => {
 })
 
 describe("EnsCommissionAnnouncement", () => {
-	it("shows commission application details, images, and official resources", () => {
+	it("provides an Events tab with an invitation and poster", async () => {
+		const user = userEvent.setup()
+		render(<EnsCommissionAnnouncement />)
+		expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual([
+			"Video",
+			"Announcement",
+			"Events",
+			"Training",
+		])
+		await user.click(screen.getByRole("tab", { name: "Events" }))
+		expect(screen.getByRole("heading", { name: "Join our upcoming events" })).toBeInTheDocument()
+		for (const title of [
+			"Webinars",
+			"Online Training Sessions",
+			"Onsite Training Schedule",
+			"Join us in this event",
+		]) {
+			expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument()
+		}
+		expect(screen.getByRole("img", { name: /announces online notarization/ })).toHaveAttribute(
+			"src",
+			"/events/notarioph-october-19-launch.jpg"
+		)
+		expect(document.querySelector("#network")).not.toBeInTheDocument()
+	})
+	afterEach(() => window.history.replaceState(null, "", "/"))
+
+	it("opens Events from the network event poster link, including repeated clicks", async () => {
+		const user = userEvent.setup()
+		window.history.replaceState(null, "", "/#notarioph-events")
+		render(
+			<>
+				<a href="#notarioph-events">View event posters</a>
+				<EnsCommissionAnnouncement />
+			</>
+		)
+		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByRole("img", { name: /at NREA on October 14/ })).toHaveAttribute(
+			"src",
+			"/events/notarioph-nrea-october-14.jpg"
+		)
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		await user.click(screen.getByRole("link", { name: "View event posters" }))
+		expect(screen.getByRole("tab", { name: "Events" })).toHaveAttribute("aria-selected", "true")
+	})
+
+	it("opens Announcement for an initial Upcoming Events anchor", () => {
+		window.history.replaceState(null, "", "/#upcoming-events")
+		render(<EnsCommissionAnnouncement />)
+		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+	})
+
+	it("opens Announcement on hash navigation and repeated same-anchor clicks", async () => {
+		const user = userEvent.setup()
+		render(
+			<>
+				<a href="#upcoming-events">Upcoming Events</a>
+				<EnsCommissionAnnouncement />
+			</>
+		)
+		act(() => {
+			window.history.replaceState(null, "", "/#upcoming-events")
+			window.dispatchEvent(new HashChangeEvent("hashchange"))
+		})
+		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		await user.click(screen.getByRole("link", { name: "Upcoming Events" }))
+		expect(screen.getByRole("tab", { name: "Announcement" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+	})
+	it("shows commission application details, images, and official resources", async () => {
+		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement isLoggedIn={false} />)
+		await user.click(screen.getByRole("tab", { name: "Announcement" }))
 
 		expect(
 			screen.getByRole("heading", {
@@ -52,6 +132,7 @@ describe("EnsCommissionAnnouncement", () => {
 	it("changes images with carousel controls", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement isLoggedIn />)
+		await user.click(screen.getByRole("tab", { name: "Announcement" }))
 
 		expect(screen.getByRole("button", { name: /previous announcement graphic/i })).toBeEnabled()
 		const next = screen.getByRole("button", { name: /next announcement graphic/i })
@@ -63,5 +144,34 @@ describe("EnsCommissionAnnouncement", () => {
 			screen.getByRole("img", { name: /five-step electronic notary public commissioning/i })
 		).toBeInTheDocument()
 		expect(screen.getByRole("img", { name: /august 10, 2026/i })).toBeInTheDocument()
+	})
+
+	it("defaults to the supplied video and switches to training without keeping video playing", async () => {
+		const user = userEvent.setup()
+		render(<EnsCommissionAnnouncement />)
+		expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
+		const video = screen.getByLabelText("NotarioPH: The Future Needs You")
+		expect(video).toHaveAttribute("src", "/videos/notarioph-the-future-needs-you.mp4")
+		expect(video).toHaveAttribute("controls")
+		expect(video).toHaveAttribute("preload", "none")
+		expect(video).not.toHaveAttribute("autoplay")
+		await user.click(screen.getByRole("tab", { name: "Training" }))
+		expect(video).not.toBeInTheDocument()
+		expect(screen.getByRole("heading", { name: "Training & webinars" })).toBeInTheDocument()
+		expect(
+			screen.getByRole("img", { name: /platform walkthrough and onboarding/i })
+		).toHaveAttribute("src", "/training/training-1.jpg")
+		expect(screen.getByRole("img", { name: /enterprise online hands-on/i })).toHaveAttribute(
+			"src",
+			"/training/training-2.jpg"
+		)
+		expect(screen.getByRole("img", { name: /enterprise onsite/i })).toHaveAttribute(
+			"src",
+			"/training/training-3.jpg"
+		)
+		await user.click(screen.getByRole("button", { name: "Next training poster" }))
+		expect(screen.getByRole("button", { name: "Previous training poster" })).toBeEnabled()
+		await user.click(screen.getByRole("tab", { name: "Video" }))
+		expect(screen.getByLabelText("NotarioPH: The Future Needs You")).toBeInTheDocument()
 	})
 })

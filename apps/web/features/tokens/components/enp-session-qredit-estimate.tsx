@@ -21,6 +21,7 @@ import {
 } from "@/features/tokens/api/session-token-estimate.hooks"
 import { SessionQreditEstimateCard } from "@/features/tokens/components/session-qredit-estimate-card"
 import {
+	formatQreditsLabel,
 	hasInsufficientSessionQredits,
 	sessionQreditShortfall,
 } from "@/features/tokens/lib/token-display"
@@ -274,12 +275,9 @@ export function AppointmentQreditEstimate({
 		? consultationQreditCountLabel(isEstimate, resolvedDuration)
 		: sessionSignerCountLabel(count, isEstimate)
 
-	const vouchers = preview?.billerooAvailableVouchers
-	const vouchersShort =
-		typeof vouchers === "number" &&
-		preview &&
-		!preview.alreadyCharged &&
-		vouchers < preview.totalTokens
+	const qreditsShort =
+		preview && !preview.alreadyCharged && preview.availableTokens < preview.totalTokens
+	const pendingApproval = preview?.pendingApprovalTokens ?? 0
 
 	return (
 		<>
@@ -291,15 +289,22 @@ export function AppointmentQreditEstimate({
 				signerCountLabel={signerCountLabel}
 				isConsultation={isConsultation}
 			/>
-			{vouchersShort ? (
+			{qreditsShort ? (
 				<Alert variant="destructive" className={className}>
-					<AlertTitle>Not enough Qredits on Billeroo</AlertTitle>
+					<AlertTitle>Not enough Qredits</AlertTitle>
 					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
 						<p>
-							This session needs {preview.totalTokens} Qredit{preview.totalTokens === 1 ? "" : "s"}{" "}
-							but your Billeroo account has {vouchers}. You won&apos;t be able to end the session
-							until you buy more.
+							This session needs {formatQreditsLabel(preview.totalTokens)} but you have{" "}
+							{formatQreditsLabel(preview.availableTokens)} available. You won&apos;t be able to end
+							the session until you have enough.
 						</p>
+						{pendingApproval > 0 ? (
+							<p>
+								{formatQreditsLabel(pendingApproval)} from your purchases{" "}
+								{pendingApproval === 1 ? "is" : "are"} still pending approval and can&apos;t
+								be used yet.
+							</p>
+						) : null}
 						<Link
 							href={profilePath("enp", { focus: "tokens" })}
 							className="font-medium underline underline-offset-2"

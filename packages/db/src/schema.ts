@@ -30,6 +30,16 @@ export const users = createTable("users", t => ({
 		>(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
+	/**
+	 * The brand this account was first seen on (`qlegal` | `notarioph`); null predates the
+	 * stamp.
+	 *
+	 * **A fallback, not an owner.** One database serves both front doors and `email` is
+	 * unique across it, so the same person can sign in at either — the brand of anything
+	 * being written is the request's. This is only consulted when there is no request:
+	 * a cron, a webhook, a queued email.
+	 */
+	signupBrand: t.text("signup_brand"),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
@@ -42,6 +52,15 @@ export const users = createTable("users", t => ({
 	 * passed for this account, and government-ID expiry never reverts its identity.
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+	/**
+	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
+	 * "Book a consultation" and may take consultation bookings.
+	 */
+	accountTier: t
+		.text("account_tier")
+		.notNull()
+		.default("normal")
+		.$type<"normal" | "enterprise">(),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1107,6 +1126,45 @@ export const secretarySubOrgMemberships = createTable(
 	]
 )
 
+/**
+ * Sub-org admin reserves a secretary email; the account is created when that email signs up
+ * (email/password or Google) and is then claimed into `secretary_sub_org_memberships`.
+ */
+export const secretaryInvites = createTable(
+	"secretary_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		/** Set when the invite is claimed; null while the email is only a placeholder. */
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		name: t.text("name").notNull(),
+		kind: t.text("kind").$type<"enp" | "enterprise">().notNull().default("enp"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		acceptedAt: t.timestamp("accepted_at"),
+		revokedAt: t.timestamp("revoked_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_invites_sub_org_id_idx").on(t.subOrgId),
+		index("secretary_invites_email_idx").on(t.email),
+		uniqueIndex("secretary_invites_pending_email_uidx")
+			.on(t.email)
+			.where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+	]
+)
+
 export const firmClientInvites = createTable(
 	"firm_client_invites",
 	t => ({
@@ -1311,6 +1369,8 @@ export const fileObjects = createTable(
 				| "legal_template_upload"
 				| "org_logo"
 				| "void_request_attachment"
+				| "enp_commission_certificate"
+				| "profile_photo"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1499,6 +1559,9 @@ export const hypervergeTransactions = createTable(
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		ocrJson: t.jsonb("ocr_json"),
 		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
+		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
+		hvResultsJson: t.jsonb("hv_results_json"),
+		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -1602,6 +1665,9 @@ export const enpProfiles = createTable(
 		rollDate: t.timestamp("roll_date"),
 		npnCommissionNo: t.text("npn_commission_no"),
 		commissionValidUntil: t.timestamp("commission_valid_until"),
+		/** PNG data URL drawn once by the ENP; printed in the notarial register "ENP Digital Signature" box. */
+		ledgerSignatureImageData: t.text("ledger_signature_image_data"),
+		ledgerSignatureUpdatedAt: t.timestamp("ledger_signature_updated_at"),
 		/** Dismissed commission expiry warnings keyed as `YYYY-MM-DD:tier`, e.g. `2027-03-13:30`. */
 		commissionExpiryNoticeDismissals: t
 			.text("commission_expiry_notice_dismissals")
@@ -1625,9 +1691,18 @@ export const enpProfiles = createTable(
 		ibpNo: t.text("ibp_no"),
 		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
 		ibpDate: t.text("ibp_date"),
+		/** IBP chapter the ENP belongs to (e.g. `Albay Chapter`); printed with the IBP line on the certificate. */
+		ibpChapter: t.text("ibp_chapter"),
+		/**
+		 * `newly_admitted` → certificate prints `Newly Admitted | <date of admission>` (stored in `mcle_date`);
+		 * `practicing` → `<MCLE compliance no.> | <date of MCLE compliance>`.
+		 */
+		mcleStatus: t.text("mcle_status").$type<"newly_admitted" | "practicing">(),
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		ulasCompliance: t.text("ulas_compliance"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -1700,6 +1775,14 @@ export const enpProfiles = createTable(
 			.$type<Record<string, number>>()
 			.notNull()
 			.default(sql`'{}'::jsonb`),
+		/** BIR registration; only VAT-registered ENPs add 12% VAT to client quotes. */
+		vatRegistrationType: t
+			.text("vat_registration_type")
+			.notNull()
+			.default("non_vat")
+			.$type<"vat" | "non_vat">(),
+		/** BIR Taxpayer Identification Number, stored as `123-456-789` or `123-456-789-000`. */
+		tin: t.text("tin"),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -1731,6 +1814,24 @@ export const enpProfiles = createTable(
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
 		/** ENP certification course (read-through modules) marked complete. */
 		courseCompletedAt: t.timestamp("course_completed_at"),
+		/**
+		 * Commission status certificate uploaded during ENP onboarding. Admin approval marks the
+		 * course complete so the applicant skips QLearn and becomes an ENP immediately.
+		 */
+		commissionCertificateFileObjectId: t
+			.text("commission_certificate_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		commissionCertificateStatus: t
+			.text("commission_certificate_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "pending" | "approved" | "rejected">(),
+		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
+		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
+		commissionCertificateReviewedByUserId: t
+			.text("commission_certificate_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
@@ -2786,9 +2887,23 @@ export const clientTokenWallets = createTable(
 			.text("workspace_sub_org_id")
 			.notNull()
 			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/**
+		 * Spendable Qredits. When Billeroo is configured this is
+		 * `min(purchasedTokens, billerooAvailable) + bonusTokens`, recomputed on each Billeroo sync.
+		 */
 		availableTokens: t.integer("available_tokens").notNull().default(0),
 		/** Outstanding unpaid session token charges. */
 		tokenDebt: t.integer("token_debt").notNull().default(0),
+		/**
+		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals, firm grants):
+		 * never vouchers on Billeroo, spent first.
+		 */
+		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		/**
+		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
+		 * voucher count is pending AltPayNet approval and not spendable.
+		 */
+		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2819,6 +2934,7 @@ export type ClientTokenLedgerEntryType =
 	| "storage_upgrade"
 	| "ren_reschedule"
 	| "voucher_redeem"
+	| "billeroo_sync"
 
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
@@ -3345,6 +3461,8 @@ export const appointments = createTable(
 		reassignmentClosedAt: t.timestamp("reassignment_closed_at"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
@@ -3469,7 +3587,7 @@ export const appointmentReassignmentProposals = createTable(
 	]
 )
 
-/** Per-appointment HyperVerge hosted liveness (`workflow_liveness`) — quanby-legal parity. */
+/** Per-appointment HyperVerge hosted liveness face auth (`workflow_liveness_faceauth`). */
 export const livenessValidations = createTable(
 	"liveness_validations",
 	t => ({
@@ -3643,6 +3761,12 @@ export const quicksignProjects = createTable(
 			>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/** Last DocOnChain webhook project status (`completed` | `signed` | `validated` | raw status). */
+		doconchainRemoteStatus: t.text("doconchain_remote_status"),
+		/** When we last applied a DocOnChain project webhook for this row. */
+		doconchainWebhookReceivedAt: t.timestamp("doconchain_webhook_received_at"),
+		/** Last processed DocOnChain event id for this project. */
+		doconchainLastEventId: t.text("doconchain_last_event_id"),
 		/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
 		documentPassword: t.text("document_password"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
@@ -3671,6 +3795,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
+		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
 	]
 )
 
@@ -4000,6 +4125,8 @@ export const registryActs = createTable(
 		scSyncedAt: t.timestamp("sc_synced_at"),
 		scRejectionReason: t.text("sc_rejection_reason"),
 		scExternalRef: t.text("sc_external_ref"),
+		/** Which SC API the act was synced to (from `SUPREME_COURT_API_URL` at sync time). */
+		scEnvironment: t.text("sc_environment").$type<"production" | "staging" | "legacy" | "stub">(),
 		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
 		scUploadStatus: t
 			.text("sc_upload_status")
@@ -4173,6 +4300,8 @@ export const enbAccessRequests = createTable(
 		/** ENP-quoted CTC fee in PHP (required before online checkout). */
 		quotedFeePhp: t.integer("quoted_fee_php"),
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the CTC quote was sent. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		paymentIntentId: t
 			.text("payment_intent_id")
 			.references(() => paymentIntents.id, { onDelete: "set null" }),
@@ -4347,6 +4476,8 @@ export const documentReviewRequests = createTable(
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
 		quoteSentAt: t.timestamp("quote_sent_at"),
+		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
+		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
@@ -5044,11 +5175,25 @@ export const dmMessages = createTable(
 		content: t.text("content").notNull(),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+		/**
+		 * What a system message *is*, for the one-shot check — `welcome`, and whatever
+		 * follows it. Null for everything a person typed.
+		 *
+		 * **The identity of the message, which its words are not.** One-shot system DMs used
+		 * to be deduped by exact `content`, so editing the text re-delivered the message to
+		 * every user who already had it: a typo fix, a punctuation change, or naming the
+		 * brand the user actually signed up under would each have greeted everyone a second
+		 * time.
+		 */
+		dedupeKey: t.text("dedupe_key"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 
@@ -5141,6 +5286,32 @@ export const livekitWebhookEvents = createTable(
 		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
 	}),
 	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
+)
+
+/**
+ * DocOnChain outbound webhook deliveries (`project.completed` / `signed` / `validated`).
+ * Primary key is DocOnChain `id` / `X-Doconchain-Event-Id` for idempotent ingestion.
+ */
+export const doconchainWebhookEvents = createTable(
+	"doconchain_webhook_events",
+	t => ({
+		eventId: t.text("event_id").primaryKey(),
+		eventType: t.text("event_type").notNull(),
+		deliveryId: t.text("delivery_id"),
+		projectUuid: t.text("project_uuid"),
+		projectStatus: t.text("project_status"),
+		apiVersion: t.text("api_version"),
+		payloadJson: t.jsonb("payload_json").$type<Record<string, unknown>>(),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_webhook_events_received_at_idx").on(t.receivedAt),
+		index("doconchain_webhook_events_project_uuid_idx").on(t.projectUuid),
+		index("doconchain_webhook_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
 )
 
 /** Per-participant join→leave billing span for a session room. */
@@ -5467,6 +5638,7 @@ export const relations = defineRelations(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -5583,6 +5755,7 @@ export const relations = defineRelations(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,
@@ -6848,6 +7021,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessions,
 		secretaryEnpAssignments,
 		secretarySubOrgMemberships,
+		secretaryInvites,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -6960,6 +7134,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,
