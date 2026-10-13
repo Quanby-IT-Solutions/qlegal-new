@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { Alert02FreeIcons, ShieldFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import type { VerifyLocationResult } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -14,9 +16,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { getVpnBlockReasonCopy } from "@/features/sessions/lib/vpn-block-ui"
 
 interface VpnDetectedDialogProps {
 	open: boolean
+	verificationResult?: VerifyLocationResult | null
 	ipInfo?: {
 		isp?: string
 		org?: string
@@ -30,6 +34,7 @@ interface VpnDetectedDialogProps {
 
 export function VpnDetectedDialog({
 	open,
+	verificationResult,
 	ipInfo,
 	onRetry,
 	isRetrying = false,
@@ -45,6 +50,7 @@ export function VpnDetectedDialog({
 	const lead = checkInconclusive
 		? "We could not verify your network while VPN or proxy may be active. Turn it off completely, then try again."
 		: "Turn off your VPN or proxy to continue. VPN and proxy connections are not allowed during notarization sessions."
+	const reasonCopy = getVpnBlockReasonCopy({ result: verificationResult, ipInfo })
 
 	return (
 		<Dialog open={open}>
@@ -80,6 +86,11 @@ export function VpnDetectedDialog({
 								</p>
 							</div>
 						</div>
+					</div>
+
+					<div className="border-border bg-muted/40 rounded-lg border p-4">
+						<p className="mb-1 text-sm font-medium">{reasonCopy.title}</p>
+						<p className="text-muted-foreground text-sm">{reasonCopy.description}</p>
 					</div>
 
 					{ipInfo && (ipInfo.isp ?? ipInfo.org) && (
