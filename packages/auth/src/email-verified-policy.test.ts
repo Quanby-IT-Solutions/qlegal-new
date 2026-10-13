@@ -61,7 +61,7 @@ describe("config.ts wiring (PAL-111)", () => {
 describe("syncGlobalProfileEmailVerified", () => {
 	it("issues one update on global_profiles keyed through users.global_profile_id", async () => {
 		const where = vi.fn(async () => undefined)
-		const set = vi.fn(() => ({ where }))
+		const set = vi.fn((_values: Record<string, unknown>) => ({ where }))
 		const update = vi.fn(() => ({ set }))
 
 		await syncGlobalProfileEmailVerified({ update } as never, "user-1")
@@ -69,7 +69,7 @@ describe("syncGlobalProfileEmailVerified", () => {
 		expect(update).toHaveBeenCalledTimes(1)
 		expect(set).toHaveBeenCalledTimes(1)
 		expect(where).toHaveBeenCalledTimes(1)
-		const setArg = set.mock.calls[0]![0] as Record<string, unknown>
+		const setArg = set.mock.calls[0]![0]
 		expect(Object.keys(setArg).sort()).toEqual(["emailVerified", "updatedAt"])
 	})
 })
