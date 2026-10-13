@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
+
 import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
@@ -158,6 +160,13 @@ export const DocumentReviewRequestSchema = z.object({
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	/**
+	 * Consultation only — the fields of law the client says their concern falls under.
+	 *
+	 * The same vocabulary a lawyer lists on their profile, so a lawyer reading the open pool
+	 * can tell at a glance whether a request is theirs to take.
+	 */
+	legalSpecializations: z.array(z.string()).default([]),
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
@@ -275,6 +284,8 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
 		 */
 		durationMinutes: z.number().int().positive().optional(),
+		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
+		legalSpecializations: LegalSpecializationsSchema.optional(),
 		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})

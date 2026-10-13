@@ -23,6 +23,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
+import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -120,6 +121,8 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
+	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
 	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
@@ -292,7 +295,7 @@ export function PrincipalUploadDocumentForm({
 				})),
 				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(appointmentPurpose === "consultation"
-					? { durationMinutes: consultationDurationMinutes }
+					? { durationMinutes: consultationDurationMinutes, legalSpecializations }
 					: {}),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
 			})
@@ -470,6 +473,14 @@ export function PrincipalUploadDocumentForm({
 						/>
 					</div>
 				</section>
+
+				{/* After the description: which fields of law the concern falls under. */}
+				{isConsultation ? (
+					<LegalExpertiseFieldsPicker
+						value={legalSpecializations}
+						onChange={setLegalSpecializations}
+					/>
+				) : null}
 
 				<section id={tourAnchors.documentUpload} className="space-y-3">
 					<SectionHeading
