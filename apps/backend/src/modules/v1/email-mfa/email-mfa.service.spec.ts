@@ -206,6 +206,26 @@ describe("EmailMfaService.requestOtp", () => {
 		)
 	})
 
+	it("sends the first code on sign-in, with no resend asked for", async () => {
+		// Reported from staging: no email arrived until "Resend code" was pressed. The
+		// session hook marked the session as needing MFA and nothing sent one — only the
+		// OAuth callback asked. `onMfaChallengeRequired` now makes the same implicit request
+		// the OAuth path makes, and an implicit request on a session with no live code has
+		// to actually deliver one.
+		mockPendingChallenge()
+		mockSelectChain([])
+		mockInsertChain([{ id: "otp-1" }])
+
+		await service.requestOtp({ userId: "user-1", sessionId: "sess-1", requestIp: null })
+
+		expect(sendTransactional).toHaveBeenCalledTimes(1)
+		expect(sendTransactional).toHaveBeenCalledWith(
+			"ada@yahoo.com",
+			"login_mfa_otp",
+			expect.objectContaining({ name: "Ada" })
+		)
+	})
+
 	it("reuses the active code without emailing when the request is not an explicit resend", async () => {
 		const row = activeOtpRow()
 		mockPendingChallenge()
