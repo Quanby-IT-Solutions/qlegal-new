@@ -495,7 +495,7 @@ export function SendReviewQuoteDialog({
 									? "Set your consultation fee and send the quote to the client."
 									: "Review each document and send quote."}
 								{isConsultationQuote
-									? " Consultation sessions are a meeting between you and the client — no notarization or signing."
+									? " Consultation sessions are an online meeting between you and the client."
 									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
 							</DialogDescription>
 						</DialogHeader>
@@ -890,7 +890,7 @@ export function SendReviewQuoteDialog({
 
 								{isVideoMeeting ? (
 									<div className="space-y-2">
-										<Label htmlFor="rq-signer-admission">Signer admission (REN)</Label>
+										<Label htmlFor="rq-signer-admission">Queued Mode (Firm ENPs Only)</Label>
 										<Select
 											value={signerAdmissionMode}
 											onValueChange={value => {
@@ -916,8 +916,8 @@ export function SendReviewQuoteDialog({
 											</SelectContent>
 										</Select>
 										<p className="text-muted-foreground text-xs">
-											Queued mode keeps waiting signers out of LiveKit until the ENP calls them.
-											Firm (enterprise) ENPs only.
+											Keep waiting participants out of the live video session until the ENP /
+											lawyer admits them.
 										</p>
 									</div>
 								) : null}
