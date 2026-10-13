@@ -1,4 +1,4 @@
-import { DEFAULT_BRAND_ID, type Brand } from "@/common/brand/brand"
+import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@/common/brand/brand"
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
@@ -15,7 +15,7 @@ type Vars = Record<string, string>
  * they all read. The palette used to be a module constant — one brand's purple and pink,
  * on every email both front doors send.
  */
-type Palette = Brand["palette"]
+type Palette = EmailPalette
 
 function escapeHtml(input: string): string {
 	return input
@@ -66,9 +66,10 @@ function brandForRender(vars: Vars): Brand {
 	const live = currentBrand()
 	const explicit = {
 		name: String(vars.brandName ?? "").trim(),
+		shortName: String(vars.brandShortName ?? "").trim(),
 		operator: String(vars.brandOperator ?? "").trim(),
 		appUrl: String(vars.appUrl ?? "").trim(),
-		logoPath: String(vars.logoPath ?? "").trim(),
+		emailLogoPath: String(vars.logoPath ?? "").trim(),
 	}
 	// **The deployment's env describes the deployment's own brand.** `PUBLIC_APP_URL` is one
 	// value and this process serves both front doors: right for the default brand — and what
@@ -80,8 +81,11 @@ function brandForRender(vars: Vars): Brand {
 		...live,
 		appUrl,
 		...(explicit.name ? { name: explicit.name, shortName: explicit.name } : {}),
+		// The lockup introduces the brand; mid-sentence it is the short name, so a caller that
+		// knows both says both. Without this the welcome reads "NotarioPH by Qlegal" five times.
+		...(explicit.shortName ? { shortName: explicit.shortName } : {}),
 		...(explicit.operator ? { operator: explicit.operator } : {}),
-		...(explicit.logoPath ? { logoPath: explicit.logoPath } : {}),
+		...(explicit.emailLogoPath ? { emailLogoPath: explicit.emailLogoPath } : {}),
 	}
 }
 
@@ -91,7 +95,7 @@ function brandOrigin(brand: Brand): string {
 }
 
 function brandLogoUrl(brand: Brand): string {
-	return `${brandOrigin(brand)}${brand.logoPath}`
+	return `${brandOrigin(brand)}${brand.emailLogoPath}`
 }
 
 function firstName(raw: string): string {
@@ -109,7 +113,7 @@ function renderOtpEmail(
 	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
 	const safeOtp = otp.replace(/\D+/g, "")
 	const brand = brandForRender(vars)
-	const palette = brand.palette
+	const palette = emailPalette(brand)
 	const copy = otpEmailCopy(template, brand)
 	const name = firstName(String(vars.name ?? ""))
 	const logoUrl = brandLogoUrl(brand)
@@ -259,7 +263,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	// were sending NotarioPH users mail that named the wrong product and linked to the wrong
 	// site. The caller passes what it knows; the old values remain the fallback.
 	const brand = brandForRender(vars)
-	const palette = brand.palette
+	const palette = emailPalette(brand)
 	const brandName = brand.name
 	const brandOperator = brand.operator
 	const appUrl = brandOrigin(brand)
@@ -390,7 +394,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 }
 
 function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
-	const palette = brandForRender(vars).palette
+	const palette = emailPalette(brandForRender(vars))
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const registerUrl =
@@ -448,7 +452,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 }
 
 function renderSecretaryInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
-	const palette = brandForRender(vars).palette
+	const palette = emailPalette(brandForRender(vars))
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const roleLabel = vars.roleLabel?.trim() || "Secretary"
@@ -569,7 +573,7 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
 	const brand = brandForRender(vars)
-	const palette = brand.palette
+	const palette = emailPalette(brand)
 	const subject = subjectFallback ?? `Reset your ${brand.shortName} password`
 	const text = [
 		`Reset your ${brand.shortName} password`,
@@ -628,7 +632,7 @@ function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): Rendere
 }
 
 function renderTicketStatusUpdatedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
-	const palette = brandForRender(vars).palette
+	const palette = emailPalette(brandForRender(vars))
 	const ticketId = vars.ticketId?.trim() || ""
 	const ticketCode = vars.ticketCode?.trim() || "your support ticket"
 	const ticketSubject = vars.subject?.trim() || "Support request"
@@ -732,7 +736,7 @@ function renderNoticeEmail(args: {
 	cta?: { label: string; url: string }
 	footerNote?: string
 }): RenderedEmail {
-	const palette = currentBrand().palette
+	const palette = emailPalette(currentBrand())
 	const rows = (args.rows ?? []).filter(r => r.value.trim().length > 0)
 	const year = new Date().getFullYear()
 

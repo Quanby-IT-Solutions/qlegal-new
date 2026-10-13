@@ -12,16 +12,27 @@
  * does not belong here is anything internal — `QlegalSessionContext`, table names, log
  * prefixes. Renaming those is churn with risk and nobody sees them.
  */
-export type BrandId = "qlegal" | "notarioph"
+import {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	brandById,
+	isBrandId,
+	type Brand,
+	type BrandId,
+	type BrandPalette,
+} from "@repo/contracts"
+
+export { BRANDS, DEFAULT_BRAND_ID, brandById, isBrandId }
+export type { Brand, BrandId, BrandPalette }
 
 /**
- * The colours an email is drawn in.
+ * The colours an email is drawn in, derived from the brand's own kit.
  *
- * **Shipped with the brand, not with the template.** The mail templates carried one fixed
- * palette — QLegal's purple and pink — so a NotarioPH user got the white label's name and
- * wordmark inside QLegal's colours, which reads as a page that half-loaded. The neutrals
- * are here too: a warm-grey background under a navy mark looks like a mistake nobody can
- * point at.
+ * **One kit, two renderings.** The templates carried a fixed palette — Quanby Legal's
+ * violet and magenta — on every email both front doors send, so a NotarioPH reader got the
+ * white label's name and wordmark inside the other brand's colours. The kit itself lives
+ * with the brand, beside the one the website draws from, and this maps it onto what an
+ * email needs: a gradient rule, a card, and text that stays readable on it.
  */
 export type EmailPalette = {
 	bg: string
@@ -37,111 +48,32 @@ export type EmailPalette = {
 	hot: string
 }
 
-export type Brand = {
-	id: BrandId
-	/**
-	 * The brand as it is presented: the wordmark, the welcome, the logo's alt text.
-	 *
-	 * The white label's is a lockup — "NotarioPH by Qlegal" — because that is what the
-	 * product *is*, and it is what the logo asset itself says.
-	 */
-	name: string
-	/**
-	 * The same brand inline in a sentence or a subject line.
-	 *
-	 * **"Your NotarioPH login code", not "Your NotarioPH by Qlegal login code".** A lockup
-	 * is for introducing a brand, not for being read three times in a paragraph; for the
-	 * brand with no lockup the two are the same word.
-	 */
-	shortName: string
-	/**
-	 * The company operating it, for legal copy, receipts and notarial output.
-	 *
-	 * **Separate from [name] on purpose.** A white label changes the product's name and not
-	 * who runs it: terms, privacy and anything printed on a notarized document still have to
-	 * name the operator, and saying "NotarioPH" there would be wrong.
-	 */
-	operator: string
-	/** Where this brand's app lives — every link in an email has to point at the door the user came through. */
-	appUrl: string
-	/**
-	 * Public path of the wordmark used in email, served from [appUrl].
-	 *
-	 * **Check these against the real deployment before shipping**: the hosts, the support
-	 * addresses and this path are the four values here that are environment facts rather
-	 * than product ones, and they were filled in from what is in `apps/web/public`.
-	 */
-	logoPath: string
-	/** The name mail is sent as. */
-	emailFromName: string
-	supportEmail: string
-	palette: EmailPalette
+export function emailPalette(brand: Brand): EmailPalette {
+	const kit = brand.palette
+	return {
+		// Tinted from the brand's own light grey rather than a neutral: a warm violet card
+		// under a navy mark is the kind of wrong nobody can point at.
+		bg: kit.goldSoft,
+		card: kit.white,
+		surface: kit.goldSoft,
+		border: tint(kit.royalSoft),
+		text: kit.midnight,
+		muted: kit.darkGray,
+		primary: kit.royal,
+		accent: kit.navy,
+		secondary: kit.red,
+		hot: kit.royalSoft,
+	}
 }
 
-const QLEGAL: Brand = {
-	id: "qlegal",
-	// The product and the company are the same thing on this side of the white label, so
-	// both read "Quanby Legal". The two fields only diverge for NotarioPH, which is a name
-	// over the top of the same operator.
-	name: "Quanby Legal",
-	shortName: "Quanby Legal",
-	operator: "Quanby Legal",
-	appUrl: "https://qlegal.ph",
-	logoPath: "/qlegal_long.png",
-	emailFromName: "Quanby Legal",
-	supportEmail: "support@qlegal.ph",
-	// The palette the templates already shipped with, moved rather than changed: this brand
-	// looks exactly as it did.
-	palette: {
-		bg: "#f4f2f8",
-		card: "#ffffff",
-		surface: "#faf8fd",
-		border: "#e5dff0",
-		text: "#140c20",
-		muted: "#5c526b",
-		primary: "#8b30ec",
-		accent: "#c300b0",
-		secondary: "#e22c9a",
-		hot: "#ff5e7e",
-	},
+/** A border weight of a brand colour: the same hue, close to the card it sits on. */
+function tint(hex: string): string {
+	const value = hex.replace("#", "")
+	const channel = (at: number) => parseInt(value.slice(at, at + 2), 16)
+	const mix = (c: number) => Math.round(c + (255 - c) * 0.78)
+	const [r, g, b] = [mix(channel(0)), mix(channel(2)), mix(channel(4))]
+	return `#${[r, g, b].map(c => c.toString(16).padStart(2, "0")).join("")}`
 }
-
-const NOTARIOPH: Brand = {
-	id: "notarioph",
-	name: "NotarioPH by Qlegal",
-	shortName: "NotarioPH",
-	operator: "Quanby Legal",
-	appUrl: "https://notario.ph",
-	logoPath: "/notarioph-logo-header.png",
-	emailFromName: "NotarioPH",
-	supportEmail: "support@notario.ph",
-	// Sampled from `notarioph-logo-header.png` itself — the navy of the wordmark and the red
-	// of the underline — rather than picked by eye. The neutrals are cooled to match,
-	// so the card does not sit on QLegal's warm violet grey.
-	palette: {
-		bg: "#f2f5fa",
-		card: "#ffffff",
-		surface: "#f7f9fd",
-		border: "#dde4f0",
-		text: "#0c1220",
-		muted: "#55607a",
-		primary: "#062566",
-		accent: "#c9171d",
-		secondary: "#1f4f9c",
-		hot: "#e4434a",
-	},
-}
-
-export const BRANDS: Record<BrandId, Brand> = { qlegal: QLEGAL, notarioph: NOTARIOPH }
-
-/**
- * The brand a request is assumed to be for when nothing identifies one.
- *
- * QLegal, because it is the brand the product shipped as: an unlabelled request is far
- * more likely to be an old client or an internal caller than a NotarioPH one, and the
- * white label is the newer door.
- */
-export const DEFAULT_BRAND_ID: BrandId = "qlegal"
 
 /**
  * The header a native client declares its brand with.
@@ -191,10 +123,6 @@ function brandFromHost(host: string): BrandId | null {
 	return null
 }
 
-export function isBrandId(value: unknown): value is BrandId {
-	return value === "qlegal" || value === "notarioph"
-}
-
 /**
  * The brand this request is for, or null when nothing in it says.
  *
@@ -216,6 +144,3 @@ export function resolveBrandIdFromHeaders(
 	return null
 }
 
-export function brandById(id: BrandId | null | undefined): Brand {
-	return BRANDS[id && isBrandId(id) ? id : DEFAULT_BRAND_ID]
-}

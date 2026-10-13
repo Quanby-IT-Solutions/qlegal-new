@@ -6,6 +6,18 @@
 // Export version contracts and types
 export * from "./contracts.js"
 
+// The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
+// the name on the page it links to cannot drift.
+export {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	NOTARIOPH,
+	QLEGAL,
+	brandById,
+	isBrandId,
+} from "./common/brand.js"
+export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
 export {

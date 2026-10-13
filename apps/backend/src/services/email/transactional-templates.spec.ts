@@ -232,13 +232,16 @@ describe("appointment lifecycle and void emails", () => {
 		)
 		const qlegal = renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
 
-		// Navy and red, sampled from the NotarioPH wordmark itself.
-		expect(notario.html).toContain("#062566")
-		expect(notario.html).toContain("#c9171d")
-		expect(notario.html).not.toContain("#8b30ec")
-		// And the brand that already had a palette keeps exactly the one it had.
-		expect(qlegal.html).toContain("#8b30ec")
-		expect(qlegal.html).not.toContain("#062566")
+		// NotarioPH's own kit — the navy, royal blue and red `notarioph-theme.css` sets as
+		// CSS variables, so the mail and the page it links to are drawn in one palette.
+		expect(notario.html).toContain("#2F6BFF")
+		expect(notario.html).toContain("#0B2A68")
+		expect(notario.html).toContain("#D71920")
+		expect(notario.html).not.toContain("#8B30EC")
+		// And Quanby Legal keeps its violet and magenta.
+		expect(qlegal.html).toContain("#8B30EC")
+		expect(qlegal.html).toContain("#D91F8C")
+		expect(qlegal.html).not.toContain("#0B2A68")
 	})
 
 	it("wears the brand of the request it was sent from, with no caller changes (SET-3)", () => {

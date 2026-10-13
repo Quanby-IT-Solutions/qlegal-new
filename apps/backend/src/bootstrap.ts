@@ -61,9 +61,10 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 					{
 						name: user.name,
 						brandName: brand.name,
+						brandShortName: brand.shortName,
 						brandOperator: brand.operator,
 						appUrl: brand.appUrl,
-						logoPath: brand.logoPath,
+						logoPath: brand.emailLogoPath,
 					},
 					{ fromName: brand.emailFromName }
 				)
