@@ -145,6 +145,11 @@ export class MeetingSignersService {
 	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
 	/** Fire background notarized delivery/archive once per QuickSign project (poll-safe). */
 	private readonly completedBackgroundJobsScheduled = new Set<string>()
+	/** Registry act sync calls DocOnChain several times — run it once per completed project, off the request path. */
+	private readonly registrySyncInflight = new Set<string>()
+	private readonly registrySyncDone = new Set<string>()
+	private readonly registrySyncRetryMs = 60_000
+	private readonly lastRegistrySyncAt = new Map<string, number>()
 	private readonly plotLinkInflight = new Map<
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
@@ -1566,19 +1571,13 @@ export class MeetingSignersService {
 		}
 
 		if (dcCompleted || allSignedLocally) {
-			try {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: apt.id,
-					enpUserId: apt.enpUserId,
-					meetingEndedAt: now,
-					onlyFileObjectId: documentId,
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: allSignedLocally,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`)
-			}
+			this.scheduleRegistryActSync({
+				quicksignProjectId: qs.id,
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				documentId,
+				allowWhenMeetingSignaturesComplete: allSignedLocally,
+			})
 		}
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
@@ -2799,11 +2798,62 @@ export class MeetingSignersService {
 						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
 						: undefined,
 			})
+			if (appointmentId && documentId) {
+				this.scheduleRegistryActSync({
+					quicksignProjectId: qs.id,
+					appointmentId,
+					enpUserId: qs.enpUserId,
+					documentId,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			}
 		}
 
 		if (appointmentId && documentId) {
 			await this.emitMeetingSigningUpdated(appointmentId, documentId)
 		}
+	}
+
+	private scheduleRegistryActSync(args: {
+		quicksignProjectId: string
+		appointmentId: string
+		enpUserId: string
+		documentId: string
+		allowWhenMeetingSignaturesComplete: boolean
+	}): void {
+		const key = args.quicksignProjectId
+		if (this.registrySyncDone.has(key) || this.registrySyncInflight.has(key)) return
+		const lastAt = this.lastRegistrySyncAt.get(key)
+		if (lastAt !== undefined && Date.now() - lastAt < this.registrySyncRetryMs) return
+		this.lastRegistrySyncAt.set(key, Date.now())
+		this.registrySyncInflight.add(key)
+		void (async () => {
+			if (
+				await this.registry.hasRegistryActForAppointmentDocument(
+					args.appointmentId,
+					args.documentId
+				)
+			) {
+				this.registrySyncDone.add(key)
+				return
+			}
+			const { created } = await this.registry.syncActsFromEndedMeeting({
+				appointmentId: args.appointmentId,
+				enpUserId: args.enpUserId,
+				meetingEndedAt: new Date(),
+				onlyFileObjectId: args.documentId,
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: args.allowWhenMeetingSignaturesComplete,
+			})
+			if (created > 0) this.registrySyncDone.add(key)
+		})()
+			.catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Registry act sync for notarized document skipped: ${msg.slice(0, 200)}`)
+			})
+			.finally(() => {
+				this.registrySyncInflight.delete(key)
+			})
 	}
 
 	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
