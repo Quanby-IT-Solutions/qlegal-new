@@ -202,3 +202,23 @@ export function createDrizzleGlobalProfileStore(db: DBClient): GlobalProfileStor
 		},
 	}
 }
+
+/**
+ * PAL-111: copy `users.email_verified` onto the user's global profile, in either direction.
+ * `updateGlobalProfile` only ever raises the flag (`old OR new`); a verification (or a later
+ * downgrade) of the user row must be able to set it exactly. No-op when the user has no profile.
+ */
+export async function syncGlobalProfileEmailVerified(
+	db: Pick<DBClient, "update">,
+	userId: string
+): Promise<void> {
+	await db
+		.update(globalProfiles)
+		.set({
+			emailVerified: sql<boolean>`(select ${users.emailVerified} from ${users} where ${users.id} = ${userId})`,
+			updatedAt: new Date(),
+		})
+		.where(
+			sql`${globalProfiles.id} = (select ${users.globalProfileId} from ${users} where ${users.id} = ${userId})`
+		)
+}

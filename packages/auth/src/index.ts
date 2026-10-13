@@ -29,3 +29,10 @@ export {
 	setCurrentAuthPlatformContext,
 } from "./platform-context.js"
 export type { Session, User, Account, Verification } from "better-auth/types"
+export {
+	CLIENT_KIND_HEADER,
+	CLIENT_KIND_MOBILE,
+	isMobileEmailSignUp,
+	resolveNewUserEmailVerified,
+} from "./email-verified-policy.js"
+export { syncGlobalProfileEmailVerified } from "./global-profile.js"
