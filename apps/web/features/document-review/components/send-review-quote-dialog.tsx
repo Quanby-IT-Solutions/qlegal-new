@@ -81,6 +81,7 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
+import { admissionModeLabels } from "../lib/admission-mode-labels"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import {
 	clampConsultationDurationMinutes,
@@ -412,6 +413,7 @@ export function SendReviewQuoteDialog({
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
+	const admission = admissionModeLabels(isConsultationQuote)
 	const canRecordSession = renRecordingAvailable({
 		sessionMode: request?.sessionMode,
 		appointmentPurpose: request?.appointmentPurpose,
@@ -890,7 +892,11 @@ export function SendReviewQuoteDialog({
 
 								{isVideoMeeting ? (
 									<div className="space-y-2">
-										<Label htmlFor="rq-signer-admission">Queued Mode (Firm ENPs Only)</Label>
+										{/*
+										 * Nobody signs anything in a consultation — there is a client and a
+										 * lawyer in a video call — so the control that admits them says so.
+										 */}
+										<Label htmlFor="rq-signer-admission">{admission.heading}</Label>
 										<Select
 											value={signerAdmissionMode}
 											onValueChange={value => {
@@ -902,22 +908,18 @@ export function SendReviewQuoteDialog({
 											<SelectTrigger id="rq-signer-admission" className="w-full">
 												<span className="truncate">
 													{signerAdmissionMode === "queued_1to1"
-														? "Queued one-at-a-time (one ENP, many signers)"
-														: "Shared room (all signers together)"}
+														? admission.queued
+														: admission.sharedRoom}
 												</span>
 											</SelectTrigger>
 											<SelectContent>
-												<SelectItem value="shared_room">
-													Shared room (all signers together)
-												</SelectItem>
-												<SelectItem value="queued_1to1">
-													Queued one-at-a-time (one ENP, many signers)
-												</SelectItem>
+												<SelectItem value="shared_room">{admission.sharedRoom}</SelectItem>
+												<SelectItem value="queued_1to1">{admission.queued}</SelectItem>
 											</SelectContent>
 										</Select>
 										<p className="text-muted-foreground text-xs">
-											Keep waiting participants out of the live video session until the ENP /
-											lawyer admits them.
+											Keep waiting participants out of the live video session until the ENP / lawyer
+											admits them.
 										</p>
 									</div>
 								) : null}
