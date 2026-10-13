@@ -2,10 +2,13 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ListPendingPrincipalIenQuicksignResponse, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsContent } from "@/features/appointments/components/appointments-content"
@@ -30,6 +33,16 @@ export function BookNotarizationContent() {
 	const searchParams = useSearchParams()
 
 	const activeTab = bookAppointmentTabFromParam(searchParams.get("tab"))
+	/**
+	 * The lawyer directory is a step inside Consultations, not a tab of its own.
+	 *
+	 * It only ever leads to a consultation booking, so it sits behind the "Find a Lawyer"
+	 * button on that tab. `?tab=find-notary` still works and still lands here — every link
+	 * that points at the directory keeps pointing at it — with Consultations lit, because
+	 * that is where you are.
+	 */
+	const showLawyerDirectory = activeTab === "find-notary"
+	const selectedTab: BookAppointmentTab = showLawyerDirectory ? "consultations" : activeTab
 
 	const profileQ = useAuthProfileMeQuery()
 	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
@@ -59,7 +72,7 @@ export function BookNotarizationContent() {
 			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 			<Tabs
-				value={activeTab}
+				value={selectedTab}
 				onValueChange={value => setActiveTab(value as BookAppointmentTab)}
 				className="w-full space-y-4"
 			>
@@ -67,7 +80,6 @@ export function BookNotarizationContent() {
 					<TabsList className="h-auto w-full max-w-2xl flex-wrap justify-start sm:w-auto">
 						<TabsTrigger value="uploads">Notarizations</TabsTrigger>
 						<TabsTrigger value="consultations">Consultations</TabsTrigger>
-						<TabsTrigger value="find-notary">Find a Lawyer</TabsTrigger>
 						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
 							Appointments
 						</TabsTrigger>
@@ -95,11 +107,27 @@ export function BookNotarizationContent() {
 				</TabsContent>
 
 				<TabsContent value="consultations" className="mt-0">
-					<DocumentReviewsContent showBookNotarizationActions asPrincipal purpose="consultation" />
-				</TabsContent>
-
-				<TabsContent value="find-notary" className="mt-0">
-					<FindNotaryContent />
+					{showLawyerDirectory ? (
+						<div className="space-y-4">
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								className="-ml-2"
+								onClick={() => setActiveTab("consultations")}
+							>
+								<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+								Back to consultations
+							</Button>
+							<FindNotaryContent />
+						</div>
+					) : (
+						<DocumentReviewsContent
+							showBookNotarizationActions
+							asPrincipal
+							purpose="consultation"
+						/>
+					)}
 				</TabsContent>
 
 				<TabsContent value="appointments" className="mt-0">

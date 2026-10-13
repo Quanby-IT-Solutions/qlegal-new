@@ -120,14 +120,20 @@ export function BookNotarizationPageActions({
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
-			<Button
-				type="button"
-				variant="outline"
-				onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
-			>
-				<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-				Find a Lawyer
-			</Button>
+			{/*
+			 * Consultations only. The directory is lawyers offering consultations — on the
+			 * notarization tab it sent people looking for a notary to the wrong list.
+			 */}
+			{isConsultation ? (
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => router.replace(bookAppointmentHref("find-notary"), { scroll: false })}
+				>
+					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
+					Find a Lawyer
+				</Button>
+			) : null}
 		</span>
 	)
 }

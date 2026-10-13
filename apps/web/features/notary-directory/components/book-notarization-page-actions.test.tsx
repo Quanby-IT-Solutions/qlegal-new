@@ -92,7 +92,7 @@ describe("ENP booking upload handoff", () => {
 		expect(handoffDialogCall()).toMatchObject({ open: true, lockedPurpose: "consultation" })
 	})
 
-	it("stays an upload under the notarization tab", () => {
+	it("stays an upload under the notarization tab, with no lawyer directory in sight", () => {
 		for (const key of [...params.keys()]) params.delete(key)
 		render(<BookNotarizationPageActions />)
 
@@ -100,5 +100,15 @@ describe("ENP booking upload handoff", () => {
 		expect(handoffDialogCall() ?? dialog.mock.calls.at(-1)?.[0]).toMatchObject({
 			lockedPurpose: "notarization",
 		})
+		// The directory lists lawyers taking consultations; offering it here sent someone
+		// looking for a notary into the wrong list.
+		expect(screen.queryByRole("button", { name: /find a lawyer/i })).not.toBeInTheDocument()
+	})
+
+	it("offers the lawyer directory on the consultations tab", () => {
+		for (const key of [...params.keys()]) params.delete(key)
+		render(<BookNotarizationPageActions purpose="consultation" />)
+
+		expect(screen.getByRole("button", { name: /find a lawyer/i })).toBeInTheDocument()
 	})
 })
