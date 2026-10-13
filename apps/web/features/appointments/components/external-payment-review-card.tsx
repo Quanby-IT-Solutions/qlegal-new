@@ -23,10 +23,10 @@ import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useBookingQuotePaymentStatusQuery,
 	useConfirmExternalQuotePaymentMutation,
-	useExternalQuotePaymentProofUrlMutation,
 	useRejectExternalQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { ExternalPaymentDetailsList } from "@/features/appointments/components/external-payment-panel"
+import { ExternalPaymentProofDialog } from "@/features/appointments/components/external-payment-proof-dialog"
 
 function formatSubmittedAt(iso: string | null): string | null {
 	if (!iso) return null
@@ -56,7 +56,6 @@ export function ExternalPaymentReviewCard({
 	})
 	const confirm = useConfirmExternalQuotePaymentMutation()
 	const reject = useRejectExternalQuotePaymentMutation()
-	const proofUrl = useExternalQuotePaymentProofUrlMutation()
 	const [rejectOpen, setRejectOpen] = React.useState(false)
 	const [proofOpen, setProofOpen] = React.useState(false)
 	const [reason, setReason] = React.useState("")
@@ -79,18 +78,6 @@ export function ExternalPaymentReviewCard({
 		typeof status.amountDuePhp === "number" ? status.amountDuePhp : (status.totalFeePhp ?? 0)
 	const busy = confirm.isPending || reject.isPending
 
-	function handleViewProof() {
-		setProofOpen(true)
-		proofUrl.mutate(appointmentId, {
-			onError: err => {
-				setProofOpen(false)
-				toast.error(getOrpcMutationErrorMessage(err, "Could not open the proof of payment"))
-			},
-		})
-	}
-
-	const proof = proofUrl.data
-	const proofIsImage = Boolean(proof?.mimeType?.startsWith("image/"))
 
 	function handleConfirm() {
 		confirm.mutate(
@@ -159,10 +146,9 @@ export function ExternalPaymentReviewCard({
 							type="button"
 							variant="outline"
 							size="sm"
-							onClick={handleViewProof}
-							disabled={proofUrl.isPending}
+							onClick={() => setProofOpen(true)}
 						>
-							{proofUrl.isPending ? "Opening…" : "View proof"}
+							View proof
 						</Button>
 						<Button type="button" size="sm" onClick={handleConfirm} disabled={busy}>
 							{confirm.isPending ? "Confirming…" : "Confirm payment"}
@@ -187,30 +173,12 @@ export function ExternalPaymentReviewCard({
 				</p>
 			)}
 
-			<Dialog open={proofOpen} onOpenChange={setProofOpen}>
-				<DialogContent className="flex h-[85vh] max-w-3xl flex-col gap-3 sm:max-w-3xl">
-					<DialogHeader>
-						<DialogTitle>Proof of payment</DialogTitle>
-						<DialogDescription>
-							{summary.referenceNo ? `Reference no. ${summary.referenceNo}` : "Submitted by the client"}
-						</DialogDescription>
-					</DialogHeader>
-					<div className="bg-muted/40 min-h-0 flex-1 overflow-auto rounded-md border">
-						{proofUrl.isPending || !proof ? (
-							<p className="text-muted-foreground p-4 text-sm">Loading proof…</p>
-						) : proofIsImage ? (
-							// eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimizable
-							<img
-								src={proof.url}
-								alt="Proof of payment"
-								className="mx-auto h-auto max-w-full object-contain"
-							/>
-						) : (
-							<iframe src={proof.url} title="Proof of payment" className="h-full w-full" />
-						)}
-					</div>
-				</DialogContent>
-			</Dialog>
+			<ExternalPaymentProofDialog
+				appointmentId={appointmentId}
+				open={proofOpen}
+				onOpenChange={setProofOpen}
+				referenceNo={summary.referenceNo}
+			/>
 
 			<Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
 				<DialogContent>

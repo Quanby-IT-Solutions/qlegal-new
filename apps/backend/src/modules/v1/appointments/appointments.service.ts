@@ -175,7 +175,9 @@ import {
 import {
 	assertCanConfirmExternalPayment,
 	externalIntentMetadata,
+	externalPaymentBrandLabel,
 	externalQuotePaymentSummary,
+	isExternalPaymentIntent,
 } from "../quote-external-payment/external-quote-payment-state"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import type { RegistryService } from "../registry/registry.service"
@@ -5979,7 +5981,9 @@ export class AppointmentsService {
 			einvoiceEnabled: this.quoteEinvoice.isEnabled() || undefined,
 			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
-			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
+			selectedPaymentBrand: isCashSettlement
+				? "Cash"
+				: (externalPaymentBrandLabel(intent) ?? meta.paymentBrandLabel),
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
 			paidWithTokenCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
@@ -6432,7 +6436,8 @@ export class AppointmentsService {
 				appointmentId,
 				paymentBrandLabel,
 				row.bookingPaymentMethod,
-				useTokensFees ? "tokens" : "card"
+				useTokensFees ? "tokens" : "card",
+				!isExternalPaymentIntent(active ?? succeeded)
 			)
 			const wrap = (status: MeetingPaymentStatus) =>
 				this.withMeetingPaymentDevSimulateFlag(status, row)
@@ -6615,7 +6620,8 @@ export class AppointmentsService {
 	}
 
 	private async canActAsQuoteEnp(userId: string, enpUserId: string): Promise<boolean> {
-		return userId === enpUserId || (await secretaryCanActForEnp(userId, enpUserId))
+		if (userId === enpUserId) return true
+		return secretaryCanActForEnp(userId, enpUserId)
 	}
 
 	private async loadExternalQuoteAppointment(
@@ -7186,7 +7192,8 @@ export class AppointmentsService {
 			appointmentId,
 			paymentBrandLabel,
 			row.bookingPaymentMethod,
-			feeMode
+			feeMode,
+			!isExternalPaymentIntent(active ?? succeeded)
 		)
 		const totalWithDebts = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
 
