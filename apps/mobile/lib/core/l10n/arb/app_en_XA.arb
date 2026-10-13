@@ -2393,5 +2393,9 @@
   "enpIenNextAnchor": "«Ļôçáţîôñ áñçĥôř (çômîñğ ñéxţ) ng ang mga sa»",
   "enpIenNextSeal": "«Šîğñ áñð šéáļ (çômîñğ ñéxţ) ng ang mga»",
   "enpIenSignerNotRegistered": "«Á šîğñéř émáîļ mûšţ máţçĥ á řéğîšţéřéð áççôûñţ. ng ang mga sa ay at»",
-  "enpApptsPrepareSession": "«Přépářé šéššîôñ ng ang»"
+  "enpApptsPrepareSession": "«Přépářé šéššîôñ ng ang»",
+  "enpIenPrepareTitle": "«Přépářé ðôçûméñţš ng ang»",
+  "enpIenPrepareBody": "«Çřéáţé ţĥé šîğñîñğ přôĵéçţ fôř éáçĥ ðôçûméñţ béfôřé pļáçîñğ fîéļðš. ng ang mga sa ay at ito para»",
+  "enpIenPrepareButton": "«Přépářé ðôçûméñţš ng ang»",
+  "enpIenPrepareDone": "«Ðôçûméñţš ářé řéáðÿ fôř pļôţţîñğ. ng ang mga sa»"
 }

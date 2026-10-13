@@ -91,6 +91,17 @@ class _Server {
                 _row(s as Map, 'notary'),
             ];
             data = project;
+          } else if (o.path.endsWith('/prepare-quicksign-signing') ||
+              o.path.endsWith('/initiate-signing')) {
+            uuid = 'dc-1';
+            data = o.path.endsWith('/initiate-signing')
+                ? project
+                : {
+                    'bootstrappedCount': 0,
+                    'initiatedCount': 1,
+                    'totalDocuments': 1,
+                    'allReady': true,
+                  };
           } else if (o.path.endsWith('/plot-link')) {
             data = {
               'plotLink': 'https://app.docusign.com/plot/abc',
@@ -812,6 +823,121 @@ void main() {
       expect(_text('Document 1'), findsOneWidget);
       // Default roles carry no extra signers, so the card starts at the plot step.
       expect(_text('This quote has no extra signers.'), findsOneWidget);
+    });
+
+    group('prepare documents', () {
+      testWidgets('a fresh project shows the step and the card cannot plot', (
+        tester,
+      ) async {
+        final server = _Server()
+          ..uuid = null
+          ..signatories.add({
+            'name': 'Wes Witness',
+            'email': 'wes@example.test',
+            'role': 'witness',
+            'order': 3,
+          });
+        await _pump(tester, server);
+        expect(_text('Prepare documents'), findsNWidgets(2));
+        expect(_enabled(tester, 'Place signature fields'), isFalse);
+        expect(_text('The signing project is not ready yet.'), findsOneWidget);
+      });
+
+      testWidgets('preparing posts scope all and makes plot available', (
+        tester,
+      ) async {
+        final server = _Server()
+          ..uuid = null
+          ..signatories.add({
+            'name': 'Wes Witness',
+            'email': 'wes@example.test',
+            'role': 'witness',
+            'order': 3,
+          });
+        await _pump(tester, server);
+        await _tap(tester, 'Prepare documents');
+        await tester.pumpAndSettle();
+        final call = server.calls.singleWhere(
+          (c) => c.path.endsWith(
+            '/document-review-requests/r1/prepare-quicksign-signing',
+          ),
+        );
+        expect(call.method, 'POST');
+        expect(call.data, {'scope': 'all'});
+        expect(_text('Prepare documents'), findsNothing);
+        expect(_enabled(tester, 'Place signature fields'), isTrue);
+      });
+
+      testWidgets(
+        'opened by project with no review, it initiates that project',
+        (tester) async {
+          final server = _Server()..uuid = null;
+          await _pump(
+            tester,
+            server,
+            home: const EnpIenSessionScreen(
+              sessionEnpEmail: 'enp@example.test',
+              projectId: 'other',
+            ),
+          );
+          await _tap(tester, 'Prepare documents');
+          await tester.pumpAndSettle();
+          expect(
+            server.calls.where(
+              (c) => c.path.endsWith('/quicksign/other/initiate-signing'),
+            ),
+            hasLength(1),
+          );
+          expect(_text('Prepare documents'), findsNothing);
+        },
+      );
+
+      testWidgets('a failure shows the server message and keeps the step', (
+        tester,
+      ) async {
+        final server = _Server()
+          ..uuid = null
+          ..failures['/prepare-quicksign-signing'] = {
+            'message': 'Signing provider is down.',
+          };
+        await _pump(tester, server);
+        await _tap(tester, 'Prepare documents');
+        await tester.pumpAndSettle();
+        expect(_text('Signing provider is down.'), findsOneWidget);
+        expect(_enabled(tester, 'Prepare documents'), isTrue);
+      });
+
+      testWidgets('the commission-gap message is guidance, not an error', (
+        tester,
+      ) async {
+        const message =
+            'Add your roll number and NPN commission number in your profile.';
+        final server = _Server()
+          ..uuid = null
+          ..failures['/prepare-quicksign-signing'] = {'message': message};
+        await _pump(tester, server);
+        await _tap(tester, 'Prepare documents');
+        await tester.pumpAndSettle();
+        final text = tester.widget<Text>(_text(message));
+        expect(text.style, isNull);
+      });
+
+      testWidgets('an already-ready review hides the step', (tester) async {
+        await _pump(tester, _Server());
+        expect(_text('Prepare documents'), findsNothing);
+      });
+
+      testWidgets('a prepared or plotted project never asks again', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          _Server()
+            ..uuid = null
+            ..appointmentId = 'apt-1',
+        );
+        expect(_text('Prepare documents'), findsNothing);
+      });
     });
   });
 }

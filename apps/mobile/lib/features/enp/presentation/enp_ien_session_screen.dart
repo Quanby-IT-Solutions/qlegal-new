@@ -47,6 +47,11 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
   bool _loading = true;
   String? _error;
   int _refresh = 0;
+  String? _reviewId;
+  bool _needsPrepare = false;
+  bool _preparing = false;
+  String? _prepareMessage;
+  bool _prepareIsInfo = false;
 
   @override
   void initState() {
@@ -92,8 +97,14 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                 slots: IenQuoteSlots.fromRoles(const ['enp', 'principal']),
               ),
             ];
+      final client = ref.read(enpIenSessionClientProvider);
+      final projects = await Future.wait([
+        for (final r in rows) client.project(r.projectId),
+      ]);
       if (!mounted) return;
       setState(() {
+        _reviewId = review?.id;
+        _needsPrepare = projects.any((p) => p.needsPrepare);
         _rows = rows;
         _refresh++;
       });
@@ -102,6 +113,87 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// The web's "Initiate Signing Process", above the cards: nothing can be plotted until
+  /// each document has a provider project.
+  Future<void> _prepare() async {
+    if (_preparing) return;
+    final l10n = context.l10n;
+    setState(() {
+      _preparing = true;
+      _prepareMessage = null;
+    });
+    try {
+      final client = ref.read(enpIenSessionClientProvider);
+      final reviewId = _reviewId;
+      if (reviewId != null) {
+        await client.prepareReview(reviewId);
+      } else {
+        await client.initiateProject(widget.projectId!);
+      }
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(l10n.enpIenPrepareDone)));
+      }
+    } on Object catch (e) {
+      final message = enpError(e);
+      if (mounted) {
+        setState(() {
+          _prepareMessage = message;
+          // Profile commission gaps are setup guidance, not failures (as on the web).
+          _prepareIsInfo = RegExp(
+            'roll number and NPN commission number',
+            caseSensitive: false,
+          ).hasMatch(message);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _preparing = false);
+    }
+  }
+
+  Widget _prepareStep() {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.enpIenPrepareTitle,
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(l10n.enpIenPrepareBody),
+            if (_prepareMessage != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _prepareMessage!,
+                  style: _prepareIsInfo
+                      ? null
+                      : TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xs),
+            FilledButton(
+              onPressed: _preparing ? null : _prepare,
+              child: Text(l10n.enpIenPrepareButton),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -137,6 +229,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                     child: Text(l10n.enpIenRetry),
                   ),
                 ],
+                if (_needsPrepare) _prepareStep(),
                 if (!_loading && _error == null && _rows.isEmpty)
                   Text(l10n.enpIenNoDocuments),
                 for (final row in _rows)

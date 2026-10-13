@@ -14459,6 +14459,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Prepare session'**
   String get enpApptsPrepareSession;
+
+  /// ENP in-person session (PAL-138) — heading of the step that creates the signing projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare documents'**
+  String get enpIenPrepareTitle;
+
+  /// ENP in-person session (PAL-138) — instruction in the prepare step.
+  ///
+  /// In en, this message translates to:
+  /// **'Create the signing project for each document before placing fields.'**
+  String get enpIenPrepareBody;
+
+  /// ENP in-person session (PAL-138) — button that creates the signing projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare documents'**
+  String get enpIenPrepareButton;
+
+  /// ENP in-person session (PAL-138) — confirmation after the signing projects are prepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents are ready for plotting.'**
+  String get enpIenPrepareDone;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

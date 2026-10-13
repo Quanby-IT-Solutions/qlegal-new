@@ -8489,6 +8489,19 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpApptsPrepareSession => 'Prepare session';
+
+  @override
+  String get enpIenPrepareTitle => 'Prepare documents';
+
+  @override
+  String get enpIenPrepareBody =>
+      'Create the signing project for each document before placing fields.';
+
+  @override
+  String get enpIenPrepareButton => 'Prepare documents';
+
+  @override
+  String get enpIenPrepareDone => 'Documents are ready for plotting.';
 }
 
 /// The translations for English (`en_XA`).
@@ -17258,4 +17271,18 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpApptsPrepareSession => '«Přépářé šéššîôñ ng ang»';
+
+  @override
+  String get enpIenPrepareTitle => '«Přépářé ðôçûméñţš ng ang»';
+
+  @override
+  String get enpIenPrepareBody =>
+      '«Çřéáţé ţĥé šîğñîñğ přôĵéçţ fôř éáçĥ ðôçûméñţ béfôřé pļáçîñğ fîéļðš. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpIenPrepareButton => '«Přépářé ðôçûméñţš ng ang»';
+
+  @override
+  String get enpIenPrepareDone =>
+      '«Ðôçûméñţš ářé řéáðÿ fôř pļôţţîñğ. ng ang mga sa»';
 }

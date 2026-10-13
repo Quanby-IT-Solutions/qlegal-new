@@ -157,6 +157,11 @@ class IenProject {
   bool get isPreSigned => signingMode == 'pre_signed';
   bool get plotDone => (plotCompletedAt ?? '').isNotEmpty;
   bool get prepared => (appointmentId ?? '').isNotEmpty;
+
+  /// A project the provider has no project for yet, and that nothing has moved past.
+  /// The backend skips plotted and prepared ones when initiating (`isPlotReady`).
+  bool get needsPrepare =>
+      !prepared && !plotDone && (doconchainProjectUuid ?? '').trim().isEmpty;
   bool get linksSent => (principalSigningInviteSentAt ?? '').isNotEmpty;
 
   /// `plotReady` on the web card: a provider project exists and the project is still
@@ -238,6 +243,24 @@ class EnpIenSessionClient {
   /// `GET /quicksign/{id}`.
   Future<IenProject> project(String id) async =>
       IenProject.fromJson(_map((await dio.get<Object?>(_path(id))).data));
+
+  /// `POST /document-review-requests/{id}/prepare-quicksign-signing` with scope `all`:
+  /// creates and initiates the provider project of every document in the review.
+  /// Response `{bootstrappedCount, initiatedCount, totalDocuments, allReady}`.
+  Future<void> prepareReview(String reviewId) async {
+    await dio.post<Object?>(
+      '${ApiConstants.versionedUrl}/document-review-requests/${Uri.encodeComponent(reviewId)}/prepare-quicksign-signing',
+      data: {'scope': 'all'},
+    );
+  }
+
+  /// `POST /quicksign/{id}/initiate-signing`: the single-project fallback.
+  Future<void> initiateProject(String id) async {
+    await dio.post<Object?>(
+      _path(id, '/initiate-signing'),
+      data: <String, Object?>{},
+    );
+  }
 
   /// `PUT /quicksign/{id}/quote-signers`: replaces the extra clients, notaries and
   /// witnesses in one write. Counts must equal the quote's, or the server refuses.

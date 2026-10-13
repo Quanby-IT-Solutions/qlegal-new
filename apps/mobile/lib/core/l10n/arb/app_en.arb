@@ -10968,5 +10968,21 @@
   "enpApptsPrepareSession": "Prepare session",
   "@enpApptsPrepareSession": {
     "description": "ENP in-person session (PAL-138) — In-person sessions tab — button that opens the preparation screen."
+  },
+  "enpIenPrepareTitle": "Prepare documents",
+  "@enpIenPrepareTitle": {
+    "description": "ENP in-person session (PAL-138) — heading of the step that creates the signing projects."
+  },
+  "enpIenPrepareBody": "Create the signing project for each document before placing fields.",
+  "@enpIenPrepareBody": {
+    "description": "ENP in-person session (PAL-138) — instruction in the prepare step."
+  },
+  "enpIenPrepareButton": "Prepare documents",
+  "@enpIenPrepareButton": {
+    "description": "ENP in-person session (PAL-138) — button that creates the signing projects."
+  },
+  "enpIenPrepareDone": "Documents are ready for plotting.",
+  "@enpIenPrepareDone": {
+    "description": "ENP in-person session (PAL-138) — confirmation after the signing projects are prepared."
   }
 }
