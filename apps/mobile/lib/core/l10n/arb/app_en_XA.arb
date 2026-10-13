@@ -2448,5 +2448,19 @@
   "enpIenHandoffCopy": "«Çôpÿ ļîñķ ng ang»",
   "enpIenHandoffShare": "«Šĥářé ļîñķ ng ang»",
   "enpIenHandoffCopied": "«Ļîñķ çôpîéð. ng ang»",
-  "enpIenHandoffNone": "«Ñô šîğñéřš ţô šĥôŵ ÿéţ. ng ang mga»"
+  "enpIenHandoffNone": "«Ñô šîğñéřš ţô šĥôŵ ÿéţ. ng ang mga»",
+  "ienPendingTitle": "«Řéáðÿ ţô šîğñ ng ang»",
+  "ienPendingNotaryRole": "«{notary} · {role} ng»",
+  "ienPendingRolePrincipal": "«Šîğñîñğ áš přîñçîpáļ ng ang mga»",
+  "ienPendingRoleWitness": "«Šîğñîñğ áš ŵîţñéšš ng ang mga»",
+  "ienPendingSignNow": "«Šîğñ ñôŵ ng ang»",
+  "ienPendingOpensAt": "«Ôpéñš áţ {time} ng ang»",
+  "ienPendingWaitingNotary": "«Ÿôûř ñôţářÿ ĥáš ñôţ šéñţ ţĥé šîğñîñğ ļîñķ ÿéţ. ng ang mga sa ay at»",
+  "ienPendingWaitingTurn": "«Áñôţĥéř šîğñéř ğôéš fîřšţ. Çĥéçķ báçķ šôôñ. ng ang mga sa ay at»",
+  "docStatusInPerson": "«Îñ péřšôñ ng ang»",
+  "docStatusInPersonBookedDetail": "«Mééţ ÿôûř ñôţářÿ áţ {time}. ng ang mga»",
+  "docStatusInPersonBookedDetailNoTime": "«Mééţ ÿôûř ñôţářÿ îñ péřšôñ. ng ang mga»",
+  "docStatusInPersonLiveDetail": "«Ÿôûř ñôţářÿ îš řéáðÿ fôř ÿôû. Ţáp ţô šîğñ. ng ang mga sa ay»",
+  "docInPersonScanAction": "«Šçáñ ÿôûř ñôţářÿ'š çôðé ng ang mga»",
+  "scanSigningRefused": "«Ţĥáţ îš ñôţ á šîğñîñğ çôðé fřôm ÿôûř ñôţářÿ. Ášķ ţĥém ţô šĥôŵ îţ áğáîñ. ng ang mga sa ay at ito para»"
 }

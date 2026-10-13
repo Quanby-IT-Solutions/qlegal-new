@@ -18,6 +18,7 @@ class HomeDocument {
     this.plainStatus,
     this.isConsultation = false,
     this.scheduledAt,
+    this.isInPerson = false,
   });
 
   final String id;
@@ -49,6 +50,15 @@ class HomeDocument {
   /// without ever saying when.
   final DateTime? scheduledAt;
 
+  /// An in-person appointment, booked or live (IEN-5, PAL-137). Said as "In person" with
+  /// the time, never as "Join now": there is no room to join.
+  final bool isInPerson;
+
+  bool get _saysInPerson =>
+      isInPerson &&
+      (plainStatus == PlainStatus.waitingForNotary ||
+          plainStatus == PlainStatus.sessionLive);
+
   /// The badge, in DOC-2's words whenever Home knows them.
   ///
   /// **Reported from a device: Home said "In Progress" while Documents said "Join now"**
@@ -71,9 +81,10 @@ class HomeDocument {
   /// The offer count is deliberately not passed: `labelOf` documents that a summary should
   /// show the plain label rather than "3 notaries have quoted", which is a sentence about
   /// one document's offers.
-  String labelOf(AppL10n l10n) =>
-      plainStatus?.labelOf(l10n, isConsultation: isConsultation) ??
-      status.labelOf(l10n);
+  String labelOf(AppL10n l10n) => _saysInPerson
+      ? l10n.docStatusInPerson
+      : plainStatus?.labelOf(l10n, isConsultation: isConsultation) ??
+            status.labelOf(l10n);
 
   /// The badge's tone, from the same source as its words (SF-07).
   ///
@@ -93,6 +104,13 @@ class HomeDocument {
   /// screens reading one document must not disagree, and the one with the full vocabulary
   /// is right.
   String? detailOf(AppL10n l10n) => switch (status) {
+    HomeDocumentStatus.inProgress
+        when _saysInPerson && plainStatus == PlainStatus.sessionLive =>
+      l10n.docStatusInPersonLiveDetail,
+    HomeDocumentStatus.inProgress when _saysInPerson && scheduledAt != null =>
+      l10n.docStatusInPersonBookedDetail(PhFormats.dateTime(scheduledAt!)),
+    HomeDocumentStatus.inProgress when _saysInPerson =>
+      l10n.docStatusInPersonBookedDetailNoTime,
     // **When it is, where there is a when** (`WN-285`). The reassuring sentence —
     // "we'll notify you once a notary is ready" — is the right line for a document
     // waiting on somebody. For a session with a time on it the user needs the time, and

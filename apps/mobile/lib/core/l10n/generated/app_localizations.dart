@@ -14789,6 +14789,90 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'No signers to show yet.'**
   String get enpIenHandoffNone;
+
+  /// IEN-5 (PAL-137) - heading of the list of in-person signings waiting for this user, on Home.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to sign'**
+  String get ienPendingTitle;
+
+  /// IEN-5 - the notary and the capacity the user signs in, under the document title.
+  ///
+  /// In en, this message translates to:
+  /// **'{notary} · {role}'**
+  String ienPendingNotaryRole(Object notary, Object role);
+
+  /// IEN-5 - capacity: the user signs as the principal.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing as principal'**
+  String get ienPendingRolePrincipal;
+
+  /// IEN-5 - capacity: the user signs as a witness.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing as witness'**
+  String get ienPendingRoleWitness;
+
+  /// IEN-5 - opens the in-person sign page. Shown only when the server says it is this signer's turn and the link is sent (`canSignNow`).
+  ///
+  /// In en, this message translates to:
+  /// **'Sign now'**
+  String get ienPendingSignNow;
+
+  /// IEN-5 - the signing window has a start time still ahead (`availableAt`).
+  ///
+  /// In en, this message translates to:
+  /// **'Opens at {time}'**
+  String ienPendingOpensAt(Object time);
+
+  /// IEN-5 - `signingLinksSent` is false: nothing to open yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary has not sent the signing link yet.'**
+  String get ienPendingWaitingNotary;
+
+  /// IEN-5 - the link is sent but an earlier signer has not finished (`canSignNow` false, no start time).
+  ///
+  /// In en, this message translates to:
+  /// **'Another signer goes first. Check back soon.'**
+  String get ienPendingWaitingTurn;
+
+  /// IEN-5 - badge for a booked or live in-person appointment. No video wording: there is no room to join.
+  ///
+  /// In en, this message translates to:
+  /// **'In person'**
+  String get docStatusInPerson;
+
+  /// IEN-5 - detail line on a booked in-person row.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet your notary at {time}.'**
+  String docStatusInPersonBookedDetail(Object time);
+
+  /// IEN-5 - booked in-person row when the server sent no time.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet your notary in person.'**
+  String get docStatusInPersonBookedDetailNoTime;
+
+  /// IEN-5 - live in-person row. The tap opens the sign page, not a video room.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary is ready for you. Tap to sign.'**
+  String get docStatusInPersonLiveDetail;
+
+  /// IEN-5 - on an in-person row: opens the scanner for the QR on the notary's screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan your notary\'s code'**
+  String get docInPersonScanAction;
+
+  /// IEN-5 - a signing-shaped link from a host this app does not belong to, or one it cannot read.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a signing code from your notary. Ask them to show it again.'**
+  String get scanSigningRefused;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -182,6 +182,17 @@ class DocumentSummary {
         selfAppointmentId: selfAppointmentId,
       );
 
+  /// Whether this is a notarisation the viewer attends in person (IEN-5, PAL-137).
+  ///
+  /// The same decision as the tap (`sessionEntryFor`), so the words on the row and the place
+  /// it opens cannot disagree. A consultation is never in person here, and only a booked or
+  /// live row says so: finished, cancelled or quoted rows keep their own words.
+  bool isInPersonFor(String? viewerUserId) =>
+      !isConsultation &&
+      (status == PlainStatus.waitingForNotary ||
+          status == PlainStatus.sessionLive) &&
+      sessionEntryFor(viewerUserId).entry == SessionEntry.inPersonSigning;
+
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({
     required String id,

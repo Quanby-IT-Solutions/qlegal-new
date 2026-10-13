@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile/core/a11y/semantics_defaults.dart';
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/delivery/domain/document_code_scan.dart';
 import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
+import 'package:mobile/features/session/domain/signing_scan.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -32,7 +34,10 @@ class ScanDocumentCodeScreen extends StatefulWidget {
     required this.onBack,
     this.onCommission,
     this.onEnpClientInvite,
+    this.onSigningScan,
+    this.signingApiBase,
     this.previewBuilder,
+    this.captures,
   });
 
   /// Called once, with the code read out of the QR.
@@ -53,6 +58,22 @@ class ScanDocumentCodeScreen extends StatefulWidget {
   /// send documents straight to them. Null where the caller has no invite destination —
   /// the document check, for instance, which cannot act on one.
   final ValueChanged<String>? onEnpClientInvite;
+
+  /// Called once, when the QR was a notary's signing link (IEN-5, PAL-137).
+  ///
+  /// `…/appointments/{id}/ien-sign` or `…/enb-sign` on this app's own host. A link of that
+  /// shape from any other host is refused here and never reaches the document reader, which
+  /// would take its last path segment for a vault code. Null leaves such links unread, as
+  /// for the document check, which cannot act on one.
+  final ValueChanged<SigningScan>? onSigningScan;
+
+  /// The host a signing link must belong to. Null reads the configured API host.
+  final Uri? signingApiBase;
+
+  /// Stands in for the camera's detections, so a test can aim the screen at a payload.
+  /// Used with [previewBuilder]; nothing in the app passes it.
+  @visibleForTesting
+  final Stream<BarcodeCapture>? captures;
 
   /// Builds the live camera, or stands in for it.
   ///
@@ -96,8 +117,17 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
   /// A QR that carried no document code, or a camera that would not open.
   String? _problem;
 
+  StreamSubscription<BarcodeCapture>? _test;
+
+  @override
+  void initState() {
+    super.initState();
+    _test = widget.captures?.listen(_onDetect);
+  }
+
   @override
   void dispose() {
+    unawaited(_test?.cancel());
     final MobileScannerController? controller = _controller;
     if (controller != null) unawaited(controller.dispose());
     super.dispose();
@@ -106,6 +136,25 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
   void _onDetect(BarcodeCapture capture) {
     if (_handled) return;
     for (final Barcode barcode in capture.barcodes) {
+      // **A notary's signing code first.** It is an appointment link whose last path
+      // segment the document reader would otherwise hand to `POST /verify/document`.
+      final ValueChanged<SigningScan>? onSigning = widget.onSigningScan;
+      if (onSigning != null) {
+        final SigningScanResult signing = signingScanFrom(
+          barcode.rawValue,
+          apiBase: widget.signingApiBase ?? Uri.parse(ApiConstants.baseUrl),
+        );
+        if (signing is SigningScanAccepted) {
+          _handled = true;
+          onSigning(signing.scan);
+          return;
+        }
+        if (signing is SigningScanRefused) {
+          _refuse(context.l10n.scanSigningRefused);
+          return;
+        }
+      }
+
       // **The commission link first.** It is a verification URL, so the document reader
       // would otherwise take its last path segment for a vault code — which is how
       // scanning the seal on a genuine document used to produce "not verified".
@@ -144,6 +193,12 @@ class _ScanDocumentCodeScreenState extends State<ScanDocumentCodeScreen> {
       setState(() => _problem = l10n.verifyScanUnreadable);
       QSemantics.announce(context, l10n.verifyScanUnreadable);
     }
+  }
+
+  void _refuse(String message) {
+    if (_problem == message) return;
+    setState(() => _problem = message);
+    QSemantics.announce(context, message);
   }
 
   @override

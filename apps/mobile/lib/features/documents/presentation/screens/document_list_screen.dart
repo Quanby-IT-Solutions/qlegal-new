@@ -8,6 +8,8 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/session/domain/pending_ien_signing.dart';
+import 'package:mobile/features/session/presentation/widgets/ready_to_sign_section.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
@@ -24,6 +26,10 @@ class DocumentListScreen extends StatefulWidget {
     this.unreadNotifications = 0,
     this.onOpenProfile,
     this.initials,
+    this.viewerUserId,
+    this.pendingSignings = const <PendingIenSigning>[],
+    this.onSignPending,
+    this.onScanNotaryCode,
   });
 
   final DocumentList list;
@@ -53,6 +59,20 @@ class DocumentListScreen extends StatefulWidget {
 
   final DateTime? now;
 
+  /// Who is looking, so a hybrid row reads in person only for the client who chose it
+  /// (IEN-1). Null reads every hybrid row as video.
+  final String? viewerUserId;
+
+  /// The in-person signings waiting for this user (IEN-5). A matching row says whether to
+  /// sign now, when it opens, or what it is waiting for.
+  final List<PendingIenSigning> pendingSignings;
+
+  /// Opens the sign page for one pending signing, with its document and role.
+  final void Function(PendingIenSigning item)? onSignPending;
+
+  /// Opens the scanner for the code on the notary's screen. Null draws no scan control.
+  final VoidCallback? onScanNotaryCode;
+
   /// How stale the list is, in the words a person would use.
   static String staleness(AppL10n l10n, DateTime retrievedAt, DateTime now) {
     final Duration elapsed = now.difference(retrievedAt);
@@ -70,7 +90,39 @@ class DocumentListScreen extends StatefulWidget {
   State<DocumentListScreen> createState() => _DocumentListScreenState();
 }
 
+/// What an in-person row needs beyond the document itself (IEN-5).
+class _InPersonOptions {
+  const _InPersonOptions({
+    required this.viewerUserId,
+    required this.pending,
+    required this.onSignPending,
+    required this.onScan,
+    required this.now,
+  });
+
+  final String? viewerUserId;
+  final List<PendingIenSigning> pending;
+  final void Function(PendingIenSigning item)? onSignPending;
+  final VoidCallback? onScan;
+  final DateTime? now;
+
+  PendingIenSigning? pendingFor(DocumentSummary document) {
+    for (final PendingIenSigning item in pending) {
+      if (item.appointmentId == document.id) return item;
+    }
+    return null;
+  }
+}
+
 class _DocumentListScreenState extends State<DocumentListScreen> {
+  _InPersonOptions get _inPerson => _InPersonOptions(
+    viewerUserId: widget.viewerUserId,
+    pending: widget.pendingSignings,
+    onSignPending: widget.onSignPending,
+    onScan: widget.onScanNotaryCode,
+    now: widget.now,
+  );
+
   final TextEditingController _search = TextEditingController();
 
   /// The status the list is narrowed to, or null for all of them.
@@ -413,6 +465,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                           documents: shown.documents.take(visible).toList(),
                           onOpen: widget.onOpen,
                           onGetHelp: widget.onGetHelp,
+                          inPerson: _inPerson,
                         )
                       else ...<Widget>[
                         // **What the user has to be at, before what they have to do**
@@ -426,6 +479,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                             documents: upcoming,
                             onOpen: widget.onOpen,
                             onGetHelp: widget.onGetHelp,
+                            inPerson: _inPerson,
                           ),
                         if (inProgress.isNotEmpty)
                           _Section(
@@ -433,6 +487,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                             documents: inProgress,
                             onOpen: widget.onOpen,
                             onGetHelp: widget.onGetHelp,
+                            inPerson: _inPerson,
                           ),
                         if (completed.isNotEmpty)
                           _Section(
@@ -440,6 +495,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                             documents: completed,
                             onOpen: widget.onOpen,
                             onGetHelp: widget.onGetHelp,
+                            inPerson: _inPerson,
                           ),
                       ],
 
@@ -961,8 +1017,11 @@ class _Section extends StatelessWidget {
     required this.documents,
     required this.onOpen,
     required this.onGetHelp,
+    required this.inPerson,
     this.title,
   });
+
+  final _InPersonOptions inPerson;
 
   /// Null under a status filter, where the chip is the heading.
   final String? title;
@@ -992,6 +1051,7 @@ class _Section extends StatelessWidget {
               document: document,
               onOpen: () => onOpen(document),
               onGetHelp: () => onGetHelp(document),
+              inPerson: inPerson,
             ),
           ),
         const SizedBox(height: AppSpacing.md),
@@ -1005,25 +1065,32 @@ class _DocumentRow extends StatelessWidget {
     required this.document,
     required this.onOpen,
     required this.onGetHelp,
+    required this.inPerson,
   });
 
   final DocumentSummary document;
   final VoidCallback onOpen;
   final VoidCallback onGetHelp;
+  final _InPersonOptions inPerson;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final PlainStatus status = document.status;
-    final String label = status.labelOf(
-      l10n,
-      isConsultation: document.isConsultation,
-    );
-    final String? detail = status.detailOf(
-      l10n,
-      isConsultation: document.isConsultation,
-    );
+    // **In person is said as "In person"** (IEN-5, PAL-137), for a booked or live row whose
+    // path is the sign page. "Join now" and the video icon promised a room that does not
+    // exist; the decision is the one the tap makes (`sessionEntryFor`).
+    final bool isInPerson = document.isInPersonFor(inPerson.viewerUserId);
+    final PendingIenSigning? pending = isInPerson
+        ? inPerson.pendingFor(document)
+        : null;
+    final String label = isInPerson
+        ? l10n.docStatusInPerson
+        : status.labelOf(l10n, isConsultation: document.isConsultation);
+    final String? detail = isInPerson
+        ? _inPersonDetail(l10n, document, pending, inPerson.now)
+        : status.detailOf(l10n, isConsultation: document.isConsultation);
     // CON-15 — the consultation's own facts. For the client this row is the only place
     // the booking appears, so it says who, when and for how long.
     final String? facts = _sessionFacts(l10n, document);
@@ -1084,7 +1151,7 @@ class _DocumentRow extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.xs),
                   child: QIcon(
-                    _iconFor(status),
+                    isInPerson ? QIcons.notary : _iconFor(status),
                     color: theme.colorScheme.primary,
                   ),
                 ),
@@ -1166,6 +1233,33 @@ class _DocumentRow extends StatelessWidget {
               ),
             ),
           ],
+          if (isInPerson) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            if (pending != null &&
+                pending.stateAt(inPerson.now ?? DateTime.now()) ==
+                    PendingSigningState.signNow &&
+                inPerson.onSignPending != null)
+              QButton.primary(
+                label: l10n.ienPendingSignNow,
+                onPressed: () => inPerson.onSignPending!(pending),
+                fullWidth: true,
+                analyticsAction: 'ien_row_sign_now',
+              ),
+            if (inPerson.onScan != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: QTapTarget(
+                  child: TextButton.icon(
+                    onPressed: inPerson.onScan,
+                    icon: const Icon(
+                      Icons.qr_code_scanner_outlined,
+                      size: AppSizing.iconSm,
+                    ),
+                    label: Text(l10n.docInPersonScanAction),
+                  ),
+                ),
+              ),
+          ],
           if (status.offersSupport) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
             Align(
@@ -1202,6 +1296,31 @@ class _DocumentRow extends StatelessWidget {
     PlainStatus.expired => QIcons.warning,
     PlainStatus.cancelled => QIcons.close,
   };
+}
+
+/// The line under an in-person row's badge (IEN-5, PAL-137).
+///
+/// A live row says the notary is ready; a booked row says to meet them (the time is on its
+/// facts line); a pending signing
+/// adds what it is waiting for ("Opens at 2:00 PM", the notary's link, another signer).
+String _inPersonDetail(
+  AppL10n l10n,
+  DocumentSummary document,
+  PendingIenSigning? pending,
+  DateTime? now,
+) {
+  if (pending != null) {
+    final DateTime at = now ?? DateTime.now();
+    if (pending.stateAt(at) != PendingSigningState.signNow) {
+      return pendingSigningDetail(l10n, pending, at);
+    }
+  }
+  if (document.status == PlainStatus.sessionLive) {
+    return l10n.docStatusInPersonLiveDetail;
+  }
+  // The time is already on the row's facts line, under the title; saying it twice would
+  // read as two different times.
+  return l10n.docStatusInPersonBookedDetailNoTime;
 }
 
 /// A consultation row's lawyer, time and length, or null (CON-15).

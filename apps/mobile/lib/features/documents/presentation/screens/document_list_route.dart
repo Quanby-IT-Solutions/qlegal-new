@@ -33,6 +33,9 @@ import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/session/data/pending_ien_signing_client.dart';
+import 'package:mobile/features/session/domain/pending_ien_signing.dart';
+import 'package:mobile/features/session/presentation/widgets/refresh_signings_on_resume.dart';
 import 'package:mobile/features/documents/domain/document_preview.dart';
 import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
@@ -219,54 +222,73 @@ class DocumentListRoute extends ConsumerWidget {
         onOpen: _ignore,
         onGetHelp: _ignore,
       ),
-      data: (DocumentList value) => DocumentListScreen(
-        list: value,
-        // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
-        // four-destination bar is binding under DES-01 and has no Profile destination, so
-        // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
-        // No bell (`NPH-UI-5`): Notifications is a tab of its own one thumb away, and
-        // the other tabs' headers carry only the avatar.
-        onOpenProfile: () => context.push(AppRoutes.settings),
-        initials: QScreenHeader.initialsFrom(
-          ref.watch(currentProfileProvider).value?.name,
+      data: (DocumentList value) => RefreshSigningsOnResume(
+        child: DocumentListScreen(
+          list: value,
+          viewerUserId: ref.watch(currentUserProvider)?.id,
+          pendingSignings:
+              ref.watch(pendingIenSigningsProvider).value ??
+              const <PendingIenSigning>[],
+          onSignPending: (PendingIenSigning item) => unawaited(
+            openAppointmentSigning(
+              context,
+              ref,
+              item.appointmentId,
+              documentFileId: item.documentFileId,
+              role: item.role.wireName,
+            ),
+          ),
+          // The code on the notary's screen is the client's main way in (IEN-5).
+          onScanNotaryCode: () => context.push(AppRoutes.scan),
+          // The header the reference sheet draws. **Settings, not a fifth tab** — Annex A-2's
+          // four-destination bar is binding under DES-01 and has no Profile destination, so
+          // the avatar reaches SET-1 the same way the home dashboard's gear does (`WN-059`).
+          // No bell (`NPH-UI-5`): Notifications is a tab of its own one thumb away, and
+          // the other tabs' headers carry only the avatar.
+          onOpenProfile: () => context.push(AppRoutes.settings),
+          initials: QScreenHeader.initialsFrom(
+            ref.watch(currentProfileProvider).value?.name,
+          ),
+          // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
+          // tab alive, which removed the rebuild that happened to refetch on every switch;
+          // this is the deliberate replacement.
+          onRefresh: () async {
+            ref.invalidate(pendingIenSigningsProvider);
+            await ref.read(documentListControllerProvider.notifier).refresh();
+          },
+          onOpen: (DocumentSummary document) {
+            // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
+            // a quoted row opens the price, because that is the thing the row is telling the
+            // user about and the only reason it asked to be tapped.
+            if (document.status == PlainStatus.quoteReady) {
+              context.push(AppRoutes.requestQuoteFor(document.id));
+              return;
+            }
+            // **Offers are compared before a price exists.** The same reasoning as the line
+            // above — the row is telling the user about a decision, so it opens that
+            // decision — but the pool has several prices and no quote yet, so the
+            // destination is the list rather than the quote screen.
+            if (document.status == PlainStatus.offersReady) {
+              context.push(AppRoutes.requestOffersFor(document.id));
+              return;
+            }
+            // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
+            // the user their own document while the notary sits in an empty room.
+            //
+            // **Which destination is the server's to decide** (NPR-3). This sent every live
+            // row to the LiveKit lobby, including a pure in-person notarisation that has no
+            // room to open — so the client stood in an empty video call while their notary
+            // waited in an office. `AppointmentEntry` applies the contract's own branch:
+            // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
+            // IEN signing, and an unstated mode opens neither.
+            if (document.status == PlainStatus.sessionLive) {
+              _openLiveSession(context, ref, document);
+              return;
+            }
+            unawaited(_openDocument(context, ref, document));
+          },
+          onGetHelp: (DocumentSummary _) => onGetHelp(),
         ),
-        // **The refetch the tabs used to get by accident** (`WN-183`). `WN-161` keeps each
-        // tab alive, which removed the rebuild that happened to refetch on every switch;
-        // this is the deliberate replacement.
-        onRefresh: () =>
-            ref.read(documentListControllerProvider.notifier).refresh(),
-        onOpen: (DocumentSummary document) {
-          // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
-          // a quoted row opens the price, because that is the thing the row is telling the
-          // user about and the only reason it asked to be tapped.
-          if (document.status == PlainStatus.quoteReady) {
-            context.push(AppRoutes.requestQuoteFor(document.id));
-            return;
-          }
-          // **Offers are compared before a price exists.** The same reasoning as the line
-          // above — the row is telling the user about a decision, so it opens that
-          // decision — but the pool has several prices and no quote yet, so the
-          // destination is the list rather than the quote screen.
-          if (document.status == PlainStatus.offersReady) {
-            context.push(AppRoutes.requestOffersFor(document.id));
-            return;
-          }
-          // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
-          // the user their own document while the notary sits in an empty room.
-          //
-          // **Which destination is the server's to decide** (NPR-3). This sent every live
-          // row to the LiveKit lobby, including a pure in-person notarisation that has no
-          // room to open — so the client stood in an empty video call while their notary
-          // waited in an office. `AppointmentEntry` applies the contract's own branch:
-          // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
-          // IEN signing, and an unstated mode opens neither.
-          if (document.status == PlainStatus.sessionLive) {
-            _openLiveSession(context, ref, document);
-            return;
-          }
-          unawaited(_openDocument(context, ref, document));
-        },
-        onGetHelp: (DocumentSummary _) => onGetHelp(),
       ),
     );
   }
@@ -308,7 +330,25 @@ class DocumentListRoute extends ConsumerWidget {
 
     // `WN-272` — one path, shared with a signing link followed from a message, so the
     // gating and the copy cannot differ by how the user got here.
-    await openAppointmentSigning(context, ref, entry.appointmentId);
+    // The pending list names the document and the capacity this client signs in (IEN-5);
+    // without it the sign page falls back to the appointment's first document.
+    PendingIenSigning? pending;
+    for (final PendingIenSigning item
+        in ref.read(pendingIenSigningsProvider).value ??
+            const <PendingIenSigning>[]) {
+      if (item.appointmentId == entry.appointmentId) {
+        pending = item;
+        break;
+      }
+    }
+    if (!context.mounted) return;
+    await openAppointmentSigning(
+      context,
+      ref,
+      entry.appointmentId,
+      documentFileId: pending?.documentFileId,
+      role: pending?.role.wireName,
+    );
   }
 
   static void _say(BuildContext context, String message) {

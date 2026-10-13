@@ -63,6 +63,7 @@ import 'package:mobile/features/onboarding/presentation/screens/welcome_screen.d
 import 'package:mobile/features/delivery/domain/enp_commission_status.dart';
 import 'package:mobile/features/delivery/presentation/screens/certified_copy_route.dart';
 import 'package:mobile/features/delivery/presentation/screens/scan_document_code_screen.dart';
+import 'package:mobile/features/session/domain/signing_scan.dart';
 import 'package:mobile/features/request/presentation/screens/enp_client_invite_route.dart';
 
 part 'app_router.g.dart';
@@ -163,6 +164,18 @@ class AppRoutes {
       queryParameters: query.isEmpty ? null : query,
     ).toString();
   }
+
+  /// Where a notary's scanned signing code opens (IEN-5, PAL-137).
+  ///
+  /// **An in-person link opens the in-person sign page with its document and role.** There
+  /// is no in-app page for `…/enb-sign` yet, so a book-signing code lands on the same
+  /// page, which asks the server what the appointment is. The one place to change when a
+  /// book-signing route exists.
+  static String signingScanLocation(SigningScan scan) => ienSignFor(
+    scan.appointmentId,
+    documentFileId: scan.documentFileId,
+    role: scan.role,
+  );
 
   /// INV-1 — an invitation opened from a link. The token is a path parameter, so a
   /// universal link maps to a route without a query string a mail client might strip.
@@ -794,6 +807,10 @@ GoRouter appRouter(Ref ref) {
           // in that document's seal — and each belongs to a different feature. This is the
           // one place that already knows every destination.
           child: ScanDocumentCodeScreen(
+            // Replaces the scanner: back from the sign page returns to where the scan
+            // started, not to a camera that has just done its job.
+            onSigningScan: (SigningScan scan) =>
+                context.pushReplacement(AppRoutes.signingScanLocation(scan)),
             onEnpClientInvite: (String token) =>
                 context.go(AppRoutes.enpClientInviteFor(token)),
             onCommission: (EnpCommissionRef commission) {

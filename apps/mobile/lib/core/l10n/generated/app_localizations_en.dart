@@ -8686,6 +8686,59 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpIenHandoffNone => 'No signers to show yet.';
+
+  @override
+  String get ienPendingTitle => 'Ready to sign';
+
+  @override
+  String ienPendingNotaryRole(Object notary, Object role) {
+    return '$notary · $role';
+  }
+
+  @override
+  String get ienPendingRolePrincipal => 'Signing as principal';
+
+  @override
+  String get ienPendingRoleWitness => 'Signing as witness';
+
+  @override
+  String get ienPendingSignNow => 'Sign now';
+
+  @override
+  String ienPendingOpensAt(Object time) {
+    return 'Opens at $time';
+  }
+
+  @override
+  String get ienPendingWaitingNotary =>
+      'Your notary has not sent the signing link yet.';
+
+  @override
+  String get ienPendingWaitingTurn =>
+      'Another signer goes first. Check back soon.';
+
+  @override
+  String get docStatusInPerson => 'In person';
+
+  @override
+  String docStatusInPersonBookedDetail(Object time) {
+    return 'Meet your notary at $time.';
+  }
+
+  @override
+  String get docStatusInPersonBookedDetailNoTime =>
+      'Meet your notary in person.';
+
+  @override
+  String get docStatusInPersonLiveDetail =>
+      'Your notary is ready for you. Tap to sign.';
+
+  @override
+  String get docInPersonScanAction => 'Scan your notary\'s code';
+
+  @override
+  String get scanSigningRefused =>
+      'That is not a signing code from your notary. Ask them to show it again.';
 }
 
 /// The translations for English (`en_XA`).
@@ -17657,4 +17710,57 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpIenHandoffNone => '«Ñô šîğñéřš ţô šĥôŵ ÿéţ. ng ang mga»';
+
+  @override
+  String get ienPendingTitle => '«Řéáðÿ ţô šîğñ ng ang»';
+
+  @override
+  String ienPendingNotaryRole(Object notary, Object role) {
+    return '«$notary · $role ng»';
+  }
+
+  @override
+  String get ienPendingRolePrincipal => '«Šîğñîñğ áš přîñçîpáļ ng ang mga»';
+
+  @override
+  String get ienPendingRoleWitness => '«Šîğñîñğ áš ŵîţñéšš ng ang mga»';
+
+  @override
+  String get ienPendingSignNow => '«Šîğñ ñôŵ ng ang»';
+
+  @override
+  String ienPendingOpensAt(Object time) {
+    return '«Ôpéñš áţ $time ng ang»';
+  }
+
+  @override
+  String get ienPendingWaitingNotary =>
+      '«Ÿôûř ñôţářÿ ĥáš ñôţ šéñţ ţĥé šîğñîñğ ļîñķ ÿéţ. ng ang mga sa ay at»';
+
+  @override
+  String get ienPendingWaitingTurn =>
+      '«Áñôţĥéř šîğñéř ğôéš fîřšţ. Çĥéçķ báçķ šôôñ. ng ang mga sa ay at»';
+
+  @override
+  String get docStatusInPerson => '«Îñ péřšôñ ng ang»';
+
+  @override
+  String docStatusInPersonBookedDetail(Object time) {
+    return '«Mééţ ÿôûř ñôţářÿ áţ $time. ng ang mga»';
+  }
+
+  @override
+  String get docStatusInPersonBookedDetailNoTime =>
+      '«Mééţ ÿôûř ñôţářÿ îñ péřšôñ. ng ang mga»';
+
+  @override
+  String get docStatusInPersonLiveDetail =>
+      '«Ÿôûř ñôţářÿ îš řéáðÿ fôř ÿôû. Ţáp ţô šîğñ. ng ang mga sa ay»';
+
+  @override
+  String get docInPersonScanAction => '«Šçáñ ÿôûř ñôţářÿ\'š çôðé ng ang mga»';
+
+  @override
+  String get scanSigningRefused =>
+      '«Ţĥáţ îš ñôţ á šîğñîñğ çôðé fřôm ÿôûř ñôţářÿ. Ášķ ţĥém ţô šĥôŵ îţ áğáîñ. ng ang mga sa ay at ito para»';
 }

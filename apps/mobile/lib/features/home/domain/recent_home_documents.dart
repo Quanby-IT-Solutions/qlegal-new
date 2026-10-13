@@ -24,6 +24,7 @@ List<HomeDocument> recentHomeDocuments(
   List<DocumentSummary> documents, {
   int limit = homeRecentDocumentLimit,
   DateTime? now,
+  String? viewerUserId,
 }) {
   // **Newest first, and undated last.** `updatedAt` is nullable — a document uploaded but
   // not yet submitted has no server timestamp — and sorting nulls to the top would put the
@@ -71,6 +72,7 @@ List<HomeDocument> recentHomeDocuments(
         // document. See [HomeDocument.detailOf].
         plainStatus: d.status,
         isConsultation: d.isConsultation,
+        isInPerson: d.isInPersonFor(viewerUserId),
         // Only while it is still ahead: a time that has passed is no longer the fact the
         // row should lead with, and the reassuring sentence is better company for a
         // session nobody started.

@@ -17,6 +17,11 @@ import 'package:mobile/features/settings/presentation/identity_review.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/help/presentation/screens/messages_route.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
+import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
+import 'package:mobile/features/session/data/pending_ien_signing_client.dart';
+import 'package:mobile/features/session/domain/pending_ien_signing.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/session/presentation/widgets/refresh_signings_on_resume.dart';
 import 'package:mobile/features/home/presentation/widgets/verification_required_sheet.dart';
 import 'package:mobile/features/onboarding/domain/deferred_verification.dart';
 import 'package:mobile/features/onboarding/domain/invitation_context.dart';
@@ -74,6 +79,7 @@ class HomeRoute extends ConsumerWidget {
         HomeSummary(
           documents: recentHomeDocuments(
             list?.documents ?? const <DocumentSummary>[],
+            viewerUserId: ref.watch(currentUserProvider)?.id,
           ),
           // Empty *and* stale means the list has never been answered — no cache, no reply.
           // Saying "Nothing here yet" then is the confident lie `DocumentListController`
@@ -101,35 +107,54 @@ class HomeRoute extends ConsumerWidget {
           firstName: ref.watch(currentProfileProvider).value?.greetingName,
         );
 
-    return HomeDashboard(
-      summary: data,
-      now: clock?.call(),
-      // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
-      // greeting and whether the notarisation card lets the user through, so a stale one is
-      // the difference between being admitted and being sent to verify again.
-      onRefresh: () async => ref.invalidate(currentProfileProvider),
-      onStartRequest: () => _startRequest(context, ref, data),
-      onSeeAllDocuments: () => context.go(AppRoutes.documents),
-      // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
-      // is not a tab.
-      onScanQr: () => context.push(AppRoutes.scan),
-      onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
-      // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
-      // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
-      // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
-      onOpenSettings: () => context.push(AppRoutes.settings),
-      initials: QScreenHeader.initialsFrom(
-        ref.watch(currentProfileProvider).value?.name,
+    final List<PendingIenSigning> pending =
+        ref.watch(pendingIenSigningsProvider).value ??
+        const <PendingIenSigning>[];
+
+    return RefreshSigningsOnResume(
+      child: HomeDashboard(
+        summary: data,
+        now: clock?.call(),
+        readyToSign: pending,
+        onSignPending: (PendingIenSigning item) => unawaited(
+          openAppointmentSigning(
+            context,
+            ref,
+            item.appointmentId,
+            documentFileId: item.documentFileId,
+            role: item.role.wireName,
+          ),
+        ),
+        // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
+        // greeting and whether the notarisation card lets the user through, so a stale one is
+        // the difference between being admitted and being sent to verify again.
+        onRefresh: () async {
+          ref.invalidate(currentProfileProvider);
+          ref.invalidate(pendingIenSigningsProvider);
+        },
+        onStartRequest: () => _startRequest(context, ref, data),
+        onSeeAllDocuments: () => context.go(AppRoutes.documents),
+        // Pushed, not `go`: a scan is somewhere the user comes back from, and the camera
+        // is not a tab.
+        onScanQr: () => context.push(AppRoutes.scan),
+        onOpenDocument: (HomeDocument _) => context.go(AppRoutes.documents),
+        // **Pushed, not replaced** (`WN-159`). Settings is somewhere the user comes back
+        // from, and `go` leaves nothing to come back to — no paired transition and, on iOS,
+        // no back-swipe. The tabs stay on `go`, because switching tab is not going deeper.
+        onOpenSettings: () => context.push(AppRoutes.settings),
+        initials: QScreenHeader.initialsFrom(
+          ref.watch(currentProfileProvider).value?.name,
+        ),
+        // QC-9 (D-4): QChat's home. Only with a signed-in profile, since Messages is gated
+        // on a session. Pushed, as Settings is: a thread is somewhere the user comes back
+        // from, not a tab.
+        onOpenMessages: profile.value == null
+            ? null
+            : () => context.push(AppRoutes.messages),
+        unreadMessages: profile.value == null
+            ? null
+            : ref.watch(unreadMessagesProvider).value,
       ),
-      // QC-9 (D-4): QChat's home. Only with a signed-in profile, since Messages is gated
-      // on a session. Pushed, as Settings is: a thread is somewhere the user comes back
-      // from, not a tab.
-      onOpenMessages: profile.value == null
-          ? null
-          : () => context.push(AppRoutes.messages),
-      unreadMessages: profile.value == null
-          ? null
-          : ref.watch(unreadMessagesProvider).value,
     );
   }
 
