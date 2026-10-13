@@ -5,7 +5,7 @@ import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import { canAccessRenSessionRecording } from "@repo/contracts"
@@ -24,6 +24,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	paymentIntents,
 	quicksignProjects,
 	subOrgs,
 	users,
@@ -148,6 +149,7 @@ const PURPOSES = [
 	"enp_commission_certificate",
 	"profile_photo",
 	"quote_payment_proof",
+	"qredit_purchase_proof",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -919,6 +921,90 @@ export class FilesService {
 			rawPurpose: "quote_payment_proof",
 		})
 		return { fileObjectId }
+	}
+
+	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase awaiting proof. */
+	async uploadQreditPurchaseProof(args: {
+		userId: string
+		paymentIntentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [intent] = await db
+			.select({
+				userId: paymentIntents.userId,
+				purpose: paymentIntents.purpose,
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+			})
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, args.paymentIntentId))
+			.limit(1)
+		if (!intent || intent.userId !== args.userId) {
+			throw new BadRequestException("Purchase not found")
+		}
+		if (
+			intent.purpose !== "token_purchase" ||
+			intent.provider !== "external" ||
+			intent.status !== "pending"
+		) {
+			throw new BadRequestException("This purchase does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "qredit_purchase_proof",
+		})
+		return { fileObjectId }
+	}
+
+	/** Streams the client's proof for a direct-to-ENP quote payment (client, ENP, or ENP secretary). */
+	async openQuotePaymentProofStream(args: { userId: string; appointmentId: string }) {
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		const allowed =
+			apt &&
+			(apt.clientUserId === args.userId ||
+				apt.enpUserId === args.userId ||
+				(await secretaryCanActForEnp(args.userId, apt.enpUserId)))
+		if (!allowed) throw new NotFoundException()
+
+		const intents = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, args.appointmentId),
+					eq(paymentIntents.provider, "external"),
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+				)
+			)
+			.orderBy(desc(paymentIntents.updatedAt))
+			.limit(5)
+		const proofFileObjectId = intents
+			.map(i => (i.metadata as { proofFileObjectId?: unknown } | null)?.proofFileObjectId)
+			.find((id): id is string => typeof id === "string" && id.length > 0)
+		if (!proofFileObjectId) throw new NotFoundException("No proof of payment has been submitted")
+
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, proofFileObjectId),
+					eq(fileObjects.purpose, "quote_payment_proof"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) throw new NotFoundException()
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		return { ...opened, contentType: row.mime || opened.contentType }
 	}
 
 	async uploadIntakeTemplateForFirmAdmin(args: {
