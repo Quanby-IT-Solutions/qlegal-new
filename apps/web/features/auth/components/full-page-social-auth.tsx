@@ -7,6 +7,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
@@ -166,15 +167,15 @@ export function FullPageSocialAuth({
 		<>
 			<Link
 				href={AUTH_HOME_HREF}
-				aria-label="Go to QLegal home"
+				aria-label={`Go to ${brand.shortName} home`}
 				className="text-primary font-medium hover:underline"
 			>
-				NotarioPH by QLegal
+				{brand.name}
 			</Link>{" "}
 			account.
 		</>
 	) : (
-		"Create a free NotarioPH by QLegal account to get started with digital notarization."
+		`Create a free ${brand.name} account to get started with digital notarization.`
 	)
 
 	return (

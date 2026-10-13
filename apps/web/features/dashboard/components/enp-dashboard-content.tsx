@@ -37,6 +37,7 @@ import type {
 	UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -612,7 +613,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 				<div className="grid gap-4 xl:grid-cols-3">
 					<VizBentoTile
 						fillHeight
-						label={lmsEnabled ? "Your QLegal ENP Certificate" : "Your Certificate"}
+						label={lmsEnabled ? `Your ${brand.shortName} ENP Certificate` : "Your Certificate"}
 						icon={LicenseFreeIcons}
 						className="min-h-[360px]"
 					>
@@ -634,7 +635,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									Issued by QLearn after you pass the Final Quiz on{" "}
-									<strong>Mastering Quanby Legal</strong>.
+									<strong>Mastering {brand.shortName}</strong>.
 								</p>
 							) : certified && !canViewCertificate ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
@@ -695,7 +696,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 												rel="noopener noreferrer"
 												className={buttonVariants({ variant: "outline", size: "sm" })}
 											>
-												QLegal ENP Course
+												{brand.shortName} ENP Course
 											</Link>
 										) : null}
 										{lmsEnabled ? (
@@ -767,7 +768,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
+										? `Your identity is verified. You can perform electronic notarization and manage your ENP practice on ${brand.shortName}.`
 										: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
 								</p>
 							)}

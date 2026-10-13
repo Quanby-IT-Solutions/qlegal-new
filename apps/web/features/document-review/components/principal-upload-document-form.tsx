@@ -16,6 +16,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
@@ -300,7 +301,7 @@ export function PrincipalUploadDocumentForm({
 										? formatConsultationSchedule(scheduledSlotIso, consultationDurationMinutes)
 										: "—"
 								}. A certified lawyer will confirm it with their quote.`
-							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+							: `Document uploaded. A certified notary will review it and contact you through ${brand.shortName}.`
 			)
 			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {

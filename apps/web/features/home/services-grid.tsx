@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { BrandWave } from "@/features/home/brand-wave"
@@ -56,9 +57,8 @@ const services = [
 const servicesJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
-	"name": "NotarioPH by QLegal electronic notarization document types",
-	"description":
-		"Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on NotarioPH by QLegal.",
+	"name": `${brand.name} electronic notarization document types`,
+	"description": `Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on ${brand.name}.`,
 	"numberOfItems": services.length,
 	"itemListElement": services.map((service, index) => ({
 		"@type": "ListItem",

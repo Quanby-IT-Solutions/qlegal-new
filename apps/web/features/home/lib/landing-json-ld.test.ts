@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { brand } from "@/core/brand/brand"
 import { buildLandingJsonLd } from "@/features/home/lib/landing-json-ld"
 
 describe("buildLandingJsonLd", () => {
@@ -14,7 +15,7 @@ describe("buildLandingJsonLd", () => {
 						"@type": "WebSite",
 						"@id": "https://notarioph.example/#website",
 						"url": "https://notarioph.example/",
-						"name": "NotarioPH by QLegal",
+						"name": `${brand.name}`,
 						"inLanguage": "en-PH",
 					}),
 					expect.objectContaining({
@@ -25,7 +26,7 @@ describe("buildLandingJsonLd", () => {
 					expect.objectContaining({
 						"@type": "Organization",
 						"@id": "https://notarioph.example/#organization",
-						"name": "NotarioPH by QLegal",
+						"name": `${brand.name}`,
 					}),
 					expect.objectContaining({
 						"@type": "Service",

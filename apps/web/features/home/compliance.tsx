@@ -4,6 +4,7 @@ import Image from "next/image"
 import { ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const SC_ENOTARY_RULES_URL = "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"
@@ -11,8 +12,7 @@ const SC_ENOTARY_RULES_URL = "https://sc.judiciary.gov.ph/enotary-services/enota
 const featuredCompliance = {
 	eyebrow: "Accreditation",
 	title: "Supreme Court accredited ENF",
-	description:
-		"QLegal is built for Philippine electronic notarial workflows under Supreme Court eNotary rules: identity assurance, live sessions, sealed documents, and registry-ready records.",
+	description: `${brand.shortName} is built for Philippine electronic notarial workflows under Supreme Court eNotary rules: identity assurance, live sessions, sealed documents, and registry-ready records.`,
 	link: SC_ENOTARY_RULES_URL,
 	linkLabel: "Verify on sc.judiciary.gov.ph",
 	seals: [

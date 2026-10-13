@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { brand } from "@/core/brand/brand"
+
 export const BUSINESS_TYPE_OPTIONS = [
 	{ value: "law_firm", label: "Law Firm" },
 	{ value: "enp_organization", label: "ENP Organization" },
@@ -15,7 +17,7 @@ export const INITIAL_TERM_OPTIONS = [
 ] as const
 
 export const DOMAIN_MANAGEMENT_OPTIONS = [
-	{ value: "quanby", label: "Yes — Quanby Legal to register and manage domain" },
+	{ value: "quanby", label: `Yes — ${brand.shortName} to register and manage domain` },
 	{ value: "partner", label: "No — Domain will be managed by partner" },
 ] as const
 
@@ -163,7 +165,7 @@ export function formatOrderFormHelpDetails(values: OrderFormValues): string {
 		INTEGRATION_HOSTING_OPTIONS.find(option => option.value === value)?.label ?? value
 
 	const lines: string[] = [
-		"[Quanby Legal Order Form]",
+		`[${brand.shortName} Order Form]`,
 		"",
 		"Business Partner Details",
 		`- Full Legal / Business Name: ${values.fullLegalBusinessName.trim()}`,

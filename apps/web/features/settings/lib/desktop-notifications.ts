@@ -1,3 +1,5 @@
+import { brand } from "@/core/brand/brand"
+
 /**
  * OS desktop notifications (Windows/macOS bottom-right / Notification Center).
  * Uses a service worker when available — more reliable than `new Notification()`
@@ -194,7 +196,7 @@ export async function showTestDesktopNotification(): Promise<DesktopNotification
 	}
 
 	return showDocumentUploadDesktopNotification({
-		title: "Quanby Legal test notification",
+		title: `${brand.shortName} test notification`,
 		body: "Desktop alerts are working. New uploads will appear here.",
 		tag: `qlegal-desktop-test-${Date.now()}`,
 		href: "/appointments",

@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -64,7 +65,7 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 	const savePartner = () => {
 		const id = subOrgId.trim() || defaultSubOrgId
 		if (!id) {
-			toast.error("Quanby Legal partner group is not available. Try again later.")
+			toast.error(`${brand.shortName} partner group is not available. Try again later.`)
 			return
 		}
 		void bootstrap
@@ -88,8 +89,8 @@ export function EnpOnboardingPartnerCard({ profile }: { profile: UserProfile }) 
 			<CardHeader className="space-y-1 pb-3">
 				<CardTitle className="text-base">Partner group</CardTitle>
 				<CardDescription>
-					Quanby Legal is the ENP onboarding hub. Select a referring partner, or continue with no
-					partner group.
+					{brand.shortName} is the ENP onboarding hub. Select a referring partner, or continue with
+					no partner group.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

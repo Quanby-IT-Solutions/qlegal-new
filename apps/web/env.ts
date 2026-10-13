@@ -37,6 +37,16 @@ export const env = createEnv({
 	 * These are exposed to the browser. Prefix them with `NEXT_PUBLIC_`.
 	 */
 	client: {
+		/**
+		 * Which front door this build serves: `qlegal` or `notarioph` (`SET-3`).
+		 *
+		 * One codebase, two brands. Each is its own deployment with its own env, so the brand
+		 * is a build-time value and `brand` can be a module constant — which is what lets a
+		 * copy string stay a plain template literal instead of needing a context, a provider
+		 * and a hook to say its own name. Defaults to `qlegal`, so an unset env is the brand
+		 * the product shipped as rather than a crash.
+		 */
+		NEXT_PUBLIC_BRAND: z.enum(["qlegal", "notarioph"]).default("qlegal"),
 		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
@@ -115,6 +125,7 @@ export const env = createEnv({
 		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
 
 		// Client-side variables
+		NEXT_PUBLIC_BRAND: process.env.NEXT_PUBLIC_BRAND,
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,

@@ -5,6 +5,7 @@ import { Add01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -209,7 +210,7 @@ export function MessagesNewChatDialog() {
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description="Quanby Legal Tech Team — platform and account help"
+									description={`${brand.shortName} Tech Team — platform and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
@@ -223,21 +224,21 @@ export function MessagesNewChatDialog() {
 								/>
 								<SupportPeerSection
 									title="Sales & enterprise"
-									description="QLegal Sales — plans, demos, and enterprise questions"
+									description={`${brand.shortName} Sales — plans, demos, and enterprise questions`}
 									peers={salesPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Billing & payments"
-									description="QLegal Accounting — payments, refunds, and token purchases"
+									description={`${brand.shortName} Accounting — payments, refunds, and token purchases`}
 									peers={accountingPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Token supply"
-									description="QLegal Token Warehouse — token stock and supply requests"
+									description={`${brand.shortName} Token Warehouse — token stock and supply requests`}
 									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}

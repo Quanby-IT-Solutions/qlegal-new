@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { QreditVoucher, QreditVoucherStatus } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 export const VOUCHER_STATUS_LABELS: Record<QreditVoucherStatus, string> = {
 	active: "Valid",
 	redeemed: "Redeemed",
@@ -83,7 +85,7 @@ export async function downloadQreditVouchersPdf(vouchers: QreditVoucher[]): Prom
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Qredit voucher codes", {
+		page.drawText(`${brand.shortName} — Qredit voucher codes`, {
 			x: marginX,
 			y,
 			size: 14,

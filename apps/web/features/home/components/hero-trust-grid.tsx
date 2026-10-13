@@ -6,12 +6,13 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 const trustItems = [
 	{
 		icon: CourtHouseIcon,
-		title: "Supreme Court Accredited QLegal ENF & ENPs",
+		title: `Supreme Court Accredited ${brand.shortName} ENF & ENPs`,
 		subtitle: "SCP compliant electronic notarization facility & electronic notaries public",
 	},
 	{

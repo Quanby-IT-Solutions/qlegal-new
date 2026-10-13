@@ -301,8 +301,8 @@ export function AppointmentQreditEstimate({
 						{pendingApproval > 0 ? (
 							<p>
 								{formatQreditsLabel(pendingApproval)} from your purchases{" "}
-								{pendingApproval === 1 ? "is" : "are"} still pending approval and can&apos;t
-								be used yet.
+								{pendingApproval === 1 ? "is" : "are"} still pending approval and can&apos;t be used
+								yet.
 							</p>
 						) : null}
 						<Link

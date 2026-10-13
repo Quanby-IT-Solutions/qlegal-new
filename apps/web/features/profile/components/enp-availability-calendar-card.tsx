@@ -82,7 +82,9 @@ function summarizeDayHours(times: readonly string[]): string {
 	const labels = ranges.map(
 		([start, end]) => `${formatTimeAmPm(minutesToTimeLabel(start))} – ${formatRangeEnd(end)}`
 	)
-	return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} +${labels.length - 2} more` : labels.join(", ")
+	return labels.length > 2
+		? `${labels.slice(0, 2).join(", ")} +${labels.length - 2} more`
+		: labels.join(", ")
 }
 
 function busiestPeriodIndex(week: EnpWeeklyAvailability): number {
@@ -145,7 +147,9 @@ export function EnpAvailabilityCalendarCard({
 	}
 
 	function toggleAllDay(key: WeekdayKey) {
-		updateDay(key, times => (times.length === ALL_DAY_TIMES.length ? BUSINESS_HOURS : [...ALL_DAY_TIMES]))
+		updateDay(key, times =>
+			times.length === ALL_DAY_TIMES.length ? BUSINESS_HOURS : [...ALL_DAY_TIMES]
+		)
 	}
 
 	async function handleSave() {

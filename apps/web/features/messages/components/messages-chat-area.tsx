@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -287,7 +288,7 @@ export function MessagesChatArea() {
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
 						{isQuanbyLegalChat
-							? "Automated notices from Quanby Legal"
+							? `Automated notices from ${brand.shortName}`
 							: peerSupportTag
 								? peerSupportTag
 								: isPeerTyping

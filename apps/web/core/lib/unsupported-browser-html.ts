@@ -1,3 +1,6 @@
+import { brand } from "@/core/brand/brand"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
 /**
  * Inline HTML for Safari / iOS WebKit below our minimum.
  * Returned directly from `proxy.ts` so we never rewrite to a public file
@@ -8,7 +11,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>Update your browser | NotarioPH by QLegal</title>
+		<title>Update your browser | ${brand.name}</title>
 		<style>
 			:root {
 				color-scheme: light;
@@ -440,10 +443,10 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 	<body>
 		<div class="page">
 			<div class="shell">
-				<header class="nav" aria-label="NotarioPH by QLegal browser support notice">
+				<header class="nav" aria-label="${brand.name} browser support notice">
 					<div class="logo">
-						<img class="logo-mark" src="/notarioph-icon.png?v=primary-22" alt="" />
-						<img class="logo-wordmark" src="/notarioph-logo.png?v=19" alt="NotarioPH by QLegal" />
+						<img class="logo-mark" src="${LANDING_BRAND.markSrc}" alt="" />
+						<img class="logo-wordmark" src="${LANDING_BRAND.logoSrc}" alt="${brand.name}" />
 					</div>
 					<p class="nav-note">Secure electronic notarization works best on a modern browser.</p>
 				</header>
@@ -451,7 +454,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 				<main class="hero">
 					<section aria-labelledby="page-title">
 						<p class="eyebrow">Browser update needed</p>
-						<h1 id="page-title">This browser cannot run NotarioPH by QLegal</h1>
+						<h1 id="page-title">This browser cannot run ${brand.name}</h1>
 						<p class="lede">
 							Your Safari version is too old for this site. Please use
 							<strong>Safari 15.1 or newer</strong>, or open the site in
@@ -488,7 +491,7 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 						<div class="status-card">
 							<p class="status-label">What happened</p>
 							<p class="status-copy">
-								NotarioPH by QLegal detected an outdated Safari browser. Updating your browser helps keep
+								${brand.name} detected an outdated Safari browser. Updating your browser helps keep
 								document review, identity checks, signing, and notarization workflows reliable.
 							</p>
 						</div>
@@ -553,13 +556,13 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 						<ol class="steps">
 							<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox.</li>
 							<li>Or update Safari / macOS / iOS, then try again.</li>
-							<li>Need help? Contact your NotarioPH by QLegal administrator.</li>
+							<li>Need help? Contact your ${brand.name} administrator.</li>
 						</ol>
 					</aside>
 				</main>
 
 				<footer class="footer">
-					<p>&copy; 2026 NotarioPH by QLegal. All rights reserved.</p>
+					<p>&copy; 2026 ${brand.name}. All rights reserved.</p>
 					<p><a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a></p>
 				</footer>
 			</div>

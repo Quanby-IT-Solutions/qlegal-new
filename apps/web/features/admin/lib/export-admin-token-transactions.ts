@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminTokenTransaction } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 const EXPORT_EMPTY = "—"
 
 export type AdminTokenTransactionsExportMeta = {
@@ -115,7 +117,7 @@ export function downloadAdminTokenTransactionsCsv(
 	const headers = ["When", "User", "Email", "Type", "Amount", "Balance after", "Reference"]
 
 	const lines = [
-		`# Quanby Legal — Token transactions export`,
+		`# ${brand.shortName} — Token transactions export`,
 		`# Generated: ${new Date().toISOString()}`,
 		`# Filters: ${filterSummary(meta)}`,
 		`# Rows: ${rows.length}`,
@@ -175,7 +177,7 @@ export async function downloadAdminTokenTransactionsPdf(
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Token transactions export", {
+		page.drawText(`${brand.shortName} — Token transactions export`, {
 			x: marginX,
 			y,
 			size: titleSize,

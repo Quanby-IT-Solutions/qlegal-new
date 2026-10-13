@@ -1,5 +1,6 @@
 import type { Tour } from "nextstepjs"
 
+import { brand } from "@/core/brand/brand"
 import { ENP_APPLY_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 
@@ -16,8 +17,7 @@ export const enpApplyTour: Tour = {
 			...stepOptions,
 			icon: tourIcon.graduation,
 			title: "Apply as ENP",
-			content:
-				"Ready to notarize on QLegal? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.",
+			content: `Ready to notarize on ${brand.shortName}? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.`,
 			selector: `#${tourAnchors.enpApplyBtn}`,
 			side: "bottom",
 		},
@@ -34,8 +34,7 @@ export const enpApplyTour: Tour = {
 			...stepOptions,
 			icon: tourIcon.books,
 			title: "Certification on QLearn",
-			content:
-				"Next is certification. The Quanby Legal Enp Certification course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
+			content: `Next is certification. The ${brand.shortName} Enp Certification course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.`,
 			selector: `#${tourAnchors.enpApplyCourseCard}`,
 			side: "top",
 		},
@@ -52,8 +51,7 @@ export const enpApplyTour: Tour = {
 			...stepOptions,
 			icon: tourIcon.verified,
 			title: "Sync your progress",
-			content:
-				"Finished the course and Final Quiz on QLearn? Press this to sync your progress. Once QLegal confirms a passing result, you're certified as an ENP.",
+			content: `Finished the course and Final Quiz on QLearn? Press this to sync your progress. Once ${brand.shortName} confirms a passing result, you're certified as an ENP.`,
 			selector: `#${tourAnchors.enpApplySyncBtn}`,
 			side: "bottom",
 		},

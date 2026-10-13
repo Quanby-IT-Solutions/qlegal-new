@@ -1,5 +1,7 @@
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 export const IDENTITY_RENEWAL_TITLE = "Please verify your identity again"
 
 /** Copy for a lapsed verification that isn't the new-flow reset (e.g. an expired government ID). */
@@ -53,11 +55,9 @@ export const PENDING_IDENTITY_DESCRIPTION =
 
 export const IDENTITY_DUPLICATE_BLOCKED_TITLE = "Identity already registered"
 
-export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION =
-	"This identity is already registered to another QLegal account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake."
+export const IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION = `This identity is already registered to another ${brand.shortName} account. Each person can verify only one account. You can try again, or contact support if you believe this is a mistake.`
 
-export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE =
-	"Identity verification blocked: this identity is already registered to another QLegal account."
+export const IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE = `Identity verification blocked: this identity is already registered to another ${brand.shortName} account.`
 
 export const IDENTITY_SUPPORT_EMAIL = "support@quanbyit.com"
 

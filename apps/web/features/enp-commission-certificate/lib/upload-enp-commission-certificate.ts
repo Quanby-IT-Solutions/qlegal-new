@@ -30,7 +30,9 @@ async function readUploadErrorMessage(res: Response): Promise<string> {
 }
 
 /** Uploads the applicant's commission status certificate and queues it for admin review. */
-export async function uploadEnpCommissionCertificate(file: File): Promise<{ fileObjectId: string }> {
+export async function uploadEnpCommissionCertificate(
+	file: File
+): Promise<{ fileObjectId: string }> {
 	const err = validateEnpCommissionCertificateFile(file)
 	if (err) throw new Error(err)
 

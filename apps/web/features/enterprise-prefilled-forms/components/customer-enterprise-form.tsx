@@ -14,6 +14,7 @@ import {
 	type PublicPreparedEnterpriseFormSubmitResult,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -236,7 +237,7 @@ function fileToBase64(file: File): Promise<string> {
 function publicResolveMessage(): { title: string; body: string } {
 	return {
 		title: "This link is invalid or unavailable",
-		body: "Please check that you opened the latest link from QLegal sales.",
+		body: `Please check that you opened the latest link from ${brand.shortName} sales.`,
 	}
 }
 
@@ -614,8 +615,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 					</CardHeader>
 					<CardContent className="space-y-3 text-sm">
 						<p className="text-muted-foreground leading-relaxed">
-							QLegal received your enterprise application. Sales will follow up through your
-							existing communication channel.
+							{brand.shortName} received your enterprise application. Sales will follow up through
+							your existing communication channel.
 						</p>
 					</CardContent>
 				</Card>
@@ -638,8 +639,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 				<CardHeader className="space-y-2">
 					<CardTitle>Enterprise application</CardTitle>
 					<p className="text-muted-foreground text-sm leading-relaxed">
-						Review QLegal sales&apos; prepared values, complete the editable fields, upload any
-						missing PDFs, sign, and submit once.
+						Review {brand.shortName} sales&apos; prepared values, complete the editable fields,
+						upload any missing PDFs, sign, and submit once.
 					</p>
 				</CardHeader>
 				<CardContent className="space-y-6">

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 
 import type { AdminPartnerOrder } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -102,7 +103,7 @@ export function AdminPartnerOrdersContent({
 				<div>
 					<CardTitle>Orders</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Review Quanby Legal Order Form submissions from partner clients.
+						Review {brand.shortName} Order Form submissions from partner clients.
 					</p>
 				</div>
 				<div className="grid grid-cols-1 gap-3 sm:max-w-2xl sm:grid-cols-2">

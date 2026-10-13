@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { ConnectedPhilippinesAccent } from "@/features/home/connected-philippines-accent"
@@ -40,7 +41,7 @@ const networkNodes = [
 	{
 		icon: Calendar03Icon,
 		title: "Join us at these events",
-		subtitle: "Meet the NotarioPH team and discover what’s next",
+		subtitle: `Meet the ${brand.shortName} team and discover what’s next`,
 	},
 ] as const
 
@@ -88,8 +89,8 @@ export function NetworkSection() {
 							One Network. One Trusted Experience.
 						</h2>
 						<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-							NotarioPH by QLegal connects the people who need notarization with the ENPs and
-							institutions that deliver it under one secure, Supreme Court–aligned platform.
+							{brand.name} connects the people who need notarization with the ENPs and institutions
+							that deliver it under one secure, Supreme Court–aligned platform.
 						</p>
 					</MotionEffect>
 					<div className="flex justify-center xl:justify-end xl:pt-2">

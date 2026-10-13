@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -40,7 +41,7 @@ export function EnpPartnerJoinContent({ token }: { token: string }) {
 	return (
 		<div className="bg-background relative flex min-h-screen flex-col">
 			<header className="border-border/70 flex h-14 items-center justify-between px-4 sm:px-6">
-				<Logo href={"/" as Route} text="Quanby Legal" size="sm" />
+				<Logo href={"/" as Route} text={brand.shortName} size="sm" />
 			</header>
 
 			<main className="relative mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-10 sm:px-6">
@@ -51,10 +52,10 @@ export function EnpPartnerJoinContent({ token }: { token: string }) {
 						<h1 className="text-2xl font-semibold tracking-tight">Partner link not found</h1>
 						<p className="text-muted-foreground text-sm">
 							This promo QR or join link is invalid or no longer active. You can still apply as an
-							ENP through Quanby Legal and choose a partner group.
+							ENP through {brand.shortName} and choose a partner group.
 						</p>
 						<Link href={"/dashboard" as Route} className={cn(buttonVariants())}>
-							Go to Quanby Legal
+							Go to {brand.shortName}
 						</Link>
 					</div>
 				) : (
@@ -69,12 +70,12 @@ export function EnpPartnerJoinContent({ token }: { token: string }) {
 						</p>
 						<div className="space-y-2">
 							<h1 className="text-3xl font-bold tracking-tight text-balance">
-								Join Quanby Legal with {partner.displayName}
+								Join {brand.shortName} with {partner.displayName}
 							</h1>
 							<p className="text-muted-foreground text-sm leading-relaxed">
-								Quanby Legal is the ENP onboarding hub. Your partner group is already assigned to{" "}
-								<span className="text-foreground font-medium">{partner.displayName}</span>. Sign in
-								(or create an account), then choose <strong>Apply as ENP</strong> to continue.
+								{brand.shortName} is the ENP onboarding hub. Your partner group is already assigned
+								to <span className="text-foreground font-medium">{partner.displayName}</span>. Sign
+								in (or create an account), then choose <strong>Apply as ENP</strong> to continue.
 							</p>
 						</div>
 						<div className="flex flex-col gap-2 sm:flex-row">
@@ -98,7 +99,7 @@ export function EnpPartnerJoinContent({ token }: { token: string }) {
 						</div>
 						<p className="text-muted-foreground text-xs">
 							Volume credit for {partner.displayName} is recorded when you complete ENP signup on
-							Quanby Legal.
+							{brand.shortName}.
 						</p>
 					</motion.div>
 				)}

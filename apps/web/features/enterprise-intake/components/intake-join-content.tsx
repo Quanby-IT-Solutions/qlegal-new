@@ -6,6 +6,7 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -425,8 +426,8 @@ export function IntakeJoinContent({ token }: { token: string }) {
 							{step === "auth" ? (
 								<div className="space-y-4">
 									<p className="text-muted-foreground text-sm leading-relaxed">
-										Sign in or create a Quanby Legal account to submit your intake. We will use your
-										account to prepare the document and assign a notary.
+										Sign in or create a {brand.shortName} account to submit your intake. We will use
+										your account to prepare the document and assign a notary.
 									</p>
 									<div className="flex flex-col gap-2.5">
 										<Link

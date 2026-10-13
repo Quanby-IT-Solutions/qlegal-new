@@ -4,6 +4,7 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 /** Horizontal lockup (icon + wordmark). Aspect ≈ 818∶305. */
@@ -87,7 +88,7 @@ export function NotarioPhLogo({
 			>
 				<Image
 					src={HEADER_LOGO}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={w}
 					height={h}
 					priority={priority}
@@ -122,7 +123,7 @@ export function NotarioPhLogo({
 					"inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-90",
 					className
 				)}
-				aria-label="NotarioPH by QLegal home"
+				aria-label={`${brand.name} home`}
 			>
 				{headerImage}
 			</Link>
@@ -139,7 +140,7 @@ export function NotarioPhLogo({
 				{/* Intrinsic width/height keeps layout even if the parent % box mis-resolves. */}
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={dims.width}
 					height={dims.height}
 					sizes="(max-width: 1024px) 180px, 260px"
@@ -166,7 +167,7 @@ export function NotarioPhLogo({
 			>
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={dims.width}
 					height={dims.height}
 					priority={priority}
@@ -220,7 +221,7 @@ export function NotarioPhLogo({
 				variant === "orbit" && "relative block size-full",
 				className
 			)}
-			aria-label="NotarioPH by QLegal home"
+			aria-label={`${brand.name} home`}
 		>
 			{content}
 		</Link>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminNotarioPhTokensContent } from "@/features/admin/components/admin-notarioph-tokens-content"
 import { AdminTokenAllocationsContent } from "@/features/admin/components/admin-token-allocations-content"
@@ -19,7 +20,7 @@ export default async function AdminTokenAllocationsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Token allocations"
-				description="Credit firm inventories from the NotarioPH by QLegal pool after offline bank transfers. Request warehouse supply when the pool is low."
+				description={`Credit firm inventories from the ${brand.name} pool after offline bank transfers. Request warehouse supply when the pool is low.`}
 			/>
 			<AdminNotarioPhTokensContent />
 			<AdminTokenAllocationsContent />

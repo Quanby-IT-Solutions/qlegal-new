@@ -12,6 +12,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -574,7 +575,7 @@ export function ProfilePageContent({
 												profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
 											if (
 												!window.confirm(
-													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`
+													`Leave ${orgName}? You will return to the general ${brand.shortName} client experience. Your past documents and appointments stay on your account.`
 												)
 											) {
 												return

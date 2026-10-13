@@ -5,6 +5,7 @@ import { VolumeHighIcon, VolumeMute01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import MuxPlayer from "@mux/mux-player-react"
 
+import { brand } from "@/core/brand/brand"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
 
@@ -88,7 +89,7 @@ export function DemoVideo() {
 							<iframe
 								className="absolute inset-0 size-full"
 								src={youtubeSrc}
-								title="NotarioPH by QLegal product demo"
+								title={`${brand.name} product demo`}
 								allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 								allowFullScreen
 								loading="lazy"
@@ -102,7 +103,7 @@ export function DemoVideo() {
 								playbackId={muxPlaybackId}
 								streamType="on-demand"
 								poster={muxPosterSrc}
-								metadata={{ video_title: "NotarioPH by QLegal product demo" }}
+								metadata={{ video_title: `${brand.name} product demo` }}
 								accentColor={MUX_ACCENT}
 								preload="auto"
 								// `desc` starts on the top rendition instead of ramping up from 270p, and the

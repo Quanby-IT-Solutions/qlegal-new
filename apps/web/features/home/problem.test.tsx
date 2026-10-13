@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
+
 import { Problem } from "./problem"
 
 vi.mock("@/features/home/ui/motion-effect", () => ({
@@ -35,7 +37,7 @@ describe("Problem", () => {
 			"/talk-to-sales"
 		)
 		expect(
-			screen.getByRole("link", { name: /explore notarioph by qlegal for enterprise/i })
+			screen.getByRole("link", { name: new RegExp(`explore ${brand.name} for enterprise`, "i") })
 		).toHaveAttribute("href", "/register/business")
 		expect(screen.getByRole("link", { name: /talk to our api team/i })).toHaveAttribute(
 			"href",
@@ -43,7 +45,7 @@ describe("Problem", () => {
 		)
 	})
 
-	it("uses NotarioPH by QLegal branding for the enterprise pillars", () => {
+	it("uses this build’s own branding for the enterprise pillars", () => {
 		render(<Problem />)
 
 		expect(
@@ -53,7 +55,8 @@ describe("Problem", () => {
 			screen.getByRole("heading", { name: "Enterprise-Ready Integration" })
 		).toBeInTheDocument()
 		expect(screen.getByRole("heading", { name: "Notarize in Minutes" })).toBeInTheDocument()
-		expect(screen.queryByText("Explore QLegal for Business")).not.toBeInTheDocument()
-		expect(screen.queryByText("Explore Quanby Legal for Business")).not.toBeInTheDocument()
+		// One line, not two: the second spelled out the brand this build happens to serve,
+		// which is what `brand.shortName` already says.
+		expect(screen.queryByText(`Explore ${brand.shortName} for Business`)).not.toBeInTheDocument()
 	})
 })

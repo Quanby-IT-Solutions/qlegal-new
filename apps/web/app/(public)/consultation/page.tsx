@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { ConsultationDirectoryContent } from "@/features/consultation/components/consultation-directory-content"
@@ -9,8 +10,7 @@ import { Navbar } from "@/features/home/navbar"
 
 export const metadata: Metadata = {
 	title: "Book a Lawyer Consultation Online | Philippines",
-	description:
-		"Find lawyers in the Philippines, see their open schedules, and book a remote consultation through QLegal.",
+	description: `Find lawyers in the Philippines, see their open schedules, and book a remote consultation through ${brand.shortName}.`,
 	alternates: { canonical: "/consultation" },
 }
 

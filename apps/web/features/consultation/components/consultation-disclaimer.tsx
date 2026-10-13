@@ -3,6 +3,7 @@
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Checkbox } from "@/core/components/ui/checkbox"
 
 interface ConsultationDisclaimerProps {
@@ -39,24 +40,25 @@ export function ConsultationDisclaimer({
 			>
 				<p>
 					Use of the electronic consultation service does not, by itself, create an attorney-client
-					relationship between the user and NotarioPH or Quanby. Any attorney-client relationship
-					that may arise in connection with a consultation shall be solely between the user and the
-					consulting lawyer, subject to their separate engagement and applicable law and
-					professional rules.
+					relationship between the user and {brand.shortName} or Quanby. Any attorney-client
+					relationship that may arise in connection with a consultation shall be solely between the
+					user and the consulting lawyer, subject to their separate engagement and applicable law
+					and professional rules.
 				</p>
 				<p>
 					No employer-employee, principal-agent, partnership, joint venture, or similar relationship
-					is created between NotarioPH or Quanby, on the one hand, and the consulting lawyer, on the
-					other, solely by reason of the lawyer’s participation in or use of the platform.
+					is created between {brand.shortName} or Quanby, on the one hand, and the consulting
+					lawyer, on the other, solely by reason of the lawyer’s participation in or use of the
+					platform.
 				</p>
 				<p>
 					Each consulting lawyer renders legal advice in his or her independent professional
 					capacity and exercises independent professional judgment. Any opinion, advice,
 					recommendation, or other statement made by a consulting lawyer is solely that of such
 					lawyer. It shall not be construed as an opinion, advice, representation, or position of
-					NotarioPH, Quanby, any other lawyer using or participating in the platform, or the
-					platform as a whole. Neither NotarioPH nor Quanby directs, controls, supervises, adopts,
-					or guarantees the legal advice or professional judgment of any consulting lawyer.
+					{brand.shortName}, Quanby, any other lawyer using or participating in the platform, or the
+					platform as a whole. Neither {brand.shortName} nor Quanby directs, controls, supervises,
+					adopts, or guarantees the legal advice or professional judgment of any consulting lawyer.
 				</p>
 			</div>
 			<div className="flex items-start gap-3">

@@ -11,6 +11,7 @@ import type {
 	StartLmsTrainingResponse,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -148,7 +149,7 @@ function QLearnCertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 				<CardDescription>
-					Click below to open <strong>Quanby Legal Enp Certification</strong> on QLearn in a new
+					Click below to open <strong>{brand.shortName} Enp Certification</strong> on QLearn in a new
 					tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
 					bottom of the course. When you return here, progress syncs automatically if QLearn shows
 					you passed.
@@ -180,7 +181,7 @@ function QLearnCertificationCourseStep() {
 					<div className="border-primary/30 bg-primary/5 space-y-3 rounded-lg border p-4">
 						<p className="text-sm font-medium">
 							{syncCompletion.isPending
-								? "Course & Final Quiz complete — syncing to QLegal…"
+								? `Course & Final Quiz complete — syncing to ${brand.shortName}…`
 								: "Course & Final Quiz complete — what's next?"}
 						</p>
 						<ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
@@ -198,15 +199,16 @@ function QLearnCertificationCourseStep() {
 							</li>
 							<li>
 								{syncCompletion.isPending
-									? "QLegal is syncing your result — onboarding continues when that finishes."
-									: "Continue ENP onboarding on QLegal (sync runs automatically when status is passed)."}
+									? `${brand.shortName} is syncing your result — onboarding continues when that finishes.`
+									: `Continue ENP onboarding on ${brand.shortName} (sync runs automatically when status is passed).`}
 							</li>
 						</ol>
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
-						<strong>Final Quiz</strong> — when QLearn marks you passed, QLegal syncs automatically.
+						<strong>Final Quiz</strong> — when QLearn marks you passed, {brand.shortName} syncs
+						automatically.
 					</p>
 				)}
 
@@ -248,8 +250,8 @@ function QLearnCertificationCourseStep() {
 					</summary>
 					<ol className="text-muted-foreground mt-3 list-decimal space-y-2.5 pl-5 text-sm leading-relaxed">
 						<li>
-							<span className="text-foreground font-medium">Complete all modules</span> on QLearn
-							(Quanby Legal Enp Certification).
+							<span className="text-foreground font-medium">Complete all modules</span> on QLearn (
+							{brand.shortName} Enp Certification).
 						</li>
 						<li>
 							<span className="text-foreground font-medium">Take the Final Quiz</span> — at the
@@ -257,7 +259,7 @@ function QLearnCertificationCourseStep() {
 						</li>
 						<li>
 							<span className="text-foreground font-medium">Return here</span> — when QLearn shows
-							passed, QLegal syncs automatically and continues onboarding.
+							passed, {brand.shortName} syncs automatically and continues onboarding.
 						</li>
 					</ol>
 				</details>
@@ -287,10 +289,11 @@ function QLearnCertificationCourseStep() {
 						</li>
 						<li>
 							<span className="text-foreground font-medium">
-								Look/Search for &quot;Quanby Legal Enp Certification&quot;
+								Look/Search for &quot;{brand.shortName} Enp Certification&quot;
 							</span>{" "}
 							— open the course, finish all modules, then complete the <strong>Final Quiz</strong>{" "}
-							at the bottom. When you return here with a passed status, QLegal syncs automatically.
+							at the bottom. When you return here with a passed status, {brand.shortName} syncs
+							automatically.
 						</li>
 					</ol>
 				</details>

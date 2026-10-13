@@ -12,6 +12,8 @@ import "@/core/styles/notarioph-theme.css"
 import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
+import { brand } from "@/core/brand/brand"
+
 /** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */
 const montserrat = Montserrat({
 	variable: "--font-sans",
@@ -41,8 +43,7 @@ export const metadata: Metadata = {
 		default: LANDING_BRAND.name,
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
-	description:
-		"NotarioPH by QLegal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+	description: `${brand.name} — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.`,
 	icons: {
 		icon: [
 			{ url: "/favicon.ico?v=primary-22", sizes: "any" },

@@ -1,6 +1,20 @@
+import { brand } from "@/core/brand/brand"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 type JsonLdGraphNode = Record<string, unknown>
+
+/**
+ * Other names this organization answers to, for entity resolution.
+ *
+ * NotarioPH is operated by Quanby Legal, so its structured data names both — a searcher
+ * looking for either should land on the same entity. The QLegal site says only its own
+ * names: claiming "Notario PH" there points the white label's searches at the wrong door.
+ */
+function brandAlternateNames(): string[] {
+	const names =
+		brand.id === "notarioph" ? ["Notario PH", brand.shortName, brand.operator] : [brand.shortName]
+	return [...new Set(names)].filter(name => name !== LANDING_BRAND.name)
+}
 
 function normalizeBaseUrl(baseUrl: string) {
 	return baseUrl.replace(/\/$/, "")
@@ -15,11 +29,11 @@ export function buildLandingJsonLd(baseUrl: string) {
 		"@type": "Organization",
 		"@id": `${base}/#organization`,
 		"name": LANDING_BRAND.name,
-		"alternateName": ["Notario PH", "Quanby Legal", "QLegal"],
+		"alternateName": brandAlternateNames(),
 		"url": `${base}/`,
 		"logo": {
 			"@type": "ImageObject",
-			"url": `${base}/notarioph-primary-logo.png`,
+			"url": `${base}${LANDING_BRAND.markSrc}`,
 		},
 		"email": "inquiries@quanbyit.com",
 		"contactPoint": [
@@ -62,13 +76,13 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@type": "WebPage",
 				"@id": `${base}/#webpage`,
 				"url": `${base}/`,
-				"name": "Online Electronic Notarization in the Philippines | NotarioPH by QLegal",
+				"name": `Online Electronic Notarization in the Philippines | ${brand.name}`,
 				"description": description,
 				"isPartOf": { "@id": `${base}/#website` },
 				"about": { "@id": `${base}/#electronic-notarization-service` },
 				"primaryImageOfPage": {
 					"@type": "ImageObject",
-					"url": `${base}/notarioph-primary-logo.png`,
+					"url": `${base}${LANDING_BRAND.markSrc}`,
 				},
 				"inLanguage": "en-PH",
 			},
@@ -92,7 +106,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				],
 				"hasOfferCatalog": {
 					"@type": "OfferCatalog",
-					"name": "QLegal electronic notarization workflows",
+					"name": `${brand.shortName} electronic notarization workflows`,
 					"itemListElement": [
 						{
 							"@type": "Offer",

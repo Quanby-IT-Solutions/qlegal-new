@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -104,8 +105,8 @@ export function CancelAppointmentDialog({
 					{creditToTokenPhp > 0 ? (
 						<div>
 							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
-							will be saved to your QLegal Wallet and applied automatically to your next booking
-							quote.
+							will be saved to your {brand.shortName} Wallet and applied automatically to your next
+							booking quote.
 						</div>
 					) : null}
 					{isFirstFreeCancellation ? (
