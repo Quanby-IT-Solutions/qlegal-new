@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 // Keep aligned with web document-instrument-options.ts and LEGAL_TEMPLATES.
 // l10n-exempt-start: wire values sent to the server and mirrored from web; the label is quoteInstrumentLabel below
@@ -94,7 +95,7 @@ class EnpQuoteDocumentType extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(context.l10n.enpQuoteDocTypeLabel),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.xs),
         OutlinedButton(
           onPressed: !enabled
               ? null
@@ -116,7 +117,7 @@ class EnpQuoteDocumentType extends StatelessWidget {
                   options[value] ?? context.l10n.enpQuoteDocTypeSelect,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               const Icon(Icons.unfold_more),
             ],
           ),
@@ -147,11 +148,11 @@ class _TypePickerState extends State<_TypePicker> {
         .where((e) => e.value.toLowerCase().contains(_search))
         .toList();
     return Dialog(
-      insetPadding: const EdgeInsets.all(16),
+      insetPadding: const EdgeInsets.all(AppSpacing.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -173,11 +174,11 @@ class _TypePickerState extends State<_TypePicker> {
                 onChanged: (v) =>
                     setState(() => _search = v.trim().toLowerCase()),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               Flexible(
                 child: matches.isEmpty
                     ? Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         child: Text(context.l10n.enpQuoteDocTypeNoMatch),
                       )
                     : ListView.builder(

@@ -16,6 +16,9 @@ import 'package:mobile/features/enp/data/enp_dashboard.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'enp_dashboard_charts.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -147,19 +150,23 @@ class _DashboardState extends ConsumerState<_Dashboard>
 
   Widget _copy(String text) => Text(
     text,
-    style: const TextStyle(fontSize: 14, color: EnpTheme.muted, height: 1.6),
+    style: TextStyle(
+      fontSize: AppTypeScale.caption.fontSize,
+      color: EnpTheme.muted,
+      height: 1.6,
+    ),
   );
   Widget _heading(String label, IconData icon) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: Row(
       children: [
         Icon(icon, size: 16, color: EnpTheme.muted),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: Text(
             label.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 14,
+            style: TextStyle(
+              fontSize: AppTypeScale.caption.fontSize,
               fontWeight: FontWeight.w600,
               letterSpacing: .6,
               color: EnpTheme.muted,
@@ -177,11 +184,11 @@ class _DashboardState extends ConsumerState<_Dashboard>
     double minHeight = 0,
     Color? tint,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
     child: Material(
-      color: tint ?? Colors.white,
+      color: tint ?? AppPalette.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         side: const BorderSide(color: EnpTheme.border),
       ),
       child: Semantics(
@@ -189,10 +196,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
         button: onTap != null,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Container(
             constraints: BoxConstraints(minHeight: minHeight),
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(AppSpacing.xl),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -203,25 +210,25 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       child: Text(
                         label.toUpperCase(),
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: AppTypeScale.sizeCompact,
                           fontWeight: FontWeight.w600,
                           letterSpacing: .6,
                           color: EnpTheme.muted,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.sm),
                     Container(
-                      padding: const EdgeInsets.all(9),
+                      padding: const EdgeInsets.all(AppSpacing.xs),
                       decoration: BoxDecoration(
                         color: EnpTheme.primary.withValues(alpha: .1),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       child: Icon(icon, size: 18, color: EnpTheme.primary),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm),
                 ...children,
               ],
             ),
@@ -242,24 +249,27 @@ class _DashboardState extends ConsumerState<_Dashboard>
       children: [
         if (good) ...[
           Container(
-            width: 6,
+            width: AppSpacing.xs,
             height: 6,
             decoration: const BoxDecoration(
               color: EnpTheme.primary,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
         ],
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: AppTypeScale.bodyMedium.fontSize,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
     ),
-    const SizedBox(height: 8),
+    const SizedBox(height: AppSpacing.xs),
     _copy(subtitle),
   ], onTap: tap);
   Widget _error(String section, String message) =>
@@ -279,21 +289,27 @@ class _DashboardState extends ConsumerState<_Dashboard>
     IconData icon,
     VoidCallback action,
   ) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
+    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
     decoration: BoxDecoration(
       border: Border.all(color: EnpTheme.border),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.control),
     ),
     child: ListTile(
-      contentPadding: const EdgeInsets.all(12),
+      contentPadding: const EdgeInsets.all(AppSpacing.sm),
       leading: Icon(icon, color: EnpTheme.primary),
       title: Text(
         title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: AppTypeScale.caption.fontSize,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 12, color: EnpTheme.muted),
+        style: const TextStyle(
+          fontSize: AppTypeScale.sizeCompact,
+          color: EnpTheme.muted,
+        ),
       ),
       trailing: const Icon(Icons.chevron_right, size: 18),
       onTap: action,
@@ -304,16 +320,19 @@ class _DashboardState extends ConsumerState<_Dashboard>
     useSafeArea: true,
     isScrollControlled: true,
     builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             ctx.l10n.enpDashPortalGuide,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: AppTypeScale.headingSmall.fontSize,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           _copy(context.l10n.enpDashReviewYourQreditBalance),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -356,7 +375,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -366,9 +385,9 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     : context.l10n.enpDashWelcomeBackAttyName(name),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               _copy(context.l10n.enpDashCertificationKycSupremeCourt),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sm),
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
@@ -377,7 +396,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   label: Text(context.l10n.enpDashPortalGuide),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: AppSpacing.xxl),
               if (state.isLoading) const LinearProgressIndicator(),
               if (state.hasError)
                 _error(context.l10n.enpDashDashboard, enpError(state.error!)),
@@ -449,7 +468,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
           [
             Text(
               (notice['title']).toString(),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: AppTypeScale.bodyMedium.fontSize,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             _copy(
               '${notice['startsAt']} to ${notice['endsAt']} (${notice['durationMinutes']}m)',
@@ -459,7 +481,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         ),
       if (!d.errors.containsKey('tokens')) ...[
         _balance(d),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
       ],
       ..._hearing(d),
       _heading(context.l10n.enpDashActivityStatistics, Icons.approval_outlined),
@@ -530,8 +552,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
                         children: [
                           Text(
                             a.clientName,
-                            style: const TextStyle(
-                              fontSize: 14,
+                            style: TextStyle(
+                              fontSize: AppTypeScale.caption.fontSize,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -541,14 +563,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.xs),
                     Flexible(
                       child: Text(
                         DateFormat(
                           'MMM d, h:mm a',
                         ).format(a.date('scheduledAt')!),
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypeScale.sizeCompact,
                           color: EnpTheme.muted,
                         ),
                       ),
@@ -562,7 +584,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           onTap: _appointments,
         ),
       ],
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.md),
       _heading(
         context.l10n.enpDashAccountStatus,
         Icons.workspace_premium_outlined,
@@ -635,7 +657,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         Icons.balance,
         good: sc == context.l10n.enpDashActive,
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.md),
       _tile(
         d.missingCredentials.isEmpty
             ? context.l10n.enpDashEnpProfileAlreadySet
@@ -650,13 +672,16 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 : context.l10n.enpDashCompleteTheseFieldsFor,
           ),
           if (d.missingCredentials.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Text(
               context.l10n.enpDashMissingFields,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontSize: AppTypeScale.caption.fontSize,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             for (final missing in d.missingCredentials) _copy('• $missing'),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton(
@@ -667,8 +692,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
           ],
         ],
         tint: d.missingCredentials.isEmpty
-            ? const Color(0xFFF5FCF8)
-            : const Color(0xFFFFFBF4),
+            ? AppSemanticColors.successContainer
+            : AppSemanticColors.warningContainer,
       ),
       if (certified && p['commissionApplicationsModuleEnabled'] == true)
         _tile(
@@ -676,7 +701,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           Icons.account_balance_outlined,
           [
             _copy(context.l10n.enpDashSubmitYourPersonalQualifications),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Align(
               alignment: Alignment.centerLeft,
               child: FilledButton(
@@ -686,7 +711,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
             ),
           ],
         ),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.md),
       _tile(
         lms
             ? context.l10n.enpDashYourNotariophEnpCertificate
@@ -694,15 +719,18 @@ class _DashboardState extends ConsumerState<_Dashboard>
         Icons.article_outlined,
         [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: BoxDecoration(
               color: EnpTheme.background,
               border: Border.all(color: EnpTheme.border),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
-            child: SelectableText(certId, style: const TextStyle(fontSize: 14)),
+            child: SelectableText(
+              certId,
+              style: TextStyle(fontSize: AppTypeScale.caption.fontSize),
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           if (d.errors['certificate'] != null)
             _copy(context.l10n.enpDashQlearnMetadataUnavailableTry),
           if (cert['issued'] == true)
@@ -713,13 +741,13 @@ class _DashboardState extends ConsumerState<_Dashboard>
                   ? context.l10n.enpDashClickViewToLoad
                   : context.l10n.enpDashViewDownloadAreUnavailable,
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           if (canView) ...[
             FilledButton(
               onPressed: _certificateBusy ? null : () => _certificate(),
               child: Text(context.l10n.enpDashCertView),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             OutlinedButton(
               onPressed: _certificateBusy
                   ? null
@@ -789,7 +817,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
             Text(context.l10n.enpDashFaceAuthEnabled),
           if (duplicate && p['identityBlockedReference'] != null)
             _copy(context.l10n.enpDashReference(p['identityBlockedReference'])),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           for (final step in [
             (context.l10n.enpDashLivenessCheck, verified || pendingKyc),
             (context.l10n.enpDashGovernmentIdUpload, verified || pendingKyc),
@@ -804,8 +832,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       : context.l10n.enpDashPending,
                   style: TextStyle(
                     color: step.$2
-                        ? Colors.green.shade700
-                        : Colors.orange.shade800,
+                        ? AppSemanticColors.success
+                        : AppSemanticColors.warning,
                   ),
                 ),
               ],
@@ -853,14 +881,16 @@ class _DashboardState extends ConsumerState<_Dashboard>
     final grant = p['tokenGrantFromSubOrg'] == true;
     final enabled = p['tokenPurchaseModuleEnabled'] == true;
     return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
       decoration: BoxDecoration(
-        color: debt ? const Color(0xFFFFFBEB) : Colors.white,
+        color: debt ? AppSemanticColors.warningContainer : AppPalette.white,
         border: Border.all(
-          color: debt ? const Color(0xFFFDE68A) : EnpTheme.border,
+          color: debt
+              ? AppSemanticColors.warning.withValues(alpha: 0.4)
+              : EnpTheme.border,
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -868,7 +898,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           Row(
             children: [
               Container(
-                width: 48,
+                width: AppSpacing.huge,
                 height: 48,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -881,14 +911,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
                 ),
                 child: Text(
                   context.l10n.enpDashQreditSymbol,
-                  style: const TextStyle(
-                    fontSize: 28,
+                  style: TextStyle(
+                    fontSize: AppTypeScale.headingLarge.fontSize,
                     fontWeight: FontWeight.bold,
                     color: EnpTheme.primary,
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -896,15 +926,15 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     Text(
                       context.l10n.enpDashAvailableQredits,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: AppTypeScale.sizeCompact,
                         color: EnpTheme.muted,
                         letterSpacing: .5,
                       ),
                     ),
                     Text(
                       (tokens['availableTokens'] ?? 0).toString(),
-                      style: const TextStyle(
-                        fontSize: 30,
+                      style: TextStyle(
+                        fontSize: AppTypeScale.headingLarge.fontSize,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -937,7 +967,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                       Text(
                         context.l10n.enpDashQreditsComingSoon,
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypeScale.sizeCompact,
                           color: EnpTheme.muted,
                           height: 1.5,
                         ),
@@ -947,7 +977,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           FilledButton(
             onPressed: grant || enabled
                 ? () => _web('/profile?focus=tokens')
@@ -957,7 +987,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     disabledBackgroundColor: EnpTheme.accent.withValues(
                       alpha: .6,
                     ),
-                    disabledForegroundColor: Colors.white,
+                    disabledForegroundColor: AppPalette.white,
                   )
                 : null,
             child: Text(

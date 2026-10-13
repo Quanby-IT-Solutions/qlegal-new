@@ -20,6 +20,8 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/core/theme/app_colors.dart';
 
 class EnpAppointmentsScreen extends StatelessWidget {
   const EnpAppointmentsScreen({
@@ -475,7 +477,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(ctx.l10n.enpApptsCancelBody(row.clientName, row.title)),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     decoration: InputDecoration(
@@ -675,20 +677,23 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   String _date(DateTime? d) =>
       d == null ? '—' : DateFormat('MMM d, yyyy · h:mm a').format(d);
   Widget _badge(String label, {bool outlined = false}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.xs,
+      vertical: AppSpacing.xxs,
+    ),
     decoration: BoxDecoration(
-      color: outlined ? Colors.white : EnpTheme.accent,
+      color: outlined ? AppPalette.white : EnpTheme.accent,
       border: outlined ? Border.all(color: EnpTheme.border) : null,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.dialog),
     ),
     child: Text(
       label,
       style: TextStyle(
-        fontSize: 10,
+        fontSize: AppTypeScale.sizeMicro,
         fontWeight: FontWeight.w500,
         color: outlined
             ? Theme.of(context).colorScheme.onSurface
-            : Colors.white,
+            : AppPalette.white,
       ),
     ),
   );
@@ -704,10 +709,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppPalette.white,
       shape: const RoundedRectangleBorder(
         side: BorderSide(color: EnpTheme.accent),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
       ),
       builder: (sheet) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
@@ -719,7 +726,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             ),
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -730,8 +737,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                             _tab == 1
                                 ? context.l10n.enpApptsFilterUploads
                                 : context.l10n.enpApptsFilterSessions,
-                            style: const TextStyle(
-                              fontSize: 16,
+                            style: TextStyle(
+                              fontSize: AppTypeScale.bodyMedium.fontSize,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -743,51 +750,60 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: AppSpacing.lg),
                     for (final status in statuses.entries)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                         child: Material(
-                          color: Colors.white,
+                          color: AppPalette.white,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             side: const BorderSide(color: EnpTheme.border),
                           ),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             onTap: () => Navigator.pop(sheet, status.key),
                             child: Semantics(
                               selected: _status == status.key,
                               inMutuallyExclusiveGroup: true,
                               child: Padding(
-                                padding: const EdgeInsets.all(12),
+                                padding: const EdgeInsets.all(AppSpacing.sm),
                                 child: Row(
                                   children: [
                                     Container(
-                                      width: 20,
+                                      width: AppSpacing.lg,
                                       height: 20,
                                       decoration: BoxDecoration(
                                         color: _status == status.key
                                             ? EnpTheme.primary
-                                            : Colors.white,
+                                            : AppPalette.white,
                                         border: Border.all(
                                           color: EnpTheme.border,
                                         ),
-                                        borderRadius: BorderRadius.circular(4),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.control,
+                                        ),
                                       ),
                                       child: _status == status.key
                                           ? const Icon(
                                               Icons.check,
-                                              color: Colors.white,
+                                              color: AppPalette.white,
                                               size: 14,
                                             )
                                           : null,
                                     ),
-                                    const SizedBox(width: 12),
+                                    const SizedBox(width: AppSpacing.sm),
                                     Expanded(
                                       child: Text(
                                         status.value,
-                                        style: const TextStyle(fontSize: 14),
+                                        style: TextStyle(
+                                          fontSize:
+                                              AppTypeScale.caption.fontSize,
+                                        ),
                                       ),
                                     ),
                                     if (counts.containsKey(status.key))
@@ -819,10 +835,10 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Widget _tabs() => Align(
     alignment: Alignment.centerLeft,
     child: Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(AppSpacing.xxs),
       decoration: BoxDecoration(
         color: EnpTheme.soft,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.max,
@@ -845,8 +861,8 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         ? EnpTheme.background
                         : Colors.transparent,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 9,
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.xs,
                     ),
                   ),
                   onPressed: () => _changeTab(entry.key),
@@ -865,9 +881,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       children: [
         Text(
           context.l10n.enpApptsUploaded,
-          style: const TextStyle(color: EnpTheme.muted, fontSize: 12),
+          style: const TextStyle(
+            color: EnpTheme.muted,
+            fontSize: AppTypeScale.sizeCompact,
+          ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.xs),
         for (final entry in {
           UploadPeriod.all: context.l10n.enpApptsAllTime,
           UploadPeriod.today: context.l10n.enpApptsToday,
@@ -875,14 +894,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           UploadPeriod.week: context.l10n.enpApptsPastWeek,
         }.entries)
           Padding(
-            padding: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: AppSpacing.xxs),
             child: TextButton(
               style: TextButton.styleFrom(
                 backgroundColor: _period == entry.key
                     ? EnpTheme.accent
                     : Colors.transparent,
                 foregroundColor: _period == entry.key
-                    ? Colors.white
+                    ? AppPalette.white
                     : Theme.of(context).colorScheme.onSurface,
               ),
               onPressed: () => setState(() => _period = entry.key),
@@ -897,7 +916,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     context: context,
     useSafeArea: true,
     builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -906,9 +925,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             ctx.l10n.enpApptsGuideTitle,
             style: Theme.of(ctx).textTheme.titleLarge,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           Text(ctx.l10n.enpApptsGuideBody),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(ctx.l10n.enpApptsClose),
@@ -922,7 +941,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     padding: const EdgeInsets.all(AppSpacing.sm),
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       border: Border.all(color: EnpTheme.border),
     ),
     child: Column(
@@ -1064,7 +1083,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               _badge(row.statusLabel),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             context.l10n.enpApptsReviewMeta(
               row.clientName,
@@ -1157,7 +1176,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 border: Border.all(color: EnpTheme.border),
               ),
               child: Column(
@@ -1183,12 +1202,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   }
 
   Widget _card(Widget child) => Container(
-    margin: const EdgeInsets.only(bottom: 16),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(bottom: AppSpacing.md),
+    padding: const EdgeInsets.all(AppSpacing.sm),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: AppPalette.white,
       border: Border.all(color: EnpTheme.border),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: child,
   );
@@ -1329,17 +1348,17 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         title: const EnpBrandTitle(),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: const EdgeInsets.only(right: AppSpacing.md),
             child: InkWell(
               onTap: () => context.push(AppRoutes.settings),
               child: CircleAvatar(
                 radius: 16,
                 backgroundColor: EnpTheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppPalette.white,
                 child: Text(
                   QScreenHeader.initialsFrom(widget.profile.greetingName) ??
                       'ENP',
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
                 ),
               ),
             ),
@@ -1378,7 +1397,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     // notarisations, and a lawyer's holds nothing else.
                     context.l10n.enpApptsSubtitle,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontSize: 14,
+                      fontSize: AppTypeScale.caption.fontSize,
                       color: EnpTheme.muted,
                     ),
                   ),
@@ -1393,7 +1412,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                     ),
                   const SizedBox(height: AppSpacing.lg),
                   _tabs(),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerRight,
                     child: OutlinedButton.icon(
@@ -1402,9 +1421,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                       label: Text(context.l10n.enpApptsGuides),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
                   if (_tab == 1) _uploaded(),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
                   if (_tab != 2)
                     Align(
                       alignment: Alignment.centerLeft,
@@ -1418,7 +1437,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                         ),
                       ),
                     ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
                   if (_tab == 2)
                     Padding(
                       padding: const EdgeInsets.symmetric(

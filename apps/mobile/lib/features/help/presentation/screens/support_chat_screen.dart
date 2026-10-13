@@ -849,7 +849,7 @@ class _AttachmentState extends State<_Attachment> {
               }
               if (shot.hasError) return _row(context);
               return const SizedBox(
-                height: 120,
+                height: AppSizing.illustrationMd,
                 child: Center(child: CircularProgressIndicator()),
               );
             },

@@ -12,6 +12,8 @@ import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/app_typography.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
 /// Fetches the detail contract instead of treating a list snapshot as current data.
@@ -142,46 +144,55 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       widget.profile.identityStatus.isVerified &&
       !enpCommissionBlocks(widget.profile, r);
   Widget badge(String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.xs,
+      vertical: AppSpacing.xxs,
+    ),
     decoration: BoxDecoration(
       color: EnpTheme.primary.withValues(alpha: .09),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.dialog),
       border: Border.all(color: EnpTheme.border),
     ),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      style: const TextStyle(
+        fontSize: AppTypeScale.sizeCompact,
+        fontWeight: FontWeight.w500,
+      ),
     ),
   );
   Widget item(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label.toUpperCase(),
           style: TextStyle(
-            fontSize: 11,
+            fontSize: AppTypeScale.sizeCompact,
             fontWeight: FontWeight.w500,
             color: Theme.of(context).hintColor,
             letterSpacing: .6,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: AppSpacing.xxs),
         Text(
           value,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          style: TextStyle(
+            fontSize: AppTypeScale.caption.fontSize,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ],
     ),
   );
   Widget card(String title, List<Widget> children, {String? description}) =>
       Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(20),
+        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(color: EnpTheme.border),
         ),
         child: Column(
@@ -189,20 +200,23 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           children: [
             Text(
               title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: AppTypeScale.bodyMedium.fontSize,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             if (description != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 description,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: AppTypeScale.caption.fontSize,
                   height: 1.5,
                   color: Theme.of(context).hintColor,
                 ),
               ),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             ...children,
           ],
         ),
@@ -580,12 +594,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             context.l10n.enpDetailSignerSchedules,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.sm),
           for (final s in slots)
             item(role('${s['role']}'), date(s['scheduledAt'])),
           Text(
             context.l10n.enpDetailSignLastNote,
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
           ),
           if (edit &&
               allowedFor(r) &&
@@ -616,7 +630,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         builder: (ctx, setLocal) => AlertDialog(
           title: Text(context.l10n.enpDetailSignerSchedules),
           content: SizedBox(
-            width: 400,
+            width: AppSizing.dialogContentWidth,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -755,7 +769,10 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
               Text(
                 context.l10n.enpDetailRecordingAccessNote,
-                style: const TextStyle(fontSize: 12, height: 1.5),
+                style: const TextStyle(
+                  fontSize: AppTypeScale.sizeCompact,
+                  height: 1.5,
+                ),
               ),
             ],
           ],
@@ -769,12 +786,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           [
             Text(
               context.l10n.enpDetailUpdatedAt(date(r.data['updatedAt'])),
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lg),
             for (var i = 0; i < timeline.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: const EdgeInsets.only(bottom: AppSpacing.xl),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -785,10 +802,12 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                           ? const Icon(Icons.check, size: 16)
                           : Text(
                               '${i + 1}',
-                              style: const TextStyle(fontSize: 12),
+                              style: const TextStyle(
+                                fontSize: AppTypeScale.sizeCompact,
+                              ),
                             ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -803,15 +822,20 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                                   ? context.l10n.enpDetailInProgress
                                   : context.l10n.enpDetailPending,
                             ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             timeline[i].description,
-                            style: const TextStyle(fontSize: 13, height: 1.5),
+                            style: TextStyle(
+                              fontSize: AppTypeScale.caption.fontSize,
+                              height: 1.5,
+                            ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             date(timeline[i].time),
-                            style: const TextStyle(fontSize: 11),
+                            style: const TextStyle(
+                              fontSize: AppTypeScale.sizeCompact,
+                            ),
                           ),
                         ],
                       ),
@@ -826,9 +850,9 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         ),
         card(status.$1, [
           Text(context.l10n.enpDetailProgress(completed, timeline.length)),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           LinearProgressIndicator(value: completed / timeline.length),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.sm),
           Text(context.l10n.enpDetailNextStep(next(r))),
         ], description: status.$2),
         card(
@@ -959,14 +983,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.enpDetailReviewQuote),
         content: SizedBox(
-          width: 400,
+          width: AppSizing.dialogContentWidth,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(r.title),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 item(
                   context.l10n.enpDetailProposedMeeting,
                   date(r.data['scheduledAt']),
@@ -1013,7 +1037,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(r.title),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               for (final entry in {
                 'notarialFeePhp': r.isConsultation
                     ? context.l10n.enpDetailLawyerSFee
@@ -1218,7 +1242,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
         builder: (ctx, update) => AlertDialog(
           title: Text(context.l10n.enpDetailSignerSetup),
           content: SizedBox(
-            width: 400,
+            width: AppSizing.dialogContentWidth,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1242,7 +1266,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                     onChanged: (v) => update(() => enpAppearance = v),
                   ),
                   for (var i = 0; i < slots.length; i++) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     Text(
                       slots[i]['isBookingClient'] == true
                           ? context.l10n.enpDetailClientPrincipal
@@ -1335,7 +1359,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           children: [
             Align(
               alignment: Alignment.centerLeft,
@@ -1348,7 +1372,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             if (_error != null)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   child: Column(
                     children: [
                       Text(_error!),
@@ -1363,20 +1387,20 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
             if (r == null && _error == null)
               const Center(
                 child: Padding(
-                  padding: EdgeInsets.all(32),
+                  padding: EdgeInsets.all(AppSpacing.xxl),
                   child: CircularProgressIndicator(),
                 ),
               ),
             if (r != null) ...[
               Text(
                 r.title,
-                style: const TextStyle(
-                  fontSize: 24,
+                style: TextStyle(
+                  fontSize: AppTypeScale.headingMedium.fontSize,
                   fontWeight: FontWeight.w600,
                   height: 1.3,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -1390,7 +1414,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 widget.review
                     ? r.text(
@@ -1403,14 +1427,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                       )
                     : date(r.data['scheduledAt']),
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: AppTypeScale.caption.fontSize,
                   color: Theme.of(context).hintColor,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               actions(r),
               if (_busy) const LinearProgressIndicator(),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.lg),
               if (widget.review) upload(r) else session(r),
             ],
           ],

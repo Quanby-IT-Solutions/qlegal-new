@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 /// ENP exit choices. Leaving is local; ending requires a second confirmation
 /// and a successful server transition before disconnecting the caller.
@@ -94,7 +95,7 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
                   : l10n.vidEnpExitBody,
             ),
             if (_error != null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               Semantics(
                 liveRegion: true,
                 child: Text(
@@ -103,19 +104,19 @@ class _SessionExitDialogState extends State<SessionExitDialog> {
                 ),
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.xl),
             QButton.secondary(
               label: l10n.vidLeaveStay,
               onPressed: _busy ? null : () => Navigator.of(context).pop(false),
               disabledReason: _busy ? l10n.vidEndSessionBusy : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             QButton.secondary(
               label: l10n.vidLeaveConfirm,
               onPressed: _busy ? null : () => Navigator.of(context).pop(true),
               disabledReason: _busy ? l10n.vidEndSessionBusy : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             QButton.destructive(
               label: l10n.vidEndSession,
               onPressed: _end,

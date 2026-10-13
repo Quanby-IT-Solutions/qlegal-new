@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/app_typography.dart';
 
 const chartColors = EnpTheme.chartColors;
 
@@ -20,8 +22,8 @@ class DashboardDonut extends StatelessWidget {
       children: [
         Center(
           child: SizedBox(
-            width: 176,
-            height: 176,
+            width: AppSizing.chartDonutSize,
+            height: AppSizing.chartDonutSize,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -31,15 +33,15 @@ class DashboardDonut extends StatelessWidget {
                   children: [
                     Text(
                       '$total',
-                      style: const TextStyle(
-                        fontSize: 24,
+                      style: TextStyle(
+                        fontSize: AppTypeScale.headingMedium.fontSize,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       context.l10n.enpChartsTotal,
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppTypeScale.sizeMicro,
                         color: EnpTheme.muted,
                       ),
                     ),
@@ -49,25 +51,28 @@ class DashboardDonut extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.md),
         for (var i = 0; i < items.length; i++)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
             child: Row(
               children: [
                 Container(
-                  width: 8,
+                  width: AppSpacing.xs,
                   height: 8,
                   decoration: BoxDecoration(
                     color: chartColors[i % chartColors.length],
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
                     items[i]['label'].toString(),
-                    style: const TextStyle(fontSize: 12, color: EnpTheme.muted),
+                    style: const TextStyle(
+                      fontSize: AppTypeScale.sizeCompact,
+                      color: EnpTheme.muted,
+                    ),
                   ),
                 ),
                 Text(
@@ -124,7 +129,7 @@ class DashboardBars extends StatelessWidget {
     final max = values.fold<num>(1, (m, v) => math.max(m, v.amount));
     return SizedBox(
       height:
-          245 +
+          AppSizing.chartBarsHeight +
           math.max(0, MediaQuery.textScalerOf(context).scale(24) - 24) * 4,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -143,27 +148,27 @@ class DashboardBars extends StatelessWidget {
                       child: Text(
                         '₱${NumberFormat.compact().format(v.amount)}',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: AppTypeScale.sizeMicro,
                           color: EnpTheme.muted,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.xs),
                     Container(
-                      width: 25,
+                      width: AppSpacing.xl,
                       height: v.amount == 0 ? 1 : 175 * v.amount / max,
                       decoration: const BoxDecoration(
                         color: EnpTheme.accent,
                         borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(4),
+                          top: Radius.circular(AppRadius.control),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       DateFormat('MMM').format(v.month),
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: AppTypeScale.sizeCompact,
                         color: EnpTheme.muted,
                       ),
                     ),
@@ -184,16 +189,19 @@ class ChartEmpty extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 220),
     alignment: Alignment.center,
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(AppSpacing.md),
     decoration: BoxDecoration(
       color: EnpTheme.background,
       border: Border.all(color: EnpTheme.border),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.card),
     ),
     child: Text(
       message,
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 12, color: EnpTheme.muted),
+      style: const TextStyle(
+        fontSize: AppTypeScale.sizeCompact,
+        color: EnpTheme.muted,
+      ),
     ),
   );
 }

@@ -6,6 +6,14 @@ import 'package:mobile/core/theme/app_colors.dart';
 class AppTypeScale {
   const AppTypeScale._();
 
+  /// Sizes below the 14 pt floor of the scale, for the compact ENP portal layout (PAL-130).
+  ///
+  /// The ENP screens were built denser than the client app: badges and chart axes at 10,
+  /// tab and caption text at 12. Naming them keeps those screens as they were drawn, where
+  /// folding them onto [caption] made chips and tab labels visibly larger and wrapped a tab.
+  static const double sizeMicro = 10;
+  static const double sizeCompact = 12;
+
   static const String fontFamily = 'Montserrat';
 
   static const TextStyle display = TextStyle(

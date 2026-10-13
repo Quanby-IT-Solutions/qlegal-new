@@ -7,6 +7,7 @@ import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 /// Document preparation stays over the meeting so the media room stays connected.
 ///
@@ -202,7 +203,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
           if (_busy && !_editing) const LinearProgressIndicator(),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.md),
               child: Text(
                 _error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -213,7 +214,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 children: [
                   if (_documents.isEmpty && !_busy)
                     Text(context.l10n.enpSessionDocsEmpty),
@@ -245,7 +246,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
     final complete = roster.completed;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -254,7 +255,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                   context.l10n.enpSessionDocsDocument,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               complete
                   ? context.l10n.enpSessionDocsSigningComplete
@@ -264,12 +265,12 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
             ),
             for (final signer in signers)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
                 child: Text(
                   '${signer.displayName} · ${signer.role} · ${_statusWord(signer.turn)}',
                 ),
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -401,7 +402,7 @@ class _SignerPickerState extends State<_SignerPicker> {
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             children: [
               for (final p in [
                 ...widget.participants.where((p) => !_isNotary(p)),
@@ -443,13 +444,13 @@ class _SignerPickerState extends State<_SignerPicker> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!_canSave)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(context.l10n.enpSessionDocsSelectRequired),
                 ),
               FilledButton(
@@ -475,7 +476,7 @@ class _SignerPickerState extends State<_SignerPicker> {
     final person = matches.isEmpty ? null : matches.first;
     return Padding(
       key: ValueKey('signer-order-${s['userId']}'),
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

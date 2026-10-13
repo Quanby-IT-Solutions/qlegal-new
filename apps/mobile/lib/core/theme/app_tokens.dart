@@ -184,6 +184,18 @@ class AppSizing {
   /// framing guide on the ID capture step, where the picture is the instruction.
   static const double illustrationLg = 180;
 
+  /// Width an in-page dialog asks for when its content is a form or a table (PAL-130).
+  ///
+  /// Dialogs clamp this to the screen, so on a phone it is simply "as wide as the dialog
+  /// allows"; the number only matters on a tablet, where it stops a form stretching.
+  static const double dialogContentWidth = 400;
+
+  /// Height of a bar chart's plot area, before the text scale adds to it (PAL-130).
+  static const double chartBarsHeight = 245;
+
+  /// Width and height of a donut chart (PAL-130).
+  static const double chartDonutSize = 176;
+
   /// Height of the progress bar.
   static const double progressBarHeight = 6;
 

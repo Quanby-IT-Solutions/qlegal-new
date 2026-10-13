@@ -153,7 +153,7 @@ class QNavBar extends StatelessWidget {
                       child: Padding(
                         // SF-11: real non-interactive space between neighbours.
                         padding: EdgeInsets.symmetric(
-                          horizontal: AppSizing.minNeighbourSpacing / 2,
+                          horizontal: AppSpacing.xxs,
                         ),
                         child: _Destination(
                           destination: destinations[i],

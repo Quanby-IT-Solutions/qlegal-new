@@ -45,7 +45,10 @@ class EnpQuoteSheet extends StatelessWidget {
     final touchStyle = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
       padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
       ),
       tapTargetSize: MaterialTapTargetSize.padded,
     );
@@ -743,7 +746,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                                           value: key,
                                           child: Padding(
                                             padding: const EdgeInsets.symmetric(
-                                              vertical: 8,
+                                              vertical: AppSpacing.xs,
                                             ),
                                             child: Text(
                                               notarialActLabel(
