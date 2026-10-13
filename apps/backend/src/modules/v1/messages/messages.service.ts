@@ -1,12 +1,28 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gt,
+	ilike,
+	inArray,
+	isNull,
+	lt,
+	ne,
+	or,
+	sql,
+	type SQL,
+} from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
+	appointments,
 	clientProfiles,
 	dmConversations,
 	dmMessages,
+	documentReviewRequests,
 	enpProfiles,
 	tickets,
 	users,
@@ -35,6 +51,9 @@ import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/supp
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 const DEFAULT_PLATFORM_ID = "qlegal"
+
+/** Support roles a client may always find (they can message these without a prior relationship). */
+const CLIENT_SEARCHABLE_SUPPORT_ROLES = ["super_admin", "sales", "accounting", "warehouse"] as const
 
 function sortedUserPair(a: string, b: string): [string, string] {
 	return a < b ? [a, b] : [b, a]
@@ -396,12 +415,15 @@ export class MessagesService {
 			clientIdentityStatus: string | null
 			enpIdentityStatus: string | null
 		},
-		existingConversationId: string | null
+		existingConversationId: string | null,
+		options: { includeEmail?: boolean } = {}
 	) {
+		const { includeEmail = true } = options
 		return {
 			id: peer.id,
 			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
-			email: peer.email,
+			// Absent (not blank) when withheld, so a client never receives another user's address.
+			...(includeEmail ? { email: peer.email } : {}),
 			isVerified: Boolean(
 				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
 			),
@@ -758,9 +780,62 @@ export class MessagesService {
 		return this.mapDmPeer(peer, existingConversation?.id ?? null)
 	}
 
+	/**
+	 * Users a client already has a working relationship with: an existing DM, or an
+	 * appointment / document review request that names them as the ENP. Used to scope
+	 * a client's peer search so it cannot walk the user table.
+	 */
+	private async listRelatedPeerIds(viewerUserId: string, platformId: string): Promise<string[]> {
+		const [conversationRows, appointmentRows, reviewRows] = await Promise.all([
+			db
+				.select({ low: dmConversations.lowUserId, high: dmConversations.highUserId })
+				.from(dmConversations)
+				.where(
+					and(
+						eq(dmConversations.platformId, platformId),
+						or(
+							eq(dmConversations.lowUserId, viewerUserId),
+							eq(dmConversations.highUserId, viewerUserId)
+						)
+					)
+				),
+			db
+				.selectDistinct({ enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.clientUserId, viewerUserId)),
+			db
+				.selectDistinct({ enpUserId: documentReviewRequests.enpUserId })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.clientUserId, viewerUserId)),
+		])
+
+		const ids = new Set<string>()
+		for (const row of conversationRows) {
+			ids.add(row.low === viewerUserId ? row.high : row.low)
+		}
+		for (const row of appointmentRows) ids.add(row.enpUserId)
+		for (const row of reviewRows) {
+			if (row.enpUserId) ids.add(row.enpUserId)
+		}
+		ids.delete(viewerUserId)
+		return [...ids]
+	}
+
 	async searchPeers(viewerUserId: string, query: string, platformId = DEFAULT_PLATFORM_ID) {
 		const normalized = query.trim()
 		if (!normalized) return []
+
+		// A client may only find people they already have a relationship with (existing
+		// DM, appointment or review request) plus the support roles; and never sees emails.
+		const isClientViewer = (await resolveDmParticipantKind(viewerUserId)) === "client"
+		let clientScope: SQL | undefined
+		if (isClientViewer) {
+			const relatedIds = await this.listRelatedPeerIds(viewerUserId, platformId)
+			clientScope = or(
+				inArray(users.platformRole, CLIENT_SEARCHABLE_SUPPORT_ROLES),
+				relatedIds.length > 0 ? inArray(users.id, relatedIds) : undefined
+			)
+		}
 
 		const pattern = `%${normalized}%`
 		const emailPattern = `%${normalized.toLowerCase()}%`
@@ -785,6 +860,7 @@ export class MessagesService {
 					eq(users.platformId, platformId),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
+					clientScope,
 					or(
 						ilike(users.name, pattern),
 						ilike(users.email, emailPattern),
@@ -824,7 +900,9 @@ export class MessagesService {
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
 		return allowedPeers.map(peer =>
-			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null, {
+				includeEmail: !isClientViewer,
+			})
 		)
 	}
 

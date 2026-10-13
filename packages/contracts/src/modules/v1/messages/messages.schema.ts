@@ -97,7 +97,8 @@ export const ResolveDmPeerByEmailSchema = z.object({
 export const DmPeerSchema = z.object({
 	id: z.string(),
 	name: z.string(),
-	email: z.string().email(),
+	/** Omitted when the viewer is a client: clients never receive another user's email. */
+	email: z.string().email().optional(),
 	isVerified: z.boolean(),
 	existingConversationId: z.string().nullable(),
 	/** e.g. Tech issues or Legal / notarial issues */
