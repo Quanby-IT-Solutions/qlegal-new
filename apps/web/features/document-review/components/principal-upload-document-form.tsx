@@ -70,6 +70,8 @@ interface PrincipalUploadDocumentFormProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** The service the tab already settled; session mode stays the user's choice. */
+	lockedPurpose?: "notarization" | "consultation"
 	/** Find an ENP booking: lock to notarization + remote (REN). */
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length (minutes) from Find a Notary. */
@@ -106,6 +108,7 @@ export function PrincipalUploadDocumentForm({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
@@ -172,7 +175,7 @@ export function PrincipalUploadDocumentForm({
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
 	const [appointmentPurpose, setAppointmentPurpose] = React.useState<WizardAppointmentPurpose>(
-		lockConsultationRen ? "consultation" : "notarization"
+		lockConsultationRen ? "consultation" : (lockedPurpose ?? "notarization")
 	)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
 		lockConsultationRen || lockNotarizationRen ? "remote" : null
@@ -359,9 +362,10 @@ export function PrincipalUploadDocumentForm({
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
 					lockedToConsultationRen={lockConsultationRen}
+					lockedPurpose={lockedPurpose}
 					lockedToNotarizationRen={lockNotarizationRen}
 					onAppointmentPurposeChange={purpose => {
-						if (lockConsultationRen || lockNotarizationRen) return
+						if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
 						if (
 							appointmentPurpose === "consultation" &&
 							purpose !== "consultation" &&

@@ -65,7 +65,8 @@ export function BookNotarizationContent() {
 			>
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<TabsList className="h-auto w-full max-w-2xl flex-wrap justify-start sm:w-auto">
-						<TabsTrigger value="uploads">Uploads</TabsTrigger>
+						<TabsTrigger value="uploads">Notarizations</TabsTrigger>
+						<TabsTrigger value="consultations">Consultations</TabsTrigger>
 						<TabsTrigger value="find-notary">Find a Lawyer</TabsTrigger>
 						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
 							Appointments
@@ -81,8 +82,20 @@ export function BookNotarizationContent() {
 					</TabsList>
 				</div>
 
+				{/*
+				 * Two tabs, one list component.
+				 *
+				 * A consultation is the same request as a notarization — same card, same
+				 * statuses, same detail page — so the tab chooses the service and everything
+				 * below it stays as it was. The upload action follows the tab, which is what
+				 * keeps the choice from being asked twice.
+				 */}
 				<TabsContent value="uploads" className="mt-0">
-					<DocumentReviewsContent showBookNotarizationActions asPrincipal />
+					<DocumentReviewsContent showBookNotarizationActions asPrincipal purpose="notarization" />
+				</TabsContent>
+
+				<TabsContent value="consultations" className="mt-0">
+					<DocumentReviewsContent showBookNotarizationActions asPrincipal purpose="consultation" />
 				</TabsContent>
 
 				<TabsContent value="find-notary" className="mt-0">

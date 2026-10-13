@@ -77,21 +77,28 @@ describe("ENP booking upload handoff", () => {
 		})
 	})
 
-	it("opens a consultation from the page itself, with no lawyer chosen yet", async () => {
-		// The dialog could always do this — Consultation is one of the two cards in its Mode
-		// section — but the only way in was a lawyer's profile. A client who wants advice
-		// rather than a notarization had no way to say so from here.
+	it("is the tab's own verb, with the service already settled", async () => {
+		// The dialog can ask which service this is — two cards in its Mode section — and that
+		// is exactly what made the page confusing once a Consultations tab existed: the tab
+		// asked, then the dialog asked again. The tab wins; the action follows it.
 		for (const key of [...params.keys()]) params.delete(key)
 		const user = userEvent.setup()
-		render(<BookNotarizationPageActions />)
+		render(<BookNotarizationPageActions purpose="consultation" />)
 
+		expect(screen.queryByRole("button", { name: /upload a document/i })).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: /book a consultation/i }))
 
 		await waitFor(() => expect(screen.getByText("Upload form open")).toBeInTheDocument())
-		expect(handoffDialogCall()).toMatchObject({
-			open: true,
-			lockConsultationRen: true,
-			lockedEnp: null,
+		expect(handoffDialogCall()).toMatchObject({ open: true, lockedPurpose: "consultation" })
+	})
+
+	it("stays an upload under the notarization tab", () => {
+		for (const key of [...params.keys()]) params.delete(key)
+		render(<BookNotarizationPageActions />)
+
+		expect(screen.getByRole("button", { name: /upload a document/i })).toBeInTheDocument()
+		expect(handoffDialogCall() ?? dialog.mock.calls.at(-1)?.[0]).toMatchObject({
+			lockedPurpose: "notarization",
 		})
 	})
 })

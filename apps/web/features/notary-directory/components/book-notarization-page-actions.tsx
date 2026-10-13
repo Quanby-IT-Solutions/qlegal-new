@@ -17,19 +17,23 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 
-export function BookNotarizationPageActions() {
+export function BookNotarizationPageActions({
+	purpose = "notarization",
+}: {
+	/**
+	 * The service the tab is showing.
+	 *
+	 * The action is the tab's own verb — "Upload a Document" under Notarizations, "Book a
+	 * Consultation" under Consultations — and the dialog opens with that service already
+	 * settled. Asking again inside the dialog is what made the page read as two different
+	 * questions about the same thing.
+	 */
+	purpose?: "notarization" | "consultation"
+}) {
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [open, setOpen] = React.useState(false)
-	/**
-	 * Starting a consultation from this page, rather than arriving from a lawyer's profile.
-	 *
-	 * The dialog has always been able to do it — "Consultation" is one of the two cards in
-	 * its Mode section — but nothing on the page said the word, so the only way in was
-	 * through Find a Lawyer. This opens the same dialog already set to it.
-	 */
-	const [consultationOpen, setConsultationOpen] = React.useState(false)
 	const [lockedEnp, setLockedEnp] = React.useState<EnpClientInviteTarget | null>(null)
 	const autoOpenedRef = React.useRef(false)
 
@@ -85,6 +89,7 @@ export function BookNotarizationPageActions() {
 		}
 	}
 
+	const isConsultation = purpose === "consultation"
 	const lockConsultationRen =
 		searchParams.get("purpose") === "consultation" && searchParams.get("mode") === "remote"
 	const lockNotarizationRen =
@@ -96,8 +101,11 @@ export function BookNotarizationPageActions() {
 		<span className="inline-flex flex-wrap items-center gap-2">
 			<span id={tourAnchors.uploadDocument} className="inline-flex">
 				<Button onClick={() => setOpen(true)}>
-					<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-					Upload a Document
+					<HugeiconsIcon
+						icon={isConsultation ? Message01FreeIcons : Upload04Icon}
+						className="size-4"
+					/>
+					{isConsultation ? "Book a Consultation" : "Upload a Document"}
 				</Button>
 				<UploadDocumentDialog
 					open={open}
@@ -107,21 +115,11 @@ export function BookNotarizationPageActions() {
 					}
 					initialScheduledAtIso={searchParams.get("scheduledAt")}
 					lockConsultationRen={lockConsultationRen}
+					lockedPurpose={purpose}
 					lockNotarizationRen={lockNotarizationRen}
 					initialDurationMinutes={initialDurationMinutes}
 				/>
 			</span>
-			<Button type="button" variant="secondary" onClick={() => setConsultationOpen(true)}>
-				<HugeiconsIcon icon={Message01FreeIcons} className="size-4" aria-hidden />
-				Book a Consultation
-			</Button>
-			<UploadDocumentDialog
-				open={consultationOpen}
-				onOpenChange={setConsultationOpen}
-				lockedEnp={null}
-				initialScheduledAtIso={null}
-				lockConsultationRen
-			/>
 			<Button
 				type="button"
 				variant="outline"

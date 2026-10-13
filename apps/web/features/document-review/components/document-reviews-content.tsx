@@ -188,11 +188,20 @@ export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
 	showEnpIenDemo = false,
 	asPrincipal = false,
+	purpose,
 }: {
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
 	/** Show only the viewer's own uploads with principal actions, even when the viewer is an ENP. */
 	asPrincipal?: boolean
+	/**
+	 * Which service this list is for, when a tab has already chosen.
+	 *
+	 * The Notarizations and Consultations tabs mount this component with one each; left
+	 * unset — the notary's own queue at /document-reviews — the list carries its own filter
+	 * instead.
+	 */
+	purpose?: PurposeTab
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
@@ -217,7 +226,8 @@ export function DocumentReviewsContent({
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
-	const [purposeTab, setPurposeTab] = React.useState<PurposeTab>("all")
+	const [ownPurposeTab, setOwnPurposeTab] = React.useState<PurposeTab>("all")
+	const purposeTab = purpose ?? ownPurposeTab
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
@@ -412,8 +422,8 @@ export function DocumentReviewsContent({
 	}, [isFirmEnp, activeTab])
 
 	const showPurposeTabs = React.useMemo(
-		() => shouldShowPurposeTabs(dateScopedRequests, { consultationsOnly }),
-		[consultationsOnly, dateScopedRequests]
+		() => !purpose && shouldShowPurposeTabs(dateScopedRequests, { consultationsOnly }),
+		[consultationsOnly, dateScopedRequests, purpose]
 	)
 
 	const filtered = React.useMemo(
@@ -480,7 +490,7 @@ export function DocumentReviewsContent({
 							type="button"
 							role="tab"
 							aria-selected={purposeTab === t.key}
-							onClick={() => setPurposeTab(t.key)}
+							onClick={() => setOwnPurposeTab(t.key)}
 							className={cn(
 								"rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
 								purposeTab === t.key
@@ -534,7 +544,11 @@ export function DocumentReviewsContent({
 						/>
 					</div>
 					<div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
-						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
+						{showBookNotarizationActions && !isEnp ? (
+							<BookNotarizationPageActions
+								purpose={purpose === "consultation" ? "consultation" : "notarization"}
+							/>
+						) : null}
 						<div className="hidden sm:block">
 							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
 						</div>
@@ -558,7 +572,15 @@ export function DocumentReviewsContent({
 											activeTab === "all"
 												? ""
 												: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
-										}review requests yet.`}
+										}${
+											// Under a service tab, say which one is empty — "no review requests yet"
+											// on the Consultations tab reads as if the whole page were empty.
+											purpose === "consultation"
+												? "consultations"
+												: purpose === "notarization"
+													? "notarizations"
+													: "review requests"
+										} yet.`}
 						</div>
 					) : (
 						<div

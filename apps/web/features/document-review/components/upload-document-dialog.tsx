@@ -29,6 +29,8 @@ interface UploadDocumentDialogProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** The service the page tab already settled; the session mode stays open. */
+	lockedPurpose?: "notarization" | "consultation"
 	/** Find an ENP booking: lock to notarization + remote (REN). */
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length from Find a Notary (minutes). */
@@ -60,6 +62,7 @@ export function UploadDocumentDialog({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 }: UploadDocumentDialogProps) {
@@ -73,6 +76,7 @@ export function UploadDocumentDialog({
 				lockedEnp={null}
 				initialScheduledAtIso={null}
 				lockConsultationRen={false}
+				lockedPurpose={lockedPurpose}
 				initialDurationMinutes={null}
 				trustPoints={MARKETPLACE_TRUST_POINTS}
 			/>
@@ -86,6 +90,7 @@ export function UploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
 		/>
@@ -98,6 +103,7 @@ function AuthenticatedUploadDocumentDialog({
 	lockedEnp,
 	initialScheduledAtIso,
 	lockConsultationRen,
+	lockedPurpose,
 	lockNotarizationRen,
 	initialDurationMinutes,
 }: Pick<
@@ -107,6 +113,7 @@ function AuthenticatedUploadDocumentDialog({
 	| "lockedEnp"
 	| "initialScheduledAtIso"
 	| "lockConsultationRen"
+	| "lockedPurpose"
 	| "lockNotarizationRen"
 	| "initialDurationMinutes"
 >) {
@@ -126,6 +133,7 @@ function AuthenticatedUploadDocumentDialog({
 			lockedEnp={lockedEnp}
 			initialScheduledAtIso={initialScheduledAtIso}
 			lockConsultationRen={lockConsultationRen}
+			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
 			trustPoints={trustPoints}
@@ -141,6 +149,7 @@ function UploadDocumentDialogShell({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 	trustPoints,
@@ -170,7 +179,7 @@ function UploadDocumentDialogShell({
 							</div>
 							<div className="min-w-0 space-y-1">
 								<DialogTitle className="text-lg tracking-tight sm:text-xl">
-									{lockConsultationRen
+									{lockConsultationRen || lockedPurpose === "consultation"
 										? "Book a Consultation"
 										: lockNotarizationRen
 											? "Upload for Notarization"
@@ -179,7 +188,7 @@ function UploadDocumentDialogShell({
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									{guestMode
 										? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-										: lockConsultationRen
+										: lockConsultationRen || lockedPurpose === "consultation"
 											? lockedEnp
 												? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
 												: "Remote consultation (REN) with a lawyer. Documents are optional — attach anything you want them to read first."
@@ -222,6 +231,7 @@ function UploadDocumentDialogShell({
 							lockedEnp={lockedEnp}
 							initialScheduledAtIso={initialScheduledAtIso}
 							lockConsultationRen={lockConsultationRen}
+							lockedPurpose={lockedPurpose}
 							lockNotarizationRen={lockNotarizationRen}
 							initialDurationMinutes={initialDurationMinutes}
 							onCancel={() => onOpenChange(false)}

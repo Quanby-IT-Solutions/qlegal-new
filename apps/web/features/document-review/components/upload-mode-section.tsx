@@ -91,6 +91,7 @@ export function UploadModeSection({
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
 	lockedToNotarizationRen = false,
+	lockedPurpose,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -104,6 +105,15 @@ export function UploadModeSection({
 	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
 	lockedToNotarizationRen?: boolean
+	/**
+	 * The service is settled, the session mode is not.
+	 *
+	 * Set when the upload was started from the Notarizations or Consultations tab, which
+	 * has already said which of the two this is. Unlike the `*Ren` locks it leaves the
+	 * session-mode choice alone, so a notarization started from its own tab can still be
+	 * remote, in-person or hybrid.
+	 */
+	lockedPurpose?: WizardAppointmentPurpose
 }) {
 	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
 	const showRecordingCheckbox =
@@ -143,21 +153,36 @@ export function UploadModeSection({
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
 			<div className="space-y-3">
-				<div className="grid gap-2 sm:grid-cols-2">
-					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
-						<ChoiceCard
-							key={option.value}
-							selected={appointmentPurpose === option.value}
-							title={option.label}
-							description={
-								option.value === "notarization"
-									? "Electronic notarization with an available notary."
-									: "Document review and legal consultation (remote / REN only)."
-							}
-							onClick={() => onAppointmentPurposeChange(option.value)}
-						/>
-					))}
-				</div>
+				{lockedPurpose ? (
+					// The tab already said which service this is; repeating the choice here is
+					// what made the page read as two ways to ask the same question.
+					<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+						<p className="text-sm font-semibold tracking-tight">
+							{lockedPurpose === "consultation" ? "Consultation" : "Notarization"}
+						</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{lockedPurpose === "consultation"
+								? "A remote (REN) video session with a lawyer. Documents are optional."
+								: "Electronic notarization with an available notary."}
+						</p>
+					</div>
+				) : (
+					<div className="grid gap-2 sm:grid-cols-2">
+						{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+							<ChoiceCard
+								key={option.value}
+								selected={appointmentPurpose === option.value}
+								title={option.label}
+								description={
+									option.value === "notarization"
+										? "Electronic notarization with an available notary."
+										: "Document review and legal consultation (remote / REN only)."
+								}
+								onClick={() => onAppointmentPurposeChange(option.value)}
+							/>
+						))}
+					</div>
+				)}
 				<div className="grid gap-2">
 					{sessionModeOptions.map(option => (
 						<ChoiceCard
