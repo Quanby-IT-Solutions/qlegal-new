@@ -402,6 +402,27 @@ export class FilesController {
 		})
 	}
 
+	@Get("quote-payment-proof/:appointmentId/content")
+	@UseInterceptors(SessionContextInterceptor)
+	async downloadQuotePaymentProof(
+		@Param("appointmentId") appointmentId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const { stream, contentType, contentLength } =
+			await this.filesService.openQuotePaymentProofStream({ userId: q.userId, appointmentId })
+		res.setHeader("Content-Type", contentType)
+		res.setHeader("Cache-Control", "private, no-store")
+		if (contentLength > 0) {
+			res.setHeader("Content-Length", String(contentLength))
+		}
+		stream.pipe(res)
+	}
+
 	@Get(":id")
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)

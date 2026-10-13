@@ -1,5 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
+import { env } from "@/env"
+
 import type {
 	AppointmentAttachment,
 	MeetingFeeBreakdown,
@@ -21,6 +23,15 @@ export interface SessionChargesExportInput {
 	settlementStatus?: "pending" | "settled" | "cancelled" | "not_applicable" | null
 	settlementDueAt?: string | null
 	settledAt?: string | null
+	/** Client's payment reference for quotes paid directly to the notary. */
+	externalReferenceNo?: string | null
+	/** Set when the client's proof of a direct payment should be appended to the PDF. */
+	proofSource?: { appointmentId: string } | null
+}
+
+export interface QuotePaymentProofFile {
+	bytes: Uint8Array
+	mimeType: string
 }
 
 /** Receipt downloads are allowed after successful online payment or cash settlement on ended sessions. */
@@ -59,6 +70,8 @@ export function buildSessionChargesExportInput(
 		settlementStatus: paymentStatus?.settlementStatus ?? null,
 		settlementDueAt: paymentStatus?.settlementDueAt ?? null,
 		settledAt: paymentStatus?.settledAt ?? null,
+		externalReferenceNo: paymentStatus?.externalPayment?.referenceNo ?? null,
+		proofSource: paymentStatus?.externalPayment?.hasProof ? { appointmentId } : null,
 	}
 }
 
@@ -138,7 +151,7 @@ function createReceiptLayout(pageWidth: number, margin: number, regular: PDFFont
 	const amountRight = pageWidth - margin
 	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", RECEIPT_AMOUNT_SIZE) + 4
 	const labelMaxWidth = contentWidth - amountColWidth - 8
-	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option"]
+	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option", "Reference no."]
 	const metaLabelCol =
 		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, RECEIPT_FONT_SM))) + 14
 
@@ -316,8 +329,9 @@ function drawReceiptAmountRow(
 	drawReceiptAmountValue(page, font, amount, y, layout.amountRight, opts?.amountPlaceholder)
 }
 
-async function buildSessionChargesReceiptPdf(
-	input: SessionChargesExportInput
+export async function buildSessionChargesReceiptPdf(
+	input: SessionChargesExportInput,
+	proof?: QuotePaymentProofFile | null
 ): Promise<Uint8Array> {
 	const lineCount = input.lineItems.length
 	const hasBreakdown = Boolean(input.breakdown)
@@ -332,6 +346,7 @@ async function buildSessionChargesReceiptPdf(
 		58 +
 		(input.appointmentTitle?.trim() ? RECEIPT_LINE : 0) +
 		(paymentOptionLabel ? RECEIPT_LINE : 0) +
+		(input.externalReferenceNo?.trim() ? RECEIPT_LINE : 0) +
 		(settlementStatusLabel ? RECEIPT_LINE : 0) +
 		(settlementDueLabel ? RECEIPT_LINE : 0) +
 		(settledOnLabel ? RECEIPT_LINE : 0)
@@ -383,6 +398,10 @@ async function buildSessionChargesReceiptPdf(
 	y -= RECEIPT_LINE
 	if (paymentOptionLabel) {
 		drawReceiptMetaRow(page, regular, "Payment option", paymentOptionLabel, y, layout)
+		y -= RECEIPT_LINE
+	}
+	if (input.externalReferenceNo?.trim()) {
+		drawReceiptMetaRow(page, regular, "Reference no.", input.externalReferenceNo.trim(), y, layout)
 		y -= RECEIPT_LINE
 	}
 	if (settlementStatusLabel) {
@@ -520,7 +539,95 @@ async function buildSessionChargesReceiptPdf(
 		borderWidth: 1,
 	})
 
+	if (proof) {
+		await appendProofOfPayment(pdf, proof, input.externalReferenceNo, { regular, bold })
+	}
+
 	return pdf.save()
+}
+
+const PROOF_PAGE_WIDTH = 595
+const PROOF_PAGE_HEIGHT = 842
+const PROOF_MARGIN = 36
+
+async function appendProofOfPayment(
+	pdf: PDFDocument,
+	proof: QuotePaymentProofFile,
+	referenceNo: string | null | undefined,
+	fonts: { regular: PDFFont; bold: PDFFont }
+) {
+	const mime = proof.mimeType.toLowerCase()
+	if (mime.includes("pdf")) {
+		const source = await PDFDocument.load(proof.bytes, { ignoreEncryption: true })
+		const pages = await pdf.copyPages(source, source.getPageIndices())
+		for (const page of pages) pdf.addPage(page)
+		return
+	}
+
+	const image = mime.includes("png")
+		? await pdf.embedPng(proof.bytes)
+		: mime.includes("jpeg") || mime.includes("jpg")
+			? await pdf.embedJpg(proof.bytes)
+			: await pdf.embedPng(await convertImageToPng(proof.bytes, mime))
+
+	const page = pdf.addPage([PROOF_PAGE_WIDTH, PROOF_PAGE_HEIGHT])
+	let y = PROOF_PAGE_HEIGHT - PROOF_MARGIN - RECEIPT_FONT_XL
+	page.drawText("Proof of payment", {
+		x: PROOF_MARGIN,
+		y,
+		size: RECEIPT_FONT_XL,
+		font: fonts.bold,
+		color: RECEIPT_INK,
+	})
+	if (referenceNo?.trim()) {
+		y -= RECEIPT_LINE + 2
+		page.drawText(`Reference no. ${referenceNo.trim()}`, {
+			x: PROOF_MARGIN,
+			y,
+			size: RECEIPT_FONT_MD,
+			font: fonts.regular,
+			color: RECEIPT_MUTED,
+		})
+	}
+	const maxWidth = PROOF_PAGE_WIDTH - PROOF_MARGIN * 2
+	const maxHeight = y - PROOF_MARGIN - 12
+	const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1)
+	const width = image.width * scale
+	const height = image.height * scale
+	page.drawImage(image, {
+		x: (PROOF_PAGE_WIDTH - width) / 2,
+		y: y - 12 - height,
+		width,
+		height,
+	})
+}
+
+/** pdf-lib only embeds PNG/JPEG; re-encode other images (e.g. WEBP) through a canvas. */
+async function convertImageToPng(bytes: Uint8Array, mimeType: string): Promise<Uint8Array> {
+	const bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: mimeType }))
+	const canvas = document.createElement("canvas")
+	canvas.width = bitmap.width
+	canvas.height = bitmap.height
+	const ctx = canvas.getContext("2d")
+	if (!ctx) throw new Error("Canvas is not available")
+	ctx.drawImage(bitmap, 0, 0)
+	bitmap.close()
+	const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"))
+	if (!blob) throw new Error("Could not convert the proof image")
+	return new Uint8Array(await blob.arrayBuffer())
+}
+
+export async function fetchQuotePaymentProof(appointmentId: string): Promise<QuotePaymentProofFile> {
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const res = await fetch(
+		`${base}/v1/files/quote-payment-proof/${encodeURIComponent(appointmentId)}/content`,
+		{ credentials: "include" }
+	)
+	if (!res.ok) throw new Error(`Could not load proof of payment (${res.status})`)
+	return {
+		bytes: new Uint8Array(await res.arrayBuffer()),
+		mimeType: res.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream",
+	}
 }
 
 export function buildSessionChargesCsv(input: SessionChargesExportInput): string {
@@ -536,6 +643,9 @@ export function buildSessionChargesCsv(input: SessionChargesExportInput): string
 	const paymentOptionLabel = formatPaymentOptionLabel(input.paymentOption)
 	if (paymentOptionLabel) {
 		rows.push(`Payment option,${escapeCsvField(paymentOptionLabel)}`)
+	}
+	if (input.externalReferenceNo?.trim()) {
+		rows.push(`Reference no.,${escapeCsvField(input.externalReferenceNo.trim())}`)
 	}
 	const settlementStatusLabel = formatSettlementStatusLabel(input.settlementStatus)
 	if (settlementStatusLabel) {
@@ -600,18 +710,30 @@ export function downloadSessionChargesCsv(
 	triggerBrowserDownload(blob, `${buildFilenameStem(input.appointmentId)}.csv`)
 }
 
+/** Downloads the receipt PDF; `proofAttachFailed` is true when the proof couldn't be appended. */
 export async function downloadSessionChargesPdf(
 	input: SessionChargesExportInput,
 	paymentStatus?: MeetingPaymentStatus | null
-) {
+): Promise<{ proofAttachFailed: boolean }> {
 	if (!canDownloadSessionChargesReceipt(paymentStatus)) {
 		throw new Error("Receipt download requires a successful payment.")
 	}
-	const bytes = await buildSessionChargesReceiptPdf(input)
+	let bytes: Uint8Array | null = null
+	let proofAttachFailed = false
+	if (input.proofSource) {
+		try {
+			const proof = await fetchQuotePaymentProof(input.proofSource.appointmentId)
+			bytes = await buildSessionChargesReceiptPdf(input, proof)
+		} catch {
+			proofAttachFailed = true
+		}
+	}
+	bytes ??= await buildSessionChargesReceiptPdf(input)
 	triggerBrowserDownload(
 		new Blob([bytes as BlobPart], { type: "application/pdf" }),
 		`${buildReceiptFilenameStem(input.appointmentId)}.pdf`
 	)
+	return { proofAttachFailed }
 }
 
 export function meetingDocumentDisplayName(att: AppointmentAttachment, index: number): string {

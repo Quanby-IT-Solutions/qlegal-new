@@ -4,7 +4,9 @@ import {
 	applyProofRejection,
 	applyProofSubmission,
 	assertCanConfirmExternalPayment,
+	externalPaymentBrandLabel,
 	externalQuotePaymentSummary,
+	isExternalPaymentIntent,
 	sameExternalDetails,
 } from "./external-quote-payment-state"
 
@@ -163,5 +165,25 @@ describe("sameExternalDetails", () => {
 
 	it("detects a changed account number", () => {
 		expect(sameExternalDetails(DETAILS, { ...DETAILS, accountNumber: "09998887777" })).toBe(false)
+	})
+})
+
+describe("receipt helpers", () => {
+	it("flags external intents so receipts skip the processing fee", () => {
+		expect(isExternalPaymentIntent(makeIntent())).toBe(true)
+		expect(isExternalPaymentIntent(makeIntent({ provider: "tlpe" }))).toBe(false)
+		expect(isExternalPaymentIntent(null)).toBe(false)
+	})
+
+	it("labels the payment option with the method", () => {
+		expect(externalPaymentBrandLabel(makeIntent({ status: "succeeded" }))).toBe(
+			"GCash (paid directly to notary)"
+		)
+		expect(
+			externalPaymentBrandLabel(
+				makeIntent({}, { details: { ...DETAILS, method: "bank_transfer", bankName: "BDO" } })
+			)
+		).toBe("Bank transfer (paid directly to notary)")
+		expect(externalPaymentBrandLabel(makeIntent({ provider: "esnapped" }))).toBeNull()
 	})
 })

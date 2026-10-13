@@ -1,11 +1,18 @@
 "use client"
 
+import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
+import {
+	EXTERNAL_PAYMENT_METHOD_LABELS,
+	type AppointmentAttachment,
+	type ExternalQuotePaymentSummary,
+	type MeetingPaymentStatus,
+} from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button } from "@/core/components/ui/button"
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -24,6 +31,7 @@ import {
 	useAppointmentAttachmentsQuery,
 	useMeetingPaymentStatusQuery,
 } from "@/features/appointments/api/meeting.hooks"
+import { ExternalPaymentProofDialog } from "@/features/appointments/components/external-payment-proof-dialog"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "@/features/appointments/components/meeting/session-charges-export-buttons"
 import {
@@ -82,6 +90,41 @@ function ReceiptTrigger({
 	)
 }
 
+function ExternalPaymentReceiptSection({
+	appointmentId,
+	summary,
+}: {
+	appointmentId: string
+	summary: ExternalQuotePaymentSummary
+}) {
+	const [proofOpen, setProofOpen] = React.useState(false)
+	return (
+		<div className="space-y-2 rounded-md border px-3 py-2.5 text-xs">
+			<p className="font-medium">
+				Paid directly to notary via {EXTERNAL_PAYMENT_METHOD_LABELS[summary.details.method]}
+			</p>
+			{summary.referenceNo ? (
+				<p className="text-muted-foreground">
+					Reference no. <span className="text-foreground tabular-nums">{summary.referenceNo}</span>
+				</p>
+			) : null}
+			{summary.hasProof ? (
+				<>
+					<Button type="button" variant="outline" size="sm" onClick={() => setProofOpen(true)}>
+						View proof of payment
+					</Button>
+					<ExternalPaymentProofDialog
+						appointmentId={appointmentId}
+						open={proofOpen}
+						onOpenChange={setProofOpen}
+						referenceNo={summary.referenceNo}
+					/>
+				</>
+			) : null}
+		</div>
+	)
+}
+
 function ReceiptDetails({
 	paymentStatus,
 	exportInput,
@@ -105,6 +148,12 @@ function ReceiptDetails({
 		>
 			<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact className="w-full" />
 			<div className={cn("space-y-3", horizontal && "md:pt-0.5")}>
+				{paymentStatus.externalPayment ? (
+					<ExternalPaymentReceiptSection
+						appointmentId={paymentStatus.appointmentId}
+						summary={paymentStatus.externalPayment}
+					/>
+				) : null}
 				<PaymentSettlementHint
 					settlementStatus={paymentStatus.settlementStatus}
 					settlementDueAt={paymentStatus.settlementDueAt}

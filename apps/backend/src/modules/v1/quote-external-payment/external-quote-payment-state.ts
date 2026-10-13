@@ -1,6 +1,10 @@
 import { ORPCError } from "@orpc/server"
 
-import type { ExternalPaymentDetails, ExternalQuotePaymentSummary } from "@repo/contracts"
+import {
+	EXTERNAL_PAYMENT_METHOD_LABELS,
+	type ExternalPaymentDetails,
+	type ExternalQuotePaymentSummary,
+} from "@repo/contracts"
 import type { paymentIntents } from "@repo/db/schema"
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
@@ -26,6 +30,23 @@ export function externalIntentMetadata(
 	const details = (meta as Partial<ExternalIntentMetadata>).details
 	if (!details || typeof details !== "object") return null
 	return meta as ExternalIntentMetadata
+}
+
+/** Direct-to-ENP payments are billed at the quote amount, without the AltPayNet processing fee. */
+export function isExternalPaymentIntent(
+	intent: Pick<PaymentIntentRow, "provider"> | null | undefined
+): boolean {
+	return intent?.provider === "external"
+}
+
+/** Receipt "Payment option" label, e.g. "GCash (paid directly to notary)". */
+export function externalPaymentBrandLabel(
+	intent: Pick<PaymentIntentRow, "provider" | "metadata"> | null | undefined
+): string | null {
+	if (!intent || !isExternalPaymentIntent(intent)) return null
+	const meta = externalIntentMetadata(intent)
+	if (!meta) return null
+	return `${EXTERNAL_PAYMENT_METHOD_LABELS[meta.details.method]} (paid directly to notary)`
 }
 
 /** Client/ENP-facing state of an external quote payment for payment-status responses. */
