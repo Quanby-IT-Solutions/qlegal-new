@@ -27,13 +27,15 @@ class SignerAttestation {
     required this.role,
     required this.text,
     required this.acknowledged,
+    this.signingMode = 'live',
   });
 
   const SignerAttestation.notRequired()
     : required_ = false,
       role = null,
       text = null,
-      acknowledged = false;
+      acknowledged = false,
+      signingMode = 'live';
 
   /// Whether this session's act needs a pre-sign acknowledgement at all.
   ///
@@ -62,6 +64,16 @@ class SignerAttestation {
   /// but asking twice is a screen that does not know what it has been told.
   final bool acknowledged;
 
+  /// `live` or `pre_signed`, as `ListIenAttestationsResponseSchema.signingMode` states it.
+  ///
+  /// **`pre_signed` means the document was signed before the session.** A principal or
+  /// witness then only attests; there is no provider page for them (web's
+  /// `isPreSignedParty`, `ien-sign-route-entry.tsx:141`). Unreadable reads as `live`, the
+  /// schema's own default, so a missing field never hides the signing page.
+  final String signingMode;
+
+  bool get isPreSigned => signingMode == 'pre_signed';
+
   /// Whether the acknowledgement still stands between this user and signing.
   bool get isOutstanding => required_ && role != null && !acknowledged;
 
@@ -77,6 +89,7 @@ class SignerAttestation {
     role: json['viewerRole'] as String?,
     text: json['viewerAcknowledgmentText'] as String?,
     acknowledged: json['viewerAcknowledged'] == true,
+    signingMode: json['signingMode'] == 'pre_signed' ? 'pre_signed' : 'live',
   );
 }
 

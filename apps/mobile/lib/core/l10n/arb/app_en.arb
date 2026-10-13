@@ -10726,5 +10726,53 @@
   "ienSignContinueDisabled": "Finish the steps above first.",
   "@ienSignContinueDisabled": {
     "description": "IEN-2 (PAL-134) — Why Continue is disabled before the gate opens."
+  },
+  "ienSignDone": "Done",
+  "@ienSignDone": {
+    "description": "IEN-3 (PAL-135) — Primary action that finishes the in-person sign page (pre-signed mode, and the signed end state)."
+  },
+  "ienSignPreSignedReadyBody": "Your notary signs this document. Confirm your statement and tap Done.",
+  "@ienSignPreSignedReadyBody": {
+    "description": "IEN-3 (PAL-135) — Ready state body when the document was signed before the session."
+  },
+  "ienSignAttestedTitle": "Your statement is recorded",
+  "@ienSignAttestedTitle": {
+    "description": "IEN-3 (PAL-135) — End state heading in pre-signed mode."
+  },
+  "ienSignAttestedBody": "Thank you. Your notary can sign and seal the document once every party has confirmed. You will get the notarial book link by email and in Messages.",
+  "@ienSignAttestedBody": {
+    "description": "IEN-3 (PAL-135) — End state body in pre-signed mode."
+  },
+  "ienSignConfirmingTitle": "Confirming your signature",
+  "@ienSignConfirmingTitle": {
+    "description": "IEN-3 (PAL-135) — Heading while the page checks that this signer's signature was recorded."
+  },
+  "ienSignConfirmingBody": "We are checking that your signature was recorded. This takes a moment.",
+  "@ienSignConfirmingBody": {
+    "description": "IEN-3 (PAL-135) — Body while the page checks the signer list."
+  },
+  "ienSignSignedTitle": "You signed",
+  "@ienSignSignedTitle": {
+    "description": "IEN-3 (PAL-135) — End state heading once this signer's row reads signed."
+  },
+  "ienSignSignedBody": "Your signature is recorded. Your notary completes the notarisation next.",
+  "@ienSignSignedBody": {
+    "description": "IEN-3 (PAL-135) — End state body once signed."
+  },
+  "ienSignRosterTitle": "Who has signed",
+  "@ienSignRosterTitle": {
+    "description": "IEN-3 (PAL-135) — Heading of the signer list."
+  },
+  "ienSignRosterSigned": "Signed",
+  "@ienSignRosterSigned": {
+    "description": "IEN-3 (PAL-135) — Status of a signer who has signed."
+  },
+  "ienSignRosterWaiting": "Waiting",
+  "@ienSignRosterWaiting": {
+    "description": "IEN-3 (PAL-135) — Status of a signer who has not signed yet."
+  },
+  "ienSignRoleNotary": "Notary",
+  "@ienSignRoleNotary": {
+    "description": "IEN-3 (PAL-135) — Capacity label for the notary in the signer list."
   }
 }

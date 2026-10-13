@@ -8320,6 +8320,46 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get ienSignContinueDisabled => 'Finish the steps above first.';
+
+  @override
+  String get ienSignDone => 'Done';
+
+  @override
+  String get ienSignPreSignedReadyBody =>
+      'Your notary signs this document. Confirm your statement and tap Done.';
+
+  @override
+  String get ienSignAttestedTitle => 'Your statement is recorded';
+
+  @override
+  String get ienSignAttestedBody =>
+      'Thank you. Your notary can sign and seal the document once every party has confirmed. You will get the notarial book link by email and in Messages.';
+
+  @override
+  String get ienSignConfirmingTitle => 'Confirming your signature';
+
+  @override
+  String get ienSignConfirmingBody =>
+      'We are checking that your signature was recorded. This takes a moment.';
+
+  @override
+  String get ienSignSignedTitle => 'You signed';
+
+  @override
+  String get ienSignSignedBody =>
+      'Your signature is recorded. Your notary completes the notarisation next.';
+
+  @override
+  String get ienSignRosterTitle => 'Who has signed';
+
+  @override
+  String get ienSignRosterSigned => 'Signed';
+
+  @override
+  String get ienSignRosterWaiting => 'Waiting';
+
+  @override
+  String get ienSignRoleNotary => 'Notary';
 }
 
 /// The translations for English (`en_XA`).
@@ -16914,4 +16954,44 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ienSignContinueDisabled =>
       '«Fîñîšĥ ţĥé šţépš ábôvé fîřšţ. ng ang mga sa»';
+
+  @override
+  String get ienSignDone => '«Ðôñé ng»';
+
+  @override
+  String get ienSignPreSignedReadyBody =>
+      '«Ÿôûř ñôţářÿ šîğñš ţĥîš ðôçûméñţ. Çôñfîřm ÿôûř šţáţéméñţ áñð ţáp Ðôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignAttestedTitle => '«Ÿôûř šţáţéméñţ îš řéçôřðéð ng ang mga»';
+
+  @override
+  String get ienSignAttestedBody =>
+      '«Ţĥáñķ ÿôû. Ÿôûř ñôţářÿ çáñ šîğñ áñð šéáļ ţĥé ðôçûméñţ ôñçé évéřÿ pářţÿ ĥáš çôñfîřméð. Ÿôû ŵîļļ ğéţ ţĥé ñôţářîáļ bôôķ ļîñķ bÿ émáîļ áñð îñ Méššáğéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get ienSignConfirmingTitle => '«Çôñfîřmîñğ ÿôûř šîğñáţûřé ng ang mga»';
+
+  @override
+  String get ienSignConfirmingBody =>
+      '«Ŵé ářé çĥéçķîñğ ţĥáţ ÿôûř šîğñáţûřé ŵáš řéçôřðéð. Ţĥîš ţáķéš á môméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignSignedTitle => '«Ÿôû šîğñéð ng ang»';
+
+  @override
+  String get ienSignSignedBody =>
+      '«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ÿôûř ñôţářÿ çômpļéţéš ţĥé ñôţářîšáţîôñ ñéxţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get ienSignRosterTitle => '«Ŵĥô ĥáš šîğñéð ng ang»';
+
+  @override
+  String get ienSignRosterSigned => '«Šîğñéð ng»';
+
+  @override
+  String get ienSignRosterWaiting => '«Ŵáîţîñğ ng»';
+
+  @override
+  String get ienSignRoleNotary => '«Ñôţářÿ ng»';
 }

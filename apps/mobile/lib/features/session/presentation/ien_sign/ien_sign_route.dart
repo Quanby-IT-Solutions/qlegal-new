@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
 
@@ -41,6 +44,11 @@ class IenSignRoute extends ConsumerWidget {
       onStartLiveness: controller.startLiveness,
       onCheckLocation: controller.checkLocation,
       onContinue: controller.continueToSigning,
+      onSigningReturn: controller.onProviderReturn,
+      onSigningOutcome: (SigningOutcome outcome) =>
+          unawaited(controller.signingOutcome(outcome)),
+      onSigningClosed: () => unawaited(controller.signingClosed()),
+      onCheckSigned: () => unawaited(controller.checkSigned()),
     );
   }
 }

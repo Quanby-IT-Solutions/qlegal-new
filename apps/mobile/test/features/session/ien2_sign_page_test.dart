@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
@@ -26,6 +28,8 @@ import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/theme_storage_service.dart';
+
+import '../../support/fake_webview_platform.dart';
 
 /// `IEN-2` (PAL-134) — the in-person sign page runs the presence check in the app.
 ///
@@ -54,7 +58,7 @@ void main() {
   late _Server server;
   late _Probe probe;
   late DateTime now;
-  late List<IenSignReady> handedOff;
+  late FakeWebViewPlatform web;
   late List<Uri> opened;
   ProviderContainer? container;
 
@@ -98,10 +102,6 @@ void main() {
         ienSignPollIntervalProvider.overrideWithValue(
           const Duration(seconds: 5),
         ),
-        ienSignHandOffProvider.overrideWithValue((IenSignReady ready) async {
-          handedOff.add(ready);
-          return true;
-        }),
         hostedCheckOpenerProvider.overrideWithValue((
           Uri uri, {
           LaunchMode mode = LaunchMode.platformDefault,
@@ -146,7 +146,8 @@ void main() {
     now = DateTime.utc(2026, 11, 4, 6, 0);
     server = _Server(scheduledAt: DateTime.utc(2026, 11, 4, 6, 30));
     probe = _Probe();
-    handedOff = <IenSignReady>[];
+    web = FakeWebViewPlatform();
+    WebViewPlatform.instance = web;
     opened = <Uri>[];
   });
 
@@ -499,7 +500,7 @@ void main() {
     });
 
     pageTest(
-      'the gate open: ready, and Continue records, resolves and hands on',
+      'the gate open: ready, and Continue records, resolves and opens the sheet',
       (WidgetTester tester) async {
         await pumpPage(tester);
         await tickStatement(tester);
@@ -521,9 +522,12 @@ void main() {
           'documentFileId': 'file-1',
           'role': 'principal',
         });
-        expect(handedOff, hasLength(1));
-        expect(handedOff.single.signUrl, 'https://sign.example/doc');
-        expect(handedOff.single.appointmentId, 'appt-1');
+        // IEN-3: the link opens inside the app, in the signing sheet.
+        expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+        expect(
+          web.controller.loads.single.uri.toString(),
+          'https://sign.example/doc',
+        );
         expect(
           opened,
           isEmpty,

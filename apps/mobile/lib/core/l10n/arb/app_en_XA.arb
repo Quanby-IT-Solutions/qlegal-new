@@ -2343,5 +2343,17 @@
   "ienSignReadyBody": "«Ÿôûř ñôţářÿ çáñ šéé ÿôû ářé ĥéřé. Ÿôû çáñ šîğñ ñôŵ. ng ang mga sa ay at ito»",
   "ienSignContinue": "«Çôñţîñûé ţô šîğñîñğ ng ang mga»",
   "ienSignOpening": "«Ôpéñîñğ ÿôûř ðôçûméñţ ng ang mga»",
-  "ienSignContinueDisabled": "«Fîñîšĥ ţĥé šţépš ábôvé fîřšţ. ng ang mga sa»"
+  "ienSignContinueDisabled": "«Fîñîšĥ ţĥé šţépš ábôvé fîřšţ. ng ang mga sa»",
+  "ienSignDone": "«Ðôñé ng»",
+  "ienSignPreSignedReadyBody": "«Ÿôûř ñôţářÿ šîğñš ţĥîš ðôçûméñţ. Çôñfîřm ÿôûř šţáţéméñţ áñð ţáp Ðôñé. ng ang mga sa ay at ito para»",
+  "ienSignAttestedTitle": "«Ÿôûř šţáţéméñţ îš řéçôřðéð ng ang mga»",
+  "ienSignAttestedBody": "«Ţĥáñķ ÿôû. Ÿôûř ñôţářÿ çáñ šîğñ áñð šéáļ ţĥé ðôçûméñţ ôñçé évéřÿ pářţÿ ĥáš çôñfîřméð. Ÿôû ŵîļļ ğéţ ţĥé ñôţářîáļ bôôķ ļîñķ bÿ émáîļ áñð îñ Méššáğéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»",
+  "ienSignConfirmingTitle": "«Çôñfîřmîñğ ÿôûř šîğñáţûřé ng ang mga»",
+  "ienSignConfirmingBody": "«Ŵé ářé çĥéçķîñğ ţĥáţ ÿôûř šîğñáţûřé ŵáš řéçôřðéð. Ţĥîš ţáķéš á môméñţ. ng ang mga sa ay at ito para»",
+  "ienSignSignedTitle": "«Ÿôû šîğñéð ng ang»",
+  "ienSignSignedBody": "«Ÿôûř šîğñáţûřé îš řéçôřðéð. Ÿôûř ñôţářÿ çômpļéţéš ţĥé ñôţářîšáţîôñ ñéxţ. ng ang mga sa ay at ito para»",
+  "ienSignRosterTitle": "«Ŵĥô ĥáš šîğñéð ng ang»",
+  "ienSignRosterSigned": "«Šîğñéð ng»",
+  "ienSignRosterWaiting": "«Ŵáîţîñğ ng»",
+  "ienSignRoleNotary": "«Ñôţářÿ ng»"
 }

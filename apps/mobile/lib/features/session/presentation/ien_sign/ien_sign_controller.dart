@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/data/device_location.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/location_pipeline.dart';
@@ -14,6 +13,8 @@ import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 
 /// The in-person presence gate's transport.
@@ -49,24 +50,9 @@ class IenSignReady {
   final String signUrl;
 }
 
-/// What happens when the gate is open and the signing link is in hand.
-///
-/// **The seam for PAL-135.** Signing inside the app replaces this provider's value with a
-/// function that opens the in-app signing view for [IenSignReady.signUrl]. Everything
-/// before it (lock, statement, liveness, location, presence) stays as it is. Returns
-/// whether the signing surface opened.
-typedef IenSignHandOff = Future<bool> Function(IenSignReady ready);
-
-/// Until PAL-135, the hand-off is the path that existed before this page: open the signing
-/// link in the browser.
-final Provider<IenSignHandOff> ienSignHandOffProvider =
-    Provider<IenSignHandOff>(
-      (Ref ref) =>
-          (IenSignReady ready) => launchUrl(
-            Uri.parse(ready.signUrl),
-            mode: LaunchMode.externalApplication,
-          ),
-    );
+/// How many times the page re-reads the roster after a signature, before it stops and
+/// offers a button instead. With the 5 s poll that is a minute.
+const int ienSignRosterPollLimit = 12;
 
 /// Which page: the appointment, the document and the signer's capacity.
 @immutable
@@ -124,6 +110,33 @@ enum IenSignPhase {
 
   /// The gate is open.
   ready,
+
+  /// The provider's signing page is open inside the app (IEN-3).
+  signing,
+
+  /// The signing page has closed and the page is asking the server whether this signer's
+  /// row reads signed. Shows the roster as it comes.
+  confirming,
+
+  /// This signer's row reads signed. **The seam for the notarial book (PAL-136) is here.**
+  signed,
+
+  /// Pre-signed mode: the statement is recorded and there is nothing to sign on this
+  /// page (IEN-3).
+  attested,
+}
+
+/// Why a signer is back at the open gate, or stuck confirming, after the signing page.
+enum IenSignNotice {
+  /// The page closed with no signature (cancelled, expired, or the page failed).
+  notRecorded,
+
+  /// A party declined the document.
+  declined,
+
+  /// The provider reported a signature but the server could not be told. **The signature
+  /// exists**, so this never says "failed to sign".
+  recordFailed,
 }
 
 enum IenLivenessStatus { checking, done, missing, refused }
@@ -136,6 +149,7 @@ const Object _unset = Object();
 class IenSignState {
   const IenSignState({
     this.phase = IenSignPhase.loading,
+    this.role = 'principal',
     this.opensAt,
     this.documentFileId = '',
     this.attestation,
@@ -151,9 +165,16 @@ class IenSignState {
     this.handingOff = false,
     this.handOffFailed = false,
     this.handOffError,
+    this.signing,
+    this.notice,
+    this.roster,
+    this.rosterPolling = false,
   });
 
   final IenSignPhase phase;
+
+  /// The capacity this page is open in: `principal`, `witness` or `enp`.
+  final String role;
 
   /// When the page unlocks. Set while [phase] is locked.
   final DateTime? opensAt;
@@ -182,6 +203,18 @@ class IenSignState {
   final bool handOffFailed;
   final Object? handOffError;
 
+  /// The link the in-app signing page is showing. Set while [phase] is signing.
+  final IenSignReady? signing;
+
+  /// What the last trip to the signing page left behind. Cleared when it is tried again.
+  final IenSignNotice? notice;
+
+  /// The signer list as the server last reported it.
+  final MeetingDocumentSigners? roster;
+
+  /// The page is still re-reading the roster by itself.
+  final bool rosterPolling;
+
   /// The statement owes nothing, or has been ticked.
   bool get statementOk {
     final SignerAttestation? a = attestation;
@@ -196,6 +229,10 @@ class IenSignState {
   bool get stepsEnabled => statementOk && !statementMissingText;
 
   bool get gateOpen => presence?.gateOpen ?? false;
+
+  /// Pre-signed mode for a principal or a witness: they attest and tap Done; the notary
+  /// signs. Web's `isPreSignedParty`.
+  bool get preSigned => role != 'enp' && (attestation?.isPreSigned ?? false);
 
   IenSignState copyWith({
     IenSignPhase? phase,
@@ -214,8 +251,13 @@ class IenSignState {
     bool? handingOff,
     bool? handOffFailed,
     Object? handOffError = _unset,
+    Object? signing = _unset,
+    Object? notice = _unset,
+    MeetingDocumentSigners? roster,
+    bool? rosterPolling,
   }) => IenSignState(
     phase: phase ?? this.phase,
+    role: role,
     opensAt: identical(opensAt, _unset) ? this.opensAt : opensAt as DateTime?,
     documentFileId: documentFileId ?? this.documentFileId,
     attestation: attestation ?? this.attestation,
@@ -241,6 +283,12 @@ class IenSignState {
     handOffError: identical(handOffError, _unset)
         ? this.handOffError
         : handOffError,
+    signing: identical(signing, _unset)
+        ? this.signing
+        : signing as IenSignReady?,
+    notice: identical(notice, _unset) ? this.notice : notice as IenSignNotice?,
+    roster: roster ?? this.roster,
+    rosterPolling: rosterPolling ?? this.rosterPolling,
   );
 }
 
@@ -272,6 +320,7 @@ class IenSignController extends Notifier<IenSignState> {
       _alive = false;
       _unlockTimer?.cancel();
       _poll?.cancel();
+      _rosterPoll?.cancel();
     });
     ref.listen<AsyncValue<DailyLiveness>>(dailyLivenessControllerProvider, (
       AsyncValue<DailyLiveness>? _,
@@ -281,6 +330,7 @@ class IenSignController extends Notifier<IenSignState> {
     });
     Future<void>.microtask(_load);
     return IenSignState(
+      role: args.role,
       liveness: _livenessFrom(ref.read(dailyLivenessControllerProvider)),
     );
   }
@@ -338,7 +388,7 @@ class IenSignController extends Notifier<IenSignState> {
 
   /// Re-reads everything after a failed load.
   void reload() {
-    state = const IenSignState();
+    state = IenSignState(role: args.role);
     _onLiveness(ref.read(dailyLivenessControllerProvider));
     unawaited(_load());
   }
@@ -510,7 +560,8 @@ class IenSignController extends Notifier<IenSignState> {
     }
   }
 
-  /// Records the statement, fetches the signing link and hands it on.
+  /// Records the statement, then either opens the signing page in the app (live) or
+  /// finishes (pre-signed).
   Future<void> continueToSigning() async {
     final IenSignState s = state;
     if (s.phase != IenSignPhase.ready || s.handingOff) return;
@@ -518,6 +569,7 @@ class IenSignController extends Notifier<IenSignState> {
       handingOff: true,
       handOffFailed: false,
       handOffError: null,
+      notice: null,
     );
     try {
       final SignerAttestation? attestation = s.attestation;
@@ -532,6 +584,16 @@ class IenSignController extends Notifier<IenSignState> {
               role: attestation.role!,
             );
       }
+      if (s.preSigned) {
+        // Nothing is signed on this page: the notary signs once every party has attested.
+        if (_alive) {
+          state = state.copyWith(
+            handingOff: false,
+            phase: IenSignPhase.attested,
+          );
+        }
+        return;
+      }
       final SigningStep step = await ref
           .read(ienSigningClientProvider)
           .appointmentSignUrl(
@@ -539,23 +601,21 @@ class IenSignController extends Notifier<IenSignState> {
             documentFileId: s.documentFileId,
             role: args.role,
           );
+      if (!_alive) return;
       if (!step.canOpen) {
-        if (_alive) {
-          state = state.copyWith(handingOff: false, handOffFailed: true);
-        }
+        state = state.copyWith(handingOff: false, handOffFailed: true);
         return;
       }
-      final bool opened = await ref.read(ienSignHandOffProvider)(
-        IenSignReady(
+      state = state.copyWith(
+        handingOff: false,
+        phase: IenSignPhase.signing,
+        signing: IenSignReady(
           appointmentId: args.appointmentId,
           documentFileId: s.documentFileId,
           role: args.role,
           signUrl: step.signUrl!,
         ),
       );
-      if (_alive) {
-        state = state.copyWith(handingOff: false, handOffFailed: !opened);
-      }
     } on Object catch (error) {
       if (_alive) {
         state = state.copyWith(
@@ -564,6 +624,197 @@ class IenSignController extends Notifier<IenSignState> {
           handOffError: error,
         );
       }
+    }
+  }
+
+  // ---- After the signing page (IEN-3) ------------------------------------------------
+
+  Timer? _rosterPoll;
+  int _rosterTicks = 0;
+  bool _reading = false;
+
+  IenSigningClient get _signing => ref.read(ienSigningClientProvider);
+
+  /// The signing page reached a return address the app can read.
+  ///
+  /// DocuSign says how it ended in an `event` parameter; only `signing_complete` is a
+  /// signature. Anything else that ends the page (DocOnChain's own finish page) carries no
+  /// verdict, so the server is asked, exactly as when the signer closes the page.
+  void onProviderReturn(String url) {
+    final DocusignReturn? ending = DocusignReturn.parse(url);
+    if (ending == null) {
+      unawaited(signingClosed());
+    } else {
+      unawaited(signingOutcome(ending.outcome));
+    }
+  }
+
+  /// The signing page said how it ended.
+  Future<void> signingOutcome(SigningOutcome outcome) async {
+    if (state.phase != IenSignPhase.signing) return;
+    switch (outcome) {
+      case SigningOutcome.signed:
+        await _recordSignature(providerConfirmed: true);
+      case SigningOutcome.declined:
+        // A refusal is a decision. mark-signed must not run against it.
+        _backToReady(IenSignNotice.declined);
+      case SigningOutcome.abandoned:
+        _backToReady(IenSignNotice.notRecorded);
+    }
+  }
+
+  /// The signer closed the page, or it ended with no verdict. Neither answer is assumed:
+  /// the server says whether a signature landed.
+  Future<void> signingClosed() async {
+    if (state.phase != IenSignPhase.signing) return;
+    await _reconcile();
+  }
+
+  /// The "Check again" action while confirming.
+  Future<void> checkSigned() async {
+    if (state.phase != IenSignPhase.confirming) return;
+    await _reconcile();
+  }
+
+  void _backToReady(IenSignNotice notice) {
+    _rosterPoll?.cancel();
+    state = state.copyWith(
+      phase: IenSignPhase.ready,
+      signing: null,
+      notice: notice,
+      rosterPolling: false,
+    );
+  }
+
+  /// Asks the server what landed; marks this signer signed when the provider has not
+  /// already told it.
+  Future<void> _reconcile() async {
+    state = state.copyWith(
+      phase: IenSignPhase.confirming,
+      signing: null,
+      notice: null,
+    );
+    final MeetingDocumentSigners? roster = await _readRoster(sync: true);
+    if (!_alive) return;
+    if (roster != null) {
+      if (await _settle(roster)) return;
+    }
+    await _recordSignature(providerConfirmed: false);
+  }
+
+  /// This signer's signature, told to the server. [providerConfirmed] is whether the
+  /// provider itself reported it (`signing_complete`); it decides what a refusal means.
+  Future<void> _recordSignature({required bool providerConfirmed}) async {
+    state = state.copyWith(
+      phase: IenSignPhase.confirming,
+      signing: null,
+      notice: null,
+    );
+    try {
+      await _signing.markSigned(
+        meetingId: args.appointmentId,
+        documentId: state.documentFileId,
+      );
+    } on Object {
+      if (!_alive) return;
+      if (providerConfirmed) {
+        // The signature exists; only the telling failed. Say that, and let the signer
+        // check again rather than sign a second time.
+        state = state.copyWith(notice: IenSignNotice.recordFailed);
+        await _readAndSettle();
+      } else {
+        // Not a claim that they signed: the server still says pending.
+        _backToReady(IenSignNotice.notRecorded);
+      }
+      return;
+    }
+    await _readAndSettle();
+  }
+
+  Future<void> _readAndSettle() async {
+    final MeetingDocumentSigners? roster = await _readRoster(sync: true);
+    if (!_alive) return;
+    if (roster != null && await _settle(roster)) return;
+    _startRosterPoll();
+  }
+
+  /// Acts on a roster: signed ends the page, a decline returns to the gate.
+  /// Returns whether the roster settled the page.
+  Future<bool> _settle(MeetingDocumentSigners roster) async {
+    state = state.copyWith(roster: roster);
+    if (await _selfSigned(roster)) {
+      _rosterPoll?.cancel();
+      state = state.copyWith(
+        phase: IenSignPhase.signed,
+        rosterPolling: false,
+        notice: null,
+      );
+      return true;
+    }
+    if (roster.declined) {
+      _backToReady(IenSignNotice.declined);
+      return true;
+    }
+    return false;
+  }
+
+  Future<MeetingDocumentSigners?> _readRoster({bool sync = false}) async {
+    try {
+      return await _signing.signers(
+        meetingId: args.appointmentId,
+        documentId: state.documentFileId,
+        awaitProviderSync: sync,
+      );
+    } on Object {
+      // A read that fails says nothing; the poll asks again.
+      return null;
+    }
+  }
+
+  /// This signer's row reads signed. Matched on the account id, then on the address.
+  Future<bool> _selfSigned(MeetingDocumentSigners roster) async {
+    UserProfile? profile;
+    try {
+      profile = await ref.read(currentProfileProvider.future);
+    } on Object {
+      profile = null;
+    }
+    if (profile == null) return false;
+    DocumentSigner? mine;
+    for (final DocumentSigner row in roster.signers) {
+      if (row.userId.isNotEmpty && row.userId == profile.id) mine = row;
+    }
+    mine ??= roster.forEmail(profile.email);
+    return mine?.turn == SignerTurn.signed;
+  }
+
+  void _startRosterPoll() {
+    _rosterPoll?.cancel();
+    _rosterTicks = 0;
+    state = state.copyWith(rosterPolling: true);
+    _rosterPoll = Timer.periodic(ref.read(ienSignPollIntervalProvider), (
+      Timer timer,
+    ) {
+      unawaited(_rosterTick(timer));
+    });
+  }
+
+  Future<void> _rosterTick(Timer timer) async {
+    if (!_alive || state.phase != IenSignPhase.confirming || _reading) {
+      return;
+    }
+    _reading = true;
+    try {
+      _rosterTicks++;
+      final MeetingDocumentSigners? roster = await _readRoster();
+      if (!_alive) return;
+      if (roster != null && await _settle(roster)) return;
+      if (_rosterTicks >= ienSignRosterPollLimit) {
+        timer.cancel();
+        state = state.copyWith(rosterPolling: false);
+      }
+    } finally {
+      _reading = false;
     }
   }
 }

@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// The in-person sign page, drawn from [IenSignState] (IEN-2).
@@ -23,6 +26,10 @@ class IenSignScreen extends StatelessWidget {
     required this.onStartLiveness,
     required this.onCheckLocation,
     required this.onContinue,
+    required this.onSigningReturn,
+    required this.onSigningOutcome,
+    required this.onSigningClosed,
+    required this.onCheckSigned,
   });
 
   final IenSignState state;
@@ -33,9 +40,31 @@ class IenSignScreen extends StatelessWidget {
   final VoidCallback onCheckLocation;
   final VoidCallback onContinue;
 
+  /// The in-app signing page reached an address that ends it (IEN-3).
+  final ValueChanged<String> onSigningReturn;
+  final ValueChanged<SigningOutcome> onSigningOutcome;
+  final VoidCallback onSigningClosed;
+  final VoidCallback onCheckSigned;
+
   @override
   Widget build(BuildContext context) {
     final AppL10n l10n = context.l10n;
+    final IenSignReady? signing = state.signing;
+    if (state.phase == IenSignPhase.signing && signing != null) {
+      // The provider's page owns the whole screen, as the video room's sheet does. Its own
+      // close button is the way out, and it reconciles with the server rather than
+      // assuming either answer.
+      return Scaffold(
+        body: SessionSigningSheet(
+          key: const Key('ien-sign-provider'),
+          signUrl: signing.signUrl,
+          refusal: null,
+          onClose: onSigningClosed,
+          onOutcome: onSigningOutcome,
+          onProviderReturn: onSigningReturn,
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -101,13 +130,133 @@ class IenSignScreen extends StatelessWidget {
         );
       case IenSignPhase.checking:
       case IenSignPhase.ready:
+      case IenSignPhase.signing:
         return _checks(context, l10n);
+      case IenSignPhase.confirming:
+        return _confirming(context, l10n);
+      case IenSignPhase.signed:
+        return _signed(context, l10n);
+      case IenSignPhase.attested:
+        return _Notice(
+          key: const Key('ien-sign-attested'),
+          title: l10n.ienSignAttestedTitle,
+          body: l10n.ienSignAttestedBody,
+          action: QButton.primary(
+            key: const Key('ien-sign-attested-done'),
+            label: l10n.ienSignDone,
+            onPressed: onBack,
+            analyticsAction: 'ien_sign_attested_done',
+          ),
+        );
     }
+  }
+
+  /// Why the signer is back at the gate, or waiting on the server (IEN-3).
+  String? _noticeText(AppL10n l10n) => switch (state.notice) {
+    IenSignNotice.notRecorded => l10n.vidSignNotRecorded,
+    IenSignNotice.declined => l10n.vidSignDeclinedByParty,
+    IenSignNotice.recordFailed => l10n.vidSignMarkFailed,
+    null => null,
+  };
+
+  Widget _confirming(BuildContext context, AppL10n l10n) {
+    final ThemeData theme = Theme.of(context);
+    final String? notice = _noticeText(l10n);
+    return SingleChildScrollView(
+      padding: AppLayout.pagePadding,
+      child: QReadableWidth(
+        child: Column(
+          key: const Key('ien-sign-confirming'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.ienSignConfirmingTitle,
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.ienSignConfirmingBody, style: theme.textTheme.bodyLarge),
+            if (notice != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              QStatusBadge(
+                key: const Key('ien-sign-notice'),
+                label: notice,
+                tone: QStatusTone.error,
+                wordSafe: true,
+              ),
+            ],
+            if (state.rosterPolling) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              CircularProgressIndicator(
+                semanticsLabel: l10n.ienSignConfirmingTitle,
+              ),
+            ],
+            if (state.roster != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _Roster(roster: state.roster!),
+            ],
+            if (!state.rosterPolling) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              QButton.primary(
+                key: const Key('ien-sign-check-signed'),
+                label: l10n.ienSignCheckAgain,
+                onPressed: onCheckSigned,
+                analyticsAction: 'ien_sign_check_signed',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The end of the live path: this signer's row reads signed.
+  ///
+  /// **PAL-136 seam.** The notarial book entry and the sealed PDF follow here. Add the
+  /// next step as a card above the Done button; the roster already carries
+  /// `notarizedPdfReady` and the document password for it.
+  Widget _signed(BuildContext context, AppL10n l10n) {
+    final ThemeData theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: AppLayout.pagePadding,
+      child: QReadableWidth(
+        child: Column(
+          key: const Key('ien-sign-signed'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.ienSignSignedTitle,
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(l10n.ienSignSignedBody, style: theme.textTheme.bodyLarge),
+            if (state.roster != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.md),
+              _Roster(roster: state.roster!),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            QButton.primary(
+              key: const Key('ien-sign-signed-done'),
+              label: l10n.ienSignDone,
+              onPressed: onBack,
+              analyticsAction: 'ien_sign_signed_done',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _checks(BuildContext context, AppL10n l10n) {
     final ThemeData theme = Theme.of(context);
     final bool ready = state.phase == IenSignPhase.ready;
+    final bool preSigned = state.preSigned;
+    final String? notice = _noticeText(l10n);
     return SingleChildScrollView(
       padding: AppLayout.pagePadding,
       child: QReadableWidth(
@@ -152,11 +301,22 @@ class IenSignScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      l10n.ienSignReadyBody,
+                      preSigned
+                          ? l10n.ienSignPreSignedReadyBody
+                          : l10n.ienSignReadyBody,
                       style: theme.textTheme.bodyMedium,
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (notice != null) ...<Widget>[
+              QStatusBadge(
+                key: const Key('ien-sign-notice'),
+                label: notice,
+                tone: QStatusTone.error,
+                wordSafe: true,
               ),
               const SizedBox(height: AppSpacing.md),
             ],
@@ -176,7 +336,7 @@ class IenSignScreen extends StatelessWidget {
             ],
             QButton.primary(
               key: const Key('ien-sign-continue'),
-              label: l10n.ienSignContinue,
+              label: preSigned ? l10n.ienSignDone : l10n.ienSignContinue,
               onPressed: ready ? onContinue : null,
               disabledReason: ready ? null : l10n.ienSignContinueDisabled,
               isLoading: state.handingOff,
@@ -599,6 +759,97 @@ class _TickControl extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The signer list for the document: who is on it and who has signed (IEN-3).
+///
+/// Read from `GET …/signers`, never worked out here. Each row is one control to a screen
+/// reader, naming the person, their capacity and where they stand.
+class _Roster extends StatelessWidget {
+  const _Roster({required this.roster});
+
+  final MeetingDocumentSigners roster;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return QCard(
+      key: const Key('ien-sign-roster'),
+      tone: QCardTone.neutral,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.ienSignRosterTitle,
+              style: theme.textTheme.titleMedium,
+            ),
+          ),
+          if (roster.totalCount > 0) ...<Widget>[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.vidSignProgress(roster.signedCount, roster.totalCount),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+          for (final DocumentSigner row in roster.signers) ...<Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            _RosterRow(row: row),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RosterRow extends StatelessWidget {
+  const _RosterRow({required this.row});
+
+  final DocumentSigner row;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    final String role = switch (row.role) {
+      'notary' => l10n.ienSignRoleNotary,
+      'principal' => l10n.enbRolePrincipal,
+      'witness' => l10n.enbRoleWitness,
+      _ => '',
+    };
+    final bool signed = row.turn == SignerTurn.signed;
+    final String status = signed
+        ? l10n.ienSignRosterSigned
+        : l10n.ienSignRosterWaiting;
+    final String name = row.displayName.isEmpty ? row.email : row.displayName;
+    return Semantics(
+      container: true,
+      label: '$name, $role, $status',
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(name, style: theme.textTheme.bodyLarge),
+                if (role.isNotEmpty)
+                  Text(role, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          QStatusBadge(
+            label: status,
+            tone: signed ? QStatusTone.success : QStatusTone.inProgress,
+          ),
+        ],
       ),
     );
   }

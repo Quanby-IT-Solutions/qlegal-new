@@ -1,3 +1,4 @@
+import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
@@ -332,9 +333,15 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onStartLiveness: _noop,
       onCheckLocation: _noop,
       onContinue: _noop,
+      onSigningReturn: _ignoreString,
+      onSigningOutcome: _ignoreOutcome,
+      onSigningClosed: _noop,
+      onCheckSigned: _noop,
     ),
   ),
 ];
+
+void _ignoreOutcome(SigningOutcome _) {}
 
 class _PackEmailVerifier implements EmailVerifier {
   @override

@@ -14159,6 +14159,78 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Finish the steps above first.'**
   String get ienSignContinueDisabled;
+
+  /// IEN-3 (PAL-135) — Primary action that finishes the in-person sign page (pre-signed mode, and the signed end state).
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get ienSignDone;
+
+  /// IEN-3 (PAL-135) — Ready state body when the document was signed before the session.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary signs this document. Confirm your statement and tap Done.'**
+  String get ienSignPreSignedReadyBody;
+
+  /// IEN-3 (PAL-135) — End state heading in pre-signed mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Your statement is recorded'**
+  String get ienSignAttestedTitle;
+
+  /// IEN-3 (PAL-135) — End state body in pre-signed mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. Your notary can sign and seal the document once every party has confirmed. You will get the notarial book link by email and in Messages.'**
+  String get ienSignAttestedBody;
+
+  /// IEN-3 (PAL-135) — Heading while the page checks that this signer's signature was recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your signature'**
+  String get ienSignConfirmingTitle;
+
+  /// IEN-3 (PAL-135) — Body while the page checks the signer list.
+  ///
+  /// In en, this message translates to:
+  /// **'We are checking that your signature was recorded. This takes a moment.'**
+  String get ienSignConfirmingBody;
+
+  /// IEN-3 (PAL-135) — End state heading once this signer's row reads signed.
+  ///
+  /// In en, this message translates to:
+  /// **'You signed'**
+  String get ienSignSignedTitle;
+
+  /// IEN-3 (PAL-135) — End state body once signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your signature is recorded. Your notary completes the notarisation next.'**
+  String get ienSignSignedBody;
+
+  /// IEN-3 (PAL-135) — Heading of the signer list.
+  ///
+  /// In en, this message translates to:
+  /// **'Who has signed'**
+  String get ienSignRosterTitle;
+
+  /// IEN-3 (PAL-135) — Status of a signer who has signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed'**
+  String get ienSignRosterSigned;
+
+  /// IEN-3 (PAL-135) — Status of a signer who has not signed yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get ienSignRosterWaiting;
+
+  /// IEN-3 (PAL-135) — Capacity label for the notary in the signer list.
+  ///
+  /// In en, this message translates to:
+  /// **'Notary'**
+  String get ienSignRoleNotary;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
