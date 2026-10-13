@@ -217,6 +217,9 @@ void main() {
       final media = _ControlledMedia();
       await tester.pumpWidget(lobby(_Routes(), media: media));
       await tester.pump();
+      // IEN-1: the lobby reads the appointment before it starts any check, so the first
+      // prompt arrives one read later than it used to.
+      await tester.pump(const Duration(milliseconds: 10));
       expect(media.cameras, 1);
       expect(media.microphones, 0);
       media.cameraAnswer.complete(

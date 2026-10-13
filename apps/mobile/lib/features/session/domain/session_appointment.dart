@@ -1,4 +1,6 @@
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/session/domain/session_path.dart';
 
 /// What the session needs to know about its appointment that the lobby check does not say
 /// (CON-8).
@@ -21,6 +23,10 @@ class SessionAppointment {
     this.durationMinutes,
     this.status,
     this.signerSlots = const <String, DateTime>{},
+    this.sessionMode,
+    this.clientAppearance,
+    this.clientId,
+    this.enpId,
   });
 
   /// What a failed or unreadable read resolves to.
@@ -34,6 +40,34 @@ class SessionAppointment {
   /// When each signer is scheduled to sign, by role (`sessionSignerSlots`): `enp`,
   /// `principal` or `witness`. Empty when the booking names no per-signer time.
   final Map<String, DateTime> signerSlots;
+
+  /// `sessionMode` (IEN-1); null when the read did not carry one.
+  final SessionMode? sessionMode;
+
+  /// `clientAppearanceMode`: the booking client's hybrid appearance. Null outside hybrid.
+  final SignerAppearance? clientAppearance;
+
+  /// The booking client and the notary, for naming the viewer's role and appearance.
+  final String? clientId;
+  final String? enpId;
+
+  /// The viewer's appearance in a hybrid session: the booking client's own, otherwise
+  /// unstated (web: `viewerIsHybridIenBookingClient` compares the viewer with `clientId`).
+  SignerAppearance? appearanceOf(String? viewerUserId) =>
+      viewerUserId != null && viewerUserId == clientId
+      ? clientAppearance
+      : null;
+
+  /// Where [viewerUserId] is taken: the one decision every entry to the lobby asks.
+  SessionPath pathFor(String? viewerUserId) =>
+      sessionPathFor(sessionMode, appearance: appearanceOf(viewerUserId));
+
+  /// The signer role the in-person page opens as: web's `resolveIenSignPathFromLobby`.
+  String signerRoleOf(String? viewerUserId) {
+    if (viewerUserId != null && viewerUserId == enpId) return 'enp';
+    if (viewerUserId != null && viewerUserId == clientId) return 'principal';
+    return 'witness';
+  }
 
   /// How long before a signer's slot the in-person sign page opens. The server's own
   /// rule (`ien_sign_schedule_not_open`); the page asks again on the server when it opens.
@@ -99,6 +133,12 @@ class SessionAppointment {
     };
     return SessionAppointment(
       signerSlots: signerSlots,
+      sessionMode: SessionMode.fromWire(
+        json['sessionMode'] is String ? json['sessionMode']! as String : null,
+      ),
+      clientAppearance: SignerAppearance.fromWire(json['clientAppearanceMode']),
+      clientId: json['clientId'] is String ? json['clientId']! as String : null,
+      enpId: json['enpId'] is String ? json['enpId']! as String : null,
       purpose: AppointmentPurpose.fromWire(
         json['appointmentPurpose'] is String
             ? json['appointmentPurpose']! as String

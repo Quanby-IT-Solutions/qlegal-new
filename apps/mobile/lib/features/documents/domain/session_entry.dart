@@ -1,5 +1,6 @@
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
+import 'package:mobile/features/session/domain/session_path.dart';
 
 /// Where a live appointment actually takes the client (NPR-3).
 ///
@@ -68,12 +69,17 @@ class AppointmentEntry {
     SigningPlan plan = const SigningPlan.unstated(),
     List<String> childAppointmentIds = const <String>[],
     String? selfAppointmentId,
+    SignerAppearance? appearance,
   }) {
-    final SessionEntry entry = switch (sessionMode) {
-      null => SessionEntry.unknown,
-      final SessionMode mode when mode.usesVideoMeeting =>
-        SessionEntry.videoLobby,
-      _ => SessionEntry.inPersonSigning,
+    // IEN-1: the same decision as the lobby and the notifications. A hybrid session whose
+    // viewer appears in person used to read as video here.
+    final SessionEntry entry = switch (sessionPathFor(
+      sessionMode,
+      appearance: appearance,
+    )) {
+      SessionPath.unknown => SessionEntry.unknown,
+      SessionPath.videoLobby => SessionEntry.videoLobby,
+      SessionPath.inPerson => SessionEntry.inPersonSigning,
     };
 
     // In-person never splits into child meetings: there is no room to split. The signing

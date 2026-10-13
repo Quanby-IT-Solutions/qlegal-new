@@ -29,6 +29,7 @@ import 'package:mobile/features/documents/data/upload_manager.dart';
 import 'package:mobile/features/documents/data/http_document_source.dart';
 import 'package:mobile/features/documents/data/resumable_uploader.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
@@ -284,7 +285,9 @@ class DocumentListRoute extends ConsumerWidget {
     DocumentSummary document,
   ) async {
     final AppL10n l10n = context.l10n;
-    final AppointmentEntry entry = document.sessionEntry;
+    final AppointmentEntry entry = document.sessionEntryFor(
+      ref.read(currentUserProvider)?.id,
+    );
 
     if (entry.entry == SessionEntry.unknown) {
       _say(context, l10n.apptEntryUnknown);

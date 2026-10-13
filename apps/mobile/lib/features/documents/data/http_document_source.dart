@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
+import 'package:mobile/features/session/domain/session_path.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -281,6 +282,8 @@ class HttpDocumentSource implements DocumentSource {
       // four arrived on every appointment and none of them reached the list, so every
       // live row went to the lobby and a pure in-person client waited in an empty room.
       sessionMode: SessionMode.fromWire(json['sessionMode'] as String?),
+      clientAppearance: SignerAppearance.fromWire(json['clientAppearanceMode']),
+      clientId: _nonEmpty(json['clientId']),
       plan: SigningPlan.fromJson(json),
       parentAppointmentId: json['parentAppointmentId'] as String?,
       childAppointmentIds: <String>[

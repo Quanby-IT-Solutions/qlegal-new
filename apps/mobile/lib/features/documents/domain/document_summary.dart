@@ -1,5 +1,6 @@
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
+import 'package:mobile/features/session/domain/session_path.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
@@ -36,6 +37,8 @@ class DocumentSummary {
     this.kind = DocumentRowKind.unknown,
     this.offerCount = 0,
     this.sessionMode,
+    this.clientAppearance,
+    this.clientId,
     this.plan = const SigningPlan.unstated(),
     this.parentAppointmentId,
     this.childAppointmentIds = const <String>[],
@@ -83,6 +86,12 @@ class DocumentSummary {
   /// in an office. Null where the row is not an appointment, or where an older server sent
   /// none, which resolves to [SessionEntry.unknown] rather than to a guess.
   final SessionMode? sessionMode;
+
+  /// Hybrid only: the booking client's `clientAppearanceMode`, and the client it belongs
+  /// to (IEN-1). Whose appearance it is matters: it is the viewer's only when the viewer
+  /// is that client.
+  final SignerAppearance? clientAppearance;
+  final String? clientId;
 
   /// The signing arrangement, which decides shared-versus-split REN (NPR-3).
   final SigningPlan plan;
@@ -157,13 +166,21 @@ class DocumentSummary {
   ///
   /// One rule, resolved once, so the list and the lobby cannot disagree about which room
   /// this client belongs in.
-  AppointmentEntry get sessionEntry => AppointmentEntry.resolve(
-    appointmentId: id,
-    sessionMode: sessionMode,
-    plan: plan,
-    childAppointmentIds: childAppointmentIds,
-    selfAppointmentId: selfAppointmentId,
-  );
+  AppointmentEntry get sessionEntry => sessionEntryFor(null);
+
+  /// [sessionEntry] for a known viewer: a hybrid row takes the in-person path when this
+  /// viewer is the booking client and chose to appear in person (IEN-1).
+  AppointmentEntry sessionEntryFor(String? viewerUserId) =>
+      AppointmentEntry.resolve(
+        appointmentId: id,
+        sessionMode: sessionMode,
+        appearance: viewerUserId != null && viewerUserId == clientId
+            ? clientAppearance
+            : null,
+        plan: plan,
+        childAppointmentIds: childAppointmentIds,
+        selfAppointmentId: selfAppointmentId,
+      );
 
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({

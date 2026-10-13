@@ -25,7 +25,9 @@ import 'package:mobile/features/session/data/lobby_preview.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/data/location_pipeline.dart';
 import 'package:mobile/features/session/data/public_egress_probe.dart';
+import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
+import 'package:mobile/features/session/domain/session_path.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
@@ -157,6 +159,11 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   bool _checking = false;
   bool _returningFromSettings = false;
 
+  /// True until the appointment has said which path this viewer takes (IEN-1). While it is
+  /// set the lobby draws nothing and has started nothing: an in-person appointment must be
+  /// able to leave without a camera, microphone, liveness or location prompt having fired.
+  bool _resolvingPath = false;
+
   /// What the device test can show, and whether it has been run (`WN-280`).
   LobbyPreviewState _preview = const LobbyPreviewState();
   StreamSubscription<LobbyPreviewState>? _previewChanges;
@@ -249,6 +256,35 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _previewDevice = ref.read(lobbyPreviewProvider);
+    final String? id = widget.appointmentId;
+    if (id == null || id.isEmpty) {
+      unawaited(_runChecks().then((_) => _afterChecks()));
+    } else {
+      _resolvingPath = true;
+      unawaited(_resolvePath(id));
+    }
+  }
+
+  /// IEN-1 — the lobby's door. Asks which path the viewer takes **before any check starts**
+  /// and sends an in-person appointment to the in-person sign page instead.
+  ///
+  /// **Here rather than at each caller**, because a notification (local or sent by the
+  /// server), a link in a message and a stale route all arrive at this one screen, and
+  /// only the lobby is common to them. An unknown or failed read keeps the lobby: the
+  /// notary's room is where every appointment went before the mode was read.
+  Future<void> _resolvePath(String id) async {
+    final SessionAppointment appointment = await ref.read(
+      sessionAppointmentProvider(id).future,
+    );
+    if (!mounted) return;
+    final String? viewer = ref.read(currentUserProvider)?.id;
+    if (appointment.pathFor(viewer) == SessionPath.inPerson) {
+      context.pushReplacement(
+        AppRoutes.ienSignFor(id, role: appointment.signerRoleOf(viewer)),
+      );
+      return;
+    }
+    setState(() => _resolvingPath = false);
     unawaited(_runChecks().then((_) => _afterChecks()));
   }
 
@@ -616,7 +652,10 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
   /// screen telling them they were ready.
   Future<void> _refreshLiveness() async {
     final String? id = widget.appointmentId;
-    if (id == null) return;
+    // IEN-1: nothing of the lobby runs until the path is known, and never for an
+    // in-person appointment that is leaving. This is reachable from outside the screen
+    // (the daily-liveness listener in `build`), so the guard sits here.
+    if (id == null || _resolvingPath) return;
     final CheckResult result = await _liveness();
     if (!mounted) return;
     setState(() => _readiness = _readiness.replacing(result));
@@ -972,6 +1011,17 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
       if (previous?.value?.isComplete == resolved.isComplete) return;
       unawaited(_refreshLiveness());
     });
+
+    if (_resolvingPath) {
+      return Scaffold(
+        body: Center(
+          child: Semantics(
+            label: context.l10n.shellLoadingLabel,
+            child: const CircularProgressIndicator(),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SessionLobbyScreen(
