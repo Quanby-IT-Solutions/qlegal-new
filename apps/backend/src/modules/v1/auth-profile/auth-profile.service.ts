@@ -808,6 +808,7 @@ export class AuthProfileService {
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
+				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,

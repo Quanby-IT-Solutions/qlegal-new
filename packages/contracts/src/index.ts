@@ -148,6 +148,10 @@ export type {
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
+	SubmitExternalQuotePayment,
+	ConfirmExternalQuotePayment,
+	RejectExternalQuotePayment,
+	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
@@ -419,6 +423,7 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export * from "./modules/v1/shared/external-payment.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -994,9 +999,13 @@ export type {
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
+	AdminExternalTokenPurchaseFilterEnum,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	ExternalTokenPurchaseSummarySchema,
 	SessionTokenChargePreviewSchema,
+	SubmitExternalTokenPurchaseProofInputSchema,
+	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
@@ -1076,9 +1085,20 @@ export type {
 	WarehouseTokenLedgerEntry,
 } from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export type {
+	AdminExternalTokenPurchase,
+	AdminExternalTokenPurchaseFilter,
+	AdminListExternalTokenPurchasesInput,
+	AdminListExternalTokenPurchasesResult,
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,
+	ExternalTokenPurchaseProofStatus,
+	ExternalTokenPurchaseProofUrl,
+	ExternalTokenPurchaseSummary,
+	OpenExternalTokenPurchase,
+	RejectExternalTokenPurchaseInput,
 	SessionTokenChargePreview,
+	SubmitExternalTokenPurchaseProofInput,
+	TokenPurchaseChannel,
 	TokenApplyToQuoteInput,
 	TokenApplyToQuoteResult,
 	TokenBalance,

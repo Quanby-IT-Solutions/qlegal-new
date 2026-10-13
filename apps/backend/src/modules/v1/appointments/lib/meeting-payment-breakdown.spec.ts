@@ -1,3 +1,4 @@
+import { isExternalPaymentIntent } from "../../quote-external-payment/external-quote-payment-state"
 import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
 import {
 	computeCashMeetingPaymentBreakdown,
@@ -210,5 +211,18 @@ describe("₱0 notarial quote", () => {
 		expect(breakdown.processingFeePhp).toBe(0)
 		expect(breakdown.vatPhp).toBe(0)
 		expect(breakdown.totalPhp).toBe(0)
+	})
+})
+
+describe("direct-to-ENP (external) receipt breakdown", () => {
+	it("matches the quote amount with no AltPayNet processing fee", () => {
+		const external = { provider: "external" } as const
+		const receipt = computeMeetingPaymentBreakdown(1_000, {
+			includeProcessingFee: !isExternalPaymentIntent(external),
+		})
+		const card = computeMeetingPaymentBreakdown(1_000)
+		expect(receipt.processingFeePhp).toBe(0)
+		expect(card.processingFeePhp).toBeGreaterThan(0)
+		expect(receipt.totalPhp).toBeLessThan(card.totalPhp)
 	})
 })
