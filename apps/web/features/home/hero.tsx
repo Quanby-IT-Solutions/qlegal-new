@@ -145,7 +145,7 @@ export function Hero({
 													: "Go to dashboard"}
 									</Link>
 									<Link
-										href={"/book-appointments" as Route}
+										href="https://notario.ph/consultation"
 										className={cn(
 											buttonVariants({ variant: "outline", size: "lg" }),
 											"h-12 w-full gap-3 px-6 text-base sm:w-auto sm:text-lg"

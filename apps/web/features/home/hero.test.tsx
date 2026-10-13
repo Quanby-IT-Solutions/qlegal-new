@@ -16,7 +16,7 @@ describe("Hero", () => {
 		render(<Hero isLoggedIn />)
 		const dashboard = screen.getByRole("link", { name: "Go to dashboard" })
 		const booking = screen.getByRole("link", { name: "Book Notarization" })
-		expect(booking).toHaveAttribute("href", "/book-appointments")
+		expect(booking).toHaveAttribute("href", "https://notario.ph/consultation")
 		expect(booking.querySelector("img")).toHaveAttribute(
 			"src",
 			expect.stringContaining("notarioph-icon.png")
