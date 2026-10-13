@@ -10665,6 +10665,10 @@
   "@ienSignPresenceTitle": {
     "description": "IEN-2 (PAL-134) — Heading of the presence step."
   },
+  "ienSignPresenceTitleNotary": "At your signing location",
+  "@ienSignPresenceTitleNotary": {
+    "description": "IEN-8 (PAL-140) — Heading of the presence step when the notary is the one checking in."
+  },
   "ienSignPresenceRecording": "Recording your presence",
   "@ienSignPresenceRecording": {
     "description": "IEN-2 (PAL-134) — Capture request is in flight."
@@ -10728,6 +10732,10 @@
   "ienSignReadyBody": "Your notary can see you are here. You can sign now.",
   "@ienSignReadyBody": {
     "description": "IEN-2 (PAL-134) — Ready state body."
+  },
+  "ienSignReadyBodyNotary": "You are at your signing location. You can sign and seal now.",
+  "@ienSignReadyBodyNotary": {
+    "description": "IEN-8 (PAL-140) — Ready state body when the notary is the one checking in."
   },
   "ienSignContinue": "Continue to signing",
   "@ienSignContinue": {

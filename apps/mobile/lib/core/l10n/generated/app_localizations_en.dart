@@ -8265,6 +8265,9 @@ class AppL10nEn extends AppL10n {
   String get ienSignPresenceTitle => 'Near your notary';
 
   @override
+  String get ienSignPresenceTitleNotary => 'At your signing location';
+
+  @override
   String get ienSignPresenceRecording => 'Recording your presence';
 
   @override
@@ -8311,6 +8314,10 @@ class AppL10nEn extends AppL10n {
   @override
   String get ienSignReadyBody =>
       'Your notary can see you are here. You can sign now.';
+
+  @override
+  String get ienSignReadyBodyNotary =>
+      'You are at your signing location. You can sign and seal now.';
 
   @override
   String get ienSignContinue => 'Continue to signing';
@@ -17458,6 +17465,10 @@ class AppL10nEnXa extends AppL10nEn {
   String get ienSignPresenceTitle => '«Ñéář ÿôûř ñôţářÿ ng ang»';
 
   @override
+  String get ienSignPresenceTitleNotary =>
+      '«Áţ ÿôûř šîğñîñğ ļôçáţîôñ ng ang mga»';
+
+  @override
   String get ienSignPresenceRecording => '«Řéçôřðîñğ ÿôûř přéšéñçé ng ang mga»';
 
   @override
@@ -17504,6 +17515,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ienSignReadyBody =>
       '«Ÿôûř ñôţářÿ çáñ šéé ÿôû ářé ĥéřé. Ÿôû çáñ šîğñ ñôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get ienSignReadyBodyNotary =>
+      '«Ÿôû ářé áţ ÿôûř šîğñîñğ ļôçáţîôñ. Ÿôû çáñ šîğñ áñð šéáļ ñôŵ. ng ang mga sa ay at ito»';
 
   @override
   String get ienSignContinue => '«Çôñţîñûé ţô šîğñîñğ ng ang mga»';

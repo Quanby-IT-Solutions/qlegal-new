@@ -327,6 +327,27 @@ void main() {
   });
 
   group('IEN8 — the notary opens the same page as the notary', () {
+    pageTest('the notary is not told to stand near a notary', (
+      WidgetTester tester,
+    ) async {
+      await pumpToReady(tester, role: 'enp');
+
+      expect(find.text(l10n.ienSignPresenceTitleNotary), findsOneWidget);
+      expect(find.text(l10n.ienSignReadyBodyNotary), findsOneWidget);
+      expect(find.text(l10n.ienSignPresenceTitle), findsNothing);
+      expect(find.text(l10n.ienSignReadyBody), findsNothing);
+    });
+
+    pageTest('a client still reads the client wording', (
+      WidgetTester tester,
+    ) async {
+      await pumpToReady(tester);
+
+      expect(find.text(l10n.ienSignPresenceTitle), findsOneWidget);
+      expect(find.text(l10n.ienSignReadyBody), findsOneWidget);
+      expect(find.text(l10n.ienSignPresenceTitleNotary), findsNothing);
+    });
+
     pageTest('the sign link is asked for with role=enp', (
       WidgetTester tester,
     ) async {

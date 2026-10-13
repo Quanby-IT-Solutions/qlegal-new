@@ -14070,6 +14070,12 @@ abstract class AppL10n {
   /// **'Near your notary'**
   String get ienSignPresenceTitle;
 
+  /// IEN-8 (PAL-140) — Heading of the presence step when the notary is the one checking in.
+  ///
+  /// In en, this message translates to:
+  /// **'At your signing location'**
+  String get ienSignPresenceTitleNotary;
+
   /// IEN-2 (PAL-134) — Capture request is in flight.
   ///
   /// In en, this message translates to:
@@ -14141,6 +14147,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your notary can see you are here. You can sign now.'**
   String get ienSignReadyBody;
+
+  /// IEN-8 (PAL-140) — Ready state body when the notary is the one checking in.
+  ///
+  /// In en, this message translates to:
+  /// **'You are at your signing location. You can sign and seal now.'**
+  String get ienSignReadyBodyNotary;
 
   /// IEN-2 (PAL-134) — Primary action once the gate is open.
   ///

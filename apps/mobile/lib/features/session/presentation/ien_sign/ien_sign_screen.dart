@@ -419,6 +419,8 @@ class IenSignScreen extends StatelessWidget {
                     Text(
                       preSigned
                           ? l10n.ienSignPreSignedReadyBody
+                          : state.role == 'enp'
+                          ? l10n.ienSignReadyBodyNotary
                           : l10n.ienSignReadyBody,
                       style: theme.textTheme.bodyMedium,
                     ),
@@ -686,7 +688,9 @@ class IenSignScreen extends StatelessWidget {
 
     return _Step(
       key: const Key('ien-sign-presence'),
-      title: l10n.ienSignPresenceTitle,
+      title: state.role == 'enp'
+          ? l10n.ienSignPresenceTitleNotary
+          : l10n.ienSignPresenceTitle,
       badge: open
           ? QStatusBadge(
               label: l10n.ienSignReadyTitle,
