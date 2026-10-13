@@ -1507,13 +1507,15 @@ export class MeetingSignersService {
 
 		const projectUuid = qs.doconchainProjectUuid!.trim()
 
-		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
-			apt.id,
-			documentId,
-			projectUuid,
-			enp.email,
-			apt.enpUserId
-		)
+		const dcCompleted =
+			qs.status === "completed" ||
+			(await this.syncMeetingSignaturesFromDoconchain(
+				apt.id,
+				documentId,
+				projectUuid,
+				enp.email,
+				apt.enpUserId
+			))
 
 		if (this.dcDeclinedDocs.has(`${apt.id}:${documentId}`)) {
 			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
@@ -1567,22 +1569,9 @@ export class MeetingSignersService {
 			}
 		}
 
-		const projectUuidForSync = qs.doconchainProjectUuid!.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			quickResolve: true,
-			beforeResolveAttempt:
-				enp?.email && projectUuidForSync
-					? async () => {
-							await this.syncMeetingSignaturesFromDoconchain(
-								apt.id,
-								documentId,
-								projectUuidForSync,
-								enp.email!,
-								apt.enpUserId
-							)
-						}
-					: undefined,
 		})
 	}
 

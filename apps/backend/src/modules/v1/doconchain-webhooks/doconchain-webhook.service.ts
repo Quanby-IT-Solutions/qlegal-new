@@ -17,6 +17,7 @@ import {
 	mapDoconchainEventToQuicksignStatus,
 	parseDoconchainWebhookPayload,
 	readHeader,
+	readSignatureHeader,
 	verifyDoconchainWebhookSignature,
 	type DoconchainWebhookSigningMode,
 	type QuicksignLocalStatus,
@@ -41,9 +42,7 @@ export class DoconchainWebhookService implements OnModuleInit {
 		if (!secret) {
 			throw new UnauthorizedException("DocOnChain webhook is not configured")
 		}
-		const signatureHeaderName =
-			env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER?.trim() || "x-doconchain-signature"
-		const signature = readHeader(headers, signatureHeaderName)
+		const signature = readSignatureHeader(headers, env.DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER)
 		if (!signature) {
 			throw new UnauthorizedException("Missing DocOnChain webhook signature")
 		}
