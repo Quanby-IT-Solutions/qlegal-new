@@ -167,6 +167,11 @@ const LiveKitRoomBoundary = dynamic(
 	{ ssr: false }
 )
 
+/** The no-show prompts are narrow and the cancel label is long, so stack the buttons full width. */
+const NO_SHOW_PROMPT_FOOTER_CLASS = "sm:flex-col-reverse"
+const NO_SHOW_CANCEL_ACTION_CLASS =
+	"bg-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90 h-auto min-h-8 whitespace-normal text-white"
+
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
 	error,
@@ -231,7 +236,7 @@ export function AppointmentMeetingConnectionIssueDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 flex-row items-center justify-between gap-3 border-t px-6 pb-6 pt-4">
+				<DialogFooter className="mx-0 mb-0 w-full flex-row flex-wrap items-center justify-between gap-3 border-t px-6 pb-6 pt-4">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
@@ -2304,12 +2309,13 @@ export function AppointmentMeetingContent({
 								full to their wallet.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyClientNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()
@@ -2404,12 +2410,13 @@ export function AppointmentMeetingContent({
 								another notary at no cancellation fee.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyEnpNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()

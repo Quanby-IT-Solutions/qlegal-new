@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm"
 
 import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 import {
@@ -16,13 +16,14 @@ import type { ActiveWorkspace } from "@/common/session/qlegal-session.types"
 import { billerooUpsertCompanies } from "./billeroo-company"
 import {
 	allocateBillerooCompanyCode,
-	allocateBillerooFirmCompanyCode,
 	billerooContactFromPhoneE164,
+	billerooEnpCodeSeed,
 	billerooEnpDisplayName,
+	billerooFirmCodeSeed,
 	billerooMerchantReferenceFromIntentId,
 	isAllocatedEnpBillerooCompanyCode,
-	isAllocatedFirmBillerooCompanyCode,
 	normalizeBillerooPhoneE164,
+	pickBillerooCompanyCode,
 	shouldUseFirmBillerooCompany,
 	splitBillerooDisplayName,
 } from "./billeroo-mapping"
@@ -52,6 +53,10 @@ export type BillerooPurchaseForTokenIntent = {
 	totalAmount: number
 	merchantReference: string
 }
+
+type OwnedBillerooCompany = EnsuredBillerooCompany & { owner: "enp" | "firm" }
+
+type BillerooCompanyCodeOwner = { kind: "enp"; userId: string } | { kind: "firm"; subOrgId: string }
 
 export type EnsureBillerooCompanyOpts = {
 	activeContext?: ActiveWorkspace | null
@@ -159,13 +164,9 @@ export class BillerooService {
 					tolerateUpsertFailure: true,
 				})
 			: await this.ensureEnpCompany(enpUserId, buyer, { tolerateUpsertFailure: true })
-		const isFirm =
-			Boolean(firmSubOrgId) &&
-			company.companyCode === allocateBillerooFirmCompanyCode(firmSubOrgId!)
 		return {
 			...company,
-			owner: isFirm ? "firm" : "enp",
-			firmSubOrgId: isFirm ? firmSubOrgId : null,
+			firmSubOrgId: company.owner === "firm" ? firmSubOrgId : null,
 		}
 	}
 
@@ -176,21 +177,14 @@ export class BillerooService {
 	): Promise<EnsuredQuoteBillerooCompany> {
 		if (firmSubOrgId) {
 			const [firm] = await db
-				.select({ name: subOrgs.name, code: subOrgs.billerooCompanyCode })
+				.select({ name: subOrgs.name })
 				.from(subOrgs)
 				.where(eq(subOrgs.id, firmSubOrgId))
 				.limit(1)
-			const companyCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
-			if (firm && firm.code !== companyCode) {
-				await db
-					.update(subOrgs)
-					.set({
-						billerooCompanyCode: companyCode,
-						billerooCompanySyncedAt: null,
-						updatedAt: new Date(),
-					})
-					.where(eq(subOrgs.id, firmSubOrgId))
-			}
+			const { code: companyCode } = await this.claimCompanyCode({
+				kind: "firm",
+				subOrgId: firmSubOrgId,
+			})
 			return {
 				companyCode,
 				companyName: firm?.name.trim() || "Firm",
@@ -317,11 +311,102 @@ export class BillerooService {
 		}
 	}
 
+	/**
+	 * Assign a Billeroo company code no other ENP or firm holds, keeping the stored one when it
+	 * is still valid and free. ENP and firm codes share one Billeroo namespace but live in two
+	 * tables, so the per-table unique indexes cannot catch cross-table clashes; the advisory lock
+	 * serializes assignment instead.
+	 */
+	private async claimCompanyCode(
+		owner: BillerooCompanyCodeOwner
+	): Promise<{ code: string; changed: boolean }> {
+		return db.transaction(async tx => {
+			await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('billeroo_company_code'))`)
+
+			const [row] =
+				owner.kind === "enp"
+					? await tx
+							.select({ code: enpProfiles.billerooCompanyCode })
+							.from(enpProfiles)
+							.where(eq(enpProfiles.userId, owner.userId))
+							.limit(1)
+					: await tx
+							.select({ code: subOrgs.billerooCompanyCode })
+							.from(subOrgs)
+							.where(eq(subOrgs.id, owner.subOrgId))
+							.limit(1)
+			const stored = row?.code?.trim() || null
+
+			const isTaken = async (code: string): Promise<boolean> => {
+				const [enp] = await tx
+					.select({ id: enpProfiles.userId })
+					.from(enpProfiles)
+					.where(
+						owner.kind === "enp"
+							? and(eq(enpProfiles.billerooCompanyCode, code), ne(enpProfiles.userId, owner.userId))
+							: eq(enpProfiles.billerooCompanyCode, code)
+					)
+					.limit(1)
+				if (enp) return true
+				const [firm] = await tx
+					.select({ id: subOrgs.id })
+					.from(subOrgs)
+					.where(
+						owner.kind === "firm"
+							? and(eq(subOrgs.billerooCompanyCode, code), ne(subOrgs.id, owner.subOrgId))
+							: eq(subOrgs.billerooCompanyCode, code)
+					)
+					.limit(1)
+				return Boolean(firm)
+			}
+
+			const code = await pickBillerooCompanyCode({
+				seed:
+					owner.kind === "enp"
+						? billerooEnpCodeSeed(owner.userId)
+						: billerooFirmCodeSeed(owner.subOrgId),
+				current: stored,
+				isTaken,
+			})
+			if (code === stored) return { code, changed: false }
+
+			const now = new Date()
+			if (owner.kind === "enp") {
+				await tx
+					.update(enpProfiles)
+					.set({ billerooCompanyCode: code, billerooCompanySyncedAt: null, updatedAt: now })
+					.where(eq(enpProfiles.userId, owner.userId))
+			} else {
+				await tx
+					.update(subOrgs)
+					.set({ billerooCompanyCode: code, billerooCompanySyncedAt: null, updatedAt: now })
+					.where(eq(subOrgs.id, owner.subOrgId))
+			}
+
+			if (stored) {
+				// Whoever kept a clashing code may have had its Billeroo name overwritten by ours.
+				await tx
+					.update(enpProfiles)
+					.set({ billerooCompanySyncedAt: null, updatedAt: now })
+					.where(eq(enpProfiles.billerooCompanyCode, stored))
+				await tx
+					.update(subOrgs)
+					.set({ billerooCompanySyncedAt: null, updatedAt: now })
+					.where(eq(subOrgs.billerooCompanyCode, stored))
+			}
+
+			this.log.log(
+				`Billeroo company code assigned ${owner.kind}=${owner.kind === "enp" ? owner.userId : owner.subOrgId} code=${code} (was ${stored ?? "none"})`
+			)
+			return { code, changed: true }
+		})
+	}
+
 	private async ensureEnpCompany(
 		userId: string,
 		buyer: BuyerProfile,
 		opts: { tolerateUpsertFailure?: boolean } = {}
-	): Promise<EnsuredBillerooCompany> {
+	): Promise<OwnedBillerooCompany> {
 		const { companyCode, needsAllocate, syncedAt } = await this.ensureGlobalEnpCompanyCode(
 			userId,
 			buyer
@@ -335,10 +420,11 @@ export class BillerooService {
 		}
 
 		const companyName = billerooEnpDisplayName(buyer.firstName, buyer.lastName)
-		const localCompany: EnsuredBillerooCompany = {
+		const localCompany: OwnedBillerooCompany = {
 			companyCode,
 			companyName,
 			...this.buyerContactFields(buyer),
+			owner: "enp",
 		}
 
 		if (buyer.globalBillerooCompanySyncedAt) {
@@ -507,13 +593,12 @@ export class BillerooService {
 		firmSubOrgId: string,
 		buyer: BuyerProfile,
 		opts: { tolerateUpsertFailure?: boolean } = {}
-	): Promise<EnsuredBillerooCompany> {
+	): Promise<OwnedBillerooCompany> {
 		const [firm] = await db
 			.select({
 				id: subOrgs.id,
 				name: subOrgs.name,
 				kind: subOrgs.kind,
-				billerooCompanyCode: subOrgs.billerooCompanyCode,
 				billerooCompanySyncedAt: subOrgs.billerooCompanySyncedAt,
 			})
 			.from(subOrgs)
@@ -527,31 +612,20 @@ export class BillerooService {
 			return this.ensureEnpCompany(userId, buyer, opts)
 		}
 
-		const expectedCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
-		const storedCode = firm.billerooCompanyCode?.trim() || null
-		const needsAllocate = storedCode !== expectedCode
-		// Both paths land on `expectedCode` — `needsAllocate` is exactly "the stored code is not it",
-		// so when it is false the stored code already equals it. Non-null, as the type requires.
-		const companyCode = expectedCode
-		if (needsAllocate) {
-			await db
-				.update(subOrgs)
-				.set({
-					billerooCompanyCode: companyCode,
-					billerooCompanySyncedAt: null,
-					updatedAt: new Date(),
-				})
-				.where(eq(subOrgs.id, firmSubOrgId))
-		}
+		const { code: companyCode, changed } = await this.claimCompanyCode({
+			kind: "firm",
+			subOrgId: firmSubOrgId,
+		})
 
 		const companyName = firm.name.trim() || "Firm"
-		const localCompany: EnsuredBillerooCompany = {
+		const localCompany: OwnedBillerooCompany = {
 			companyCode,
 			companyName,
 			...this.buyerContactFields(buyer),
+			owner: "firm",
 		}
 
-		if (!needsAllocate && firm.billerooCompanySyncedAt) {
+		if (!changed && firm.billerooCompanySyncedAt) {
 			this.log.log(
 				`Billeroo company already synced for firm ${firmSubOrgId} code=${companyCode} — skipping PUT`
 			)
@@ -569,10 +643,7 @@ export class BillerooService {
 			])
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			if (
-				opts.tolerateUpsertFailure ||
-				(isAllocatedFirmBillerooCompanyCode(firm.billerooCompanyCode) && !needsAllocate)
-			) {
+			if (opts.tolerateUpsertFailure || !changed) {
 				this.log.warn(
 					`Billeroo company upsert failed for firm ${firmSubOrgId} code=${companyCode}; continuing with local company: ${msg}`
 				)
@@ -605,7 +676,6 @@ export class BillerooService {
 				id: subOrgs.id,
 				name: subOrgs.name,
 				kind: subOrgs.kind,
-				billerooCompanyCode: subOrgs.billerooCompanyCode,
 				billerooCompanySyncedAt: subOrgs.billerooCompanySyncedAt,
 			})
 			.from(subOrgs)
@@ -616,29 +686,19 @@ export class BillerooService {
 			throw new Error("Firm sub-organization not found for Billeroo restock")
 		}
 
-		const expectedCode = allocateBillerooFirmCompanyCode(firmSubOrgId)
-		let companyCode = firm.billerooCompanyCode?.trim() || null
-		const needsAllocate = companyCode !== expectedCode
-		if (needsAllocate) {
-			companyCode = expectedCode
-			await db
-				.update(subOrgs)
-				.set({
-					billerooCompanyCode: companyCode,
-					billerooCompanySyncedAt: null,
-					updatedAt: new Date(),
-				})
-				.where(eq(subOrgs.id, firmSubOrgId))
-		}
+		const { code: companyCode, changed } = await this.claimCompanyCode({
+			kind: "firm",
+			subOrgId: firmSubOrgId,
+		})
 
 		const companyName = firm.name.trim() || "Firm"
 		const localCompany: EnsuredBillerooCompany = {
-			companyCode: companyCode!,
+			companyCode,
 			companyName,
 			...this.buyerContactFields(contact),
 		}
 
-		if (!needsAllocate && firm.billerooCompanySyncedAt) {
+		if (!changed && firm.billerooCompanySyncedAt) {
 			this.log.log(
 				`Billeroo company already synced for firm ${firmSubOrgId} code=${companyCode} — skipping PUT`
 			)
@@ -648,7 +708,7 @@ export class BillerooService {
 		try {
 			await billerooUpsertCompanies([
 				{
-					code: companyCode!,
+					code: companyCode,
 					email: contact.email,
 					name: companyName,
 					status: 1,
@@ -656,7 +716,7 @@ export class BillerooService {
 			])
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			if (isAllocatedFirmBillerooCompanyCode(firm.billerooCompanyCode) && !needsAllocate) {
+			if (!changed) {
 				this.log.warn(
 					`Billeroo company upsert failed for firm ${firmSubOrgId}; continuing with local company: ${msg}`
 				)

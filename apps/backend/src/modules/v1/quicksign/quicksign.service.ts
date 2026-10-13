@@ -1256,6 +1256,7 @@ export class QuicksignService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
 			download: opts?.download === true,
+			quickResolve: true,
 			beforeResolveAttempt: projectUuid
 				? async () => {
 						if (row.appointmentId && row.documentFileObjectId) {
@@ -1425,6 +1426,7 @@ export class QuicksignService {
 					logContext: "quicksign.createProject",
 					stampLayout: (input.signingMode ?? "live") === "pre_signed" ? "presigned" : "live",
 					signingMode: input.signingMode ?? "live",
+					pendingAffiants: input.signer ? [input.signer] : undefined,
 					documentPassword: input.documentPassword,
 					activeContext: ctx.activeContext,
 				}

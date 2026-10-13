@@ -23,6 +23,7 @@ import { cn } from "@/core/lib/utils"
 import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
@@ -347,12 +348,17 @@ export function BusinessRegisterForm() {
 													onBlur={field.handleBlur}
 													onChange={e => field.handleChange(e.target.value)}
 													aria-invalid={isInvalid}
+													aria-describedby="business-register-password-requirements"
 													autoComplete="new-password"
 													disabled={busy}
 													required
 													className={fieldInputClass}
 												/>
-												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+												<PasswordRequirements
+													id="business-register-password-requirements"
+													password={field.state.value}
+													invalid={isInvalid}
+												/>
 											</Field>
 										)
 									}}

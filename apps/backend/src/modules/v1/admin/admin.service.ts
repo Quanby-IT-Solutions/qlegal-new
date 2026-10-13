@@ -33,6 +33,7 @@ import {
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
 	TicketCategoryMetadata,
+	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
@@ -1427,6 +1428,10 @@ export class AdminService {
 			filters.push(enpInFirm(input.subOrgId))
 		}
 
+		if (input.accountTier) {
+			filters.push(eq(users.accountTier, input.accountTier))
+		}
+
 		const search = input.search?.trim()
 		if (search) {
 			const like = `%${search}%`
@@ -1594,6 +1599,7 @@ export class AdminService {
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
+			accountTier: u.accountTier === "enterprise" ? "enterprise" : "normal",
 			identityStatus,
 			certificateStatus,
 			...(enp
@@ -1911,6 +1917,7 @@ export class AdminService {
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
 		}
+		const accountTier: AccountTier = after!.accountTier === "enterprise" ? "enterprise" : "normal"
 
 		return {
 			id: after!.id,
@@ -1919,6 +1926,7 @@ export class AdminService {
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
+			accountTier,
 			identityStatus,
 			certificateStatus,
 			isActive: after!.deletedAt === null,
@@ -2072,6 +2080,58 @@ export class AdminService {
 		})
 	}
 
+	async setUserAccountTier(
+		userId: string,
+		accountTier: AccountTier,
+		actorUserId: string
+	): Promise<AdminUser> {
+		const [existing] = await db
+			.select({ accountTier: users.accountTier })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!existing) throw new NotFoundException(`User ${userId} not found`)
+
+		const [updated] = await db
+			.update(users)
+			.set({ accountTier, updatedAt: new Date() })
+			.where(eq(users.id, userId))
+			.returning()
+		if (!updated) throw new NotFoundException(`User ${userId} not found`)
+
+		if (existing.accountTier !== accountTier) {
+			await this.insertAudit(actorUserId, "admin_user_account_tier_changed", "users", userId, {
+				from: existing.accountTier,
+				to: accountTier,
+				actorId: actorUserId,
+			})
+		}
+
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const firmSubOrgId = enp?.firmSubOrgId ?? enp?.subOrgId ?? null
+		const [subOrg] = firmSubOrgId
+			? await db
+					.select({ name: subOrgs.name })
+					.from(subOrgs)
+					.where(
+						and(eq(subOrgs.id, firmSubOrgId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt))
+					)
+					.limit(1)
+			: []
+
+		return this.toAdminUser({
+			user: updated,
+			enp: enp ?? null,
+			client: client ?? null,
+			subOrgName: subOrg?.name ?? null,
+		})
+	}
+
 	async promoteUserToEnp(userId: string, actorUserId: string): Promise<{ created: boolean }> {
 		const result = await promoteUserToEnp(userId)
 		await this.insertAudit(actorUserId, "admin_user_promoted_to_enp", "enp_profiles", userId, {
@@ -2151,6 +2211,7 @@ export class AdminService {
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
 		}
+		const accountTier: AccountTier = after!.accountTier === "enterprise" ? "enterprise" : "normal"
 
 		return {
 			id: after!.id,
@@ -2159,6 +2220,7 @@ export class AdminService {
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
+			accountTier,
 			identityStatus,
 			certificateStatus,
 			isActive: after!.deletedAt === null,

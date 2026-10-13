@@ -275,6 +275,15 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.setUserAccountTier)
+	async setUserAccountTier(@Session() session: UserSession) {
+		return implement(v1.admin.setUserAccountTier).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setUserAccountTier(input.userId, input.accountTier, actorId)
+		})
+	}
+
 	@Roles("super_admin")
 	@Implement(v1.admin.promoteUserToEnp)
 	async promoteUserToEnp(@Session() session: UserSession) {
