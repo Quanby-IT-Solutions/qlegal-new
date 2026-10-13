@@ -14483,6 +14483,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Documents are ready for plotting.'**
   String get enpIenPrepareDone;
+
+  /// ENP in-person session (PAL-138) — busy label of the save signers button.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving signers…'**
+  String get enpIenSavingSigners;
+
+  /// ENP in-person session (PAL-138) — busy label of the plot button.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the plotter…'**
+  String get enpIenOpeningPlotter;
+
+  /// ENP in-person session (PAL-138) — busy label of the prepare session button.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the session…'**
+  String get enpIenPreparingSession;
+
+  /// ENP in-person session (PAL-138) — busy label of the prepare documents button.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing documents…'**
+  String get enpIenPreparingDocuments;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

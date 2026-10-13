@@ -8502,6 +8502,18 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpIenPrepareDone => 'Documents are ready for plotting.';
+
+  @override
+  String get enpIenSavingSigners => 'Saving signers…';
+
+  @override
+  String get enpIenOpeningPlotter => 'Opening the plotter…';
+
+  @override
+  String get enpIenPreparingSession => 'Preparing the session…';
+
+  @override
+  String get enpIenPreparingDocuments => 'Preparing documents…';
 }
 
 /// The translations for English (`en_XA`).
@@ -17285,4 +17297,16 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpIenPrepareDone =>
       '«Ðôçûméñţš ářé řéáðÿ fôř pļôţţîñğ. ng ang mga sa»';
+
+  @override
+  String get enpIenSavingSigners => '«Šávîñğ šîğñéřš… ng ang»';
+
+  @override
+  String get enpIenOpeningPlotter => '«Ôpéñîñğ ţĥé pļôţţéř… ng ang mga»';
+
+  @override
+  String get enpIenPreparingSession => '«Přépářîñğ ţĥé šéššîôñ… ng ang mga»';
+
+  @override
+  String get enpIenPreparingDocuments => '«Přépářîñğ ðôçûméñţš… ng ang mga»';
 }

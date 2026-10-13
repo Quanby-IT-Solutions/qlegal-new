@@ -10984,5 +10984,21 @@
   "enpIenPrepareDone": "Documents are ready for plotting.",
   "@enpIenPrepareDone": {
     "description": "ENP in-person session (PAL-138) — confirmation after the signing projects are prepared."
+  },
+  "enpIenSavingSigners": "Saving signers…",
+  "@enpIenSavingSigners": {
+    "description": "ENP in-person session (PAL-138) — busy label of the save signers button."
+  },
+  "enpIenOpeningPlotter": "Opening the plotter…",
+  "@enpIenOpeningPlotter": {
+    "description": "ENP in-person session (PAL-138) — busy label of the plot button."
+  },
+  "enpIenPreparingSession": "Preparing the session…",
+  "@enpIenPreparingSession": {
+    "description": "ENP in-person session (PAL-138) — busy label of the prepare session button."
+  },
+  "enpIenPreparingDocuments": "Preparing documents…",
+  "@enpIenPreparingDocuments": {
+    "description": "ENP in-person session (PAL-138) — busy label of the prepare documents button."
   }
 }

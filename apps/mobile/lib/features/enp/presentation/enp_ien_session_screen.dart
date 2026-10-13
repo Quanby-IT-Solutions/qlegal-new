@@ -186,10 +186,17 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
               ),
             ],
             const SizedBox(height: AppSpacing.xs),
-            FilledButton(
-              onPressed: _preparing ? null : _prepare,
-              child: Text(l10n.enpIenPrepareButton),
-            ),
+            _preparing
+                ? QButton.primary(
+                    label: l10n.enpIenPrepareButton,
+                    onPressed: _prepare,
+                    isLoading: true,
+                    loadingLabel: l10n.enpIenPreparingDocuments,
+                  )
+                : FilledButton(
+                    onPressed: _prepare,
+                    child: Text(l10n.enpIenPrepareButton),
+                  ),
           ],
         ),
       ),
@@ -240,6 +247,7 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                       row: row,
                       sessionEnpEmail: widget.sessionEnpEmail,
                       refreshTick: _refresh,
+                      locked: _preparing,
                     ),
                   ),
               ],
@@ -281,6 +289,9 @@ class _SignerFields {
 
 enum _StepState { done, next, waiting }
 
+/// Which action is in flight, so its own button shows the progress.
+enum _Action { saveSigners, plot, finalise }
+
 /// One document's card. Public so tests can pump it alone.
 class IenDocumentCard extends ConsumerStatefulWidget {
   const IenDocumentCard({
@@ -288,12 +299,16 @@ class IenDocumentCard extends ConsumerStatefulWidget {
     required this.row,
     required this.sessionEnpEmail,
     this.refreshTick = 0,
+    this.locked = false,
   });
   final IenDocumentRow row;
   final String sessionEnpEmail;
 
   /// Changes when the list is pulled to refresh; the card reads its project again.
   final int refreshTick;
+
+  /// The screen is preparing the projects, so this card's actions wait.
+  final bool locked;
 
   @override
   ConsumerState<IenDocumentCard> createState() => _IenDocumentCardState();
@@ -303,6 +318,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   IenProject? _project;
   bool _loading = true;
   bool _busy = false;
+  _Action? _active;
   bool _dirty = false;
   bool _hydrating = false;
   bool _editing = false;
@@ -386,10 +402,11 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
       ? context.l10n.enpIenSignerNotRegistered
       : enpError(e);
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<void> Function() action, [_Action? which]) async {
     if (_busy) return;
     setState(() {
       _busy = true;
+      _active = which;
       _error = null;
     });
     try {
@@ -397,7 +414,12 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = _message(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _active = null;
+        });
+      }
     }
   }
 
@@ -428,7 +450,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(l10n.enpIenSignersSaved)));
-  });
+  }, _Action.saveSigners);
 
   Future<void> _plot() => _run(() async {
     final id = widget.row.projectId;
@@ -445,7 +467,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     if (result != PlotterResult.confirmed) return;
     await _client.plotComplete(id);
     await _load();
-  });
+  }, _Action.plot);
 
   Future<void> _finalise() => _run(() async {
     final id = widget.row.projectId;
@@ -468,7 +490,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(l10n.enpIenFinalised)));
-  });
+  }, _Action.finalise);
 
   @override
   Widget build(BuildContext context) {
@@ -578,7 +600,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         _action(
           label: p.plotDone ? l10n.enpIenPlotReopen : l10n.enpIenPlotButton,
           filled: !p.plotDone,
-          onPressed: !_busy && p.plotReady && signersReady ? _plot : null,
+          onPressed: _idle && p.plotReady && signersReady ? _plot : null,
+          which: _Action.plot,
+          busyLabel: l10n.enpIenOpeningPlotter,
         ),
       _heading(l10n.enpIenStepFinalise, finaliseState),
       if (p.prepared)
@@ -591,7 +615,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
         _action(
           label: l10n.enpIenFinaliseButton,
           filled: true,
-          onPressed: !_busy && p.plotDone && signersReady ? _finalise : null,
+          onPressed: _idle && p.plotDone && signersReady ? _finalise : null,
+          which: _Action.finalise,
+          busyLabel: l10n.enpIenPreparingSession,
         )
       else ...[
         const SizedBox(height: AppSpacing.xs),
@@ -609,19 +635,47 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     ];
   }
 
+  /// True when nothing is in flight here or on the screen above.
+  bool get _idle => !_busy && !widget.locked;
+
+  /// An action button. While [which] is the call in flight it becomes the library's
+  /// loading button (spinner, the busy label, announced to a screen reader); every other
+  /// action stays disabled.
   Widget _action({
     required String label,
     required bool filled,
     required VoidCallback? onPressed,
-  }) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.xs),
-    child: SizedBox(
-      width: double.infinity,
-      child: filled
-          ? FilledButton(onPressed: onPressed, child: Text(label))
-          : OutlinedButton(onPressed: onPressed, child: Text(label)),
-    ),
-  );
+    _Action? which,
+    String? busyLabel,
+  }) {
+    final Widget button;
+    if (which != null && _busy && _active == which && busyLabel != null) {
+      button = filled
+          ? QButton.primary(
+              label: label,
+              onPressed: () {},
+              isLoading: true,
+              loadingLabel: busyLabel,
+            )
+          : QButton.secondary(
+              label: label,
+              onPressed: () {},
+              isLoading: true,
+              loadingLabel: busyLabel,
+            );
+    } else {
+      button = SizedBox(
+        width: double.infinity,
+        child: filled
+            ? FilledButton(onPressed: onPressed, child: Text(label))
+            : OutlinedButton(onPressed: onPressed, child: Text(label)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: button,
+    );
+  }
 
   List<Widget> _signersBody(IenProject p, bool locked) {
     final l10n = context.l10n;
@@ -651,7 +705,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           _action(
             label: l10n.enpIenEditSigners,
             filled: false,
-            onPressed: _busy ? null : () => setState(() => _editing = true),
+            onPressed: _idle ? () => setState(() => _editing = true) : null,
           ),
       ];
     }
@@ -666,7 +720,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
       _action(
         label: l10n.enpIenSaveSigners,
         filled: true,
-        onPressed: !_busy && _formComplete && (_dirty || !_signersSaved)
+        which: _Action.saveSigners,
+        busyLabel: l10n.enpIenSavingSigners,
+        onPressed: _idle && _formComplete && (_dirty || !_signersSaved)
             ? _saveSigners
             : null,
       ),
@@ -687,7 +743,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           const SizedBox(height: AppSpacing.xs),
           TextField(
             controller: f.first,
-            enabled: !_busy,
+            enabled: _idle,
             textInputAction: TextInputAction.next,
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(labelText: l10n.enpIenFirstName),
@@ -695,7 +751,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           const SizedBox(height: AppSpacing.xs),
           TextField(
             controller: f.last,
-            enabled: !_busy,
+            enabled: _idle,
             textInputAction: TextInputAction.next,
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(labelText: l10n.enpIenLastName),
@@ -703,7 +759,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           const SizedBox(height: AppSpacing.xs),
           TextField(
             controller: f.email,
-            enabled: !_busy,
+            enabled: _idle,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             decoration: InputDecoration(labelText: l10n.enpIenEmail),

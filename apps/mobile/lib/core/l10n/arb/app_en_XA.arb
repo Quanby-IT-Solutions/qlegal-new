@@ -2397,5 +2397,9 @@
   "enpIenPrepareTitle": "«Přépářé ðôçûméñţš ng ang»",
   "enpIenPrepareBody": "«Çřéáţé ţĥé šîğñîñğ přôĵéçţ fôř éáçĥ ðôçûméñţ béfôřé pļáçîñğ fîéļðš. ng ang mga sa ay at ito para»",
   "enpIenPrepareButton": "«Přépářé ðôçûméñţš ng ang»",
-  "enpIenPrepareDone": "«Ðôçûméñţš ářé řéáðÿ fôř pļôţţîñğ. ng ang mga sa»"
+  "enpIenPrepareDone": "«Ðôçûméñţš ářé řéáðÿ fôř pļôţţîñğ. ng ang mga sa»",
+  "enpIenSavingSigners": "«Šávîñğ šîğñéřš… ng ang»",
+  "enpIenOpeningPlotter": "«Ôpéñîñğ ţĥé pļôţţéř… ng ang mga»",
+  "enpIenPreparingSession": "«Přépářîñğ ţĥé šéššîôñ… ng ang mga»",
+  "enpIenPreparingDocuments": "«Přépářîñğ ðôçûméñţš… ng ang mga»"
 }

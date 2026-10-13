@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show Tristate;
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +42,9 @@ class _Server {
   ];
   final calls = <RequestOptions>[];
 
+  /// A path suffix whose response is held until the completer is released.
+  final gates = <String, Completer<void>>{};
+
   /// A path suffix that fails, with the body the server would send.
   final failures = <String, Map<String, Object?>>{};
 
@@ -59,8 +65,11 @@ class _Server {
   Dio dio() => Dio()
     ..interceptors.add(
       InterceptorsWrapper(
-        onRequest: (o, h) {
+        onRequest: (o, h) async {
           calls.add(o);
+          for (final entry in gates.entries) {
+            if (o.path.endsWith(entry.key)) await entry.value.future;
+          }
           for (final entry in failures.entries) {
             if (o.path.endsWith(entry.key)) {
               h.reject(
@@ -937,6 +946,111 @@ void main() {
             ..appointmentId = 'apt-1',
         );
         expect(_text('Prepare documents'), findsNothing);
+      });
+    });
+
+    group('progress while the server works', () {
+      Future<void> pressAndHold(
+        WidgetTester tester,
+        _Server server,
+        String gate,
+        String label,
+        String busy,
+      ) async {
+        final release = server.gates[gate] = Completer<void>();
+        await _tap(tester, label);
+        await tester.pump();
+        await tester.pump();
+        // The pressed button shows the busy label with a spinner, and says so to a
+        // screen reader.
+        expect(find.text(busy), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(busy),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        final node = tester.getSemantics(find.text(busy));
+        expect(node.label, busy);
+        expect(node.flagsCollection.isEnabled, Tristate.isFalse);
+        // Every other action waits.
+        for (final other in [
+          'Save signers',
+          'Place signature fields',
+          'Prepare signing session',
+        ]) {
+          if (other == label || _button(other).evaluate().isEmpty) continue;
+          expect(_enabled(tester, other), isFalse, reason: other);
+        }
+        release.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(busy), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+      }
+
+      testWidgets('finalise shows its progress, then clears', (tester) async {
+        final server = _Server()
+          ..plotCompletedAt = '2026-10-13T08:00:00Z'
+          ..signatories.add({
+            'name': 'Wes Witness',
+            'email': 'wes@example.test',
+            'role': 'witness',
+            'order': 3,
+          });
+        await _pump(tester, server);
+        await pressAndHold(
+          tester,
+          server,
+          '/finalize',
+          'Prepare signing session',
+          'Preparing the session…',
+        );
+        expect(_text('Location anchor (coming next)'), findsOneWidget);
+      });
+
+      testWidgets('save signers shows its progress, then clears', (
+        tester,
+      ) async {
+        final server = _Server();
+        await _pump(tester, server);
+        await _fillWitness(tester);
+        await pressAndHold(
+          tester,
+          server,
+          '/quote-signers',
+          'Save signers',
+          'Saving signers…',
+        );
+        expect(_text('Witness 1: Wes Witness'), findsOneWidget);
+      });
+
+      testWidgets('prepare documents shows its progress and holds the cards', (
+        tester,
+      ) async {
+        final server = _Server()
+          ..uuid = null
+          ..signatories.add({
+            'name': 'Wes Witness',
+            'email': 'wes@example.test',
+            'role': 'witness',
+            'order': 3,
+          });
+        await _pump(tester, server);
+        final release = server.gates['/prepare-quicksign-signing'] =
+            Completer<void>();
+        await _tap(tester, 'Prepare documents');
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Preparing documents…'), findsOneWidget);
+        expect(_enabled(tester, 'Place signature fields'), isFalse);
+        release.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Preparing documents…'), findsNothing);
+        expect(_enabled(tester, 'Place signature fields'), isTrue);
       });
     });
   });
