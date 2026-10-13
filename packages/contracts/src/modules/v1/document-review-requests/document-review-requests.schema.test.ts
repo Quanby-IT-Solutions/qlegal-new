@@ -14,6 +14,8 @@ function consultationInput(proposedSlots: string[]) {
 		sessionMode: "remote" as const,
 		durationMinutes: 60,
 		proposedSlots,
+		// A consultation is refused without it; these cases are about the schedule.
+		disclaimerAccepted: true,
 	}
 }
 

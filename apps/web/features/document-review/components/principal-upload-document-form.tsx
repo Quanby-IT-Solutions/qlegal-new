@@ -282,7 +282,11 @@ export function PrincipalUploadDocumentForm({
 				})),
 				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(appointmentPurpose === "consultation"
-					? { durationMinutes: consultationDurationMinutes, legalSpecializations }
+					? {
+							durationMinutes: consultationDurationMinutes,
+							legalSpecializations,
+							disclaimerAccepted,
+						}
 					: {}),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
 			})

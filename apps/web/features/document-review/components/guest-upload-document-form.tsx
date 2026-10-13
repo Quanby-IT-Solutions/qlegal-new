@@ -146,6 +146,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
 				legalSpecializations:
 					appointmentPurpose === "consultation" ? legalSpecializations : undefined,
+				disclaimerAccepted: appointmentPurpose === "consultation" ? disclaimerAccepted : undefined,
 				scheduledAtIso:
 					appointmentPurpose === "consultation"
 						? (consultationScheduledAtIso ?? undefined)

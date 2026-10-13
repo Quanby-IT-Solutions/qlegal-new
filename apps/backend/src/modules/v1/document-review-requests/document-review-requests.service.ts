@@ -773,6 +773,8 @@ export class DocumentReviewRequestsService {
 					appointmentPurpose === "consultation"
 						? normalizeLegalSpecializations(input.legalSpecializations ?? [])
 						: [],
+				// The schema refuses a consultation without it; this is when we received it.
+				clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				uploadLimitMb,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
@@ -1032,6 +1034,8 @@ export class DocumentReviewRequestsService {
 					appointmentPurpose === "consultation"
 						? normalizeLegalSpecializations(input.legalSpecializations ?? [])
 						: [],
+				// The schema refuses a consultation without it; this is when we received it.
+				clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
 				expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
 				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -1564,6 +1568,13 @@ export class DocumentReviewRequestsService {
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		// The dialog disables the button without it; this is the rule, not the decoration.
+		if (isConsultation && input.professionalAcknowledgmentAccepted !== true) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Accept the Online Consultation Disclaimer and Professional Acknowledgment before sending this quote.",
+			})
+		}
 		const resolvedDurationMinutes =
 			input.durationMinutes ??
 			(isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -1819,6 +1830,8 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				// The record of the undertaking, not just the fact a quote went out.
+				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
 				quoteProposedSlots,
@@ -5205,6 +5218,8 @@ export class DocumentReviewRequestsService {
 				legalSpecializations: Array.isArray(row.legalSpecializations)
 					? row.legalSpecializations
 					: [],
+				clientDisclaimerAcceptedAt: dateToIsoOrNull(row.clientDisclaimerAcceptedAt),
+				lawyerAcknowledgmentAcceptedAt: dateToIsoOrNull(row.lawyerAcknowledgmentAcceptedAt),
 				rejectionReason: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
