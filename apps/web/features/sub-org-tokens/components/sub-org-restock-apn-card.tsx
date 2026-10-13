@@ -64,7 +64,7 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Same packs as Basic ENP Buy Qredits. */
+/** Same packs as Basic ENP Increase Qredits. */
 const RESTOCK_PRESETS_PHP: number[] = [50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000]
 
 const DEFAULT_RESTOCK_PHP = 500

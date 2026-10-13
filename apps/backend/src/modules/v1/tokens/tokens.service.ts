@@ -107,7 +107,7 @@ type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type TokenLedgerRow = typeof clientTokenLedger.$inferSelect
 
 export const SESSION_QREDIT_REDEEM_FAILED_MESSAGE =
-	"Not enough Qredits on your Billeroo account to complete this session. Buy Qredits, then end the session again."
+	"Not enough Qredits on your Billeroo account to complete this session. Increase Qredits, then end the session again."
 
 export const SPEND_QREDIT_REDEEM_FAILED_MESSAGE =
 	"Not enough approved Qredits on your Billeroo account. Purchases still pending approval can't be used yet."
@@ -1386,7 +1386,7 @@ export class TokensService {
 				if (before.availableTokens < 1) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
-							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+							"You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 
@@ -1398,7 +1398,7 @@ export class TokensService {
 				if (applied.addedToDebt > 0) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
-							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+							"You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 

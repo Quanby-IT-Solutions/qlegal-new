@@ -309,7 +309,7 @@ export function AppointmentQreditEstimate({
 							href={profilePath("enp", { focus: "tokens" })}
 							className="font-medium underline underline-offset-2"
 						>
-							Buy Qredits
+							Increase Qredits
 						</Link>
 					</AlertDescription>
 				</Alert>

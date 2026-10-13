@@ -109,7 +109,7 @@ type TokenPurchaseProfile = NonNullable<ReturnType<typeof useAuthProfileMeQuery>
 	requiresTokenPurchaseSupplementAcknowledgement?: boolean
 }
 
-/** Profile Qredits: balance + Buy Qredits button; payment happens in a dialog. ENP-only. */
+/** Profile Qredits: balance + Increase Qredits button; payment happens in a dialog. ENP-only. */
 export function TokensContent({
 	className,
 	variant = "full",
@@ -592,7 +592,7 @@ export function TokensContent({
 												isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 											)}
 										>
-											Buy Qredits
+											Increase Qredits
 										</Button>
 									}
 								/>
@@ -617,7 +617,7 @@ export function TokensContent({
 								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
 							)}
 						>
-							Buy Qredits
+							Increase Qredits
 						</Button>
 					)}
 				</div>
@@ -777,12 +777,24 @@ export function TokensContent({
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Buy Qredits</DialogTitle>
+						<DialogTitle>Increase Your Qredits</DialogTitle>
 						<DialogDescription>
-							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit. You&apos;ll pay via the invoice
-							Billeroo sends to your email.
+							Choose a Qredit package to support your legal consultations and electronic
+							notarization needs.
 						</DialogDescription>
 					</DialogHeader>
+
+					{/* Postpaid terms. Separate from the description because `DialogDescription`
+					    renders a single paragraph, and a nested <p> is invalid markup. */}
+					<div className="text-muted-foreground space-y-2 text-sm">
+						<p className="font-medium">₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit</p>
+						<p>
+							Your selected Qredits will be added to your account under your postpaid plan. Billeroo
+							will send your invoice to your registered email for monthly settlement. Increase in
+							Qredits Limit is subject to {brand.name} approval.
+						</p>
+						<p>Enjoy uninterrupted access. Pay later.</p>
+					</div>
 
 					<div className="space-y-4">
 						<div className="space-y-2">
