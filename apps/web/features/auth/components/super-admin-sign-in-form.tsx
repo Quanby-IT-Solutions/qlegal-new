@@ -136,12 +136,6 @@ export function SuperAdminSignInForm() {
 				</FieldGroup>
 			</form>
 
-			<p className="text-muted-foreground text-center text-sm">
-				Need a regular account?{" "}
-				<Link href={"/login" as Route} className="text-primary font-medium hover:underline">
-					Use email sign-in
-				</Link>
-			</p>
 		</AuthBrandShell>
 	)
 }
