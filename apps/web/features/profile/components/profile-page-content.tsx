@@ -37,6 +37,7 @@ import {
 	isLawyerAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
@@ -339,6 +340,11 @@ export function ProfilePageContent({
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
 	const requireUlas = profile ? !isLawyerAccount(profile) : false
+	const certificateMcleLine = mcleCertificateLine({
+		status: form.mcleStatus,
+		number: form.mcleNumber,
+		date: form.mcleDate,
+	})
 	const notarialFieldErrors = React.useMemo(
 		() => getNotarialFormFieldErrors(form, { requireUlas }),
 		[form, requireUlas]
@@ -938,12 +944,21 @@ export function ProfilePageContent({
 												Practicing Lawyer
 											</label>
 										</RadioGroup>
+										{/*
+										 * The ENP's own values, not a description of them. Choosing between the
+										 * two options is choosing what the certificate will say, so it says it —
+										 * and a typo in the compliance number is visible here rather than on a
+										 * notarized document.
+										 */}
 										<p className="text-muted-foreground text-xs">
-											{form.mcleStatus === "newly_admitted"
-												? "Certificate shows: Newly Admitted | Date of admission"
-												: form.mcleStatus === "practicing"
-													? "Certificate shows: MCLE Compliance No. | Date of MCLE compliance (e.g. VIII-0012345 | 14 April 2025)"
-													: "Choose one — this decides the MCLE line on your notarial certificate."}
+											{certificateMcleLine ? (
+												<>
+													Certificate shows:{" "}
+													<span className="text-foreground font-medium">{certificateMcleLine}</span>
+												</>
+											) : (
+												"Choose one — this decides the MCLE line on your notarial certificate."
+											)}
 										</p>
 										{notarialFieldErrors.mcleStatus ? (
 											<p className="text-destructive text-xs">{notarialFieldErrors.mcleStatus}</p>
