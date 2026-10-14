@@ -832,37 +832,51 @@ GoRouter appRouter(Ref ref) {
           child: ScanDocumentCodeScreen(
             // Replaces the scanner: back from the sign page returns to where the scan
             // started, not to a camera that has just done its job.
-            onSigningScan: (SigningScan scan) =>
-                context.pushReplacement(AppRoutes.signingScanLocation(scan)),
-            onEnpClientInvite: (String token) =>
-                context.go(AppRoutes.enpClientInviteFor(token)),
-            onCommission: (EnpCommissionRef commission) {
-              Navigator.of(context).pushReplacement(
+            // Every exit pops the scanner first ([leaveScanner]): back from the sign page
+            // still returns to where the scan started, and Home's Scan button, which waits
+            // for this route to close, is free again.
+            onSigningScan: (SigningScan scan) => leaveScanner(
+              context,
+              (GoRouter router, _) =>
+                  router.push(AppRoutes.signingScanLocation(scan)),
+            ),
+            onEnpClientInvite: (String token) => leaveScanner(
+              context,
+              (GoRouter router, _) =>
+                  router.go(AppRoutes.enpClientInviteFor(token)),
+            ),
+            onCommission: (EnpCommissionRef commission) => leaveScanner(
+              context,
+              (_, NavigatorState navigator) => navigator.push(
                 MaterialPageRoute<void>(
                   builder: (BuildContext _) => VerifyCommissionRoute(
                     initial: commission,
                     wasScanned: true,
                   ),
                 ),
-              );
-            },
-            onCode: (String code) {
-              Navigator.of(context).pushReplacement(
+              ),
+            ),
+            onCode: (String code) => leaveScanner(
+              context,
+              (_, NavigatorState navigator) => navigator.push(
                 MaterialPageRoute<void>(
                   builder: (BuildContext _) =>
                       VerifyDocumentRoute(initialCode: code),
                 ),
-              );
-            },
+              ),
+            ),
             // No keyboard equivalent for "any QR": what the user would type depends on
             // which of the three they are holding, so this leaves for the document check,
             // which is the one with a typed reference and a way on to the other.
-            onTypeInstead: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (BuildContext _) => const VerifyDocumentRoute(),
+            onTypeInstead: () => leaveScanner(
+              context,
+              (_, NavigatorState navigator) => navigator.push(
+                MaterialPageRoute<void>(
+                  builder: (BuildContext _) => const VerifyDocumentRoute(),
+                ),
               ),
             ),
-            onBack: () => context.go(AppRoutes.home),
+            onBack: () => leaveScanner(context, null),
           ),
         ),
       ),
@@ -1337,4 +1351,30 @@ void _leave(BuildContext context, String fallback) {
     return;
   }
   context.go(fallback);
+}
+
+/// Leaves the scanner by **popping** it, then opens [next] (or Home when there is nothing
+/// under it to return to).
+///
+/// **Why pop and not replace.** Home's Scan button is a `QButton`, and `QSingleTap` holds
+/// it while the action's `Future` is pending; that action is `context.push(scan)`, whose
+/// `Future` completes only when the scanner route is popped. Every exit used to *replace*
+/// the scanner (`pushReplacement`, `go`, `Navigator.pushReplacement`), so the push never
+/// completed and the button ignored every tap until the app restarted (Miguel's iPhone,
+/// 2026-10-14: no `scan_qr` event logged for the second tap). Popping first settles that
+/// `Future` and leaves the same stack the replacement did.
+void leaveScanner(
+  BuildContext context,
+  void Function(GoRouter router, NavigatorState navigator)? next,
+) {
+  // The route builder's context sits above the root navigator, so `Navigator.of` on it
+  // throws; the router holds that navigator's key instead.
+  final GoRouter router = GoRouter.of(context);
+  final bool popped = router.canPop();
+  if (popped) router.pop();
+  if (next != null) {
+    next(router, router.routerDelegate.navigatorKey.currentState!);
+  } else if (!popped) {
+    router.go(AppRoutes.home);
+  }
 }
