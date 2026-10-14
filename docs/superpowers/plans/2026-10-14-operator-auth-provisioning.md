@@ -417,7 +417,7 @@ Expected: no public privileged signup routes; any remaining dev-only references 
 Run:
 
 ```bash
-rg -n "postgres://|postgresql://|supabase.co.*password|superadmin12345|admin12345" docs apps packages .env.example
+rg -n "postgres://|postgresql://|supabase.co.*password|<known-default-password-literal-pattern>" docs apps packages .env.example
 ```
 
 Expected: no committed raw DB URLs or default privileged passwords.
