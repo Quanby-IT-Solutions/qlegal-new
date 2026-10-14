@@ -19,6 +19,7 @@ import 'enp_dashboard_charts.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/shared/widgets/q_screen_header.dart';
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -347,54 +348,53 @@ class _DashboardState extends ConsumerState<_Dashboard>
         .split(RegExp(r'\s+'))
         .last;
     return Scaffold(
-      appBar: AppBar(
-        title: const EnpBrandTitle(),
-        automaticallyImplyLeading: false,
-        toolbarHeight: 56,
-        shape: const Border(bottom: BorderSide(color: EnpTheme.border)),
-        actions: [
-          IconButton(
-            tooltip: context.l10n.enpDashAccountSettings,
-            onPressed: () => context.push(AppRoutes.settings),
-            icon: const Icon(Icons.account_circle, color: EnpTheme.primary),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          try {
-            await _refresh();
-          } catch (_) {}
-        },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                name.isEmpty
-                    ? context.l10n.enpDashWelcomeBack
-                    : context.l10n.enpDashWelcomeBackAttyName(name),
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              _copy(context.l10n.enpDashCertificationKycSupremeCourt),
-              const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: _guide,
-                  icon: const Icon(Icons.help_outline, size: 16),
-                  label: Text(context.l10n.enpDashPortalGuide),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () async {
+            try {
+              await _refresh();
+            } catch (_) {}
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The same header as the client tabs, built once in `QScreenHeader`: logo
+                // left, the account's initials right, opening account settings.
+                QScreenHeader(
+                  onOpenProfile: () => context.push(AppRoutes.settings),
+                  initials: QScreenHeader.initialsFrom(
+                    '${profile?['name'] ?? widget.profile.name}',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              if (state.isLoading) const LinearProgressIndicator(),
-              if (state.hasError)
-                _error(context.l10n.enpDashDashboard, enpError(state.error!)),
-              if (state.value != null) ..._content(state.value!),
-            ],
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  name.isEmpty
+                      ? context.l10n.enpDashWelcomeBack
+                      : context.l10n.enpDashWelcomeBackAttyName(name),
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                _copy(context.l10n.enpDashCertificationKycSupremeCourt),
+                const SizedBox(height: AppSpacing.sm),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _guide,
+                    icon: const Icon(Icons.help_outline, size: 16),
+                    label: Text(context.l10n.enpDashPortalGuide),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+                if (state.isLoading) const LinearProgressIndicator(),
+                if (state.hasError)
+                  _error(context.l10n.enpDashDashboard, enpError(state.error!)),
+                if (state.value != null) ..._content(state.value!),
+              ],
+            ),
           ),
         ),
       ),

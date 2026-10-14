@@ -1392,181 +1392,170 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final statuses = _tab == 1 ? reviewStatuses : sessionStatuses;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        toolbarHeight: 56,
-        shape: const Border(bottom: BorderSide(color: EnpTheme.border)),
-        title: const EnpBrandTitle(),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: InkWell(
-              onTap: () => context.push(AppRoutes.settings),
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: EnpTheme.primary,
-                foregroundColor: AppPalette.white,
-                child: Text(
-                  QScreenHeader.initialsFrom(widget.profile.greetingName) ??
-                      'ENP',
-                  style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
+      body: SafeArea(
+        bottom: false,
+        child: !widget.profile.isEnp
+            ? Center(child: Text(context.l10n.enpApptsNotEnp))
+            : !widget.profile.appointmentsModuleEnabled
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Text(context.l10n.enpApptsPaused),
                 ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: !widget.profile.isEnp
-          ? Center(child: Text(context.l10n.enpApptsNotEnp))
-          : !widget.profile.appointmentsModuleEnabled
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Text(context.l10n.enpApptsPaused),
-              ),
-            )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.xxl,
-                ),
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  Text(
-                    context.l10n.enpApptsTitle,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+              )
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.xxl,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    // Neutral (CON copy sweep): this list holds consultations as well as
-                    // notarisations, and a lawyer's holds nothing else.
-                    context.l10n.enpApptsSubtitle,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontSize: AppTypeScale.caption.fontSize,
-                      color: EnpTheme.muted,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    // The same header as the client tabs (`QScreenHeader`): logo left, the
+                    // account's initials right, opening account settings.
+                    QScreenHeader(
+                      onOpenProfile: () => context.push(AppRoutes.settings),
+                      initials: QScreenHeader.initialsFrom(widget.profile.name),
                     ),
-                  ),
-                  if (widget.profile.commissionBlocked)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Text(
-                        widget.profile.commissionBlockReason ??
-                            context.l10n.enpApptsYourCommissionIsNot,
-                        style: TextStyle(color: theme.colorScheme.error),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      context.l10n.enpApptsTitle,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _tabs(),
-                  const SizedBox(height: AppSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      onPressed: _guides,
-                      icon: const Icon(Icons.help_outline, size: 14),
-                      label: Text(context.l10n.enpApptsGuides),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      // Neutral (CON copy sweep): this list holds consultations as well as
+                      // notarisations, and a lawyer's holds nothing else.
+                      context.l10n.enpApptsSubtitle,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: AppTypeScale.caption.fontSize,
+                        color: EnpTheme.muted,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (_tab == 1) _uploaded(),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (_tab != 2)
+                    if (widget.profile.commissionBlocked)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: Text(
+                          widget.profile.commissionBlockReason ??
+                              context.l10n.enpApptsYourCommissionIsNot,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _tabs(),
+                    const SizedBox(height: AppSpacing.sm),
                     Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: Alignment.centerRight,
                       child: OutlinedButton.icon(
-                        onPressed: () => _showFilters(statuses, counts),
-                        icon: const Icon(Icons.tune, size: 14),
-                        label: Text(
-                          context.l10n.enpApptsFilterLabel(
-                            statuses[_status] ?? context.l10n.docListFilterAll,
+                        onPressed: _guides,
+                        icon: const Icon(Icons.help_outline, size: 14),
+                        label: Text(context.l10n.enpApptsGuides),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (_tab == 1) _uploaded(),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (_tab != 2)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showFilters(statuses, counts),
+                          icon: const Icon(Icons.tune, size: 14),
+                          label: Text(
+                            context.l10n.enpApptsFilterLabel(
+                              statuses[_status] ??
+                                  context.l10n.docListFilterAll,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: AppSpacing.xl),
-                  if (_tab == 2)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.md,
-                      ),
-                      child: Text(context.l10n.enpApptsInPersonHint),
-                    ),
-                  if (_loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-                      child: LinearProgressIndicator(),
-                    ),
-                  if (_error != null)
-                    _card(
-                      Column(
-                        children: [
-                          Text(_error!),
-                          TextButton(
-                            onPressed: _load,
-                            child: Text(context.l10n.shellRetryAction),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (!_loading && _error == null && visible.isEmpty)
-                    _card(
+                    const SizedBox(height: AppSpacing.xl),
+                    if (_tab == 2)
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.xl,
+                          vertical: AppSpacing.md,
                         ),
-                        child: Column(
+                        child: Text(context.l10n.enpApptsInPersonHint),
+                      ),
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                        child: LinearProgressIndicator(),
+                      ),
+                    if (_error != null)
+                      _card(
+                        Column(
                           children: [
-                            Icon(
-                              Icons.event_note_outlined,
-                              size: 40,
-                              color: theme.colorScheme.primary,
+                            Text(_error!),
+                            TextButton(
+                              onPressed: _load,
+                              child: Text(context.l10n.shellRetryAction),
                             ),
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              _tab == 1
-                                  ? context.l10n.enpApptsNoDocumentReviewsFound
-                                  : context.l10n.enpApptsNoSessionsFound,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            Text(context.l10n.enpApptsTryAnotherFilter),
                           ],
                         ),
                       ),
-                    ),
-                  ...visible.map(_tab == 1 ? _reviewCard : _sessionCard),
-                  if (_tab == 0 && _pages > 1)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        TextButton(
-                          onPressed: _loading || _page <= 1
-                              ? null
-                              : () {
-                                  setState(() => _page--);
-                                  unawaited(_load());
-                                },
-                          child: Text(context.l10n.enpApptsPrevious),
+                    if (!_loading && _error == null && visible.isEmpty)
+                      _card(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xl,
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.event_note_outlined,
+                                size: 40,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                _tab == 1
+                                    ? context
+                                          .l10n
+                                          .enpApptsNoDocumentReviewsFound
+                                    : context.l10n.enpApptsNoSessionsFound,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(context.l10n.enpApptsTryAnotherFilter),
+                            ],
+                          ),
                         ),
-                        Text(context.l10n.enpApptsPageOf(_page, _pages)),
-                        TextButton(
-                          onPressed: _loading || _page >= _pages
-                              ? null
-                              : () {
-                                  setState(() => _page++);
-                                  unawaited(_load());
-                                },
-                          child: Text(context.l10n.enpApptsNext),
-                        ),
-                      ],
-                    ),
-                ],
+                      ),
+                    ...visible.map(_tab == 1 ? _reviewCard : _sessionCard),
+                    if (_tab == 0 && _pages > 1)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TextButton(
+                            onPressed: _loading || _page <= 1
+                                ? null
+                                : () {
+                                    setState(() => _page--);
+                                    unawaited(_load());
+                                  },
+                            child: Text(context.l10n.enpApptsPrevious),
+                          ),
+                          Text(context.l10n.enpApptsPageOf(_page, _pages)),
+                          TextButton(
+                            onPressed: _loading || _page >= _pages
+                                ? null
+                                : () {
+                                    setState(() => _page++);
+                                    unawaited(_load());
+                                  },
+                            child: Text(context.l10n.enpApptsNext),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }
