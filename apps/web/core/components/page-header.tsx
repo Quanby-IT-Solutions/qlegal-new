@@ -2,7 +2,7 @@ import { cn } from "@/core/lib/utils"
 
 interface PageHeaderProps extends React.ComponentProps<"div"> {
 	title: string
-	description?: string
+	description?: React.ReactNode
 	actions?: React.ReactNode
 }
 
@@ -17,7 +17,11 @@ export function PageHeader({ title, description, actions, className, ...props }:
 		>
 			<div className="space-y-1">
 				<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-				{description && <p className="text-muted-foreground text-sm">{description}</p>}
+				{description && (
+					<div className="text-muted-foreground text-sm">
+						{typeof description === "string" ? <p>{description}</p> : description}
+					</div>
+				)}
 			</div>
 			{actions && <div className="flex items-center gap-2">{actions}</div>}
 		</div>

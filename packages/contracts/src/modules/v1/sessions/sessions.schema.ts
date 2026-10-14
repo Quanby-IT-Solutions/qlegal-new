@@ -44,7 +44,14 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("unauthenticated") }),
 	z.object({ kind: z.literal("not_found") }),
 	z.object({ kind: z.literal("forbidden") }),
-	z.object({ kind: z.literal("wrong_status"), status: z.string() }),
+	z.object({
+		kind: z.literal("wrong_status"),
+		status: z.string(),
+		/** ISO time this meeting is scheduled for (confirmed, not started yet). */
+		scheduledAt: z.string().nullable().optional(),
+		/** ISO time the ENP / client may start the meeting (scheduledAt − lead minutes). */
+		opensAt: z.string().nullable().optional(),
+	}),
 	z.object({ kind: z.literal("session_ended") }),
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),

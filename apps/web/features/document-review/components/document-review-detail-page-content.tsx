@@ -579,11 +579,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<div className="space-y-2">
 					<Link
-						href={"/upload-document" as Route}
+						href={(isEnp ? "/appointments" : "/upload-document") as Route}
 						className={buttonVariants({ variant: "ghost", size: "sm" })}
 					>
 						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
-						Back to upload list
+						{isEnp ? "Back to appointments" : "Back to upload list"}
 					</Link>
 					<div className="space-y-2">
 						<div className="flex flex-wrap items-center gap-2">

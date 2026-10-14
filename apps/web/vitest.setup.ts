@@ -2,6 +2,12 @@ import "@testing-library/jest-dom"
 
 import { afterEach, vi } from "vitest"
 
+// Pin the test runner's local timezone so date tests (e.g. secretary overview,
+// appointment lifecycle) produce the same results on every machine and in CI,
+// regardless of the host OS's configured timezone.
+// eslint-disable-next-line no-restricted-properties
+process.env.TZ = "Asia/Manila"
+
 // jsdom does not implement matchMedia, while Embla (used by the carousel
 // component) reads it during initialization. Keep the browser API available
 // for all component tests instead of requiring each test to mock it.
