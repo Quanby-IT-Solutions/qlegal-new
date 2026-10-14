@@ -333,7 +333,12 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                       if (widget.inbox.isEmpty)
                         QGuidanceSlot(
                           title: l10n.notEmptyTitle,
-                          message: l10n.notEmptyBody,
+                          // While the permission card is above, it has just said when
+                          // the user will be told things; the empty state repeating it
+                          // read as the same sentence twice.
+                          message: widget.prePromptMoment != null
+                              ? l10n.notEmptyBodyWhileAsking
+                              : l10n.notEmptyBody,
                         )
                       else if (visibleInbox.isEmpty)
                         QGuidanceSlot(

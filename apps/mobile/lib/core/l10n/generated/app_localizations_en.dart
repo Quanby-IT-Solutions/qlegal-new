@@ -3998,6 +3998,9 @@ class AppL10nEn extends AppL10n {
       'When your notary is ready or your document arrives, we\'ll tell you here.';
 
   @override
+  String get notEmptyBodyWhileAsking => 'New updates will show up here.';
+
+  @override
   String get notRefreshFailed =>
       'We couldn\'t check for new notifications. Pull down to try again.';
 
@@ -13577,6 +13580,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get notEmptyBody =>
       '«Ŵĥéñ ÿôûř ñôţářÿ îš řéáðÿ ôř ÿôûř ðôçûméñţ ářřîvéš, ŵé\'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get notEmptyBodyWhileAsking =>
+      '«Ñéŵ ûpðáţéš ŵîļļ šĥôŵ ûp ĥéřé. ng ang mga sa»';
 
   @override
   String get notRefreshFailed =>

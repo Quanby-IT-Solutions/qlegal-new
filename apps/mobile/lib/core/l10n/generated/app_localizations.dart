@@ -6774,6 +6774,12 @@ abstract class AppL10n {
   /// **'When your notary is ready or your document arrives, we\'ll tell you here.'**
   String get notEmptyBody;
 
+  /// NTF empty state while the permission card is on screen: says something other than the card's own promise, so the two do not repeat each other.
+  ///
+  /// In en, this message translates to:
+  /// **'New updates will show up here.'**
+  String get notEmptyBodyWhileAsking;
+
   /// NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through.
   ///
   /// In en, this message translates to:

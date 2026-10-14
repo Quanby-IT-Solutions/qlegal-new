@@ -5103,6 +5103,10 @@
   "@notEmptyBody": {
     "description": "NOT-1 — names exactly the two things the user story asks to be told about, and nothing else."
   },
+  "notEmptyBodyWhileAsking": "New updates will show up here.",
+  "@notEmptyBodyWhileAsking": {
+    "description": "NTF empty state while the permission card is on screen: says something other than the card's own promise, so the two do not repeat each other."
+  },
   "notRefreshFailed": "We couldn't check for new notifications. Pull down to try again.",
   "@notRefreshFailed": {
     "description": "NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through."
