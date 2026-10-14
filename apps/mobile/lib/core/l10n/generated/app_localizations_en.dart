@@ -8947,6 +8947,132 @@ class AppL10nEn extends AppL10n {
   @override
   String get ienSignSealedBody =>
       'Your signature and seal are recorded. Go back to the session card to open the notarial book.';
+
+  @override
+  String get consultDisclaimerTitle => 'Online Consultation Disclaimer';
+
+  @override
+  String get consultDisclaimerIntro => 'I understand and acknowledge that:';
+
+  @override
+  String get consultDisclaimerPoint1Title =>
+      'No automatic attorney-client relationship';
+
+  @override
+  String get consultDisclaimerPoint1Body =>
+      'Using Quanby Legal or its online consultation service does not, by itself, establish an attorney-client relationship with Quanby Legal or Quanby Solutions, Inc. Any attorney-client relationship arising from the consultation is solely between me and the consulting lawyer, subject to our separate engagement, applicable laws, and professional rules.';
+
+  @override
+  String get consultDisclaimerPoint2Title => 'Independent legal professionals';
+
+  @override
+  String get consultDisclaimerPoint2Body =>
+      'The consulting lawyer acts in their independent professional capacity and exercises their own professional judgment. Any legal advice, opinion, or recommendation provided is solely that of the consulting lawyer and does not represent the views or position of Quanby Legal or Quanby Solutions, Inc.';
+
+  @override
+  String get consultDisclaimerPoint3Title =>
+      'No employment or agency relationship';
+
+  @override
+  String get consultDisclaimerPoint3Body =>
+      'A lawyer’s participation in or use of the platform does not, by itself, create an employer-employee, principal-agent, partnership, joint venture, or similar relationship between the lawyer and Quanby Legal or Quanby Solutions, Inc.';
+
+  @override
+  String get consultDisclaimerPoint4Title => 'Independent legal advice';
+
+  @override
+  String get consultDisclaimerPoint4Body =>
+      'Quanby Legal and Quanby Solutions, Inc. do not direct, control, supervise, adopt, or guarantee the legal advice or professional judgment of any consulting lawyer.';
+
+  @override
+  String get consultDisclaimerClosing =>
+      'By checking this box, I confirm that I have read, understood, and agreed to this disclaimer before proceeding with the online consultation.';
+
+  @override
+  String get consultDisclaimerAgree =>
+      'I have read and agree to the Online Consultation Disclaimer.';
+
+  @override
+  String get consultDisclaimerRequired =>
+      'Tick the Online Consultation Disclaimer to send your request.';
+
+  @override
+  String get consultLawyerAckTitle =>
+      'Online Consultation Disclaimer and Professional Acknowledgment for Lawyers';
+
+  @override
+  String get consultLawyerAckIntro =>
+      'As a consulting lawyer using Quanby Legal, I acknowledge and agree that:';
+
+  @override
+  String get consultLawyerAckPoint1Title => 'Independent Professional Practice';
+
+  @override
+  String get consultLawyerAckPoint1Body =>
+      'I provide legal advice and services in my independent professional capacity, exercising my own professional judgment and complying with applicable laws, the Code of Professional Responsibility and Accountability, and other relevant rules governing the legal profession.';
+
+  @override
+  String get consultLawyerAckPoint2Title => 'Attorney-Client Relationship';
+
+  @override
+  String get consultLawyerAckPoint2Body =>
+      'Any attorney-client relationship arising from a consultation is between me and the client, subject to applicable law and professional rules. I am responsible for clarifying the scope and terms of any professional engagement.';
+
+  @override
+  String get consultLawyerAckPoint3Title => 'Professional Responsibility';
+
+  @override
+  String get consultLawyerAckPoint3Body =>
+      'I am solely responsible for the legal advice, opinions, recommendations, and representations I provide during the consultation. My participation in the platform does not make Quanby Legal or Quanby Solutions, Inc. the provider of my legal advice or a guarantor of my professional judgment.';
+
+  @override
+  String get consultLawyerAckPoint4Title => 'Confidentiality and Data Privacy';
+
+  @override
+  String get consultLawyerAckPoint4Body =>
+      'I shall protect the confidentiality of client communications and personal information and comply with applicable legal, ethical, and data privacy obligations. I shall use client information only for authorized and legitimate purposes.';
+
+  @override
+  String get consultLawyerAckPoint5Title =>
+      'No Unauthorized Recording or Disclosure';
+
+  @override
+  String get consultLawyerAckPoint5Body =>
+      'I shall not record, capture, reproduce, distribute, or disclose the consultation, including its audio, video, screenshots, or related communications, except with the required prior consent of the affected participants and where permitted by applicable law and professional rules. I shall respect the privacy and confidentiality rights of all participants.';
+
+  @override
+  String get consultLawyerAckPoint6Title => 'Recording and Platform Security';
+
+  @override
+  String get consultLawyerAckPoint6Body =>
+      'I shall use the platform responsibly and shall not circumvent its security features or make unauthorized copies of consultation recordings, documents, or other platform materials.';
+
+  @override
+  String get consultLawyerAckPoint7Title =>
+      'Independent Relationship with the Platform';
+
+  @override
+  String get consultLawyerAckPoint7Body =>
+      'My participation in Quanby Legal does not, by itself, create an employer-employee, partnership, joint venture, or agency relationship between me and Quanby Legal or Quanby Solutions, Inc.';
+
+  @override
+  String get consultLawyerAckPoint8Title => 'Legal Consequences';
+
+  @override
+  String get consultLawyerAckPoint8Body =>
+      'I understand that violations of applicable laws, professional obligations, confidentiality requirements, or the platform’s lawful terms may result in appropriate platform measures and, where warranted, civil, administrative, or other legal consequences.';
+
+  @override
+  String get consultLawyerAckClosing =>
+      'By checking this box, I confirm that I have read, understood, and agreed to these terms and undertake to observe my professional and legal obligations when conducting consultations through Quanby Legal.';
+
+  @override
+  String get consultLawyerAckAgree =>
+      'I have read, understood, and agree to the Online Consultation Disclaimer and Professional Acknowledgment.';
+
+  @override
+  String get consultLawyerAckRequired =>
+      'Tick the Professional Acknowledgment to send the quote.';
 }
 
 /// The translations for English (`en_XA`).
@@ -18187,4 +18313,139 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get ienSignSealedBody =>
       '«Ÿôûř šîğñáţûřé áñð šéáļ ářé řéçôřðéð. Ğô báçķ ţô ţĥé šéššîôñ çářð ţô ôpéñ ţĥé ñôţářîáļ bôôķ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get consultDisclaimerTitle =>
+      '«Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř ng ang mga sa»';
+
+  @override
+  String get consultDisclaimerIntro =>
+      '«Î ûñðéřšţáñð áñð áçķñôŵļéðğé ţĥáţ: ng ang mga sa»';
+
+  @override
+  String get consultDisclaimerPoint1Title =>
+      '«Ñô áûţômáţîç áţţôřñéÿ-çļîéñţ řéļáţîôñšĥîp ng ang mga sa ay»';
+
+  @override
+  String get consultDisclaimerPoint1Body =>
+      '«Ûšîñğ Qûáñbÿ Ļéğáļ ôř îţš ôñļîñé çôñšûļţáţîôñ šéřvîçé ðôéš ñôţ, bÿ îţšéļf, éšţábļîšĥ áñ áţţôřñéÿ-çļîéñţ řéļáţîôñšĥîp ŵîţĥ Qûáñbÿ Ļéğáļ ôř Qûáñbÿ Šôļûţîôñš, Îñç. Áñÿ áţţôřñéÿ-çļîéñţ řéļáţîôñšĥîp ářîšîñğ fřôm ţĥé çôñšûļţáţîôñ îš šôļéļÿ béţŵééñ mé áñð ţĥé çôñšûļţîñğ ļáŵÿéř, šûbĵéçţ ţô ôûř šépářáţé éñğáğéméñţ, áppļîçábļé ļáŵš, áñð přôféššîôñáļ řûļéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get consultDisclaimerPoint2Title =>
+      '«Îñðépéñðéñţ ļéğáļ přôféššîôñáļš ng ang mga sa»';
+
+  @override
+  String get consultDisclaimerPoint2Body =>
+      '«Ţĥé çôñšûļţîñğ ļáŵÿéř áçţš îñ ţĥéîř îñðépéñðéñţ přôféššîôñáļ çápáçîţÿ áñð éxéřçîšéš ţĥéîř ôŵñ přôféššîôñáļ ĵûðğméñţ. Áñÿ ļéğáļ áðvîçé, ôpîñîôñ, ôř řéçômméñðáţîôñ přôvîðéð îš šôļéļÿ ţĥáţ ôf ţĥé çôñšûļţîñğ ļáŵÿéř áñð ðôéš ñôţ řépřéšéñţ ţĥé vîéŵš ôř pôšîţîôñ ôf Qûáñbÿ Ļéğáļ ôř Qûáñbÿ Šôļûţîôñš, Îñç. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get consultDisclaimerPoint3Title =>
+      '«Ñô émpļôÿméñţ ôř áğéñçÿ řéļáţîôñšĥîp ng ang mga sa ay»';
+
+  @override
+  String get consultDisclaimerPoint3Body =>
+      '«Á ļáŵÿéř’š pářţîçîpáţîôñ îñ ôř ûšé ôf ţĥé pļáţfôřm ðôéš ñôţ, bÿ îţšéļf, çřéáţé áñ émpļôÿéř-émpļôÿéé, přîñçîpáļ-áğéñţ, pářţñéřšĥîp, ĵôîñţ véñţûřé, ôř šîmîļář řéļáţîôñšĥîp béţŵééñ ţĥé ļáŵÿéř áñð Qûáñbÿ Ļéğáļ ôř Qûáñbÿ Šôļûţîôñš, Îñç. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get consultDisclaimerPoint4Title =>
+      '«Îñðépéñðéñţ ļéğáļ áðvîçé ng ang mga»';
+
+  @override
+  String get consultDisclaimerPoint4Body =>
+      '«Qûáñbÿ Ļéğáļ áñð Qûáñbÿ Šôļûţîôñš, Îñç. ðô ñôţ ðîřéçţ, çôñţřôļ, šûpéřvîšé, áðôpţ, ôř ğûářáñţéé ţĥé ļéğáļ áðvîçé ôř přôféššîôñáļ ĵûðğméñţ ôf áñÿ çôñšûļţîñğ ļáŵÿéř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get consultDisclaimerClosing =>
+      '«Bÿ çĥéçķîñğ ţĥîš bôx, Î çôñfîřm ţĥáţ Î ĥávé řéáð, ûñðéřšţôôð, áñð áğřééð ţô ţĥîš ðîšçļáîméř béfôřé přôçééðîñğ ŵîţĥ ţĥé ôñļîñé çôñšûļţáţîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get consultDisclaimerAgree =>
+      '«Î ĥávé řéáð áñð áğřéé ţô ţĥé Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř. ng ang mga sa ay at ito»';
+
+  @override
+  String get consultDisclaimerRequired =>
+      '«Ţîçķ ţĥé Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř ţô šéñð ÿôûř řéqûéšţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get consultLawyerAckTitle =>
+      '«Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř áñð Přôféššîôñáļ Áçķñôŵļéðğméñţ fôř Ļáŵÿéřš ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get consultLawyerAckIntro =>
+      '«Áš á çôñšûļţîñğ ļáŵÿéř ûšîñğ Qûáñbÿ Ļéğáļ, Î áçķñôŵļéðğé áñð áğřéé ţĥáţ: ng ang mga sa ay at ito para»';
+
+  @override
+  String get consultLawyerAckPoint1Title =>
+      '«Îñðépéñðéñţ Přôféššîôñáļ Přáçţîçé ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckPoint1Body =>
+      '«Î přôvîðé ļéğáļ áðvîçé áñð šéřvîçéš îñ mÿ îñðépéñðéñţ přôféššîôñáļ çápáçîţÿ, éxéřçîšîñğ mÿ ôŵñ přôféššîôñáļ ĵûðğméñţ áñð çômpļÿîñğ ŵîţĥ áppļîçábļé ļáŵš, ţĥé Çôðé ôf Přôféššîôñáļ Řéšpôñšîbîļîţÿ áñð Áççôûñţábîļîţÿ, áñð ôţĥéř řéļéváñţ řûļéš ğôvéřñîñğ ţĥé ļéğáļ přôféššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get consultLawyerAckPoint2Title =>
+      '«Áţţôřñéÿ-Çļîéñţ Řéļáţîôñšĥîp ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckPoint2Body =>
+      '«Áñÿ áţţôřñéÿ-çļîéñţ řéļáţîôñšĥîp ářîšîñğ fřôm á çôñšûļţáţîôñ îš béţŵééñ mé áñð ţĥé çļîéñţ, šûbĵéçţ ţô áppļîçábļé ļáŵ áñð přôféššîôñáļ řûļéš. Î ám řéšpôñšîbļé fôř çļářîfÿîñğ ţĥé šçôpé áñð ţéřmš ôf áñÿ přôféššîôñáļ éñğáğéméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get consultLawyerAckPoint3Title =>
+      '«Přôféššîôñáļ Řéšpôñšîbîļîţÿ ng ang mga»';
+
+  @override
+  String get consultLawyerAckPoint3Body =>
+      '«Î ám šôļéļÿ řéšpôñšîbļé fôř ţĥé ļéğáļ áðvîçé, ôpîñîôñš, řéçômméñðáţîôñš, áñð řépřéšéñţáţîôñš Î přôvîðé ðûřîñğ ţĥé çôñšûļţáţîôñ. Mÿ pářţîçîpáţîôñ îñ ţĥé pļáţfôřm ðôéš ñôţ máķé Qûáñbÿ Ļéğáļ ôř Qûáñbÿ Šôļûţîôñš, Îñç. ţĥé přôvîðéř ôf mÿ ļéğáļ áðvîçé ôř á ğûářáñţôř ôf mÿ přôféššîôñáļ ĵûðğméñţ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get consultLawyerAckPoint4Title =>
+      '«Çôñfîðéñţîáļîţÿ áñð Ðáţá Přîváçÿ ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckPoint4Body =>
+      '«Î šĥáļļ přôţéçţ ţĥé çôñfîðéñţîáļîţÿ ôf çļîéñţ çômmûñîçáţîôñš áñð péřšôñáļ îñfôřmáţîôñ áñð çômpļÿ ŵîţĥ áppļîçábļé ļéğáļ, éţĥîçáļ, áñð ðáţá přîváçÿ ôbļîğáţîôñš. Î šĥáļļ ûšé çļîéñţ îñfôřmáţîôñ ôñļÿ fôř áûţĥôřîžéð áñð ļéğîţîmáţé pûřpôšéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get consultLawyerAckPoint5Title =>
+      '«Ñô Ûñáûţĥôřîžéð Řéçôřðîñğ ôř Ðîšçļôšûřé ng ang mga sa ay»';
+
+  @override
+  String get consultLawyerAckPoint5Body =>
+      '«Î šĥáļļ ñôţ řéçôřð, çápţûřé, řépřôðûçé, ðîšţřîbûţé, ôř ðîšçļôšé ţĥé çôñšûļţáţîôñ, îñçļûðîñğ îţš áûðîô, vîðéô, šçřééñšĥôţš, ôř řéļáţéð çômmûñîçáţîôñš, éxçépţ ŵîţĥ ţĥé řéqûîřéð přîôř çôñšéñţ ôf ţĥé áfféçţéð pářţîçîpáñţš áñð ŵĥéřé péřmîţţéð bÿ áppļîçábļé ļáŵ áñð přôféššîôñáļ řûļéš. Î šĥáļļ řéšpéçţ ţĥé přîváçÿ áñð çôñfîðéñţîáļîţÿ řîğĥţš ôf áļļ pářţîçîpáñţš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get consultLawyerAckPoint6Title =>
+      '«Řéçôřðîñğ áñð Pļáţfôřm Šéçûřîţÿ ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckPoint6Body =>
+      '«Î šĥáļļ ûšé ţĥé pļáţfôřm řéšpôñšîbļÿ áñð šĥáļļ ñôţ çîřçûmvéñţ îţš šéçûřîţÿ féáţûřéš ôř máķé ûñáûţĥôřîžéð çôpîéš ôf çôñšûļţáţîôñ řéçôřðîñğš, ðôçûméñţš, ôř ôţĥéř pļáţfôřm máţéřîáļš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckPoint7Title =>
+      '«Îñðépéñðéñţ Řéļáţîôñšĥîp ŵîţĥ ţĥé Pļáţfôřm ng ang mga sa ay»';
+
+  @override
+  String get consultLawyerAckPoint7Body =>
+      '«Mÿ pářţîçîpáţîôñ îñ Qûáñbÿ Ļéğáļ ðôéš ñôţ, bÿ îţšéļf, çřéáţé áñ émpļôÿéř-émpļôÿéé, pářţñéřšĥîp, ĵôîñţ véñţûřé, ôř áğéñçÿ řéļáţîôñšĥîp béţŵééñ mé áñð Qûáñbÿ Ļéğáļ ôř Qûáñbÿ Šôļûţîôñš, Îñç. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get consultLawyerAckPoint8Title => '«Ļéğáļ Çôñšéqûéñçéš ng ang mga»';
+
+  @override
+  String get consultLawyerAckPoint8Body =>
+      '«Î ûñðéřšţáñð ţĥáţ vîôļáţîôñš ôf áppļîçábļé ļáŵš, přôféššîôñáļ ôbļîğáţîôñš, çôñfîðéñţîáļîţÿ řéqûîřéméñţš, ôř ţĥé pļáţfôřm’š ļáŵfûļ ţéřmš máÿ řéšûļţ îñ áppřôpřîáţé pļáţfôřm méášûřéš áñð, ŵĥéřé ŵářřáñţéð, çîvîļ, áðmîñîšţřáţîvé, ôř ôţĥéř ļéğáļ çôñšéqûéñçéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get consultLawyerAckClosing =>
+      '«Bÿ çĥéçķîñğ ţĥîš bôx, Î çôñfîřm ţĥáţ Î ĥávé řéáð, ûñðéřšţôôð, áñð áğřééð ţô ţĥéšé ţéřmš áñð ûñðéřţáķé ţô ôbšéřvé mÿ přôféššîôñáļ áñð ļéğáļ ôbļîğáţîôñš ŵĥéñ çôñðûçţîñğ çôñšûļţáţîôñš ţĥřôûğĥ Qûáñbÿ Ļéğáļ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get consultLawyerAckAgree =>
+      '«Î ĥávé řéáð, ûñðéřšţôôð, áñð áğřéé ţô ţĥé Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř áñð Přôféššîôñáļ Áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get consultLawyerAckRequired =>
+      '«Ţîçķ ţĥé Přôféššîôñáļ Áçķñôŵļéðğméñţ ţô šéñð ţĥé qûôţé. ng ang mga sa ay at ito»';
 }

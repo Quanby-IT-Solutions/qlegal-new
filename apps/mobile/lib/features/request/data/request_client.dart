@@ -1105,6 +1105,11 @@ class HttpRequestClient implements RequestClient {
         // Consultation only, and refused by the contract on anything else — which is why
         // the key is absent rather than null for a notarisation.
         'durationMinutes': ?durationMinutes,
+        // **Required for a consultation** since Sean's 10/13 change: the server refuses
+        // one without it ("Accept the Online Consultation Disclaimer…") and records when it
+        // was given. Absent for a notarisation, which the contract does not ask about.
+        if (isConsultation)
+          'disclaimerAccepted': draft.consultationDisclaimerAccepted,
         // **Always sent, never omitted** (NPR-1). `clientRecordingRequested` decides
         // whether the REN room is recorded; leaving it out would let the server default
         // stand in for an answer the client gave. An in-person request sends `false`,

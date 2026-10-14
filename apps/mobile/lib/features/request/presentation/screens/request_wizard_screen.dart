@@ -222,6 +222,9 @@ class RequestWizardScreen extends StatelessWidget {
       onConfirm: onConfirm,
       isSubmitting: isSubmitting,
       failure: submissionFailure,
+      onDisclaimerChanged: (bool accepted) => onDraftChanged(
+        draft.copyWith(consultationDisclaimerAccepted: accepted),
+      ),
     ),
   };
 }

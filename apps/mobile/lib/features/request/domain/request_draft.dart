@@ -255,6 +255,7 @@ class RequestDraft {
     this.bookingInviteToken,
     this.idempotencyKey,
     this.wasSubmitted = false,
+    this.consultationDisclaimerAccepted = false,
   });
 
   /// Recorded when the directory offers no choice — see REQ-1's notary step. Not an ENP id,
@@ -449,6 +450,15 @@ class RequestDraft {
   /// precisely the one that must not be repeated blindly.
   final bool wasSubmitted;
 
+  /// Whether the client ticked the Online Consultation Disclaimer on the review step.
+  ///
+  /// The server refuses a consultation without it (`disclaimerAccepted`, Sean 10/13) and
+  /// stamps the time it was given. **Deliberately not kept**: it is not written by
+  /// [toJson], so a restored draft asks again, and [withPurpose], [scheduledFor] and the
+  /// lawyer methods build a fresh draft without it, so changing what, who or when means
+  /// agreeing again to the booking actually being sent.
+  final bool consultationDisclaimerAccepted;
+
   /// Whether [step] has everything it needs.
   ///
   /// **The document step needs a file, and nothing else** (NPR-1). It used to also require
@@ -550,6 +560,7 @@ class RequestDraft {
     String? bookingInviteToken,
     String? idempotencyKey,
     bool? wasSubmitted,
+    bool? consultationDisclaimerAccepted,
   }) => RequestDraft(
     purpose: purpose ?? this.purpose,
     consultationDurationMinutes:
@@ -570,6 +581,8 @@ class RequestDraft {
     bookingInviteToken: bookingInviteToken ?? this.bookingInviteToken,
     idempotencyKey: idempotencyKey ?? this.idempotencyKey,
     wasSubmitted: wasSubmitted ?? this.wasSubmitted,
+    consultationDisclaimerAccepted:
+        consultationDisclaimerAccepted ?? this.consultationDisclaimerAccepted,
   );
 
   /// Choosing a scheduled time clears on-demand, and vice versa.

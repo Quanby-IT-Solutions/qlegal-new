@@ -15227,6 +15227,210 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your signature and seal are recorded. Go back to the session card to open the notarial book.'**
   String get ienSignSealedBody;
+
+  /// Heading of the client disclaimer on the consultation review step. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Consultation Disclaimer'**
+  String get consultDisclaimerTitle;
+
+  /// Lead-in to the four points. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand and acknowledge that:'**
+  String get consultDisclaimerIntro;
+
+  /// Bold heading of point 1. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'No automatic attorney-client relationship'**
+  String get consultDisclaimerPoint1Title;
+
+  /// Body of point 1. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Using Quanby Legal or its online consultation service does not, by itself, establish an attorney-client relationship with Quanby Legal or Quanby Solutions, Inc. Any attorney-client relationship arising from the consultation is solely between me and the consulting lawyer, subject to our separate engagement, applicable laws, and professional rules.'**
+  String get consultDisclaimerPoint1Body;
+
+  /// Bold heading of point 2. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent legal professionals'**
+  String get consultDisclaimerPoint2Title;
+
+  /// Body of point 2. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'The consulting lawyer acts in their independent professional capacity and exercises their own professional judgment. Any legal advice, opinion, or recommendation provided is solely that of the consulting lawyer and does not represent the views or position of Quanby Legal or Quanby Solutions, Inc.'**
+  String get consultDisclaimerPoint2Body;
+
+  /// Bold heading of point 3. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'No employment or agency relationship'**
+  String get consultDisclaimerPoint3Title;
+
+  /// Body of point 3. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'A lawyer’s participation in or use of the platform does not, by itself, create an employer-employee, principal-agent, partnership, joint venture, or similar relationship between the lawyer and Quanby Legal or Quanby Solutions, Inc.'**
+  String get consultDisclaimerPoint3Body;
+
+  /// Bold heading of point 4. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent legal advice'**
+  String get consultDisclaimerPoint4Title;
+
+  /// Body of point 4. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Quanby Legal and Quanby Solutions, Inc. do not direct, control, supervise, adopt, or guarantee the legal advice or professional judgment of any consulting lawyer.'**
+  String get consultDisclaimerPoint4Body;
+
+  /// Closing sentence above the checkbox. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'By checking this box, I confirm that I have read, understood, and agreed to this disclaimer before proceeding with the online consultation.'**
+  String get consultDisclaimerClosing;
+
+  /// Checkbox label. Web: apps/web/features/consultation/components/consultation-disclaimer.tsx (Sean fc6fa8bae, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read and agree to the Online Consultation Disclaimer.'**
+  String get consultDisclaimerAgree;
+
+  /// Why Send is off on the consultation review step until the disclaimer is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the Online Consultation Disclaimer to send your request.'**
+  String get consultDisclaimerRequired;
+
+  /// Heading of the lawyer acknowledgment on a consultation quote. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Online Consultation Disclaimer and Professional Acknowledgment for Lawyers'**
+  String get consultLawyerAckTitle;
+
+  /// Lead-in to the eight points. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'As a consulting lawyer using Quanby Legal, I acknowledge and agree that:'**
+  String get consultLawyerAckIntro;
+
+  /// Bold heading of point 1. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent Professional Practice'**
+  String get consultLawyerAckPoint1Title;
+
+  /// Body of point 1. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I provide legal advice and services in my independent professional capacity, exercising my own professional judgment and complying with applicable laws, the Code of Professional Responsibility and Accountability, and other relevant rules governing the legal profession.'**
+  String get consultLawyerAckPoint1Body;
+
+  /// Bold heading of point 2. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Attorney-Client Relationship'**
+  String get consultLawyerAckPoint2Title;
+
+  /// Body of point 2. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Any attorney-client relationship arising from a consultation is between me and the client, subject to applicable law and professional rules. I am responsible for clarifying the scope and terms of any professional engagement.'**
+  String get consultLawyerAckPoint2Body;
+
+  /// Bold heading of point 3. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Professional Responsibility'**
+  String get consultLawyerAckPoint3Title;
+
+  /// Body of point 3. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I am solely responsible for the legal advice, opinions, recommendations, and representations I provide during the consultation. My participation in the platform does not make Quanby Legal or Quanby Solutions, Inc. the provider of my legal advice or a guarantor of my professional judgment.'**
+  String get consultLawyerAckPoint3Body;
+
+  /// Bold heading of point 4. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidentiality and Data Privacy'**
+  String get consultLawyerAckPoint4Title;
+
+  /// Body of point 4. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I shall protect the confidentiality of client communications and personal information and comply with applicable legal, ethical, and data privacy obligations. I shall use client information only for authorized and legitimate purposes.'**
+  String get consultLawyerAckPoint4Body;
+
+  /// Bold heading of point 5. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'No Unauthorized Recording or Disclosure'**
+  String get consultLawyerAckPoint5Title;
+
+  /// Body of point 5. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I shall not record, capture, reproduce, distribute, or disclose the consultation, including its audio, video, screenshots, or related communications, except with the required prior consent of the affected participants and where permitted by applicable law and professional rules. I shall respect the privacy and confidentiality rights of all participants.'**
+  String get consultLawyerAckPoint5Body;
+
+  /// Bold heading of point 6. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording and Platform Security'**
+  String get consultLawyerAckPoint6Title;
+
+  /// Body of point 6. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I shall use the platform responsibly and shall not circumvent its security features or make unauthorized copies of consultation recordings, documents, or other platform materials.'**
+  String get consultLawyerAckPoint6Body;
+
+  /// Bold heading of point 7. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent Relationship with the Platform'**
+  String get consultLawyerAckPoint7Title;
+
+  /// Body of point 7. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'My participation in Quanby Legal does not, by itself, create an employer-employee, partnership, joint venture, or agency relationship between me and Quanby Legal or Quanby Solutions, Inc.'**
+  String get consultLawyerAckPoint7Body;
+
+  /// Bold heading of point 8. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal Consequences'**
+  String get consultLawyerAckPoint8Title;
+
+  /// Body of point 8. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand that violations of applicable laws, professional obligations, confidentiality requirements, or the platform’s lawful terms may result in appropriate platform measures and, where warranted, civil, administrative, or other legal consequences.'**
+  String get consultLawyerAckPoint8Body;
+
+  /// Closing sentence above the checkbox. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'By checking this box, I confirm that I have read, understood, and agreed to these terms and undertake to observe my professional and legal obligations when conducting consultations through Quanby Legal.'**
+  String get consultLawyerAckClosing;
+
+  /// Checkbox label. Web: apps/web/features/consultation/components/consultation-lawyer-disclaimer.tsx (Sean dc4097343, brand pinned to Quanby Legal by icebell f996e1706). Legal text: keep verbatim with the web.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read, understood, and agree to the Online Consultation Disclaimer and Professional Acknowledgment.'**
+  String get consultLawyerAckAgree;
+
+  /// Why Send is off on a consultation quote until the acknowledgment is ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'Tick the Professional Acknowledgment to send the quote.'**
+  String get consultLawyerAckRequired;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/features/request/presentation/widgets/consultation_acknowledgment.dart';
 import 'package:mobile/features/request/presentation/widgets/request_fee_card.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -18,6 +19,7 @@ class RequestReviewStep extends StatelessWidget {
     this.isSubmitting = false,
     this.onEdit,
     this.failure,
+    this.onDisclaimerChanged,
   });
 
   final RequestDraft draft;
@@ -42,12 +44,20 @@ class RequestReviewStep extends StatelessWidget {
   /// nothing here shows the server's sentence (FR-GEN-05).
   final ({String title, String body})? failure;
 
+  /// Records the client's tick on the Online Consultation Disclaimer. Null leaves the box
+  /// disabled, which is also what a host with no way to record it gets.
+  final ValueChanged<bool>? onDisclaimerChanged;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final bool isConsultation =
         draft.effectivePurpose == AppointmentPurpose.consultation;
+    // **The server refuses a consultation without the tick** (Sean, 10/13), so Send waits
+    // for it and says why, rather than letting the request fail after the press.
+    final bool needsDisclaimer =
+        isConsultation && !draft.consultationDisclaimerAccepted;
 
     return QFormLayout(
       padding: AppLayout.pagePadding.copyWith(
@@ -58,7 +68,9 @@ class RequestReviewStep extends StatelessWidget {
         icon: Icons.arrow_forward,
         iconAlignment: IconAlignment.end,
         label: l10n.reqReviewSend,
-        onPressed: isSubmitting || !draft.isReadyForReview ? null : onConfirm,
+        onPressed: isSubmitting || !draft.isReadyForReview || needsDisclaimer
+            ? null
+            : onConfirm,
         // **Names the step that is actually unfinished** (SF-08). This showed
         // `reqInstrumentIntro` — "Choose the closest one, so your notary knows what
         // they're being asked to do" — which is the document step's copy about instrument
@@ -67,6 +79,8 @@ class RequestReviewStep extends StatelessWidget {
         // from the answer.
         disabledReason: !draft.isReadyForReview
             ? l10n.reqReviewIncomplete(draft.firstIncomplete.labelOf(l10n))
+            : needsDisclaimer
+            ? l10n.consultDisclaimerRequired
             : (isSubmitting || onConfirm == null)
             ? l10n.shellLoadingBody
             : null,
@@ -290,6 +304,18 @@ class RequestReviewStep extends StatelessWidget {
           )
         else
           RequestFeeCard(key: const Key('request-review-fee'), fee: fee!),
+        // **On the review step, above Send** (Miguel, 10/14): the moment the client commits,
+        // with every detail of what they are agreeing to on the same screen. Web puts it
+        // under the time; the phone's time step is already the longest in the flow.
+        if (isConsultation) ...<Widget>[
+          const SizedBox(height: AppSpacing.sm),
+          ConsultationAcknowledgment.client(
+            l10n,
+            key: const Key('request-review-disclaimer'),
+            accepted: draft.consultationDisclaimerAccepted,
+            onChanged: isSubmitting ? null : onDisclaimerChanged,
+          ),
+        ],
         // Beneath the summary and above the no-charge note, so it is read before the
         // action rather than found after it.
         if (failure case final ({String title, String body}) said?) ...<Widget>[
