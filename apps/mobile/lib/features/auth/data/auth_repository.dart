@@ -101,9 +101,18 @@ class AuthRepository {
   }
 
   /// Signs out and clears stored credentials.
+  ///
+  /// **The server's half is best-effort.** This runs as one step of the sign-out purge, after
+  /// the real session has already been revoked, and what the purge is for is what this
+  /// device still holds: the two deletions below. merged-notarioph answers sign-out with a
+  /// 502 even when it has revoked the session (proved 2026-10-14), and letting that escape
+  /// told every user "some information couldn't be removed from this device" about a device
+  /// that had been cleared.
   Future<void> signOut() async {
     try {
-      await _dio.post(ApiConstants.signOut);
+      await _dio.post<Object?>(ApiConstants.signOut);
+    } on DioException {
+      // Nothing local depends on the answer; the deletions below run either way.
     } finally {
       await _storage.deleteSessionToken();
       await _storage.deleteCookie();
