@@ -4917,7 +4917,7 @@ abstract class AppL10n {
   /// WIR-16 / SEC-10 — the location permission was refused. Says what it is for before what to do: the app is asking for the one thing in this flow that says where a person physically is.
   ///
   /// In en, this message translates to:
-  /// **'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.'**
+  /// **'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for NotarioPH in Settings, then check again.'**
   String get vidFixLocationDenied;
 
   /// WIR-16 — location services are off device-wide. Not the app's permission page, which does not carry that switch, so no Settings shortcut is offered here.
@@ -9387,7 +9387,7 @@ abstract class AppL10n {
   /// WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned.
   ///
   /// In en, this message translates to:
-  /// **'That QR code isn\'t a QLegal document. Try the reference printed beside it.'**
+  /// **'That QR code isn\'t a NotarioPH document. Try the reference printed beside it.'**
   String get verifyScanUnreadable;
 
   /// WN-246 — who sees the reason, said before it is written.
@@ -9699,7 +9699,7 @@ abstract class AppL10n {
   /// WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault.
   ///
   /// In en, this message translates to:
-  /// **'When your notary or the QLegal team writes to you, the conversation appears here.'**
+  /// **'When your notary or the NotarioPH team writes to you, the conversation appears here.'**
   String get msgEmptyBody;
 
   /// WN-260 — nobody has written and the user has started nothing. A real state, not an error.
@@ -14061,7 +14061,7 @@ abstract class AppL10n {
   /// IEN-2 (PAL-134) — Location permission was refused.
   ///
   /// In en, this message translates to:
-  /// **'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.'**
+  /// **'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for NotarioPH in Settings, then check again.'**
   String get ienSignLocationDenied;
 
   /// IEN-2 (PAL-134) — The server did not answer the location check.

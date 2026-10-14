@@ -3704,7 +3704,7 @@
   "@vidCheckLocation": {
     "description": "WIR-16 / FR-VID-01 — the jurisdiction check in the lobby list. Not \"GPS\": the user cares where they are, not how we found out."
   },
-  "vidFixLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.",
+  "vidFixLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for NotarioPH in Settings, then check again.",
   "@vidFixLocationDenied": {
     "description": "WIR-16 / SEC-10 — the location permission was refused. Says what it is for before what to do: the app is asking for the one thing in this flow that says where a person physically is."
   },
@@ -6992,7 +6992,7 @@
   "@verifyScanTypeInstead": {
     "description": "WN-254 / SF-14 / SF-30 — the non-visual alternative to a camera. A scan cannot be performed by someone who cannot aim a phone, and the typed field is the equivalent path rather than a lesser one."
   },
-  "verifyScanUnreadable": "That QR code isn't a QLegal document. Try the reference printed beside it.",
+  "verifyScanUnreadable": "That QR code isn't a NotarioPH document. Try the reference printed beside it.",
   "@verifyScanUnreadable": {
     "description": "WN-254 — a QR that carries no document code. Deliberately not phrased as a failed verification: the document may be perfectly good and the wrong square was scanned."
   },
@@ -7230,7 +7230,7 @@
   "@ctcSignatureHeading": {
     "description": "WN-246 — the signature step of the form. The mark is filed with the request."
   },
-  "msgEmptyBody": "When your notary or the QLegal team writes to you, the conversation appears here.",
+  "msgEmptyBody": "When your notary or the NotarioPH team writes to you, the conversation appears here.",
   "@msgEmptyBody": {
     "description": "WN-260 — what would put something on this screen, said plainly so an empty list does not read as a fault."
   },
@@ -10657,7 +10657,7 @@
   "@ienSignLocationVerified": {
     "description": "IEN-2 (PAL-134) — Server accepted the fix as inside the Philippines."
   },
-  "ienSignLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.",
+  "ienSignLocationDenied": "Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for NotarioPH in Settings, then check again.",
   "@ienSignLocationDenied": {
     "description": "IEN-2 (PAL-134) — Location permission was refused."
   },

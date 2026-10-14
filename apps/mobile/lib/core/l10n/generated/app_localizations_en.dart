@@ -2902,7 +2902,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get vidFixLocationDenied =>
-      'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for QLegal in Settings, then check again.';
+      'Let the app see where you are. A notary may only act while you are in the Philippines, so the session cannot start without it — turn Location on for NotarioPH in Settings, then check again.';
 
   @override
   String get vidFixLocationOff =>
@@ -5502,7 +5502,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get verifyScanUnreadable =>
-      'That QR code isn\'t a QLegal document. Try the reference printed beside it.';
+      'That QR code isn\'t a NotarioPH document. Try the reference printed beside it.';
 
   @override
   String get voidReasonHelper => 'Your notary reads this.';
@@ -5677,7 +5677,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get msgEmptyBody =>
-      'When your notary or the QLegal team writes to you, the conversation appears here.';
+      'When your notary or the NotarioPH team writes to you, the conversation appears here.';
 
   @override
   String get msgEmptyTitle => 'No messages yet';
@@ -8260,7 +8260,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get ienSignLocationDenied =>
-      'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for QLegal in Settings, then check again.';
+      'Let the app see where you are. A notary may only act while you are in the Philippines. Turn Location on for NotarioPH in Settings, then check again.';
 
   @override
   String get ienSignLocationUnknown =>
@@ -11940,7 +11940,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidFixLocationDenied =>
-      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš, šô ţĥé šéššîôñ çáññôţ šţářţ ŵîţĥôûţ îţ — ţûřñ Ļôçáţîôñ ôñ fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»';
+      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš, šô ţĥé šéššîôñ çáññôţ šţářţ ŵîţĥôûţ îţ — ţûřñ Ļôçáţîôñ ôñ fôř ÑôţářîôPĤ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get vidFixLocationOff =>
@@ -14634,7 +14634,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get verifyScanUnreadable =>
-      '«Ţĥáţ QŘ çôðé îšñ\'ţ á QĻéğáļ ðôçûméñţ. Ţřÿ ţĥé řéféřéñçé přîñţéð béšîðé îţ. ng ang mga sa ay at ito para ng»';
+      '«Ţĥáţ QŘ çôðé îšñ\'ţ á ÑôţářîôPĤ ðôçûméñţ. Ţřÿ ţĥé řéféřéñçé přîñţéð béšîðé îţ. ng ang mga sa ay at ito para ng»';
 
   @override
   String get voidReasonHelper => '«Ÿôûř ñôţářÿ řéáðš ţĥîš. ng ang mga»';
@@ -14817,7 +14817,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get msgEmptyBody =>
-      '«Ŵĥéñ ÿôûř ñôţářÿ ôř ţĥé QĻéğáļ ţéám ŵřîţéš ţô ÿôû, ţĥé çôñvéřšáţîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng ang»';
+      '«Ŵĥéñ ÿôûř ñôţářÿ ôř ţĥé ÑôţářîôPĤ ţéám ŵřîţéš ţô ÿôû, ţĥé çôñvéřšáţîôñ áppéářš ĥéřé. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get msgEmptyTitle => '«Ñô méššáğéš ÿéţ ng ang»';
@@ -17480,7 +17480,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get ienSignLocationDenied =>
-      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš. Ţûřñ Ļôçáţîôñ ôñ fôř QĻéğáļ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«Ļéţ ţĥé ápp šéé ŵĥéřé ÿôû ářé. Á ñôţářÿ máÿ ôñļÿ áçţ ŵĥîļé ÿôû ářé îñ ţĥé Pĥîļîppîñéš. Ţûřñ Ļôçáţîôñ ôñ fôř ÑôţářîôPĤ îñ Šéţţîñğš, ţĥéñ çĥéçķ áğáîñ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng»';
 
   @override
   String get ienSignLocationUnknown =>
