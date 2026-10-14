@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_ien_anchor.dart';
 import 'package:mobile/features/liveness/data/daily_liveness_client.dart';
@@ -913,6 +914,18 @@ void main() {
           expect(_text('Prepare documents'), findsNothing);
         },
       );
+
+      testWidgets('the step card keeps a gap above the first document card', (
+        tester,
+      ) async {
+        // Seen on an iPhone 17 simulator 2026-10-14: the two cards touched.
+        await _pump(tester, _Server()..uuid = null);
+        final cards = find.byType(Card);
+        expect(cards, findsAtLeastNWidgets(2));
+        final stepBottom = tester.getBottomLeft(cards.at(0)).dy;
+        final docTop = tester.getTopLeft(cards.at(1)).dy;
+        expect(docTop - stepBottom, greaterThanOrEqualTo(AppSpacing.md));
+      });
 
       testWidgets('a failure shows the server message and keeps the step', (
         tester,

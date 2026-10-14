@@ -239,7 +239,13 @@ class _EnpIenSessionScreenState extends ConsumerState<EnpIenSessionScreen> {
                     child: Text(l10n.enpIenRetry),
                   ),
                 ],
-                if (_needsPrepare) _prepareStep(),
+                if (_needsPrepare)
+                  // The same gap the document cards keep below them: the card theme has no
+                  // margin, so without it the two cards touch.
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: _prepareStep(),
+                  ),
                 if (!_loading && _error == null && _rows.isEmpty)
                   Text(l10n.enpIenNoDocuments),
                 for (final row in _rows)
