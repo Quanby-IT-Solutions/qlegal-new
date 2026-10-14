@@ -244,6 +244,7 @@ class IenSignState {
     this.notice,
     this.roster,
     this.rosterPolling = false,
+    this.askSigned = false,
     this.bookStep = IenBookStep.none,
     this.enb,
     this.bookSheetOpen = false,
@@ -300,6 +301,12 @@ class IenSignState {
 
   /// The page is still re-reading the roster by itself.
   final bool rosterPolling;
+
+  /// The signing page closed, the server has no signature, and the signer is asked
+  /// whether they finished. mark-signed runs only on their yes: a closed page is never
+  /// taken as a signature (on merged-notarioph, 2026-10-14, a cancelled notary page on a
+  /// pre-signed session was accepted by the server and completed the notarisation).
+  final bool askSigned;
 
   // ---- The notarial book and the sealed PDF (IEN-4) -------------------------------
 
@@ -382,6 +389,7 @@ class IenSignState {
     Object? notice = _unset,
     MeetingDocumentSigners? roster,
     bool? rosterPolling,
+    bool? askSigned,
     IenBookStep? bookStep,
     Object? enb = _unset,
     bool? bookSheetOpen,
@@ -427,6 +435,7 @@ class IenSignState {
     notice: identical(notice, _unset) ? this.notice : notice as IenSignNotice?,
     roster: roster ?? this.roster,
     rosterPolling: rosterPolling ?? this.rosterPolling,
+    askSigned: askSigned ?? this.askSigned,
     bookStep: bookStep ?? this.bookStep,
     enb: identical(enb, _unset) ? this.enb : enb as EnbSigningStatus?,
     bookSheetOpen: bookSheetOpen ?? this.bookSheetOpen,
@@ -862,23 +871,46 @@ class IenSignController extends Notifier<IenSignState> {
       signing: null,
       notice: notice,
       rosterPolling: false,
+      askSigned: false,
     );
   }
 
-  /// Asks the server what landed; marks this signer signed when the provider has not
-  /// already told it.
+  /// Asks the server what landed. When nothing has, the signer is asked whether they
+  /// finished ([IenSignState.askSigned]); the page never claims a signature itself.
   Future<void> _reconcile() async {
+    // The provider already reported this signature and only telling the server failed:
+    // the signature exists, so a retry tells it again instead of asking.
+    final bool providerConfirmed = state.notice == IenSignNotice.recordFailed;
     state = state.copyWith(
       phase: IenSignPhase.confirming,
       signing: null,
       notice: null,
+      askSigned: false,
     );
     final MeetingDocumentSigners? roster = await _readRoster(sync: true);
     if (!_alive) return;
     if (roster != null) {
       if (await _settle(roster)) return;
     }
+    if (providerConfirmed) {
+      await _recordSignature(providerConfirmed: true);
+      return;
+    }
+    state = state.copyWith(askSigned: true);
+  }
+
+  /// "Yes, I signed": the signer says the provider has their signature, so the server is
+  /// told (the web's "Confirm notary signing").
+  Future<void> confirmSigned() async {
+    if (state.phase != IenSignPhase.confirming || !state.askSigned) return;
+    state = state.copyWith(askSigned: false);
     await _recordSignature(providerConfirmed: false);
+  }
+
+  /// "No, I closed it": back to the open gate, nothing recorded.
+  void notSigned() {
+    if (state.phase != IenSignPhase.confirming) return;
+    _backToReady(IenSignNotice.notRecorded);
   }
 
   /// This signer's signature, told to the server. [providerConfirmed] is whether the
@@ -927,6 +959,7 @@ class IenSignController extends Notifier<IenSignState> {
         phase: IenSignPhase.signed,
         rosterPolling: false,
         notice: null,
+        askSigned: false,
       );
       // The notary does not sign the book: they open it from the session card (IEN-8).
       if (args.role != 'enp') _startBook();

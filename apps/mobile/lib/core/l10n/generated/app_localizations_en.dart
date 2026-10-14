@@ -8262,6 +8262,15 @@ class AppL10nEn extends AppL10n {
   String get ienSignCheckAgain => 'Check again';
 
   @override
+  String get ienSignAskSigned => 'Did you finish signing?';
+
+  @override
+  String get ienSignConfirmSigned => 'Yes, I signed';
+
+  @override
+  String get ienSignNotSigned => 'No, I closed it';
+
+  @override
   String get ienSignPresenceTitle => 'Near your notary';
 
   @override
@@ -17460,6 +17469,15 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get ienSignCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get ienSignAskSigned => '«Ðîð ÿôû fîñîšĥ šîğñîñğ? ng ang mga»';
+
+  @override
+  String get ienSignConfirmSigned => '«Ÿéš, Î šîğñéð ng ang»';
+
+  @override
+  String get ienSignNotSigned => '«Ñô, Î çļôšéð îţ ng ang»';
 
   @override
   String get ienSignPresenceTitle => '«Ñéář ÿôûř ñôţářÿ ng ang»';

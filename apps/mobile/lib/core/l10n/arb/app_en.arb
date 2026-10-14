@@ -10661,6 +10661,18 @@
   "@ienSignCheckAgain": {
     "description": "IEN-2 (PAL-134) — Retry button for location and presence."
   },
+  "ienSignAskSigned": "Did you finish signing?",
+  "@ienSignAskSigned": {
+    "description": "IEN-3 (PAL-140 review) — Asked when the signing page closed and the server has no signature yet. Nothing is recorded until the signer answers."
+  },
+  "ienSignConfirmSigned": "Yes, I signed",
+  "@ienSignConfirmSigned": {
+    "description": "IEN-3 (PAL-140 review) — Records this signer's signature on the server (the web's 'Confirm notary signing')."
+  },
+  "ienSignNotSigned": "No, I closed it",
+  "@ienSignNotSigned": {
+    "description": "IEN-3 (PAL-140 review) — Returns to the open gate without recording a signature."
+  },
   "ienSignPresenceTitle": "Near your notary",
   "@ienSignPresenceTitle": {
     "description": "IEN-2 (PAL-134) — Heading of the presence step."

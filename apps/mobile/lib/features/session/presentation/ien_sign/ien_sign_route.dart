@@ -115,6 +115,8 @@ class _IenSignViewState extends ConsumerState<_IenSignView>
           unawaited(controller.signingOutcome(outcome)),
       onSigningClosed: () => unawaited(controller.signingClosed()),
       onCheckSigned: () => unawaited(controller.checkSigned()),
+      onConfirmSigned: () => unawaited(controller.confirmSigned()),
+      onNotSigned: controller.notSigned,
       onBookRetry: () => unawaited(controller.refreshBook()),
       onBookSign: (String requestId, signature) =>
           unawaited(controller.signBook(requestId, signature)),

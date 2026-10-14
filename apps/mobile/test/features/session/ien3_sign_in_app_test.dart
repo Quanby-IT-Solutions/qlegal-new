@@ -227,24 +227,53 @@ void main() {
   });
 
   group('IEN3-T02 — closing the page asks the server', () {
-    pageTest('closed with no signature: back at the gate, sign again works', (
+    pageTest('closed with no signature: asks, and never marks signed on its own', (
       WidgetTester tester,
     ) async {
-      server.markSignedFails = true;
       await pumpToReady(tester);
       await tapContinue(tester);
 
       await tester.tap(find.byTooltip(l10n.vidSignClose));
       await settle(tester);
 
+      // A closed page is not a signature: a cancelled notary page on a pre-signed session
+      // was accepted by the server and completed it (PAL-140 review, 2026-10-14).
+      expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
+      expect(find.text(l10n.ienSignAskSigned), findsOneWidget);
+      expect(server.markSigned, isEmpty);
+
+      await tester.ensureVisible(find.byKey(const Key('ien-sign-not-signed')));
+      await tester.tap(find.byKey(const Key('ien-sign-not-signed')));
+      await settle(tester);
+
       expect(find.byKey(const Key('ien-sign-ready')), findsOneWidget);
       expect(find.text(l10n.vidSignNotRecorded), findsOneWidget);
+      expect(server.markSigned, isEmpty);
 
       // The link is single-use, so signing again asks for a fresh one.
-      server.markSignedFails = false;
       await tapContinue(tester);
       expect(server.signUrlQueries, hasLength(2));
       expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+    });
+
+    pageTest('closed, then "Yes, I signed": the server is told once', (
+      WidgetTester tester,
+    ) async {
+      await pumpToReady(tester);
+      await tapContinue(tester);
+
+      await tester.tap(find.byTooltip(l10n.vidSignClose));
+      await settle(tester);
+      expect(server.markSigned, isEmpty);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('ien-sign-confirm-signed')),
+      );
+      await tester.tap(find.byKey(const Key('ien-sign-confirm-signed')));
+      await settle(tester);
+
+      expect(server.markSigned, hasLength(1));
+      expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
     });
 
     pageTest('closed after the provider already told the server: signed', (
@@ -268,15 +297,15 @@ void main() {
     pageTest('the vendor finish page is treated as a close, not a signature', (
       WidgetTester tester,
     ) async {
-      server.markSignedFails = true;
       await pumpToReady(tester);
       await tapContinue(tester);
 
       web.navigation.goTo('https://vendor.example/congratulations');
       await settle(tester);
 
-      expect(find.byKey(const Key('ien-sign-ready')), findsOneWidget);
-      expect(find.text(l10n.vidSignNotRecorded), findsOneWidget);
+      expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
+      expect(find.text(l10n.ienSignAskSigned), findsOneWidget);
+      expect(server.markSigned, isEmpty);
     });
 
     pageTest('signed, but the server could not be told: never a failed sign', (

@@ -14064,6 +14064,24 @@ abstract class AppL10n {
   /// **'Check again'**
   String get ienSignCheckAgain;
 
+  /// IEN-3 (PAL-140 review) — Asked when the signing page closed and the server has no signature yet. Nothing is recorded until the signer answers.
+  ///
+  /// In en, this message translates to:
+  /// **'Did you finish signing?'**
+  String get ienSignAskSigned;
+
+  /// IEN-3 (PAL-140 review) — Records this signer's signature on the server (the web's 'Confirm notary signing').
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I signed'**
+  String get ienSignConfirmSigned;
+
+  /// IEN-3 (PAL-140 review) — Returns to the open gate without recording a signature.
+  ///
+  /// In en, this message translates to:
+  /// **'No, I closed it'**
+  String get ienSignNotSigned;
+
   /// IEN-2 (PAL-134) — Heading of the presence step.
   ///
   /// In en, this message translates to:

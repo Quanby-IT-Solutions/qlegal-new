@@ -33,6 +33,8 @@ class IenSignScreen extends StatelessWidget {
     required this.onSigningOutcome,
     required this.onSigningClosed,
     required this.onCheckSigned,
+    required this.onConfirmSigned,
+    required this.onNotSigned,
     required this.onBookRetry,
     required this.onBookSign,
     required this.onBookSheetOpen,
@@ -54,6 +56,10 @@ class IenSignScreen extends StatelessWidget {
   final ValueChanged<SigningOutcome> onSigningOutcome;
   final VoidCallback onSigningClosed;
   final VoidCallback onCheckSigned;
+
+  /// The answers to "Did you finish signing?" ([IenSignState.askSigned]).
+  final VoidCallback onConfirmSigned;
+  final VoidCallback onNotSigned;
 
   /// The notarial book and the sealed PDF (IEN-4).
   final VoidCallback onBookRetry;
@@ -309,7 +315,31 @@ class IenSignScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               _Roster(roster: state.roster!),
             ],
-            if (!state.rosterPolling) ...<Widget>[
+            if (state.askSigned) ...<Widget>[
+              const SizedBox(height: AppSpacing.lg),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  l10n.ienSignAskSigned,
+                  key: const Key('ien-sign-ask-signed'),
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              QButton.primary(
+                key: const Key('ien-sign-confirm-signed'),
+                label: l10n.ienSignConfirmSigned,
+                onPressed: onConfirmSigned,
+                analyticsAction: 'ien_sign_confirm_signed',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              QButton.secondary(
+                key: const Key('ien-sign-not-signed'),
+                label: l10n.ienSignNotSigned,
+                onPressed: onNotSigned,
+                analyticsAction: 'ien_sign_not_signed',
+              ),
+            ] else if (!state.rosterPolling) ...<Widget>[
               const SizedBox(height: AppSpacing.lg),
               QButton.primary(
                 key: const Key('ien-sign-check-signed'),
