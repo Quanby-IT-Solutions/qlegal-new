@@ -43,6 +43,11 @@ export const users = createTable("users", t => ({
 	 */
 	kycBypass: t.boolean("kyc_bypass").notNull().default(false),
 	/**
+	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
+	 * "Book a consultation" and may take consultation bookings.
+	 */
+	accountTier: t.text("account_tier").notNull().default("normal").$type<"normal" | "enterprise">(),
+	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
 	 */
@@ -1350,6 +1355,10 @@ export const fileObjects = createTable(
 				| "legal_template_upload"
 				| "org_logo"
 				| "void_request_attachment"
+				| "enp_commission_certificate"
+				| "profile_photo"
+				| "quote_payment_proof"
+				| "qredit_purchase_proof"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1538,6 +1547,9 @@ export const hypervergeTransactions = createTable(
 			.references(() => fileObjects.id, { onDelete: "set null" }),
 		ocrJson: t.jsonb("ocr_json"),
 		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
+		/** Final HyperVerge Results payloads, keyed by lookup slot (`default`, `modules`). */
+		hvResultsJson: t.jsonb("hv_results_json"),
+		hvResultsFetchedAt: t.timestamp("hv_results_fetched_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -1667,9 +1679,18 @@ export const enpProfiles = createTable(
 		ibpNo: t.text("ibp_no"),
 		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
 		ibpDate: t.text("ibp_date"),
+		/** IBP chapter the ENP belongs to (e.g. `Albay Chapter`); printed with the IBP line on the certificate. */
+		ibpChapter: t.text("ibp_chapter"),
+		/**
+		 * `newly_admitted` → certificate prints `Newly Admitted | <date of admission>` (stored in `mcle_date`);
+		 * `practicing` → `<MCLE compliance no.> | <date of MCLE compliance>`.
+		 */
+		mcleStatus: t.text("mcle_status").$type<"newly_admitted" | "practicing">(),
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		ulasCompliance: t.text("ulas_compliance"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -1750,6 +1771,14 @@ export const enpProfiles = createTable(
 			.$type<"vat" | "non_vat">(),
 		/** BIR Taxpayer Identification Number, stored as `123-456-789` or `123-456-789-000`. */
 		tin: t.text("tin"),
+		/** Last GCash / Maya / bank details the ENP used on an external-payment quote (prefill). */
+		externalPaymentDetails: t.jsonb("external_payment_details").$type<{
+			method: "gcash" | "maya" | "bank_transfer"
+			accountName: string
+			accountNumber: string
+			bankName?: string
+			instructions?: string
+		} | null>(),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -1781,6 +1810,24 @@ export const enpProfiles = createTable(
 		kycSkippedAt: t.timestamp("kyc_skipped_at"),
 		/** ENP certification course (read-through modules) marked complete. */
 		courseCompletedAt: t.timestamp("course_completed_at"),
+		/**
+		 * Commission status certificate uploaded during ENP onboarding. Admin approval marks the
+		 * course complete so the applicant skips QLearn and becomes an ENP immediately.
+		 */
+		commissionCertificateFileObjectId: t
+			.text("commission_certificate_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		commissionCertificateStatus: t
+			.text("commission_certificate_status")
+			.notNull()
+			.default("none")
+			.$type<"none" | "pending" | "approved" | "rejected">(),
+		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
+		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
+		commissionCertificateReviewedByUserId: t
+			.text("commission_certificate_reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
 		/** When the ENP acknowledged the QLegal Supplement before their first Qredit purchase. */
 		tokenPurchaseSupplementAcknowledgedAt: t.timestamp("token_purchase_supplement_acknowledged_at"),
 		/**
@@ -2517,7 +2564,15 @@ export const paymentIntents = createTable(
 			.notNull()
 			.default("stub")
 			.$type<
-				"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo" | "esnapped"
+				| "stub"
+				| "paymongo"
+				| "hitpay"
+				| "tlpe"
+				| "visa_src"
+				| "wallet"
+				| "billeroo"
+				| "esnapped"
+				| "external"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -3491,6 +3546,12 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		quotePaymentChannel: t
+			.text("quote_payment_channel")
+			.notNull()
+			.default("altpaynet")
+			.$type<"altpaynet" | "external">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
@@ -3614,7 +3675,7 @@ export const appointmentReassignmentProposals = createTable(
 	]
 )
 
-/** Per-appointment HyperVerge hosted liveness (`workflow_liveness`) — quanby-legal parity. */
+/** Per-appointment HyperVerge hosted liveness face auth (`workflow_liveness_faceauth`). */
 export const livenessValidations = createTable(
 	"liveness_validations",
 	t => ({
@@ -3788,6 +3849,12 @@ export const quicksignProjects = createTable(
 			>(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		doconchainProjectUuid: t.text("doconchain_project_uuid"),
+		/** Last DocOnChain webhook project status (`completed` | `signed` | `validated` | raw status). */
+		doconchainRemoteStatus: t.text("doconchain_remote_status"),
+		/** When we last applied a DocOnChain project webhook for this row. */
+		doconchainWebhookReceivedAt: t.timestamp("doconchain_webhook_received_at"),
+		/** Last processed DocOnChain event id for this project. */
+		doconchainLastEventId: t.text("doconchain_last_event_id"),
 		/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
 		documentPassword: t.text("document_password"),
 		/** Sealed notarized PDF copied from DocOnChain vault into our object storage. */
@@ -3816,6 +3883,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
+		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
 	]
 )
 
@@ -5294,6 +5362,32 @@ export const livekitWebhookEvents = createTable(
 	t => [index("livekit_webhook_events_received_at_idx").on(t.receivedAt)]
 )
 
+/**
+ * DocOnChain outbound webhook deliveries (`project.completed` / `signed` / `validated`).
+ * Primary key is DocOnChain `id` / `X-Doconchain-Event-Id` for idempotent ingestion.
+ */
+export const doconchainWebhookEvents = createTable(
+	"doconchain_webhook_events",
+	t => ({
+		eventId: t.text("event_id").primaryKey(),
+		eventType: t.text("event_type").notNull(),
+		deliveryId: t.text("delivery_id"),
+		projectUuid: t.text("project_uuid"),
+		projectStatus: t.text("project_status"),
+		apiVersion: t.text("api_version"),
+		payloadJson: t.jsonb("payload_json").$type<Record<string, unknown>>(),
+		quicksignProjectId: t
+			.text("quicksign_project_id")
+			.references(() => quicksignProjects.id, { onDelete: "set null" }),
+		receivedAt: t.timestamp("received_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_webhook_events_received_at_idx").on(t.receivedAt),
+		index("doconchain_webhook_events_project_uuid_idx").on(t.projectUuid),
+		index("doconchain_webhook_events_quicksign_project_id_idx").on(t.quicksignProjectId),
+	]
+)
+
 /** Per-participant join→leave billing span for a session room. */
 export const livekitParticipantSessions = createTable(
 	"livekit_participant_sessions",
@@ -5735,6 +5829,7 @@ export const relations = defineRelations(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,
@@ -7113,6 +7208,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		sessionRoomGuests,
 		sessionRoomGuestInvites,
 		livekitWebhookEvents,
+		doconchainWebhookEvents,
 		livekitParticipantSessions,
 		livekitRoomUsage,
 		registryActs,

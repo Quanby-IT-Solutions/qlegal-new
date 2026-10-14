@@ -73,7 +73,7 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
-import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
+import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
@@ -539,12 +539,9 @@ function DocumentInstrumentCard({
 			(signersResult?.totalCount !== undefined &&
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
-	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
-	const waitForSealedPdf =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfReady
-	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
-	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
+	const notarizedPdfFetchable =
+		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -562,6 +559,9 @@ function DocumentInstrumentCard({
 		}
 	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
 
+	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
+		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
+	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
@@ -746,7 +746,7 @@ function DocumentInstrumentCard({
 		}
 		setNotarizedPdfOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -758,9 +758,7 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
-				bypassCache: true,
-			})
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -933,6 +931,9 @@ function DocumentInstrumentCard({
 					{!isConsultationViewOnly ? (
 						<div className="space-y-2">
 							{showNotarizedPassword ? <DocumentPasswordCopy password={documentPassword} /> : null}
+							{notarizedPdfPrefetchError ? (
+								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
+							) : null}
 							<div className="flex flex-wrap items-center gap-2">
 								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 									notarizedPdfLocked ? (

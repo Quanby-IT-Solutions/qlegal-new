@@ -92,6 +92,53 @@ import {
 	useRenLobbyAttestationState,
 } from "./ren-session-attestation-panel"
 
+const GUEST_LOBBY_POLL_MS = 20_000
+
+function formatLobbyDateTime(iso: string | null | undefined): string | null {
+	if (!iso) return null
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return null
+	return date.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })
+}
+
+function GuestAwaitingSessionCard({
+	scheduledAt,
+	opensAt,
+}: {
+	scheduledAt?: string | null
+	opensAt?: string | null
+}) {
+	const scheduledLabel = formatLobbyDateTime(scheduledAt)
+	const opensLabel = formatLobbyDateTime(opensAt)
+	return (
+		<Card className="mx-auto max-w-xl">
+			<CardHeader>
+				<CardTitle>Your session has not started yet</CardTitle>
+				<CardDescription>
+					Keep this page open. It refreshes automatically and the button activates once the notary
+					starts the meeting.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-4 text-sm">
+				{scheduledLabel ? (
+					<div className="bg-muted/40 rounded-lg border p-3">
+						<p className="text-muted-foreground text-xs">Scheduled signing time</p>
+						<p className="text-foreground font-medium">{scheduledLabel}</p>
+						{opensLabel && opensLabel !== scheduledLabel ? (
+							<p className="text-muted-foreground mt-1 text-xs">
+								The notary can open the meeting from {opensLabel}.
+							</p>
+						) : null}
+					</div>
+				) : null}
+				<Button type="button" disabled className="w-full">
+					Join REN
+				</Button>
+			</CardContent>
+		</Card>
+	)
+}
+
 function useIsClient() {
 	return React.useSyncExternalStore(
 		() => () => {},
@@ -467,6 +514,22 @@ export function AppointmentLobbyContent({
 		}
 	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
 
+	const guestAwaitingStart =
+		isGuestInvite && lobbyCheck?.kind === "wrong_status" && lobbyCheck.status === "confirmed"
+
+	React.useEffect(() => {
+		if (!guestAwaitingStart || !guestInviteToken) return
+		const id = window.setInterval(() => {
+			void (
+				orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
+			).session
+				.lobbyCheck({ appointmentId, guestInviteToken })
+				.then(result => setLobbyCheck(result))
+				.catch(() => undefined)
+		}, GUEST_LOBBY_POLL_MS)
+		return () => window.clearInterval(id)
+	}, [guestAwaitingStart, appointmentId, guestInviteToken])
+
 	if (!isClient) {
 		return <AppointmentLobbySkeleton />
 	}
@@ -493,6 +556,12 @@ export function AppointmentLobbyContent({
 				onGeoVerifiedChange={setGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
+		)
+	}
+
+	if (guestAwaitingStart && lobbyCheck?.kind === "wrong_status") {
+		return (
+			<GuestAwaitingSessionCard scheduledAt={lobbyCheck.scheduledAt} opensAt={lobbyCheck.opensAt} />
 		)
 	}
 

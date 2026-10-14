@@ -6,6 +6,7 @@ import {
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
+	PROFILE_PHOTO_MAX_BYTES,
 	VOID_REQUEST_ATTACHMENT_MAX_BYTES,
 } from "./file-buckets"
 
@@ -76,5 +77,18 @@ describe("file-buckets", () => {
 		expect(() =>
 			assertFileSizeForPurpose("void_request_attachment", VOID_REQUEST_ATTACHMENT_MAX_BYTES + 1)
 		).toThrow(PayloadTooLargeException)
+	})
+
+	it("allows raster profile photos up to 5MB and rejects SVG", () => {
+		expect(() => assertPurposeForBucket("qlegal-documents", "profile_photo")).not.toThrow()
+		expect(() => assertMimeAllowedForPurpose("profile_photo", "image/jpeg")).not.toThrow()
+		expect(() => assertMimeAllowedForPurpose("profile_photo", "image/webp")).not.toThrow()
+		expect(() => assertMimeAllowedForPurpose("profile_photo", "image/svg+xml")).toThrow(
+			BadRequestException
+		)
+		expect(() => assertFileSizeForPurpose("profile_photo", PROFILE_PHOTO_MAX_BYTES)).not.toThrow()
+		expect(() => assertFileSizeForPurpose("profile_photo", PROFILE_PHOTO_MAX_BYTES + 1)).toThrow(
+			PayloadTooLargeException
+		)
 	})
 })

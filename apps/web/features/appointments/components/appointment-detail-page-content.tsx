@@ -45,6 +45,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
@@ -385,6 +386,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
+						{appointment.status === "quote_sent" && !isClientForAppointment ? (
+							<ExternalPaymentReviewCard appointmentId={appointment.id} />
+						) : null}
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}

@@ -21,14 +21,17 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 		{ label: "PTR date", value: profile.ptrDate },
 		{ label: "IBP membership no.", value: profile.ibpNumber },
 		{ label: "IBP date", value: profile.ibpDate },
+		{ label: "Member of IBP chapter", value: profile.ibpChapter },
+		{ label: "MCLE compliance (Newly Admitted / Practicing)", value: profile.mcleStatus },
 		{ label: "MCLE compliance note", value: profile.mclePeriod },
-		{ label: "MCLE compliance no.", value: profile.mcleNumber },
-		{ label: "MCLE date", value: profile.mcleDate },
+		...(profile.mcleStatus === "newly_admitted"
+			? [{ label: "Date of admission", value: profile.mcleDate }]
+			: [
+					{ label: "MCLE compliance no.", value: profile.mcleNumber },
+					{ label: "Date of MCLE compliance", value: profile.mcleDate },
+				]),
 		{ label: "Business / notary address", value: profile.officeAddress },
-		{
-			label: "Commission area",
-			value: profile.commissionArea ?? profile.regionProvinceCity,
-		},
+		{ label: "ULAS compliance", value: profile.ulasCompliance },
 	]
 }
 

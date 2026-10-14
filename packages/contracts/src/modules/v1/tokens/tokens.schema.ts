@@ -130,6 +130,24 @@ export const TokenRemoveFromQuoteResultSchema = z.object({
 	appointmentId: z.string(),
 })
 
+export const TokenPurchaseChannelEnum = z.enum(["altpaynet", "external"])
+
+export const ExternalTokenPurchaseProofStatusEnum = z.enum([
+	"awaiting_proof",
+	"submitted",
+	"rejected",
+	"confirmed",
+])
+
+/** ENP-facing state of a Qredit purchase paid by bank transfer to Quanby. */
+export const ExternalTokenPurchaseSummarySchema = z.object({
+	proofStatus: ExternalTokenPurchaseProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+})
+
 export const CreateTokenPurchaseInputSchema = z.object({
 	amountPhp: z
 		.number()
@@ -142,6 +160,8 @@ export const CreateTokenPurchaseInputSchema = z.object({
 	paymentOptionCode: z.string().min(1).optional(),
 	/** Required on an ENP's first Qredit purchase — confirms they read the QLegal Supplement PDF. */
 	acknowledgedSupplement: z.literal(true).optional(),
+	/** AltPayNet (Billeroo email invoice) or a bank transfer to Quanby confirmed by a super admin. */
+	channel: TokenPurchaseChannelEnum.default("altpaynet"),
 })
 
 export const CreateTokenPurchaseResultSchema = z.object({
@@ -157,6 +177,7 @@ export const CreateTokenPurchaseResultSchema = z.object({
 	billerooInvoiceReference: z.string().nullable().optional(),
 	/** ENP email Billeroo will use for the payment/invoice notice. */
 	billerooPaymentEmail: z.string().nullable().optional(),
+	externalPayment: ExternalTokenPurchaseSummarySchema.nullable().optional(),
 })
 
 export const GetTokenPurchaseStatusInputSchema = z.object({
@@ -179,6 +200,67 @@ export const TokenPurchaseStatusSchema = z.object({
 	tokenDebt: z.number().int().nonnegative().optional(),
 	billerooInvoiceReference: z.string().nullable().optional(),
 	billerooPaymentEmail: z.string().nullable().optional(),
+	externalPayment: ExternalTokenPurchaseSummarySchema.nullable().optional(),
+})
+
+export const OpenExternalTokenPurchaseSchema = z.object({
+	purchase: TokenPurchaseStatusSchema.nullable(),
+})
+
+export const TokenPurchaseIntentIdSchema = z.object({
+	paymentIntentId: z.string().min(1),
+})
+
+export const SubmitExternalTokenPurchaseProofInputSchema = TokenPurchaseIntentIdSchema.extend({
+	proofFileObjectId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(100),
+})
+
+export const RejectExternalTokenPurchaseInputSchema = TokenPurchaseIntentIdSchema.extend({
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const ExternalTokenPurchaseProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
+})
+
+export const AdminExternalTokenPurchaseFilterEnum = z.enum([
+	"submitted",
+	"awaiting_proof",
+	"rejected",
+	"confirmed",
+	"all",
+])
+
+export const AdminListExternalTokenPurchasesInputSchema = z.object({
+	status: AdminExternalTokenPurchaseFilterEnum.optional().default("submitted"),
+	page: z.coerce.number().int().min(1).optional().default(1),
+	pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
+})
+
+export const AdminExternalTokenPurchaseSchema = z.object({
+	paymentIntentId: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string().nullable(),
+	enpEmail: z.string().nullable(),
+	amountPhp: z.number().int().nonnegative(),
+	tokensToCredit: z.number().int().nonnegative(),
+	status: PaymentIntentStatusEnum,
+	proofStatus: ExternalTokenPurchaseProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+	createdAt: z.string(),
+	confirmedAt: z.string().nullable(),
+})
+
+export const AdminListExternalTokenPurchasesResultSchema = z.object({
+	items: z.array(AdminExternalTokenPurchaseSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(1),
+	pageSize: z.number().int().min(1),
 })
 
 export const TokenPaymentBrandsSchema = MeetingPaymentBrandsSchema
@@ -243,3 +325,20 @@ export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSc
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
 export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>
 export type SessionTokenChargePreview = z.infer<typeof SessionTokenChargePreviewSchema>
+export type TokenPurchaseChannel = z.infer<typeof TokenPurchaseChannelEnum>
+export type ExternalTokenPurchaseProofStatus = z.infer<typeof ExternalTokenPurchaseProofStatusEnum>
+export type ExternalTokenPurchaseSummary = z.infer<typeof ExternalTokenPurchaseSummarySchema>
+export type OpenExternalTokenPurchase = z.infer<typeof OpenExternalTokenPurchaseSchema>
+export type SubmitExternalTokenPurchaseProofInput = z.infer<
+	typeof SubmitExternalTokenPurchaseProofInputSchema
+>
+export type RejectExternalTokenPurchaseInput = z.infer<typeof RejectExternalTokenPurchaseInputSchema>
+export type ExternalTokenPurchaseProofUrl = z.infer<typeof ExternalTokenPurchaseProofUrlSchema>
+export type AdminExternalTokenPurchaseFilter = z.infer<typeof AdminExternalTokenPurchaseFilterEnum>
+export type AdminListExternalTokenPurchasesInput = z.infer<
+	typeof AdminListExternalTokenPurchasesInputSchema
+>
+export type AdminExternalTokenPurchase = z.infer<typeof AdminExternalTokenPurchaseSchema>
+export type AdminListExternalTokenPurchasesResult = z.infer<
+	typeof AdminListExternalTokenPurchasesResultSchema
+>

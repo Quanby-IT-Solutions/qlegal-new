@@ -43,6 +43,7 @@ import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
+import { SigningLinkSentNotifier } from "@/features/navigation/components/signing-link-sent-notifier"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import {
@@ -338,6 +339,7 @@ export function SiteNav({
 
 		return (
 			<GuidedToursProvider>
+				<SigningLinkSentNotifier />
 				{isEnpRole ? (
 					<>
 						<EnpDocumentUploadNotifier />
@@ -364,6 +366,7 @@ export function SiteNav({
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
+				{isClientRole || isEnpRole ? <SigningLinkSentNotifier /> : null}
 				{isEnpRole ? (
 					<>
 						<EnpDocumentUploadNotifier />

@@ -182,6 +182,15 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.replaceFile)
+	async replaceFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.replaceFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.replaceFile(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.claim)
 	async claim(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {

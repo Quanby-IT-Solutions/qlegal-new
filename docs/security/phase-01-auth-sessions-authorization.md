@@ -12,7 +12,7 @@ The single most serious issue is that a development bootstrap service with hardc
 
 ### Top 5 risks in this phase
 
-1. **AUTH-01** — `admin@qlegal.local` / `admin12345` and `superadmin@qlegal.local` / `superadmin12345` are created and force-promoted to admin / super_admin on every boot, in every environment.
+1. **AUTH-01** — `admin@qlegal.local` and `superadmin@qlegal.local` were created with committed default passwords and force-promoted to admin / super_admin on every boot, in every environment.
 2. **AUTH-02** — Any operator session can be marked MFA-verified with no OTP by calling one unauthenticated-by-MFA endpoint.
 3. **AUTH-03** — The global `EmailVerifiedGuard` (which also enforces MFA) is skipped whenever the request URL contains the substring `/auth/`, including inside the query string.
 4. **AUTH-04** — 6-digit OTPs with a 5-minute TTL and no attempt counter, lockout, or verify throttle.
@@ -65,9 +65,9 @@ async onModuleInit(): Promise<void> {
 }
 ```
 
-The credentials are literals in the repository (`dev-admin.constants.ts:2-9`): `admin@qlegal.local` / `admin12345`, `superadmin@qlegal.local` / `superadmin12345`.
+The credentials are literals in the repository (`dev-admin.constants.ts:2-9`) for `admin@qlegal.local` and `superadmin@qlegal.local`.
 
-**Attack scenario.** Anyone with read access to this repository — or anyone who guesses the pattern from the public `/admin/signin` and `/superadmin/signin` routes — browses to the production sign-in page and authenticates as `superadmin@qlegal.local` with `superadmin12345`. Because `platformRole` is re-asserted on every boot, revoking it in the database is undone at the next deploy or container restart. The attacker gains super_admin: full user list with emails, identity-audit records, KYC review decisions, payment and refund approval, token ledgers, sub-org management, and DocOnChain credential retrieval (`admin.controller.ts:333-349`).
+**Attack scenario.** Anyone with read access to this repository — or anyone who guesses the pattern from the public `/admin/signin` and `/superadmin/signin` routes — browses to the production sign-in page and authenticates as `superadmin@qlegal.local` with the committed default password. Because `platformRole` is re-asserted on every boot, revoking it in the database is undone at the next deploy or container restart. The attacker gains super_admin: full user list with emails, identity-audit records, KYC review decisions, payment and refund approval, token ledgers, sub-org management, and DocOnChain credential retrieval (`admin.controller.ts:333-349`).
 
 **Fix.**
 

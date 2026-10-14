@@ -140,6 +140,16 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		signerUserId: string
 	}) => void
+	/** IEN QuickSign: ENP sent this user a document signing link (email + Messages) */
+	"quicksign:signing-link-sent": (payload: {
+		documentTitle: string
+		role: "principal" | "witness" | "enp"
+		signDocumentUrl: string
+		documentIndex: number | null
+		documentCount: number | null
+		/** Set only for the booking client — links to their upload details page. */
+		reviewRequestId?: string | null
+	}) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing: ENA scheduled the virtual summary hearing */
@@ -333,6 +343,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:meeting-time-block")
 	forward("session:signer-queue-updated")
 	forward("session:signer-notarization-ready")
+	forward("quicksign:signing-link-sent")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")

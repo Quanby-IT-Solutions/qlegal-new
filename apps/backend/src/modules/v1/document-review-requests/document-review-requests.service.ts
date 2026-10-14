@@ -32,6 +32,7 @@ import {
 	type DocumentReviewOffer,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
+	type ReplaceDocumentReviewFile,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
@@ -96,6 +97,7 @@ import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orph
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
+import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
@@ -105,7 +107,12 @@ import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
+import {
+	assertEnterpriseConsultationProvider,
+	CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE,
+} from "./lib/assert-enterprise-consultation-provider.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
+import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
@@ -255,7 +262,8 @@ export class DocumentReviewRequestsService {
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService,
 		private readonly googleCalendar: GoogleCalendarService,
-		private readonly quoteEinvoice: QuoteEinvoiceService
+		private readonly quoteEinvoice: QuoteEinvoiceService,
+		private readonly quoteExternalPayment: QuoteExternalPaymentService
 	) {}
 
 	private enqueueCalendarSync(
@@ -635,6 +643,9 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "consultation" && targetEnpId) {
+			await assertEnterpriseConsultationProvider(targetEnpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -831,6 +842,9 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "consultation") {
+			await assertEnterpriseConsultationProvider(enpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -873,12 +887,15 @@ export class DocumentReviewRequestsService {
 			return d.toISOString()
 		})
 
+		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
+
 		const now = new Date()
 		const [inserted] = await db
 			.insert(documentReviewRequests)
 			.values({
 				clientUserId,
 				enpUserId: enpId,
+				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
@@ -981,7 +998,12 @@ export class DocumentReviewRequestsService {
 		}
 
 		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
-		if (!isConsultation) {
+		if (isConsultation) {
+			await assertEnterpriseConsultationProvider(
+				ctx.userId,
+				CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE
+			)
+		} else {
 			const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 			if (!commission.ok) {
 				throw new ORPCError("FORBIDDEN", { message: commission.detail })
@@ -1531,7 +1553,13 @@ export class DocumentReviewRequestsService {
 				(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 				0
 			)
-		if (inputQuoteTotalPhp > 0) {
+		const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
+		if (useExternalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(
+				requireAssignedEnpUserId(row),
+				input.externalPayment!
+			)
+		} else if (inputQuoteTotalPhp > 0) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -1713,10 +1741,29 @@ export class DocumentReviewRequestsService {
 			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(updated, null, {
 				refreshFromQuote: true,
 			})
-			await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+			await db
+				.update(appointments)
+				.set({
+					quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+					updatedAt: new Date(),
+				})
+				.where(eq(appointments.id, quoteAppointmentId))
+			if (useExternalPayment) {
+				await this.quoteExternalPayment.issueForAppointment(quoteAppointmentId)
+			} else {
+				await this.quoteExternalPayment.supersedeOpen(
+					quoteAppointmentId,
+					"Switched to AltPayNet e-invoice"
+				)
+				await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+			}
 		} else if (updated.quoteAppointmentId) {
 			await this.quoteEinvoice.supersedeOpen(
 				{ appointmentId: updated.quoteAppointmentId },
+				"Quote revised to ₱0"
+			)
+			await this.quoteExternalPayment.supersedeOpen(
+				updated.quoteAppointmentId,
 				"Quote revised to ₱0"
 			)
 		}
@@ -2958,6 +3005,110 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
 	}
 
+	async replaceFile(
+		ctx: QlegalSessionContext | null,
+		input: ReplaceDocumentReviewFile
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the client can change these documents" })
+		}
+		if (row.status !== "open" && row.status !== "pending") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be changed before the notary sends a quote",
+			})
+		}
+
+		const previousFileObjectId = input.previousFileObjectId.trim()
+		const nextFileObjectId = input.fileObjectId.trim()
+		if (previousFileObjectId === nextFileObjectId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Choose a different file to replace this one" })
+		}
+
+		const files = await this.loadOrderedReviewFiles(row.id)
+		const target = files.find(f => f.fileObjectId === previousFileObjectId)
+		if (!target) {
+			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
+		}
+		if (files.some(f => f.fileObjectId === nextFileObjectId)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "That file is already attached to this upload",
+			})
+		}
+
+		await this.assertClientUploadFiles(
+			ctx.userId,
+			[...files.filter(f => f !== target).map(f => f.fileObjectId), nextFileObjectId],
+			{
+				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
+				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
+			}
+		)
+
+		const now = new Date()
+		await db
+			.update(documentReviewRequestFiles)
+			.set({
+				fileObjectId: nextFileObjectId,
+				displayName: input.displayName?.trim() || target.displayName,
+				notarizationType: null,
+				feePhp: null,
+				edstCount: 0,
+				quicksignProjectId: null,
+			})
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, row.id),
+					eq(documentReviewRequestFiles.fileObjectId, previousFileObjectId)
+				)
+			)
+
+		// Marketplace offers priced the old document; drop them so ENPs re-quote the new file.
+		const withdrawnOffers = await db
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.reviewRequestId, row.id),
+					eq(documentReviewOffers.status, "active")
+				)
+			)
+			.returning({ enpUserId: documentReviewOffers.enpUserId })
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				updatedAt: now,
+				...(withdrawnOffers.length > 0 ? { offersOpenUntil: null } : {}),
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		const notifyEnpIds = new Set(withdrawnOffers.map(o => o.enpUserId))
+		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
+		for (const enpUserId of notifyEnpIds) {
+			this.events.emitToUser(enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: row.status,
+			})
+		}
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: row.status,
+			})
+		}
+
+		return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
@@ -3736,6 +3887,12 @@ export class DocumentReviewRequestsService {
 		opts?: { excludeEnpUserIds?: string[] }
 	): Promise<void> {
 		const excluded = new Set(opts?.excludeEnpUserIds ?? [])
+		const [review] = await db
+			.select({ appointmentPurpose: documentReviewRequests.appointmentPurpose })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewRequestId))
+			.limit(1)
+		const isConsultation = (review?.appointmentPurpose ?? "notarization") === "consultation"
 		const enpRows = await db
 			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
 			.from(enpProfiles)
@@ -3745,7 +3902,8 @@ export class DocumentReviewRequestsService {
 				and(
 					eq(enpProfiles.certificateStatus, "certified"),
 					isNull(users.deletedAt),
-					isNull(subOrgs.deletedAt)
+					isNull(subOrgs.deletedAt),
+					isConsultation ? eq(users.accountTier, "enterprise") : undefined
 				)
 			)
 
@@ -4061,7 +4219,14 @@ export class DocumentReviewRequestsService {
 		 * Never match on client/enp/title — that cancelled sibling bookings (and even
 		 * unrelated direct quotes) that shared the same document title.
 		 */
+		let previousPaymentChannel: "altpaynet" | "external" = "altpaynet"
 		if (row.quoteAppointmentId) {
+			const [previousShell] = await db
+				.select({ quotePaymentChannel: appointments.quotePaymentChannel })
+				.from(appointments)
+				.where(eq(appointments.id, row.quoteAppointmentId))
+				.limit(1)
+			previousPaymentChannel = previousShell?.quotePaymentChannel ?? "altpaynet"
 			await db
 				.update(appointments)
 				.set({
@@ -4074,6 +4239,10 @@ export class DocumentReviewRequestsService {
 				)
 			await this.quoteEinvoice.supersedeOpen(
 				{ appointmentId: row.quoteAppointmentId },
+				"Replaced by updated quote checkout"
+			)
+			await this.quoteExternalPayment.supersedeOpen(
+				row.quoteAppointmentId,
 				"Replaced by updated quote checkout"
 			)
 		}
@@ -4131,6 +4300,7 @@ export class DocumentReviewRequestsService {
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
+				quotePaymentChannel: previousPaymentChannel,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				sessionSignerSlots: resolveReviewSessionSignerSlots({
@@ -4769,6 +4939,7 @@ export class DocumentReviewRequestsService {
 			rows,
 			rawFilesByRequest
 		)
+		const activeIenSigningById = await loadActiveIenSigningByReviewId(rows)
 
 		const approvedParentIds = [
 			...new Set(
@@ -4900,6 +5071,7 @@ export class DocumentReviewRequestsService {
 				approvedPath: row.approvedPath ?? null,
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
+				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),

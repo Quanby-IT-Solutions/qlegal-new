@@ -66,6 +66,10 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 		conditions.push(buildDirectoryLawyerOnlyFilter())
 	}
 
+	if (input.purpose === "consultation") {
+		conditions.push(eq(users.accountTier, "enterprise"))
+	}
+
 	if (input.city?.trim()) {
 		conditions.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
 	}

@@ -6,11 +6,13 @@ import type {
 	Appointment,
 	AppointmentListResponse,
 	BookingQuotePaymentStatus,
+	ConfirmExternalQuotePayment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
 	DecideAppointmentReassignmentInput,
 	DeclineBookingQuote,
 	DirectorySearchInput,
+	ExternalQuotePaymentProofUrl,
 	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
@@ -18,9 +20,11 @@ import type {
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
+	RejectExternalQuotePayment,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	SubmitExternalQuotePayment,
 	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 
@@ -257,8 +261,11 @@ export function useBookingQuotePaymentStatusQuery(
 	options?: {
 		enabled?: boolean
 		paymentOptionCode?: string
+		/** Set false when realtime events are enough (e.g. ENP-side cards in long lists). */
+		pollWhileUnpaid?: boolean
 	}
 ) {
+	const pollWhileUnpaid = options?.pollWhileUnpaid !== false
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
 	React.useEffect(() => {
@@ -305,7 +312,7 @@ export function useBookingQuotePaymentStatusQuery(
 		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
 		cancelRefetch: false,
 		refetchInterval: query => {
-			if (query.state.fetchStatus === "fetching") return false
+			if (!pollWhileUnpaid || query.state.fetchStatus === "fetching") return false
 			return unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined)
 		},
 	})
@@ -414,6 +421,52 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 				}),
 			})
 		},
+	})
+}
+
+function useExternalQuotePaymentMutation<TInput extends { id: string }>(
+	call: (input: TInput) => Promise<BookingQuotePaymentStatus>
+) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: call,
+		onSuccess: async (data, variables) => {
+			patchBookingQuotePaymentStatusCache(queryClient, variables.id, data)
+			await Promise.all([
+				queryClient.invalidateQueries({
+					predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
+}
+
+export function useSubmitExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: SubmitExternalQuotePayment) =>
+		(orpcClient as any).appointment.submitExternalQuotePayment(input)
+	)
+}
+
+export function useConfirmExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: ConfirmExternalQuotePayment) =>
+		(orpcClient as any).appointment.confirmExternalQuotePayment(input)
+	)
+}
+
+export function useRejectExternalQuotePaymentMutation() {
+	return useExternalQuotePaymentMutation((input: RejectExternalQuotePayment) =>
+		(orpcClient as any).appointment.rejectExternalQuotePayment(input)
+	)
+}
+
+export function useExternalQuotePaymentProofUrlMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			(orpcClient as any).appointment.getExternalQuotePaymentProofUrl({
+				id: appointmentId,
+			}) as Promise<ExternalQuotePaymentProofUrl>,
 	})
 }
 

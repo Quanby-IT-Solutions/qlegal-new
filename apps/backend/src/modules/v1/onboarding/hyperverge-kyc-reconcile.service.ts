@@ -326,7 +326,7 @@ export class HypervergeKycReconcileService {
 		if (stored && mapHypervergeStatusToDbStatus(stored) !== "needs_review") {
 			return stored
 		}
-		const logs = await this.kycLogs.getKycLogs(transactionId)
+		const logs = await this.kycLogs.getKycLogs(transactionId, { fresh: true, recheckReview: true })
 		return extractHypervergeApplicationStatus(logs)
 	}
 
@@ -385,6 +385,8 @@ export class HypervergeKycReconcileService {
 				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
 				ocrJson: hypervergeTransactions.ocrJson,
 				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
+				hvResultsJson: hypervergeTransactions.hvResultsJson,
+				hvResultsFetchedAt: hypervergeTransactions.hvResultsFetchedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,

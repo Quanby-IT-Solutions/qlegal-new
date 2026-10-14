@@ -16,6 +16,7 @@ import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-template
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
+import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
@@ -53,8 +54,17 @@ type LegalTemplateForm = {
 	sizeBytes: number
 	upload?: {
 		id: string
+		validationStatus?: "pending" | "valid" | "invalid"
 	}
 	updatedAt: string
+}
+
+const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+function isFillableUpload(form: LegalTemplateForm) {
+	if (!form.upload?.id) return false
+	if (form.upload.validationStatus === "invalid") return false
+	return form.contentType === DOCX_CONTENT_TYPE || form.fileName.toLowerCase().endsWith(".docx")
 }
 
 // ── SVG icon for document templates ──────────────────────────────────────────
@@ -140,6 +150,7 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
+	const [activeUploadedFormId, setActiveUploadedFormId] = React.useState<string | null>(null)
 	const profileQuery = useAuthProfileMeQuery()
 	const formsQuery = useLegalTemplateFormsQuery()
 	const isFirmAccount = Boolean(profileQuery.data?.firmBranding)
@@ -159,23 +170,55 @@ export function LegalTemplatesHub() {
 	)
 	const isEnp = profileQuery.data?.role === "enp"
 	const legalTemplateForms = (formsQuery.data ?? []) as LegalTemplateForm[]
-	const enpUploadedTemplateIds = React.useMemo(
+	const enpUploadsByTemplateId = React.useMemo(
 		() =>
-			new Set(
+			new Map(
 				legalTemplateForms
 					.filter(form => form.source === "enp_upload" && form.templateId)
-					.map(form => form.templateId!)
+					.map(form => [form.templateId!, form])
 			),
 		[legalTemplateForms]
 	)
-	const customTemplates = React.useMemo(
-		() => legalTemplateForms.filter(form => form.source === "custom" && form.upload?.id),
+	const uploadedTemplates = React.useMemo(
+		() =>
+			legalTemplateForms.filter(
+				form => (form.source === "custom" || form.source === "enp_upload") && form.upload?.id
+			),
 		[legalTemplateForms]
 	)
+	const activeUploadedForm = activeUploadedFormId
+		? legalTemplateForms.find(form => form.id === activeUploadedFormId)
+		: undefined
 
-	const handleBack = () => setActiveTemplate(null)
+	const handleBack = () => {
+		setActiveTemplate(null)
+		setActiveUploadedFormId(null)
+	}
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
-		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
+		enpUploadsByTemplateId.has(templateId) ? "My template" : "Default"
+	const openBuiltInTemplate = (templateId: TemplateId) => {
+		const uploaded = enpUploadsByTemplateId.get(templateId)
+		if (isEnp && uploaded && isFillableUpload(uploaded)) {
+			setActiveUploadedFormId(uploaded.id)
+			return
+		}
+		setActiveTemplate(templateId)
+	}
+
+	if (activeUploadedForm) {
+		return (
+			<CustomDocxTemplateEditor
+				formId={activeUploadedForm.id}
+				formName={activeUploadedForm.title}
+				builtInTemplateId={
+					activeUploadedForm.source === "enp_upload" ? activeUploadedForm.templateId : undefined
+				}
+				uploadId={activeUploadedForm.upload?.id}
+				validationStatus={activeUploadedForm.upload?.validationStatus}
+				onBack={handleBack}
+			/>
+		)
+	}
 
 	if (activeTemplate === "affidavit-of-loss") {
 		return <AffidavitOfLossEditor onBack={handleBack} />
@@ -286,7 +329,7 @@ export function LegalTemplatesHub() {
 								title={template.title}
 								description={template.description}
 								sourceLabel={getBuiltInSourceLabel(template.id)}
-								onClick={() => setActiveTemplate(template.id)}
+								onClick={() => openBuiltInTemplate(template.id)}
 							/>
 						))}
 					</div>
@@ -310,25 +353,25 @@ export function LegalTemplatesHub() {
 								title={template.title}
 								description={template.description}
 								sourceLabel={getBuiltInSourceLabel(template.id)}
-								onClick={() => setActiveTemplate(template.id)}
+								onClick={() => openBuiltInTemplate(template.id)}
 							/>
 						))}
 					</div>
 				</div>
 			) : null}
 
-			{isEnp && customTemplates.length > 0 ? (
+			{isEnp && uploadedTemplates.length > 0 ? (
 				<div className="space-y-3">
 					<div className="flex items-center gap-2">
 						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
-							Custom Private Forms
+							My Uploaded Forms
 						</h2>
 						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
-							{customTemplates.length}
+							{uploadedTemplates.length}
 						</span>
 					</div>
 					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{customTemplates.map(template => (
+						{uploadedTemplates.map(template => (
 							<CustomTemplateCard
 								key={template.id}
 								uploadId={template.upload!.id}
@@ -338,6 +381,12 @@ export function LegalTemplatesHub() {
 								contentType={template.contentType}
 								sizeBytes={template.sizeBytes}
 								updatedAt={template.updatedAt}
+								badgeLabel={template.source === "enp_upload" ? "My template" : "Custom"}
+								onEdit={
+									isFillableUpload(template)
+										? () => setActiveUploadedFormId(template.id)
+										: undefined
+								}
 							/>
 						))}
 					</div>

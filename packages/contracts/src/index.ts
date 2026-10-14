@@ -148,6 +148,10 @@ export type {
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
+	SubmitExternalQuotePayment,
+	ConfirmExternalQuotePayment,
+	RejectExternalQuotePayment,
+	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
@@ -419,15 +423,19 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export * from "./modules/v1/shared/external-payment.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
 	isValidIbpDate,
 	isValidMcleComplianceNote,
 	MCLE_NUMBER_REGEX,
+	MCLE_STATUSES,
 	NPN_COMMISSION_REGEX,
 	PTR_NUMBER_REGEX,
 	ROLL_NUMBER_REGEX,
+	ULAS_NOT_APPLICABLE,
+	type McleStatus,
 	type NotarialCredentialField,
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
@@ -873,6 +881,7 @@ export type {
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
+	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -904,6 +913,21 @@ export type {
 	ScheduleEnpCommissionSummaryHearing,
 	SubmitEnpCommissionApplication,
 } from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+	EnpCommissionCertificateSchema,
+	EnpCommissionCertificateStatusEnum,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export type {
+	AdminApproveEnpCommissionCertificateInput,
+	AdminEnpCommissionCertificate,
+	AdminListEnpCommissionCertificatesInput,
+	AdminRejectEnpCommissionCertificateInput,
+	EnpCommissionCertificate,
+} from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
 export type {
 	CommissionHearing,
 	CommissionHearingChatMessage,
@@ -932,7 +956,13 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
+export type {
+	AccountRoleBadge,
+	AccountTier,
+	IdentityStatus,
+	UserRole,
+} from "./modules/v1/shared/enums.js"
+export { AccountTierEnum } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeSdkConfigResponse,
@@ -969,9 +999,13 @@ export type {
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
+	AdminExternalTokenPurchaseFilterEnum,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	ExternalTokenPurchaseSummarySchema,
 	SessionTokenChargePreviewSchema,
+	SubmitExternalTokenPurchaseProofInputSchema,
+	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
@@ -1067,9 +1101,20 @@ export {
 	type PostpaidUsageSubtotal,
 } from "./modules/v1/tokens/postpaid.schema.js"
 export type {
+	AdminExternalTokenPurchase,
+	AdminExternalTokenPurchaseFilter,
+	AdminListExternalTokenPurchasesInput,
+	AdminListExternalTokenPurchasesResult,
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,
+	ExternalTokenPurchaseProofStatus,
+	ExternalTokenPurchaseProofUrl,
+	ExternalTokenPurchaseSummary,
+	OpenExternalTokenPurchase,
+	RejectExternalTokenPurchaseInput,
 	SessionTokenChargePreview,
+	SubmitExternalTokenPurchaseProofInput,
+	TokenPurchaseChannel,
 	TokenApplyToQuoteInput,
 	TokenApplyToQuoteResult,
 	TokenBalance,

@@ -4,10 +4,15 @@ import * as React from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminExternalTokenPurchase,
+	AdminExternalTokenPurchaseFilter,
+	AdminListExternalTokenPurchasesResult,
 	CreateTokenPurchaseResult,
+	ExternalTokenPurchaseProofUrl,
 	ListPostpaidStatementsResult,
 	ListPostpaidUsageResult,
 	MeetingPaymentBrands,
+	OpenExternalTokenPurchase,
 	PostpaidSummary,
 	TokenBalance,
 	TokenListLedgerResult,
@@ -148,6 +153,7 @@ export function patchTokenPurchaseStatusCache(
 		billerooInvoiceReference:
 			"billerooInvoiceReference" in data ? data.billerooInvoiceReference : undefined,
 		billerooPaymentEmail: "billerooPaymentEmail" in data ? data.billerooPaymentEmail : undefined,
+		externalPayment: data.externalPayment,
 	}
 	queryClient.setQueryData(tokenPurchaseStatusQueryKey(paymentIntentId), status)
 }
@@ -232,6 +238,8 @@ export function useTokenPurchaseStatusQuery(
 			if (query.state.fetchStatus === "fetching") return false
 			const data = query.state.data as TokenPurchaseStatus | undefined
 			if (!data || isTerminalTokenPurchaseStatus(data)) return false
+			/** Bank transfers wait on a super admin; `tokens:balance-updated` refreshes them. */
+			if (data.externalPayment) return false
 			/** After AltPayNet return, poll a bit faster — remote sync is still throttled server-side. */
 			if (resolveTlpeTransactionIdForTokenPurchase(id)) return 4_000
 			return unpaidTlpePaymentPollMs(data)
@@ -427,4 +435,138 @@ export function usePostpaidRealtimeSync(enabled = true) {
 			for (const unsubscribe of unsubscribers) unsubscribe()
 		}
 	}, [enabled, queryClient])
+}
+
+export const OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY = ["tokens", "external-purchase", "open"]
+
+/** The ENP's unfinished bank-transfer purchase, so the Buy Qredits dialog can resume it. */
+export function useOpenExternalTokenPurchaseQuery(enabled = true) {
+	return useQuery({
+		queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY,
+		enabled,
+		staleTime: 0,
+		queryFn: async () =>
+			tokensApi().getOpenExternalPurchase() as Promise<OpenExternalTokenPurchase>,
+	})
+}
+
+function invalidateExternalPurchase(
+	queryClient: ReturnType<typeof useQueryClient>,
+	paymentIntentId: string
+) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY }),
+		queryClient.invalidateQueries({ queryKey: tokenPurchaseStatusQueryKey(paymentIntentId) }),
+	])
+}
+
+export function useCreateExternalTokenPurchaseMutation(opts?: { acknowledgedSupplement?: true }) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (amountPhp: number) =>
+			tokensApi().purchase({
+				amountPhp,
+				channel: "external",
+				...(opts?.acknowledgedSupplement ? { acknowledgedSupplement: true as const } : {}),
+			}) as Promise<CreateTokenPurchaseResult>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY }),
+				...(opts?.acknowledgedSupplement
+					? [
+							queryClient.invalidateQueries({
+								queryKey: authProfileApi().me.queryOptions().queryKey,
+							}),
+						]
+					: []),
+			])
+		},
+	})
+}
+
+export function useSubmitExternalTokenPurchaseProofMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			paymentIntentId: string
+			proofFileObjectId: string
+			referenceNo: string
+		}) => tokensApi().submitExternalPurchaseProof(input) as Promise<TokenPurchaseStatus>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await invalidateExternalPurchase(queryClient, result.paymentIntentId)
+		},
+	})
+}
+
+export function useCancelExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().cancelExternalPurchase({ paymentIntentId }) as Promise<TokenPurchaseStatus>,
+		onSuccess: async result => {
+			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
+			await invalidateExternalPurchase(queryClient, result.paymentIntentId)
+		},
+	})
+}
+
+export function useExternalTokenPurchaseProofUrlMutation() {
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().getExternalPurchaseProofUrl({
+				paymentIntentId,
+			}) as Promise<ExternalTokenPurchaseProofUrl>,
+	})
+}
+
+export function adminExternalTokenPurchasesQueryKey(
+	status: AdminExternalTokenPurchaseFilter,
+	page: number
+): unknown[] {
+	return ["tokens", "admin", "external-purchases", status, page]
+}
+
+export function useAdminExternalTokenPurchasesQuery(
+	status: AdminExternalTokenPurchaseFilter,
+	page: number
+) {
+	return useQuery({
+		queryKey: adminExternalTokenPurchasesQueryKey(status, page),
+		refetchInterval: 30_000,
+		queryFn: async () =>
+			tokensApi().adminListExternalPurchases({
+				status,
+				page,
+			}) as Promise<AdminListExternalTokenPurchasesResult>,
+	})
+}
+
+function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQueryClient>) {
+	return queryClient.invalidateQueries({ queryKey: ["tokens", "admin", "external-purchases"] })
+}
+
+export function useAdminConfirmExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (paymentIntentId: string) =>
+			tokensApi().adminConfirmExternalPurchase({
+				paymentIntentId,
+			}) as Promise<AdminExternalTokenPurchase>,
+		onSuccess: async () => {
+			await invalidateAdminExternalPurchases(queryClient)
+		},
+	})
+}
+
+export function useAdminRejectExternalTokenPurchaseMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { paymentIntentId: string; reason: string }) =>
+			tokensApi().adminRejectExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
+		onSuccess: async () => {
+			await invalidateAdminExternalPurchases(queryClient)
+		},
+	})
 }

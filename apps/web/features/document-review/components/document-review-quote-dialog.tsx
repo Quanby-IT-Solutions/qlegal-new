@@ -25,6 +25,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentContent } from "@/features/appointments/components/booking-quote-payment-content"
+import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
@@ -431,9 +432,11 @@ export function DocumentReviewQuoteDialog({
 							) : null}
 
 							{feeRequired && canPreparePayment && !paymentApt ? (
-								<p className="text-muted-foreground text-sm">
-									{ensureQuoteAppointment.isPending ? "Preparing payment…" : "Preparing payment…"}
-								</p>
+								<EinvoicePaymentStatus
+									einvoice={null}
+									amountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
+									checking
+								/>
 							) : null}
 
 							{feeRequired && paymentApt ? (
@@ -442,6 +445,7 @@ export function DocumentReviewQuoteDialog({
 									enabled={open && mode === "review"}
 									hideFeeBreakdown
 									quoteFeeBasePhp={quoteFeeBasePhp}
+									expectedAmountDuePhp={quotation?.show ? quotedClientTotalPhp : quoteTotalPhp}
 									onConfirmed={handlePaymentConfirmed}
 									idPrefix="review-quote-pay"
 									onAcceptCash={

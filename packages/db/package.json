@@ -17,6 +17,10 @@
 			"types": "./src/client.ts",
 			"default": "./dist/client.js"
 		},
+		"./operator-provisioning": {
+			"types": "./src/operator-provisioning.ts",
+			"default": "./dist/operator-provisioning.js"
+		},
 		"./enb-backup/schema": {
 			"types": "./src/enb-backup/schema.ts",
 			"default": "./dist/enb-backup/schema.js"
@@ -33,6 +37,9 @@
 			],
 			"client": [
 				"./src/client.ts"
+			],
+			"operator-provisioning": [
+				"./src/operator-provisioning.ts"
 			],
 			"enb-backup/schema": [
 				"./src/enb-backup/schema.ts"
@@ -64,6 +71,8 @@
 		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
 		"db:repair-mobile-tables": "node scripts/apply-mobile-table-repair.mjs",
+		"operator:provision": "tsx scripts/operator-provision.ts",
+		"operator:rotate-password": "tsx scripts/operator-rotate-password.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts",
 		"test:repair-coverage": "node --import tsx --test scripts/repair-covers-migrations.test.ts"
 	},

@@ -12,6 +12,7 @@ import { GoogleCalendarModule } from "../google-calendar/google-calendar.module"
 import { MessagesModule } from "../messages/messages.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
+import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { RegistryModule } from "../registry/registry.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
@@ -32,6 +33,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		VisaSrcModule,
 		PaymentsModule,
 		QuoteEinvoiceModule,
+		QuoteExternalPaymentModule,
 		forwardRef(() => RegistryModule),
 		WalletModule,
 		TokensModule,
