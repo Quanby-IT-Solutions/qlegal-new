@@ -1168,9 +1168,13 @@ class _DocumentRow extends StatelessWidget {
                     // under a heading that already said it. A listener moving row by row
                     // has no tab in earshot, so the announcement keeps it — the same
                     // short-on-the-eye, full-in-the-ear rule the filter chips follow.
+                    // Never shrunk to fit: a long unbroken title wraps and ellipsizes
+                    // at the size the user chose.
                     QWordSafeText(
                       document.title,
                       style: theme.textTheme.titleMedium,
+                      shrinkToFit: false,
+                      maxLines: 3,
                     ),
                     if (document.reference != null) ...<Widget>[
                       const SizedBox(height: AppSpacing.xxs),

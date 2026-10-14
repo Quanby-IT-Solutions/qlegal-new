@@ -245,13 +245,13 @@ class HttpDocumentSource implements DocumentSource {
     return DocumentSummary(
       kind: DocumentRowKind.appointment,
       id: id,
-      title: title is String && title.trim().isNotEmpty
-          ? title.trim()
-          // A row with no title is still the user's document; hiding it would lose it.
-          // DOC-2's empty-title fallback is the reference number, and never the id
-          // (CON-DEV-20).
-          : (json['referenceNumber'] as String? ??
-                untitledRequestTitle(purpose)),
+      // A row with no title is still the user's document; hiding it would lose it.
+      // DOC-2's empty-title fallback is the reference number, and never the id
+      // (CON-DEV-20); a title that is itself an id is treated as blank.
+      title: displayRequestTitle(
+        title is String ? title : null,
+        json['referenceNumber'] as String? ?? untitledRequestTitle(purpose),
+      ),
       status: DocumentStatusMapper.map(
         // Appointments carry no file scan state of their own. `clean` rather than null,
         // because null means "unrecognised" and would render every appointment as
@@ -345,9 +345,10 @@ class HttpDocumentSource implements DocumentSource {
       kind: DocumentRowKind.reviewRequest,
       id: id,
       // Never the id (CON-DEV-20): a row named "2727e59c..." is one nobody recognises.
-      title: title is String && title.trim().isNotEmpty
-          ? title.trim()
-          : untitledRequestTitle(purpose),
+      title: displayRequestTitle(
+        title is String ? title : null,
+        untitledRequestTitle(purpose),
+      ),
       status: plain,
       updatedAt: _time(json['updatedAt']) ?? _time(json['createdAt']),
       offerCount: offers,
@@ -368,7 +369,11 @@ class HttpDocumentSource implements DocumentSource {
     return DocumentSummary(
       kind: DocumentRowKind.quicksign,
       id: id,
-      title: title is String && title.trim().isNotEmpty ? title.trim() : id,
+      // Never the id (CON-DEV-20).
+      title: displayRequestTitle(
+        title is String ? title : null,
+        unnamedDocumentRequestTitle,
+      ),
       status: DocumentStatusMapper.map(
         scanStatus: 'clean',
         // `QuicksignStatusEnum` is the document's own lifecycle, which is the argument

@@ -13,11 +13,25 @@ import 'package:flutter/material.dart';
 ///
 /// For multi-word copy (a greeting, a label). A one-word heading can use a `FittedBox`.
 class QWordSafeText extends StatelessWidget {
-  const QWordSafeText(this.data, {super.key, this.style, this.textAlign});
+  const QWordSafeText(
+    this.data, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.shrinkToFit = true,
+    this.maxLines,
+  });
 
   final String data;
   final TextStyle? style;
   final TextAlign? textAlign;
+
+  /// When false the text is never scaled down: a word wider than the line wraps (and
+  /// ellipsizes past [maxLines]) at the size the user asked for.
+  final bool shrinkToFit;
+
+  /// With [shrinkToFit] false, the lines shown before an ellipsis. Null is unlimited.
+  final int? maxLines;
 
   /// Hyphens and dashes inside a word are line-break opportunities, so "Court-accredited"
   /// would split after the hyphen even when the whole word fits a line. A word joiner
@@ -58,8 +72,14 @@ class QWordSafeText extends StatelessWidget {
           widest = math.max(widest, painter.width);
           painter.dispose();
         }
-        if (widest <= available) {
-          return Text(joined, style: style, textAlign: textAlign);
+        if (widest <= available || !shrinkToFit) {
+          return Text(
+            joined,
+            style: style,
+            textAlign: textAlign,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          );
         }
 
         // The size the user asked for, reduced by the share the widest word overflows by.

@@ -244,7 +244,8 @@ class DocumentSummary {
     if (id is! String || id.isEmpty || title is! String) return null;
     return DocumentSummary(
       id: id,
-      title: title,
+      // A cache written before ids were refused can still hold one.
+      title: displayRequestTitle(title, unnamedDocumentRequestTitle),
       status: PlainStatus.values.firstWhere(
         (PlainStatus status) => status.name == json['status'],
         orElse: () => PlainStatus.unknown,

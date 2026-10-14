@@ -85,6 +85,32 @@ String untitledRequestTitle(AppointmentPurpose purpose) =>
     ? consultationRequestTitle
     : unnamedDocumentRequestTitle;
 
+/// Whether [text] is an identifier or a file hash rather than a name a person would read.
+///
+/// An optional file extension is ignored. True for one unbroken run of hex digits, dashes
+/// and underscores that is long enough to be an id and holds a digit, which covers a uuid,
+/// a uuid with digits appended (as a stored file name can be) and a content hash.
+bool looksLikeRawId(String text) {
+  final String trimmed = text.trim();
+  final int dot = trimmed.lastIndexOf('.');
+  final String stem = dot > 0 && trimmed.length - dot <= 6
+      ? trimmed.substring(0, dot)
+      : trimmed;
+  return stem.length >= 16 &&
+      RegExp(r'^[0-9a-fA-F_-]+$').hasMatch(stem) &&
+      RegExp(r'[0-9]').hasMatch(stem);
+}
+
+/// The title to show for a row: the server's [raw] title unless it is blank or a raw id
+/// (PAL-109, CON-DEV-20), in which case [fallback]. The one place that decision is made.
+String displayRequestTitle(String? raw, String fallback) {
+  final String? trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty || looksLikeRawId(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 /// How long a consultation runs, and what it costs (NPR-2).
 ///
 /// **Transcribed from `consultation-duration.ts`**, the shared contract both clients price
