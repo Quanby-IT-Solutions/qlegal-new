@@ -6,8 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
-	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATIONS_MAX,
 	normalizeLegalSpecializations,
 } from "@repo/contracts"
@@ -37,9 +37,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 	}, [savedKey])
 
 	const atLimit = selected.length >= LEGAL_SPECIALIZATIONS_MAX
-	const customOptions = selected.filter(
-		value => !containsIgnoreCase(LEGAL_EXPERTISE_FIELDS, value)
-	)
+	const customOptions = selected.filter(value => !containsIgnoreCase(LEGAL_EXPERTISE_FIELDS, value))
 
 	function toggle(value: string) {
 		setSelected(previous => {

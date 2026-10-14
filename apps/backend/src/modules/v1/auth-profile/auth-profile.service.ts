@@ -111,6 +111,8 @@ function mapEnpNotarialSealProfileFields(
 		| "mclePeriod"
 		| "mcleDate"
 		| "ulasCompliance"
+		| "ulasNote"
+		| "ulasDate"
 	>
 ) {
 	return {
@@ -123,6 +125,8 @@ function mapEnpNotarialSealProfileFields(
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
 		ulasCompliance: enp.ulasCompliance ?? null,
+		ulasNote: enp.ulasNote ?? null,
+		ulasDate: calendarYmdFromDate(enp.ulasDate ?? undefined),
 	}
 }
 
@@ -878,6 +882,8 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 							ulasCompliance: null,
+							ulasNote: null,
+							ulasDate: null,
 						}
 			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -1438,6 +1444,12 @@ export class AuthProfileService {
 			if (data.mcleDate !== undefined) {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
+			}
+			if (data.ulasNote !== undefined) {
+				enpPatch.ulasNote = data.ulasNote.trim() || null
+			}
+			if (data.ulasDate !== undefined) {
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
 			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null

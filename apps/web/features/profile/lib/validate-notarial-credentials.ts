@@ -23,6 +23,8 @@ export type NotarialFormFields = {
 	/** Where the commission lets this ENP notarize, e.g. "Makati City, Metro Manila". */
 	commissionArea: string
 	ulasCompliance: string
+	ulasNote: string
+	ulasDate: string
 }
 
 export type NotarialFormField = keyof NotarialFormFields
@@ -46,6 +48,8 @@ export const NOTARIAL_FIELD_DOM_IDS: Record<NotarialFormField, string> = {
 	officeAddress: "nc-office",
 	commissionArea: "nc-commission-area",
 	ulasCompliance: "nc-ulas",
+	ulasNote: "nc-ulas-note",
+	ulasDate: "nc-ulas-date",
 }
 
 const API_TO_FORM_FIELD: Partial<Record<NotarialCredentialField, NotarialFormField>> = {
@@ -71,6 +75,8 @@ function formToCredentialInput(form: NotarialFormFields): NotarialCredentialInpu
 		officeAddress: form.officeAddress,
 		commissionArea: form.commissionArea,
 		ulasCompliance: form.ulasCompliance,
+		ulasNote: form.ulasNote,
+		ulasDate: form.ulasDate,
 	}
 }
 

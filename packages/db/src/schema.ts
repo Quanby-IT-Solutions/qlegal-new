@@ -1699,8 +1699,17 @@ export const enpProfiles = createTable(
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
-		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		/** ULAS compliance number printed on the notarial certificate; `N/A` when not yet compliant. */
 		ulasCompliance: t.text("ulas_compliance"),
+		/**
+		 * The rest of the ULAS membership compliance record, as the MCLE one already has.
+		 *
+		 * The note carries what a number cannot — an exemption, a period it is valid for —
+		 * and the date is when compliance was certified. Neither is printed on the seal; they
+		 * are what an ENA checks a commission against.
+		 */
+		ulasNote: t.text("ulas_note"),
+		ulasDate: t.timestamp("ulas_date"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),

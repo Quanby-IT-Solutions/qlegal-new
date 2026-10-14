@@ -128,6 +128,8 @@ type ProfileFormState = {
 	residentialBarangay: string
 	residentialCityProvince: string
 	ulasCompliance: string
+	ulasNote: string
+	ulasDate: string
 }
 
 type ProfileSkeletonVariant = "principal" | "enp"
@@ -159,6 +161,8 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 	"officeAddress",
 	"commissionArea",
 	"ulasCompliance",
+	"ulasNote",
+	"ulasDate",
 ]
 
 function emptyProfileForm(): ProfileFormState {
@@ -186,6 +190,8 @@ function emptyProfileForm(): ProfileFormState {
 		residentialBarangay: "",
 		residentialCityProvince: "",
 		ulasCompliance: "",
+		ulasNote: "",
+		ulasDate: "",
 	}
 }
 
@@ -214,6 +220,8 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		residentialBarangay: profile.residentialBarangay ?? "",
 		residentialCityProvince: profile.residentialCityProvince ?? "",
 		ulasCompliance: profile.ulasCompliance ?? "",
+		ulasNote: profile.ulasNote ?? "",
+		ulasDate: profile.ulasDate ?? "",
 	}
 }
 
@@ -484,6 +492,8 @@ export function ProfilePageContent({
 				officeAddress: form.officeAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
 				ulasCompliance: form.ulasCompliance.trim() || undefined,
+				ulasNote: form.ulasNote.trim() || undefined,
+				ulasDate: form.ulasDate.trim() || undefined,
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
@@ -504,6 +514,8 @@ export function ProfilePageContent({
 				officeAddress: form.officeAddress.trim(),
 				commissionArea: form.commissionArea.trim(),
 				ulasCompliance: form.ulasCompliance.trim(),
+				ulasNote: form.ulasNote.trim(),
+				ulasDate: form.ulasDate.trim(),
 			}))
 			toast.success("Notarial credentials saved")
 			return true
@@ -1015,9 +1027,25 @@ export function ProfilePageContent({
 											placeholder="Makati City, Metro Manila"
 										/>
 									</NotarialCredentialField>
+									{/* Same shape as the MCLE block above: the note, then the number and its date. */}
+									<NotarialCredentialField
+										htmlFor="nc-ulas-note"
+										label="ULAS compliance note"
+										sample={NOTARIAL_FIELD_HINTS.ulasNote}
+										error={notarialFieldErrors.ulasNote}
+										className="sm:col-span-2"
+									>
+										<Textarea
+											id="nc-ulas-note"
+											rows={2}
+											value={form.ulasNote}
+											onChange={e => update("ulasNote", e.target.value)}
+											placeholder="e.g. Exempt — admitted to the Bar on 24 January 2026"
+										/>
+									</NotarialCredentialField>
 									<NotarialCredentialField
 										htmlFor="nc-ulas"
-										label="ULAS compliance"
+										label="ULAS compliance no."
 										sample={NOTARIAL_FIELD_HINTS.ulasCompliance}
 										error={notarialFieldErrors.ulasCompliance}
 									>
@@ -1026,6 +1054,18 @@ export function ProfilePageContent({
 											value={form.ulasCompliance}
 											onChange={e => update("ulasCompliance", e.target.value)}
 											placeholder={ULAS_NOT_APPLICABLE}
+										/>
+									</NotarialCredentialField>
+									<NotarialCredentialField
+										htmlFor="nc-ulas-date"
+										label="ULAS date"
+										sample={NOTARIAL_FIELD_HINTS.ulasDate}
+										error={notarialFieldErrors.ulasDate}
+									>
+										<ProfileDatePicker
+											id="nc-ulas-date"
+											value={form.ulasDate}
+											onChange={value => update("ulasDate", value)}
 										/>
 									</NotarialCredentialField>
 									<p className="text-muted-foreground self-end text-xs leading-relaxed">
@@ -1116,11 +1156,13 @@ export function ProfilePageContent({
 									value={form.officeAddress}
 								/>
 								<ReadOnlyField label="Commission area" value={form.commissionArea} />
+								<ReadOnlyField label="ULAS compliance note" value={form.ulasNote} />
 								<ReadOnlyField
 									id={tourAnchors.profileNcCommission}
-									label="ULAS compliance"
+									label="ULAS compliance no."
 									value={form.ulasCompliance}
 								/>
+								<ReadOnlyField label="ULAS date" value={form.ulasDate} />
 							</div>
 						)
 					}

@@ -83,6 +83,10 @@ export const UserProfileSchema = z.object({
 	mcleDate: z.string().nullable(),
 	/** ULAS compliance printed on the notarial certificate (`N/A` when none yet) */
 	ulasCompliance: z.string().nullable().optional(),
+	/** ULAS compliance note — an exemption, or the period the compliance covers. */
+	ulasNote: z.string().nullable().optional(),
+	/** Date the ULAS compliance was certified (`YYYY-MM-DD`). */
+	ulasDate: z.string().nullable().optional(),
 	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Client principal barangay (SC ENF(P) `principalAddress.barangay`) */
@@ -343,6 +347,8 @@ export const UpdateProfileSchema = z
 		residentialCityProvince: z.string().max(255).optional(),
 		commissionArea: z.string().max(500).optional(),
 		ulasCompliance: z.string().max(255).optional(),
+		ulasNote: z.string().max(500).optional(),
+		ulasDate: z.string().max(40).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),

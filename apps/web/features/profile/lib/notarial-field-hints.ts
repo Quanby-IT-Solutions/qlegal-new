@@ -21,4 +21,6 @@ export const NOTARIAL_FIELD_HINTS = {
 	commissionArea: "Makati City, Metro Manila",
 	residentialAddress: "123 Rizal St., Barangay 1, Legazpi City",
 	ulasCompliance: "N/A (if you have no ULAS compliance yet)",
+	ulasNote: "Exempt — admitted to the Bar on 24 January 2026",
+	ulasDate: "2026-03-18",
 } as const

@@ -28,6 +28,8 @@ function enp(overrides: Partial<UserProfile> = {}): UserProfile {
 		officeAddress: "Notarial Office",
 		commissionArea: "Makati City, Metro Manila",
 		ulasCompliance: "ULAS-2026-0001",
+		ulasNote: "Compliant for 2026",
+		ulasDate: "2026-03-18",
 		...overrides,
 	} as unknown as UserProfile
 }
@@ -53,6 +55,19 @@ describe("the ENP's MCLE and ULAS compliance details", () => {
 
 		const missing = missingNotarialCredentialFields(enp({ commissionArea: null }))
 		expect(missing.map(field => field.label)).toEqual(["Commission area"])
+	})
+
+	/**
+	 * ULAS is the other half of what an ENA checks: the number goes on the seal, and the note
+	 * and date are what a commission is verified against. The number stays the one that must
+	 * be filled in — an ENP who has not been given a date yet should not be told their
+	 * credentials are incomplete.
+	 */
+	it("keeps the ULAS note and date optional beside the required number", () => {
+		expect(isNotarialCredentialsComplete(enp({ ulasNote: null, ulasDate: null }))).toBe(true)
+
+		const missing = missingNotarialCredentialFields(enp({ ulasCompliance: null }))
+		expect(missing.map(field => field.label)).toEqual(["ULAS compliance"])
 	})
 
 	it("asks a newly admitted ENP for the admission date instead of an MCLE number", () => {
