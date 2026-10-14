@@ -49,6 +49,7 @@ import { DmMessageAttachment } from "@/features/messages/components/dm-message-a
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
@@ -203,6 +204,25 @@ export function MessagesChatArea() {
 		if (error) {
 			toast.error(error)
 			event.target.value = ""
+			return
+		}
+		setPendingFile(file)
+	}
+
+	/**
+	 * Paste a screenshot straight into the thread, the way every chat app works.
+	 *
+	 * Attaching one otherwise means saving it to disk first, finding it in a file picker,
+	 * and leaving behind a file nobody wanted.
+	 */
+	function handlePasteAttachment(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+		const file = pastedImageFile(event.clipboardData, new Date())
+		if (!file) return
+
+		event.preventDefault()
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
 			return
 		}
 		setPendingFile(file)
@@ -472,6 +492,7 @@ export function MessagesChatArea() {
 							<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
 						</Button>
 						<Textarea
+							onPaste={handlePasteAttachment}
 							placeholder="Type a message…"
 							value={draft}
 							maxLength={DM_MESSAGE_MAX_LENGTH}
