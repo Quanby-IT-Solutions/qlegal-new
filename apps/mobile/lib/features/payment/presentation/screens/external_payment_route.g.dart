@@ -113,3 +113,65 @@ final class ExternalProofPickerProvider
 
 String _$externalProofPickerHash() =>
     r'83b5cc810f610ca5bf04afef493b72f465820608';
+
+/// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
+/// app receipt is nearly always a screenshot. Its own provider for the same reason as
+/// [externalProofPicker].
+
+@ProviderFor(externalProofLibraryPicker)
+const externalProofLibraryPickerProvider =
+    ExternalProofLibraryPickerProvider._();
+
+/// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
+/// app receipt is nearly always a screenshot. Its own provider for the same reason as
+/// [externalProofPicker].
+
+final class ExternalProofLibraryPickerProvider
+    extends
+        $FunctionalProvider<
+          Future<DocumentChoice> Function(),
+          Future<DocumentChoice> Function(),
+          Future<DocumentChoice> Function()
+        >
+    with $Provider<Future<DocumentChoice> Function()> {
+  /// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
+  /// app receipt is nearly always a screenshot. Its own provider for the same reason as
+  /// [externalProofPicker].
+  const ExternalProofLibraryPickerProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'externalProofLibraryPickerProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$externalProofLibraryPickerHash();
+
+  @$internal
+  @override
+  $ProviderElement<Future<DocumentChoice> Function()> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Future<DocumentChoice> Function() create(Ref ref) {
+    return externalProofLibraryPicker(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Future<DocumentChoice> Function() value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Future<DocumentChoice> Function()>(
+        value,
+      ),
+    );
+  }
+}
+
+String _$externalProofLibraryPickerHash() =>
+    r'fea2ad1f81f895f1fae02617db94162024b34ca3';

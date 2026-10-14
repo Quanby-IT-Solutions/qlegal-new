@@ -217,6 +217,7 @@ void main() {
       WidgetTester tester, {
       required QuotePayment status,
       DocumentChoice? choice,
+      DocumentChoice? libraryChoice,
       QuotePayment? afterSubmit,
     }) async {
       await tester.binding.setSurfaceSize(const Size(402, 874));
@@ -232,6 +233,9 @@ void main() {
             requestClientProvider.overrideWithValue(fakes.request),
             externalPaymentClientProvider.overrideWithValue(fakes.payment),
             externalProofPickerProvider.overrideWithValue(fakes.picker),
+            externalProofLibraryPickerProvider.overrideWithValue(
+              () async => libraryChoice ?? const DocumentChoiceCancelled(),
+            ),
           ],
           child: MaterialApp(
             theme: AppTheme.light(),
@@ -424,6 +428,25 @@ void main() {
       expect(find.text(l10n.payExtSubmittedTitle), findsOneWidget);
       expect(find.text(l10n.payExtSubmittedBody('REF-77')), findsOneWidget);
       expect(find.byKey(const Key('external-payment-submit')), findsNothing);
+    });
+
+    testWidgets('PAYEXT-T18: a receipt screenshot can come straight from the '
+        'photo library', (WidgetTester tester) async {
+      await pump(
+        tester,
+        status: payment(external: external()),
+        libraryChoice: const ChosenDocument(
+          path: '/tmp/gcash.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 4096,
+          displayName: 'gcash.jpg',
+        ),
+      );
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      expect(find.text(l10n.payExtChoosePhoto), findsOneWidget);
+      await tapVisible(tester, const Key('external-payment-choose-photo'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.payExtFileChosen('gcash.jpg')), findsOneWidget);
     });
 
     testWidgets('PAYEXT-T10: a rejected proof shows the reason and the form '

@@ -30,6 +30,7 @@ class ExternalPaymentPanel extends StatelessWidget {
     required this.referenceController,
     required this.phase,
     required this.onPickFile,
+    this.onPickFromLibrary,
     this.chosenFileName,
     this.referenceError,
     this.fileError,
@@ -46,6 +47,9 @@ class ExternalPaymentPanel extends StatelessWidget {
   final TextEditingController referenceController;
   final ExternalProofPhase phase;
   final ValueChanged<DocumentSource> onPickFile;
+
+  /// Picks a screenshot from the photo library. Null hides the option.
+  final VoidCallback? onPickFromLibrary;
   final String? chosenFileName;
   final String? referenceError;
   final String? fileError;
@@ -166,6 +170,17 @@ class ExternalPaymentPanel extends StatelessWidget {
           QWordSafeText(
             l10n.payExtFileChosen(chosenFileName!),
             style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+        if (onPickFromLibrary != null) ...<Widget>[
+          QButton.secondary(
+            key: const Key('external-payment-choose-photo'),
+            label: l10n.payExtChoosePhoto,
+            icon: Icons.photo_library_outlined,
+            onPressed: _busy ? null : onPickFromLibrary,
+            disabledReason: _busy ? l10n.payExtSending : null,
+            analyticsAction: 'external_payment_choose_photo',
           ),
           const SizedBox(height: AppSpacing.xs),
         ],

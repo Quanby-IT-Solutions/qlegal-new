@@ -30,6 +30,13 @@ ExternalPaymentClient externalPaymentClient(Ref ref) =>
 @Riverpod(keepAlive: true)
 DocumentPicker externalProofPicker(Ref ref) => const PlatformDocumentPicker();
 
+/// The photo-library pick for the receipt, offered first because a GCash, Maya or bank
+/// app receipt is nearly always a screenshot. Its own provider for the same reason as
+/// [externalProofPicker].
+@Riverpod(keepAlive: true)
+Future<DocumentChoice> Function() externalProofLibraryPicker(Ref ref) =>
+    const PlatformDocumentPicker().fromLibrary;
+
 /// Where a client pays a notary directly and uploads proof.
 ///
 /// **Reached from the quote's Pay control**, for both a booking quote and a document-review
@@ -125,11 +132,15 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
     if (mounted) setState(() => _checking = false);
   }
 
-  Future<void> _pick(DocumentSource source) async {
+  Future<void> _pick(DocumentSource source) =>
+      _take(() => ref.read(externalProofPickerProvider).choose(source));
+
+  Future<void> _pickFromLibrary() =>
+      _take(ref.read(externalProofLibraryPickerProvider));
+
+  Future<void> _take(Future<DocumentChoice> Function() choose) async {
     final AppL10n l10n = context.l10n;
-    final DocumentChoice choice = await ref
-        .read(externalProofPickerProvider)
-        .choose(source);
+    final DocumentChoice choice = await choose();
     if (!mounted) return;
     switch (choice) {
       case DocumentChoiceCancelled():
@@ -314,6 +325,7 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
                       phase: _phase,
                       onPickFile: (DocumentSource source) =>
                           unawaited(_pick(source)),
+                      onPickFromLibrary: () => unawaited(_pickFromLibrary()),
                       chosenFileName: _file?.displayName,
                       referenceError: _referenceError,
                       fileError: _fileError,

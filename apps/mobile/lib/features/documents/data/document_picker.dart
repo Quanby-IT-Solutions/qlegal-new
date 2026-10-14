@@ -72,9 +72,11 @@ class PlatformDocumentPicker implements DocumentPicker {
   const PlatformDocumentPicker({
     TakePhoto? camera,
     PickFile? files,
+    TakePhoto? gallery,
     NormaliseImage? normalise,
   }) : _camera = camera,
        _files = files,
+       _gallery = gallery,
        _normalise = normalise;
 
   /// Injected as functions rather than as the packages' own types, because `FilePicker` is
@@ -82,6 +84,7 @@ class PlatformDocumentPicker implements DocumentPicker {
   /// the seam both routes can share and the only shape a test can stand in for.
   final TakePhoto? _camera;
   final PickFile? _files;
+  final TakePhoto? _gallery;
   final NormaliseImage? _normalise;
 
   @override
@@ -112,6 +115,26 @@ class PlatformDocumentPicker implements DocumentPicker {
     return await _describe(shot.path, fallbackName: shot.name);
   }
 
+  /// A picture already in the photo library, described the same way as a photograph
+  /// (HEIC converted, type and size read).
+  ///
+  /// **Not a [DocumentSource]**, so the Add document screen, which offers every source,
+  /// is unchanged. The direct-payment receipt needs it because a receipt is nearly
+  /// always a payment app's screenshot, and the camera or the Files app is the long
+  /// way round to one.
+  Future<DocumentChoice> fromLibrary() async {
+    try {
+      final XFile? picked = await (_gallery ?? _defaultGallery)();
+      if (picked == null) return const DocumentChoiceCancelled();
+      return await _describe(picked.path, fallbackName: picked.name);
+    } on Object catch (error) {
+      QDiagnostics.debugPrint(
+        '[documents] library picker could not run: $error',
+      );
+      return const DocumentChoiceUnavailable();
+    }
+  }
+
   Future<DocumentChoice> _file() async {
     final PlatformFile? picked = await (_files ?? _defaultFiles)();
     final String? path = picked?.path;
@@ -123,6 +146,9 @@ class PlatformDocumentPicker implements DocumentPicker {
   /// small print to save bytes is the wrong trade for the one thing this file is for.
   static Future<XFile?> _defaultCamera() =>
       ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 100);
+
+  static Future<XFile?> _defaultGallery() =>
+      ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 100);
 
   static Future<PlatformFile?> _defaultFiles() => FilePicker.pickFile();
 

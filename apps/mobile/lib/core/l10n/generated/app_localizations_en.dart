@@ -9443,6 +9443,9 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get payExtMethodBank => 'Bank transfer';
+
+  @override
+  String get payExtChoosePhoto => 'Choose from photos';
 }
 
 /// The translations for English (`en_XA`).
@@ -19205,4 +19208,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get payExtMethodBank => '«Báñķ ţřáñšféř ng ang»';
+
+  @override
+  String get payExtChoosePhoto => '«Çĥôôšé fřôm pĥôţôš ng ang mga»';
 }

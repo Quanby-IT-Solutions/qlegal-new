@@ -12156,5 +12156,9 @@
   "payExtMethodBank": "Bank transfer",
   "@payExtMethodBank": {
     "description": "Name of the bank transfer payment method, as the server labels it."
+  },
+  "payExtChoosePhoto": "Choose from photos",
+  "@payExtChoosePhoto": {
+    "description": "Direct-payment receipt: pick a screenshot from the photo library (the usual case for GCash, Maya or bank app receipts)."
   }
 }

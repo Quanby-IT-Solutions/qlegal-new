@@ -16091,6 +16091,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Bank transfer'**
   String get payExtMethodBank;
+
+  /// Direct-payment receipt: pick a screenshot from the photo library (the usual case for GCash, Maya or bank app receipts).
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from photos'**
+  String get payExtChoosePhoto;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
