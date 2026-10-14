@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
+import 'package:mobile/features/request/presentation/widgets/consultation_acknowledgment.dart';
 
 /// The notarial acts a quote can name, as the wire values the server stores.
 const notarialActKeys = <String>[
@@ -132,6 +133,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   String? _typesError;
   String _admissionMode = 'shared_room';
   bool _recording = false, _sending = false;
+
+  /// The lawyer's Professional Acknowledgment for this quote (Sean, 10/13). Asked per
+  /// quote, as the web does: it starts unticked each time the sheet opens.
+  bool _acknowledged = false;
+
+  /// A consultation quote is refused by the server without the acknowledgment.
+  bool get _needsAcknowledgment =>
+      widget.record.isConsultation && !widget.bookingQuote;
   String? _error;
   @override
   void initState() {
@@ -297,6 +306,8 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   );
 
   Future<void> _send() async {
+    // The disabled button covers the tap; this covers every other way in.
+    if (_needsAcknowledgment && !_acknowledged) return;
     if (widget.record.isConsultation &&
         !widget.bookingQuote &&
         !_consultationAt.isAfter(DateTime.now())) {
@@ -393,6 +404,9 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         if (widget.record.isConsultation && !widget.bookingQuote) ...{
           'durationMinutes': _duration,
           'consultationFeePhp': _consultationFee,
+          // Required since 10/13: "Accept the Online Consultation Disclaimer and
+          // Professional Acknowledgment before sending this quote."
+          'professionalAcknowledgmentAccepted': _acknowledged,
         },
       });
       if (mounted) Navigator.pop(context, true);
@@ -898,9 +912,34 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                           ),
                         ),
                       ),
+                    // Under the total and above Send, as on the web: the last thing read
+                    // before the lawyer commits to conducting this consultation.
+                    if (_needsAcknowledgment) ...<Widget>[
+                      ConsultationAcknowledgment.lawyer(
+                        context.l10n,
+                        key: const Key('enp-quote-acknowledgment'),
+                        accepted: _acknowledged,
+                        onChanged: _sending
+                            ? null
+                            : (bool v) => setState(() => _acknowledged = v),
+                      ),
+                      if (!_acknowledged)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: Text(
+                            context.l10n.consultLawyerAckRequired,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     FilledButton(
+                      key: const Key('enp-quote-send'),
                       onPressed:
-                          _sending || _loadingTypes || _typesError != null
+                          _sending ||
+                              _loadingTypes ||
+                              _typesError != null ||
+                              (_needsAcknowledgment && !_acknowledged)
                           ? null
                           : _send,
                       child: Text(

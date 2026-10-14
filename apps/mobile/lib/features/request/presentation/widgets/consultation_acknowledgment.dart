@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 /// A consultation's legal text and the tick that records agreement to it.
@@ -13,7 +14,10 @@ import 'package:mobile/shared/widgets/widgets.dart';
 ///
 /// **Drawn in full, not in a nested scroll region** as the web does: the screen around it
 /// already scrolls, and a scroll inside a scroll is the one place a screen reader and a
-/// large-text user both lose their place.
+/// large-text user both lose their place. Every line is [QWordSafeText]: at the largest
+/// text the card is narrow enough that "Acknowledgment" and "attorney-client" broke
+/// mid-word, which is also why each point's heading sits on its own line rather than
+/// running into its body.
 class ConsultationAcknowledgment extends StatelessWidget {
   const ConsultationAcknowledgment({
     super.key,
@@ -103,30 +107,33 @@ class ConsultationAcknowledgment extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(title, style: theme.textTheme.titleMedium),
+                  child: QWordSafeText(
+                    title,
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(intro, style: body),
+          QWordSafeText(intro, style: body),
           for (final (String heading, String text) in points) ...<Widget>[
             const SizedBox(height: AppSpacing.xs),
-            Text.rich(
-              TextSpan(
-                children: <InlineSpan>[
-                  TextSpan(
-                    text: '$heading: ',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+            MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QWordSafeText(
+                    heading,
+                    style: body?.copyWith(fontWeight: FontWeight.w600),
                   ),
-                  TextSpan(text: text),
+                  QWordSafeText(text, style: body),
                 ],
               ),
-              style: body,
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Text(closing, style: body),
+          QWordSafeText(closing, style: body),
           const SizedBox(height: AppSpacing.xs),
           Material(
             type: MaterialType.transparency,
@@ -138,7 +145,10 @@ class ConsultationAcknowledgment extends StatelessWidget {
                   : (bool? next) => onChanged!(next ?? false),
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(agreeLabel, style: theme.textTheme.bodyLarge),
+              title: QWordSafeText(
+                agreeLabel,
+                style: theme.textTheme.bodyLarge,
+              ),
             ),
           ),
         ],

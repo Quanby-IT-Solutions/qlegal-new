@@ -7,6 +7,7 @@ import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/request/data/request_client.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/presentation/screens/booking_quote_screen.dart';
+import '../../support/consultation_acknowledgment.dart';
 
 /// PAL-72 step 2, decided 2026-10-07: the lawyer quotes a consultation with one time, and
 /// the client sees it as the booked time and accepts it, with nothing to pick.
@@ -42,6 +43,7 @@ void main() {
         find.byKey(const Key('enp-quote-consultation-time')),
         findsOneWidget,
       );
+      await tickConsultationAcknowledgment(tester);
       await tester.ensureVisible(find.text('Send quote to client'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Send quote to client'));

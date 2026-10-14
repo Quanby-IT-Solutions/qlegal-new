@@ -15,6 +15,7 @@ import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
 import 'package:mobile/features/enp/presentation/enp_quote_sheet.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'enp_appointments_test.dart' show review;
+import '../../support/consultation_acknowledgment.dart';
 
 const enp = UserProfile(
   id: 'enp-1',
@@ -280,9 +281,14 @@ void main() {
         ),
       ),
     );
-    await tester.ensureVisible(find.text('Send quote to client'));
+    await tickConsultationAcknowledgment(tester);
+    await tester.scrollUntilVisible(
+      find.text('Send quote to client').hitTestable(),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Send quote to client'));
+    await tester.tap(find.text('Send quote to client').hitTestable());
     await tester.pumpAndSettle();
     expect(body, isNull);
     expect(find.text('Enter a whole peso amount, 0 or more'), findsOneWidget);
@@ -290,9 +296,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Consultation fee (PHP)'),
       '500',
     );
-    await tester.ensureVisible(find.text('Send quote to client'));
+    await tester.scrollUntilVisible(
+      find.text('Send quote to client').hitTestable(),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Send quote to client'));
+    await tester.tap(find.text('Send quote to client').hitTestable());
     await tester.pumpAndSettle();
     expect(body?['consultationFeePhp'], 500);
     expect(body?['lineItems'], isEmpty);

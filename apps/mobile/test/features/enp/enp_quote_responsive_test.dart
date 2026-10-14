@@ -134,9 +134,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(fee, '500');
       final send = find.widgetWithText(FilledButton, 'Send quote to client');
+      // A consultation quote carries the lawyer's eight-point acknowledgment above Send
+      // (10/13), which at 2x text on 320 wide runs past 50 steps of 120.
       await tester.scrollUntilVisible(
         send.hitTestable(),
-        120,
+        400,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.ensureVisible(send);
