@@ -830,7 +830,7 @@ final class NotificationCentreProvider
 }
 
 String _$notificationCentreHash() =>
-    r'dc07ccfba315c6b39bca28448d03ed80e6dfe7f6';
+    r'891636cec39aa62bb1e1c001d6083c33e024d8b5';
 
 /// The notification centre's contents (FR-NOT-04).
 

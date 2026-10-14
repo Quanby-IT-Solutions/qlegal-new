@@ -5107,6 +5107,10 @@
   "@notEmptyBodyWhileAsking": {
     "description": "NTF empty state while the permission card is on screen: says something other than the card's own promise, so the two do not repeat each other."
   },
+  "notEmptyBodyLawyer": "When a client sends a request or books a session, we'll tell you here.",
+  "@notEmptyBodyLawyer": {
+    "description": "UI pass 1014 finding 8: the notification centre's empty state on a lawyer account."
+  },
   "notRefreshFailed": "We couldn't check for new notifications. Pull down to try again.",
   "@notRefreshFailed": {
     "description": "NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through."
@@ -5131,9 +5135,17 @@
   "@notPrePromptBodyConsultation": {
     "description": "CON-DEV-16 — the notification pre-prompt body after a consultation request is sent. The notarisation body promised a notary and a document."
   },
+  "notPrePromptBodyLawyer": "We'll send you a message when a client sends you a request, when a client books and pays, and when someone writes to you. Nothing else, no offers, no reminders you didn't ask for.",
+  "@notPrePromptBodyLawyer": {
+    "description": "UI pass 1014 finding 8: pre-prompt body for a lawyer (ENP) account. Lists only what the app really notifies a lawyer about (new or direct requests, a client paid and booked, messages)."
+  },
   "notCategoryConsultation": "Your consultation",
   "@notCategoryConsultation": {
     "description": "CON-DEV-16 — the pre-prompt's category label after a consultation request ('Your notary session' was shown)."
+  },
+  "notCategoryLawyer": "Your appointments",
+  "@notCategoryLawyer": {
+    "description": "UI pass 1014 finding 8: the pre-prompt's category label on a lawyer account; the default says 'Your documents'."
   },
   "notPrePromptAllow": "Yes, tell me",
   "@notPrePromptAllow": {
@@ -6759,6 +6771,16 @@
       "peer": {
         "type": "String",
         "example": "Atty. Reyes"
+      }
+    }
+  },
+  "notMessagesUnread": "{count} unread messages",
+  "@notMessagesUnread": {
+    "description": "UI pass 1014 finding 8: several unread messages in one conversation when the other party's name is not known, so the card never names the reader as the sender.",
+    "placeholders": {
+      "count": {
+        "type": "num",
+        "format": "compact"
       }
     }
   },

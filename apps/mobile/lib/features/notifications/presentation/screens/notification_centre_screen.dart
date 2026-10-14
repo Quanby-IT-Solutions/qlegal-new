@@ -29,6 +29,7 @@ class NotificationCentreScreen extends StatefulWidget {
     this.onOpenProfile,
     this.initials,
     this.onOpenPreferences,
+    this.isLawyer = false,
   }) : assert(
          prePromptMoment == null ||
              (onAllowNotifications != null && onDeclineNotifications != null),
@@ -70,6 +71,10 @@ class NotificationCentreScreen extends StatefulWidget {
 
   /// Opens the notification preferences from the header (NTF-14). Null draws no control.
   final VoidCallback? onOpenPreferences;
+
+  /// A lawyer (ENP) account: the permission card and the empty state speak about
+  /// requests and bookings rather than a notary and a document.
+  final bool isLawyer;
 
   @override
   State<NotificationCentreScreen> createState() =>
@@ -307,6 +312,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           moment: widget.prePromptMoment!,
                           onAllow: widget.onAllowNotifications!,
                           onDecline: widget.onDeclineNotifications!,
+                          isLawyer: widget.isLawyer,
                         ),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -338,6 +344,8 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           // read as the same sentence twice.
                           message: widget.prePromptMoment != null
                               ? l10n.notEmptyBodyWhileAsking
+                              : widget.isLawyer
+                              ? l10n.notEmptyBodyLawyer
                               : l10n.notEmptyBody,
                         )
                       else if (visibleInbox.isEmpty)
@@ -352,7 +360,6 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             title: l10n.notSectionToday,
                             notifications: today,
                             now: widget.now,
-                            isToday: true,
                             onOpen: widget.onOpen,
                           ),
                         if (earlier.isNotEmpty)
@@ -360,7 +367,6 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                             title: l10n.notSectionEarlier,
                             notifications: earlier,
                             now: widget.now,
-                            isToday: false,
                             onOpen: widget.onOpen,
                           ),
 
@@ -405,11 +411,7 @@ class _Section extends StatelessWidget {
     required this.notifications,
     required this.now,
     required this.onOpen,
-    required this.isToday,
   });
-
-  /// Whether these are today's, which decides where their times sit.
-  final bool isToday;
 
   final String title;
   final List<AppNotification> notifications;
@@ -433,9 +435,6 @@ class _Section extends StatelessWidget {
             child: _NotificationRow(
               notification: notification,
               now: now,
-              // Today's rows carry a clock time; older ones carry a full date, and the
-              // two do not fit the same place. See [_NotificationRow.stampBesideTitle].
-              stampBesideTitle: isToday,
               onOpen: () => onOpen(notification),
             ),
           ),
@@ -450,20 +449,11 @@ class _NotificationRow extends StatelessWidget {
     required this.notification,
     required this.now,
     required this.onOpen,
-    required this.stampBesideTitle,
   });
 
   final AppNotification notification;
   final DateTime now;
   final VoidCallback onOpen;
-
-  /// Whether the time shares the title's line.
-  ///
-  /// **True only for today's rows.** The reference sets every stamp beside the title, and
-  /// for "10:00 AM" that is right; an older row's stamp is a whole date, and putting
-  /// "Sep 12, 2026 · 6:00 PM" on the title's line leaves the title two words a line. The
-  /// stamp drops beneath the copy there instead of the title being broken up.
-  final bool stampBesideTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -510,43 +500,22 @@ class _NotificationRow extends StatelessWidget {
     final Widget text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // **The time shares the title's line, as the reference sets it** — and drops
-        // below the title when the two would fight for the width, rather than either of
-        // them being cut (SF-03).
-        if (stacked || !stampBesideTitle) ...<Widget>[
-          Text(
-            notification.title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
-            ),
+        // **The title takes the whole width of its column** (UI pass 1014, finding 8). The
+        // time used to share the title's line and, beside a long title in the narrow
+        // column left by the dot, icon and chevron, left it a four-line strip; the time
+        // now sits on its own line below the copy.
+        Text(
+          notification.title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
           ),
-        ] else
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  notification.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              // Flexible, because a long stamp — "Aug 19, 2026, 4:32 PM" — is wider than
-              // the space an `Expanded` title leaves it, and an inflexible one overflows
-              // the line rather than wrapping.
-              Flexible(child: stamp),
-            ],
-          ),
+        ),
         if (hasBody) ...<Widget>[
           const SizedBox(height: AppSpacing.xxs),
           Text(notification.body, style: theme.textTheme.bodyMedium),
         ],
-        if (stacked || !stampBesideTitle) ...<Widget>[
-          const SizedBox(height: AppSpacing.xxs),
-          stamp,
-        ],
+        const SizedBox(height: AppSpacing.xxs),
+        stamp,
       ],
     );
     final Widget unreadDot = ExcludeSemantics(

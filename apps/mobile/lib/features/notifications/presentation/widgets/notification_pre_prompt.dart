@@ -21,6 +21,7 @@ class NotificationPrePrompt extends StatelessWidget {
     required this.onDecline,
     this.rationale,
     this.isConsultation = false,
+    this.isLawyer = false,
   });
 
   final PermissionMoment moment;
@@ -33,6 +34,10 @@ class NotificationPrePrompt extends StatelessWidget {
   /// Asked after a consultation request (CON-DEV-16): the category and body name the
   /// lawyer, where the default promises a notary and a document.
   final bool isConsultation;
+
+  /// Shown on a lawyer (ENP) account: the default promises a notary and a document, which
+  /// is what a client waits for. A lawyer is told about requests, bookings and messages.
+  final bool isLawyer;
 
   final VoidCallback onAllow;
 
@@ -54,7 +59,9 @@ class NotificationPrePrompt extends StatelessWidget {
           // **Above the title, as a label** (`NPH-UI-5`): set small and grey between the
           // sentence and the buttons, "Your documents" read as a stray leftover.
           Text(
-            isConsultation
+            isLawyer
+                ? l10n.notCategoryLawyer
+                : isConsultation
                 ? l10n.notCategoryConsultation
                 : (rationale ?? moment.rationale).labelOf(l10n),
             style: theme.textTheme.labelLarge?.copyWith(
@@ -71,7 +78,9 @@ class NotificationPrePrompt extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            isConsultation
+            isLawyer
+                ? l10n.notPrePromptBodyLawyer
+                : isConsultation
                 ? l10n.notPrePromptBodyConsultation
                 : l10n.notPrePromptBody,
             style: theme.textTheme.bodyMedium,

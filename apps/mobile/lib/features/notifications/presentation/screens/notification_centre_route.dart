@@ -486,14 +486,23 @@ class NotificationCentre extends _$NotificationCentre {
       final List<DmConversation> unread = await ref
           .read(qChatProvider)
           .unread();
-      final String? selfId = ref.read(currentProfileProvider).value?.id;
+      // **Wait for the profile.** `value?.id` of a profile still
+      // loading gave a null id, `peerNameFor(null)` then falls back to participant 0, and
+      // on a lawyer's account that is the lawyer: "4 unread messages from <their own
+      // name>" (UI pass 1014, finding 8).
+      String? selfId;
+      try {
+        selfId = (await ref.read(currentProfileProvider.future))?.id;
+      } on Object {
+        selfId = null;
+      }
       return <AppNotification>[
         for (final DmConversation conversation in unread)
           supportReplyNotification(
             conversation,
             title: supportReplyLine(
               l10n,
-              conversation.peerNameFor(selfId),
+              peerNameOf(conversation, selfId),
               conversation.unreadCount,
             ),
           ),
@@ -503,12 +512,27 @@ class NotificationCentre extends _$NotificationCentre {
     }
   }
 
+  /// The other party's name, or null when the only name on record is the reader's own.
+  ///
+  /// `DmConversation.peerNameFor` mirrors web and falls back to the first participant when
+  /// every id matches the reader. For a conversation that lists only the reader, that is
+  /// the reader: a card must not say the lawyer's own name wrote to them, so it names no
+  /// one instead.
+  static String? peerNameOf(DmConversation conversation, String? selfId) {
+    if (selfId != null && conversation.peerIdFor(selfId) == selfId) return null;
+    return conversation.peerNameFor(selfId);
+  }
+
   /// Builds the card's line from the peer and the unread count (`WN-259`).
   ///
   /// **Web's own rule**: "New message from Atty. Reyes", or "3 unread messages from
   /// Atty. Reyes" — one card per conversation, naming who wrote.
   static String supportReplyLine(AppL10n l10n, String? peer, int unreadCount) {
-    if (peer == null || peer.isEmpty) return l10n.notMessageFromUnknown;
+    if (peer == null || peer.isEmpty) {
+      return unreadCount > 1
+          ? l10n.notMessagesUnread(unreadCount)
+          : l10n.notMessageFromUnknown;
+    }
     return unreadCount > 1
         ? l10n.notMessagesFrom(unreadCount, peer)
         : l10n.notMessageFrom(peer);
@@ -780,6 +804,7 @@ class NotificationCentreRoute extends ConsumerWidget {
           // The header avatar reaches Settings the same way the documents list does — Annex
           // A-2's four-destination bar has no Profile tab (`WN-059`).
           onOpenProfile: () => context.push(AppRoutes.settings),
+          isLawyer: ref.watch(currentProfileProvider).value?.isEnp == true,
           // NTF-14: pushed, not gone to, so Back returns to the tab.
           onOpenPreferences: () =>
               context.push(AppRoutes.settingsNotifications),

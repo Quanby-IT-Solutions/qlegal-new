@@ -4001,6 +4001,10 @@ class AppL10nEn extends AppL10n {
   String get notEmptyBodyWhileAsking => 'New updates will show up here.';
 
   @override
+  String get notEmptyBodyLawyer =>
+      'When a client sends a request or books a session, we\'ll tell you here.';
+
+  @override
   String get notRefreshFailed =>
       'We couldn\'t check for new notifications. Pull down to try again.';
 
@@ -4023,7 +4027,14 @@ class AppL10nEn extends AppL10n {
       'We\'ll send you a message when your lawyer is ready. Nothing else, no offers, no reminders you didn\'t ask for.';
 
   @override
+  String get notPrePromptBodyLawyer =>
+      'We\'ll send you a message when a client sends you a request, when a client books and pays, and when someone writes to you. Nothing else, no offers, no reminders you didn\'t ask for.';
+
+  @override
   String get notCategoryConsultation => 'Your consultation';
+
+  @override
+  String get notCategoryLawyer => 'Your appointments';
 
   @override
   String get notPrePromptAllow => 'Yes, tell me';
@@ -5318,6 +5329,16 @@ class AppL10nEn extends AppL10n {
     final String countString = countNumberFormat.format(count);
 
     return '$countString unread messages from $peer';
+  }
+
+  @override
+  String notMessagesUnread(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '$countString unread messages';
   }
 
   @override
@@ -13586,6 +13607,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ñéŵ ûpðáţéš ŵîļļ šĥôŵ ûp ĥéřé. ng ang mga sa»';
 
   @override
+  String get notEmptyBodyLawyer =>
+      '«Ŵĥéñ á çļîéñţ šéñðš á řéqûéšţ ôř bôôķš á šéššîôñ, ŵé\'ļļ ţéļļ ÿôû ĥéřé. ng ang mga sa ay at ito para»';
+
+  @override
   String get notRefreshFailed =>
       '«Ŵé çôûļðñ\'ţ çĥéçķ fôř ñéŵ ñôţîfîçáţîôñš. Pûļļ ðôŵñ ţô ţřÿ áğáîñ. ng ang mga sa ay at ito para»';
 
@@ -13608,7 +13633,14 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ ÿôûř ļáŵÿéř îš řéáðÿ. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
+  String get notPrePromptBodyLawyer =>
+      '«Ŵé\'ļļ šéñð ÿôû á méššáğé ŵĥéñ á çļîéñţ šéñðš ÿôû á řéqûéšţ, ŵĥéñ á çļîéñţ bôôķš áñð páÿš, áñð ŵĥéñ šôméôñé ŵřîţéš ţô ÿôû. Ñôţĥîñğ éļšé, ñô ôfféřš, ñô řémîñðéřš ÿôû ðîðñ\'ţ ášķ fôř. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
   String get notCategoryConsultation => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
+
+  @override
+  String get notCategoryLawyer => '«Ÿôûř áppôîñţméñţš ng ang»';
 
   @override
   String get notPrePromptAllow => '«Ÿéš, ţéļļ mé ng ang»';
@@ -14948,6 +14980,16 @@ class AppL10nEnXa extends AppL10nEn {
     final String countString = countNumberFormat.format(count);
 
     return '«$countString ûñřéáð méššáğéš fřôm $peer ng ang mga»';
+  }
+
+  @override
+  String notMessagesUnread(num count) {
+    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
+      locale: localeName,
+    );
+    final String countString = countNumberFormat.format(count);
+
+    return '«$countString ûñřéáð méššáğéš ng ang»';
   }
 
   @override

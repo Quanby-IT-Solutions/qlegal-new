@@ -6780,6 +6780,12 @@ abstract class AppL10n {
   /// **'New updates will show up here.'**
   String get notEmptyBodyWhileAsking;
 
+  /// UI pass 1014 finding 8: the notification centre's empty state on a lawyer account.
+  ///
+  /// In en, this message translates to:
+  /// **'When a client sends a request or books a session, we\'ll tell you here.'**
+  String get notEmptyBodyLawyer;
+
   /// NTF-8: shown as a snackbar when pull-to-refresh fails. The list already on screen stays; this only says the check did not go through.
   ///
   /// In en, this message translates to:
@@ -6816,11 +6822,23 @@ abstract class AppL10n {
   /// **'We\'ll send you a message when your lawyer is ready. Nothing else, no offers, no reminders you didn\'t ask for.'**
   String get notPrePromptBodyConsultation;
 
+  /// UI pass 1014 finding 8: pre-prompt body for a lawyer (ENP) account. Lists only what the app really notifies a lawyer about (new or direct requests, a client paid and booked, messages).
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll send you a message when a client sends you a request, when a client books and pays, and when someone writes to you. Nothing else, no offers, no reminders you didn\'t ask for.'**
+  String get notPrePromptBodyLawyer;
+
   /// CON-DEV-16 — the pre-prompt's category label after a consultation request ('Your notary session' was shown).
   ///
   /// In en, this message translates to:
   /// **'Your consultation'**
   String get notCategoryConsultation;
+
+  /// UI pass 1014 finding 8: the pre-prompt's category label on a lawyer account; the default says 'Your documents'.
+  ///
+  /// In en, this message translates to:
+  /// **'Your appointments'**
+  String get notCategoryLawyer;
 
   /// NOT-1 / FR-NOT-02 — proceeds to the OS prompt. Named as the answer to the question rather than as 'Allow', which is the OS dialog's word.
   ///
@@ -9071,6 +9089,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{count} unread messages from {peer}'**
   String notMessagesFrom(num count, String peer);
+
+  /// UI pass 1014 finding 8: several unread messages in one conversation when the other party's name is not known, so the card never names the reader as the sender.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread messages'**
+  String notMessagesUnread(num count);
 
   /// A select-offer that the server refused. Names the likeliest cause, which is a race the user cannot see, and gives the one action that resolves it.
   ///
