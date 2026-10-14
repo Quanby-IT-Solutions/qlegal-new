@@ -26,8 +26,25 @@ import { REPO_ROOT } from "./lib/gates.mjs"
 /** `dart format`'s page width, which the generated file has to agree with. */
 const DART_PAGE_WIDTH = 80
 
-const WEB_ROOT = join(REPO_ROOT, "apps", "web")
-const FAQ_MODULE = join(WEB_ROOT, "features", "home", "lib", "faq-content.ts")
+/**
+ * The NotarioPH website's FAQ lives on another branch (`mt/notario-merged-web`), so this
+ * branch carries a vendored snapshot of it rather than reading `apps/web`, whose FAQ is the
+ * QLegal site's. See `faq-source/notarioph/README.md` for where it came from and how to
+ * refresh it.
+ */
+const SOURCE_ROOT = join(REPO_ROOT, "scripts", "mobile", "faq-source", "notarioph")
+const FAQ_MODULE = join(SOURCE_ROOT, "faq-content.ts")
+
+/**
+ * What the web's `@/core/brand/brand` resolves to for NotarioPH
+ * (`packages/contracts/src/common/brand.ts`, the NOTARIOPH constant). The only alias the
+ * snapshot imports, so it is stubbed here instead of vendoring the brand module.
+ */
+const VIRTUAL_MODULES = {
+	"@/core/brand/brand": {
+		brand: { name: "NotarioPH by Qlegal", shortName: "NotarioPH" },
+	},
+}
 
 export const DART_OUTPUT_PATH = join(
 	REPO_ROOT,
@@ -62,7 +79,8 @@ export function loadModule(absolutePath, cache = new Map()) {
 
 	const scope = new Map()
 	for (const match of source.matchAll(/^import\s*\{([^}]*)\}\s*from\s*"([^"]+)"\s*$/gm)) {
-		const dependency = loadModule(resolveSpecifier(match[2], path), cache)
+		const dependency =
+			VIRTUAL_MODULES[match[2]] ?? loadModule(resolveSpecifier(match[2], path), cache)
 		for (const name of match[1].split(",")) {
 			const identifier = name.trim()
 			if (!identifier) continue
@@ -124,7 +142,7 @@ function endOfExpression(source, from) {
 }
 
 function resolveSpecifier(specifier, fromPath) {
-	if (specifier.startsWith("@/")) return join(WEB_ROOT, specifier.slice(2))
+	if (specifier.startsWith("@/")) return join(SOURCE_ROOT, specifier.slice(2))
 	return resolve(dirname(fromPath), specifier)
 }
 
@@ -194,8 +212,6 @@ function block(node, indent) {
 			return call("FaqBullets", stringList(node.items, indent, "FaqBullets("), indent)
 		case "ol":
 			return call("FaqSteps", stringList(node.items, indent, "FaqSteps("), indent)
-		case "nestedFaq":
-			return call("FaqReference", dartString(slugify(node.question)), indent)
 		case "table": {
 			const rows = node.rows
 				.map(row => `${indent}    ${stringList(row, `${indent}    `)},`)
@@ -222,9 +238,6 @@ function entry(faq) {
 		named("category", dartString(faq.category), "    "),
 		named("question", dartString(faq.question), "    "),
 	]
-	if (faq.nestedUnder) {
-		lines.push(named("nestedUnder", dartString(slugify(faq.nestedUnder)), "    "))
-	}
 	lines.push(`    blocks: <FaqBlock>[`, blocks, `    ],`, `  ),`)
 	return lines.join("\n")
 }
@@ -245,10 +258,10 @@ export function generateDart() {
 	return `${[
 		"// GENERATED FILE — DO NOT EDIT BY HAND.",
 		"//",
-		"// Run `node scripts/mobile/faq-content-sync.mjs` to regenerate it from the web copy in",
-		"// `apps/web/features/home/lib/`. These are the Client's published answers: the app shows",
-		"// the same words as the website, because a caller who read one and is told the other is",
-		"// being given two answers to one question.",
+		"// Run `node scripts/mobile/faq-content-sync.mjs` to regenerate it from the NotarioPH web",
+		"// copy snapshot in `scripts/mobile/faq-source/notarioph/`. These are the Client's",
+		"// published answers: the app shows the same words as the website, because a caller who",
+		"// read one and is told the other is being given two answers to one question.",
 		"",
 		"import 'package:mobile/features/help/domain/published_faq.dart';",
 		"",

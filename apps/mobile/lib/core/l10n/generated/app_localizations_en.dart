@@ -4683,7 +4683,8 @@ class AppL10nEn extends AppL10n {
   String get helpFaqBrowse => 'More questions';
 
   @override
-  String get helpFaqBrowseSubtitle => 'The full list from the QLegal website';
+  String get helpFaqBrowseSubtitle =>
+      'The full list from the NotarioPH website';
 
   @override
   String get helpFaqBrowseIntro =>
@@ -13974,7 +13975,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get helpFaqBrowseSubtitle =>
-      '«Ţĥé fûļļ ļîšţ fřôm ţĥé QĻéğáļ ŵébšîţé ng ang mga sa ay»';
+      '«Ţĥé fûļļ ļîšţ fřôm ţĥé ÑôţářîôPĤ ŵébšîţé ng ang mga sa ay»';
 
   @override
   String get helpFaqBrowseIntro =>

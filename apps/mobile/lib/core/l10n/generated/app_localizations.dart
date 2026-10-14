@@ -8016,7 +8016,7 @@ abstract class AppL10n {
   /// **'Common questions'**
   String get helpCommonQuestions;
 
-  /// SUP-1 / FR-SUP-05 — opens the questions the QLegal website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy.
+  /// SUP-1 / FR-SUP-05 — opens the questions the NotarioPH website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy.
   ///
   /// In en, this message translates to:
   /// **'More questions'**
@@ -8025,7 +8025,7 @@ abstract class AppL10n {
   /// SUP-1 — says where the answers come from, so a caller knows they are the same ones they read online.
   ///
   /// In en, this message translates to:
-  /// **'The full list from the QLegal website'**
+  /// **'The full list from the NotarioPH website'**
   String get helpFaqBrowseSubtitle;
 
   /// SUP-1 / DES-32 — the copy is the Client's and is shown unchanged. Says so, because an app that re-words a published answer is giving a second answer.

@@ -5987,9 +5987,9 @@
   },
   "helpFaqBrowse": "More questions",
   "@helpFaqBrowse": {
-    "description": "SUP-1 / FR-SUP-05 — opens the questions the QLegal website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy."
+    "description": "SUP-1 / FR-SUP-05 — opens the questions the NotarioPH website publishes, and heads that screen. The five above answer what a person getting a document notarised asks; these answer enrolment, fees and policy."
   },
-  "helpFaqBrowseSubtitle": "The full list from the QLegal website",
+  "helpFaqBrowseSubtitle": "The full list from the NotarioPH website",
   "@helpFaqBrowseSubtitle": {
     "description": "SUP-1 — says where the answers come from, so a caller knows they are the same ones they read online."
   },

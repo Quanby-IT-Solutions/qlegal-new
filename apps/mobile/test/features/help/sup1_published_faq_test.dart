@@ -94,19 +94,38 @@ void main() {
       }
     });
 
-    test('a nested answer is opened from its parent, never listed twice', () {
-      final Iterable<PublishedFaq> nested = publishedFaqs.where(
-        (PublishedFaq entry) => !entry.isListed,
+    test('the NotarioPH source nests nothing, so every question is listed', () {
+      // The QLegal site hid two policies under their parent answers; the NotarioPH site
+      // does not. The nesting model stays (`_nestedPair` below exercises it), but the
+      // shipped content must not silently start hiding a question with no way in.
+      expect(
+        publishedFaqs.where((PublishedFaq entry) => !entry.isListed),
+        isEmpty,
       );
-      expect(nested, isNotEmpty, reason: 'the web copy nests two policies');
-      for (final PublishedFaq entry in nested) {
-        final PublishedFaq parent = publishedFaqs.firstWhere(
-          (PublishedFaq candidate) => candidate.id == entry.nestedUnder,
-        );
+      expect(
+        publishedFaqs.any(
+          (PublishedFaq entry) =>
+              entry.blocks.any((FaqBlock block) => block is FaqReference),
+        ),
+        isFalse,
+      );
+    });
+
+    test('the website\'s own six categories, and the brand is NotarioPH', () {
+      expect(publishedFaqCategories, <String>[
+        'General Information',
+        'Electronic Notarization',
+        'Legal Compliance',
+        'Pricing',
+        'For Electronic Notary Publics (ENPs)',
+        'For Enterprises',
+      ]);
+      expect(publishedFaqs.first.question, 'What is NotarioPH by Qlegal?');
+      for (final PublishedFaq entry in publishedFaqs) {
         expect(
-          parent.blocks.whereType<FaqReference>().map((FaqReference r) => r.id),
-          contains(entry.id),
-          reason: '${entry.question} is hidden with no way in',
+          entry.question,
+          isNot(contains('QLegal')),
+          reason: 'the QLegal site\'s copy leaked into the NotarioPH app',
         );
       }
     });
@@ -162,14 +181,6 @@ void main() {
       for (final String category in publishedFaqCategories) {
         expect(find.text(category), findsWidgets, reason: category);
       }
-      // A nested policy is inside its parent answer, not a second row in the list.
-      final PublishedFaq nested = publishedFaqs.firstWhere(
-        (PublishedFaq entry) => !entry.isListed,
-      );
-      expect(
-        find.byKey(ValueKey<String>('published-faq-${nested.id}')),
-        findsNothing,
-      );
 
       final PublishedFaq first = publishedFaqs.firstWhere(
         (PublishedFaq entry) => entry.isListed,
@@ -182,6 +193,29 @@ void main() {
       await tester.tap(row);
       await tester.pump();
       expect(opened, <String>[first.id]);
+    });
+
+    testWidgets('a nested answer is inside its parent, not a second row', (
+      WidgetTester tester,
+    ) async {
+      await pump(
+        tester,
+        PublishedFaqScreen(
+          categories: const <String>['Fees'],
+          entries: _nestedPair,
+          onOpen: (PublishedFaq _) {},
+          onBack: () {},
+        ),
+      );
+
+      expect(
+        find.byKey(const ValueKey<String>('published-faq-parent')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('published-faq-child')),
+        findsNothing,
+      );
     });
 
     testWidgets('there is a way out (SF-26)', (WidgetTester tester) async {
@@ -236,10 +270,7 @@ void main() {
     testWidgets('a table keeps every cell and its header label', (
       WidgetTester tester,
     ) async {
-      final PublishedFaq entry = publishedFaqs.firstWhere(
-        (PublishedFaq candidate) =>
-            candidate.blocks.any((FaqBlock block) => block is FaqTable),
-      );
+      final PublishedFaq entry = _tableAnswer;
       final FaqTable table = entry.blocks.whereType<FaqTable>().first;
       await pump(tester, _answer(entry));
 
@@ -261,15 +292,15 @@ void main() {
     testWidgets('a reference opens the answer it points at', (
       WidgetTester tester,
     ) async {
-      final PublishedFaq entry = publishedFaqs.firstWhere(
-        (PublishedFaq candidate) =>
-            candidate.blocks.any((FaqBlock block) => block is FaqReference),
-      );
+      final PublishedFaq entry = _nestedPair.first;
       final FaqReference reference = entry.blocks
           .whereType<FaqReference>()
           .first;
       final List<String> opened = <String>[];
-      await pump(tester, _answer(entry, onOpenRelated: opened.add));
+      await pump(
+        tester,
+        _answer(entry, onOpenRelated: opened.add, pool: _nestedPair),
+      );
 
       final Finder row = find.byKey(
         ValueKey<String>('published-faq-related-${reference.id}'),
@@ -340,10 +371,7 @@ void main() {
     testWidgets('an answer with a table survives 100/150/200%', (
       WidgetTester tester,
     ) async {
-      final PublishedFaq entry = publishedFaqs.firstWhere(
-        (PublishedFaq candidate) =>
-            candidate.blocks.any((FaqBlock block) => block is FaqTable),
-      );
+      final PublishedFaq entry = _tableAnswer;
       await SnapshotHarness.verify(
         tester,
         name: 'sup-1/published-faq-answer',
@@ -359,13 +387,52 @@ Widget _answer(
   PublishedFaq entry, {
   void Function(String id)? onOpenRelated,
   VoidCallback? onCall,
+  List<PublishedFaq>? pool,
 }) => PublishedFaqAnswerScreen(
   entry: entry,
   onCall: onCall,
-  relatedQuestion: (String id) => publishedFaqs
+  relatedQuestion: (String id) => (pool ?? publishedFaqs)
       .where((PublishedFaq candidate) => candidate.id == id)
       .map((PublishedFaq candidate) => candidate.question)
       .firstOrNull,
   onOpenRelated: onOpenRelated ?? (String _) {},
   onBack: () {},
 );
+
+/// The shipped NotarioPH copy has no table, no cross-reference and no nesting, so the app's
+/// drawing of those is exercised on entries shaped like the ones the QLegal site published.
+const PublishedFaq _tableAnswer = PublishedFaq(
+  id: 'which-documents',
+  category: 'Fees',
+  question: 'Which documents can be notarised?',
+  blocks: <FaqBlock>[
+    FaqParagraph('Most of them.'),
+    FaqTable(
+      headers: <String>['Document', 'Act', 'Notes'],
+      rows: <List<String>>[
+        <String>['Affidavit', 'Jurat', 'The signer swears before the notary.'],
+        <String>[
+          'Contract',
+          'Acknowledgment',
+          'The signer confirms the signature.',
+        ],
+      ],
+    ),
+  ],
+);
+
+const List<PublishedFaq> _nestedPair = <PublishedFaq>[
+  PublishedFaq(
+    id: 'parent',
+    category: 'Fees',
+    question: 'A question that quotes a policy',
+    blocks: <FaqBlock>[FaqReference('child')],
+  ),
+  PublishedFaq(
+    id: 'child',
+    category: 'Fees',
+    question: 'The policy it quotes',
+    blocks: <FaqBlock>[FaqParagraph('The policy text.')],
+    nestedUnder: 'parent',
+  ),
+];
