@@ -7,6 +7,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 /// the lawyer's profile is picked from the same list: a value spelled differently here
 /// would match nobody. Optional on the server; a client may pick none.
 enum LegalField {
+  // l10n-exempt-start: wire values mirrored from LEGAL_EXPERTISE_FIELDS; labels come from labelOf
   civilFamily('Civil & Family Law'),
   corporateCommercial('Corporate & Commercial Law'),
   criminal('Criminal Law'),
@@ -17,6 +18,7 @@ enum LegalField {
   immigrationNationality('Immigration & Nationality'),
   intellectualProperty('Intellectual Property & Creative Industries'),
   specialLegalServices('Special Legal Services');
+  // l10n-exempt-end
 
   const LegalField(this.wireName);
 
