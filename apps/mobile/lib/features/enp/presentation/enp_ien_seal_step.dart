@@ -58,6 +58,7 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
     this.sendResult,
     this.onChanged,
     this.onCheckInDone,
+    this.onDone,
   });
 
   final IenProject project;
@@ -79,6 +80,9 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
   /// the notary has already sealed, so the card can stop offering the anchor and the QR
   /// (the web's `!enpSigned && !partyAttestationsComplete`).
   final ValueChanged<bool>? onCheckInDone;
+
+  /// The notary is finished with a completed session: back to their appointments.
+  final VoidCallback? onDone;
 
   @override
   ConsumerState<EnpIenSealStep> createState() => _EnpIenSealStepState();
@@ -423,6 +427,12 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
       children: [
         _heading(l10n.enpIenCompletedTitle),
         Text(l10n.enpIenCompletedBody),
+        if (widget.onDone case final VoidCallback done)
+          _action(
+            label: l10n.enpIenCompletedDone,
+            filled: true,
+            onPressed: done,
+          ),
       ],
     );
   }

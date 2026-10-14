@@ -13638,6 +13638,12 @@ abstract class AppL10n {
   /// **'No quoted earnings yet'**
   String get enpDashChartsNoQuotedEarningsYet;
 
+  /// IEN-8 (PAL-140) — On a completed in-person session: back to the notary's in-person appointments.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get enpIenCompletedDone;
+
   /// IEN-6 (PAL-138) — The plotter cannot reopen because the fields were already sent (from the web, or before the app heard back). Not an error: the step is done.
   ///
   /// In en, this message translates to:

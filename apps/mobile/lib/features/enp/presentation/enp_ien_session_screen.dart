@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_ien_links.dart';
@@ -724,6 +726,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     sendResult: _sendResult,
     enabled: _idle,
     onChanged: () => unawaited(_load()),
+    // Miguel, 2026-10-14: a finished session needs a way back, to the in-person list
+    // where it now reads completed.
+    onDone: () => context.go('${AppRoutes.enpAppointments}?tab=in-person'),
     onCheckInDone: p.isPreSigned
         ? (done) {
             if (mounted && done != _preSignedCheckInDone) {

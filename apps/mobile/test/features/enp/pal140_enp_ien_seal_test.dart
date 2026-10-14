@@ -197,6 +197,7 @@ Future<_Pumped> _pump(
   WidgetTester tester,
   _Server server, {
   int witnessCount = 0,
+  VoidCallback? onDone,
 }) async {
   tester.view.physicalSize = const Size(402, 874);
   tester.view.devicePixelRatio = 1;
@@ -216,6 +217,7 @@ Future<_Pumped> _pump(
               sessionEnpEmail: 'enp@example.test',
               witnessCount: witnessCount,
               enabled: true,
+              onDone: onDone,
               sendResult: const IenSendResult(
                 appointmentId: 'apt-1',
                 documentFileId: 'file-1',
@@ -591,10 +593,14 @@ void main() {
         ..principalSigned = true
         ..notarySigned = true
         ..appointmentStatus = 'ended';
-      await _pump(tester, server);
+      var done = 0;
+      await _pump(tester, server, onDone: () => done++);
       expect(_text('Notarisation complete'), findsOneWidget);
       expect(_text('Sign and seal'), findsNothing);
       expect(_text('Notarial book'), findsNothing);
+      // Miguel, 2026-10-14: a finished session needs a way back to the appointments.
+      await _tap(tester, 'Done');
+      expect(done, 1);
     });
   });
 

@@ -10361,6 +10361,10 @@
   "@enpDashChartsNoQuotedEarningsYet": {
     "description": "ENP dashboard charts (PAL-131): No quoted earnings yet"
   },
+  "enpIenCompletedDone": "Done",
+  "@enpIenCompletedDone": {
+    "description": "IEN-8 (PAL-140) — On a completed in-person session: back to the notary's in-person appointments."
+  },
   "enpIenPlotAlreadySent": "These fields are already sent to the signing provider, so they can't be moved now.",
   "@enpIenPlotAlreadySent": {
     "description": "IEN-6 (PAL-138) — The plotter cannot reopen because the fields were already sent (from the web, or before the app heard back). Not an error: the step is done."

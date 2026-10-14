@@ -8015,6 +8015,9 @@ class AppL10nEn extends AppL10n {
   String get enpDashChartsNoQuotedEarningsYet => 'No quoted earnings yet';
 
   @override
+  String get enpIenCompletedDone => 'Done';
+
+  @override
   String get enpIenPlotAlreadySent =>
       'These fields are already sent to the signing provider, so they can\'t be moved now.';
 
@@ -17218,6 +17221,9 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpDashChartsNoQuotedEarningsYet =>
       '«Ñô qûôţéð éářñîñğš ÿéţ ng ang mga»';
+
+  @override
+  String get enpIenCompletedDone => '«Ðôñé ng»';
 
   @override
   String get enpIenPlotAlreadySent =>
