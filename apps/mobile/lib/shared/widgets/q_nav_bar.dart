@@ -1,5 +1,6 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/shared/widgets/q_icon.dart';
@@ -127,6 +128,19 @@ class QNavBar extends StatelessWidget {
           top: false,
           child: LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
+              final _LabelSize labelSize = _LabelSize.resolve(
+                context,
+                labels: <String>[
+                  for (final QNavDestination d in destinations) d.label,
+                ],
+                cellWidth: constraints.maxWidth / destinations.length,
+                // Inside the cell: the bar's own gap on each side (wrapping bar only)
+                // and the destination's horizontal padding.
+                inset:
+                    2 * AppSpacing.xs +
+                    (scaleLabelsToFit ? 0 : 2 * AppSpacing.xxs),
+                wholeLabel: scaleLabelsToFit,
+              );
               if (scaleLabelsToFit) {
                 return Row(
                   children: [
@@ -137,6 +151,7 @@ class QNavBar extends StatelessWidget {
                           isSelected: i == selectedIndex,
                           onTap: () => onDestinationSelected(i),
                           fitLabel: true,
+                          labelSize: labelSize,
                         ),
                       ),
                   ],
@@ -159,6 +174,7 @@ class QNavBar extends StatelessWidget {
                           destination: destinations[i],
                           isSelected: i == selectedIndex,
                           onTap: () => onDestinationSelected(i),
+                          labelSize: labelSize,
                         ),
                       ),
                     ),
@@ -177,6 +193,7 @@ class _Destination extends StatelessWidget {
     required this.destination,
     required this.isSelected,
     required this.onTap,
+    required this.labelSize,
     this.fitLabel = false,
   });
 
@@ -184,6 +201,7 @@ class _Destination extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final bool fitLabel;
+  final _LabelSize labelSize;
 
   @override
   Widget build(BuildContext context) {
@@ -249,25 +267,16 @@ class _Destination extends StatelessWidget {
                             ),
                     ),
                     const SizedBox(height: AppSpacing.xxs),
-                    if (fitLabel)
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          destination.label,
-                          maxLines: 1,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colour,
-                          ),
-                        ),
-                      )
-                    else
-                      QWordSafeText(
-                        destination.label,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colour,
-                        ),
-                      ),
+                    // One size for every label (UI pass 2026-10-14): see [_LabelSize].
+                    Text(
+                      destination.label,
+                      textAlign: TextAlign.center,
+                      maxLines: fitLabel ? 1 : null,
+                      textScaler: labelSize.scaler,
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: colour)
+                          .copyWith(fontSize: labelSize.fontSize),
+                    ),
                   ],
                 ),
               ),
@@ -275,6 +284,62 @@ class _Destination extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The one label size the whole bar shares.
+///
+/// **Labels used to be sized one at a time**, so "Notifications" (the longest word) was
+/// drawn smaller than Home, Requests and Help beside it. The size is now decided once for
+/// the bar: the user's text size, reduced only as far as the widest label needs to fit its
+/// cell, and applied to every label so they always match. Unreduced, the labels wrap
+/// between words at the user's size.
+@immutable
+class _LabelSize {
+  const _LabelSize(this.scaler, this.fontSize);
+
+  /// The user's scaler, or none once the size below already includes it.
+  final TextScaler scaler;
+
+  /// Null leaves the theme's size.
+  final double? fontSize;
+
+  static _LabelSize resolve(
+    BuildContext context, {
+    required List<String> labels,
+    required double cellWidth,
+    required double inset,
+    required bool wholeLabel,
+  }) {
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextStyle base =
+        Theme.of(context).textTheme.labelSmall ?? const TextStyle(fontSize: 11);
+    final double available = cellWidth - inset;
+    double widest = 0;
+    for (final String label in labels) {
+      // The wrapping bar breaks between words, so only its widest word must fit; the
+      // lawyer bar is one line, so the whole label must.
+      for (final String word
+          in wholeLabel ? <String>[label] : label.split(RegExp(r'\s+'))) {
+        if (word.isEmpty) continue;
+        final TextPainter painter = TextPainter(
+          text: TextSpan(text: word, style: base),
+          textScaler: scaler,
+          textDirection: Directionality.of(context),
+          maxLines: 1,
+        )..layout();
+        widest = math.max(widest, painter.width);
+        painter.dispose();
+      }
+    }
+    if (widest <= available || widest == 0) {
+      return _LabelSize(scaler, null);
+    }
+    final double fontSize = base.fontSize ?? 11;
+    return _LabelSize(
+      TextScaler.noScaling,
+      scaler.scale(fontSize) * (available / widest) * 0.98,
     );
   }
 }
