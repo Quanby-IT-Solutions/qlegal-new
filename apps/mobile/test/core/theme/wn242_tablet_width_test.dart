@@ -229,6 +229,9 @@ void main() {
         'lib/features/notifications/presentation/widgets/notification_pre_prompt.dart',
         'lib/features/notifications/presentation/widgets/notifications_blocked_notice.dart',
         'lib/features/request/presentation/widgets/booking_quote_content.dart',
+        // A card only ever placed inside capped hosts: the review step's QFormLayout and
+        // the lawyer's quote sheet, which holds its form at 640.
+        'lib/features/request/presentation/widgets/consultation_acknowledgment.dart',
         'lib/features/request/presentation/widgets/request_fee_card.dart',
         'lib/features/session/presentation/widgets/enb_book_signing_sheet.dart',
         'lib/features/session/presentation/widgets/session_chat_panel.dart',
