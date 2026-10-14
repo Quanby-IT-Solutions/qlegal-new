@@ -50,11 +50,6 @@ jest.mock("@repo/db/schema", () => ({
 	},
 }))
 
-const createChildrenMock = jest.fn()
-jest.mock("./create-ren-child-meetings-for-split-schedules", () => ({
-	createRenChildMeetingsForSplitSchedules: (...args: unknown[]) => createChildrenMock(...args),
-}))
-
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -113,7 +108,6 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		createChildrenMock.mockResolvedValue([])
 	})
 
 	it("returns false when no quote_sent review is linked to the appointment", async () => {
@@ -176,7 +170,6 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 				canStart: false,
 			})
 		)
-		expect(createChildrenMock).not.toHaveBeenCalled()
 		expect(reviewUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
 				status: "approved",
@@ -193,20 +186,18 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		jest.useRealTimers()
 	})
 
-	it("creates child meetings when signer schedules differ and keeps parent canStart false", async () => {
-		const now = new Date("2030-03-01T12:00:00.000Z")
-		jest.useFakeTimers()
-		jest.setSystemTime(now)
+	it("keeps one meeting at the earliest signer time when signer schedules differ", async () => {
 		const clientAt = "2030-09-10T08:00:00.000Z"
 		const witnessAt = "2030-09-12T08:00:00.000Z"
-		createChildrenMock.mockResolvedValue(["child-1", "child-2"])
+		jest.useFakeTimers()
+		jest.setSystemTime(new Date("2030-09-10T07:55:00.000Z"))
 		const bootstrap = jest.fn().mockResolvedValue(undefined)
 
 		mockSelectLimit([
 			createReview({
-				quoteScheduledAt: new Date(clientAt),
+				quoteScheduledAt: null,
 				sessionSignerSlots: [
-					{ role: "enp", scheduledAt: clientAt },
+					{ role: "enp", scheduledAt: witnessAt },
 					{ role: "principal", scheduledAt: clientAt },
 					{ role: "witness", scheduledAt: witnessAt },
 				],
@@ -224,19 +215,13 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
-				canStart: false,
-			})
-		)
-		expect(createChildrenMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				parentAppointmentId: "apt-1",
+				scheduledAt: new Date(clientAt),
+				canStart: true,
 			})
 		)
 		expect(bootstrap).toHaveBeenCalledWith({
 			reviewId: "review-1",
 			parentAppointmentId: "apt-1",
-			childAppointmentIds: ["child-1", "child-2"],
-			shouldSplit: true,
 		})
 		jest.useRealTimers()
 	})

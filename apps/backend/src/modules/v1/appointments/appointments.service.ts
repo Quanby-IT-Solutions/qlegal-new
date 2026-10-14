@@ -205,6 +205,7 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
+import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
@@ -7696,7 +7697,8 @@ export class AppointmentsService {
 		} else if (status === "in_session") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
 			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
-			const isParticipant = isAssignedEnp || isAssignedClient
+			const isParticipant =
+				isAssignedEnp || (isAssignedClient && (await bookingClientBelongsToMeeting(row)))
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Only the assigned ENP or client can join this session",

@@ -104,29 +104,37 @@ function formatLobbyDateTime(iso: string | null | undefined): string | null {
 function GuestAwaitingSessionCard({
 	scheduledAt,
 	opensAt,
+	meetingLive,
 }: {
 	scheduledAt?: string | null
 	opensAt?: string | null
+	/** Meeting is already running with other signers; only this signer's slot is closed. */
+	meetingLive: boolean
 }) {
 	const scheduledLabel = formatLobbyDateTime(scheduledAt)
 	const opensLabel = formatLobbyDateTime(opensAt)
 	return (
 		<Card className="mx-auto max-w-xl">
 			<CardHeader>
-				<CardTitle>Your session has not started yet</CardTitle>
+				<CardTitle>
+					{meetingLive ? "It's not your signing time yet" : "Your session has not started yet"}
+				</CardTitle>
 				<CardDescription>
-					Keep this page open. It refreshes automatically and the button activates once the notary
-					starts the meeting.
+					{meetingLive
+						? "Other signers are signing this document first. Keep this page open. It refreshes automatically and the button activates at your scheduled time."
+						: "Keep this page open. It refreshes automatically and the button activates once the notary starts the meeting."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4 text-sm">
 				{scheduledLabel ? (
 					<div className="bg-muted/40 rounded-lg border p-3">
-						<p className="text-muted-foreground text-xs">Scheduled signing time</p>
+						<p className="text-muted-foreground text-xs">Your scheduled signing time</p>
 						<p className="text-foreground font-medium">{scheduledLabel}</p>
 						{opensLabel && opensLabel !== scheduledLabel ? (
 							<p className="text-muted-foreground mt-1 text-xs">
-								The notary can open the meeting from {opensLabel}.
+								{meetingLive
+									? `You can join from ${opensLabel}.`
+									: `The notary can open the meeting from ${opensLabel}.`}
 							</p>
 						) : null}
 					</div>
@@ -515,7 +523,9 @@ export function AppointmentLobbyContent({
 	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
 
 	const guestAwaitingStart =
-		isGuestInvite && lobbyCheck?.kind === "wrong_status" && lobbyCheck.status === "confirmed"
+		isGuestInvite &&
+		((lobbyCheck?.kind === "wrong_status" && lobbyCheck.status === "confirmed") ||
+			lobbyCheck?.kind === "signer_slot_not_open")
 
 	React.useEffect(() => {
 		if (!guestAwaitingStart || !guestInviteToken) return
@@ -546,6 +556,19 @@ export function AppointmentLobbyContent({
 		return <AppointmentLobbySkeleton />
 	}
 
+	if (
+		guestAwaitingStart &&
+		(lobbyCheck?.kind === "wrong_status" || lobbyCheck?.kind === "signer_slot_not_open")
+	) {
+		return (
+			<GuestAwaitingSessionCard
+				scheduledAt={lobbyCheck.scheduledAt}
+				opensAt={lobbyCheck.opensAt}
+				meetingLive={lobbyCheck.kind === "signer_slot_not_open"}
+			/>
+		)
+	}
+
 	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
 		return (
 			<GuestMeetingPrejoinChecks
@@ -556,12 +579,6 @@ export function AppointmentLobbyContent({
 				onGeoVerifiedChange={setGeoOk}
 				onAllStepsReady={setGuestPrejoinReady}
 			/>
-		)
-	}
-
-	if (guestAwaitingStart && lobbyCheck?.kind === "wrong_status") {
-		return (
-			<GuestAwaitingSessionCard scheduledAt={lobbyCheck.scheduledAt} opensAt={lobbyCheck.opensAt} />
 		)
 	}
 

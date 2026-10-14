@@ -88,6 +88,33 @@ export function nonEnpSessionSignerSlots(slots: SessionSignerSlot[]): SessionSig
 	return slots.filter(slot => slot.role !== "enp")
 }
 
+/**
+ * Split REN: the booking client is the first principal signer, so they belong only to that
+ * child meeting. Other principal children are for invited clients. Null when no child matches
+ * (e.g. the caller only passed still-open children and the booking child already ended).
+ */
+export function resolveSplitBookingClientChildId(
+	parentSlots: SessionSignerSlot[],
+	children: { id: string; sessionSignerSlots?: SessionSignerSlot[] | null }[]
+): string | null {
+	const firstPrincipal = nonEnpSessionSignerSlots(parentSlots).find(s => s.role === "principal")
+	if (!firstPrincipal) return null
+	const principalChildren = children
+		.map(child => ({ id: child.id, slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0] }))
+		.filter(
+			(c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal"
+		)
+		.toSorted(
+			(a, b) =>
+				Date.parse(a.slot.scheduledAt) - Date.parse(b.slot.scheduledAt) || a.id.localeCompare(b.id)
+		)
+	const key = normalizeSignerScheduleMinuteKey(firstPrincipal.scheduledAt)
+	return (
+		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)
+			?.id ?? null
+	)
+}
+
 /** True when REN should create one child meeting per non-ENP signer (distinct schedules). */
 export function shouldSplitRenIntoChildMeetings(slots: SessionSignerSlot[]): boolean {
 	return !areSignerSchedulesShared(slots) && nonEnpSessionSignerSlots(slots).length > 0

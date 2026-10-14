@@ -92,6 +92,7 @@ import {
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
@@ -248,7 +249,15 @@ export class MeetingSignersService {
 			}
 		}
 
-		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds])]
+		const includeBookingClient = await bookingClientBelongsToMeeting(apt)
+		const userIds = [
+			...new Set([
+				apt.enpUserId,
+				...(includeBookingClient ? [apt.clientUserId] : []),
+				...guestIds,
+				...invitedGuestIds,
+			]),
+		]
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
 
