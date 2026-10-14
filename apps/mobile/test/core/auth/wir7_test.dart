@@ -216,6 +216,23 @@ void main() {
       expect(ch.resendAvailableAt, DateTime.utc(2026, 8, 28, 10, 1));
     });
 
+    test(
+      'the first request sends no body; only Resend asks for a new code',
+      () async {
+        const String body =
+            '{"expiresAt":"2026-08-28T10:05:00Z",'
+            '"resendAvailableAt":"2026-08-28T10:01:00Z"}';
+        final _Adapter implicit = _Adapter(body: body);
+        await HttpMfaClient(shellLike(implicit)).requestCode();
+        expect(implicit.sent.single.data, isNull);
+
+        final _Adapter explicit = _Adapter(body: body);
+        await HttpMfaClient(shellLike(explicit)).requestCode(resend: true);
+        expect(explicit.sent.single.data, <String, bool>{'resend': true});
+        expect(explicit.sent.single.path, endsWith('/email/mfa/request'));
+      },
+    );
+
     test('a challenge with no clock is refused, not displayed', () async {
       // The screen cannot count down or offer a resend without one, and reporting it as
       // issued leaves the user watching a timer that never moves.

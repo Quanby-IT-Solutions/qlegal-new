@@ -11,6 +11,7 @@ class OtpChallengeContent extends StatelessWidget {
     required this.controller,
     required this.error,
     required this.isBusy,
+    required this.expiryLabel,
     required this.resendLabel,
     required this.onSubmit,
     required this.onResend,
@@ -22,13 +23,17 @@ class OtpChallengeContent extends StatelessWidget {
   final String? error;
   final bool isBusy;
 
-  /// Either the countdown to a new code or the offer of one — see [onResend].
+  /// How long the code is good for, or that it has expired. Its own line, because the
+  /// code's life and the resend cooldown are different clocks.
+  final String expiryLabel;
+
+  /// Either the wait for a new code or the offer of one — see [onResend].
   final String resendLabel;
 
   final VoidCallback onSubmit;
 
-  /// Sends a new code. Null while the last one is still valid, which is when
-  /// [resendLabel] is the countdown rather than the offer.
+  /// Sends a new code. Null during the resend cooldown, which is when [resendLabel] is the
+  /// wait rather than the offer.
   final VoidCallback? onResend;
 
   /// The reference's second action.
@@ -107,6 +112,8 @@ class OtpChallengeContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
+        _ExpiryLine(label: expiryLabel),
+        const SizedBox(height: AppSpacing.xs),
         _ResendControl(label: resendLabel, onPressed: onResend),
         if (error != null) ...<Widget>[
           const SizedBox(height: AppSpacing.sm),
@@ -209,12 +216,47 @@ class _ErrorNotice extends StatelessWidget {
   }
 }
 
-/// The countdown to a new code, and the offer of one once it has run out.
+/// How long the code is good for, as the reference draws it: "Code expires in 4:59" beside
+/// a clock. Counts to `expiresAt`, which is not the resend time (5 min against 60 s).
+class _ExpiryLine extends StatelessWidget {
+  const _ExpiryLine({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Icon(
+            Icons.schedule,
+            size: AppSizing.iconSm,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The wait for a new code, and the offer of one once the cooldown is over.
 ///
-/// The reference draws only the countdown — "Code expires in 00:30" beside a clock — but
-/// a code that has expired with no way to get another is a dead end (SF-26), so the same
-/// slot becomes the resend action when the wait is over. One number serves both: the
-/// server sets `resendAvailableAt = expiresAt` (`WN-038`).
+/// A code that has expired with no way to get another is a dead end (SF-26), so the slot
+/// becomes the resend action at `resendAvailableAt`, which the server now sets 60 seconds
+/// out while the code lives five minutes.
 class _ResendControl extends StatelessWidget {
   const _ResendControl({required this.label, this.onPressed});
 
@@ -227,25 +269,12 @@ class _ResendControl extends StatelessWidget {
     if (onPressed == null) {
       return Semantics(
         liveRegion: true,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Icon(
-              Icons.schedule,
-              size: AppSizing.iconSm,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }

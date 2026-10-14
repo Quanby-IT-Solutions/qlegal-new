@@ -1,5 +1,3 @@
-import 'package:mobile/core/auth/otp.dart';
-
 /// The server's view of MFA for the current session.
 ///
 /// Transcribed from `packages/contracts/…/email-mfa/email-mfa.schema.ts`
@@ -59,10 +57,9 @@ class MfaChallenge {
 
   /// When the server will accept a resend.
   ///
-  /// **Counted down from, rather than from [OneTimeCode.maxResendCountdown].** The server
-  /// sets this to `expiresAt` — five minutes, five times SF-22's ceiling — and a client
-  /// that showed 60 seconds would offer a button that fails with `429` the moment it is
-  /// tapped. See `WN-038`.
+  /// A separate clock from [expiresAt]: the code lives five minutes and the resend
+  /// cooldown is 60 seconds, so the screen counts each on its own line. (They used to be
+  /// equal, `WN-038`, and a client that still assumed so would show the wrong wait.)
   final DateTime resendAvailableAt;
 
   /// How long until a resend is permitted, from [now]. Never negative.

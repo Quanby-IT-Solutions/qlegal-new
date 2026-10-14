@@ -56,6 +56,8 @@ class App extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
     // WIR-7 — activates the sign-in refresh; see `sessionGainedRefresh`.
     ref.watch(sessionGainedRefreshProvider);
+    // The server raises no machine code on its MFA 403, so ask it at session start.
+    ref.watch(mfaStatusOnSessionProvider);
     // NTF-2 — registers the device for push on each session start.
     ref.watch(pushRegistrationFollowsSessionProvider);
     final locale = ref.watch(localeControllerProvider);

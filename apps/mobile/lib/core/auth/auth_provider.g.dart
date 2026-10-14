@@ -595,6 +595,68 @@ final class SessionGainedRefreshProvider
 String _$sessionGainedRefreshHash() =>
     r'a372863f52004195a1cb9c79ed1f8b22c28f1b4b';
 
+/// Runs [checkMfaStatus] whenever a session starts: sign-in by password, Google or emailed
+/// code (all pass through `SessionController.adopt`) and a restore at app launch.
+///
+/// Watched by [App], like [sessionGainedRefresh], for the same reason: a provider nobody
+/// listens to is paused. `fireImmediately` covers a session that is already live when this
+/// is first built.
+
+@ProviderFor(mfaStatusOnSession)
+const mfaStatusOnSessionProvider = MfaStatusOnSessionProvider._();
+
+/// Runs [checkMfaStatus] whenever a session starts: sign-in by password, Google or emailed
+/// code (all pass through `SessionController.adopt`) and a restore at app launch.
+///
+/// Watched by [App], like [sessionGainedRefresh], for the same reason: a provider nobody
+/// listens to is paused. `fireImmediately` covers a session that is already live when this
+/// is first built.
+
+final class MfaStatusOnSessionProvider
+    extends $FunctionalProvider<void, void, void>
+    with $Provider<void> {
+  /// Runs [checkMfaStatus] whenever a session starts: sign-in by password, Google or emailed
+  /// code (all pass through `SessionController.adopt`) and a restore at app launch.
+  ///
+  /// Watched by [App], like [sessionGainedRefresh], for the same reason: a provider nobody
+  /// listens to is paused. `fireImmediately` covers a session that is already live when this
+  /// is first built.
+  const MfaStatusOnSessionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mfaStatusOnSessionProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$mfaStatusOnSessionHash();
+
+  @$internal
+  @override
+  $ProviderElement<void> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  void create(Ref ref) {
+    return mfaStatusOnSession(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(void value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<void>(value),
+    );
+  }
+}
+
+String _$mfaStatusOnSessionHash() =>
+    r'a699e5b429a863818362d9b8a883a145e1e34430';
+
 @ProviderFor(hasValidSession)
 const hasValidSessionProvider = HasValidSessionProvider._();
 

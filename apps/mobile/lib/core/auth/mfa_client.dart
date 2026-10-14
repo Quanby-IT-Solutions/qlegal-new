@@ -17,11 +17,15 @@ abstract interface class MfaClient {
   /// `GET /email/mfa/status`.
   Future<MfaStatus> status();
 
-  /// `POST /email/mfa/request` — issues a code for this session.
+  /// `POST /email/mfa/request`.
+  ///
+  /// With [resend] false (no body) the server reuses the live code and **sends no email**:
+  /// it already emailed one when the session was created. With [resend] true it issues and
+  /// emails a fresh code, and answers `429` before the resend cooldown is over.
   ///
   /// Throws a [QFailure] if the server refuses. A refusal is usually the resend window
   /// (`429`), which the UI must show as a wait rather than as an error.
-  Future<MfaChallenge> requestCode();
+  Future<MfaChallenge> requestCode({bool resend = false});
 
   /// `POST /email/mfa/verify`.
   ///
@@ -51,7 +55,7 @@ class UnavailableMfaClient implements MfaClient {
       throw FailureMapper.of(FailureKind.unknown);
 
   @override
-  Future<MfaChallenge> requestCode() async =>
+  Future<MfaChallenge> requestCode({bool resend = false}) async =>
       throw FailureMapper.of(FailureKind.unknown);
 
   @override

@@ -17,11 +17,12 @@ import 'package:mobile/shared/widgets/widgets.dart';
 /// language" and awaits DSG-1 Client approval (DES-02), so the layout follows the mock and
 /// every string is Developer-authored pending the Copy Deck.
 ///
-/// **The countdown comes from the server, not from SF-22.** `email-mfa.service.ts` sets
-/// `resendAvailableAt = expiresAt` — five minutes, five times SF-22's ceiling. Counting
-/// down from 60 seconds would enable a button that the server then refuses with `429`,
-/// which is worse than showing the truth: the user would tap something that had just told
-/// them it was ready. `WN-038`.
+/// **Both clocks come from the server, and they are different clocks.** The code lives
+/// five minutes (`expiresAt`) and a new one may be requested after 60 seconds
+/// (`resendAvailableAt`); the first used to equal the second (`WN-038`) and no longer does.
+/// The screen shows "Code expires in" counting to `expiresAt` and, separately, "Resend in"
+/// counting to `resendAvailableAt`, as the web's `auth-otp-card` does. Counting down from a
+/// guess would enable a button the server then refuses with `429`.
 class OtpScreen extends StatefulWidget {
   const OtpScreen({
     super.key,
@@ -125,12 +126,15 @@ class OtpScreenState extends State<OtpScreen> {
     _ticker = Timer.periodic(const Duration(seconds: 1), (Timer _) {
       if (!mounted) return;
       setState(() {});
-      if (_resendWait == Duration.zero) {
+      if (_resendWait == Duration.zero && _codeLife == Duration.zero) {
         _ticker?.cancel();
         _ticker = null;
       }
     });
   }
+
+  Duration get _codeLife =>
+      _challenge?.remainingLifeFrom(_now) ?? Duration.zero;
 
   Duration get _resendWait => _challenge?.resendWaitFrom(_now) ?? Duration.zero;
 
@@ -272,6 +276,7 @@ class OtpScreenState extends State<OtpScreen> {
   Widget _challengeBody(AppL10n l10n) {
     final String? error = _errorText(l10n);
     final Duration wait = _resendWait;
+    final bool expired = _challenge?.hasExpiredAt(_now) ?? false;
     final bool canResend = wait == Duration.zero && !_resending && !_busy;
 
     return OtpChallengeContent(
@@ -279,11 +284,15 @@ class OtpScreenState extends State<OtpScreen> {
       controller: _code,
       error: error,
       isBusy: _busy,
-      // While the code is alive the slot is the reference's countdown; once it is not,
-      // the same slot offers a new one.
+      // The code's own clock: a countdown while it is alive, a sentence once it is not
+      // (a 0:00 timer says nothing about what to do next).
+      expiryLabel: expired
+          ? l10n.mfaErrorExpired
+          : l10n.mfaCodeExpiresIn(formatCountdown(_codeLife)),
+      // The resend clock: the wait, then the offer.
       resendLabel: canResend
           ? l10n.mfaResendNow
-          : l10n.mfaCodeExpiresIn(formatCountdown(wait)),
+          : l10n.mfaResendIn(formatCountdown(wait)),
       onSubmit: _submit,
       onResend: canResend ? _resend : null,
     );

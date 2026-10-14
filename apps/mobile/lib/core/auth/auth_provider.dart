@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:mobile/core/auth/mfa.dart';
+import 'package:mobile/core/navigation/app_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -243,6 +247,42 @@ void sessionGainedRefresh(Ref ref) {
       ref.invalidate(notificationPrePromptStateProvider);
     }
   });
+}
+
+/// Asks the server whether this session still owes an MFA code, and raises the challenge
+/// if it does (the web's `navigateToMfa`).
+///
+/// **The server never sends a machine code on the MFA 403.** It marks every new session of
+/// an MFA-enabled user as unverified, emails the code itself, and answers guarded routes
+/// with a plain `403 {"message":"MFA required"}`, so the interceptor in
+/// `MfaChallengeInterceptor` has nothing to match and the user would land on Home with
+/// every list reading "offline". `GET /email/mfa/status` is not guarded and reads
+/// `enabled: true, mfaVerified: false` on exactly such a session.
+///
+/// Fail open, as the web does: an unreadable status continues into the app, because the
+/// 403 interceptor and the server guard still stand behind it.
+Future<void> checkMfaStatus(Ref ref) async {
+  try {
+    final MfaStatus status = await ref.read(mfaClientProvider).status();
+    if (status.requiresChallenge) {
+      ref.read(mfaChallengeProvider).raise(AppRoutes.home);
+    }
+  } on Object {
+    // Status unread: MFA defaults to off for this check.
+  }
+}
+
+/// Runs [checkMfaStatus] whenever a session starts: sign-in by password, Google or emailed
+/// code (all pass through `SessionController.adopt`) and a restore at app launch.
+///
+/// Watched by [App], like [sessionGainedRefresh], for the same reason: a provider nobody
+/// listens to is paused. `fireImmediately` covers a session that is already live when this
+/// is first built.
+@Riverpod(keepAlive: true)
+void mfaStatusOnSession(Ref ref) {
+  ref.listen<bool>(hasValidSessionProvider, (bool? was, bool now) {
+    if (now && was != true) unawaited(checkMfaStatus(ref));
+  }, fireImmediately: true);
 }
 
 @riverpod

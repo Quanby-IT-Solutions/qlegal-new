@@ -26,13 +26,14 @@ bool isMfaRequired(Object? error) {
       failure.serverCode?.toLowerCase() == mfaRequiredCode.toLowerCase();
 }
 
-/// The code the backend sends on the MFA 403.
+/// The code the backend would send on the MFA 403.
 ///
-/// **A guess until the backend confirms it.** AUTH-2 found the four verify failures
-/// distinguishable only by English prose and asked for machine-readable codes (`WN-038`);
-/// this is the same ask. Until it is answered `isMfaRequired` returns false and the app
-/// treats the 403 as an ordinary refusal — which is the safe direction: it asks the user to
-/// sign in rather than silently swallowing a real permission error.
+/// **The server does not send it today.** Its MFA 403 is a plain
+/// `{"error":{"code":"ForbiddenException","message":"MFA required"}}`, so `isMfaRequired`
+/// stays false and the interceptor is dormant; the challenge is raised instead by
+/// `checkMfaStatus` (`GET /email/mfa/status`) when a session starts. The check is kept so
+/// that a server which does send the code is handled without an app change, and treating
+/// any other 403 as an ordinary refusal is the safe direction.
 const String mfaRequiredCode = 'mfa_required';
 
 /// The shipped auth transport (WIR-6, FR-AU-01..05, INT-02).

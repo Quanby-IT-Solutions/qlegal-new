@@ -37,16 +37,23 @@ class HttpMfaClient implements MfaClient {
   }
 
   @override
-  Future<MfaChallenge> requestCode() async {
-    final Map<String, Object?> json = await _post(requestEndpoint);
+  Future<MfaChallenge> requestCode({bool resend = false}) async {
+    // **No body reuses the live code and sends nothing; `{"resend": true}` issues and
+    // emails a new one** (`RequestEmailMfaOtpInputSchema`). The server already emailed a
+    // code when the session was created, so the screen's first request must stay
+    // implicit or the user gets two emails; only the Resend button asks for a new one.
+    final Map<String, Object?> json = await _post(
+      requestEndpoint,
+      data: resend ? <String, bool>{'resend': true} : null,
+    );
     final DateTime? expires = _time(json['expiresAt']);
-    final DateTime? resend = _time(json['resendAvailableAt']);
-    if (expires == null || resend == null) {
+    final DateTime? resendAt = _time(json['resendAvailableAt']);
+    if (expires == null || resendAt == null) {
       // A challenge with no clock is one the screen cannot count down or offer a resend
       // for. Reporting it as issued would leave the user watching a timer that never moves.
       throw FailureMapper.of(FailureKind.server);
     }
-    return MfaChallenge(expiresAt: expires, resendAvailableAt: resend);
+    return MfaChallenge(expiresAt: expires, resendAvailableAt: resendAt);
   }
 
   @override

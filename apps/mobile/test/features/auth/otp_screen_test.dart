@@ -81,7 +81,8 @@ void main() {
             'naming the address lets someone who mistyped it see that, rather than wait '
             'for an email that is never coming',
       );
-      expect(find.text("Code expires in 0:42"), findsOneWidget);
+      expect(find.text("Code expires in 5:00"), findsOneWidget);
+      expect(find.text("Didn't get it? Resend in 0:42"), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Verify'), findsOneWidget);
       expect(
         find.text(
@@ -361,36 +362,53 @@ void main() {
   });
 
   group('AUTH2-T04 — the resend countdown (AC 1)', () {
-    testWidgets('it counts from the server value, not from SF-22\'s ceiling', (
+    testWidgets('the code life and the resend wait are two separate clocks', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        screen(challenge: challengeIn(const Duration(minutes: 5))),
+        screen(challenge: challengeIn(const Duration(seconds: 60))),
       );
       await tester.pump();
 
       expect(
         find.text("Code expires in 5:00"),
         findsOneWidget,
-        reason:
-            'the server refuses for five minutes; a 60-second countdown would enable a '
-            'button that fails with 429 the moment it is tapped (WN-038)',
+        reason: 'the server now keeps a code for five minutes (expiresAt)',
       );
+      expect(
+        find.text("Didn't get it? Resend in 1:00"),
+        findsOneWidget,
+        reason: 'and allows a resend after 60 seconds (resendAvailableAt)',
+      );
+      expect(find.text("Didn't get it? Send a new code"), findsNothing);
     });
 
-    testWidgets('while counting it is a sentence, not a disabled button', (
+    testWidgets('while waiting it is a sentence, not a disabled button', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(screen());
       await tester.pump();
 
       expect(
-        find.widgetWithText(TextButton, "Code expires in 0:42"),
+        find.widgetWithText(TextButton, "Didn't get it? Resend in 0:42"),
         findsNothing,
         reason:
             'a disabled control is still a focus stop announcing itself unavailable every '
             'time a screen-reader user passes it',
       );
+    });
+
+    testWidgets('once the code has expired the line says so, not 0:00', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        screen(challenge: challengeIn(Duration.zero, life: Duration.zero)),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('That code has expired'), findsOneWidget);
+      expect(find.textContaining('Code expires in'), findsNothing);
+      expect(find.text("Didn't get it? Send a new code"), findsOneWidget);
     });
 
     testWidgets(
@@ -420,7 +438,8 @@ void main() {
           reason:
               'the old code is dead; leaving it there invites submitting it again',
         );
-        expect(find.text("Code expires in 1:00"), findsOneWidget);
+        expect(find.text("Code expires in 5:00"), findsOneWidget);
+        expect(find.text("Didn't get it? Resend in 1:00"), findsOneWidget);
       },
     );
 

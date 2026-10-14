@@ -78,7 +78,7 @@ class _OtpRouteState extends ConsumerState<OtpRoute> {
         if (failure == null && mounted) await _verified();
         return failure;
       },
-      onResend: () => ref.read(mfaClientProvider).requestCode(),
+      onResend: () => ref.read(mfaClientProvider).requestCode(resend: true),
       onBack: _back,
     );
   }
