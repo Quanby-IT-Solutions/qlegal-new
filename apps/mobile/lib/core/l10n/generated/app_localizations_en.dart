@@ -3300,6 +3300,12 @@ class AppL10nEn extends AppL10n {
   String get docChipBooked => 'Booked';
 
   @override
+  String get docStatusSessionEnded => 'Session time has passed';
+
+  @override
+  String get docChipSessionEnded => 'Time passed';
+
+  @override
   String get docChipJoinNow => 'Join now';
 
   @override
@@ -12851,6 +12857,12 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get docChipBooked => '«Bôôķéð ng»';
+
+  @override
+  String get docStatusSessionEnded => '«Šéššîôñ ţîmé ĥáš páššéð ng ang mga»';
+
+  @override
+  String get docChipSessionEnded => '«Ţîmé páššéð ng ang»';
 
   @override
   String get docChipJoinNow => '«Ĵôîñ ñôŵ ng ang»';

@@ -193,6 +193,60 @@ class DocumentSummary {
           status == PlainStatus.sessionLive) &&
       sessionEntryFor(viewerUserId).entry == SessionEntry.inPersonSigning;
 
+  /// How long after a session's booked end the phone still offers "Join now" (Miguel,
+  /// 2026-10-14). Staging runs no cron to end sessions, so the server keeps saying
+  /// `in_session` for rows days old.
+  static const int joinGraceMinutes = 120;
+
+  /// Length assumed where the row carries none: `CreateAppointmentSchema`'s default.
+  static const int defaultSessionMinutes = 60;
+
+  /// When the join window closes, or null where the row has no booked time (then it is
+  /// never judged late: no time means no evidence).
+  DateTime? get joinDeadline {
+    final DateTime? at = scheduledAt;
+    if (at == null) return null;
+    final int minutes = (durationMinutes ?? 0) > 0
+        ? durationMinutes!
+        : defaultSessionMinutes;
+    return at.add(Duration(minutes: minutes + joinGraceMinutes));
+  }
+
+  /// The one rule for "Join now": the server says the session is running and the join
+  /// window has not closed. The deadline itself is still joinable.
+  bool isJoinableAt(DateTime now) =>
+      status == PlainStatus.sessionLive &&
+      !(joinDeadline?.isBefore(now) ?? false);
+
+  /// This row as the client should see it at [now]: a `sessionLive` row past its window
+  /// becomes [PlainStatus.sessionEnded]. Every screen that offers Join applies this.
+  DocumentSummary settledAt(DateTime now) =>
+      status == PlainStatus.sessionLive && !isJoinableAt(now)
+      ? DocumentSummary(
+          id: id,
+          title: title,
+          status: PlainStatus.sessionEnded,
+          reference: reference,
+          updatedAt: updatedAt,
+          kind: kind,
+          offerCount: offerCount,
+          sessionMode: sessionMode,
+          clientAppearance: clientAppearance,
+          clientId: clientId,
+          plan: plan,
+          parentAppointmentId: parentAppointmentId,
+          childAppointmentIds: childAppointmentIds,
+          selfAppointmentId: selfAppointmentId,
+          cancelReasonCode: cancelReasonCode,
+          cancelledBy: cancelledBy,
+          purpose: purpose,
+          enpId: enpId,
+          enpName: enpName,
+          scheduledAt: scheduledAt,
+          durationMinutes: durationMinutes,
+        )
+      : this;
+
   /// Built from the server's three vocabularies in one place (`DocumentStatusMapper`).
   factory DocumentSummary.fromWire({
     required String id,
@@ -308,6 +362,24 @@ class DocumentList {
     : documents = const <DocumentSummary>[],
       retrievedAt = null,
       isStale = false;
+
+  /// This list with each stale live session shown as past (see
+  /// [DocumentSummary.settledAt]). Returns `this` when nothing changes.
+  DocumentList settledAt(DateTime now) {
+    final List<DocumentSummary> rows = <DocumentSummary>[
+      for (final DocumentSummary d in documents) d.settledAt(now),
+    ];
+    final bool changed = <bool>[
+      for (int i = 0; i < rows.length; i++) !identical(rows[i], documents[i]),
+    ].contains(true);
+    return changed
+        ? DocumentList(
+            documents: rows,
+            retrievedAt: retrievedAt,
+            isStale: isStale,
+          )
+        : this;
+  }
 
   /// Every row the server sent, including a split REN's child meetings.
   ///

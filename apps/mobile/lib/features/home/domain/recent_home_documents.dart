@@ -29,15 +29,18 @@ List<HomeDocument> recentHomeDocuments(
   // **Newest first, and undated last.** `updatedAt` is nullable — a document uploaded but
   // not yet submitted has no server timestamp — and sorting nulls to the top would put the
   // least-progressed document above the notarisation someone finished this morning.
-  final List<DocumentSummary> ordered = <DocumentSummary>[...documents]
-    ..sort((DocumentSummary a, DocumentSummary b) {
-      final DateTime? x = a.updatedAt;
-      final DateTime? y = b.updatedAt;
-      if (x == null && y == null) return 0;
-      if (x == null) return 1;
-      if (y == null) return -1;
-      return y.compareTo(x);
-    });
+  final DateTime at = now ?? DateTime.now();
+  final List<DocumentSummary> ordered =
+      <DocumentSummary>[
+        for (final DocumentSummary d in documents) d.settledAt(at),
+      ]..sort((DocumentSummary a, DocumentSummary b) {
+        final DateTime? x = a.updatedAt;
+        final DateTime? y = b.updatedAt;
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return y.compareTo(x);
+      });
 
   // **What the user has to be at comes before what changed most recently** (`WN-285`).
   //
@@ -47,7 +50,6 @@ List<HomeDocument> recentHomeDocuments(
   // is the one row here with a claim on the user's calendar, so it goes first, soonest
   // first — the same rule the Documents list follows, applied to the screen the user
   // actually opens.
-  final DateTime at = now ?? DateTime.now();
   final DocumentList list = DocumentList(documents: ordered);
   final List<DocumentSummary> upcoming = list.upcomingSessions(at);
   final Set<String> booked = <String>{

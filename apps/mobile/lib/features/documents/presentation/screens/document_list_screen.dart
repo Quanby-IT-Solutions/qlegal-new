@@ -125,6 +125,9 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 
   final TextEditingController _search = TextEditingController();
 
+  /// The list with every session that has outlived its join window shown as past.
+  DocumentList get _list => widget.list.settledAt(widget.now ?? DateTime.now());
+
   /// The status the list is narrowed to, or null for all of them.
   ///
   /// Held here rather than pushed up: it is a way of looking at the list, not a fact about
@@ -152,7 +155,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
   AppointmentPurpose get _openTab {
     final AppointmentPurpose? chosen = _tab;
     if (chosen != null) return chosen;
-    final Map<AppointmentPurpose, int> kinds = widget.list.countsByPurpose;
+    final Map<AppointmentPurpose, int> kinds = _list.countsByPurpose;
     return kinds.containsKey(AppointmentPurpose.notarization) ||
             !kinds.containsKey(AppointmentPurpose.consultation)
         ? AppointmentPurpose.notarization
@@ -239,8 +242,8 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
     // Everything below it — the search, the status chips and their counts, the sections,
     // the window — describes one product's list and nothing else.
     final AppointmentPurpose tab = _openTab;
-    final Map<AppointmentPurpose, int> kinds = widget.list.countsByPurpose;
-    final DocumentList ofTab = widget.list.wherePurpose(tab);
+    final Map<AppointmentPurpose, int> kinds = _list.countsByPurpose;
+    final DocumentList ofTab = _list.wherePurpose(tab);
     final DocumentList searched = ofTab.search(query);
 
     // **Counted before the status filter, never after.** Counting the filtered list would
@@ -347,7 +350,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         // list holds consultations too** (`WN-284`). Swapped rather than
                         // rewritten: a client who has never booked a consultation is not
                         // told this screen manages one.
-                        widget.list.countsByPurpose.containsKey(
+                        _list.countsByPurpose.containsKey(
                               AppointmentPurpose.consultation,
                             )
                             ? l10n.docListSubtitleWithConsultations
@@ -360,7 +363,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
 
                       // FR-DOC-09 / NFR-OFF-04 — the staleness indication, above the list so it
                       // is read before the rows it qualifies rather than after them.
-                      if (widget.list.isStale) ...<Widget>[
+                      if (_list.isStale) ...<Widget>[
                         _OfflineBanner(onRetry: widget.onRefresh),
                         const SizedBox(height: AppSpacing.md),
                       ],
@@ -423,7 +426,7 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                         // is kept for an account with nothing at all; a product that is
                         // simply unused gets a sentence rather than a celebration of
                         // having nothing.
-                        (widget.list.isEmpty
+                        (_list.isEmpty
                             ? QGuidanceSlot(
                                 title: l10n.docListEmptyTitle,
                                 message: l10n.docListEmptyBody,
@@ -529,10 +532,10 @@ class _DocumentListScreenState extends State<DocumentListScreen> {
                       // is old; this says how old and what to do about it, and the reference
                       // sets it where the user arrives having already read the documents it
                       // qualifies.
-                      if (widget.list.isStale) ...<Widget>[
+                      if (_list.isStale) ...<Widget>[
                         const SizedBox(height: AppSpacing.sm),
                         _LastUpdatedCard(
-                          retrievedAt: widget.list.retrievedAt,
+                          retrievedAt: _list.retrievedAt,
                           now: widget.now ?? DateTime.now(),
                         ),
                       ],
@@ -1292,6 +1295,7 @@ class _DocumentRow extends StatelessWidget {
     // read — the distinction the quote icon beside it would otherwise lose.
     PlainStatus.offersReady => QIcons.review,
     PlainStatus.sessionLive => QIcons.videoSession,
+    PlainStatus.sessionEnded => QIcons.calendar,
     PlainStatus.readyToSign => QIcons.signature,
     PlainStatus.invitedToSign => QIcons.inviteSigner,
     PlainStatus.notarized => QIcons.notarizedDocument,

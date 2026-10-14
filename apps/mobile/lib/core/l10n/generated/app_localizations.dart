@@ -5598,6 +5598,18 @@ abstract class AppL10n {
   /// **'Booked'**
   String get docChipBooked;
 
+  /// UI pass 2026-10-14 — a session the server still calls live whose booked time ended over two hours ago. Replaces 'Join now' so a row never invites the client into an empty room; it says what is true rather than that something failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Session time has passed'**
+  String get docStatusSessionEnded;
+
+  /// UI pass 2026-10-14 — the filter chip for sessions whose time has passed; short for the same reason as the other chips. Spoken in full as the row's own badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Time passed'**
+  String get docChipSessionEnded;
+
   /// DOC-2 / `WN-284` — the filter chip for this pile: the session is running — the full wording is already short, and shortening it further would lose the instruction. Short because the row of chips wraps to four lines on a 390pt phone when every chip carries its full sentence, and the full wording is on every row's own badge, which is where it is the thing being said. The chip is still spoken in full.
   ///
   /// In en, this message translates to:

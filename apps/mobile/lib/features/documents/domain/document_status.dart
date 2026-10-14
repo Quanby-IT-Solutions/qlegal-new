@@ -130,6 +130,14 @@ enum PlainStatus {
   /// is the one status where being wrong costs a booked appointment rather than a tap.
   sessionLive,
 
+  /// The server still says the session is running, but its booked time ended more than
+  /// [DocumentSummary.joinGraceMinutes] ago (UI pass 2026-10-14).
+  ///
+  /// **Never sent by the server; derived on the phone from the clock.** Staging runs no
+  /// cron to end abandoned sessions, so old rows stayed `in_session` and offered "Join now"
+  /// into an empty room days later. Not finished: the request is still open on the server.
+  sessionEnded,
+
   /// Ready for the user to do something.
   readyToSign,
 
@@ -192,6 +200,7 @@ enum PlainStatus {
     PlainStatus.consultationComplete => l10n.docStatusConsultationComplete,
     PlainStatus.quoteReady => l10n.docStatusQuoteReady,
     PlainStatus.sessionLive => l10n.docStatusSessionLive,
+    PlainStatus.sessionEnded => l10n.docStatusSessionEnded,
     PlainStatus.readyToSign => l10n.docStatusReadyToSign,
     PlainStatus.invitedToSign => l10n.docStatusInvitedToSign,
     PlainStatus.notarized => l10n.docStatusNotarized,
@@ -218,6 +227,7 @@ enum PlainStatus {
     PlainStatus.quoteReady => l10n.docChipQuote,
     PlainStatus.consultationBooked => l10n.docChipBooked,
     PlainStatus.sessionLive => l10n.docChipJoinNow,
+    PlainStatus.sessionEnded => l10n.docChipSessionEnded,
     PlainStatus.readyToSign => l10n.docChipToSign,
     PlainStatus.invitedToSign => l10n.docChipInvited,
     PlainStatus.notarized => l10n.docChipNotarized,
@@ -268,7 +278,9 @@ enum PlainStatus {
     // Also `warning`, and for the same reason: the document is stopped and needs the user.
     // The words carry the urgency, never the colour alone (SF-07).
     PlainStatus.sessionLive => QStatusTone.warning,
-    PlainStatus.expired || PlainStatus.cancelled => QStatusTone.neutral,
+    PlainStatus.expired ||
+    PlainStatus.cancelled ||
+    PlainStatus.sessionEnded => QStatusTone.neutral,
   };
 
   /// An icon that overrides the tone's where the tone's would misread (PAL-132).
