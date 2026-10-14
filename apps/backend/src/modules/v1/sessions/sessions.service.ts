@@ -47,6 +47,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -250,6 +251,17 @@ export class SessionsService {
 			.limit(1)
 
 		if (apt.status !== "in_session") {
+			if (apt.status === "confirmed" && sessionUsesVideoMeeting(apt.sessionMode)) {
+				return {
+					kind: "wrong_status",
+					status: apt.status,
+					scheduledAt: apt.scheduledAt.toISOString(),
+					opensAt: meetingStartWindowOpensAt(
+						apt.scheduledAt,
+						env.APPOINTMENT_SESSION_LEAD_MINUTES
+					).toISOString(),
+				}
+			}
 			return { kind: "wrong_status", status: apt.status }
 		}
 		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
