@@ -1699,6 +1699,17 @@ export const enpProfiles = createTable(
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		/**
+		 * The services this ENP / lawyer offers: `notarization`, `consultation`, or both.
+		 *
+		 * The platform used to infer it — a commission meant notarization, enterprise tier
+		 * meant consultations — so a notary who did not want consultations could not say so.
+		 */
+		servicesProvided: t
+			.jsonb("services_provided")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
 		/** ULAS compliance number printed on the notarial certificate; `N/A` when not yet compliant. */
 		ulasCompliance: t.text("ulas_compliance"),
 		/**

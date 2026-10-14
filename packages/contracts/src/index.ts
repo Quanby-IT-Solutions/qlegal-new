@@ -453,6 +453,14 @@ export {
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export {
+	ENP_SERVICES,
+	EnpServiceEnum,
+	EnpServicesSchema,
+	enpServiceLabel,
+	normalizeEnpServices,
+	type EnpService,
+} from "./modules/v1/auth-profile/enp-services.js"
+export {
 	hasCompleteNotarialCertificateFields,
 	listNotarialCertificateFields,
 	missingNotarialCertificateFields,

@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { EnpServicesSchema } from "./enp-services.js"
+
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
@@ -119,6 +121,8 @@ export const UserProfileSchema = z.object({
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
+	/** Services this ENP / lawyer offers; see `ENP_SERVICES`. */
+	servicesProvided: z.array(z.string()).default([]),
 	legalSpecializations: z.array(z.string()).optional(),
 	/** Default fee per notarial act in PHP; pre-fills the fee when sending quotes. ENP-only. */
 	notarialActRates: NotarialActRatesSchema.optional(),
@@ -350,6 +354,7 @@ export const UpdateProfileSchema = z
 		ulasNote: z.string().max(500).optional(),
 		ulasDate: z.string().max(40).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+		servicesProvided: EnpServicesSchema.optional(),
 		legalSpecializations: LegalSpecializationsSchema.optional(),
 		notarialActRates: NotarialActRatesSchema.optional(),
 		vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),

@@ -4,6 +4,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	formatEnpTin,
+	normalizeEnpServices,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
@@ -842,6 +843,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
+				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
@@ -920,6 +922,7 @@ export class AuthProfileService {
 				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
 				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
+				servicesProvided: enpRow?.servicesProvided ?? [],
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
@@ -1006,6 +1009,7 @@ export class AuthProfileService {
 			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
+			servicesProvided: [],
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1458,6 +1462,9 @@ export class AuthProfileService {
 			if (data.residentialAddress !== undefined) {
 				enpPatch.homeStreet = data.residentialAddress || null
 				dirty = true
+			}
+			if (data.servicesProvided !== undefined) {
+				enpPatch.servicesProvided = normalizeEnpServices(data.servicesProvided)
 			}
 			if (data.legalSpecializations !== undefined) {
 				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
