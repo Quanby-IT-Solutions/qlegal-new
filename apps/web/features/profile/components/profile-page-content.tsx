@@ -915,6 +915,7 @@ export function ProfilePageContent({
 										label="Member of IBP chapter"
 										sample={NOTARIAL_FIELD_HINTS.ibpChapter}
 										error={notarialFieldErrors.ibpChapter}
+										required
 									>
 										<Input
 											id="nc-ibp-chapter"

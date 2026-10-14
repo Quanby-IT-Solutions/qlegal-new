@@ -94,6 +94,11 @@ export function getNotarialFormFieldErrors(
 		errors[formField] = issue.message
 	}
 
+	if (!form.ibpChapter.trim()) {
+		// Every lawyer belongs to a chapter, and the certificate prints it beside the IBP
+		// number — a blank one is a gap on a notarized document, not an optional detail.
+		errors.ibpChapter ??= "Member of IBP chapter is required (e.g. Albay Chapter)."
+	}
 	if (form.mcleStatus === "practicing" && !form.mcleNumber.trim()) {
 		errors.mcleNumber ??= "MCLE compliance no. is required (e.g. VIII-0012345)."
 	}
