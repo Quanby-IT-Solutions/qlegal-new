@@ -15533,6 +15533,318 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Fields of law: {fields}'**
   String enpApptsLegalFields(String fields);
+
+  /// Send quote form, direct payment: heading of the choice between AltPayNet e-invoice and paying the lawyer directly. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'How will the client pay?'**
+  String get enpExtPayChannel;
+
+  /// Send quote form: first payment channel option. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'AltPayNet e-invoice'**
+  String get enpExtPayAltPayNetTitle;
+
+  /// Send quote form: explains the AltPayNet e-invoice channel. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'The client gets an e-Snapped invoice and payment is confirmed automatically.'**
+  String get enpExtPayAltPayNetBody;
+
+  /// Send quote form: second payment channel option, the client pays the lawyer directly. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'External (GCash, Maya, bank transfer)'**
+  String get enpExtPayExternalTitle;
+
+  /// Send quote form: explains the external payment channel. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'The client pays you directly and uploads proof. You confirm the payment.'**
+  String get enpExtPayExternalBody;
+
+  /// Send quote form, external payment: label of the method dropdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get enpExtPayMethodLabel;
+
+  /// Send quote form, external payment: GCash method. Brand name.
+  ///
+  /// In en, this message translates to:
+  /// **'GCash'**
+  String get enpExtPayMethodGcash;
+
+  /// Send quote form, external payment: Maya method. Brand name.
+  ///
+  /// In en, this message translates to:
+  /// **'Maya'**
+  String get enpExtPayMethodMaya;
+
+  /// Send quote form, external payment: bank transfer method.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank transfer'**
+  String get enpExtPayMethodBank;
+
+  /// Send quote form, external payment: label of the bank name field (bank transfer only).
+  ///
+  /// In en, this message translates to:
+  /// **'Bank name'**
+  String get enpExtPayBankNameLabel;
+
+  /// Send quote form, external payment: example in the bank name field.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. BDO'**
+  String get enpExtPayBankNameHint;
+
+  /// Send quote form, external payment: label of the account holder name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Account name'**
+  String get enpExtPayAccountNameLabel;
+
+  /// Send quote form, external payment: label of the bank account number field.
+  ///
+  /// In en, this message translates to:
+  /// **'Account number'**
+  String get enpExtPayAccountNumberLabel;
+
+  /// Send quote form, external payment: example in the bank account number field.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. 0012-3456-7890'**
+  String get enpExtPayAccountNumberHint;
+
+  /// Send quote form, external payment: label of the number field for GCash or Maya.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get enpExtPayMobileNumberLabel;
+
+  /// Send quote form, external payment: example in the GCash or Maya mobile number field.
+  ///
+  /// In en, this message translates to:
+  /// **'09XXXXXXXXX'**
+  String get enpExtPayMobileNumberHint;
+
+  /// Send quote form, external payment: label of the free-text instructions field.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions for the client (optional)'**
+  String get enpExtPayInstructionsLabel;
+
+  /// Send quote form, external payment: example in the instructions field.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Put your booking name in the reference'**
+  String get enpExtPayInstructionsHint;
+
+  /// Send quote form, external payment: footer note. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'These details are saved for your next quote.'**
+  String get enpExtPaySavedNote;
+
+  /// Send quote form, external payment: snackbar when the payment details are invalid. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the payment details before sending'**
+  String get enpExtPayCheckDetails;
+
+  /// Send quote form, external payment: account name empty. Server rule, web words.
+  ///
+  /// In en, this message translates to:
+  /// **'Account name is required'**
+  String get enpExtPayErrAccountName;
+
+  /// Send quote form, external payment: account name over 120 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Account name must be 120 characters or fewer'**
+  String get enpExtPayErrAccountNameLong;
+
+  /// Send quote form, external payment: number empty. Server rule, web words.
+  ///
+  /// In en, this message translates to:
+  /// **'Account number is required'**
+  String get enpExtPayErrAccountNumber;
+
+  /// Send quote form, external payment: bank account number fails the server rule. Web words.
+  ///
+  /// In en, this message translates to:
+  /// **'Account number must be 4 to 30 digits (dashes allowed)'**
+  String get enpExtPayErrBankNumber;
+
+  /// Send quote form, external payment: GCash or Maya number fails the server rule. Web words.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number must be in 09XXXXXXXXX format'**
+  String get enpExtPayErrMobileNumber;
+
+  /// Send quote form, external payment: bank name empty on a bank transfer. Web words.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank name is required for bank transfer'**
+  String get enpExtPayErrBankName;
+
+  /// Send quote form, external payment: bank name over 120 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank name must be 120 characters or fewer'**
+  String get enpExtPayErrBankNameLong;
+
+  /// Send quote form, external payment: instructions over 500 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions must be 500 characters or fewer'**
+  String get enpExtPayErrInstructionsLong;
+
+  /// Direct payment card on an ENP's quoted record: title. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct payment'**
+  String get enpExtPayCardTitle;
+
+  /// Direct payment card: badge when the client sent proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof submitted'**
+  String get enpExtPayBadgeSubmitted;
+
+  /// Direct payment card: badge after the lawyer rejected the last proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for new proof'**
+  String get enpExtPayBadgeRejected;
+
+  /// Direct payment card: badge before any proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for payment'**
+  String get enpExtPayBadgeWaiting;
+
+  /// Direct payment card: label of the payment reference the client typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference no.'**
+  String get enpExtPayReferenceNo;
+
+  /// Direct payment card: label of the date the proof was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitted'**
+  String get enpExtPaySubmittedAt;
+
+  /// Direct payment card: reminder above Confirm payment. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Check that the amount arrived in your account before confirming.'**
+  String get enpExtPayCheckAmount;
+
+  /// Direct payment card: button that opens the client's receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'View proof'**
+  String get enpExtPayViewProof;
+
+  /// Direct payment card: button that confirms the client paid.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm payment'**
+  String get enpExtPayConfirmPayment;
+
+  /// Direct payment card: button that opens the reject dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get enpExtPayReject;
+
+  /// Direct payment card: snackbar after Confirm payment. Web copy without the dash.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment confirmed, the appointment is booked'**
+  String get enpExtPayConfirmed;
+
+  /// Reject dialog: title. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject proof of payment'**
+  String get enpExtPayRejectTitle;
+
+  /// Reject dialog: explains why a reason is needed. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the client what\'s wrong so they can send a new proof.'**
+  String get enpExtPayRejectBody;
+
+  /// Reject dialog: label of the reason field.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get enpExtPayReasonLabel;
+
+  /// Reject dialog: reason empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the client what is wrong.'**
+  String get enpExtPayReasonRequired;
+
+  /// Reject dialog: reason over 500 characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the reason to 500 characters or fewer.'**
+  String get enpExtPayReasonTooLong;
+
+  /// Reject dialog: button that sends the rejection. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject proof'**
+  String get enpExtPayRejectConfirm;
+
+  /// Direct payment card: snackbar after a rejection. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'The client was asked to upload a new proof of payment'**
+  String get enpExtPayRejected;
+
+  /// Reject dialog: dismisses without rejecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get enpExtPayCancel;
+
+  /// Direct payment card: line while waiting for a new proof. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'You rejected the last proof. The client can upload a new one.'**
+  String get enpExtPayWaitingRejected;
+
+  /// Direct payment card: line before any proof. Web copy.
+  ///
+  /// In en, this message translates to:
+  /// **'The client hasn\'t uploaded proof of payment yet.'**
+  String get enpExtPayWaitingNone;
+
+  /// Proof viewer: title of the screen showing the client's receipt image.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of payment'**
+  String get enpExtPayProofTitle;
+
+  /// Proof viewer: accessible label of the receipt image.
+  ///
+  /// In en, this message translates to:
+  /// **'The client\'s proof of payment'**
+  String get enpExtPayProofImageLabel;
+
+  /// Proof viewer: shown when the receipt image fails to load.
+  ///
+  /// In en, this message translates to:
+  /// **'The proof could not be loaded.'**
+  String get enpExtPayProofUnavailable;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

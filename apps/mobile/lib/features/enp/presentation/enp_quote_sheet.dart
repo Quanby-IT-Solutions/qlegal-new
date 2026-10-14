@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'enp_quote_document_type.dart';
+import 'enp_quote_payment_channel.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:intl/intl.dart';
@@ -35,11 +36,17 @@ class EnpQuoteSheet extends StatelessWidget {
     required this.onSend,
     this.bookingQuote = false,
     this.loadDocumentTypes,
+    this.loadSavedExternalPayment,
   });
   final EnpRecord record;
   final Future<void> Function(Map<String, dynamic>) onSend;
   final bool bookingQuote;
   final Future<List<Map<String, dynamic>>> Function()? loadDocumentTypes;
+
+  /// The lawyer's last-used direct payment details (`GET /profile/me`
+  /// `externalPaymentDetails`), or null when none are saved. Seeds the payment fields and
+  /// selects External, as the web does.
+  final Future<Map<String, dynamic>?> Function()? loadSavedExternalPayment;
   @override
   Widget build(BuildContext context) {
     final theme = EnpTheme.from(Theme.of(context));
@@ -73,6 +80,7 @@ class EnpQuoteSheet extends StatelessWidget {
         onSend: onSend,
         bookingQuote: bookingQuote,
         loadDocumentTypes: loadDocumentTypes,
+        loadSavedExternalPayment: loadSavedExternalPayment,
       ),
     );
   }
@@ -84,10 +92,12 @@ class _QuoteForm extends StatefulWidget {
     required this.onSend,
     this.bookingQuote = false,
     this.loadDocumentTypes,
+    this.loadSavedExternalPayment,
   });
   final EnpRecord record;
   final bool bookingQuote;
   final Future<List<Map<String, dynamic>>> Function()? loadDocumentTypes;
+  final Future<Map<String, dynamic>?> Function()? loadSavedExternalPayment;
   final Future<void> Function(Map<String, dynamic>) onSend;
   @override
   State<_QuoteForm> createState() => _EnpQuoteSheetState();
@@ -149,6 +159,21 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   /// A consultation quote is refused by the server without the acknowledgment.
   bool get _needsAcknowledgment =>
       widget.record.isConsultation && !widget.bookingQuote;
+
+  /// How the client pays (direct payment): AltPayNet unless the lawyer picks External.
+  final QuotePaymentDraft _payment = QuotePaymentDraft();
+
+  /// Whether this quote asks how the client pays at all. Only a quote with something to
+  /// pay does, and a booking the client chose to pay in cash is settled in the room, so
+  /// it has no channel to choose (the web's `needsPaymentChannel`).
+  bool get _offersPaymentChannel =>
+      _total > 0 &&
+      !(widget.bookingQuote &&
+          widget.record.text('bookingPaymentMethod') == 'cash');
+
+  int get _total => _lines.isEmpty
+      ? (int.tryParse(_fee.text) ?? 0)
+      : _lines.fold<int>(0, (sum, line) => sum + _lineFee(line));
   String? _error;
   @override
   void initState() {
@@ -196,6 +221,18 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
     _recording = widget.record.flag('enpRecordingRequested');
     _admissionMode = widget.record.text('signerAdmissionMode', 'shared_room');
     if (widget.loadDocumentTypes != null && _lines.isNotEmpty) _loadTypes();
+    if (widget.loadSavedExternalPayment != null) _loadSavedPayment();
+  }
+
+  /// Prefills the direct payment fields from the profile. A failure only leaves them
+  /// empty: the lawyer can still type them, and AltPayNet needs nothing from here.
+  Future<void> _loadSavedPayment() async {
+    try {
+      final saved = await widget.loadSavedExternalPayment!();
+      if (mounted && saved != null) _payment.seed(saved);
+    } catch (_) {
+      // Nothing saved is the same as nothing to prefill.
+    }
   }
 
   Future<void> _loadTypes() async {
@@ -276,6 +313,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   void dispose() {
     _notes.dispose();
     _fee.dispose();
+    _payment.dispose();
     for (final l in _lines) {
       l.dispose();
     }
@@ -326,10 +364,23 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       );
       return;
     }
+    // Resolved before the form's own check, so a quote with both kinds of mistake shows
+    // them all at once.
+    final externalPayment = _offersPaymentChannel && _payment.external
+        ? _payment.resolve(context.l10n)
+        : null;
+    final paymentInvalid =
+        _offersPaymentChannel && _payment.external && externalPayment == null;
     if (!_form.currentState!.validate()) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(context.l10n.enpQuoteCheckFields)));
+      return;
+    }
+    if (paymentInvalid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.enpExtPayCheckDetails)),
+      );
       return;
     }
     if ((!widget.record.isConsultation && _lines.isEmpty) ||
@@ -400,6 +451,11 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         if (!widget.bookingQuote && widget.record.isConsultation)
           'consultationScheduledAt': _consultationAt.toUtc().toIso8601String(),
         'enpRecordingRequested': _offersRecording && _recording,
+        // Always sent, on both quote kinds: AltPayNet is the server's default, but saying
+        // so keeps a ₱0 or cash quote from inheriting anything. The details ride along
+        // only for External, and the server saves them for the next quote.
+        'paymentChannel': externalPayment == null ? 'altpaynet' : 'external',
+        'externalPayment': ?externalPayment,
         // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission
         // choice does not apply. Omitted keeps the review's existing mode
         // (`SendDocumentReviewQuoteSchema`), as it already is for a booking quote.
@@ -896,17 +952,17 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                         vertical: AppSpacing.md,
                       ),
                       child: Text(
-                        context.l10n.enpQuoteTotal(
-                          _lines.isEmpty
-                              ? (int.tryParse(_fee.text) ?? 0)
-                              : _lines.fold<int>(
-                                  0,
-                                  (sum, line) => sum + _lineFee(line),
-                                ),
-                        ),
+                        context.l10n.enpQuoteTotal(_total),
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
+                    if (_offersPaymentChannel) ...[
+                      EnpQuotePaymentChannel(
+                        draft: _payment,
+                        enabled: !_sending,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(

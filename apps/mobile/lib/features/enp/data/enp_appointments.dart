@@ -352,6 +352,49 @@ class EnpAppointmentsClient {
     );
   }
 
+  String _quotePaymentPath(String id) =>
+      '$base/appointments/${Uri.encodeComponent(id)}/booking-quote';
+
+  /// The details the lawyer last quoted a direct payment with, from `GET /profile/me`
+  /// (`externalPaymentDetails`, ENP only). Null when none are saved, so the quote sheet
+  /// starts on AltPayNet exactly as the web's does.
+  Future<Map<String, dynamic>?> savedExternalPayment() async {
+    final body = (await dio.get<Object?>('$base/profile/me')).data;
+    final saved = body is Map ? body['externalPaymentDetails'] : null;
+    return saved is Map ? Map<String, dynamic>.from(saved) : null;
+  }
+
+  /// The payment status of a sent quote. Its `externalPayment` summary is non-null only
+  /// when the quote was sent for direct payment.
+  Future<Map<String, dynamic>> quotePaymentStatus(String id) async =>
+      Map<String, dynamic>.from(
+        (await dio.get<Object?>('${_quotePaymentPath(id)}/payment')).data
+            as Map,
+      );
+
+  /// A short-lived signed link to the client's receipt, with its `mimeType` when known.
+  Future<Map<String, dynamic>> externalPaymentProof(String id) async =>
+      Map<String, dynamic>.from(
+        (await dio.get<Object?>(
+              '${_quotePaymentPath(id)}/external-payment/proof',
+            )).data
+            as Map,
+      );
+
+  Future<void> confirmExternalPayment(String id) async {
+    await dio.post<Object?>(
+      '${_quotePaymentPath(id)}/external-payment/confirm',
+      data: <String, dynamic>{},
+    );
+  }
+
+  Future<void> rejectExternalPayment(String id, String reason) async {
+    await dio.post<Object?>(
+      '${_quotePaymentPath(id)}/external-payment/reject',
+      data: {'reason': reason},
+    );
+  }
+
   Future<List<EnpRecord>> inPerson() async => mapList(
     (await dio.get<Object?>('$base/quicksign/in-person-sessions')).data,
   ).map(EnpRecord.new).toList();

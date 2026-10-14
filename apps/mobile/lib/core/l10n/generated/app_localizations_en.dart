@@ -9132,6 +9132,180 @@ class AppL10nEn extends AppL10n {
   String enpApptsLegalFields(String fields) {
     return 'Fields of law: $fields';
   }
+
+  @override
+  String get enpExtPayChannel => 'How will the client pay?';
+
+  @override
+  String get enpExtPayAltPayNetTitle => 'AltPayNet e-invoice';
+
+  @override
+  String get enpExtPayAltPayNetBody =>
+      'The client gets an e-Snapped invoice and payment is confirmed automatically.';
+
+  @override
+  String get enpExtPayExternalTitle => 'External (GCash, Maya, bank transfer)';
+
+  @override
+  String get enpExtPayExternalBody =>
+      'The client pays you directly and uploads proof. You confirm the payment.';
+
+  @override
+  String get enpExtPayMethodLabel => 'Payment method';
+
+  @override
+  String get enpExtPayMethodGcash => 'GCash';
+
+  @override
+  String get enpExtPayMethodMaya => 'Maya';
+
+  @override
+  String get enpExtPayMethodBank => 'Bank transfer';
+
+  @override
+  String get enpExtPayBankNameLabel => 'Bank name';
+
+  @override
+  String get enpExtPayBankNameHint => 'e.g. BDO';
+
+  @override
+  String get enpExtPayAccountNameLabel => 'Account name';
+
+  @override
+  String get enpExtPayAccountNumberLabel => 'Account number';
+
+  @override
+  String get enpExtPayAccountNumberHint => 'e.g. 0012-3456-7890';
+
+  @override
+  String get enpExtPayMobileNumberLabel => 'Mobile number';
+
+  @override
+  String get enpExtPayMobileNumberHint => '09XXXXXXXXX';
+
+  @override
+  String get enpExtPayInstructionsLabel =>
+      'Instructions for the client (optional)';
+
+  @override
+  String get enpExtPayInstructionsHint =>
+      'e.g. Put your booking name in the reference';
+
+  @override
+  String get enpExtPaySavedNote =>
+      'These details are saved for your next quote.';
+
+  @override
+  String get enpExtPayCheckDetails =>
+      'Check the payment details before sending';
+
+  @override
+  String get enpExtPayErrAccountName => 'Account name is required';
+
+  @override
+  String get enpExtPayErrAccountNameLong =>
+      'Account name must be 120 characters or fewer';
+
+  @override
+  String get enpExtPayErrAccountNumber => 'Account number is required';
+
+  @override
+  String get enpExtPayErrBankNumber =>
+      'Account number must be 4 to 30 digits (dashes allowed)';
+
+  @override
+  String get enpExtPayErrMobileNumber =>
+      'Mobile number must be in 09XXXXXXXXX format';
+
+  @override
+  String get enpExtPayErrBankName => 'Bank name is required for bank transfer';
+
+  @override
+  String get enpExtPayErrBankNameLong =>
+      'Bank name must be 120 characters or fewer';
+
+  @override
+  String get enpExtPayErrInstructionsLong =>
+      'Instructions must be 500 characters or fewer';
+
+  @override
+  String get enpExtPayCardTitle => 'Direct payment';
+
+  @override
+  String get enpExtPayBadgeSubmitted => 'Proof submitted';
+
+  @override
+  String get enpExtPayBadgeRejected => 'Waiting for new proof';
+
+  @override
+  String get enpExtPayBadgeWaiting => 'Waiting for payment';
+
+  @override
+  String get enpExtPayReferenceNo => 'Reference no.';
+
+  @override
+  String get enpExtPaySubmittedAt => 'Submitted';
+
+  @override
+  String get enpExtPayCheckAmount =>
+      'Check that the amount arrived in your account before confirming.';
+
+  @override
+  String get enpExtPayViewProof => 'View proof';
+
+  @override
+  String get enpExtPayConfirmPayment => 'Confirm payment';
+
+  @override
+  String get enpExtPayReject => 'Reject';
+
+  @override
+  String get enpExtPayConfirmed =>
+      'Payment confirmed, the appointment is booked';
+
+  @override
+  String get enpExtPayRejectTitle => 'Reject proof of payment';
+
+  @override
+  String get enpExtPayRejectBody =>
+      'Tell the client what\'s wrong so they can send a new proof.';
+
+  @override
+  String get enpExtPayReasonLabel => 'Reason';
+
+  @override
+  String get enpExtPayReasonRequired => 'Tell the client what is wrong.';
+
+  @override
+  String get enpExtPayReasonTooLong =>
+      'Keep the reason to 500 characters or fewer.';
+
+  @override
+  String get enpExtPayRejectConfirm => 'Reject proof';
+
+  @override
+  String get enpExtPayRejected =>
+      'The client was asked to upload a new proof of payment';
+
+  @override
+  String get enpExtPayCancel => 'Cancel';
+
+  @override
+  String get enpExtPayWaitingRejected =>
+      'You rejected the last proof. The client can upload a new one.';
+
+  @override
+  String get enpExtPayWaitingNone =>
+      'The client hasn\'t uploaded proof of payment yet.';
+
+  @override
+  String get enpExtPayProofTitle => 'Proof of payment';
+
+  @override
+  String get enpExtPayProofImageLabel => 'The client\'s proof of payment';
+
+  @override
+  String get enpExtPayProofUnavailable => 'The proof could not be loaded.';
 }
 
 /// The translations for English (`en_XA`).
@@ -18571,4 +18745,184 @@ class AppL10nEnXa extends AppL10nEn {
   String enpApptsLegalFields(String fields) {
     return '«Fîéļðš ôf ļáŵ: $fields ng ang»';
   }
+
+  @override
+  String get enpExtPayChannel => '«Ĥôŵ ŵîļļ ţĥé çļîéñţ páÿ? ng ang mga»';
+
+  @override
+  String get enpExtPayAltPayNetTitle => '«ÁļţPáÿÑéţ é-îñvôîçé ng ang mga»';
+
+  @override
+  String get enpExtPayAltPayNetBody =>
+      '«Ţĥé çļîéñţ ğéţš áñ é-Šñáppéð îñvôîçé áñð páÿméñţ îš çôñfîřméð áûţômáţîçáļļÿ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get enpExtPayExternalTitle =>
+      '«Éxţéřñáļ (ĞÇášĥ, Máÿá, báñķ ţřáñšféř) ng ang mga sa ay»';
+
+  @override
+  String get enpExtPayExternalBody =>
+      '«Ţĥé çļîéñţ páÿš ÿôû ðîřéçţļÿ áñð ûpļôáðš přôôf. Ÿôû çôñfîřm ţĥé páÿméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpExtPayMethodLabel => '«Páÿméñţ méţĥôð ng ang»';
+
+  @override
+  String get enpExtPayMethodGcash => '«ĞÇášĥ ng»';
+
+  @override
+  String get enpExtPayMethodMaya => '«Máÿá ng»';
+
+  @override
+  String get enpExtPayMethodBank => '«Báñķ ţřáñšféř ng ang»';
+
+  @override
+  String get enpExtPayBankNameLabel => '«Báñķ ñámé ng ang»';
+
+  @override
+  String get enpExtPayBankNameHint => '«é.ğ. BÐÔ ng ang»';
+
+  @override
+  String get enpExtPayAccountNameLabel => '«Áççôûñţ ñámé ng ang»';
+
+  @override
+  String get enpExtPayAccountNumberLabel => '«Áççôûñţ ñûmbéř ng ang»';
+
+  @override
+  String get enpExtPayAccountNumberHint => '«é.ğ. 0012-3456-7890 ng ang mga»';
+
+  @override
+  String get enpExtPayMobileNumberLabel => '«Môbîļé ñûmbéř ng ang»';
+
+  @override
+  String get enpExtPayMobileNumberHint => '«09XXXXXXXXX ng ang»';
+
+  @override
+  String get enpExtPayInstructionsLabel =>
+      '«Îñšţřûçţîôñš fôř ţĥé çļîéñţ (ôpţîôñáļ) ng ang mga sa ay»';
+
+  @override
+  String get enpExtPayInstructionsHint =>
+      '«é.ğ. Pûţ ÿôûř bôôķîñğ ñámé îñ ţĥé řéféřéñçé ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPaySavedNote =>
+      '«Ţĥéšé ðéţáîļš ářé šávéð fôř ÿôûř ñéxţ qûôţé. ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayCheckDetails =>
+      '«Çĥéçķ ţĥé páÿméñţ ðéţáîļš béfôřé šéñðîñğ ng ang mga sa ay»';
+
+  @override
+  String get enpExtPayErrAccountName => '«Áççôûñţ ñámé îš řéqûîřéð ng ang mga»';
+
+  @override
+  String get enpExtPayErrAccountNameLong =>
+      '«Áççôûñţ ñámé mûšţ bé 120 çĥářáçţéřš ôř féŵéř ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayErrAccountNumber =>
+      '«Áççôûñţ ñûmbéř îš řéqûîřéð ng ang mga»';
+
+  @override
+  String get enpExtPayErrBankNumber =>
+      '«Áççôûñţ ñûmbéř mûšţ bé 4 ţô 30 ðîğîţš (ðášĥéš áļļôŵéð) ng ang mga sa ay at ito»';
+
+  @override
+  String get enpExtPayErrMobileNumber =>
+      '«Môbîļé ñûmbéř mûšţ bé îñ 09XXXXXXXXX fôřmáţ ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayErrBankName =>
+      '«Báñķ ñámé îš řéqûîřéð fôř báñķ ţřáñšféř ng ang mga sa ay»';
+
+  @override
+  String get enpExtPayErrBankNameLong =>
+      '«Báñķ ñámé mûšţ bé 120 çĥářáçţéřš ôř féŵéř ng ang mga sa ay»';
+
+  @override
+  String get enpExtPayErrInstructionsLong =>
+      '«Îñšţřûçţîôñš mûšţ bé 500 çĥářáçţéřš ôř féŵéř ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayCardTitle => '«Ðîřéçţ páÿméñţ ng ang»';
+
+  @override
+  String get enpExtPayBadgeSubmitted => '«Přôôf šûbmîţţéð ng ang»';
+
+  @override
+  String get enpExtPayBadgeRejected => '«Ŵáîţîñğ fôř ñéŵ přôôf ng ang mga»';
+
+  @override
+  String get enpExtPayBadgeWaiting => '«Ŵáîţîñğ fôř páÿméñţ ng ang mga»';
+
+  @override
+  String get enpExtPayReferenceNo => '«Řéféřéñçé ñô. ng ang»';
+
+  @override
+  String get enpExtPaySubmittedAt => '«Šûbmîţţéð ng ang»';
+
+  @override
+  String get enpExtPayCheckAmount =>
+      '«Çĥéçķ ţĥáţ ţĥé ámôûñţ ářřîvéð îñ ÿôûř áççôûñţ béfôřé çôñfîřmîñğ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpExtPayViewProof => '«Vîéŵ přôôf ng ang»';
+
+  @override
+  String get enpExtPayConfirmPayment => '«Çôñfîřm páÿméñţ ng ang»';
+
+  @override
+  String get enpExtPayReject => '«Řéĵéçţ ng»';
+
+  @override
+  String get enpExtPayConfirmed =>
+      '«Páÿméñţ çôñfîřméð, ţĥé áppôîñţméñţ îš bôôķéð ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayRejectTitle => '«Řéĵéçţ přôôf ôf páÿméñţ ng ang mga»';
+
+  @override
+  String get enpExtPayRejectBody =>
+      '«Ţéļļ ţĥé çļîéñţ ŵĥáţ\'š ŵřôñğ šô ţĥéÿ çáñ šéñð á ñéŵ přôôf. ng ang mga sa ay at ito»';
+
+  @override
+  String get enpExtPayReasonLabel => '«Řéášôñ ng»';
+
+  @override
+  String get enpExtPayReasonRequired =>
+      '«Ţéļļ ţĥé çļîéñţ ŵĥáţ îš ŵřôñğ. ng ang mga sa»';
+
+  @override
+  String get enpExtPayReasonTooLong =>
+      '«Ķéép ţĥé řéášôñ ţô 500 çĥářáçţéřš ôř féŵéř. ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayRejectConfirm => '«Řéĵéçţ přôôf ng ang»';
+
+  @override
+  String get enpExtPayRejected =>
+      '«Ţĥé çļîéñţ ŵáš ášķéð ţô ûpļôáð á ñéŵ přôôf ôf páÿméñţ ng ang mga sa ay at ito»';
+
+  @override
+  String get enpExtPayCancel => '«Çáñçéļ ng»';
+
+  @override
+  String get enpExtPayWaitingRejected =>
+      '«Ÿôû řéĵéçţéð ţĥé ļášţ přôôf. Ţĥé çļîéñţ çáñ ûpļôáð á ñéŵ ôñé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get enpExtPayWaitingNone =>
+      '«Ţĥé çļîéñţ ĥášñ\'ţ ûpļôáðéð přôôf ôf páÿméñţ ÿéţ. ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayProofTitle => '«Přôôf ôf páÿméñţ ng ang»';
+
+  @override
+  String get enpExtPayProofImageLabel =>
+      '«Ţĥé çļîéñţ\'š přôôf ôf páÿméñţ ng ang mga sa»';
+
+  @override
+  String get enpExtPayProofUnavailable =>
+      '«Ţĥé přôôf çôûļð ñôţ bé ļôáðéð. ng ang mga sa»';
 }

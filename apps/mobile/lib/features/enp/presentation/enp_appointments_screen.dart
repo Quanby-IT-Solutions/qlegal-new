@@ -255,6 +255,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         builder: (_) => EnpQuoteSheet(
           record: row,
           loadDocumentTypes: () => _api.quoteDocumentTypes(row),
+          loadSavedExternalPayment: _api.savedExternalPayment,
           onSend: (body) async {
             await _api.reviewAction(row.id, 'send-quote', body);
           },
@@ -439,6 +440,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           bookingQuote: true,
           loadDocumentTypes: () =>
               _api.quoteDocumentTypes(row, bookingQuote: true),
+          loadSavedExternalPayment: _api.savedExternalPayment,
           onSend: (body) => _api.quoteSession(row.id, body),
         ),
       ),

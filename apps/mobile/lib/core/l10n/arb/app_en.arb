@@ -11766,5 +11766,213 @@
         "type": "String"
       }
     }
+  },
+  "enpExtPayChannel": "How will the client pay?",
+  "@enpExtPayChannel": {
+    "description": "Send quote form, direct payment: heading of the choice between AltPayNet e-invoice and paying the lawyer directly. Web copy."
+  },
+  "enpExtPayAltPayNetTitle": "AltPayNet e-invoice",
+  "@enpExtPayAltPayNetTitle": {
+    "description": "Send quote form: first payment channel option. Web copy."
+  },
+  "enpExtPayAltPayNetBody": "The client gets an e-Snapped invoice and payment is confirmed automatically.",
+  "@enpExtPayAltPayNetBody": {
+    "description": "Send quote form: explains the AltPayNet e-invoice channel. Web copy."
+  },
+  "enpExtPayExternalTitle": "External (GCash, Maya, bank transfer)",
+  "@enpExtPayExternalTitle": {
+    "description": "Send quote form: second payment channel option, the client pays the lawyer directly. Web copy."
+  },
+  "enpExtPayExternalBody": "The client pays you directly and uploads proof. You confirm the payment.",
+  "@enpExtPayExternalBody": {
+    "description": "Send quote form: explains the external payment channel. Web copy."
+  },
+  "enpExtPayMethodLabel": "Payment method",
+  "@enpExtPayMethodLabel": {
+    "description": "Send quote form, external payment: label of the method dropdown."
+  },
+  "enpExtPayMethodGcash": "GCash",
+  "@enpExtPayMethodGcash": {
+    "description": "Send quote form, external payment: GCash method. Brand name."
+  },
+  "enpExtPayMethodMaya": "Maya",
+  "@enpExtPayMethodMaya": {
+    "description": "Send quote form, external payment: Maya method. Brand name."
+  },
+  "enpExtPayMethodBank": "Bank transfer",
+  "@enpExtPayMethodBank": {
+    "description": "Send quote form, external payment: bank transfer method."
+  },
+  "enpExtPayBankNameLabel": "Bank name",
+  "@enpExtPayBankNameLabel": {
+    "description": "Send quote form, external payment: label of the bank name field (bank transfer only)."
+  },
+  "enpExtPayBankNameHint": "e.g. BDO",
+  "@enpExtPayBankNameHint": {
+    "description": "Send quote form, external payment: example in the bank name field."
+  },
+  "enpExtPayAccountNameLabel": "Account name",
+  "@enpExtPayAccountNameLabel": {
+    "description": "Send quote form, external payment: label of the account holder name field."
+  },
+  "enpExtPayAccountNumberLabel": "Account number",
+  "@enpExtPayAccountNumberLabel": {
+    "description": "Send quote form, external payment: label of the bank account number field."
+  },
+  "enpExtPayAccountNumberHint": "e.g. 0012-3456-7890",
+  "@enpExtPayAccountNumberHint": {
+    "description": "Send quote form, external payment: example in the bank account number field."
+  },
+  "enpExtPayMobileNumberLabel": "Mobile number",
+  "@enpExtPayMobileNumberLabel": {
+    "description": "Send quote form, external payment: label of the number field for GCash or Maya."
+  },
+  "enpExtPayMobileNumberHint": "09XXXXXXXXX",
+  "@enpExtPayMobileNumberHint": {
+    "description": "Send quote form, external payment: example in the GCash or Maya mobile number field."
+  },
+  "enpExtPayInstructionsLabel": "Instructions for the client (optional)",
+  "@enpExtPayInstructionsLabel": {
+    "description": "Send quote form, external payment: label of the free-text instructions field."
+  },
+  "enpExtPayInstructionsHint": "e.g. Put your booking name in the reference",
+  "@enpExtPayInstructionsHint": {
+    "description": "Send quote form, external payment: example in the instructions field."
+  },
+  "enpExtPaySavedNote": "These details are saved for your next quote.",
+  "@enpExtPaySavedNote": {
+    "description": "Send quote form, external payment: footer note. Web copy."
+  },
+  "enpExtPayCheckDetails": "Check the payment details before sending",
+  "@enpExtPayCheckDetails": {
+    "description": "Send quote form, external payment: snackbar when the payment details are invalid. Web copy."
+  },
+  "enpExtPayErrAccountName": "Account name is required",
+  "@enpExtPayErrAccountName": {
+    "description": "Send quote form, external payment: account name empty. Server rule, web words."
+  },
+  "enpExtPayErrAccountNameLong": "Account name must be 120 characters or fewer",
+  "@enpExtPayErrAccountNameLong": {
+    "description": "Send quote form, external payment: account name over 120 characters."
+  },
+  "enpExtPayErrAccountNumber": "Account number is required",
+  "@enpExtPayErrAccountNumber": {
+    "description": "Send quote form, external payment: number empty. Server rule, web words."
+  },
+  "enpExtPayErrBankNumber": "Account number must be 4 to 30 digits (dashes allowed)",
+  "@enpExtPayErrBankNumber": {
+    "description": "Send quote form, external payment: bank account number fails the server rule. Web words."
+  },
+  "enpExtPayErrMobileNumber": "Mobile number must be in 09XXXXXXXXX format",
+  "@enpExtPayErrMobileNumber": {
+    "description": "Send quote form, external payment: GCash or Maya number fails the server rule. Web words."
+  },
+  "enpExtPayErrBankName": "Bank name is required for bank transfer",
+  "@enpExtPayErrBankName": {
+    "description": "Send quote form, external payment: bank name empty on a bank transfer. Web words."
+  },
+  "enpExtPayErrBankNameLong": "Bank name must be 120 characters or fewer",
+  "@enpExtPayErrBankNameLong": {
+    "description": "Send quote form, external payment: bank name over 120 characters."
+  },
+  "enpExtPayErrInstructionsLong": "Instructions must be 500 characters or fewer",
+  "@enpExtPayErrInstructionsLong": {
+    "description": "Send quote form, external payment: instructions over 500 characters."
+  },
+  "enpExtPayCardTitle": "Direct payment",
+  "@enpExtPayCardTitle": {
+    "description": "Direct payment card on an ENP's quoted record: title. Web copy."
+  },
+  "enpExtPayBadgeSubmitted": "Proof submitted",
+  "@enpExtPayBadgeSubmitted": {
+    "description": "Direct payment card: badge when the client sent proof."
+  },
+  "enpExtPayBadgeRejected": "Waiting for new proof",
+  "@enpExtPayBadgeRejected": {
+    "description": "Direct payment card: badge after the lawyer rejected the last proof."
+  },
+  "enpExtPayBadgeWaiting": "Waiting for payment",
+  "@enpExtPayBadgeWaiting": {
+    "description": "Direct payment card: badge before any proof."
+  },
+  "enpExtPayReferenceNo": "Reference no.",
+  "@enpExtPayReferenceNo": {
+    "description": "Direct payment card: label of the payment reference the client typed."
+  },
+  "enpExtPaySubmittedAt": "Submitted",
+  "@enpExtPaySubmittedAt": {
+    "description": "Direct payment card: label of the date the proof was sent."
+  },
+  "enpExtPayCheckAmount": "Check that the amount arrived in your account before confirming.",
+  "@enpExtPayCheckAmount": {
+    "description": "Direct payment card: reminder above Confirm payment. Web copy."
+  },
+  "enpExtPayViewProof": "View proof",
+  "@enpExtPayViewProof": {
+    "description": "Direct payment card: button that opens the client's receipt."
+  },
+  "enpExtPayConfirmPayment": "Confirm payment",
+  "@enpExtPayConfirmPayment": {
+    "description": "Direct payment card: button that confirms the client paid."
+  },
+  "enpExtPayReject": "Reject",
+  "@enpExtPayReject": {
+    "description": "Direct payment card: button that opens the reject dialog."
+  },
+  "enpExtPayConfirmed": "Payment confirmed, the appointment is booked",
+  "@enpExtPayConfirmed": {
+    "description": "Direct payment card: snackbar after Confirm payment. Web copy without the dash."
+  },
+  "enpExtPayRejectTitle": "Reject proof of payment",
+  "@enpExtPayRejectTitle": {
+    "description": "Reject dialog: title. Web copy."
+  },
+  "enpExtPayRejectBody": "Tell the client what's wrong so they can send a new proof.",
+  "@enpExtPayRejectBody": {
+    "description": "Reject dialog: explains why a reason is needed. Web copy."
+  },
+  "enpExtPayReasonLabel": "Reason",
+  "@enpExtPayReasonLabel": {
+    "description": "Reject dialog: label of the reason field."
+  },
+  "enpExtPayReasonRequired": "Tell the client what is wrong.",
+  "@enpExtPayReasonRequired": {
+    "description": "Reject dialog: reason empty."
+  },
+  "enpExtPayReasonTooLong": "Keep the reason to 500 characters or fewer.",
+  "@enpExtPayReasonTooLong": {
+    "description": "Reject dialog: reason over 500 characters."
+  },
+  "enpExtPayRejectConfirm": "Reject proof",
+  "@enpExtPayRejectConfirm": {
+    "description": "Reject dialog: button that sends the rejection. Web copy."
+  },
+  "enpExtPayRejected": "The client was asked to upload a new proof of payment",
+  "@enpExtPayRejected": {
+    "description": "Direct payment card: snackbar after a rejection. Web copy."
+  },
+  "enpExtPayCancel": "Cancel",
+  "@enpExtPayCancel": {
+    "description": "Reject dialog: dismisses without rejecting."
+  },
+  "enpExtPayWaitingRejected": "You rejected the last proof. The client can upload a new one.",
+  "@enpExtPayWaitingRejected": {
+    "description": "Direct payment card: line while waiting for a new proof. Web copy."
+  },
+  "enpExtPayWaitingNone": "The client hasn't uploaded proof of payment yet.",
+  "@enpExtPayWaitingNone": {
+    "description": "Direct payment card: line before any proof. Web copy."
+  },
+  "enpExtPayProofTitle": "Proof of payment",
+  "@enpExtPayProofTitle": {
+    "description": "Proof viewer: title of the screen showing the client's receipt image."
+  },
+  "enpExtPayProofImageLabel": "The client's proof of payment",
+  "@enpExtPayProofImageLabel": {
+    "description": "Proof viewer: accessible label of the receipt image."
+  },
+  "enpExtPayProofUnavailable": "The proof could not be loaded.",
+  "@enpExtPayProofUnavailable": {
+    "description": "Proof viewer: shown when the receipt image fails to load."
   }
 }
