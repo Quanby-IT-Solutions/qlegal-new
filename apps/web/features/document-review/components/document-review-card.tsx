@@ -407,7 +407,8 @@ export function DocumentReviewCard({
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
 				<Button size="sm" variant="outline" onClick={() => onMessageClient(r)}>
-					Messages
+					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
+					QChat
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (
