@@ -138,6 +138,14 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
   /// quote, as the web does: it starts unticked each time the sheet opens.
   bool _acknowledged = false;
 
+  /// Whether this quote can ask for a recording at all (Sean, 6891c31f5). Not in person,
+  /// and **never on a consultation**: the server refuses to record one ("Server recording
+  /// is not used for consultation sessions"), so the switch was a promise nothing kept,
+  /// beside an acknowledgment in which the lawyer undertakes not to record.
+  bool get _offersRecording =>
+      widget.record.text('sessionMode') != 'in_person' &&
+      !widget.record.isConsultation;
+
   /// A consultation quote is refused by the server without the acknowledgment.
   bool get _needsAcknowledgment =>
       widget.record.isConsultation && !widget.bookingQuote;
@@ -391,8 +399,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
         // the time off the screen the client accepts the quote on.
         if (!widget.bookingQuote && widget.record.isConsultation)
           'consultationScheduledAt': _consultationAt.toUtc().toIso8601String(),
-        'enpRecordingRequested':
-            widget.record.text('sessionMode') != 'in_person' && _recording,
+        'enpRecordingRequested': _offersRecording && _recording,
         // Not on a consultation (PAL-80): one client and one lawyer, so the REN admission
         // choice does not apply. Omitted keeps the review's existing mode
         // (`SendDocumentReviewQuoteSchema`), as it already is for a booking quote.
@@ -862,7 +869,7 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    if (widget.record.text('sessionMode') != 'in_person')
+                    if (_offersRecording)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(context.l10n.enpQuoteRecordTitle),

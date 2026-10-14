@@ -73,10 +73,41 @@ void main() {
       final Rect fee = tester.getRect(
         find.widgetWithText(TextFormField, 'Consultation fee (PHP)'),
       );
-      final Rect next = tester.getRect(find.byType(SwitchListTile));
+      // The notes field, now that a consultation offers no recording switch (6891c31f5).
+      final Rect next = tester.getRect(
+        find.widgetWithText(TextFormField, 'Notes to client (optional)'),
+      );
       expect(next.top - fee.bottom, greaterThanOrEqualTo(AppSpacing.md));
     },
   );
+
+  testWidgets(
+    'a consultation quote offers no recording and asks for none (6891c31f5)',
+    (WidgetTester tester) async {
+      Map<String, dynamic>? body;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppL10n.localizationsDelegates,
+          supportedLocales: AppL10n.supportedLocales,
+          home: EnpQuoteSheet(
+            record: record(purpose: 'consultation'),
+            onSend: (Map<String, dynamic> value) async => body = value,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Record session'), findsNothing);
+      await send(tester);
+      expect(body?['enpRecordingRequested'], isFalse);
+    },
+  );
+
+  testWidgets('a remote notarisation quote still offers recording', (
+    WidgetTester tester,
+  ) async {
+    await pumpSheet(tester, record(purpose: 'notarization'));
+    expect(find.text('Record session'), findsOneWidget);
+  });
 
   testWidgets(
     'PAL80-T03: a remote notarisation still offers signer admission',
