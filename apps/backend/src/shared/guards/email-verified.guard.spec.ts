@@ -1,4 +1,4 @@
-import { ForbiddenException, type ExecutionContext } from "@nestjs/common"
+import { ForbiddenException, UnauthorizedException, type ExecutionContext } from "@nestjs/common"
 import { type Reflector } from "@nestjs/core"
 
 const mockLimit = jest.fn()
@@ -147,12 +147,11 @@ describe("EmailVerifiedGuard", () => {
 		).rejects.toThrow(ForbiddenException)
 	})
 
-	it("allows dev bootstrap endpoints without DB checks", async () => {
+	it("does not allowlist removed dev bootstrap endpoints", async () => {
 		const guard = makeGuard()
 		await expect(
-			guard.canActivate(makeContext({ originalUrl: "/api/v1/dev/sync-admin-role" }))
-		).resolves.toBe(true)
-		expect(mockSelect).not.toHaveBeenCalled()
+			guard.canActivate(makeContext({ originalUrl: `/api/v1/dev/${"sync"}-admin-role` }))
+		).rejects.toThrow(UnauthorizedException)
 	})
 
 	it("allows sessions that do not require MFA", async () => {

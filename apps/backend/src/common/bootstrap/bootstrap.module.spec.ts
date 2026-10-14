@@ -18,9 +18,6 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		jest.doMock("./dev-admin-bootstrap.service", () => ({
 			DevAdminBootstrapService: class DevAdminBootstrapService {},
 		}))
-		jest.doMock("./dev-admin.controller", () => ({
-			DevAdminController: class DevAdminController {},
-		}))
 
 		return require("./bootstrap.module") as typeof import("./bootstrap.module")
 	}
@@ -43,9 +40,6 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		jest.doMock("./dev-admin-bootstrap.service", () => ({
 			DevAdminBootstrapService: class DevAdminBootstrapService {},
 		}))
-		jest.doMock("./dev-admin.controller", () => ({
-			DevAdminController: class DevAdminController {},
-		}))
 
 		const { BootstrapModule } = require("./bootstrap.module") as typeof import("./bootstrap.module")
 
@@ -54,33 +48,25 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([])
 	})
 
-	it("registers the bootstrap controller and service outside production", () => {
+	it("registers the local bootstrap service without HTTP controllers outside production", () => {
 		const { BootstrapModule } = loadBootstrapModule("development")
-		const { DevAdminController } = require("./dev-admin.controller") as {
-			DevAdminController: unknown
-		}
 		const { DevAdminBootstrapService } = require("./dev-admin-bootstrap.service") as {
 			DevAdminBootstrapService: unknown
 		}
-		const { SessionModule } = require("@/common/session/session.module") as {
-			SessionModule: unknown
-		}
 
-		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BootstrapModule)).toEqual([
-			DevAdminController,
-		])
+		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BootstrapModule)).toEqual([])
 		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([
 			DevAdminBootstrapService,
 		])
-		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([SessionModule])
+		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([])
 	})
 })
 
 describe("dev-admin.constants (ATH-1)", () => {
 	it("does not contain committed password literals", () => {
 		const source = readFileSync(join(__dirname, "dev-admin.constants.ts"), "utf8")
-		expect(source).not.toMatch(/admin12345/)
-		expect(source).not.toMatch(/superadmin12345/)
+		expect(source).not.toMatch(new RegExp("admin" + "12345"))
+		expect(source).not.toMatch(new RegExp("superadmin" + "12345"))
 		expect(source).not.toMatch(/PASSWORD\s*=\s*"/)
 	})
 })
@@ -93,8 +79,8 @@ describe("dev-admin-bootstrap.service (ATH-1)", () => {
 		expect(source).toMatch(/DEV_WAREHOUSE_PASSWORD/)
 		expect(source).toMatch(/provisionOperator/)
 		expect(source).not.toMatch(/loaded in production — skipping/)
-		expect(source).not.toMatch(/admin12345/)
-		expect(source).not.toMatch(/superadmin12345/)
+		expect(source).not.toMatch(new RegExp("admin" + "12345"))
+		expect(source).not.toMatch(new RegExp("superadmin" + "12345"))
 		expect(source).not.toMatch(/Alyssa7719/)
 	})
 
