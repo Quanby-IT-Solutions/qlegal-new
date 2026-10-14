@@ -65,7 +65,9 @@ export function BookingQuotePaymentContent({
 	})
 	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
-	const einvoiceMode = Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice)
+	const externalMode = Boolean(paymentStatus?.externalPayment)
+	const einvoiceMode =
+		!externalMode && Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice)
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -123,7 +125,7 @@ export function BookingQuotePaymentContent({
 						<div className="flex items-center gap-2 rounded-lg border p-3">
 							<RadioGroupItem value="online" id={`${idPrefix}-online`} />
 							<Label htmlFor={`${idPrefix}-online`} className="cursor-pointer font-normal">
-								Pay online through the e-invoice
+								{externalMode ? "Pay your notary directly online" : "Pay online through the e-invoice"}
 							</Label>
 						</div>
 						<div className="flex items-center gap-2 rounded-lg border p-3">
@@ -181,7 +183,9 @@ export function BookingQuotePaymentContent({
 					</Button>
 				) : showOnlineFlow ? (
 					<p className="text-muted-foreground self-center text-xs">
-						Pay the e-invoice sent to your email to confirm
+						{externalMode
+							? "Upload your proof of payment so your notary can confirm"
+							: "Pay the e-invoice sent to your email to confirm"}
 					</p>
 				) : null}
 			</div>

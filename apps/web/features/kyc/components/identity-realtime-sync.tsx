@@ -8,11 +8,11 @@ import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	IDENTITY_DUPLICATE_BLOCKED_BANNER_MESSAGE,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 } from "@/features/kyc/lib/identity-reverification-copy"
-import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC query key inference gap
 const api = orpc as any

@@ -31,6 +31,8 @@ import { orpcClient } from "@/services/orpc/client"
 
 import "@/features/home/landing-brand.css"
 
+import { brand } from "@/core/brand/brand"
+
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
 const TERMS_HREF = "/terms-of-use" as Route
@@ -201,7 +203,7 @@ export function TalkToSalesContent() {
 						<span className="hidden sm:inline">Back</span>
 					</button>
 					<div className="bg-border hidden h-4 w-px sm:block" />
-					<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" className="truncate" />
+					<Logo href={"/" as Route} text={brand.name} size="sm" className="truncate" />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -211,7 +213,7 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get NotarioPH by QLegal
+						Get {brand.name}
 					</Link>
 					<div className="border-border/70 bg-muted/50 rounded-full border p-0.5">
 						<ThemeSwitcher />
@@ -238,8 +240,8 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore NotarioPH by QLegal demos,
-								enterprise plans, integrations and customized solutions.
+								requirements and our team will help you explore {brand.name} demos, enterprise
+								plans, integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
@@ -597,7 +599,7 @@ export function TalkToSalesContent() {
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
 						<p className="max-w-sm text-sm leading-relaxed text-white/90">
-							Talk with NotarioPH by QLegal about enterprise notarization, ENP workflows, and secure
+							Talk with {brand.name} about enterprise notarization, ENP workflows, and secure
 							integrations for your organization.
 						</p>
 					</div>

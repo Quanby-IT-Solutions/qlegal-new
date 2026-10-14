@@ -20,7 +20,11 @@ export type NotarialFormFields = {
 	mcleNumber: string
 	mcleDate: string
 	officeAddress: string
+	/** Where the commission lets this ENP notarize, e.g. "Makati City, Metro Manila". */
+	commissionArea: string
 	ulasCompliance: string
+	ulasNote: string
+	ulasDate: string
 }
 
 export type NotarialFormField = keyof NotarialFormFields
@@ -42,7 +46,10 @@ export const NOTARIAL_FIELD_DOM_IDS: Record<NotarialFormField, string> = {
 	mcleNumber: "nc-mcle",
 	mcleDate: "nc-mcle-date",
 	officeAddress: "nc-office",
+	commissionArea: "nc-commission-area",
 	ulasCompliance: "nc-ulas",
+	ulasNote: "nc-ulas-note",
+	ulasDate: "nc-ulas-date",
 }
 
 const API_TO_FORM_FIELD: Partial<Record<NotarialCredentialField, NotarialFormField>> = {
@@ -66,7 +73,10 @@ function formToCredentialInput(form: NotarialFormFields): NotarialCredentialInpu
 		mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber,
 		mcleDate: form.mcleDate,
 		officeAddress: form.officeAddress,
+		commissionArea: form.commissionArea,
 		ulasCompliance: form.ulasCompliance,
+		ulasNote: form.ulasNote,
+		ulasDate: form.ulasDate,
 	}
 }
 
@@ -84,6 +94,11 @@ export function getNotarialFormFieldErrors(
 		errors[formField] = issue.message
 	}
 
+	if (!form.ibpChapter.trim()) {
+		// Every lawyer belongs to a chapter, and the certificate prints it beside the IBP
+		// number — a blank one is a gap on a notarized document, not an optional detail.
+		errors.ibpChapter ??= "Member of IBP chapter is required (e.g. Albay Chapter)."
+	}
 	if (form.mcleStatus === "practicing" && !form.mcleNumber.trim()) {
 		errors.mcleNumber ??= "MCLE compliance no. is required (e.g. VIII-0012345)."
 	}

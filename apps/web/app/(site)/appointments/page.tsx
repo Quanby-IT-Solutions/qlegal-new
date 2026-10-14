@@ -33,10 +33,10 @@ export default async function AppointmentsPage() {
 		<div className="w-full space-y-4">
 			<PageHeader
 				title="Appointments"
-				description="Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
+				description="Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
 				// description={
 				// 	moduleEnabled
-				// 		? "Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
+				// 		? "Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
 				// 		: "Appointments are temporarily paused on this platform."
 				// }
 				// actions={

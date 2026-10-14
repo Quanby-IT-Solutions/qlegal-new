@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
@@ -9,6 +9,7 @@ import type {
 	TokenApplyToQuoteResult,
 	TokenBalance,
 	TokenLedgerEntry,
+	TokenPurchaseChannel,
 	TokenPurchaseStatus,
 	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
@@ -78,6 +79,10 @@ import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
+import {
+	EXTERNAL_TOKEN_PURCHASE_BRAND_LABEL,
+	externalTokenPurchaseSummary,
+} from "./lib/external-token-purchase-state"
 import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import {
 	defaultSessionSignerRoles,
@@ -107,7 +112,7 @@ type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type TokenLedgerRow = typeof clientTokenLedger.$inferSelect
 
 export const SESSION_QREDIT_REDEEM_FAILED_MESSAGE =
-	"Not enough Qredits on your Billeroo account to complete this session. Buy Qredits, then end the session again."
+	"Not enough Qredits on your Billeroo account to complete this session. Increase Qredits, then end the session again."
 
 export const SPEND_QREDIT_REDEEM_FAILED_MESSAGE =
 	"Not enough approved Qredits on your Billeroo account. Purchases still pending approval can't be used yet."
@@ -546,7 +551,12 @@ export class TokensService {
 
 	async createPurchase(
 		ctx: QlegalSessionContext | null,
-		input: { amountPhp: number; paymentOptionCode?: string; acknowledgedSupplement?: true }
+		input: {
+			amountPhp: number
+			paymentOptionCode?: string
+			acknowledgedSupplement?: true
+			channel?: TokenPurchaseChannel
+		}
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -568,6 +578,15 @@ export class TokensService {
 			})
 		}
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+
+		if (input.channel === "external") {
+			return this.createExternalPurchase(ctx.userId, {
+				amountPhp,
+				tokensToCredit,
+				workspaceSubOrgId: purchaseWorkspaceSubOrgId,
+			})
+		}
+
 		const devSkip = meetingPaymentDevSkipConfigured()
 		const useBilleroo = this.billeroo.isConfigured()
 
@@ -586,6 +605,7 @@ export class TokensService {
 					and(
 						eq(paymentIntents.userId, ctx.userId),
 						eq(paymentIntents.purpose, "token_purchase"),
+						ne(paymentIntents.provider, "external"),
 						inArray(paymentIntents.status, ["pending", "processing"])
 					)
 				)
@@ -686,6 +706,7 @@ export class TokensService {
 					and(
 						eq(paymentIntents.userId, ctx.userId),
 						eq(paymentIntents.purpose, "token_purchase"),
+						ne(paymentIntents.provider, "external"),
 						inArray(paymentIntents.status, ["pending", "processing"])
 					)
 				)
@@ -799,6 +820,7 @@ export class TokensService {
 				and(
 					eq(paymentIntents.userId, ctx.userId),
 					eq(paymentIntents.purpose, "token_purchase"),
+					ne(paymentIntents.provider, "external"),
 					inArray(paymentIntents.status, ["pending", "processing"])
 				)
 			)
@@ -923,6 +945,13 @@ export class TokensService {
 			if (synced) row = synced
 		}
 
+		return this.purchaseStatusForRow(ctx, row)
+	}
+
+	async purchaseStatusForRow(
+		ctx: QlegalSessionContext,
+		row: PaymentIntentRow
+	): Promise<TokenPurchaseStatus> {
 		const meta = paymentMetadata(row)
 		const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
@@ -944,6 +973,91 @@ export class TokensService {
 			tokenDebt: balance?.tokenDebt,
 			billerooInvoiceReference: meta.billerooInvoiceReference,
 			billerooPaymentEmail: meta.billerooPaymentEmail,
+			externalPayment: externalTokenPurchaseSummary(row),
+		}
+	}
+
+	/** Pushes `tokens:balance-updated` so the ENP's Buy Qredits dialog refetches the purchase. */
+	async emitPurchaseUpdate(intent: PaymentIntentRow): Promise<void> {
+		const workspaceSubOrgId = await this.workspaceFromIntentMetadata(intent)
+		const wallet = await this.loadWalletState(intent.userId, workspaceSubOrgId)
+		this.emitBalance(intent.userId, wallet.availableTokens, wallet.tokenDebt, {
+			paymentIntentId: intent.id,
+		})
+	}
+
+	/** Bank transfer to Quanby: a pending intent the ENP attaches proof to; a super admin confirms. */
+	private async createExternalPurchase(
+		userId: string,
+		input: { amountPhp: number; tokensToCredit: number; workspaceSubOrgId: string }
+	): Promise<CreateTokenPurchaseResult> {
+		const [underReview] = await db
+			.select({ id: paymentIntents.id })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, "token_purchase"),
+					eq(paymentIntents.provider, "external"),
+					eq(paymentIntents.status, "processing")
+				)
+			)
+			.limit(1)
+		if (underReview) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Your previous bank transfer is still being reviewed by Quanby. You can buy more once it's confirmed.",
+			})
+		}
+
+		const now = new Date()
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, "token_purchase"),
+					eq(paymentIntents.provider, "external"),
+					eq(paymentIntents.status, "pending")
+				)
+			)
+
+		const [intent] = await db
+			.insert(paymentIntents)
+			.values({
+				userId,
+				amount: input.amountPhp,
+				currency: "PHP",
+				status: "pending",
+				description: `Token purchase · ${input.tokensToCredit} tokens (bank transfer)`,
+				purpose: "token_purchase",
+				provider: "external",
+				metadata: {
+					tokensToCredit: input.tokensToCredit,
+					workspaceSubOrgId: input.workspaceSubOrgId,
+					paymentBrandLabel: EXTERNAL_TOKEN_PURCHASE_BRAND_LABEL,
+				},
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!intent) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
+		}
+
+		return {
+			paymentIntentId: intent.id,
+			checkoutUrl: null,
+			tokensToCredit: input.tokensToCredit,
+			amountPhp: input.amountPhp,
+			status: intent.status,
+			qrCode: null,
+			selectedPaymentBrand: EXTERNAL_TOKEN_PURCHASE_BRAND_LABEL,
+			tlpeTestMode: false,
+			billerooInvoiceReference: null,
+			billerooPaymentEmail: null,
+			externalPayment: externalTokenPurchaseSummary(intent),
 		}
 	}
 
@@ -1386,7 +1500,7 @@ export class TokensService {
 				if (before.availableTokens < 1) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
-							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+							"You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 
@@ -1398,7 +1512,7 @@ export class TokensService {
 				if (applied.addedToDebt > 0) {
 					throw new ORPCError("BAD_REQUEST", {
 						message:
-							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+							"You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 

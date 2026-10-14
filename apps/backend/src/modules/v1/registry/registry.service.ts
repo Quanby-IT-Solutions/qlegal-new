@@ -4549,6 +4549,13 @@ export class RegistryService {
 		return this.pickCanonicalRegistryActRow(matches)
 	}
 
+	async hasRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<boolean> {
+		return Boolean(await this.findRegistryActForAppointmentDocument(appointmentId, documentFileId))
+	}
+
 	/**
 	 * Match a registry act to one meeting document on an appointment.
 	 * Never reuse another document's act — multi-document REN/IEN meetings must get one act per file.

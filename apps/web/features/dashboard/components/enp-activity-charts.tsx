@@ -28,20 +28,28 @@ import {
 	type ChartConfig,
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
+import { brand } from "@/core/brand/brand"
+import { alpha, mix } from "@/core/brand/color"
 
-/** Explicit NotarioPH by QLegal brand colors for Recharts (gold / red / white / navy / royal). */
+/**
+ * Chart colours, from the brand this build serves (`SET-3`).
+ *
+ * Recharts takes colour strings in JS, not CSS variables, so these cannot ride on the
+ * theme tokens — they read the same kit the stylesheet does.
+ */
+const P = brand.palette
 const C = {
-	gold: "#eef1f6",
-	goldSoft: "#f5f7fb",
-	red: "#d71920",
-	redSoft: "#d43a3e",
-	royal: "#2f6bff",
-	royalSoft: "#6b93ff",
-	navy: "#0b2a68",
-	white: "#ffffff",
+	gold: P.gold,
+	goldSoft: P.goldSoft,
+	red: P.red,
+	redSoft: mix(P.red, P.white, 0.12),
+	royal: P.royal,
+	royalSoft: P.royalSoft,
+	navy: P.navy,
+	white: P.white,
 	slate: "#94a3b8",
-	mutedTrack: "rgba(47, 107, 255, 0.14)",
-	mutedTrackLight: "rgba(11, 42, 104, 0.12)",
+	mutedTrack: alpha(P.royal, 0.14),
+	mutedTrackLight: alpha(P.navy, 0.12),
 } as const
 
 /** Light → royal blue accents; dark → gold accents. */

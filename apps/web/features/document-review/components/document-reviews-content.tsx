@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
+import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -30,6 +31,12 @@ import {
 	type BookingQuotePaymentReturnSynced,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	matchesPurposeTab,
+	PURPOSE_TABS,
+	shouldShowPurposeTabs,
+	type PurposeTab,
+} from "@/features/document-review/lib/review-purpose-tabs"
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { EnpSendQuoteDemoDialog } from "@/features/guided-tours/components/enp-send-quote-demo-dialog"
@@ -86,8 +93,15 @@ const TAB_ORDER: { key: StatusTab; label: string; enpOnly?: boolean }[] = [
 	{ key: "pending", label: "Pending", enpOnly: true },
 	{ key: "quote_sent", label: "Quoted" },
 	{ key: "approved", label: "Approved" },
-	{ key: "rejected", label: "Rejected" },
-	{ key: "declined", label: "Declined" },
+	/**
+	 * One tab for every way an upload stops.
+	 *
+	 * `rejected` meant the assigned ENP turned the upload down and `declined` meant the
+	 * client turned the quote down — different actors, same outcome. Since the exclusive
+	 * approval flow (2026-09-23) neither is written: both paths release the upload back to
+	 * the open pool. What is left is rows from before that date, and three tabs asking the
+	 * reader to know distinctions the product stopped making.
+	 */
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
@@ -95,6 +109,13 @@ function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab):
 	if (tab === "all") return true
 	if (tab === "for_approval") {
 		return request.status === "open" || request.status === "pending"
+	}
+	if (tab === "cancelled") {
+		return (
+			request.status === "cancelled" ||
+			request.status === "rejected" ||
+			request.status === "declined"
+		)
 	}
 	return request.status === tab
 }
@@ -167,11 +188,20 @@ export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
 	showEnpIenDemo = false,
 	asPrincipal = false,
+	purpose,
 }: {
 	showBookNotarizationActions?: boolean
 	showEnpIenDemo?: boolean
 	/** Show only the viewer's own uploads with principal actions, even when the viewer is an ENP. */
 	asPrincipal?: boolean
+	/**
+	 * Which service this list is for, when a tab has already chosen.
+	 *
+	 * The Notarizations and Consultations tabs mount this component with one each; left
+	 * unset — the notary's own queue at /document-reviews — the list carries its own filter
+	 * instead.
+	 */
+	purpose?: PurposeTab
 }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
@@ -196,6 +226,8 @@ export function DocumentReviewsContent({
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 
 	const [activeTab, setActiveTab] = React.useState<StatusTab>("all")
+	const [ownPurposeTab, setOwnPurposeTab] = React.useState<PurposeTab>("all")
+	const purposeTab = purpose ?? ownPurposeTab
 	const [quoteTarget, setQuoteTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [reviewQuoteTarget, setReviewQuoteTarget] = React.useState<DocumentReviewRequest | null>(
 		null
@@ -347,9 +379,16 @@ export function DocumentReviewsContent({
 		})
 	}, [isEnp])
 
+	// Service first, then status: the status counts have to describe the list you are looking
+	// at, not the one you would see if you switched service.
+	const purposeScopedRequests = React.useMemo(
+		() => dateScopedRequests.filter(r => matchesPurposeTab(r, purposeTab)),
+		[dateScopedRequests, purposeTab]
+	)
+
 	const counts = React.useMemo(() => {
 		const c: Record<StatusTab, number> = {
-			all: dateScopedRequests.length,
+			all: purposeScopedRequests.length,
 			for_approval: 0,
 			open: 0,
 			pending: 0,
@@ -359,12 +398,14 @@ export function DocumentReviewsContent({
 			declined: 0,
 			cancelled: 0,
 		}
-		for (const r of dateScopedRequests) {
+		for (const r of purposeScopedRequests) {
 			if (r.status === "open" || r.status === "pending") c.for_approval++
-			c[r.status]++
+			// Legacy `rejected` / `declined` rows count under the one tab that shows them, or
+			// the badge beside "Cancelled" reads lower than the list beneath it.
+			c[r.status === "rejected" || r.status === "declined" ? "cancelled" : r.status]++
 		}
 		return c
-	}, [dateScopedRequests])
+	}, [purposeScopedRequests])
 
 	const visibleTabs = React.useMemo(
 		() =>
@@ -380,9 +421,14 @@ export function DocumentReviewsContent({
 		if (isFirmEnp && activeTab === "open") setActiveTab("all")
 	}, [isFirmEnp, activeTab])
 
+	const showPurposeTabs = React.useMemo(
+		() => !purpose && shouldShowPurposeTabs(dateScopedRequests, { consultationsOnly }),
+		[consultationsOnly, dateScopedRequests, purpose]
+	)
+
 	const filtered = React.useMemo(
-		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
-		[dateScopedRequests, activeTab]
+		() => purposeScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),
+		[purposeScopedRequests, activeTab]
 	)
 
 	async function cancelRequest(id: string) {
@@ -425,6 +471,38 @@ export function DocumentReviewsContent({
 					<PrincipalPayQuoteDemoDialog />
 				</>
 			) : null}
+			{/*
+			 * Which service, above which status.
+			 *
+			 * Hidden for a lawyer account, whose list is consultations and nothing else, and
+			 * for anyone who has only ever asked for one of the two — a filter with one real
+			 * option is furniture.
+			 */}
+			{showPurposeTabs ? (
+				<div
+					role="tablist"
+					aria-label="Service"
+					className="bg-muted/60 mb-3 inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg p-1"
+				>
+					{PURPOSE_TABS.map(t => (
+						<button
+							key={t.key}
+							type="button"
+							role="tab"
+							aria-selected={purposeTab === t.key}
+							onClick={() => setOwnPurposeTab(t.key)}
+							className={cn(
+								"rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+								purposeTab === t.key
+									? "bg-background text-foreground shadow-sm"
+									: "text-muted-foreground hover:text-foreground"
+							)}
+						>
+							{t.label}
+						</button>
+					))}
+				</div>
+			) : null}
 			<Tabs value={activeTab} onValueChange={v => setActiveTab(v as StatusTab)} className="w-full">
 				{isEnp ? (
 					<DocumentReviewDateFilterBar
@@ -466,7 +544,11 @@ export function DocumentReviewsContent({
 						/>
 					</div>
 					<div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
-						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
+						{showBookNotarizationActions && !isEnp ? (
+							<BookNotarizationPageActions
+								purpose={purpose === "consultation" ? "consultation" : "notarization"}
+							/>
+						) : null}
 						<div className="hidden sm:block">
 							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
 						</div>
@@ -490,7 +572,15 @@ export function DocumentReviewsContent({
 											activeTab === "all"
 												? ""
 												: `${TAB_ORDER.find(t => t.key === activeTab)?.label?.toLowerCase() ?? activeTab} `
-										}review requests yet.`}
+										}${
+											// Under a service tab, say which one is empty — "no review requests yet"
+											// on the Consultations tab reads as if the whole page were empty.
+											purpose === "consultation"
+												? "consultations"
+												: purpose === "notarization"
+													? "notarizations"
+													: "review requests"
+										} yet.`}
 						</div>
 					) : (
 						<div

@@ -4,6 +4,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	formatEnpTin,
+	normalizeEnpServices,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
@@ -111,6 +112,8 @@ function mapEnpNotarialSealProfileFields(
 		| "mclePeriod"
 		| "mcleDate"
 		| "ulasCompliance"
+		| "ulasNote"
+		| "ulasDate"
 	>
 ) {
 	return {
@@ -123,6 +126,8 @@ function mapEnpNotarialSealProfileFields(
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
 		ulasCompliance: enp.ulasCompliance ?? null,
+		ulasNote: enp.ulasNote ?? null,
+		ulasDate: calendarYmdFromDate(enp.ulasDate ?? undefined),
 	}
 }
 
@@ -838,9 +843,11 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				legalSpecializations: enpRow.legalSpecializations ?? [],
+				servicesProvided: enpRow.servicesProvided ?? [],
 				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
 				vatRegistrationType: enpRow.vatRegistrationType,
 				tin: enpRow.tin ?? null,
+				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -877,6 +884,8 @@ export class AuthProfileService {
 							mclePeriod: null,
 							mcleDate: null,
 							ulasCompliance: null,
+							ulasNote: null,
+							ulasDate: null,
 						}
 			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -913,6 +922,7 @@ export class AuthProfileService {
 				residentialBarangay: enpInProgress ? null : (clientRow.barangay ?? null),
 				residentialCityProvince: enpInProgress ? null : (clientRow.cityProvince ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
+				servicesProvided: enpRow?.servicesProvided ?? [],
 				// Always surface the client workspace KYC while role is still `client`.
 				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
 				// not via this badge / client booking gates.
@@ -999,6 +1009,7 @@ export class AuthProfileService {
 			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
+			servicesProvided: [],
 			identityStatus: "unverified",
 			...dailyLiveness,
 			certificateStatus: "none",
@@ -1438,6 +1449,12 @@ export class AuthProfileService {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
 			}
+			if (data.ulasNote !== undefined) {
+				enpPatch.ulasNote = data.ulasNote.trim() || null
+			}
+			if (data.ulasDate !== undefined) {
+				enpPatch.ulasDate = parseOptionalProfileDate(data.ulasDate, "ULAS date")
+			}
 			if (data.ulasCompliance !== undefined) {
 				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
 				dirty = true
@@ -1445,6 +1462,9 @@ export class AuthProfileService {
 			if (data.residentialAddress !== undefined) {
 				enpPatch.homeStreet = data.residentialAddress || null
 				dirty = true
+			}
+			if (data.servicesProvided !== undefined) {
+				enpPatch.servicesProvided = normalizeEnpServices(data.servicesProvided)
 			}
 			if (data.legalSpecializations !== undefined) {
 				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)

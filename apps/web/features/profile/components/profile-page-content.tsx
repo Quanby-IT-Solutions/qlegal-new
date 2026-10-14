@@ -12,6 +12,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -36,6 +37,7 @@ import {
 	isLawyerAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
@@ -52,7 +54,9 @@ import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
 import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
+import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
+import { EnpServicesProvidedCard } from "./enp-services-provided-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
@@ -121,10 +125,13 @@ type ProfileFormState = {
 	mcleNumber: string
 	mcleDate: string
 	officeAddress: string
+	commissionArea: string
 	residentialAddress: string
 	residentialBarangay: string
 	residentialCityProvince: string
 	ulasCompliance: string
+	ulasNote: string
+	ulasDate: string
 }
 
 type ProfileSkeletonVariant = "principal" | "enp"
@@ -154,7 +161,10 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 	"mcleNumber",
 	"mcleDate",
 	"officeAddress",
+	"commissionArea",
 	"ulasCompliance",
+	"ulasNote",
+	"ulasDate",
 ]
 
 function emptyProfileForm(): ProfileFormState {
@@ -177,10 +187,13 @@ function emptyProfileForm(): ProfileFormState {
 		mcleNumber: "",
 		mcleDate: "",
 		officeAddress: "",
+		commissionArea: "",
 		residentialAddress: "",
 		residentialBarangay: "",
 		residentialCityProvince: "",
 		ulasCompliance: "",
+		ulasNote: "",
+		ulasDate: "",
 	}
 }
 
@@ -204,10 +217,13 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		mcleNumber: profile.mcleNumber ?? "",
 		mcleDate: profile.mcleDate ?? "",
 		officeAddress: profile.officeAddress ?? "",
+		commissionArea: profile.commissionArea ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
 		residentialBarangay: profile.residentialBarangay ?? "",
 		residentialCityProvince: profile.residentialCityProvince ?? "",
 		ulasCompliance: profile.ulasCompliance ?? "",
+		ulasNote: profile.ulasNote ?? "",
+		ulasDate: profile.ulasDate ?? "",
 	}
 }
 
@@ -325,6 +341,11 @@ export function ProfilePageContent({
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
 	const requireUlas = profile ? !isLawyerAccount(profile) : false
+	const certificateMcleLine = mcleCertificateLine({
+		status: form.mcleStatus,
+		number: form.mcleNumber,
+		date: form.mcleDate,
+	})
 	const notarialFieldErrors = React.useMemo(
 		() => getNotarialFormFieldErrors(form, { requireUlas }),
 		[form, requireUlas]
@@ -476,7 +497,10 @@ export function ProfilePageContent({
 				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim() || undefined,
 				mcleDate: form.mcleDate.trim() || undefined,
 				officeAddress: form.officeAddress.trim() || undefined,
+				commissionArea: form.commissionArea.trim() || undefined,
 				ulasCompliance: form.ulasCompliance.trim() || undefined,
+				ulasNote: form.ulasNote.trim() || undefined,
+				ulasDate: form.ulasDate.trim() || undefined,
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
@@ -495,7 +519,10 @@ export function ProfilePageContent({
 				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim(),
 				mcleDate: form.mcleDate.trim(),
 				officeAddress: form.officeAddress.trim(),
+				commissionArea: form.commissionArea.trim(),
 				ulasCompliance: form.ulasCompliance.trim(),
+				ulasNote: form.ulasNote.trim(),
+				ulasDate: form.ulasDate.trim(),
 			}))
 			toast.success("Notarial credentials saved")
 			return true
@@ -574,7 +601,7 @@ export function ProfilePageContent({
 												profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
 											if (
 												!window.confirm(
-													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`
+													`Leave ${orgName}? You will return to the general ${brand.shortName} client experience. Your past documents and appointments stay on your account.`
 												)
 											) {
 												return
@@ -889,6 +916,7 @@ export function ProfilePageContent({
 										label="Member of IBP chapter"
 										sample={NOTARIAL_FIELD_HINTS.ibpChapter}
 										error={notarialFieldErrors.ibpChapter}
+										required
 									>
 										<Input
 											id="nc-ibp-chapter"
@@ -918,12 +946,21 @@ export function ProfilePageContent({
 												Practicing Lawyer
 											</label>
 										</RadioGroup>
+										{/*
+										 * The ENP's own values, not a description of them. Choosing between the
+										 * two options is choosing what the certificate will say, so it says it —
+										 * and a typo in the compliance number is visible here rather than on a
+										 * notarized document.
+										 */}
 										<p className="text-muted-foreground text-xs">
-											{form.mcleStatus === "newly_admitted"
-												? "Certificate shows: Newly Admitted | Date of admission"
-												: form.mcleStatus === "practicing"
-													? "Certificate shows: MCLE Compliance No. | Date of MCLE compliance (e.g. VIII-0012345 | 14 April 2025)"
-													: "Choose one — this decides the MCLE line on your notarial certificate."}
+											{certificateMcleLine ? (
+												<>
+													Certificate shows:{" "}
+													<span className="text-foreground font-medium">{certificateMcleLine}</span>
+												</>
+											) : (
+												"Choose one — this decides the MCLE line on your notarial certificate."
+											)}
 										</p>
 										{notarialFieldErrors.mcleStatus ? (
 											<p className="text-destructive text-xs">{notarialFieldErrors.mcleStatus}</p>
@@ -950,14 +987,22 @@ export function ProfilePageContent({
 											label="MCLE compliance no."
 											sample={NOTARIAL_FIELD_HINTS.mcleNumber}
 											error={notarialFieldErrors.mcleNumber}
+											required
 										>
-											<Input
-												id="nc-mcle"
-												autoComplete="off"
-												value={form.mcleNumber}
-												onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
-												placeholder="e.g. VIII-0012345"
-											/>
+											<div className="space-y-1.5">
+												<Input
+													id="nc-mcle"
+													autoComplete="off"
+													value={form.mcleNumber}
+													onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
+													placeholder="e.g. VIII-0012345"
+												/>
+												{/* The rule the regex enforces, said before it is broken rather than after. */}
+												<p className="text-muted-foreground text-xs">
+													Compliance period in Roman numerals, then your number — VIII-0012345, not
+													8-0012345.
+												</p>
+											</div>
 										</NotarialCredentialField>
 									)}
 									<NotarialCredentialField
@@ -965,7 +1010,7 @@ export function ProfilePageContent({
 										label={
 											form.mcleStatus === "newly_admitted"
 												? "Date of admission"
-												: "Date of MCLE compliance"
+												: "Date of MCLE Compliance"
 										}
 										sample={
 											form.mcleStatus === "newly_admitted"
@@ -995,16 +1040,58 @@ export function ProfilePageContent({
 										/>
 									</NotarialCredentialField>
 									<NotarialCredentialField
+										htmlFor="nc-commission-area"
+										label="Commission area"
+										sample={NOTARIAL_FIELD_HINTS.commissionArea}
+										error={notarialFieldErrors.commissionArea}
+									>
+										<Input
+											id="nc-commission-area"
+											value={form.commissionArea}
+											onChange={e => update("commissionArea", e.target.value)}
+											placeholder="Makati City, Metro Manila"
+										/>
+									</NotarialCredentialField>
+									{/* Same shape as the MCLE block above: the note, then the number and its date. */}
+									<NotarialCredentialField
+										htmlFor="nc-ulas-note"
+										label="ULAS compliance note"
+										sample={NOTARIAL_FIELD_HINTS.ulasNote}
+										error={notarialFieldErrors.ulasNote}
+										className="sm:col-span-2"
+									>
+										<Textarea
+											id="nc-ulas-note"
+											rows={2}
+											value={form.ulasNote}
+											onChange={e => update("ulasNote", e.target.value)}
+											placeholder="e.g. Exempt — admitted to the Bar on 24 January 2026"
+										/>
+									</NotarialCredentialField>
+									<NotarialCredentialField
 										htmlFor="nc-ulas"
-										label="ULAS compliance"
+										label="ULAS compliance no."
 										sample={NOTARIAL_FIELD_HINTS.ulasCompliance}
 										error={notarialFieldErrors.ulasCompliance}
+										required={requireUlas}
 									>
 										<Input
 											id="nc-ulas"
 											value={form.ulasCompliance}
 											onChange={e => update("ulasCompliance", e.target.value)}
 											placeholder={ULAS_NOT_APPLICABLE}
+										/>
+									</NotarialCredentialField>
+									<NotarialCredentialField
+										htmlFor="nc-ulas-date"
+										label="Date of ULAS Compliance"
+										sample={NOTARIAL_FIELD_HINTS.ulasDate}
+										error={notarialFieldErrors.ulasDate}
+									>
+										<ProfileDatePicker
+											id="nc-ulas-date"
+											value={form.ulasDate}
+											onChange={value => update("ulasDate", value)}
 										/>
 									</NotarialCredentialField>
 									<p className="text-muted-foreground self-end text-xs leading-relaxed">
@@ -1085,7 +1172,7 @@ export function ProfilePageContent({
 									label={
 										form.mcleStatus === "newly_admitted"
 											? "Date of admission"
-											: "Date of MCLE compliance"
+											: "Date of MCLE Compliance"
 									}
 									value={form.mcleDate}
 								/>
@@ -1094,11 +1181,14 @@ export function ProfilePageContent({
 									label="Business / notary address"
 									value={form.officeAddress}
 								/>
+								<ReadOnlyField label="Commission area" value={form.commissionArea} />
+								<ReadOnlyField label="ULAS compliance note" value={form.ulasNote} />
 								<ReadOnlyField
 									id={tourAnchors.profileNcCommission}
-									label="ULAS compliance"
+									label="ULAS compliance no."
 									value={form.ulasCompliance}
 								/>
+								<ReadOnlyField label="Date of ULAS Compliance" value={form.ulasDate} />
 							</div>
 						)
 					}
@@ -1167,6 +1257,8 @@ export function ProfilePageContent({
 						savedTin={profile.tin ?? null}
 					/>
 				}
+				qreditsPaymentCard={<EnpQreditsBankTransferCard />}
+				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}

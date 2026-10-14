@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
+import { brand as siteBrand } from "@/core/brand/brand"
 
 /** NotarioPH by QLegal brand palette */
 const NOTARIO_BLUE = "#0B2A68"
@@ -39,13 +40,18 @@ export function BrandWave({
 	tone = "light",
 	className,
 	idPrefix = "brand",
-	brand = "notarioph",
+	brand = siteBrand.id === "qlegal" ? "quanby" : "notarioph",
 }: {
 	/** `light` = landing canvas; `onDark` = auth gradient */
 	tone?: "light" | "onDark"
 	className?: string
 	/** Unique SVG gradient/filter ids when multiple waves mount */
 	idPrefix?: string
+	/**
+	 * Which kit to draw in. Defaults to the brand this build serves (`SET-3`); the
+	 * warehouse console passes `quanby` explicitly because it is the operator's tooling
+	 * whichever door it is reached through.
+	 */
 	brand?: "notarioph" | "quanby"
 }) {
 	const onDark = tone === "onDark"

@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
@@ -53,7 +54,7 @@ export function WarehouseSignInForm() {
 					Token Warehouse
 				</h1>
 				<p className="text-muted-foreground text-sm">
-					Authorized Quanby Legal warehouse operators only.
+					Authorized {brand.operator} warehouse operators only.
 				</p>
 			</div>
 

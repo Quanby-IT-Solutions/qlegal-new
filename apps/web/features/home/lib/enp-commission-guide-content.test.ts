@@ -1,3 +1,4 @@
+import { brand } from "@/core/brand/brand"
 import { ENP_COMMISSION_GUIDE } from "@/features/home/lib/enp-commission-guide-content"
 import { env } from "@/env"
 
@@ -12,13 +13,13 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Create your NotarioPH by QLegal account and complete the ENP Application Form with your personal, professional, and notarial information.",
+								text: `Create your ${brand.name} account and complete the ENP Application Form with your personal, professional, and notarial information.`,
 							},
 						],
 					],
 					links: [
 						{
-							label: "Create NotarioPH by QLegal account",
+							label: `Create ${brand.name} account`,
 							href: `${appBase}/register`,
 						},
 					],
@@ -38,9 +39,9 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Complete the NotarioPH by QLegal course covering electronic notarization, NotarioPH by QLegal workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your ",
+								text: `Complete the ${brand.name} course covering electronic notarization, ${brand.name} workflows, security, data privacy, compliance, and ENP responsibilities. Upon passing, you will receive your `,
 							},
-							{ text: "NotarioPH by QLegal ENP Certificate", bold: true },
+							{ text: `${brand.name} ENP Certificate`, bold: true },
 							{ text: "." },
 						],
 					],
@@ -68,7 +69,7 @@ describe("ENP commission guide content", () => {
 					paragraphs: [
 						[
 							{
-								text: "Upload your Supreme Court ENP Commission Certificate to your NotarioPH by QLegal dashboard and message NotarioPH by QLegal Tech Support for verification.",
+								text: `Upload your Supreme Court ENP Commission Certificate to your ${brand.name} dashboard and message ${brand.name} Tech Support for verification.`,
 							},
 						],
 					],
@@ -87,12 +88,12 @@ describe("ENP commission guide content", () => {
 							{ text: "Once verified, your Applicant-ENP account is upgraded to a " },
 							{ text: "Certified ENP Account", bold: true },
 							{
-								text: ", giving you access to the applicable NotarioPH by QLegal electronic notarization tools and enabling you to serve clients through the platform.",
+								text: `, giving you access to the applicable ${brand.name} electronic notarization tools and enabling you to serve clients through the platform.`,
 							},
 						],
 						[
 							{
-								text: "Once certified, you may now join the NotarioPH by QLegal ENP Partner Network.",
+								text: `Once certified, you may now join the ${brand.name} ENP Partner Network.`,
 							},
 						],
 					],

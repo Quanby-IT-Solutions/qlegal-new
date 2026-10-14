@@ -32,9 +32,9 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.pen,
-			title: "Upload",
+			title: "Transactions",
 			content:
-				"Start a new notarization here. Upload documents, review quotes, and open the Appointments tab to view, join, and track your sessions.",
+				"Start a notarization or a consultation here. Upload documents, review quotes, and open the Appointments tab to view, join, and track your sessions.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
 		},
 		{

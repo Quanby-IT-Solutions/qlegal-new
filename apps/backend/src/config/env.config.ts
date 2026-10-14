@@ -145,8 +145,6 @@ export const env = createEnv({
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
-		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
-		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
@@ -585,6 +583,8 @@ export const env = createEnv({
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
 		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
 		PROXYCHECK_API_KEY: z.string().optional(),
+		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
+		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**

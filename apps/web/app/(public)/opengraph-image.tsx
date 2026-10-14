@@ -1,9 +1,10 @@
 import { ImageResponse } from "next/og"
 
+import { brand } from "@/core/brand/brand"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export const runtime = "edge"
-export const alt = "NotarioPH by QLegal: Electronic notarization in the Philippines"
+export const alt = `${brand.name}: Electronic notarization in the Philippines`
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
@@ -31,8 +32,8 @@ export default function OpenGraphImage() {
 					color: LANDING_BRAND.colors.navy,
 				}}
 			>
-				<span>Notario</span>
-				<span style={{ color: LANDING_BRAND.colors.red }}>PH</span>
+				<span>{brand.lockup.head}</span>
+				<span style={{ color: LANDING_BRAND.colors.red }}>{brand.lockup.tail}</span>
 			</div>
 			<div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 920 }}>
 				<div

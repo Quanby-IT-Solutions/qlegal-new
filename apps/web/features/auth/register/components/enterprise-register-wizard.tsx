@@ -18,6 +18,7 @@ import {
 	type EnterpriseDeploymentMethod,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
@@ -140,7 +141,7 @@ function EnterpriseFlatStepper({
 const DEPLOYMENT_OPTIONS: { value: EnterpriseDeploymentMethod; label: string }[] = [
 	{
 		value: "web_platform_only",
-		label: "NotarioPH Web Platform Access Only (browser dashboard login for teams)",
+		label: `${brand.shortName} Web Platform Access Only (browser dashboard login for teams)`,
 	},
 	{
 		value: "api_sandbox_integration",
@@ -159,7 +160,7 @@ const IN_HOUSE_OPTIONS = [
 	},
 	{
 		value: "no_ondemand_network" as const,
-		label: "No — route to the NotarioPH On-Demand ENP Network",
+		label: `No — route to the ${brand.shortName} On-Demand ENP Network`,
 	},
 	{
 		value: "hybrid_fallback_ondemand" as const,
@@ -907,8 +908,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 								Part IV — Complimentary onboarding & team training
 							</p>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								NotarioPH by QLegal provides a complimentary 2-hour platform walkthrough for your
-								30-day trial evaluation.
+								{brand.name} provides a complimentary 2-hour platform walkthrough for your 30-day
+								trial evaluation.
 							</p>
 							<form.Field name="trainingScheduleOption">
 								{field => (

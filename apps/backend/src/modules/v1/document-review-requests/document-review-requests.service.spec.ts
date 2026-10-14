@@ -104,4 +104,30 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(applyFn).toContain("before approving this upload")
 	})
+
+	/**
+	 * Both disclaimers are conditions of the action, not screens in front of it.
+	 *
+	 * A client is told the platform is not their lawyer; a lawyer undertakes not to record
+	 * the session. If either only holds in the browser, it holds until someone calls the API
+	 * directly — and the row keeps no record of what was agreed.
+	 */
+	it("refuses a consultation quote without the lawyer's acknowledgment, and records it", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+
+		expect(sendQuote).toContain("input.professionalAcknowledgmentAccepted !== true")
+		expect(sendQuote).toContain("lawyerAcknowledgmentAcceptedAt: now")
+	})
+
+	it("records when the client accepted the consultation disclaimer", () => {
+		const stamps = source.match(
+			/clientDisclaimerAcceptedAt: appointmentPurpose === "consultation"/g
+		)
+
+		// Both create paths: the client's own upload and the one raised on their behalf.
+		expect(stamps?.length ?? 0).toBe(2)
+	})
 })

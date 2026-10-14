@@ -9,8 +9,10 @@ import { toast } from "sonner"
 
 import {
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	type SubOrgRestockPurchaseStatus,
 } from "@repo/contracts"
 
@@ -64,11 +66,6 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Same packs as Basic ENP Buy Qredits. */
-const RESTOCK_PRESETS_PHP: number[] = [50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000]
-
-const DEFAULT_RESTOCK_PHP = 500
-
 function parseCustomRestockPhp(raw: string): number | null {
 	const cleaned = raw.replace(/[^\d]/g, "").trim()
 	if (!cleaned) return null
@@ -89,7 +86,7 @@ export function SubOrgRestockApnCard() {
 
 	const [restockOpen, setRestockOpen] = React.useState(false)
 	const [amountMode, setAmountMode] = React.useState<"preset" | "other">("preset")
-	const [amountPhp, setAmountPhp] = React.useState(DEFAULT_RESTOCK_PHP)
+	const [amountPhp, setAmountPhp] = React.useState<number>(TOKEN_PURCHASE_DEFAULT_PHP)
 	const [customAmountText, setCustomAmountText] = React.useState("")
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	/** Billeroo: user must confirm before purchase-request. */
@@ -129,7 +126,7 @@ export function SubOrgRestockApnCard() {
 	const createRestock = useCreateSubOrgRestockPurchaseMutation(
 		amountValid ? effectiveAmountPhp : null
 	)
-	const presetOptions = RESTOCK_PRESETS_PHP.filter(
+	const presetOptions = TOKEN_PURCHASE_PRESETS_PHP.filter(
 		n => n >= TOKEN_PURCHASE_MIN_PHP && n <= TOKEN_PURCHASE_MAX_PHP && n % TOKEN_PHP_PER_TOKEN === 0
 	)
 
@@ -224,7 +221,7 @@ export function SubOrgRestockApnCard() {
 			return
 		}
 		amountHydratedFromStatusRef.current = true
-		if (RESTOCK_PRESETS_PHP.includes(n)) {
+		if (TOKEN_PURCHASE_PRESETS_PHP.includes(n)) {
 			setAmountMode("preset")
 			setAmountPhp(n)
 			setCustomAmountText("")
@@ -397,9 +394,9 @@ export function SubOrgRestockApnCard() {
 		setSelectedBrandLabel("")
 		setPurchaseConfirmed(false)
 		setAmountMode("preset")
-		setAmountPhp(DEFAULT_RESTOCK_PHP)
+		setAmountPhp(TOKEN_PURCHASE_DEFAULT_PHP)
 		setCustomAmountText("")
-		prevLockedAmountRef.current = `preset:${DEFAULT_RESTOCK_PHP}`
+		prevLockedAmountRef.current = `preset:${TOKEN_PURCHASE_DEFAULT_PHP}`
 	}
 
 	function openRestockDialog() {
@@ -657,14 +654,12 @@ export function SubOrgRestockApnCard() {
 												<AlertDescription>
 													<p className="text-muted-foreground text-left text-xs leading-relaxed">
 														We sent a Billeroo purchase request
-														{billerooInvoiceReference
-															? ` (${billerooInvoiceReference})`
-															: ""}
-														. Check
+														{billerooInvoiceReference ? ` (${billerooInvoiceReference})` : ""}.
+														Check
 														{billerooPaymentEmail ? (
 															<>
 																{" "}
-																<span className="font-medium text-foreground">
+																<span className="text-foreground font-medium">
 																	{billerooPaymentEmail}
 																</span>
 															</>

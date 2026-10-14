@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { brand } from "@/core/brand/brand"
 import { needsLegacyBrowserNotice } from "@/core/lib/browser-capabilities"
 import { cn } from "@/core/lib/utils"
 
@@ -42,7 +43,7 @@ export function LegacyBrowserBanner() {
 			)}
 		>
 			<p className="min-w-0 leading-snug">
-				Your browser is missing features Quanby Legal needs. Use Safari 15.1+ or open{" "}
+				Your browser is missing features {brand.shortName} needs. Use Safari 15.1+ or open{" "}
 				<span className="font-medium">quanbylegal.com</span> in Chrome, Edge, or Firefox.
 			</p>
 			<button

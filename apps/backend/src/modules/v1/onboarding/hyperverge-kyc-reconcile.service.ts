@@ -326,7 +326,7 @@ export class HypervergeKycReconcileService {
 		if (stored && mapHypervergeStatusToDbStatus(stored) !== "needs_review") {
 			return stored
 		}
-		const logs = await this.kycLogs.getKycLogs(transactionId)
+		const logs = await this.kycLogs.getKycLogs(transactionId, { fresh: true, recheckReview: true })
 		return extractHypervergeApplicationStatus(logs)
 	}
 

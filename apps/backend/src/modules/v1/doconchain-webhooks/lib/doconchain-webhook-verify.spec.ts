@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto"
 import {
 	mapDoconchainEventToQuicksignStatus,
 	parseDoconchainWebhookPayload,
+	readSignatureHeader,
 	verifyDoconchainWebhookSignature,
 } from "./doconchain-webhook-verify"
 
@@ -69,6 +70,13 @@ describe("verifyDoconchainWebhookSignature", () => {
 		).toBe(false)
 	})
 
+	it("accepts a base64 body digest", () => {
+		const b64 = createHmac("sha256", secret).update(body).digest("base64")
+		expect(verifyDoconchainWebhookSignature({ secret, rawBody: body, signatureHeader: b64 })).toBe(
+			true
+		)
+	})
+
 	it("rejects skewed timestamp for timestamp_dot_body", () => {
 		const hex = createHmac("sha256", secret)
 			.update(`${timestamp}.${body.toString("utf8")}`)
@@ -84,6 +92,21 @@ describe("verifyDoconchainWebhookSignature", () => {
 				maxSkewSeconds: 300,
 			})
 		).toBe(false)
+	})
+})
+
+describe("readSignatureHeader", () => {
+	it("prefers the configured header name", () => {
+		expect(
+			readSignatureHeader({ "X-Custom-Sig": "a", "x-doconchain-signature": "b" }, "x-custom-sig")
+		).toBe("a")
+	})
+
+	it("falls back to common signature header names", () => {
+		expect(readSignatureHeader({ "X-Webhook-Signature": "abc" }, "x-doconchain-signature")).toBe(
+			"abc"
+		)
+		expect(readSignatureHeader({ "x-other": "abc" })).toBeUndefined()
 	})
 })
 

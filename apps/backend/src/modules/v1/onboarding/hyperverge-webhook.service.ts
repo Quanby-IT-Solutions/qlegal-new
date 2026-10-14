@@ -379,7 +379,8 @@ export class HypervergeWebhookService implements OnModuleInit {
 		try {
 			await applyLivenessDecisionFromHypervergeOutput(
 				{ liveness: this.hypervergeLiveness },
-				transactionId
+				transactionId,
+				{ afterWebhook: true }
 			)
 		} catch (e) {
 			this.log.warn(

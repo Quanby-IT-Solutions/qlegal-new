@@ -1,3 +1,6 @@
+import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
+
 /**
  * OS desktop notifications (Windows/macOS bottom-right / Notification Center).
  * Uses a service worker when available — more reliable than `new Notification()`
@@ -56,9 +59,9 @@ export async function requestDesktopNotificationPermission(): Promise<
 
 function notificationIconUrl(): string {
 	try {
-		return new URL("/notarioph-icon.png?v=primary-22", window.location.origin).href
+		return new URL(brandAssets.icon, window.location.origin).href
 	} catch {
-		return "/notarioph-icon.png?v=primary-22"
+		return brandAssets.icon
 	}
 }
 
@@ -194,7 +197,7 @@ export async function showTestDesktopNotification(): Promise<DesktopNotification
 	}
 
 	return showDocumentUploadDesktopNotification({
-		title: "Quanby Legal test notification",
+		title: `${brand.shortName} test notification`,
 		body: "Desktop alerts are working. New uploads will appear here.",
 		tag: `qlegal-desktop-test-${Date.now()}`,
 		href: "/appointments",

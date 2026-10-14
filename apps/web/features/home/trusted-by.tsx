@@ -2,6 +2,7 @@
 
 import Image from "next/image"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 import { landingCardHoverClassName } from "@/features/home/lib/landing-card-styles"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -23,7 +24,7 @@ const partners = [
 		url: "https://gorricetalaw.com/",
 	},
 	{
-		name: "Quanby Legal",
+		name: brand.shortName,
 		logo: "/partners/quanby-legal-logo.png",
 		url: "https://quanbylegal.com",
 	},

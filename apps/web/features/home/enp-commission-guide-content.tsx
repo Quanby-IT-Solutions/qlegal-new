@@ -4,6 +4,7 @@ import Link from "next/link"
 import { ArrowLeft01Icon, ArrowRight01Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -194,7 +195,7 @@ export function EnpCommissionGuideContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" />
+						<Logo href={"/" as Route} text={brand.name} size="sm" />
 					</div>
 					<div className="flex items-center gap-2">
 						<Link

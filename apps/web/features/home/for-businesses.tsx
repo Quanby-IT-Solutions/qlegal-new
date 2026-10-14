@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -93,8 +94,8 @@ export function ForBusinesses() {
 						Notarization For A Faster Tomorrow.
 					</h2>
 					<p className="mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
-						From individual documents to high-volume transactions, NotarioPH by QLegal gives
-						organizations a secure digital way to manage notarization.
+						From individual documents to high-volume transactions, {brand.name} gives organizations
+						a secure digital way to manage notarization.
 					</p>
 
 					<ul className="mt-8 grid list-none gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">

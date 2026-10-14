@@ -13,20 +13,50 @@ export function readHeader(headers: Record<string, unknown>, name: string): stri
 	return undefined
 }
 
-function hexEquals(expectedHex: string, provided: string): boolean {
-	const normalized = provided.replace(/^sha256=/i, "").trim()
-	const a = Buffer.from(expectedHex, "utf8")
-	const b = Buffer.from(normalized, "utf8")
+/** DocOnChain does not document its signature header; the configured name is tried first. */
+const SIGNATURE_HEADER_FALLBACKS = [
+	"x-doconchain-signature",
+	"x-webhook-signature",
+	"x-signature",
+	"x-hub-signature-256",
+	"signature",
+]
+
+export function readSignatureHeader(
+	headers: Record<string, unknown>,
+	preferredName?: string
+): string | undefined {
+	const names = preferredName?.trim()
+		? [preferredName.trim(), ...SIGNATURE_HEADER_FALLBACKS]
+		: SIGNATURE_HEADER_FALLBACKS
+	for (const name of names) {
+		const value = readHeader(headers, name)?.trim()
+		if (value) return value
+	}
+	return undefined
+}
+
+function safeEquals(expected: string, provided: string): boolean {
+	const a = Buffer.from(expected, "utf8")
+	const b = Buffer.from(provided, "utf8")
 	if (a.length !== b.length) return false
 	return timingSafeEqual(a, b)
 }
 
-function hmacHex(secret: string, message: Buffer | string): string {
-	return createHmac("sha256", secret).update(message).digest("hex")
+function digestMatches(digest: Buffer, provided: string): boolean {
+	const normalized = provided.replace(/^sha256=/i, "").trim()
+	return (
+		safeEquals(digest.toString("hex"), normalized.toLowerCase()) ||
+		safeEquals(digest.toString("base64"), normalized)
+	)
+}
+
+function hmacDigest(secret: string, message: Buffer | string): Buffer {
+	return createHmac("sha256", secret).update(message).digest()
 }
 
 /**
- * Verify `X-Doconchain-Signature: sha256=<hex>`.
+ * Verify `X-Doconchain-Signature: sha256=<hex>` (hex or base64 digest).
  *
  * DocOnChain’s public docs do not yet document the signed payload. We support:
  * - `body`: HMAC-SHA256(rawBody)
@@ -61,7 +91,7 @@ export function verifyDoconchainWebhookSignature(args: {
 	}
 
 	for (const message of candidates) {
-		if (hexEquals(hmacHex(args.secret, message), args.signatureHeader)) {
+		if (digestMatches(hmacDigest(args.secret, message), args.signatureHeader)) {
 			return true
 		}
 	}

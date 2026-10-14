@@ -6,7 +6,18 @@ export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
 /** Shown in chat UI — what this contact is for. */
 export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 
-export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
+/**
+ * Support contacts are QLegal's, on both front doors (`SET-3`).
+ *
+ * These names do *not* follow the brand, deliberately. The teams behind them are one set
+ * of people answering both doors, and a client who is told to email "NotarioPH Accounting"
+ * about an invoice that says QLegal has been given two names for one desk. The product is
+ * white-labelled; the support organisation is not.
+ *
+ * The tags are matching keys the web client compares against — they are not labels, and
+ * they must not move for any reason.
+ */
+export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "QLegal Tech Team"
 /** Shown in chat UI — what this contact is for. */
 export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 

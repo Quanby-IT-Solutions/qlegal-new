@@ -6,7 +6,9 @@ import Image from "next/image"
 import Link from "next/link"
 import { Calendar03Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import MuxPlayer from "@mux/mux-player-react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import {
 	Carousel,
@@ -17,7 +19,9 @@ import {
 } from "@/core/components/ui/carousel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { MUX_ACCENT, resolveMuxPosterSrc } from "@/features/home/lib/home-demo-video-config"
 import { notarioEvents } from "@/features/home/lib/notario-events"
+import { env } from "@/env"
 
 const slides = [
 	{
@@ -49,20 +53,23 @@ const FACEBOOK_POST_HREF = "https://www.facebook.com/share/p/1GHaTh6BD8/"
 const trainingSlides = [
 	{
 		src: "/training/training-1.jpg",
-		alt: "NotarioPH webinar: platform walkthrough and onboarding; scan the poster QR code to register",
+		alt: `${brand.shortName} webinar: platform walkthrough and onboarding; scan the poster QR code to register`,
 	},
 	{
 		src: "/training/training-2.jpg",
-		alt: "NotarioPH enterprise online hands-on training; scan the poster QR code to register",
+		alt: `${brand.shortName} enterprise online hands-on training; scan the poster QR code to register`,
 	},
 	{
 		src: "/training/training-3.jpg",
-		alt: "NotarioPH enterprise onsite training; scan the poster QR code to register",
+		alt: `${brand.shortName} enterprise onsite training; scan the poster QR code to register`,
 	},
 ] as const
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	const [activeTab, setActiveTab] = useState<string | null>("video")
+	const playbackId =
+		env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID?.trim() ||
+		"NpUs9RSJq1ZTj15xY02eJnc6nc3nPhcpy02szIhcCYTzA"
 
 	useEffect(() => {
 		const activateAnnouncement = () => {
@@ -92,7 +99,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	return (
 		<section
 			id="ens-announcement"
-			aria-label="NotarioPH videos, announcements, events, and training"
+			aria-label={`${brand.shortName} videos, announcements, events, and training`}
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
 		>
 			<span id="upcoming-events" aria-hidden className="absolute top-0 scroll-mt-24" />
@@ -100,7 +107,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 			<div className="from-primary/8 via-background pointer-events-none absolute inset-0 bg-linear-to-br to-pink-500/8" />
 			<Tabs value={activeTab} onValueChange={setActiveTab} className="relative gap-8">
 				<TabsList
-					aria-label="Explore NotarioPH"
+					aria-label={`Explore ${brand.shortName}`}
 					className="bg-background/80 h-12 w-[calc(100%-2rem)] max-w-lg self-center rounded-full border p-1"
 				>
 					{["Video", "Announcement", "Events", "Training"].map(label => (
@@ -120,32 +127,32 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 					<div>
 						<p className="text-primary border-primary/20 bg-primary/10 mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold tracking-wide uppercase">
 							<HugeiconsIcon icon={Calendar03Icon} className="size-4" strokeWidth={2} aria-hidden />
-							NotarioPH by QLegal
+							{brand.name}
 						</p>
 						<h2 className="text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl dark:text-white">
 							The Future Needs You
 						</h2>
 						<p className="text-muted-foreground mt-5 leading-relaxed">
-							Watch the NotarioPH video and discover the future of electronic notarization.
+							Watch the {brand.shortName} video and discover the future of electronic notarization.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">
 							Explore Announcement and Training for announcements and learning resources.
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
-						<video
-							controls
+						<MuxPlayer
+							playbackId={playbackId}
+							streamType="on-demand"
+							poster={resolveMuxPosterSrc(playbackId)}
+							metadata={{ video_title: `${brand.shortName}: The Future Needs You` }}
+							accentColor={MUX_ACCENT}
 							playsInline
 							preload="none"
-							aria-label="NotarioPH: The Future Needs You"
+							aria-label={`${brand.shortName}: The Future Needs You`}
 							className="aspect-video w-full rounded-xl bg-[var(--brand-navy)]"
-							src="/videos/notarioph-the-future-needs-you.mp4"
-						>
-							Your browser does not support video playback.{" "}
-							<a href="/videos/notarioph-the-future-needs-you.mp4">Download the video</a>.
-						</video>
+						/>
 						<p className="text-muted-foreground mt-3 text-center text-xs">
-							NotarioPH: The Future Needs You
+							{brand.shortName}: The Future Needs You
 						</p>
 					</div>
 				</TabsContent>
@@ -168,9 +175,8 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							Join our upcoming events
 						</h2>
 						<p className="text-muted-foreground mt-5 leading-relaxed">
-							Join NotarioPH by QLegal webinars, online training sessions, and onsite events to
-							learn how electronic notarization works, explore the platform, and connect with our
-							team.
+							Join {brand.name} webinars, online training sessions, and onsite events to learn how
+							electronic notarization works, explore the platform, and connect with our team.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">
 							Choose a session that fits your schedule. Visit the Training tab for session details
@@ -178,7 +184,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
-						<Carousel opts={{ loop: true }} aria-label="NotarioPH event posters">
+						<Carousel opts={{ loop: true }} aria-label={`${brand.shortName} event posters`}>
 							<CarouselContent>
 								{notarioEvents.map(event => (
 									<CarouselItem key={event.id}>
@@ -216,15 +222,18 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							Training &amp; webinars
 						</h2>
 						<p className="text-muted-foreground mt-5 leading-relaxed">
-							Explore NotarioPH&apos;s platform walkthrough and onboarding webinar, enterprise
-							online hands-on training, and enterprise onsite training.
+							Explore {brand.shortName}&apos;s platform walkthrough and onboarding webinar,
+							enterprise online hands-on training, and enterprise onsite training.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">
 							Scan the QR code on your preferred training poster to register.
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
-						<Carousel opts={{ loop: true }} aria-label="NotarioPH training and webinar posters">
+						<Carousel
+							opts={{ loop: true }}
+							aria-label={`${brand.shortName} training and webinar posters`}
+						>
 							<CarouselContent>
 								{trainingSlides.map(slide => (
 									<CarouselItem key={slide.src}>

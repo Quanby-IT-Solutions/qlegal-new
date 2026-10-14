@@ -7,6 +7,7 @@ import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 import "@/features/home/landing-brand.css"
 
+import { brand } from "@/core/brand/brand"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 import { LandingStructuredData } from "@/features/home/components/landing-structured-data"
@@ -16,7 +17,7 @@ import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
 
-const TITLE = "Online Electronic Notarization in the Philippines | NotarioPH by QLegal"
+const TITLE = `Online Electronic Notarization in the Philippines | ${brand.name}`
 const DESCRIPTION =
 	"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified ENPs, secure identity checks, and sealed digital records."
 
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
 		"ENP",
 		"Electronic Notary Public",
 		"e-notarization",
-		"NotarioPH by QLegal",
+		brand.name,
 		"remote notarization",
 		"in-person electronic notarization",
 	],

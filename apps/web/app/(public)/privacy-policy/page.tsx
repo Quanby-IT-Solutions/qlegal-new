@@ -1,12 +1,12 @@
 import type { Metadata, Route } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { LegalPolicyPage } from "@/features/legal/components/legal-policy-page"
 import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
 
 export const metadata: Metadata = {
 	title: "Privacy Policy",
-	description:
-		"NotarioPH by QLegal Privacy Policy and Data Processing Addendum for personal information processed through the platform.",
+	description: `${brand.name} Privacy Policy and Data Processing Addendum for personal information processed through the platform.`,
 	alternates: { canonical: "/privacy-policy" },
 }
 

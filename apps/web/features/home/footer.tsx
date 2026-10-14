@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import {
 	Dialog,
 	DialogContent,
@@ -58,7 +59,7 @@ const legalLinks = [
 
 const socialLinks = [
 	{
-		label: "Facebook - NotarioPH by QLegal",
+		label: `Facebook - ${brand.name}`,
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 		icon: FacebookIcon,
 	},
@@ -78,10 +79,10 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": LANDING_BRAND.name,
-	"alternateName": ["Quanby Solutions Inc.", "Quanby Legal"],
+	"alternateName": [...new Set(["Quanby Solutions Inc.", brand.operator, brand.shortName])],
 	"email": CONTACT_EMAIL,
 	"url": env.NEXT_PUBLIC_APP_URL.replace(/\/$/, ""),
-	"logo": `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/notarioph-primary-logo.png`,
+	"logo": `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}${LANDING_BRAND.markSrc}`,
 	"address": {
 		"@type": "PostalAddress",
 		"streetAddress": "15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center",
@@ -251,8 +252,7 @@ export function Footer() {
 							Connect
 						</p>
 						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
-							Follow NotarioPH by QLegal for updates on electronic notarization across the
-							Philippines.
+							Follow {brand.name} for updates on electronic notarization across the Philippines.
 						</p>
 						<div className="mt-5 flex items-center gap-2.5">
 							{socialLinks.map(link => (

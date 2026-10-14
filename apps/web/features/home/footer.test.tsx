@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import { brand } from "@/core/brand/brand"
+
 import { Footer } from "./footer"
 
 describe("Footer", () => {
@@ -36,7 +38,7 @@ describe("Footer", () => {
 			screen.getByText(/DPO\/DPS registration under the Data Privacy Act of 2012/i)
 		).toBeInTheDocument()
 		expect(
-			screen.getByText(/© 2026 NotarioPH by QLegal\. All rights reserved\./i)
+			screen.getByText(new RegExp(`© 2026 ${brand.name}\. All rights reserved\.`, "i"))
 		).toBeInTheDocument()
 		expect(
 			screen.getAllByRole("button", { name: /View National Privacy Commission/i })

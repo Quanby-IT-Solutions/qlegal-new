@@ -7,14 +7,24 @@ export function NotarialFieldLabel({
 	htmlFor,
 	label,
 	sample,
+	required = false,
 }: {
 	htmlFor: string
 	label: string
 	sample: string
+	/** Marks a field the form will refuse to save without. */
+	required?: boolean
 }) {
 	return (
 		<div className="flex items-center gap-1.5">
-			<Label htmlFor={htmlFor}>{label}</Label>
+			<Label htmlFor={htmlFor}>
+				{label}
+				{required ? (
+					<span className="text-destructive" aria-label="required">
+						*
+					</span>
+				) : null}
+			</Label>
 			<Tooltip>
 				<TooltipTrigger
 					render={

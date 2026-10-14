@@ -56,11 +56,7 @@ export const users = createTable("users", t => ({
 	 * Admin-assigned account tier. Only `enterprise` lawyers/ENPs are listed under
 	 * "Book a consultation" and may take consultation bookings.
 	 */
-	accountTier: t
-		.text("account_tier")
-		.notNull()
-		.default("normal")
-		.$type<"normal" | "enterprise">(),
+	accountTier: t.text("account_tier").notNull().default("normal").$type<"normal" | "enterprise">(),
 	/**
 	 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 	 * Kept for backfill; no longer written by presence heartbeats.
@@ -1371,6 +1367,8 @@ export const fileObjects = createTable(
 				| "void_request_attachment"
 				| "enp_commission_certificate"
 				| "profile_photo"
+				| "quote_payment_proof"
+				| "qredit_purchase_proof"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -1701,8 +1699,28 @@ export const enpProfiles = createTable(
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
-		/** ULAS compliance printed on the notarial certificate; `N/A` when not yet compliant. */
+		/**
+		 * The services this ENP / lawyer offers: `notarization`, `consultation`, or both.
+		 *
+		 * The platform used to infer it — a commission meant notarization, enterprise tier
+		 * meant consultations — so a notary who did not want consultations could not say so.
+		 */
+		servicesProvided: t
+			.jsonb("services_provided")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/** ULAS compliance number printed on the notarial certificate; `N/A` when not yet compliant. */
 		ulasCompliance: t.text("ulas_compliance"),
+		/**
+		 * The rest of the ULAS membership compliance record, as the MCLE one already has.
+		 *
+		 * The note carries what a number cannot — an exemption, a period it is valid for —
+		 * and the date is when compliance was certified. Neither is printed on the seal; they
+		 * are what an ENA checks a commission against.
+		 */
+		ulasNote: t.text("ulas_note"),
+		ulasDate: t.timestamp("ulas_date"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -1783,6 +1801,14 @@ export const enpProfiles = createTable(
 			.$type<"vat" | "non_vat">(),
 		/** BIR Taxpayer Identification Number, stored as `123-456-789` or `123-456-789-000`. */
 		tin: t.text("tin"),
+		/** Last GCash / Maya / bank details the ENP used on an external-payment quote (prefill). */
+		externalPaymentDetails: t.jsonb("external_payment_details").$type<{
+			method: "gcash" | "maya" | "bank_transfer"
+			accountName: string
+			accountNumber: string
+			bankName?: string
+			instructions?: string
+		} | null>(),
 		directoryOfferedModes: t
 			.text("directory_offered_modes")
 			.array()
@@ -2562,7 +2588,15 @@ export const paymentIntents = createTable(
 			.notNull()
 			.default("stub")
 			.$type<
-				"stub" | "paymongo" | "hitpay" | "tlpe" | "visa_src" | "wallet" | "billeroo" | "esnapped"
+				| "stub"
+				| "paymongo"
+				| "hitpay"
+				| "tlpe"
+				| "visa_src"
+				| "wallet"
+				| "billeroo"
+				| "esnapped"
+				| "external"
 			>(),
 		appointmentId: t
 			.text("appointment_id")
@@ -3464,6 +3498,12 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
+		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		quotePaymentChannel: t
+			.text("quote_payment_channel")
+			.notNull()
+			.default("altpaynet")
+			.$type<"altpaynet" | "external">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
@@ -4471,6 +4511,27 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
+		/**
+		 * Consultation only — the fields of law the client says their concern falls under.
+		 *
+		 * Free-form strings, like `enp_profiles.legal_specializations`: the picker offers ten
+		 * grouped choices and two "Other" rows, and a client must never be made to misfile
+		 * their own problem to get past the screen.
+		 */
+		legalSpecializations: t
+			.jsonb("legal_specializations")
+			.notNull()
+			.default(sql`'[]'::jsonb`)
+			.$type<string[]>(),
+		/**
+		 * When the client accepted the Online Consultation Disclaimer, and when the lawyer
+		 * accepted the Professional Acknowledgment.
+		 *
+		 * Both are enforced in the UI and at the API, but a blocked button proves nothing six
+		 * months later. These are the record: who agreed to what, and when.
+		 */
+		clientDisclaimerAcceptedAt: t.timestamp("client_disclaimer_accepted_at"),
+		lawyerAcknowledgmentAcceptedAt: t.timestamp("lawyer_acknowledgment_accepted_at"),
 		rejectionReason: t.text("rejection_reason"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),

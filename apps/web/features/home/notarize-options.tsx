@@ -10,6 +10,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
@@ -128,8 +129,9 @@ export function NotarizeOptions({
 						Choose how you want to notarize
 					</h2>
 					<p className="text-muted-foreground mt-2 text-sm leading-relaxed sm:mt-3 sm:text-base md:text-lg">
-						Both options use Supreme Court–aligned electronic notarization workflows on NotarioPH by
-						QLegal.
+						Both options use Supreme Court–aligned electronic notarization workflows on{" "}
+						{brand.shortName} by
+						{brand.shortName}.
 					</p>
 				</MotionEffect>
 

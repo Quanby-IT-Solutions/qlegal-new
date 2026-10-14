@@ -273,10 +273,10 @@ function ordinalDay(day: number): string {
 	}
 }
 
-/** `Digitally signed on 18 August 2026 / 10:24:15 (UTC+8:00)` (Philippine time). */
+/** `18 August 2026 / 10:24:15 (UTC+8:00)` (Philippine time); the DocOnChain template prints the label. */
 export function formatDcDigitallySignedAt(d: Date): string {
 	const p = manilaDateParts(d)
-	return `Digitally signed on ${p.day} ${LONG_MONTHS[p.month - 1]} ${p.year} / ${p.time} (UTC+8:00)`
+	return `${p.day} ${LONG_MONTHS[p.month - 1]} ${p.year} / ${p.time} (UTC+8:00)`
 }
 
 /** Jurat clause date: `18th day of August, 2026` (Philippine time). */
@@ -535,12 +535,22 @@ function buildLiveNotaryInfo(
 				commissionNo: args.commission,
 				rollNo: args.roll,
 			}),
-		...buildEdstNotaryFields(args.edst),
+		...(buildEdstNotaryFields(args.edst) ?? EMPTY_EDST_NOTARY_FIELDS),
 	}
 }
 
+/** Live jurat template expects every eDST key; blank values when no stamps are attached. */
+const EMPTY_EDST_NOTARY_FIELDS = {
+	edst_header: "",
+	edst_amount_paid: "",
+	edst_transaction_no: "",
+	edst_payment_datetime: "",
+	edst_atc_code: "",
+	edst_document_type: "",
+} as const
+
 function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefined) {
-	if (!edst) return {}
+	if (!edst) return null
 	return {
 		edst_header: edst.header,
 		edst_amount_paid: `PHP ${edst.amountPhp.toFixed(2)}`,
@@ -624,7 +634,7 @@ function buildPresignedNotaryInfo(
 				commissionNo: args.commission,
 				rollNo: args.roll,
 			}),
-		...buildEdstNotaryFields(args.edst),
+		...(buildEdstNotaryFields(args.edst) ?? {}),
 	}
 }
 
@@ -689,6 +699,12 @@ export function buildDoconchainDocumentStampJson(
 
 	const commissionQrUrl = notaryInfo.quanby_url
 
+	// Live jurat certificate renders blank sections when these blocks are absent.
+	const electronicNotary =
+		options?.electronicNotary ??
+		(layout === "live" ? { signedAt: new Date(), ipLocation: null } : null)
+	const signers = options?.signers ?? (layout === "live" ? [] : null)
+
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -697,11 +713,9 @@ export function buildDoconchainDocumentStampJson(
 			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
 			quanby_url: commissionQrUrl,
 		},
-		...(options?.electronicNotary
-			? { electronic_notary: buildElectronicNotaryBlock(options.electronicNotary) }
-			: {}),
+		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
 		notary_info: notaryInfo,
-		...(options?.signers ? { signers: buildSignerRows(options.signers) } : {}),
+		...(signers ? { signers: buildSignerRows(signers) } : {}),
 		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.
 		quanby_url: commissionQrUrl,
 	}

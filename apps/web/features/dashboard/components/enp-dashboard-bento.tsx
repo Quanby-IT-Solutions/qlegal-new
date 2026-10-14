@@ -15,8 +15,16 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/document-type-overview"
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
+import { brand } from "@/core/brand/brand"
 
-const DOCUMENT_TYPE_COLORS = ["#0b2a68", "#2f6bff", "#d71920", "#6b93ff", "#eef1f6"] as const
+/** Slice colours for the document-type donut, from this build's brand (`SET-3`). */
+const DOCUMENT_TYPE_COLORS = [
+	brand.palette.navy,
+	brand.palette.royal,
+	brand.palette.red,
+	brand.palette.royalSoft,
+	brand.palette.gold,
+] as const
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"
@@ -28,7 +36,7 @@ function toneDot(tone: StatTone) {
 	if (tone === "warning") {
 		return (
 			<span
-				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#d71920)]"
+				className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#d91f8c)]"
 				aria-hidden
 			/>
 		)

@@ -9,11 +9,12 @@ import { useSidebar } from "@/core/components/ui/sidebar"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
-const SIDEBAR_LOGO = "/notarioph-logo-sidebar.png?v=3"
-const SIDEBAR_LOGO_DARK = "/notarioph-logo-sidebar-dark.png?v=3"
+const SIDEBAR_LOGO = brandAssets.sidebar
+const SIDEBAR_LOGO_DARK = brandAssets.sidebarOnDark
 /** Collapsed rail — compact mark */
-const SIDEBAR_ICON = "/notarioph-icon.png?v=primary-22"
+const SIDEBAR_ICON = brandAssets.icon
 
 function firmInitials(name: string): string {
 	return name

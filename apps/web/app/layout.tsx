@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { Dancing_Script, Geist, Geist_Mono, Montserrat } from "next/font/google"
+import localFont from "next/font/local"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
@@ -12,27 +12,55 @@ import "@/core/styles/notarioph-theme.css"
 import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
-/** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */
-const montserrat = Montserrat({
+import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
+
+/**
+ * Brand typography, served from this repository rather than fetched at build time.
+ *
+ * `next/font/google` downloads the font CSS from fonts.googleapis.com while webpack runs,
+ * then reads the result with a regular expression. A build host that cannot reach Google —
+ * no egress, a proxy, a captive network — gets something that does not match, and the
+ * failure surfaces as `Cannot read properties of null (reading '1')` inside the font
+ * loader, which says nothing about the network. That is what broke the staging build.
+ *
+ * These are the same four families, as the variable `woff2` Google itself serves for the
+ * latin subset — one file each, because every weight the app uses lives on the `wght` axis.
+ * Nothing about the build now depends on the network.
+ */
+const montserrat = localFont({
+	src: "./fonts/montserrat-variable.woff2",
 	variable: "--font-sans",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
+	weight: "100 900",
+	display: "swap",
+	// Google's own metrics for the fallback, so swapping in the real face does not reflow.
+	adjustFontFallback: "Arial",
+	fallback: ["ui-sans-serif", "system-ui", "sans-serif"],
 })
 
-const geistSans = Geist({
+const geistSans = localFont({
+	src: "./fonts/geist-variable.woff2",
 	variable: "--font-geist-sans",
-	subsets: ["latin"],
+	weight: "100 900",
+	display: "swap",
+	adjustFontFallback: "Arial",
+	fallback: ["ui-sans-serif", "system-ui", "sans-serif"],
 })
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+	src: "./fonts/geist-mono-variable.woff2",
 	variable: "--font-geist-mono",
-	subsets: ["latin"],
+	weight: "100 900",
+	display: "swap",
+	fallback: ["ui-monospace", "SFMono-Regular", "monospace"],
 })
 
-const dancingScript = Dancing_Script({
+const dancingScript = localFont({
+	src: "./fonts/dancing-script-variable.woff2",
 	variable: "--font-script",
-	subsets: ["latin"],
-	weight: ["500", "600", "700"],
+	weight: "400 700",
+	display: "swap",
+	fallback: ["cursive"],
 })
 
 export const metadata: Metadata = {
@@ -41,14 +69,13 @@ export const metadata: Metadata = {
 		default: LANDING_BRAND.name,
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
-	description:
-		"NotarioPH by QLegal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
+	description: `${brand.name} — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.`,
 	icons: {
 		icon: [
-			{ url: "/favicon.ico?v=primary-22", sizes: "any" },
-			{ url: "/notarioph-icon.png?v=primary-22", type: "image/png", sizes: "512x512" },
+			{ url: brandAssets.favicon, sizes: "any" },
+			{ url: brandAssets.icon, type: "image/png", sizes: "512x512" },
 		],
-		apple: [{ url: "/apple-touch-icon.png?v=primary-22", sizes: "180x180" }],
+		apple: [{ url: brandAssets.appleTouchIcon, sizes: "180x180" }],
 	},
 	openGraph: {
 		type: "website",
@@ -62,8 +89,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
 	themeColor: [
-		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
-		{ media: "(prefers-color-scheme: dark)", color: "#061530" },
+		{ media: "(prefers-color-scheme: light)", color: brand.palette.white },
+		{ media: "(prefers-color-scheme: dark)", color: brand.palette.midnight },
 	],
 }
 
@@ -75,6 +102,9 @@ export default function RootLayout({
 	return (
 		<html
 			lang="en-PH"
+			// The brand this build serves, for the stylesheet (`SET-3`). Copy and artwork read
+			// it from JS; the colour tokens are CSS, so they need it on an element.
+			data-brand={brand.id}
 			className={`${montserrat.variable} ${dancingScript.variable} scroll-smooth`}
 			suppressHydrationWarning
 		>

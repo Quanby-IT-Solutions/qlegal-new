@@ -6,8 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	LEGAL_EXPERTISE_FIELDS,
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
-	LEGAL_SPECIALIZATION_PRESETS,
 	LEGAL_SPECIALIZATIONS_MAX,
 	normalizeLegalSpecializations,
 } from "@repo/contracts"
@@ -37,9 +37,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 	}, [savedKey])
 
 	const atLimit = selected.length >= LEGAL_SPECIALIZATIONS_MAX
-	const customOptions = selected.filter(
-		value => !containsIgnoreCase(LEGAL_SPECIALIZATION_PRESETS, value)
-	)
+	const customOptions = selected.filter(value => !containsIgnoreCase(LEGAL_EXPERTISE_FIELDS, value))
 
 	function toggle(value: string) {
 		setSelected(previous => {
@@ -92,11 +90,12 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 				editing ? (
 					<div className="space-y-4">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Pick the areas of law you practice. Clients see these on your directory profile. Up to{" "}
-							{LEGAL_SPECIALIZATIONS_MAX}.
+							Pick the areas of law you practice. Clients choose from this same list when they
+							describe a consultation, so what you tick here is what they are matched against.
+							Anything you have added of your own stays; up to {LEGAL_SPECIALIZATIONS_MAX}.
 						</p>
 						<div className="flex flex-wrap gap-1.5">
-							{[...LEGAL_SPECIALIZATION_PRESETS, ...customOptions].map(option => {
+							{[...LEGAL_EXPERTISE_FIELDS, ...customOptions].map(option => {
 								const active = containsIgnoreCase(selected, option)
 								return (
 									<button

@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 
 const { acceptTerms, refresh, signOutMutate } = vi.hoisted(() => ({
@@ -110,7 +111,9 @@ describe("TermsAcceptanceModal", () => {
 		await user.click(secondContinue)
 
 		expect(screen.queryByText(/document 3 of 3/i)).toBeNull()
-		expect(screen.getByText(/Qlegal platform terms of use/i)).toBeInTheDocument()
+		expect(
+			screen.getByText(new RegExp(`${brand.shortName} platform terms of use`, "i"))
+		).toBeInTheDocument()
 
 		const acceptButton = screen.getByRole("button", { name: /accept.*enter platform/i })
 		expect(acceptButton).toBeDisabled()

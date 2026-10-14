@@ -21,6 +21,7 @@ import {
 } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import {
 	DocumentReviewQreditEstimate,
@@ -334,7 +335,10 @@ export function DocumentReviewCard({
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
-	const showConsultationBadge = isEnp && isConsultation
+	// The client sees it too. Their consultations and notarizations sat in one list looking
+	// identical — same card, same statuses — and the word for which service this was appeared
+	// only on the notary's side of the same component.
+	const showConsultationBadge = isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
@@ -345,7 +349,9 @@ export function DocumentReviewCard({
 			: `From ${r.clientName}`
 		: r.enpName
 			? `To ${r.enpName}`
-			: "Waiting for a notary"
+			: isConsultation
+				? "Waiting for a lawyer"
+				: "Waiting for a notary"
 
 	function viewFile(fileObjectId: string, displayName: string | null) {
 		setReviewTarget({ fileObjectId, displayName })
@@ -401,7 +407,8 @@ export function DocumentReviewCard({
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
 				<Button size="sm" variant="outline" onClick={() => onMessageClient(r)}>
-					Messages
+					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
+					QChat
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (
@@ -549,7 +556,12 @@ export function DocumentReviewCard({
 									</Badge>
 								) : null}
 								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+									{reviewStatusLabel(
+										r.status,
+										r.approvedPath,
+										r.notarizationComplete,
+										r.appointmentPurpose
+									)}
 								</Badge>
 							</div>
 						</div>
@@ -606,8 +618,12 @@ export function DocumentReviewCard({
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
 									{isEnp
-										? "Approve this upload to claim it exclusively, then send a quote."
-										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
+										? isConsultation
+											? "Accept this consultation to take it exclusively, then send a quote."
+											: "Approve this upload to claim it exclusively, then send a quote."
+										: isConsultation
+											? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
+											: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 								</p>
 								{!isEnp ? (
 									<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
@@ -659,7 +675,12 @@ export function DocumentReviewCard({
 										</Badge>
 									) : null}
 									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
-										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+										{reviewStatusLabel(
+											r.status,
+											r.approvedPath,
+											r.notarizationComplete,
+											r.appointmentPurpose
+										)}
 									</Badge>
 								</div>
 							</div>
@@ -700,11 +721,23 @@ export function DocumentReviewCard({
 
 					{r.status === "open" && (
 						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+							<p className="font-medium">
+								{isEnp
+									? isConsultation
+										? "New consultation request"
+										: "New client upload"
+									: isConsultation
+										? "Waiting for a lawyer"
+										: "Waiting for a notary"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
-									? "Approve this upload to claim it exclusively, then send a quote."
-									: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
+									? isConsultation
+										? "Accept this consultation to take it exclusively, then send a quote."
+										: "Approve this upload to claim it exclusively, then send a quote."
+									: isConsultation
+										? "Shared with certified lawyers until one accepts it. If a quote is cancelled, it returns to the pool for other lawyers."
+										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
 							</p>
 							{!isEnp ? (
 								<DocumentReviewClaimShare reviewRequestId={r.id} variant="compact" />
@@ -732,6 +765,10 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
+					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
+						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />
+					) : null}
+
 					{r.status === "approved" &&
 						!isNotarizationComplete &&
 						r.approvedPath === "meeting" &&
@@ -756,17 +793,37 @@ export function DocumentReviewCard({
 
 					{notarizationCompleteCallout}
 
-					{r.status === "rejected" && r.rejectionReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Rejected</p>
-							<p className="mt-0.5">{r.rejectionReason}</p>
-						</ReviewCallout>
-					)}
+					{/*
+					 * Why this upload stopped, in one place.
+					 *
+					 * `rejected` (the ENP turned it down) and `declined` (the client turned the
+					 * quote down) were separate callouts for separate statuses. Neither status is
+					 * written since uploads started returning to the open pool, so what remains is
+					 * legacy rows — and whichever of the two reason fields that row happens to
+					 * carry.
+					 */}
+					{(r.status === "rejected" || r.status === "declined") &&
+						(r.rejectionReason ?? r.declineReason) && (
+							<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
+								{/* The badge above already names the status; repeating it here only
+								    crowds the card. */}
+								<p className="font-medium">Reason</p>
+								<p className="mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
+							</ReviewCallout>
+						)}
 
-					{r.status === "declined" && r.declineReason && (
-						<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">
-							<p className="font-medium">Quote declined</p>
-							<p className="mt-0.5">{r.declineReason}</p>
+					{/*
+					 * The note that came with the release back to the pool.
+					 *
+					 * A notary who turns an upload down writes a reason, and so does a client who
+					 * turns down a quote; both are saved on the request and both were invisible
+					 * here, because the only callouts that read them were keyed to statuses the
+					 * request no longer reaches. The client got an email and nothing in the app.
+					 */}
+					{r.status === "open" && (r.rejectionReason ?? r.declineReason) && (
+						<ReviewCallout className="border-amber-500/30 bg-amber-500/5">
+							<p className="font-medium">Returned to the notary pool</p>
+							<p className="text-muted-foreground mt-0.5">{r.rejectionReason ?? r.declineReason}</p>
 						</ReviewCallout>
 					)}
 
@@ -774,6 +831,25 @@ export function DocumentReviewCard({
 
 					{isConsultation ? (
 						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+
+					{/*
+					 * The fields of law the client chose.
+					 *
+					 * This is what a lawyer scanning the open pool decides on — whether the request
+					 * is theirs to take — so it sits with the schedule rather than inside the
+					 * description, where it would be one sentence among several.
+					 */}
+					{/* `?? []` — a client whose cached list predates this field must not crash on it. */}
+					{isConsultation && (r.legalSpecializations ?? []).length > 0 ? (
+						<div className="flex flex-wrap items-center gap-1.5">
+							<span className="text-muted-foreground text-xs">Fields of law:</span>
+							{(r.legalSpecializations ?? []).map(field => (
+								<Badge key={field} variant="secondary" className="text-[10px] font-normal">
+									{field}
+								</Badge>
+							))}
+						</div>
 					) : null}
 
 					{!HIDE_SCHEDULE_TIMES &&

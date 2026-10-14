@@ -1198,7 +1198,9 @@ export class QuicksignService {
 		}
 		const enpEmail = enpRow.email.trim()
 
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(row, enpEmail, {
+			freshSync: row.status !== "completed",
+		})
 		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
 		if (!enpDcPresigned && !progress.signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1248,24 +1250,9 @@ export class QuicksignService {
 			}
 		}
 
-		const projectUuid = row.doconchainProjectUuid?.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(projectId, res, {
 			download: opts?.download === true,
 			quickResolve: true,
-			beforeResolveAttempt: projectUuid
-				? async () => {
-						if (row.appointmentId && row.documentFileObjectId) {
-							await this.syncMeetingSignaturesFromDoconchain(
-								row.appointmentId,
-								row.documentFileObjectId,
-								projectUuid,
-								enpEmail,
-								ctx.userId,
-								{ freshSync: true }
-							)
-						}
-					}
-				: undefined,
 		})
 	}
 

@@ -14,6 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useForm } from "@tanstack/react-form"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -31,6 +32,7 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 const BACK_FALLBACK = "/" as const
 
@@ -152,7 +154,7 @@ export function BusinessRegisterForm() {
 						<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 						<Logo
 							href={"/" as Route}
-							text="NotarioPH by QLegal"
+							text={brand.name}
 							size="sm"
 							className="truncate dark:text-white"
 						/>
@@ -180,7 +182,7 @@ export function BusinessRegisterForm() {
 								Business
 							</p>
 							<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
-								Join NotarioPH by QLegal for Business
+								Join {brand.name} for Business
 							</h1>
 							<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/55">
 								One account for your firm — sign, verify, and collaborate with your team.
@@ -445,14 +447,14 @@ export function BusinessRegisterForm() {
 					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 				>
 					<img
-						src="/notarioph-icon.png?v=primary-22"
+						src={brandAssets.icon}
 						alt=""
 						width={800}
 						height={800}
 						className="size-[min(42rem,95%)] max-w-none object-contain opacity-40 blur-[10px] select-none"
 					/>
 					<img
-						src="/notarioph-icon.png?v=primary-22"
+						src={brandAssets.icon}
 						alt=""
 						width={640}
 						height={640}
@@ -480,8 +482,8 @@ export function BusinessRegisterForm() {
 				<div className="relative z-10 flex flex-1 flex-col justify-between px-10 py-12 xl:px-14 xl:py-14">
 					<div>
 						<Image
-							src="/notarioph-logo-light.png?v=19"
-							alt="NotarioPH by QLegal"
+							src={brandAssets.wordmark}
+							alt={brand.name}
 							width={240}
 							height={64}
 							priority
@@ -519,7 +521,7 @@ export function BusinessRegisterForm() {
 					</div>
 
 					<p className="text-xs text-white/45">
-						&copy; {new Date().getFullYear()} NotarioPH by QLegal
+						&copy; {new Date().getFullYear()} {brand.name}
 					</p>
 				</div>
 			</aside>

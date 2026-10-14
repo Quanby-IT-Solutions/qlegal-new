@@ -13,6 +13,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -151,8 +152,8 @@ export function EnpPractice() {
 						Take Your Notarial Practice <span className="text-[var(--brand-red)]">Online.</span>
 					</h2>
 					<p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[var(--brand-navy)]/80 sm:mx-0 sm:text-lg dark:text-white/75">
-						Be part of the NotarioPH by QLegal network and serve clients through a secure platform
-						built for electronic notarization.
+						Be part of the {brand.name} network and serve clients through a secure platform built
+						for electronic notarization.
 					</p>
 
 					<ul className="mt-8 grid list-none gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0">
@@ -190,7 +191,7 @@ export function EnpPractice() {
 							"mx-auto mt-9 flex w-fit bg-[var(--brand-navy)] text-white hover:bg-[var(--brand-navy)]/90 sm:mx-0 dark:bg-[var(--brand-royal)] dark:hover:bg-[var(--brand-royal)]/90"
 						)}
 					>
-						Explore NotarioPH for ENPs
+						Explore {brand.shortName} for ENPs
 						<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" aria-hidden />
 					</Link>
 				</MotionEffect>
@@ -215,7 +216,7 @@ export function EnpPractice() {
 					>
 						<Image
 							src="/home/enp-practice-laptop.png"
-							alt="Laptop showing an electronic notarization workspace on NotarioPH by QLegal"
+							alt={`Laptop showing an electronic notarization workspace on ${brand.name}`}
 							fill
 							priority={false}
 							sizes="100vw"

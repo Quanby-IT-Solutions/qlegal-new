@@ -2,7 +2,22 @@ import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
+
 import { EnsCommissionAnnouncement } from "./ens-commission-announcement"
+
+vi.mock("@/env", () => ({
+	env: {
+		NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID: "test-notarioph-playback-id",
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: "test-qlegal-playback-id",
+	},
+}))
+
+vi.mock("@mux/mux-player-react", () => ({
+	default: ({ playbackId, ...props }: { playbackId: string }) => (
+		<div data-playback-id={playbackId} {...props} />
+	),
+}))
 
 vi.mock("next/image", async () => {
 	const React = await import("react")
@@ -150,9 +165,8 @@ describe("EnsCommissionAnnouncement", () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement />)
 		expect(screen.getByRole("tab", { name: "Video" })).toHaveAttribute("aria-selected", "true")
-		const video = screen.getByLabelText("NotarioPH: The Future Needs You")
-		expect(video).toHaveAttribute("src", "/videos/notarioph-the-future-needs-you.mp4")
-		expect(video).toHaveAttribute("controls")
+		const video = screen.getByLabelText(`${brand.shortName}: The Future Needs You`)
+		expect(video).toHaveAttribute("data-playback-id", "test-notarioph-playback-id")
 		expect(video).toHaveAttribute("preload", "none")
 		expect(video).not.toHaveAttribute("autoplay")
 		await user.click(screen.getByRole("tab", { name: "Training" }))
@@ -172,6 +186,6 @@ describe("EnsCommissionAnnouncement", () => {
 		await user.click(screen.getByRole("button", { name: "Next training poster" }))
 		expect(screen.getByRole("button", { name: "Previous training poster" })).toBeEnabled()
 		await user.click(screen.getByRole("tab", { name: "Video" }))
-		expect(screen.getByLabelText("NotarioPH: The Future Needs You")).toBeInTheDocument()
+		expect(screen.getByLabelText(`${brand.shortName}: The Future Needs You`)).toBeInTheDocument()
 	})
 })

@@ -4,6 +4,7 @@ import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -38,8 +39,8 @@ export function GoogleCalendarCard() {
 					Google Calendar
 				</CardTitle>
 				<CardDescription>
-					Sync confirmed QLegal appointments to the calendar owned by this account. Calendar access
-					can be revoked at any time.
+					Sync confirmed {brand.shortName} appointments to the calendar owned by this account.
+					Calendar access can be revoked at any time.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">

@@ -27,7 +27,9 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Upload",
+		// The page holds notarizations, consultations, appointments and principal signing;
+		// "Upload" named one of the four and nothing a consultation does.
+		label: "Transactions",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
@@ -41,7 +43,7 @@ export const clientNavItems: NavItem[] = [
 export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Upload", href: "/book-appointments" as Route },
+	{ label: "Transactions", href: "/book-appointments" as Route },
 	{ label: "Notarized", href: "/signed" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book (ENB)", shortLabel: "Notarial Book (ENB)", href: "/registry" as Route },
@@ -184,6 +186,12 @@ export const adminNavItems: NavItem[] = [
 		label: "Qredit vouchers",
 		shortLabel: "Vouchers",
 		href: "/admin/vouchers" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Qredit bank transfers",
+		shortLabel: "Transfers",
+		href: "/admin/qredit-bank-transfers" as Route,
 		roles: ["super_admin"],
 	},
 	{

@@ -114,7 +114,9 @@ export function ProfileAvatarUploader({
 						aria-hidden
 						className={cn(
 							"absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 text-xs font-medium text-white transition-opacity",
-							busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+							busy
+								? "opacity-100"
+								: "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
 						)}
 					>
 						{busy ? (

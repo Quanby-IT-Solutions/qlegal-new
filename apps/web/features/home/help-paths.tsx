@@ -10,6 +10,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
@@ -30,8 +31,7 @@ const paths = [
 		id: "explore-enps" as const,
 		icon: Briefcase01Icon,
 		title: "I'm a lawyer or Electronic Notary Public",
-		description:
-			"Take your notarial practice online and connect with clients through NotarioPH by QLegal.",
+		description: `Take your notarial practice online and connect with clients through ${brand.name}.`,
 		cta: "Explore for ENPs",
 		href: "/enp-commission-application" as Route,
 		tone: "rose" as const,
@@ -80,7 +80,7 @@ export function HelpPaths({
 						id="help-paths-title"
 						className="text-2xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-3xl md:text-4xl dark:text-white"
 					>
-						How Can NotarioPH by QLegal Help You?
+						How Can {brand.name} Help You?
 					</h2>
 					<p className="mt-3 text-base font-medium text-[var(--brand-navy)]/80 sm:text-lg dark:text-white/75">
 						Choose your path and get started.

@@ -53,6 +53,7 @@ import {
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
+import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
 	uploadDmAttachmentFile,
@@ -315,6 +316,25 @@ export function DmPeerChatSheet({
 		setPendingFile(file)
 	}
 
+	/**
+	 * Paste a screenshot straight into the thread, the way every chat app works.
+	 *
+	 * Attaching one otherwise means saving it to disk first, finding it in a file picker,
+	 * and leaving behind a file nobody wanted.
+	 */
+	function handlePasteAttachment(event: React.ClipboardEvent<HTMLInputElement>) {
+		const file = pastedImageFile(event.clipboardData, new Date())
+		if (!file) return
+
+		event.preventDefault()
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
+			return
+		}
+		setPendingFile(file)
+	}
+
 	function clearPendingFile() {
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
@@ -497,6 +517,7 @@ export function DmPeerChatSheet({
 							</Button>
 							<Input
 								placeholder="Type a message…"
+								onPaste={handlePasteAttachment}
 								value={draft}
 								maxLength={DM_MESSAGE_MAX_LENGTH}
 								onChange={event => setDraft(event.target.value)}

@@ -43,6 +43,7 @@ import {
 } from "@/features/sessions/lib/progressive-geolocation"
 import {
 	isQuickVpnCheckPassed,
+	shouldBlockOnWebrtcMismatch,
 	shouldTreatAsVpnBlock,
 	vpnInfoFromCheckResult,
 } from "@/features/sessions/lib/vpn-block-ui"
@@ -179,6 +180,7 @@ export function LobbyLocationBlocker({
 
 	const webrtcLeak = useWebrtcLeakDetection(expectedIp)
 	const isDebug = env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG === "true"
+	const vpnDetectionEnabled = env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED === "true"
 	const maxGpsAccuracyMeters = env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M
 
 	const geolocationOptions = React.useMemo(
@@ -418,26 +420,42 @@ export function LobbyLocationBlocker({
 		browserPublicIp,
 	])
 
-	// Step 4: WebRTC vs server IP — block when HTTP and STUN public IPs diverge (typical VPN leak).
+	// Step 4: WebRTC vs server IP — warn on mismatch unless backend also found VPN evidence.
 	React.useEffect(() => {
 		if (!pipelineActive || !isClientValidationPending || webrtcLeak.isLoading) return
+
+		if (!vpnDetectionEnabled) {
+			setLocationStatus("verified")
+			setIsClientValidationPending(false)
+			return
+		}
 
 		const serverIpTrusted = isTrustedServerIpForWebrtc(expectedIp)
 
 		if (serverIpTrusted && webrtcLeak.isLeaking) {
+			const shouldBlock = shouldBlockOnWebrtcMismatch(verificationResult)
 			if (isDebug) {
 				// eslint-disable-next-line no-console
 				console.warn("[Location Verification Debug] WebRTC IP mismatch", {
 					expectedIp,
 					leakedIps: webrtcLeak.leakedIps,
+					action: shouldBlock ? "blocked" : "allowed_warning",
+					backendReason: verificationResult?.reason,
+					backendCountry: verificationResult?.details?.countryCode,
+					networkCountry: verificationResult?.ipApiDetails?.countryCode,
+					ipApiProxy: verificationResult?.ipApiDetails?.isProxy,
 				})
 			}
-			setLocationStatus("vpn_detected")
-			setVpnInfo({
-				org: "WebRTC mismatch",
-				isp: webrtcLeak.leakedIps[0],
-				country: verificationResult?.details?.countryCode,
-			})
+			if (shouldBlock) {
+				setLocationStatus("vpn_detected")
+				setVpnInfo({
+					org: "WebRTC mismatch",
+					isp: webrtcLeak.leakedIps[0],
+					country: verificationResult?.details?.countryCode,
+				})
+			} else {
+				setLocationStatus("verified")
+			}
 		} else {
 			setLocationStatus("verified")
 		}
@@ -447,11 +465,13 @@ export function LobbyLocationBlocker({
 		pipelineActive,
 		isClientValidationPending,
 		expectedIp,
+		verificationResult,
 		verificationResult?.details?.countryCode,
 		webrtcLeak.isLeaking,
 		webrtcLeak.isLoading,
 		webrtcLeak.leakedIps,
 		isDebug,
+		vpnDetectionEnabled,
 	])
 
 	const retryVpnCheck = React.useCallback(async () => {
@@ -532,8 +552,8 @@ export function LobbyLocationBlocker({
 				: isWaitingForBetterAccuracy
 					? (improvingAccuracyLabel ?? "Verifying your location…")
 					: isClientValidationPending
-					? "Cross-checking your network…"
-					: "Verifying your location…"
+						? "Cross-checking your network…"
+						: "Verifying your location…"
 		} else if (locationStatus === "verifying") {
 			statusLabel = "Verifying your location…"
 		} else if (locationStatus === "verified") {
@@ -624,6 +644,7 @@ export function LobbyLocationBlocker({
 
 			<VpnDetectedDialog
 				open={showVpnDialog}
+				verificationResult={verificationResult}
 				ipInfo={vpnInfo}
 				onRetry={() => void retryVpnCheck()}
 				isRetrying={isRetryingVpn || isVpnChecking}

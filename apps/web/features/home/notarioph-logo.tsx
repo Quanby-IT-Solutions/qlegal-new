@@ -4,7 +4,9 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 /** Horizontal lockup (icon + wordmark). Aspect ≈ 818∶305. */
 const horizontalSizeMap = {
@@ -22,10 +24,7 @@ const headerWidthMap = {
 	hero: 230,
 } as const
 
-const HEADER_ASPECT = 375 / 666
-
-/** Opaque content bounds inside the header lockup canvas. */
-const HEADER_CONTENT = { x: 54, y: 119, w: 568, h: 147, canvasW: 666, canvasH: 375 } as const
+const HEADER_ASPECT = brandAssets.headerCrop.aspect
 
 /** Stacked square lockup for the hero orbit. */
 const orbitSizeMap = {
@@ -35,18 +34,18 @@ const orbitSizeMap = {
 	hero: { width: 260, height: 260 },
 } as const
 
-const LOGO = "/notarioph-logo.png?v=19"
-const LIGHT_LOGO = "/notarioph-logo-light.png?v=19"
+/** Wordmark for dark surfaces. */
+const LOGO = brandAssets.wordmarkOnDark
+/** Wordmark for light surfaces. */
+const LIGHT_LOGO = brandAssets.wordmark
 /** Horizontal lockup for landing nav (icon + wordmark). */
-const HEADER_LOGO = "/notarioph-logo-header.png?v=2"
-/** White + red wordmark for the header on dark surfaces. */
-const HEADER_LOGO_DARK = "/notarioph-logo-header-dark.png?v=2"
-/** Trimmed pixel size of `HEADER_LOGO_DARK`. */
-const HEADER_DARK = { w: 603, h: 96 } as const
+const HEADER_LOGO = brandAssets.header
+/** The same lockup for the header on dark surfaces. */
+const HEADER_LOGO_DARK = brandAssets.headerOnDark
 /** Primary stacked logo for hero orbit (light). */
-const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=6"
-/** White outline primary logo for hero orbit (dark). */
-const PRIMARY_LOGO_DARK = "/notarioph-primary-logo-dark.png?v=3"
+const PRIMARY_LOGO = brandAssets.primary
+/** Stacked logo for hero orbit on dark surfaces. */
+const PRIMARY_LOGO_DARK = brandAssets.primaryOnDark
 
 /**
  * NotarioPH by QLegal mark. Pass `showWordmark` only when the image mark alone is too
@@ -73,27 +72,33 @@ export function NotarioPhLogo({
 	variant?: "horizontal" | "orbit" | "header"
 }) {
 	if (variant === "header") {
-		// Both PNGs are 666×375. We render at the target width and derive height
-		// from the true aspect ratio so both images occupy identical space.
-		const w = headerWidthMap[size]
-		const h = Math.round(w * (375 / 666))
+		// Both PNGs share one canvas. We render at the target width and derive height from
+		// the true aspect ratio so both images occupy identical space, then show only the
+		// part of the canvas the lockup occupies.
+		// The box the nav reserves, and the lockup drawn inside it. A brand whose asset has
+		// no built-in padding draws smaller than the box, which is what keeps the first nav
+		// item clear of it.
+		const boxW = headerWidthMap[size]
+		const w = Math.round(boxW * brandAssets.headerCrop.scale)
+		const h = Math.round(w * HEADER_ASPECT)
+		const insetX = Math.round((boxW - w) / 2)
 
-		const visibleH = Math.round(h * 0.65)
+		const visibleH = Math.round(h * brandAssets.headerCrop.visible)
 
 		const headerImage = (
 			<span
 				className="relative inline-block shrink-0 overflow-hidden"
-				style={{ width: w, height: visibleH }}
+				style={{ width: boxW, height: visibleH }}
 			>
 				<Image
 					src={HEADER_LOGO}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={w}
 					height={h}
 					priority={priority}
 					unoptimized
-					className="absolute left-0 max-w-none dark:hidden"
-					style={{ top: Math.round((visibleH - h) / 2) }}
+					className="absolute max-w-none dark:hidden"
+					style={{ left: insetX, top: Math.round((visibleH - h) / 2) }}
 				/>
 				<Image
 					src={HEADER_LOGO_DARK}
@@ -103,8 +108,8 @@ export function NotarioPhLogo({
 					height={h}
 					priority={priority}
 					unoptimized
-					className="absolute left-0 hidden max-w-none dark:block"
-					style={{ top: -Math.round(h * 0.05) }}
+					className="absolute hidden max-w-none dark:block"
+					style={{ left: insetX, top: -Math.round(h * brandAssets.headerCrop.darkOffset) }}
 				/>
 			</span>
 		)
@@ -122,7 +127,7 @@ export function NotarioPhLogo({
 					"inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-90",
 					className
 				)}
-				aria-label="NotarioPH by QLegal home"
+				aria-label={`${brand.name} home`}
 			>
 				{headerImage}
 			</Link>
@@ -139,7 +144,7 @@ export function NotarioPhLogo({
 				{/* Intrinsic width/height keeps layout even if the parent % box mis-resolves. */}
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={dims.width}
 					height={dims.height}
 					sizes="(max-width: 1024px) 180px, 260px"
@@ -166,7 +171,7 @@ export function NotarioPhLogo({
 			>
 				<Image
 					src={lightSrc}
-					alt={showWordmark ? "" : "NotarioPH by QLegal"}
+					alt={showWordmark ? "" : brand.name}
 					width={dims.width}
 					height={dims.height}
 					priority={priority}
@@ -220,7 +225,7 @@ export function NotarioPhLogo({
 				variant === "orbit" && "relative block size-full",
 				className
 			)}
-			aria-label="NotarioPH by QLegal home"
+			aria-label={`${brand.name} home`}
 		>
 			{content}
 		</Link>
