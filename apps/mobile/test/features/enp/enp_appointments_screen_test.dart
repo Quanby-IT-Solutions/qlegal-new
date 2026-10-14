@@ -108,6 +108,10 @@ void main() {
               review({
                 'title': 'Affidavit of Loss',
                 'appointmentPurpose': 'consultation',
+                'legalSpecializations': <String>[
+                  'Criminal Law',
+                  'Maritime law',
+                ],
               }),
             ];
           } else if (o.path.endsWith('/in-person-sessions')) {
@@ -160,6 +164,16 @@ void main() {
       expect(calls.last.queryParameters['excludeInPersonQuicksign'], isTrue);
     },
   );
+  testWidgets('CON-LF-1: a consultation card names the fields of law', (
+    tester,
+  ) async {
+    await mount(tester, backend(<RequestOptions>[]));
+    expect(
+      find.text('Fields of law: Criminal Law, Maritime law'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('web status sheet filters reviews and session requests', (
     tester,
   ) async {
