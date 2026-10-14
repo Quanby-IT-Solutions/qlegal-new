@@ -31,6 +31,7 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 					{ label: "Date of MCLE compliance", value: profile.mcleDate },
 				]),
 		{ label: "Business / notary address", value: profile.officeAddress },
+		{ label: "Commission area", value: profile.commissionArea },
 		{ label: "ULAS compliance", value: profile.ulasCompliance },
 	]
 }

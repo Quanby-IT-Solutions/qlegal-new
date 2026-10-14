@@ -20,6 +20,8 @@ export type NotarialFormFields = {
 	mcleNumber: string
 	mcleDate: string
 	officeAddress: string
+	/** Where the commission lets this ENP notarize, e.g. "Makati City, Metro Manila". */
+	commissionArea: string
 	ulasCompliance: string
 }
 
@@ -42,6 +44,7 @@ export const NOTARIAL_FIELD_DOM_IDS: Record<NotarialFormField, string> = {
 	mcleNumber: "nc-mcle",
 	mcleDate: "nc-mcle-date",
 	officeAddress: "nc-office",
+	commissionArea: "nc-commission-area",
 	ulasCompliance: "nc-ulas",
 }
 
@@ -66,6 +69,7 @@ function formToCredentialInput(form: NotarialFormFields): NotarialCredentialInpu
 		mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber,
 		mcleDate: form.mcleDate,
 		officeAddress: form.officeAddress,
+		commissionArea: form.commissionArea,
 		ulasCompliance: form.ulasCompliance,
 	}
 }

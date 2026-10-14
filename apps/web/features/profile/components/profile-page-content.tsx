@@ -123,6 +123,7 @@ type ProfileFormState = {
 	mcleNumber: string
 	mcleDate: string
 	officeAddress: string
+	commissionArea: string
 	residentialAddress: string
 	residentialBarangay: string
 	residentialCityProvince: string
@@ -156,6 +157,7 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 	"mcleNumber",
 	"mcleDate",
 	"officeAddress",
+	"commissionArea",
 	"ulasCompliance",
 ]
 
@@ -179,6 +181,7 @@ function emptyProfileForm(): ProfileFormState {
 		mcleNumber: "",
 		mcleDate: "",
 		officeAddress: "",
+		commissionArea: "",
 		residentialAddress: "",
 		residentialBarangay: "",
 		residentialCityProvince: "",
@@ -206,6 +209,7 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		mcleNumber: profile.mcleNumber ?? "",
 		mcleDate: profile.mcleDate ?? "",
 		officeAddress: profile.officeAddress ?? "",
+		commissionArea: profile.commissionArea ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
 		residentialBarangay: profile.residentialBarangay ?? "",
 		residentialCityProvince: profile.residentialCityProvince ?? "",
@@ -478,6 +482,7 @@ export function ProfilePageContent({
 				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim() || undefined,
 				mcleDate: form.mcleDate.trim() || undefined,
 				officeAddress: form.officeAddress.trim() || undefined,
+				commissionArea: form.commissionArea.trim() || undefined,
 				ulasCompliance: form.ulasCompliance.trim() || undefined,
 			})
 			setSavedFormSnapshot(previous => ({
@@ -497,6 +502,7 @@ export function ProfilePageContent({
 				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim(),
 				mcleDate: form.mcleDate.trim(),
 				officeAddress: form.officeAddress.trim(),
+				commissionArea: form.commissionArea.trim(),
 				ulasCompliance: form.ulasCompliance.trim(),
 			}))
 			toast.success("Notarial credentials saved")
@@ -997,6 +1003,19 @@ export function ProfilePageContent({
 										/>
 									</NotarialCredentialField>
 									<NotarialCredentialField
+										htmlFor="nc-commission-area"
+										label="Commission area"
+										sample={NOTARIAL_FIELD_HINTS.commissionArea}
+										error={notarialFieldErrors.commissionArea}
+									>
+										<Input
+											id="nc-commission-area"
+											value={form.commissionArea}
+											onChange={e => update("commissionArea", e.target.value)}
+											placeholder="Makati City, Metro Manila"
+										/>
+									</NotarialCredentialField>
+									<NotarialCredentialField
 										htmlFor="nc-ulas"
 										label="ULAS compliance"
 										sample={NOTARIAL_FIELD_HINTS.ulasCompliance}
@@ -1096,6 +1115,7 @@ export function ProfilePageContent({
 									label="Business / notary address"
 									value={form.officeAddress}
 								/>
+								<ReadOnlyField label="Commission area" value={form.commissionArea} />
 								<ReadOnlyField
 									id={tourAnchors.profileNcCommission}
 									label="ULAS compliance"
