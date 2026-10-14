@@ -985,14 +985,22 @@ export function ProfilePageContent({
 											label="MCLE compliance no."
 											sample={NOTARIAL_FIELD_HINTS.mcleNumber}
 											error={notarialFieldErrors.mcleNumber}
+											required
 										>
-											<Input
-												id="nc-mcle"
-												autoComplete="off"
-												value={form.mcleNumber}
-												onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
-												placeholder="e.g. VIII-0012345"
-											/>
+											<div className="space-y-1.5">
+												<Input
+													id="nc-mcle"
+													autoComplete="off"
+													value={form.mcleNumber}
+													onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
+													placeholder="e.g. VIII-0012345"
+												/>
+												{/* The rule the regex enforces, said before it is broken rather than after. */}
+												<p className="text-muted-foreground text-xs">
+													Compliance period in Roman numerals, then your number — VIII-0012345, not
+													8-0012345.
+												</p>
+											</div>
 										</NotarialCredentialField>
 									)}
 									<NotarialCredentialField
@@ -1000,7 +1008,7 @@ export function ProfilePageContent({
 										label={
 											form.mcleStatus === "newly_admitted"
 												? "Date of admission"
-												: "Date of MCLE compliance"
+												: "Date of MCLE Compliance"
 										}
 										sample={
 											form.mcleStatus === "newly_admitted"
@@ -1073,7 +1081,7 @@ export function ProfilePageContent({
 									</NotarialCredentialField>
 									<NotarialCredentialField
 										htmlFor="nc-ulas-date"
-										label="ULAS date"
+										label="Date of ULAS Compliance"
 										sample={NOTARIAL_FIELD_HINTS.ulasDate}
 										error={notarialFieldErrors.ulasDate}
 									>
@@ -1161,7 +1169,7 @@ export function ProfilePageContent({
 									label={
 										form.mcleStatus === "newly_admitted"
 											? "Date of admission"
-											: "Date of MCLE compliance"
+											: "Date of MCLE Compliance"
 									}
 									value={form.mcleDate}
 								/>
@@ -1177,7 +1185,7 @@ export function ProfilePageContent({
 									label="ULAS compliance no."
 									value={form.ulasCompliance}
 								/>
-								<ReadOnlyField label="ULAS date" value={form.ulasDate} />
+								<ReadOnlyField label="Date of ULAS Compliance" value={form.ulasDate} />
 							</div>
 						)
 					}

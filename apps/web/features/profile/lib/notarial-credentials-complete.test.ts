@@ -46,7 +46,7 @@ describe("the ENP's MCLE and ULAS compliance details", () => {
 		expect(labels).toContain("Commission area")
 		expect(labels).toContain("MCLE compliance note")
 		expect(labels).toContain("MCLE compliance no.")
-		expect(labels).toContain("Date of MCLE compliance")
+		expect(labels).toContain("Date of MCLE Compliance")
 		expect(labels).toContain("ULAS compliance")
 	})
 

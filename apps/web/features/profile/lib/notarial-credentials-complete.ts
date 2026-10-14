@@ -28,7 +28,7 @@ export function listNotarialCredentialFields(profile: UserProfile): NotarialCred
 			? [{ label: "Date of admission", value: profile.mcleDate }]
 			: [
 					{ label: "MCLE compliance no.", value: profile.mcleNumber },
-					{ label: "Date of MCLE compliance", value: profile.mcleDate },
+					{ label: "Date of MCLE Compliance", value: profile.mcleDate },
 				]),
 		{ label: "Business / notary address", value: profile.officeAddress },
 		{ label: "Commission area", value: profile.commissionArea },
