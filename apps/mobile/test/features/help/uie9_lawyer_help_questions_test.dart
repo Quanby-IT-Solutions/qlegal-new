@@ -25,9 +25,8 @@ void main() {
       reason: 'a question the website renamed would silently leave the list',
     );
     for (final PublishedFaq faq in chosen) {
-      expect(faq.category, lawyerFaqCategory);
+      expect(faq.category, 'For Electronic Notary Publics (ENPs)');
     }
-    expect(publishedFaqCategories, contains(lawyerFaqCategory));
   });
 
   Future<void> pumpHelp(

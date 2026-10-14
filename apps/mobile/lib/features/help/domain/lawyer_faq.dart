@@ -1,14 +1,12 @@
 import 'package:mobile/features/help/domain/published_faq.dart';
 
-/// The website's own grouping for lawyers (ENPs), as `publishedFaqCategories` names it.
-const String lawyerFaqCategory = 'For Electronic Notary Publics (ENPs)';
-
 /// The answers a lawyer is shown under "Common questions" on the Help tab.
 ///
 /// **The website's answers, not ours.** The app's own five bundled questions are what a
 /// person getting a document notarised asks (what a jurat is, which IDs are accepted), and a
-/// lawyer was being shown them. The website already publishes a category for ENPs, so the
-/// lawyer's list is picked from it, and no legal copy is written here.
+/// lawyer was being shown them. The website already publishes a category for ENPs ("For
+/// Electronic Notary Publics (ENPs)"), so the lawyer's list is picked from it, by id, and
+/// no legal copy is written here.
 ///
 /// The ones chosen are what an enrolled ENP most often needs while working: how requests
 /// arrive, their own schedule, how they are paid, how Qredits are consumed, and what
@@ -28,6 +26,5 @@ List<PublishedFaq> lawyerCommonQuestions(List<PublishedFaq> all) =>
     <PublishedFaq>[
       for (final String id in lawyerCommonQuestionIds)
         for (final PublishedFaq faq in all)
-          if (faq.id == id && faq.category == lawyerFaqCategory && faq.isListed)
-            faq,
+          if (faq.id == id && faq.isListed) faq,
     ];
