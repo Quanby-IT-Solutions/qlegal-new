@@ -17,6 +17,10 @@
 			"types": "./src/client.ts",
 			"default": "./dist/client.js"
 		},
+		"./operator-provisioning": {
+			"types": "./src/operator-provisioning.ts",
+			"default": "./dist/operator-provisioning.js"
+		},
 		"./enb-backup/schema": {
 			"types": "./src/enb-backup/schema.ts",
 			"default": "./dist/enb-backup/schema.js"
@@ -33,6 +37,9 @@
 			],
 			"client": [
 				"./src/client.ts"
+			],
+			"operator-provisioning": [
+				"./src/operator-provisioning.ts"
 			],
 			"enb-backup/schema": [
 				"./src/enb-backup/schema.ts"

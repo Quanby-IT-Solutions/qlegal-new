@@ -33,7 +33,7 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([])
 	})
 
-	it("registers the bootstrap service in production when a warehouse password is set", () => {
+	it("registers no bootstrap service in production even when an operator password is set", () => {
 		jest.doMock("@/config/env.config", () => ({
 			env: { NODE_ENV: "production", DEV_WAREHOUSE_PASSWORD: "staging-secret-password" },
 		}))
@@ -48,14 +48,10 @@ describe("BootstrapModule env gating (ATH-1)", () => {
 		}))
 
 		const { BootstrapModule } = require("./bootstrap.module") as typeof import("./bootstrap.module")
-		const { DevAdminBootstrapService } = require("./dev-admin-bootstrap.service") as {
-			DevAdminBootstrapService: unknown
-		}
 
 		expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BootstrapModule)).toEqual([])
-		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([
-			DevAdminBootstrapService,
-		])
+		expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, BootstrapModule)).toEqual([])
+		expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, BootstrapModule)).toEqual([])
 	})
 
 	it("registers the bootstrap controller and service outside production", () => {
@@ -95,17 +91,19 @@ describe("dev-admin-bootstrap.service (ATH-1)", () => {
 		expect(source).toMatch(/DEV_ADMIN_PASSWORD/)
 		expect(source).toMatch(/DEV_SUPER_ADMIN_PASSWORD/)
 		expect(source).toMatch(/DEV_WAREHOUSE_PASSWORD/)
-		expect(source).toMatch(/hashPassword/)
+		expect(source).toMatch(/provisionOperator/)
 		expect(source).not.toMatch(/loaded in production — skipping/)
 		expect(source).not.toMatch(/admin12345/)
 		expect(source).not.toMatch(/superadmin12345/)
 		expect(source).not.toMatch(/Alyssa7719/)
 	})
 
-	it("syncs operator accounts directly through the database instead of HTTP sign-up", () => {
+	it("delegates local operator accounts to the provisioning core without forced rotation", () => {
 		const source = readFileSync(join(__dirname, "dev-admin-bootstrap.service.ts"), "utf8")
 		expect(source).not.toMatch(/fetch\(/)
-		expect(source).toMatch(/onConflictDoUpdate/)
-		expect(source).toMatch(/deletedAt: null/)
+		expect(source).not.toMatch(/hashPassword/)
+		expect(source).not.toMatch(/onConflictDoUpdate/)
+		expect(source).toMatch(/provisionOperator\(db/)
+		expect(source).toMatch(/rotatePassword: false/)
 	})
 })
