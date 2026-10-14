@@ -2555,5 +2555,22 @@
   "consultLawyerAckPoint8Body": "«Î ûñðéřšţáñð ţĥáţ vîôļáţîôñš ôf áppļîçábļé ļáŵš, přôféššîôñáļ ôbļîğáţîôñš, çôñfîðéñţîáļîţÿ řéqûîřéméñţš, ôř ţĥé pļáţfôřm’š ļáŵfûļ ţéřmš máÿ řéšûļţ îñ áppřôpřîáţé pļáţfôřm méášûřéš áñð, ŵĥéřé ŵářřáñţéð, çîvîļ, áðmîñîšţřáţîvé, ôř ôţĥéř ļéğáļ çôñšéqûéñçéš. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay»",
   "consultLawyerAckClosing": "«Bÿ çĥéçķîñğ ţĥîš bôx, Î çôñfîřm ţĥáţ Î ĥávé řéáð, ûñðéřšţôôð, áñð áğřééð ţô ţĥéšé ţéřmš áñð ûñðéřţáķé ţô ôbšéřvé mÿ přôféššîôñáļ áñð ļéğáļ ôbļîğáţîôñš ŵĥéñ çôñðûçţîñğ çôñšûļţáţîôñš ţĥřôûğĥ Qûáñbÿ Ļéğáļ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito»",
   "consultLawyerAckAgree": "«Î ĥávé řéáð, ûñðéřšţôôð, áñð áğřéé ţô ţĥé Ôñļîñé Çôñšûļţáţîôñ Ðîšçļáîméř áñð Přôféššîôñáļ Áçķñôŵļéðğméñţ. ng ang mga sa ay at ito para ng ang mga sa»",
-  "consultLawyerAckRequired": "«Ţîçķ ţĥé Přôféššîôñáļ Áçķñôŵļéðğméñţ ţô šéñð ţĥé qûôţé. ng ang mga sa ay at ito»"
+  "consultLawyerAckRequired": "«Ţîçķ ţĥé Přôféššîôñáļ Áçķñôŵļéðğméñţ ţô šéñð ţĥé qûôţé. ng ang mga sa ay at ito»",
+  "reqStepDetails": "«Ðéţáîļš ng»",
+  "reqLegalFieldsTitle": "«Šéļéçţ Fîéļðš ôf Ļéğáļ Éxpéřţîšé ng ang mga sa»",
+  "reqLegalFieldsIntro": "«Çĥôôšé ţĥé fîéļðš ÿôûř çôñçéřñ fáļļš ûñðéř, šô ţĥé ļáŵÿéř ķñôŵš ŵĥáţ ţô éxpéçţ. Ôpţîôñáļ. ng ang mga sa ay at ito para ng ang»",
+  "reqLegalFieldCivilFamily": "«Çîvîļ & Fámîļÿ Ļáŵ ng ang mga»",
+  "reqLegalFieldCorporateCommercial": "«Çôřpôřáţé & Çômméřçîáļ Ļáŵ ng ang mga»",
+  "reqLegalFieldCriminal": "«Çřîmîñáļ Ļáŵ ng ang»",
+  "reqLegalFieldLaborEmployment": "«Ļábôř & Émpļôÿméñţ Ļáŵ ng ang mga»",
+  "reqLegalFieldRealEstateConstruction": "«Řéáļ Éšţáţé & Çôñšţřûçţîôñ ng ang mga»",
+  "reqLegalFieldTaxationRegulatory": "«Ţáxáţîôñ & Řéğûļáţôřÿ Çômpļîáñçé ng ang mga sa»",
+  "reqLegalFieldGovernmentAdministrative": "«Ğôvéřñméñţ & Áðmîñîšţřáţîvé Ļáŵ ng ang mga sa»",
+  "reqLegalFieldImmigrationNationality": "«Îmmîğřáţîôñ & Ñáţîôñáļîţÿ ng ang mga»",
+  "reqLegalFieldIntellectualProperty": "«Îñţéļļéçţûáļ Přôpéřţÿ & Çřéáţîvé Îñðûšţřîéš ng ang mga sa ay at»",
+  "reqLegalFieldSpecialLegalServices": "«Špéçîáļ Ļéğáļ Šéřvîçéš ng ang mga»",
+  "reqLegalFieldOtherPractice": "«Ôţĥéř Přáçţîçé Ářéáš ng ang mga»",
+  "reqLegalFieldOtherExpertise": "«Ôţĥéř Ļéğáļ Éxpéřţîšé ng ang mga»",
+  "reqReviewLegalFields": "«Fîéļðš ôf ļáŵ ng ang»",
+  "enpApptsLegalFields": "«Fîéļðš ôf ļáŵ: {fields} ng ang»"
 }

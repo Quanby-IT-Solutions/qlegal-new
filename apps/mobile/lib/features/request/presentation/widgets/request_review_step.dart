@@ -189,6 +189,17 @@ class RequestReviewStep extends StatelessWidget {
                     : (draft.notaryName ?? l10n.reqNotaryAssignedTitle),
                 icon: QIcons.lawyer,
               ),
+              // Only when the client picked any: the question is optional, and a row
+              // saying "none" would read as something missing.
+              if (isConsultation && draft.legalSpecializationsToSend.isNotEmpty)
+                _ReviewRow(
+                  key: const Key('request-review-legal-fields'),
+                  label: l10n.reqReviewLegalFields,
+                  step: RequestStep.document,
+                  onEdit: onEdit,
+                  value: draft.legalSpecializationsToSend.join(', '),
+                  icon: QIcons.review,
+                ),
               _ReviewRow(
                 label: l10n.reqReviewWhen,
                 // **Editable for a consultation, because a consultation is the one that
@@ -363,6 +374,7 @@ class RequestReviewStep extends StatelessWidget {
 /// field's name, what it is set to, and the way back to the step that set it.
 class _ReviewRow extends StatelessWidget {
   const _ReviewRow({
+    super.key,
     required this.label,
     required this.value,
     required this.icon,

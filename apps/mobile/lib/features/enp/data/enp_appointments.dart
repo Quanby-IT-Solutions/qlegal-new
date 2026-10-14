@@ -50,6 +50,14 @@ class EnpRecord {
   String get status => text('status');
   String get clientName => text('clientName');
   bool get isConsultation => text('appointmentPurpose') == 'consultation';
+
+  /// The fields of law the client picked for a consultation (Sean `1d7d150fb`); empty
+  /// for anything else or when they picked none.
+  List<String> get legalSpecializations => <String>[
+    if (data['legalSpecializations'] case final List<dynamic> list)
+      for (final Object? v in list)
+        if (v is String && v.trim().isNotEmpty) v.trim(),
+  ];
   bool get canClaim =>
       status == 'open' &&
       !flag('alreadyApprovedByViewer') &&

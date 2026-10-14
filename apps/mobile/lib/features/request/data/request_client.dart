@@ -1110,6 +1110,10 @@ class HttpRequestClient implements RequestClient {
         // was given. Absent for a notarisation, which the contract does not ask about.
         if (isConsultation)
           'disclaimerAccepted': draft.consultationDisclaimerAccepted,
+        // Consultation only, like web: the fields of law the concern falls under, then the
+        // two free-text entries. Optional on the server; an empty list is a valid answer.
+        if (isConsultation)
+          'legalSpecializations': draft.legalSpecializationsToSend,
         // **Always sent, never omitted** (NPR-1). `clientRecordingRequested` decides
         // whether the REN room is recorded; leaving it out would let the server default
         // stand in for an answer the client gave. An in-person request sends `false`,

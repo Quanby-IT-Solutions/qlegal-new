@@ -15431,6 +15431,108 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Tick the Professional Acknowledgment to send the quote.'**
   String get consultLawyerAckRequired;
+
+  /// Step 4 of a consultation booking: fields of law and an optional document.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get reqStepDetails;
+
+  /// Heading of the fields-of-law choice on a consultation booking. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Select Fields of Legal Expertise'**
+  String get reqLegalFieldsTitle;
+
+  /// Helper under the fields-of-law heading. The web reads "Select the field that your concern falls:"; reworded for grammar and to say it is optional.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the fields your concern falls under, so the lawyer knows what to expect. Optional.'**
+  String get reqLegalFieldsIntro;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Civil & Family Law'**
+  String get reqLegalFieldCivilFamily;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Corporate & Commercial Law'**
+  String get reqLegalFieldCorporateCommercial;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Criminal Law'**
+  String get reqLegalFieldCriminal;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Labor & Employment Law'**
+  String get reqLegalFieldLaborEmployment;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Real Estate & Construction'**
+  String get reqLegalFieldRealEstateConstruction;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Taxation & Regulatory Compliance'**
+  String get reqLegalFieldTaxationRegulatory;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Government & Administrative Law'**
+  String get reqLegalFieldGovernmentAdministrative;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Immigration & Nationality'**
+  String get reqLegalFieldImmigrationNationality;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Intellectual Property & Creative Industries'**
+  String get reqLegalFieldIntellectualProperty;
+
+  /// One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Special Legal Services'**
+  String get reqLegalFieldSpecialLegalServices;
+
+  /// Optional free-text box under the fields of law (LEGAL_EXPERTISE_OTHER_LABELS.practiceAreas). Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Other Practice Areas'**
+  String get reqLegalFieldOtherPractice;
+
+  /// Optional free-text box under the fields of law (LEGAL_EXPERTISE_OTHER_LABELS.expertise). Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb).
+  ///
+  /// In en, this message translates to:
+  /// **'Other Legal Expertise'**
+  String get reqLegalFieldOtherExpertise;
+
+  /// Review row naming the fields of law the client picked for a consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields of law'**
+  String get reqReviewLegalFields;
+
+  /// Line on a lawyer's consultation request card listing the client's picks, comma-separated.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields of law: {fields}'**
+  String enpApptsLegalFields(String fields);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

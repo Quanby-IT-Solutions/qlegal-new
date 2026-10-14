@@ -9073,6 +9073,64 @@ class AppL10nEn extends AppL10n {
   @override
   String get consultLawyerAckRequired =>
       'Tick the Professional Acknowledgment to send the quote.';
+
+  @override
+  String get reqStepDetails => 'Details';
+
+  @override
+  String get reqLegalFieldsTitle => 'Select Fields of Legal Expertise';
+
+  @override
+  String get reqLegalFieldsIntro =>
+      'Choose the fields your concern falls under, so the lawyer knows what to expect. Optional.';
+
+  @override
+  String get reqLegalFieldCivilFamily => 'Civil & Family Law';
+
+  @override
+  String get reqLegalFieldCorporateCommercial => 'Corporate & Commercial Law';
+
+  @override
+  String get reqLegalFieldCriminal => 'Criminal Law';
+
+  @override
+  String get reqLegalFieldLaborEmployment => 'Labor & Employment Law';
+
+  @override
+  String get reqLegalFieldRealEstateConstruction =>
+      'Real Estate & Construction';
+
+  @override
+  String get reqLegalFieldTaxationRegulatory =>
+      'Taxation & Regulatory Compliance';
+
+  @override
+  String get reqLegalFieldGovernmentAdministrative =>
+      'Government & Administrative Law';
+
+  @override
+  String get reqLegalFieldImmigrationNationality => 'Immigration & Nationality';
+
+  @override
+  String get reqLegalFieldIntellectualProperty =>
+      'Intellectual Property & Creative Industries';
+
+  @override
+  String get reqLegalFieldSpecialLegalServices => 'Special Legal Services';
+
+  @override
+  String get reqLegalFieldOtherPractice => 'Other Practice Areas';
+
+  @override
+  String get reqLegalFieldOtherExpertise => 'Other Legal Expertise';
+
+  @override
+  String get reqReviewLegalFields => 'Fields of law';
+
+  @override
+  String enpApptsLegalFields(String fields) {
+    return 'Fields of law: $fields';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -18448,4 +18506,68 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get consultLawyerAckRequired =>
       '«Ţîçķ ţĥé Přôféššîôñáļ Áçķñôŵļéðğméñţ ţô šéñð ţĥé qûôţé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqStepDetails => '«Ðéţáîļš ng»';
+
+  @override
+  String get reqLegalFieldsTitle =>
+      '«Šéļéçţ Fîéļðš ôf Ļéğáļ Éxpéřţîšé ng ang mga sa»';
+
+  @override
+  String get reqLegalFieldsIntro =>
+      '«Çĥôôšé ţĥé fîéļðš ÿôûř çôñçéřñ fáļļš ûñðéř, šô ţĥé ļáŵÿéř ķñôŵš ŵĥáţ ţô éxpéçţ. Ôpţîôñáļ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get reqLegalFieldCivilFamily => '«Çîvîļ & Fámîļÿ Ļáŵ ng ang mga»';
+
+  @override
+  String get reqLegalFieldCorporateCommercial =>
+      '«Çôřpôřáţé & Çômméřçîáļ Ļáŵ ng ang mga»';
+
+  @override
+  String get reqLegalFieldCriminal => '«Çřîmîñáļ Ļáŵ ng ang»';
+
+  @override
+  String get reqLegalFieldLaborEmployment =>
+      '«Ļábôř & Émpļôÿméñţ Ļáŵ ng ang mga»';
+
+  @override
+  String get reqLegalFieldRealEstateConstruction =>
+      '«Řéáļ Éšţáţé & Çôñšţřûçţîôñ ng ang mga»';
+
+  @override
+  String get reqLegalFieldTaxationRegulatory =>
+      '«Ţáxáţîôñ & Řéğûļáţôřÿ Çômpļîáñçé ng ang mga sa»';
+
+  @override
+  String get reqLegalFieldGovernmentAdministrative =>
+      '«Ğôvéřñméñţ & Áðmîñîšţřáţîvé Ļáŵ ng ang mga sa»';
+
+  @override
+  String get reqLegalFieldImmigrationNationality =>
+      '«Îmmîğřáţîôñ & Ñáţîôñáļîţÿ ng ang mga»';
+
+  @override
+  String get reqLegalFieldIntellectualProperty =>
+      '«Îñţéļļéçţûáļ Přôpéřţÿ & Çřéáţîvé Îñðûšţřîéš ng ang mga sa ay at»';
+
+  @override
+  String get reqLegalFieldSpecialLegalServices =>
+      '«Špéçîáļ Ļéğáļ Šéřvîçéš ng ang mga»';
+
+  @override
+  String get reqLegalFieldOtherPractice => '«Ôţĥéř Přáçţîçé Ářéáš ng ang mga»';
+
+  @override
+  String get reqLegalFieldOtherExpertise =>
+      '«Ôţĥéř Ļéğáļ Éxpéřţîšé ng ang mga»';
+
+  @override
+  String get reqReviewLegalFields => '«Fîéļðš ôf ļáŵ ng ang»';
+
+  @override
+  String enpApptsLegalFields(String fields) {
+    return '«Fîéļðš ôf ļáŵ: $fields ng ang»';
+  }
 }

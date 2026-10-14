@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:mobile/core/a11y/semantics_defaults.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_type.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/request/domain/legal_field.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
 class RequestDocumentStep extends StatelessWidget {
@@ -81,6 +85,11 @@ class RequestDocumentStep extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final ThemeData theme = Theme.of(context);
     final bool complete = draft.isComplete(RequestStep.document);
+    // A consultation's step 4 also asks for the fields of law (Miguel, 10/14: here rather
+    // than a step of its own), first, as the web form does, then the optional document.
+    final bool asksFields =
+        draft.effectivePurpose == AppointmentPurpose.consultation &&
+        onDraftChanged != null;
 
     return QFormLayout(
       padding: AppLayout.pagePadding.copyWith(
@@ -101,11 +110,23 @@ class RequestDocumentStep extends StatelessWidget {
         ),
       ),
       children: <Widget>[
+        if (asksFields) ...<Widget>[
+          Text(l10n.reqStepDetails, style: theme.textTheme.headlineMedium),
+          const SizedBox(height: AppSpacing.md),
+          _LegalFieldsSection(
+            key: const Key('request-legal-fields'),
+            draft: draft,
+            onChanged: onDraftChanged!,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         Text(
           draft.documents.isEmpty ? l10n.docAddTitle : l10n.reqDocumentsTitle,
-          style: theme.textTheme.headlineMedium,
+          style: asksFields
+              ? theme.textTheme.titleMedium
+              : theme.textTheme.headlineMedium,
         ),
-        const SizedBox(height: AppSpacing.md),
+        SizedBox(height: asksFields ? AppSpacing.xs : AppSpacing.md),
         // **Every document, in the order they will be sent** (MUL-3). One card each: the
         // name the notary will see, what it was stored as, and the way to change it.
         for (final (int index, RequestDocument document)
@@ -173,6 +194,121 @@ class RequestDocumentStep extends StatelessWidget {
             onTap: () => _askForInstrument(context),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// The fields of law, ten boxes and two optional free-text rows (Sean `1d7d150fb`).
+///
+/// Stateful only for the two text controllers; every change goes straight to the draft,
+/// which is what is saved and sent.
+class _LegalFieldsSection extends StatefulWidget {
+  const _LegalFieldsSection({
+    super.key,
+    required this.draft,
+    required this.onChanged,
+  });
+
+  final RequestDraft draft;
+  final ValueChanged<RequestDraft> onChanged;
+
+  @override
+  State<_LegalFieldsSection> createState() => _LegalFieldsSectionState();
+}
+
+class _LegalFieldsSectionState extends State<_LegalFieldsSection> {
+  late final TextEditingController _practice = TextEditingController(
+    text: widget.draft.legalOtherPractice ?? '',
+  );
+  late final TextEditingController _expertise = TextEditingController(
+    text: widget.draft.legalOtherExpertise ?? '',
+  );
+
+  @override
+  void dispose() {
+    _practice.dispose();
+    _expertise.dispose();
+    super.dispose();
+  }
+
+  void _toggle(LegalField field, bool on) {
+    final List<LegalField> next = <LegalField>[
+      for (final LegalField f in LegalField.values)
+        if (f == field ? on : widget.draft.legalFields.contains(f)) f,
+    ];
+    widget.onChanged(widget.draft.copyWith(legalFields: next));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppL10n l10n = context.l10n;
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: QWordSafeText(
+            l10n.reqLegalFieldsTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        QWordSafeText(
+          l10n.reqLegalFieldsIntro,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: <Widget>[
+              for (final LegalField field in LegalField.values)
+                CheckboxListTile(
+                  key: Key('request-legal-field-${field.name}'),
+                  value: widget.draft.legalFields.contains(field),
+                  onChanged: (bool? on) => _toggle(field, on ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: QWordSafeText(
+                    field.labelOf(l10n),
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        QTextField(
+          key: const Key('request-legal-other-practice'),
+          label: l10n.reqLegalFieldOtherPractice,
+          controller: _practice,
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: <TextInputFormatter>[
+            LengthLimitingTextInputFormatter(LegalField.maxLength),
+          ],
+          onChanged: (String value) => widget.onChanged(
+            widget.draft.copyWith(legalOtherPractice: value),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        QTextField(
+          key: const Key('request-legal-other-expertise'),
+          label: l10n.reqLegalFieldOtherExpertise,
+          controller: _expertise,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: <TextInputFormatter>[
+            LengthLimitingTextInputFormatter(LegalField.maxLength),
+          ],
+          onChanged: (String value) => widget.onChanged(
+            widget.draft.copyWith(legalOtherExpertise: value),
+          ),
+        ),
       ],
     );
   }

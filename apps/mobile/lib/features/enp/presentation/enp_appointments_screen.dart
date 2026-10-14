@@ -1127,6 +1127,19 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
             ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          // What the concern is about, so a lawyer can tell from the queue whether a
+          // consultation is theirs to take, as the web card shows beside the schedule.
+          if (row.isConsultation &&
+              row.legalSpecializations.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              context.l10n.enpApptsLegalFields(
+                row.legalSpecializations.join(', '),
+              ),
+              key: const Key('enp-review-legal-fields'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.xs,

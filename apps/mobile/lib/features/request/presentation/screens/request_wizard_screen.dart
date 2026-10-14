@@ -137,7 +137,7 @@ class RequestWizardScreen extends StatelessWidget {
                         semanticLabel: l10n.reqStepSpoken(
                           position,
                           total,
-                          step.labelOf(l10n),
+                          step.labelOf(l10n, purpose: draft.effectivePurpose),
                         ),
                       ),
                     ],

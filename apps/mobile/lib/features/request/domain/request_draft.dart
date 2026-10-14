@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
+import 'package:mobile/features/request/domain/legal_field.dart';
 
 /// The steps of the wizard (REQ-1, FR-REQ-01, SF-12).
 ///
@@ -85,11 +86,16 @@ enum RequestStep {
   static int totalFor(AppointmentPurpose purpose) =>
       sequenceFor(purpose).length;
 
-  String labelOf(AppL10n l10n) => switch (this) {
+  /// A consultation's document step also asks for the fields of law, so it is named for
+  /// both: "Details" rather than "Document".
+  String labelOf(AppL10n l10n, {AppointmentPurpose? purpose}) => switch (this) {
     RequestStep.purpose => l10n.reqStepPurpose,
     RequestStep.lawyer => l10n.reqStepLawyer,
     RequestStep.time => l10n.reqStepTime,
-    RequestStep.document => l10n.reqStepDocument,
+    RequestStep.document =>
+      purpose == AppointmentPurpose.consultation
+          ? l10n.reqStepDetails
+          : l10n.reqStepDocument,
     RequestStep.mode => l10n.reqStepMode,
     RequestStep.review => l10n.reqStepReview,
   };
@@ -256,6 +262,9 @@ class RequestDraft {
     this.idempotencyKey,
     this.wasSubmitted = false,
     this.consultationDisclaimerAccepted = false,
+    this.legalFields = const <LegalField>[],
+    this.legalOtherPractice,
+    this.legalOtherExpertise,
   });
 
   /// Recorded when the directory offers no choice — see REQ-1's notary step. Not an ENP id,
@@ -459,6 +468,40 @@ class RequestDraft {
   /// agreeing again to the booking actually being sent.
   final bool consultationDisclaimerAccepted;
 
+  /// The fields of law a consultation concern falls under (Sean `1d7d150fb`). Optional, and
+  /// kept across a change of lawyer or time: it describes the client's problem, not the
+  /// booking around it.
+  final List<LegalField> legalFields;
+
+  /// The two optional free-text boxes beside [legalFields] ("Other Practice Areas",
+  /// "Other Legal Expertise"), sent as plain entries in the same list.
+  final String? legalOtherPractice;
+  final String? legalOtherExpertise;
+
+  /// What `legalSpecializations` carries, in the web's order: the picked fields in list
+  /// order, then each non-blank free-text entry. Blank entries are a 400 on the server
+  /// (`min(1)` after trim), and duplicates are dropped ignoring case, as
+  /// `normalizeLegalSpecializations` does.
+  List<String> get legalSpecializationsToSend {
+    final List<String> out = <String>[];
+    final Set<String> seen = <String>{};
+    void add(String? raw) {
+      final String value = (raw ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (value.isEmpty) return;
+      final String clipped = value.length > LegalField.maxLength
+          ? value.substring(0, LegalField.maxLength).trimRight()
+          : value;
+      if (seen.add(clipped.toLowerCase())) out.add(clipped);
+    }
+
+    for (final LegalField field in LegalField.values) {
+      if (legalFields.contains(field)) add(field.wireName);
+    }
+    add(legalOtherPractice);
+    add(legalOtherExpertise);
+    return out;
+  }
+
   /// Whether [step] has everything it needs.
   ///
   /// **The document step needs a file, and nothing else** (NPR-1). It used to also require
@@ -561,6 +604,9 @@ class RequestDraft {
     String? idempotencyKey,
     bool? wasSubmitted,
     bool? consultationDisclaimerAccepted,
+    List<LegalField>? legalFields,
+    String? legalOtherPractice,
+    String? legalOtherExpertise,
   }) => RequestDraft(
     purpose: purpose ?? this.purpose,
     consultationDurationMinutes:
@@ -583,6 +629,9 @@ class RequestDraft {
     wasSubmitted: wasSubmitted ?? this.wasSubmitted,
     consultationDisclaimerAccepted:
         consultationDisclaimerAccepted ?? this.consultationDisclaimerAccepted,
+    legalFields: legalFields ?? this.legalFields,
+    legalOtherPractice: legalOtherPractice ?? this.legalOtherPractice,
+    legalOtherExpertise: legalOtherExpertise ?? this.legalOtherExpertise,
   );
 
   /// Choosing a scheduled time clears on-demand, and vice versa.
@@ -635,6 +684,16 @@ class RequestDraft {
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
+    // A notarisation is not asked, and the contract stores none for it.
+    legalFields: next == AppointmentPurpose.consultation
+        ? legalFields
+        : const <LegalField>[],
+    legalOtherPractice: next == AppointmentPurpose.consultation
+        ? legalOtherPractice
+        : null,
+    legalOtherExpertise: next == AppointmentPurpose.consultation
+        ? legalOtherExpertise
+        : null,
   );
 
   /// Sends the consultation to [id] (CON-22). A time picked for anyone else is cleared:
@@ -681,6 +740,9 @@ class RequestDraft {
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
+    legalFields: legalFields,
+    legalOtherPractice: legalOtherPractice,
+    legalOtherExpertise: legalOtherExpertise,
   );
 
   RequestDraft scheduledFor(DateTime when) => RequestDraft(
@@ -700,6 +762,9 @@ class RequestDraft {
     bookingInviteToken: bookingInviteToken,
     idempotencyKey: idempotencyKey,
     wasSubmitted: wasSubmitted,
+    legalFields: legalFields,
+    legalOtherPractice: legalOtherPractice,
+    legalOtherExpertise: legalOtherExpertise,
   );
 
   RequestDraft asOnDemand() => RequestDraft(
@@ -753,6 +818,11 @@ class RequestDraft {
       'bookingInviteToken': bookingInviteToken,
       'idempotencyKey': idempotencyKey,
       'wasSubmitted': wasSubmitted,
+      'legalFields': <String>[
+        for (final LegalField f in legalFields) f.wireName,
+      ],
+      'legalOtherPractice': legalOtherPractice,
+      'legalOtherExpertise': legalOtherExpertise,
     }),
   };
 
@@ -802,6 +872,12 @@ class RequestDraft {
         bookingInviteToken: decoded['bookingInviteToken'] as String?,
         idempotencyKey: decoded['idempotencyKey'] as String?,
         wasSubmitted: decoded['wasSubmitted'] == true,
+        legalFields: <LegalField>[
+          for (final String wire in _strings(decoded['legalFields']))
+            ?LegalField.fromWire(wire),
+        ],
+        legalOtherPractice: decoded['legalOtherPractice'] as String?,
+        legalOtherExpertise: decoded['legalOtherExpertise'] as String?,
       );
     } on FormatException {
       return const RequestDraft();

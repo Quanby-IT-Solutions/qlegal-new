@@ -11693,5 +11693,78 @@
   "consultLawyerAckRequired": "Tick the Professional Acknowledgment to send the quote.",
   "@consultLawyerAckRequired": {
     "description": "Why Send is off on a consultation quote until the acknowledgment is ticked."
+  },
+  "reqStepDetails": "Details",
+  "@reqStepDetails": {
+    "description": "Step 4 of a consultation booking: fields of law and an optional document."
+  },
+  "reqLegalFieldsTitle": "Select Fields of Legal Expertise",
+  "@reqLegalFieldsTitle": {
+    "description": "Heading of the fields-of-law choice on a consultation booking. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldsIntro": "Choose the fields your concern falls under, so the lawyer knows what to expect. Optional.",
+  "@reqLegalFieldsIntro": {
+    "description": "Helper under the fields-of-law heading. The web reads \"Select the field that your concern falls:\"; reworded for grammar and to say it is optional."
+  },
+  "reqLegalFieldCivilFamily": "Civil & Family Law",
+  "@reqLegalFieldCivilFamily": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldCorporateCommercial": "Corporate & Commercial Law",
+  "@reqLegalFieldCorporateCommercial": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldCriminal": "Criminal Law",
+  "@reqLegalFieldCriminal": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldLaborEmployment": "Labor & Employment Law",
+  "@reqLegalFieldLaborEmployment": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldRealEstateConstruction": "Real Estate & Construction",
+  "@reqLegalFieldRealEstateConstruction": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldTaxationRegulatory": "Taxation & Regulatory Compliance",
+  "@reqLegalFieldTaxationRegulatory": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldGovernmentAdministrative": "Government & Administrative Law",
+  "@reqLegalFieldGovernmentAdministrative": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldImmigrationNationality": "Immigration & Nationality",
+  "@reqLegalFieldImmigrationNationality": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldIntellectualProperty": "Intellectual Property & Creative Industries",
+  "@reqLegalFieldIntellectualProperty": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldSpecialLegalServices": "Special Legal Services",
+  "@reqLegalFieldSpecialLegalServices": {
+    "description": "One field of law a client can pick. The wire value is fixed in LegalField; this is only the label. Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldOtherPractice": "Other Practice Areas",
+  "@reqLegalFieldOtherPractice": {
+    "description": "Optional free-text box under the fields of law (LEGAL_EXPERTISE_OTHER_LABELS.practiceAreas). Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqLegalFieldOtherExpertise": "Other Legal Expertise",
+  "@reqLegalFieldOtherExpertise": {
+    "description": "Optional free-text box under the fields of law (LEGAL_EXPERTISE_OTHER_LABELS.expertise). Mirrors the web consultation form (legal-expertise-fields-picker.tsx, Sean 1d7d150fb)."
+  },
+  "reqReviewLegalFields": "Fields of law",
+  "@reqReviewLegalFields": {
+    "description": "Review row naming the fields of law the client picked for a consultation."
+  },
+  "enpApptsLegalFields": "Fields of law: {fields}",
+  "@enpApptsLegalFields": {
+    "description": "Line on a lawyer's consultation request card listing the client's picks, comma-separated.",
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
   }
 }
