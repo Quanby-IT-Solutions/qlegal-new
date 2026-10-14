@@ -1072,6 +1072,7 @@ export function ProfilePageContent({
 										label="ULAS compliance no."
 										sample={NOTARIAL_FIELD_HINTS.ulasCompliance}
 										error={notarialFieldErrors.ulasCompliance}
+										required={requireUlas}
 									>
 										<Input
 											id="nc-ulas"

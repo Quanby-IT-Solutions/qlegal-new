@@ -453,6 +453,13 @@ export {
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export {
+	hasCompleteNotarialCertificateFields,
+	listNotarialCertificateFields,
+	missingNotarialCertificateFields,
+	type NotarialCertificateField,
+	type NotarialCertificateValues,
+} from "./modules/v1/auth-profile/notarial-certificate-fields.js"
+export {
 	LEGAL_EXPERTISE_FIELDS,
 	LEGAL_EXPERTISE_OTHER_LABELS,
 	type LegalExpertiseField,
