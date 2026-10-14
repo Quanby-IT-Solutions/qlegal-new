@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
+import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/widgets/help_action_group.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -25,6 +26,8 @@ class HelpScreen extends StatelessWidget {
     this.isOffline = false,
     this.onOpenProfile,
     this.initials,
+    this.lawyerQuestions = const <PublishedFaq>[],
+    this.onOpenPublishedFaq,
   });
 
   /// FND-4's contact details. **Read, not restated** — a second hotline constant is a
@@ -60,6 +63,13 @@ class HelpScreen extends StatelessWidget {
 
   /// The account's initials for that avatar.
   final String? initials;
+
+  /// Common questions for a lawyer (ENP) account, from the website's ENP category. Empty
+  /// for everyone else, who sees the app's own five.
+  final List<PublishedFaq> lawyerQuestions;
+
+  /// Opens one of [lawyerQuestions].
+  final void Function(PublishedFaq entry)? onOpenPublishedFaq;
 
   /// Help for the screen the user came from, when there is one (FR-SUP-04).
   final HelpEntry? contextualEntry;
@@ -200,16 +210,28 @@ class HelpScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xxs),
                   HelpActionGroup(
                     items: <HelpActionItem>[
-                      for (final (int index, FaqItem item) in FaqItem.all(
-                        l10n,
-                      ).indexed)
-                        HelpActionItem(
-                          key: ValueKey<String>('help-faq-$index'),
-                          title: item.question,
-                          leadingIcon: const QIcon(QIcons.help),
-                          semanticLabel: item.question,
-                          onTap: () => onOpenFaq(item),
-                        ),
+                      if (lawyerQuestions.isNotEmpty &&
+                          onOpenPublishedFaq != null)
+                        for (final (int index, PublishedFaq faq)
+                            in lawyerQuestions.indexed)
+                          HelpActionItem(
+                            key: ValueKey<String>('help-faq-$index'),
+                            title: faq.question,
+                            leadingIcon: const QIcon(QIcons.help),
+                            semanticLabel: faq.question,
+                            onTap: () => onOpenPublishedFaq!(faq),
+                          )
+                      else
+                        for (final (int index, FaqItem item) in FaqItem.all(
+                          l10n,
+                        ).indexed)
+                          HelpActionItem(
+                            key: ValueKey<String>('help-faq-$index'),
+                            title: item.question,
+                            leadingIcon: const QIcon(QIcons.help),
+                            semanticLabel: item.question,
+                            onTap: () => onOpenFaq(item),
+                          ),
                       HelpActionItem(
                         key: const Key('help-faq-browse'),
                         title: l10n.helpFaqBrowse,

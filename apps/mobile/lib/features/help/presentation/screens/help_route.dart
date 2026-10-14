@@ -16,6 +16,7 @@ import 'package:mobile/features/settings/presentation/screens/settings_route.dar
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/data/published_faq_content.dart';
 import 'package:mobile/features/help/data/support_tickets.dart';
+import 'package:mobile/features/help/domain/lawyer_faq.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
 import 'package:mobile/features/help/presentation/widgets/chat_opening_sheet.dart';
@@ -310,6 +311,11 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       initials: QScreenHeader.initialsFrom(
         ref.watch(currentProfileProvider).value?.name,
       ),
+      lawyerQuestions: ref.watch(currentProfileProvider).value?.isEnp == true
+          ? lawyerCommonQuestions(publishedFaqs)
+          : const <PublishedFaq>[],
+      onOpenPublishedFaq: (PublishedFaq entry) =>
+          setState(() => _publishedFaq = entry),
       contact: contact,
       isOffline: isOffline,
       isChatAvailable: isChatAvailable,
