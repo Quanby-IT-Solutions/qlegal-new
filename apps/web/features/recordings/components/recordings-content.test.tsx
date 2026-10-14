@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from "vitest"
 
 import { RecordingsContent } from "./recordings-content"
 
+const profile = vi.hoisted(() => ({ data: undefined as unknown }))
+
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => profile,
+}))
+
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({ data: [], isLoading: false, isError: false }),
 	useDeleteMeetingRecordingGlobalMutation: () => ({
@@ -18,6 +24,7 @@ describe("RecordingsContent", () => {
 	 * Qredit, and so does opting in themselves. A single paragraph buried all of it.
 	 */
 	it("explains recording opt-in Qredit charges", () => {
+		profile.data = { role: "enp" }
 		render(<RecordingsContent />)
 
 		expect(screen.getByRole("heading", { name: "Recordings" })).toBeInTheDocument()
@@ -38,6 +45,32 @@ describe("RecordingsContent", () => {
 		expect(
 			screen.getByText(
 				"Recording fees are fixed and do not depend on the duration of the recording."
+			)
+		).toBeInTheDocument()
+	})
+
+	/**
+	 * Both sides can start a recording, and each tells the other. Showing a client the ENP's
+	 * sentence would tell them someone else decides and that they will be informed — the
+	 * opposite of what the control on their session does.
+	 */
+	it("tells each side who starts the recording and who is told", () => {
+		profile.data = { role: "client" }
+		const { unmount } = render(<RecordingsContent />)
+
+		expect(
+			screen.getByText(
+				"At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."
+			)
+		).toBeInTheDocument()
+		unmount()
+
+		profile.data = { role: "enp" }
+		render(<RecordingsContent />)
+
+		expect(
+			screen.getByText(
+				"At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
 			)
 		).toBeInTheDocument()
 	})

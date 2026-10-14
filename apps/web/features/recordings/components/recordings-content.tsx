@@ -2,13 +2,14 @@
 
 import { toast } from "sonner"
 
-import type { MeetingRecording } from "@repo/contracts"
+import type { MeetingRecording, UserProfile } from "@repo/contracts"
 
 import { PageHeader } from "@/core/components/page-header"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
@@ -16,6 +17,10 @@ import {
 import { env } from "@/env"
 
 export function RecordingsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	// Who starts a recording, and who they tell, depends on which side of the session you are
+	// on — the page is otherwise the same for both.
+	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
 	const recordingsQ = useAllMeetingRecordingsQuery()
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const deleteMutation = useDeleteMeetingRecordingGlobalMutation()
@@ -47,8 +52,9 @@ export function RecordingsContent() {
 						automatically saved when the ENP ends the session.
 					</p>
 					<p>
-						At the start of the session, the ENP chooses to record the session and informs all
-						signers that recording and screen sharing will take place.
+						{isEnp
+							? "At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place."
+							: "At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place."}
 					</p>
 				</div>
 
