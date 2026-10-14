@@ -232,6 +232,7 @@ describe("TokensService external purchases", () => {
 		const internals = svc as unknown as Record<string, jest.Mock>
 		internals.workspaceFromCtx = jest.fn(async () => "ws-1")
 		internals.workspaceFromIntentMetadata = jest.fn(async () => "ws-1")
+		internals.resolvePlatformIdForUser = jest.fn(async () => "qlegal")
 		internals.ensureWalletTx = jest.fn(async () => undefined)
 		internals.loadWalletStateTx = jest.fn(async () => ({ availableTokens: 0, tokenDebt: 0 }))
 		internals.loadWalletState = jest.fn(async () => ({ availableTokens: 10, tokenDebt: 0 }))
