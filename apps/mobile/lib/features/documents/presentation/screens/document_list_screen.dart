@@ -1171,12 +1171,13 @@ class _DocumentRow extends StatelessWidget {
                     // under a heading that already said it. A listener moving row by row
                     // has no tab in earshot, so the announcement keeps it — the same
                     // short-on-the-eye, full-in-the-ear rule the filter chips follow.
-                    // Never shrunk to fit: a long unbroken title wraps and ellipsizes
-                    // at the size the user chose.
+                    // A real word may give up at most a fifth of its size to stay whole;
+                    // an unbroken token needing more is never shrunk, it wraps and
+                    // ellipsizes at the size the user chose.
                     QWordSafeText(
                       document.title,
                       style: theme.textTheme.titleMedium,
-                      shrinkToFit: false,
+                      minScale: 0.8,
                       maxLines: 3,
                     ),
                     if (document.reference != null) ...<Widget>[

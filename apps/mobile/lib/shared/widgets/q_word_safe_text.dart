@@ -18,7 +18,7 @@ class QWordSafeText extends StatelessWidget {
     super.key,
     this.style,
     this.textAlign,
-    this.shrinkToFit = true,
+    this.minScale = 0,
     this.maxLines,
   });
 
@@ -26,11 +26,14 @@ class QWordSafeText extends StatelessWidget {
   final TextStyle? style;
   final TextAlign? textAlign;
 
-  /// When false the text is never scaled down: a word wider than the line wraps (and
-  /// ellipsizes past [maxLines]) at the size the user asked for.
-  final bool shrinkToFit;
+  /// The smallest share of the requested size a too-wide word may be reduced to. Zero
+  /// (the default) reduces as far as the word needs. Above zero, a word needing more than
+  /// that is not shrunk at all: the text stays at the size the user chose and wraps
+  /// (ellipsizing past [maxLines]), because a token that needs a fifth of its size back is
+  /// not a word, it is an identifier.
+  final double minScale;
 
-  /// With [shrinkToFit] false, the lines shown before an ellipsis. Null is unlimited.
+  /// The lines shown before an ellipsis, where the text is not shrunk. Null is unlimited.
   final int? maxLines;
 
   /// Hyphens and dashes inside a word are line-break opportunities, so "Court-accredited"
@@ -72,7 +75,7 @@ class QWordSafeText extends StatelessWidget {
           widest = math.max(widest, painter.width);
           painter.dispose();
         }
-        if (widest <= available || !shrinkToFit) {
+        if (widest <= available || available / widest < minScale) {
           return Text(
             joined,
             style: style,
