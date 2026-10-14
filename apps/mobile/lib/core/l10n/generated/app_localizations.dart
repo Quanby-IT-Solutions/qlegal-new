@@ -15845,6 +15845,252 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'The proof could not be loaded.'**
   String get enpExtPayProofUnavailable;
+
+  /// Heading of the direct-payment screen, where the client pays the notary outside the app and uploads proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your notary directly'**
+  String get payExtTitle;
+
+  /// Intro line above the payment details. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can confirm your booking.'**
+  String get payExtIntro;
+
+  /// Label of the row naming the payment method (GCash, Maya or Bank transfer).
+  ///
+  /// In en, this message translates to:
+  /// **'Pay via'**
+  String get payExtRowPayVia;
+
+  /// Label of the row naming the bank, shown for a bank transfer only.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank'**
+  String get payExtRowBank;
+
+  /// Label of the row with the name the client should send money to.
+  ///
+  /// In en, this message translates to:
+  /// **'Account name'**
+  String get payExtRowAccountName;
+
+  /// Label of the account row for GCash or Maya, where the account is a mobile number.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile number'**
+  String get payExtRowMobile;
+
+  /// Label of the account row for a bank transfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Account number'**
+  String get payExtRowAccountNumber;
+
+  /// Label of the row stating how much to send.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount'**
+  String get payExtRowAmount;
+
+  /// Label above the notary's optional free-text instructions to the client.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions from your notary'**
+  String get payExtInstructionsLabel;
+
+  /// Accessible label and tooltip of the copy button beside a mobile number.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy mobile number'**
+  String get payExtCopyMobile;
+
+  /// Accessible label and tooltip of the copy button beside a bank account number.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy account number'**
+  String get payExtCopyAccount;
+
+  /// Snackbar shown after the client copies the notary's account number.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get payExtCopied;
+
+  /// Heading of the card shown once the client's proof is in and the notary has not confirmed it. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your notary to confirm'**
+  String get payExtSubmittedTitle;
+
+  /// Body of the submitted card. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof sent (reference {reference}). Your booking is confirmed once your notary checks the payment.'**
+  String payExtSubmittedBody(String reference);
+
+  /// Heading of the card shown when the notary rejected the proof. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary couldn\'t confirm the payment'**
+  String get payExtRejectedTitle;
+
+  /// Body of the rejected card when the notary gave no reason. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check the payment and upload a new proof.'**
+  String get payExtRejectedFallback;
+
+  /// Heading of the card shown once the notary has confirmed the direct payment. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment complete'**
+  String get payExtPaidTitle;
+
+  /// Body of the paid card. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary confirmed your direct payment (reference {reference}).'**
+  String payExtPaidBody(String reference);
+
+  /// Body of the paid card when the server holds no reference number.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary confirmed your direct payment.'**
+  String get payExtPaidBodyNoReference;
+
+  /// Label of the field where the client types the payment's reference number. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference number'**
+  String get payExtReferenceLabel;
+
+  /// Example shown inside the reference number field. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. 1234 567 890123'**
+  String get payExtReferenceHint;
+
+  /// Label of the receipt picker. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt or screenshot'**
+  String get payExtReceiptLabel;
+
+  /// Helper under the receipt picker naming the accepted types and size. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, PNG, JPG, or WEBP up to 10MB.'**
+  String get payExtReceiptHelper;
+
+  /// Button that opens the phone's file picker to attach the receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file'**
+  String get payExtChooseFile;
+
+  /// Button that opens the camera to photograph a paper receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get payExtTakePhoto;
+
+  /// Line naming the receipt the client attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Attached: {name}'**
+  String payExtFileChosen(String name);
+
+  /// Primary button that sends the receipt and reference to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit proof of payment'**
+  String get payExtSubmit;
+
+  /// Label of the submit button while the receipt uploads. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading…'**
+  String get payExtUploading;
+
+  /// Label of the submit button while the proof is sent to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get payExtSending;
+
+  /// Validation message when no receipt is attached. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a screenshot or receipt of your payment.'**
+  String get payExtErrorFile;
+
+  /// Validation message when the reference number is empty. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the reference number from your payment.'**
+  String get payExtErrorReference;
+
+  /// Validation message when the attached receipt is larger than the upload limit.
+  ///
+  /// In en, this message translates to:
+  /// **'That file is over 10MB. Choose a smaller one.'**
+  String get payExtErrorFileTooLarge;
+
+  /// Validation message when the attached receipt is of a type the server refuses.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PDF, PNG, JPG, or WEBP file.'**
+  String get payExtErrorFileType;
+
+  /// Shown under the receipt picker when the phone's picker could not run.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open your files. Try again, or add your receipt another way.'**
+  String get payExtErrorPicker;
+
+  /// Snackbar shown after the proof is sent. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof of payment sent to your notary'**
+  String get payExtSent;
+
+  /// Secondary button that re-reads whether the notary has confirmed the payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get payExtCheckAgain;
+
+  /// Primary button on the direct-payment screen once there is nothing left for the client to send.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to my quote'**
+  String get payExtBack;
+
+  /// Reason the quote's pay control is unavailable when the payments module is switched off.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments are paused right now. Your notary\'s quote is still waiting, so please check back soon.'**
+  String get payExtPaused;
+
+  /// Name of the GCash payment method, as the server labels it.
+  ///
+  /// In en, this message translates to:
+  /// **'GCash'**
+  String get payExtMethodGcash;
+
+  /// Name of the Maya payment method, as the server labels it.
+  ///
+  /// In en, this message translates to:
+  /// **'Maya'**
+  String get payExtMethodMaya;
+
+  /// Name of the bank transfer payment method, as the server labels it.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank transfer'**
+  String get payExtMethodBank;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

@@ -11974,5 +11974,187 @@
   "enpExtPayProofUnavailable": "The proof could not be loaded.",
   "@enpExtPayProofUnavailable": {
     "description": "Proof viewer: shown when the receipt image fails to load."
+  },
+  "payExtTitle": "Pay your notary directly",
+  "@payExtTitle": {
+    "description": "Heading of the direct-payment screen, where the client pays the notary outside the app and uploads proof."
+  },
+  "payExtIntro": "Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can confirm your booking.",
+  "@payExtIntro": {
+    "description": "Intro line above the payment details. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtRowPayVia": "Pay via",
+  "@payExtRowPayVia": {
+    "description": "Label of the row naming the payment method (GCash, Maya or Bank transfer)."
+  },
+  "payExtRowBank": "Bank",
+  "@payExtRowBank": {
+    "description": "Label of the row naming the bank, shown for a bank transfer only."
+  },
+  "payExtRowAccountName": "Account name",
+  "@payExtRowAccountName": {
+    "description": "Label of the row with the name the client should send money to."
+  },
+  "payExtRowMobile": "Mobile number",
+  "@payExtRowMobile": {
+    "description": "Label of the account row for GCash or Maya, where the account is a mobile number."
+  },
+  "payExtRowAccountNumber": "Account number",
+  "@payExtRowAccountNumber": {
+    "description": "Label of the account row for a bank transfer."
+  },
+  "payExtRowAmount": "Amount",
+  "@payExtRowAmount": {
+    "description": "Label of the row stating how much to send."
+  },
+  "payExtInstructionsLabel": "Instructions from your notary",
+  "@payExtInstructionsLabel": {
+    "description": "Label above the notary's optional free-text instructions to the client."
+  },
+  "payExtCopyMobile": "Copy mobile number",
+  "@payExtCopyMobile": {
+    "description": "Accessible label and tooltip of the copy button beside a mobile number."
+  },
+  "payExtCopyAccount": "Copy account number",
+  "@payExtCopyAccount": {
+    "description": "Accessible label and tooltip of the copy button beside a bank account number."
+  },
+  "payExtCopied": "Copied",
+  "@payExtCopied": {
+    "description": "Snackbar shown after the client copies the notary's account number."
+  },
+  "payExtSubmittedTitle": "Waiting for your notary to confirm",
+  "@payExtSubmittedTitle": {
+    "description": "Heading of the card shown once the client's proof is in and the notary has not confirmed it. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtSubmittedBody": "Proof sent (reference {reference}). Your booking is confirmed once your notary checks the payment.",
+  "@payExtSubmittedBody": {
+    "description": "Body of the submitted card. Web: apps/web direct-payment client panel (merged backend); copy verbatim. ",
+    "placeholders": {
+      "reference": {
+        "type": "String",
+        "description": "The payment reference number the client typed."
+      }
+    }
+  },
+  "payExtRejectedTitle": "Your notary couldn't confirm the payment",
+  "@payExtRejectedTitle": {
+    "description": "Heading of the card shown when the notary rejected the proof. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtRejectedFallback": "Please check the payment and upload a new proof.",
+  "@payExtRejectedFallback": {
+    "description": "Body of the rejected card when the notary gave no reason. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtPaidTitle": "Payment complete",
+  "@payExtPaidTitle": {
+    "description": "Heading of the card shown once the notary has confirmed the direct payment. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtPaidBody": "Your notary confirmed your direct payment (reference {reference}).",
+  "@payExtPaidBody": {
+    "description": "Body of the paid card. Web: apps/web direct-payment client panel (merged backend); copy verbatim. ",
+    "placeholders": {
+      "reference": {
+        "type": "String",
+        "description": "The payment reference number."
+      }
+    }
+  },
+  "payExtPaidBodyNoReference": "Your notary confirmed your direct payment.",
+  "@payExtPaidBodyNoReference": {
+    "description": "Body of the paid card when the server holds no reference number."
+  },
+  "payExtReferenceLabel": "Reference number",
+  "@payExtReferenceLabel": {
+    "description": "Label of the field where the client types the payment's reference number. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtReferenceHint": "e.g. 1234 567 890123",
+  "@payExtReferenceHint": {
+    "description": "Example shown inside the reference number field. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtReceiptLabel": "Receipt or screenshot",
+  "@payExtReceiptLabel": {
+    "description": "Label of the receipt picker. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtReceiptHelper": "PDF, PNG, JPG, or WEBP up to 10MB.",
+  "@payExtReceiptHelper": {
+    "description": "Helper under the receipt picker naming the accepted types and size. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtChooseFile": "Choose a file",
+  "@payExtChooseFile": {
+    "description": "Button that opens the phone's file picker to attach the receipt."
+  },
+  "payExtTakePhoto": "Take a photo",
+  "@payExtTakePhoto": {
+    "description": "Button that opens the camera to photograph a paper receipt."
+  },
+  "payExtFileChosen": "Attached: {name}",
+  "@payExtFileChosen": {
+    "description": "Line naming the receipt the client attached.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The file's own name."
+      }
+    }
+  },
+  "payExtSubmit": "Submit proof of payment",
+  "@payExtSubmit": {
+    "description": "Primary button that sends the receipt and reference to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtUploading": "Uploading…",
+  "@payExtUploading": {
+    "description": "Label of the submit button while the receipt uploads. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtSending": "Sending…",
+  "@payExtSending": {
+    "description": "Label of the submit button while the proof is sent to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtErrorFile": "Attach a screenshot or receipt of your payment.",
+  "@payExtErrorFile": {
+    "description": "Validation message when no receipt is attached. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtErrorReference": "Enter the reference number from your payment.",
+  "@payExtErrorReference": {
+    "description": "Validation message when the reference number is empty. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtErrorFileTooLarge": "That file is over 10MB. Choose a smaller one.",
+  "@payExtErrorFileTooLarge": {
+    "description": "Validation message when the attached receipt is larger than the upload limit."
+  },
+  "payExtErrorFileType": "Choose a PDF, PNG, JPG, or WEBP file.",
+  "@payExtErrorFileType": {
+    "description": "Validation message when the attached receipt is of a type the server refuses."
+  },
+  "payExtErrorPicker": "We couldn't open your files. Try again, or add your receipt another way.",
+  "@payExtErrorPicker": {
+    "description": "Shown under the receipt picker when the phone's picker could not run."
+  },
+  "payExtSent": "Proof of payment sent to your notary",
+  "@payExtSent": {
+    "description": "Snackbar shown after the proof is sent. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "
+  },
+  "payExtCheckAgain": "Check again",
+  "@payExtCheckAgain": {
+    "description": "Secondary button that re-reads whether the notary has confirmed the payment."
+  },
+  "payExtBack": "Back to my quote",
+  "@payExtBack": {
+    "description": "Primary button on the direct-payment screen once there is nothing left for the client to send."
+  },
+  "payExtPaused": "Payments are paused right now. Your notary's quote is still waiting, so please check back soon.",
+  "@payExtPaused": {
+    "description": "Reason the quote's pay control is unavailable when the payments module is switched off."
+  },
+  "payExtMethodGcash": "GCash",
+  "@payExtMethodGcash": {
+    "description": "Name of the GCash payment method, as the server labels it."
+  },
+  "payExtMethodMaya": "Maya",
+  "@payExtMethodMaya": {
+    "description": "Name of the Maya payment method, as the server labels it."
+  },
+  "payExtMethodBank": "Bank transfer",
+  "@payExtMethodBank": {
+    "description": "Name of the bank transfer payment method, as the server labels it."
   }
 }

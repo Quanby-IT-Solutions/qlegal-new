@@ -935,6 +935,32 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
   /// and being asked to.
   Future<void> _pay(DateTime? selectedSlot) async {
     final AppL10n l10n = context.l10n;
+
+    // **A direct-payment quote has no checkout to open**: the client pays the notary
+    // outside the app and uploads proof on a screen of its own. The status is the one this
+    // screen already holds (`reviewQuoteCharge`), so no staging appointment is created and
+    // no payment is started here; that happens when the notary confirms.
+    final String? quoteAppointmentId = ref
+        .read(reviewQuoteProvider(widget.appointmentId))
+        .value
+        ?.quoteAppointmentId;
+    if (quoteAppointmentId != null &&
+        (ref
+                .read(reviewQuoteChargeProvider(quoteAppointmentId))
+                .value
+                ?.isExternal ??
+            false)) {
+      await context.push<void>(
+        AppRoutes.requestExternalPaymentFor(quoteAppointmentId),
+      );
+      if (!mounted) return;
+      // The notary may have confirmed while the client was away, and a stale "Pay" on a
+      // paid quote is the PAL-81 defect again.
+      ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
+      ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+      return;
+    }
+
     setState(() => _busy = QuoteAction.pay);
     try {
       final QuotePayment payment = await ref

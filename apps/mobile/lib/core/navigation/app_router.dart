@@ -39,6 +39,7 @@ import 'package:mobile/features/enp/presentation/enp_appointments_screen.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/invitation/presentation/screens/invitation_route.dart';
+import 'package:mobile/features/payment/presentation/screens/external_payment_route.dart';
 import 'package:mobile/features/payment/presentation/screens/payment_route.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
@@ -202,6 +203,13 @@ class AppRoutes {
 
   /// REQ-2 — payment for a notarisation request.
   static const requestPayment = '/request/payment';
+
+  /// Paying a notary directly (GCash, Maya, bank transfer) and uploading proof. Keyed on the
+  /// quote's own payment appointment, not on the review request the quote screen is keyed on.
+  static const requestExternalPayment = '/request/pay-direct/:id';
+
+  static String requestExternalPaymentFor(String appointmentId) =>
+      '/request/pay-direct/$appointmentId';
 
   /// WIR-14 — the notary's quote for one appointment, and the two ways out of it.
   static const requestQuote = '/request/quote/:id';
@@ -786,6 +794,26 @@ GoRouter appRouter(Ref ref) {
               // offers that no longer exist.
               onChosen: (String id) =>
                   context.pushReplacement(AppRoutes.requestQuoteFor(id)),
+            ),
+          ),
+        ),
+      ),
+      // Pushed from the quote's Pay control, so Back returns to the quote. Behind the
+      // payments flag like the checkout it stands in for (NFR-REL-05).
+      GoRoute(
+        path: AppRoutes.requestExternalPayment,
+        name: AppRoutes.requestExternalPayment,
+        pageBuilder: (context, state) => QPage.hierarchical(
+          context,
+          state,
+          child: FeatureGate(
+            flag: FeatureFlag.payments,
+            onGetHelp: () => context.go(AppRoutes.help),
+            child: ExternalPaymentRoute(
+              appointmentId: state.pathParameters['id'] ?? '',
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.documents),
             ),
           ),
         ),

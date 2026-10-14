@@ -9306,6 +9306,143 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpExtPayProofUnavailable => 'The proof could not be loaded.';
+
+  @override
+  String get payExtTitle => 'Pay your notary directly';
+
+  @override
+  String get payExtIntro =>
+      'Your notary asked to be paid directly. Send the amount below, then upload your receipt so they can confirm your booking.';
+
+  @override
+  String get payExtRowPayVia => 'Pay via';
+
+  @override
+  String get payExtRowBank => 'Bank';
+
+  @override
+  String get payExtRowAccountName => 'Account name';
+
+  @override
+  String get payExtRowMobile => 'Mobile number';
+
+  @override
+  String get payExtRowAccountNumber => 'Account number';
+
+  @override
+  String get payExtRowAmount => 'Amount';
+
+  @override
+  String get payExtInstructionsLabel => 'Instructions from your notary';
+
+  @override
+  String get payExtCopyMobile => 'Copy mobile number';
+
+  @override
+  String get payExtCopyAccount => 'Copy account number';
+
+  @override
+  String get payExtCopied => 'Copied';
+
+  @override
+  String get payExtSubmittedTitle => 'Waiting for your notary to confirm';
+
+  @override
+  String payExtSubmittedBody(String reference) {
+    return 'Proof sent (reference $reference). Your booking is confirmed once your notary checks the payment.';
+  }
+
+  @override
+  String get payExtRejectedTitle => 'Your notary couldn\'t confirm the payment';
+
+  @override
+  String get payExtRejectedFallback =>
+      'Please check the payment and upload a new proof.';
+
+  @override
+  String get payExtPaidTitle => 'Payment complete';
+
+  @override
+  String payExtPaidBody(String reference) {
+    return 'Your notary confirmed your direct payment (reference $reference).';
+  }
+
+  @override
+  String get payExtPaidBodyNoReference =>
+      'Your notary confirmed your direct payment.';
+
+  @override
+  String get payExtReferenceLabel => 'Reference number';
+
+  @override
+  String get payExtReferenceHint => 'e.g. 1234 567 890123';
+
+  @override
+  String get payExtReceiptLabel => 'Receipt or screenshot';
+
+  @override
+  String get payExtReceiptHelper => 'PDF, PNG, JPG, or WEBP up to 10MB.';
+
+  @override
+  String get payExtChooseFile => 'Choose a file';
+
+  @override
+  String get payExtTakePhoto => 'Take a photo';
+
+  @override
+  String payExtFileChosen(String name) {
+    return 'Attached: $name';
+  }
+
+  @override
+  String get payExtSubmit => 'Submit proof of payment';
+
+  @override
+  String get payExtUploading => 'Uploading…';
+
+  @override
+  String get payExtSending => 'Sending…';
+
+  @override
+  String get payExtErrorFile =>
+      'Attach a screenshot or receipt of your payment.';
+
+  @override
+  String get payExtErrorReference =>
+      'Enter the reference number from your payment.';
+
+  @override
+  String get payExtErrorFileTooLarge =>
+      'That file is over 10MB. Choose a smaller one.';
+
+  @override
+  String get payExtErrorFileType => 'Choose a PDF, PNG, JPG, or WEBP file.';
+
+  @override
+  String get payExtErrorPicker =>
+      'We couldn\'t open your files. Try again, or add your receipt another way.';
+
+  @override
+  String get payExtSent => 'Proof of payment sent to your notary';
+
+  @override
+  String get payExtCheckAgain => 'Check again';
+
+  @override
+  String get payExtBack => 'Back to my quote';
+
+  @override
+  String get payExtPaused =>
+      'Payments are paused right now. Your notary\'s quote is still waiting, so please check back soon.';
+
+  @override
+  String get payExtMethodGcash => 'GCash';
+
+  @override
+  String get payExtMethodMaya => 'Maya';
+
+  @override
+  String get payExtMethodBank => 'Bank transfer';
 }
 
 /// The translations for English (`en_XA`).
@@ -18925,4 +19062,147 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpExtPayProofUnavailable =>
       '«Ţĥé přôôf çôûļð ñôţ bé ļôáðéð. ng ang mga sa»';
+
+  @override
+  String get payExtTitle => '«Páÿ ÿôûř ñôţářÿ ðîřéçţļÿ ng ang mga»';
+
+  @override
+  String get payExtIntro =>
+      '«Ÿôûř ñôţářÿ ášķéð ţô bé páîð ðîřéçţļÿ. Šéñð ţĥé ámôûñţ béļôŵ, ţĥéñ ûpļôáð ÿôûř řéçéîpţ šô ţĥéÿ çáñ çôñfîřm ÿôûř bôôķîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get payExtRowPayVia => '«Páÿ vîá ng»';
+
+  @override
+  String get payExtRowBank => '«Báñķ ng»';
+
+  @override
+  String get payExtRowAccountName => '«Áççôûñţ ñámé ng ang»';
+
+  @override
+  String get payExtRowMobile => '«Môbîļé ñûmbéř ng ang»';
+
+  @override
+  String get payExtRowAccountNumber => '«Áççôûñţ ñûmbéř ng ang»';
+
+  @override
+  String get payExtRowAmount => '«Ámôûñţ ng»';
+
+  @override
+  String get payExtInstructionsLabel =>
+      '«Îñšţřûçţîôñš fřôm ÿôûř ñôţářÿ ng ang mga sa»';
+
+  @override
+  String get payExtCopyMobile => '«Çôpÿ môbîļé ñûmbéř ng ang mga»';
+
+  @override
+  String get payExtCopyAccount => '«Çôpÿ áççôûñţ ñûmbéř ng ang mga»';
+
+  @override
+  String get payExtCopied => '«Çôpîéð ng»';
+
+  @override
+  String get payExtSubmittedTitle =>
+      '«Ŵáîţîñğ fôř ÿôûř ñôţářÿ ţô çôñfîřm ng ang mga sa»';
+
+  @override
+  String payExtSubmittedBody(String reference) {
+    return '«Přôôf šéñţ (řéféřéñçé $reference). Ÿôûř bôôķîñğ îš çôñfîřméð ôñçé ÿôûř ñôţářÿ çĥéçķš ţĥé páÿméñţ. ng ang mga sa ay at ito para ng ang»';
+  }
+
+  @override
+  String get payExtRejectedTitle =>
+      '«Ÿôûř ñôţářÿ çôûļðñ\'ţ çôñfîřm ţĥé páÿméñţ ng ang mga sa ay»';
+
+  @override
+  String get payExtRejectedFallback =>
+      '«Pļéášé çĥéçķ ţĥé páÿméñţ áñð ûpļôáð á ñéŵ přôôf. ng ang mga sa ay at»';
+
+  @override
+  String get payExtPaidTitle => '«Páÿméñţ çômpļéţé ng ang»';
+
+  @override
+  String payExtPaidBody(String reference) {
+    return '«Ÿôûř ñôţářÿ çôñfîřméð ÿôûř ðîřéçţ páÿméñţ (řéféřéñçé $reference). ng ang mga sa ay at ito»';
+  }
+
+  @override
+  String get payExtPaidBodyNoReference =>
+      '«Ÿôûř ñôţářÿ çôñfîřméð ÿôûř ðîřéçţ páÿméñţ. ng ang mga sa ay»';
+
+  @override
+  String get payExtReferenceLabel => '«Řéféřéñçé ñûmbéř ng ang»';
+
+  @override
+  String get payExtReferenceHint => '«é.ğ. 1234 567 890123 ng ang mga»';
+
+  @override
+  String get payExtReceiptLabel => '«Řéçéîpţ ôř šçřééñšĥôţ ng ang mga»';
+
+  @override
+  String get payExtReceiptHelper =>
+      '«PÐF, PÑĞ, ĴPĞ, ôř ŴÉBP ûp ţô 10MB. ng ang mga sa»';
+
+  @override
+  String get payExtChooseFile => '«Çĥôôšé á fîļé ng ang»';
+
+  @override
+  String get payExtTakePhoto => '«Ţáķé á pĥôţô ng ang»';
+
+  @override
+  String payExtFileChosen(String name) {
+    return '«Áţţáçĥéð: $name ng ang»';
+  }
+
+  @override
+  String get payExtSubmit => '«Šûbmîţ přôôf ôf páÿméñţ ng ang mga»';
+
+  @override
+  String get payExtUploading => '«Ûpļôáðîñğ… ng ang»';
+
+  @override
+  String get payExtSending => '«Šéñðîñğ… ng ang»';
+
+  @override
+  String get payExtErrorFile =>
+      '«Áţţáçĥ á šçřééñšĥôţ ôř řéçéîpţ ôf ÿôûř páÿméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get payExtErrorReference =>
+      '«Éñţéř ţĥé řéféřéñçé ñûmbéř fřôm ÿôûř páÿméñţ. ng ang mga sa ay at»';
+
+  @override
+  String get payExtErrorFileTooLarge =>
+      '«Ţĥáţ fîļé îš ôvéř 10MB. Çĥôôšé á šmáļļéř ôñé. ng ang mga sa ay at»';
+
+  @override
+  String get payExtErrorFileType =>
+      '«Çĥôôšé á PÐF, PÑĞ, ĴPĞ, ôř ŴÉBP fîļé. ng ang mga sa ay»';
+
+  @override
+  String get payExtErrorPicker =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ÿôûř fîļéš. Ţřÿ áğáîñ, ôř áðð ÿôûř řéçéîpţ áñôţĥéř ŵáÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get payExtSent =>
+      '«Přôôf ôf páÿméñţ šéñţ ţô ÿôûř ñôţářÿ ng ang mga sa ay»';
+
+  @override
+  String get payExtCheckAgain => '«Çĥéçķ áğáîñ ng ang»';
+
+  @override
+  String get payExtBack => '«Báçķ ţô mÿ qûôţé ng ang»';
+
+  @override
+  String get payExtPaused =>
+      '«Páÿméñţš ářé páûšéð řîğĥţ ñôŵ. Ÿôûř ñôţářÿ\'š qûôţé îš šţîļļ ŵáîţîñğ, šô pļéášé çĥéçķ báçķ šôôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get payExtMethodGcash => '«ĞÇášĥ ng»';
+
+  @override
+  String get payExtMethodMaya => '«Máÿá ng»';
+
+  @override
+  String get payExtMethodBank => '«Báñķ ţřáñšféř ng ang»';
 }

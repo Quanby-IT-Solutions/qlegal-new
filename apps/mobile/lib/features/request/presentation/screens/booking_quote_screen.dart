@@ -471,7 +471,11 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                   : value.isPaymentRequired &&
                         !value.isPaid &&
                         widget.onPay == null
-                  ? l10n.reqQuotePaymentNotInApp
+                  // A direct-payment quote is payable in this app; the only thing that
+                  // stops it is the payments module being switched off.
+                  ? (value.paysDirectly
+                        ? l10n.payExtPaused
+                        : l10n.reqQuotePaymentNotInApp)
                   // FR-REQ-06 — a price whose parts do not add up has not been shown in full, so it
                   // can be queried but not accepted.
                   : !value.isItemisable

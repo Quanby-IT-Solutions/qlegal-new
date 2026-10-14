@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/payment/domain/external_payment.dart';
 import 'package:mobile/features/request/domain/fee_breakdown.dart';
 import 'package:mobile/features/request/domain/marketplace_offer.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
@@ -138,6 +139,8 @@ class QuotePayment {
     this.einvoiceReferenceNo,
     this.einvoiceIssuing = false,
     this.paymentReference,
+    this.externalPayment,
+    this.amountDuePhp,
   });
 
   /// `referenceNumber` — what the client quotes to support and sees on their receipt once
@@ -205,12 +208,28 @@ class QuotePayment {
   /// True while the invoice exists but has not been emailed yet.
   final bool einvoiceIssuing;
 
+  /// `amountDuePhp`, what is still owed. Null on a server that does not send it, in which
+  /// case [totalFeePhp] is the figure.
+  final int? amountDuePhp;
+
+  /// The notary's direct-payment details and the client's proof, when the quote was sent
+  /// with `paymentChannel: "external"` (`externalPayment` on the status). Null on every
+  /// quote that goes through the e-invoice.
+  final ExternalQuotePayment? externalPayment;
+
+  /// Whether the client pays the notary directly and uploads proof.
+  ///
+  /// Either signal is enough: the summary is the authority, and `paymentProvider` is the
+  /// older hint on a server that has not filled it in yet.
+  bool get isExternal => externalPayment != null || provider == 'external';
+
   /// Whether the client settles this themselves at a checkout, or waits for the invoice.
   bool get isInvoiced => einvoiceEnabled;
 
   /// **Never ready to pay when the fee is invoiced.** There is no page to open, and
   /// offering one would start a second settlement path for money already on an invoice.
-  bool get isReadyToPay => !isInvoiced && (checkoutUrl ?? '').isNotEmpty;
+  bool get isReadyToPay =>
+      !isInvoiced && !isExternal && (checkoutUrl ?? '').isNotEmpty;
 
   /// Whether there is anything worth showing as a receipt (NPR-2).
   ///
@@ -277,10 +296,15 @@ class BookingQuote {
     this.durationMinutes,
     this.scheduledAt,
     this.paymentReference,
+    this.paysDirectly = false,
   });
 
   final String appointmentId;
   final bool isPaymentRequired;
+
+  /// The notary asked to be paid directly (GCash, Maya, bank transfer) rather than through
+  /// the e-invoice. Known only once [withCharge] has read the payment status.
+  final bool paysDirectly;
 
   /// The paid charge's reference ([QuotePayment.paymentReference]), shown on the
   /// accepted quote as the client's receipt. Null until paid.
@@ -487,6 +511,7 @@ class BookingQuote {
     durationMinutes: durationMinutes,
     scheduledAt: scheduledAt,
     paymentReference: charge.paymentReference,
+    paysDirectly: charge.isExternal,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -942,6 +967,13 @@ class HttpRequestClient implements RequestClient {
     required String fallbackId,
   }) => _paymentFrom(body, fallbackId: fallbackId);
 
+  /// Reads a payment status body. Public because the direct-payment proof route returns the
+  /// same shape and reads it through here rather than through a second copy.
+  static QuotePayment parsePayment(
+    Object? body, {
+    required String fallbackId,
+  }) => _paymentFrom(body, fallbackId: fallbackId);
+
   static QuotePayment _paymentFrom(Object? body, {required String fallbackId}) {
     final Map<String, Object?> json = body is Map<String, Object?>
         ? body
@@ -984,6 +1016,10 @@ class HttpRequestClient implements RequestClient {
         final String ref when ref.trim().isNotEmpty => ref.trim(),
         _ => null,
       },
+      externalPayment: ExternalQuotePayment.fromJson(json['externalPayment']),
+      amountDuePhp: json['amountDuePhp'] is num
+          ? (json['amountDuePhp'] as num).toInt()
+          : null,
     );
   }
 
