@@ -101,6 +101,15 @@ describe("isDoconchainSignerFinished", () => {
 		).toBe(false)
 	})
 
+	it("does not treat signed_at as finished while status is AWAITING SIGNATURE", () => {
+		expect(
+			isDoconchainSignerFinished({
+				signedAt: new Date("2026-10-14T05:39:42.000Z"),
+				status: "AWAITING SIGNATURE",
+			})
+		).toBe(false)
+	})
+
 	it("does not treat signed_at as finished when status is empty", () => {
 		expect(
 			isDoconchainSignerFinished({

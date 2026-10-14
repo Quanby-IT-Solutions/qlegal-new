@@ -213,9 +213,13 @@ export function isDoconchainSignerFinished(signer: {
 	if (status === "SIGNED" || status === "COMPLETE" || status === "COMPLETED" || status === "DONE") {
 		return true
 	}
-	if (!signer.signedAt || !status || status === "PENDING" || status === "WAITING") return false
+	if (!signer.signedAt || !status || DOCONCHAIN_SIGNER_UNFINISHED_STATUS.test(status)) return false
 	return true
 }
+
+/** DC sends e.g. `AWAITING SIGNATURE` with a `signed_at` from a drawn-but-unsubmitted signature. */
+const DOCONCHAIN_SIGNER_UNFINISHED_STATUS =
+	/AWAIT|PENDING|WAIT|TO_SIGN|UNSIGNED|NOT_SIGNED|IN_PROGRESS|VIEWED|OPENED|SENT/
 
 export const DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE =
 	"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated. Recreate the signing project to continue."
