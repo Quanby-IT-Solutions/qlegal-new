@@ -104,6 +104,66 @@ class DashboardData {
             ))
           .take(4)
           .toList();
+
+  /// Documents by what they are, for the "Document type overview" donut (UI pass 1014).
+  ///
+  /// **The server's `documentTypeOverview` is not used.** It labelled each slice with the
+  /// request's *title*, so a lawyer saw "IEN test 20261014-082646" three times instead of
+  /// kinds of document. Here each non-cancelled, non-declined appointment contributes the
+  /// instrument the lawyer or client named on its files (`files[].documentType`, one per
+  /// file); with no file naming one, the record's own `documentType`; then its
+  /// `notarizationType` (acknowledgment, jurat, ...); then `consultation`; and finally the
+  /// empty key, which the screen draws as "Other". Keys are returned as the data carries
+  /// them, so the screen can localise the known notarisation kinds.
+  ///
+  /// Counts cover the appointments the dashboard loaded (the first 100), as every other
+  /// figure computed from [appointments] does. At most [maxSlices] slices: the smallest
+  /// are folded into the empty key so a long tail does not become an unreadable legend.
+  List<({String key, int value})> documentTypeCounts({int maxSlices = 6}) {
+    final counts = <String, int>{};
+    void add(String key) => counts[key] = (counts[key] ?? 0) + 1;
+    String clean(Object? v) => v is String ? v.trim() : '';
+    for (final a in appointments) {
+      if (['cancelled', 'declined'].contains(a.status)) continue;
+      final named = [
+        for (final f in a.data['files'] is List ? a.data['files'] as List : [])
+          if (f is Map && clean(f['documentType']).isNotEmpty)
+            clean(f['documentType']),
+      ];
+      if (named.isNotEmpty) {
+        named.forEach(add);
+        continue;
+      }
+      final direct = clean(a.data['documentType']);
+      final kind = clean(a.data['notarizationType']);
+      add(
+        direct.isNotEmpty
+            ? direct
+            : kind.isNotEmpty
+            ? kind
+            : a.isConsultation
+            ? 'consultation'
+            : '',
+      );
+    }
+    final rows = counts.entries.toList()
+      ..sort((x, y) {
+        // The empty key always sorts last, whatever its count.
+        if (x.key.isEmpty != y.key.isEmpty) return x.key.isEmpty ? 1 : -1;
+        final byValue = y.value.compareTo(x.value);
+        return byValue != 0 ? byValue : x.key.compareTo(y.key);
+      });
+    final shown = <String, int>{};
+    for (final e in rows) {
+      if (e.key.isNotEmpty && shown.length < maxSlices - 1) {
+        shown[e.key] = e.value;
+      } else {
+        shown[''] = (shown[''] ?? 0) + e.value;
+      }
+    }
+    return [for (final e in shown.entries) (key: e.key, value: e.value)];
+  }
+
   List<({DateTime month, num amount})> monthly(DateTime now) =>
       List.generate(6, (i) {
         final month = DateTime(now.year, now.month - 5 + i);

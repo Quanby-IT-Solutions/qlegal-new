@@ -408,9 +408,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
         (counts['confirmed'] as num? ?? 0) +
         (counts['in_session'] as num? ?? 0);
     final upcoming = d.upcoming(_now);
-    final overview = Map<String, dynamic>.from(
-      d.map('appointments')['documentTypeOverview'] as Map? ?? {},
-    );
+    final types = d.documentTypeCounts();
     final duplicate = p['identityReviewReason'] == 'dedupe_match';
     final verified = p['identityStatus'] == 'verified';
     final pendingKyc = p['identityStatus'] == 'pending';
@@ -518,8 +516,11 @@ class _DashboardState extends ConsumerState<_Dashboard>
           Icons.approval_outlined,
           [
             DashboardDonut(
-              items: mapList(overview['items'] ?? []),
-              total: overview['total'] as num? ?? 0,
+              items: [
+                for (final t in types)
+                  {'label': _documentTypeLabel(t.key), 'value': t.value},
+              ],
+              total: types.fold<num>(0, (sum, t) => sum + t.value),
             ),
           ],
           minHeight: 360,
@@ -535,7 +536,8 @@ class _DashboardState extends ConsumerState<_Dashboard>
             if (upcoming.isEmpty)
               ChartEmpty(context.l10n.enpDashNoUpcomingSessions)
             else
-              for (final a in upcoming) ...[
+              for (final (i, a) in upcoming.indexed) ...[
+                if (i > 0) const Divider(height: 24),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -570,10 +572,10 @@ class _DashboardState extends ConsumerState<_Dashboard>
                     ),
                   ],
                 ),
-                const Divider(height: 24),
               ],
           ],
-          minHeight: 360,
+          // Sized to its rows (at most four, see `DashboardData.upcoming`), not to a
+          // fixed 360: one session used to sit above a large empty area.
           onTap: _appointments,
         ),
       ],
@@ -865,6 +867,20 @@ class _DashboardState extends ConsumerState<_Dashboard>
         minHeight: 360,
       ),
     ];
+  }
+
+  String _documentTypeLabel(String key) {
+    final l10n = context.l10n;
+    return switch (key) {
+      '' => l10n.enpApptsOther,
+      'acknowledgment' => l10n.enpDetailAcknowledgment,
+      'jurat' => l10n.enpDetailJurat,
+      'oath_affirmation' => l10n.enpDetailOathAffirmation,
+      'copy_certification' => l10n.enpDetailCopyCertification,
+      'signature_witnessing' => l10n.enpDetailSignatureWitnessing,
+      'consultation' => l10n.enpDetailConsultation,
+      _ => key.replaceAll('_', ' '),
+    };
   }
 
   Widget _balance(DashboardData d) {
