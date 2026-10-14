@@ -314,7 +314,7 @@ class _LabelSize {
   }) {
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     final TextStyle base =
-        Theme.of(context).textTheme.labelSmall ?? const TextStyle(fontSize: 11);
+        Theme.of(context).textTheme.labelSmall ?? const TextStyle();
     final double available = cellWidth - inset;
     double widest = 0;
     for (final String label in labels) {
@@ -336,7 +336,7 @@ class _LabelSize {
     if (widest <= available || widest == 0) {
       return _LabelSize(scaler, null);
     }
-    final double fontSize = base.fontSize ?? 11;
+    final double fontSize = base.fontSize ?? 12;
     return _LabelSize(
       TextScaler.noScaling,
       scaler.scale(fontSize) * (available / widest) * 0.98,
