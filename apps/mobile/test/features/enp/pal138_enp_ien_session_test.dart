@@ -674,7 +674,9 @@ void main() {
       // IEN-8: the heading and the (locked) action, not the old placeholder.
       expect(_text('Sign and seal'), findsNWidgets(2));
       expect(_text('Sign and seal (coming next)'), findsNothing);
-      expect(_text('Signing location'), findsNothing);
+      // Until every party confirms, the pre-signed card also offers the anchor, as the web
+      // does: without it the server refuses each check-in (PAL-140 review, 2026-10-14).
+      expect(_text('Signing location'), findsOneWidget);
     });
 
     testWidgets('signers lock once someone has signed', (tester) async {

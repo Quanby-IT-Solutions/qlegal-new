@@ -57,6 +57,7 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
     required this.enabled,
     this.sendResult,
     this.onChanged,
+    this.onCheckInDone,
   });
 
   final IenProject project;
@@ -73,6 +74,11 @@ class EnpIenSealStep extends ConsumerStatefulWidget {
 
   /// Called after an action that changed the project, so the card reads it again.
   final VoidCallback? onChanged;
+
+  /// Pre-signed: told after each read whether every party has confirmed the statement or
+  /// the notary has already sealed, so the card can stop offering the anchor and the QR
+  /// (the web's `!enpSigned && !partyAttestationsComplete`).
+  final ValueChanged<bool>? onCheckInDone;
 
   @override
   ConsumerState<EnpIenSealStep> createState() => _EnpIenSealStepState();
@@ -153,6 +159,11 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
         _roster = roster ?? _roster;
         _parties = parties ?? _parties;
       });
+      if (widget.project.isPreSigned && (_parties != null || _ended)) {
+        widget.onCheckInDone?.call(
+          _ended || _parties?.complete == true || _seal.enpSigned,
+        );
+      }
       if (ended) {
         _timer?.cancel();
         return;

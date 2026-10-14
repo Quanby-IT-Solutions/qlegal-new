@@ -11,6 +11,7 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_ien_anchor.dart';
 import 'package:mobile/features/enp/data/enp_ien_links.dart';
+import 'package:mobile/features/enp/data/enp_ien_seal.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
@@ -56,6 +57,10 @@ class _Server {
   String? principalSignedAt;
   String? linksSentAt;
   bool sendThrowsAfterSending = false;
+  String signingMode = 'live';
+
+  /// Pre-signed: whether every party has confirmed the notarial statement.
+  bool partiesComplete = false;
   final calls = <RequestOptions>[];
 
   Map<String, Object?> get anchor => {
@@ -71,7 +76,7 @@ class _Server {
     'id': 'p1',
     'title': 'Affidavit',
     'status': 'pending_signatures',
-    'signingMode': 'live',
+    'signingMode': signingMode,
     'doconchainProjectUuid': 'dc-1',
     'appointmentId': 'apt-1',
     'documentFileId': 'file-1',
@@ -128,6 +133,19 @@ class _Server {
           final path = o.path;
           if (path.endsWith('/document-review-requests/r1')) {
             data = review;
+          } else if (path.endsWith('/appointments/apt-1/ien-attestations')) {
+            data = {
+              'partyAttestations': [
+                {
+                  'role': 'principal',
+                  'name': 'Pia Client',
+                  'attested': partiesComplete,
+                },
+              ],
+              'partyAttestationsComplete': partiesComplete,
+            };
+          } else if (path.endsWith('/appointments/apt-1')) {
+            data = {'id': 'apt-1', 'status': 'scheduled'};
           } else if (path.endsWith('/sessions/presence/enp-anchor/status')) {
             data = anchor;
           } else if (path.endsWith('/sessions/presence/enp-anchor')) {
@@ -227,6 +245,7 @@ Future<_Probe> _pump(
           EnpAppointmentsClient(dio),
         ),
         enpAnchorClientProvider.overrideWithValue(EnpAnchorClient(dio)),
+        enpIenSealClientProvider.overrideWithValue(EnpIenSealClient(dio)),
         dailyLivenessClientProvider.overrideWithValue(
           HttpDailyLivenessClient(dio),
         ),
@@ -606,6 +625,47 @@ void main() {
       await _tap(tester, 'Send sign links');
       expect(_text('Email provider timed out'), findsNothing);
       expect(find.byKey(const ValueKey('ienQr')), findsOneWidget);
+    });
+  });
+
+  group('pre-signed: anchor and QR before the seal (PAL-140 review)', () {
+    // A pre-signed document arrives signed, so the client's signedAt is set before they
+    // check in. Without the anchor the server refuses every check-in (anchor_missing), and
+    // without the QR the client has no way in from the app (2026-10-14, merged-notarioph).
+    _Server preSigned() => _Server()
+      ..signingMode = 'pre_signed'
+      ..principalSignedAt = '2026-10-13T08:00:00Z'
+      ..linksSentAt = '2026-10-13T08:00:00Z';
+
+    testWidgets('until the client confirms: the anchor step and the client QR', (
+      tester,
+    ) async {
+      final server = preSigned();
+      await _pump(tester, server);
+      expect(_button('Capture my location'), findsOneWidget);
+      // No send result here, so the origin is the API's own (the web host on staging).
+      expect(
+        _qrData(tester),
+        endsWith(
+          '/appointments/apt-1/ien-sign?documentFileId=file-1&role=principal',
+        ),
+        reason: 'a pre-signed signedAt is not a check-in, so the QR stays up',
+      );
+      expect(
+        server.calls.where((c) => c.path.endsWith('/quicksign/p1/finalize')),
+        isEmpty,
+        reason: 'the server counts pre-signed links as sent at prepare',
+      );
+    });
+
+    testWidgets('once every party has confirmed: only the seal remains', (
+      tester,
+    ) async {
+      final server = preSigned()..partiesComplete = true;
+      await _pump(tester, server);
+      expect(_button('Capture my location'), findsNothing);
+      expect(find.byKey(const ValueKey('ienQr')), findsNothing);
+      expect(_text('Apply seal'), findsOneWidget);
     });
   });
 

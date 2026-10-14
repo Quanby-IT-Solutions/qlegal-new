@@ -73,6 +73,10 @@ String ienLinkOrigin(IenSendResult? result) {
 /// Builds the handoff list the way the web card does: every client (all on the principal
 /// link), then extra notaries, then witnesses (their own server link when it gave one).
 /// The session notary has no QR; they sign on this phone.
+///
+/// A pre-signed document arrives signed, so every row's `signedAt` is set before anyone
+/// has checked in; there the QR stays up until the card stops showing the handoff
+/// (every party has confirmed the statement).
 List<IenSignerLink> ienSignerLinks(
   IenProject project, {
   required String sessionEnpEmail,
@@ -97,7 +101,8 @@ List<IenSignerLink> ienSignerLinks(
   List<IenSignatory> byRole(String role) =>
       project.signatories.where((s) => s.role == role).toList()
         ..sort((a, b) => a.order.compareTo(b.order));
-  bool isSigned(IenSignatory s) => (s.signedAt ?? '').isNotEmpty;
+  bool isSigned(IenSignatory s) =>
+      !project.isPreSigned && (s.signedAt ?? '').isNotEmpty;
   String name(IenSignatory s) => s.name.trim().isNotEmpty ? s.name : s.email;
 
   final principals = byRole('principal');

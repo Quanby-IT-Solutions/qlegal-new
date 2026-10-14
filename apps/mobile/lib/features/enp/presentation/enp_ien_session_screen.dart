@@ -330,6 +330,10 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   /// The anchor step reports captured-and-fresh here (the web's `enpAnchorReady`).
   bool _anchorReady = false;
 
+  /// Pre-signed: every party has confirmed the statement, or the notary has sealed. Until
+  /// then the card offers the anchor and the QR (IEN-7 on a pre-signed document).
+  bool _preSignedCheckInDone = false;
+
   /// What the last send answered, which carries the server-built sign links.
   IenSendResult? _sendResult;
 
@@ -654,7 +658,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
           busyLabel: l10n.enpIenPreparingSession,
         )
       else if (p.isPreSigned)
-        _sealStep(p)
+        ..._preSignedAfterPrepare(p)
       else
         ..._liveAfterPrepare(p),
     ];
@@ -671,7 +675,47 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     sendResult: _sendResult,
     enabled: _idle,
     onChanged: () => unawaited(_load()),
+    onCheckInDone: p.isPreSigned
+        ? (done) {
+            if (mounted && done != _preSignedCheckInDone) {
+              setState(() => _preSignedCheckInDone = done);
+            }
+          }
+        : null,
   );
+
+  /// A pre-signed document after prepare: the server counts its links as sent already,
+  /// but every party still checks in against the notary's anchor before the seal. So, as on
+  /// the web, the anchor step and the QR handoff stay up until every party has confirmed
+  /// the statement; without the anchor the server refuses each check-in (`anchor_missing`).
+  List<Widget> _preSignedAfterPrepare(IenProject p) {
+    final l10n = context.l10n;
+    final open = !_preSignedCheckInDone;
+    return [
+      if (open) ...[
+        _heading(
+          l10n.enpIenStepAnchor,
+          _anchorReady ? _StepState.done : _StepState.next,
+        ),
+        EnpIenAnchorStep(
+          appointmentId: p.appointmentId!,
+          locked: !_idle,
+          onReady: (ready) {
+            if (mounted) setState(() => _anchorReady = ready);
+          },
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        IenLinkHandoff(
+          links: ienSignerLinks(
+            p,
+            sessionEnpEmail: widget.sessionEnpEmail,
+            result: _sendResult,
+          ),
+        ),
+      ],
+      _sealStep(p),
+    ];
+  }
 
   /// Steps four and five of a live document: the location anchor, then sending the links
   /// and handing each signer their QR (IEN-7, PAL-139). The web rule: links cannot go out
