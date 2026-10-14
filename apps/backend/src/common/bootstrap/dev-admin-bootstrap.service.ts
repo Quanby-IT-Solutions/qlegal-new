@@ -1,8 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
-import { hashPassword } from "better-auth/crypto"
-import { eq } from "drizzle-orm"
 
-import { accounts, users } from "@repo/db/schema"
+import { provisionOperator, type OperatorRole } from "@repo/db/operator-provisioning"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -24,23 +22,7 @@ type OperatorAccount = {
 	email: string
 	password: string
 	name: string
-	platformRole: "admin" | "super_admin" | "warehouse" | "accounting" | "sales"
-}
-
-function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
-	if (platformRole === "super_admin") return "dev-user-super-admin"
-	if (platformRole === "warehouse") return "dev-user-warehouse"
-	if (platformRole === "accounting") return "dev-user-accounting"
-	if (platformRole === "sales") return "dev-user-sales"
-	return "dev-user-admin"
-}
-
-function operatorAccountId(platformRole: OperatorAccount["platformRole"]): string {
-	if (platformRole === "super_admin") return "dev-account-super-admin-credential"
-	if (platformRole === "warehouse") return "dev-account-warehouse-credential"
-	if (platformRole === "accounting") return "dev-account-accounting-credential"
-	if (platformRole === "sales") return "dev-account-sales-credential"
-	return "dev-account-admin-credential"
+	platformRole: OperatorRole
 }
 
 function resolveOperatorAccounts(): OperatorAccount[] {
@@ -95,10 +77,9 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 }
 
 /**
- * Ensures operator accounts exist (email/password) with the correct platform_role.
- * Passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD` /
- * `DEV_WAREHOUSE_PASSWORD`. The HTTP promo controller stays off in production;
- * this service may still run in staging when those env vars are set.
+ * Local/test convenience bootstrap only.
+ * Production and staging must use `pnpm operator:provision` and
+ * `pnpm operator:rotate-password` so privileged credentials are explicit DB operations.
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
@@ -117,58 +98,13 @@ export class DevAdminBootstrapService implements OnModuleInit {
 
 		for (const account of operatorAccounts) {
 			try {
-				const [existing] = await db
-					.select({ id: users.id })
-					.from(users)
-					.where(eq(users.email, account.email))
-					.limit(1)
-				const now = new Date()
-				const userId = existing?.id ?? operatorUserId(account.platformRole)
-				const passwordHash = await hashPassword(account.password)
-
-				await db
-					.insert(users)
-					.values({
-						id: userId,
-						name: account.name,
-						email: account.email,
-						emailVerified: true,
-						image: null,
-						platformRole: account.platformRole,
-						deletedAt: null,
-						createdAt: now,
-						updatedAt: now,
-					})
-					.onConflictDoUpdate({
-						target: users.email,
-						set: {
-							name: account.name,
-							emailVerified: true,
-							platformRole: account.platformRole,
-							deletedAt: null,
-							updatedAt: now,
-						},
-					})
-				await db
-					.insert(accounts)
-					.values({
-						id: operatorAccountId(account.platformRole),
-						accountId: userId,
-						providerId: "credential",
-						userId,
-						password: passwordHash,
-						createdAt: now,
-						updatedAt: now,
-					})
-					.onConflictDoUpdate({
-						target: [accounts.providerId, accounts.accountId],
-						set: {
-							id: operatorAccountId(account.platformRole),
-							userId,
-							password: passwordHash,
-							updatedAt: now,
-						},
-					})
+				await provisionOperator(db, {
+					role: account.platformRole,
+					email: account.email,
+					password: account.password,
+					name: account.name,
+					rotatePassword: false,
+				})
 				this.logger.log(`Operator account synced (${account.email})`)
 			} catch (error: unknown) {
 				this.logger.warn(

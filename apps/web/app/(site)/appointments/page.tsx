@@ -30,7 +30,7 @@ export default async function AppointmentsPage() {
 				title="Appointments"
 				description={
 					moduleEnabled
-						? "Manage your notarization schedule in one place. View upcoming sessions, track appointments, and manage document upload requests with ease."
+						? "Manage your notarization and consultation schedule in one place. View upcoming sessions, track appointments, and manage requests with ease."
 						: "Appointments are temporarily paused on this platform."
 				}
 				actions={
