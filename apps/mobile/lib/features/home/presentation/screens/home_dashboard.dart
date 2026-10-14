@@ -469,27 +469,15 @@ class _PrimaryCard extends StatelessWidget {
   /// The scanner, when the shell has one to offer.
   final VoidCallback? onScanQr;
 
-  /// Above this the copy takes the whole card and the scrim covers it.
-  ///
-  /// A column two-thirds of a phone wide is a readable measure at 100%; at 150% it is
-  /// four words a line, and SF-03 asks for reflow rather than a narrower and narrower
-  /// ribbon of text over a photograph.
-  static const double _reflowScale = 1.3;
-
-  /// How much of the card the brand mark takes, on both axes.
-  ///
-  /// Square, so the rings stay circular: the mark is sized from the shorter side of the
-  /// box it is given, and a box half as wide as a landscape card is shorter than it is
-  /// wide. Kept back from the edges so the outer ring is not clipped by the card's corner
-  /// radius.
-  static const double _markShare = 0.42;
+  /// The brand mark's diameter. Fixed, not scaled with text: it is decoration, and the
+  /// copy beneath it is what has to survive 200% text on a 375 pt screen.
+  static const double _markSize = 112;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
     final Color page = theme.colorScheme.surface;
-    final bool wide = MediaQuery.textScalerOf(context).scale(1) >= _reflowScale;
 
     return SizedBox(
       // Full width, or the card shrink-wraps its copy column and the photograph with it.
@@ -506,90 +494,81 @@ class _PrimaryCard extends StatelessWidget {
             const Positioned.fill(
               child: QBrandAtmosphere(child: SizedBox.expand()),
             ),
-            // The mark, on the right where the subject was. Ringed but chipless: the
-            // card's own eyebrow and title already say what the chips would, and five
-            // labels do not fit a landscape card at any text size.
-            Positioned.fill(
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: FractionallySizedBox(
-                  widthFactor: _markShare,
-                  heightFactor: _markShare,
-                  child: LayoutBuilder(
-                    builder:
-                        (BuildContext context, BoxConstraints constraints) =>
-                            QBrandOrbit(
-                              diameter: constraints.biggest.shortestSide,
-                              compact: true,
-                            ),
-                  ),
-                ),
-              ),
-            ),
+            // A soft wash from the paper at the top to the page behind the copy.
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: <Color>[page, page, page.withValues(alpha: 0)],
-                    stops: wide
-                        ? const <double>[0, 0.98, 1]
-                        : const <double>[0, 0.58, 0.86],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[page.withValues(alpha: 0), page, page],
+                    stops: const <double>[0, 0.34, 1],
                   ),
                 ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
-              child: FractionallySizedBox(
-                widthFactor: wide ? 1 : 0.62,
-                alignment: AlignmentDirectional.centerStart,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    // **No eyebrow of its own.** This card used to open with "Same
-                    // Nadine. A bigger tomorrow." — a campaign line about a photograph
-                    // that is no longer here, above a title that already says what the
-                    // card is for. The page's brand line sits three lines above it.
-                    Text(
-                      l10n.homePrimaryTitle,
-                      style: theme.textTheme.headlineMedium,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  // **The picture sits above the copy** (Miguel, 2026-10-14). Beside it,
+                  // the mark took ~40% of the width, so the paragraph wrapped to six
+                  // lines and "Scan a QR code" to two inside its own button. Stacked,
+                  // the copy and both buttons have the card's full width.
+                  Center(
+                    child: ExcludeSemantics(
+                      child: QBrandOrbit(diameter: _markSize, compact: true),
                     ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      l10n.homePrimaryBody,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      // **No eyebrow of its own.** This card used to open with "Same
+                      // Nadine. A bigger tomorrow." — a campaign line about a photograph
+                      // that is no longer here, above a title that already says what the
+                      // card is for. The page's brand line sits three lines above it.
+                      Text(
+                        l10n.homePrimaryTitle,
+                        style: theme.textTheme.headlineMedium,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    QButton.primary(
-                      key: const Key('home-primary-action'),
-                      label: l10n.homePrimaryAction,
-                      onPressed: onPressed,
-                      icon: Icons.arrow_forward,
-                      iconAlignment: IconAlignment.end,
-                      fullWidth: true,
-                      analyticsAction: 'start_request',
-                    ),
-                    // **Secondary, and below the primary.** Starting a request is still
-                    // the one thing this card is for; scanning is how a user who was
-                    // handed a QR gets to the same place without typing a notary's name.
-                    if (onScanQr case final VoidCallback scan) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        l10n.homePrimaryBody,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                       const SizedBox(height: AppSpacing.sm),
-                      QButton.secondary(
-                        key: const Key('home-scan-action'),
-                        label: l10n.homeScanAction,
-                        icon: Icons.qr_code_scanner_outlined,
+                      QButton.primary(
+                        key: const Key('home-primary-action'),
+                        label: l10n.homePrimaryAction,
+                        onPressed: onPressed,
+                        icon: Icons.arrow_forward,
+                        iconAlignment: IconAlignment.end,
                         fullWidth: true,
-                        onPressed: scan,
-                        analyticsAction: 'scan_qr',
+                        analyticsAction: 'start_request',
                       ),
+                      // **Secondary, and below the primary.** Starting a request is still
+                      // the one thing this card is for; scanning is how a user who was
+                      // handed a QR gets to the same place without typing a notary's name.
+                      if (onScanQr case final VoidCallback scan) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        QButton.secondary(
+                          key: const Key('home-scan-action'),
+                          label: l10n.homeScanAction,
+                          icon: Icons.qr_code_scanner_outlined,
+                          fullWidth: true,
+                          onPressed: scan,
+                          analyticsAction: 'scan_qr',
+                        ),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],

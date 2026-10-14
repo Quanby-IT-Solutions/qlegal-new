@@ -637,6 +637,9 @@ void main() {
       WidgetTester tester,
     ) async {
       int scans = 0;
+      // Tall enough to hold the stacked card (picture above the copy) in one screen.
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(home(onScan: () => scans++));
       await tester.pumpAndSettle();
 
