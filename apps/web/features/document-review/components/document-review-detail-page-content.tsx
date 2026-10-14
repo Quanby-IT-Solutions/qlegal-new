@@ -704,6 +704,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
+							viewerIsEnp={isAssignedEnp}
 						/>
 					) : null}
 					{showWaitingForSchedule ? (

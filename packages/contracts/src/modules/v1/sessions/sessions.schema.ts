@@ -52,6 +52,12 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		/** ISO time the ENP / client may start the meeting (scheduledAt − lead minutes). */
 		opensAt: z.string().nullable().optional(),
 	}),
+	/** Meeting is live, but this signer's own scheduled slot has not opened yet. */
+	z.object({
+		kind: z.literal("signer_slot_not_open"),
+		scheduledAt: z.string(),
+		opensAt: z.string(),
+	}),
 	z.object({ kind: z.literal("session_ended") }),
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),

@@ -152,6 +152,8 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "You do not have access to this session."
 		case "wrong_status":
 			return "This session is not active yet. Open this link again when the notary starts the meeting at the scheduled time."
+		case "signer_slot_not_open":
+			return "It is not your signing time yet. Open this link again at your scheduled time."
 		case "session_ended":
 			return "This session has ended."
 		case "identity_required":

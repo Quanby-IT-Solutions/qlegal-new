@@ -258,6 +258,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				<SplitRenChildMeetingActions
 					childAppointmentIds={childAppointmentIds}
 					slots={appointment.sessionSignerSlots ?? []}
+					viewerIsEnp={isEnpForAppointment}
 				/>
 			) : null}
 			{showWaitingForSchedule ? (
