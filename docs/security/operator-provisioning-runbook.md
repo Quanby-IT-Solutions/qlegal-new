@@ -56,5 +56,5 @@ Existing operator users are preserved. The provisioning command:
 
 - `pnpm dev` is no longer the credential repair path for staging or production-like databases.
 - Public user signup must never create platform operator roles.
-- Operator sign-in uses the shared Better Auth email/password route; authorization is based on `users.platformRole` after sign-in.
+- Operator sign-in uses `/login` and the shared Better Auth email/password route; authorization is based on `users.platformRole` after sign-in.
 - Do not paste raw database URLs, passwords, or Supabase credentials in tickets, docs, or commit messages.

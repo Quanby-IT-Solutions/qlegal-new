@@ -268,7 +268,7 @@ Expected: FAIL where current behavior still depends on privileged entrypoint ass
 
 - [ ] **Step 3: Update sign-in flow only where needed**
 
-Keep `/admin/signin` as an optional UI wrapper if desired, but ensure it calls the shared Better Auth sign-in API and never creates credentials.
+Remove `/admin/signin` and `/superadmin/signin` as privileged UI wrappers. Operators use `/login`, and role-based routing sends `admin` and `super_admin` users to `/admin`.
 
 - [ ] **Step 4: Strengthen authorization gates**
 
