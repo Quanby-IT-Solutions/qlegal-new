@@ -110,7 +110,7 @@ describe("deliverability signals in transactional emails", () => {
 	it("serves the logo from the app's own origin so it aligns with the sender domain", () => {
 		const mail = renderTransactionalEmail("login_mfa_otp", { otp: "123456", name: "Ada" })
 
-		expect(mail.html).toContain('src="http://localhost:3001/qlegal_long.png"')
+		expect(mail.html).toContain('src="http://localhost:3201/qlegal_long.png"')
 		// Outlook blocks remote images by default, so alt text must carry the wordmark.
 		expect(mail.html).toContain('alt="Quanby Legal"')
 	})
