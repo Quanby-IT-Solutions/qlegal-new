@@ -74,14 +74,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
   }
 
   Future<void> _web(String path) async {
-    const configured = String.fromEnvironment('WEB_PORTAL_URL');
-    final base = configured.isNotEmpty
-        ? configured
-        : AppConfig.environment == 'staging'
-        ? 'https://stg-qlegal.quanbyit.com'
-        : AppConfig.environment == 'production'
-        ? 'https://qlegal.quanbyit.com'
-        : 'http://localhost:3000';
+    final base = AppConfig.webPortalUrl;
     final uri = path.startsWith('https://')
         ? Uri.parse(path)
         : Uri.parse(base).resolve(path);

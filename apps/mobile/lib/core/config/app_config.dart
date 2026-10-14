@@ -205,4 +205,35 @@ class AppConfig {
 
   static bool get isProduction => environment == 'production';
   static bool get isDevelopment => environment == 'development';
+
+  /// Optional override for [webPortalUrl].
+  static const String configuredWebPortalUrl = String.fromEnvironment(
+    'WEB_PORTAL_URL',
+  );
+
+  /// The web app this build hands a user to for what the phone does not do (a lawyer buying
+  /// Qredits, for one).
+  ///
+  /// **Follows the API's host.** The web app is served from the same host as the API it
+  /// talks to (`merged-notarioph.quanbyit.com` serves both). The old fallback was QLegal's
+  /// own staging site, hard-coded, so the NotarioPH app's "Purchase Qredits" opened QLegal's
+  /// marketing page (2026-10-14 re-walk).
+  static String get webPortalUrl => webPortalUrlFor(
+    configured: configuredWebPortalUrl,
+    apiBaseUrl: apiBaseUrl,
+    development: isDevelopment,
+  );
+
+  /// [webPortalUrl] with its inputs passed in, so a test can reach every branch.
+  static String webPortalUrlFor({
+    required String configured,
+    required String apiBaseUrl,
+    required bool development,
+  }) {
+    if (configured.isNotEmpty) return configured;
+    // A local API and a local web app run on different ports, so the API's origin is wrong
+    // here; the web dev server's default is.
+    if (development) return 'http://localhost:3000';
+    return Uri.parse(apiBaseUrl).origin;
+  }
 }
