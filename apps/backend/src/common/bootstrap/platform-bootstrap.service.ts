@@ -3,13 +3,14 @@ import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { platforms } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { PLATFORM_BRAND_NAMES } from "@/common/platform/platform-brand"
 
 const PLATFORM_SEEDS: Array<typeof platforms.$inferInsert> = [
 	{
 		id: "qlegal",
 		slug: "qlegal",
 		name: "QLegal",
-		brandName: "QLegal",
+		brandName: PLATFORM_BRAND_NAMES.qlegal!,
 		publicOrigin: null,
 		status: "active",
 	},
@@ -17,7 +18,7 @@ const PLATFORM_SEEDS: Array<typeof platforms.$inferInsert> = [
 		id: "notarioph",
 		slug: "notarioph",
 		name: "Notario.ph",
-		brandName: "Notario.ph",
+		brandName: PLATFORM_BRAND_NAMES.notarioph!,
 		publicOrigin: null,
 		status: "active",
 	},

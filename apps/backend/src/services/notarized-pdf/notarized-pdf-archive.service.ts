@@ -632,6 +632,8 @@ export class NotarizedPdfArchiveService {
 			fetchFromDoconchain?: boolean
 			/** Shorter resolve loop for notarial-book View/Download. */
 			registryResolve?: boolean
+			/** Short resolve loop for callers whose client already retries on 425 (meeting / QuickSign View). */
+			quickResolve?: boolean
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -651,7 +653,10 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: "notarized-document.pdf",
 		}
-		const retryDelaysMs = opts?.registryResolve ? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS : undefined
+		const retryDelaysMs =
+			opts?.registryResolve || opts?.quickResolve
+				? REGISTRY_VIEW_RESOLVE_RETRY_DELAYS_MS
+				: undefined
 
 		if (this.servesPreSignedOriginalPdf(row)) {
 			const original = await this.readPreSignedOriginalPdfBytes(row.documentFileObjectId)

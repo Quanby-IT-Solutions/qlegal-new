@@ -425,9 +425,12 @@ export {
 	isValidIbpDate,
 	isValidMcleComplianceNote,
 	MCLE_NUMBER_REGEX,
+	MCLE_STATUSES,
 	NPN_COMMISSION_REGEX,
 	PTR_NUMBER_REGEX,
 	ROLL_NUMBER_REGEX,
+	ULAS_NOT_APPLICABLE,
+	type McleStatus,
 	type NotarialCredentialField,
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
@@ -896,6 +899,7 @@ export type {
 	DocumentReviewRequestFile,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
+	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
@@ -970,7 +974,13 @@ export type {
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
-export type { AccountRoleBadge, IdentityStatus, UserRole } from "./modules/v1/shared/enums.js"
+export type {
+	AccountRoleBadge,
+	AccountTier,
+	IdentityStatus,
+	UserRole,
+} from "./modules/v1/shared/enums.js"
+export { AccountTierEnum } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeSdkConfigResponse,

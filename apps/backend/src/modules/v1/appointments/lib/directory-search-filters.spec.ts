@@ -114,6 +114,17 @@ describe("directory search filters", () => {
 		const notaries = render(buildDirectorySearchWhereClause({ listing: "notaries" }))
 		expect(notaries.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
 	})
+
+	it("limits the consultation listing to enterprise-tier accounts", () => {
+		const consultation = render(buildDirectorySearchWhereClause({ purpose: "consultation" }))
+		expect(consultation.inlined).toContain('"users"."account_tier" = \'enterprise\'')
+
+		const notarization = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(notarization.inlined).not.toContain("account_tier")
+
+		const unspecified = render(buildDirectorySearchWhereClause({}))
+		expect(unspecified.inlined).not.toContain("account_tier")
+	})
 })
 
 describe("directory firm audience", () => {
