@@ -52,7 +52,7 @@ async function resolveLegalNameFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
+			const logs = await kycLogs.getKycLogs(hvTransactionId)
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 

@@ -1,6 +1,11 @@
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
-import { isUserAlreadyExistsError } from "@/features/landing/lib/operator-landing-auth"
+
+function isUserAlreadyExistsError(error: { code?: string | null; message?: string | null } | null) {
+	const code = error?.code?.toUpperCase()
+	const message = error?.message ?? ""
+	return code === "USER_ALREADY_EXISTS" || /user already exists|use another email/i.test(message)
+}
 
 /**
  * Sub-org creation reserves the admin email as a `users` row without a password.

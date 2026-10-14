@@ -358,34 +358,12 @@ export class SessionLivenessService {
 			.limit(1)
 
 		const isVerified = row?.status === "pass"
-		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
-
-		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
-			try {
-				await applyLivenessDecisionFromHypervergeOutput(
-					{ liveness: this.hypervergeLiveness },
-					row.transactionId
-				)
-				const [updated] = await db
-					.select()
-					.from(dailyLivenessValidations)
-					.where(eq(dailyLivenessValidations.id, row.id))
-					.limit(1)
-				rawDecision = updated?.decisionJson as LivenessDecisionResult | null | undefined
-			} catch (e) {
-				this.logger.warn(
-					`Could not refresh sparse daily liveness decision for ${row.transactionId}: ${
-						e instanceof Error ? e.message : String(e)
-					}`
-				)
-			}
-		}
 
 		return {
 			isVerified,
 			verifiedAt: isVerified ? (row?.createdAt?.toISOString() ?? null) : null,
 			transactionId: row?.transactionId ?? null,
-			decision: sanitizeDecision(rawDecision),
+			decision: sanitizeDecision(row?.decisionJson as LivenessDecisionResult | null | undefined),
 		}
 	}
 
@@ -966,32 +944,9 @@ export class SessionLivenessService {
 			.limit(1)
 
 		const isVerified = row?.status === "pass"
-		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
-
-		// Older rows only stored /v1/output (status only) → misleading "No live face".
-		// Re-fetch via apply helper (cooldown + RPM guards) so lobby matches the dashboard.
-		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
-			try {
-				await applyLivenessDecisionFromHypervergeOutput(
-					{ liveness: this.hypervergeLiveness },
-					row.transactionId
-				)
-				const [updated] = await db
-					.select()
-					.from(livenessValidations)
-					.where(eq(livenessValidations.id, row.id))
-					.limit(1)
-				rawDecision = updated?.decisionJson as LivenessDecisionResult | null | undefined
-			} catch (e) {
-				this.logger.warn(
-					`Could not refresh sparse liveness decision for ${row.transactionId}: ${
-						e instanceof Error ? e.message : String(e)
-					}`
-				)
-			}
-		}
-
-		const decision = sanitizeDecision(rawDecision)
+		const decision = sanitizeDecision(
+			row?.decisionJson as LivenessDecisionResult | null | undefined
+		)
 
 		return {
 			isVerified,
