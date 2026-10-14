@@ -8015,6 +8015,14 @@ class AppL10nEn extends AppL10n {
   String get enpDashChartsNoQuotedEarningsYet => 'No quoted earnings yet';
 
   @override
+  String get enpIenPlotAlreadySent =>
+      'These fields are already sent to the signing provider, so they can\'t be moved now.';
+
+  @override
+  String get enpIenPlotOpenFailed =>
+      'We couldn\'t open the field placement page. Try again in a moment.';
+
+  @override
   String get enpSessionDocsPlottingClosedWithoutSending =>
       'Plotting closed without sending. Open Plot signature fields to continue.';
 
@@ -17210,6 +17218,14 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpDashChartsNoQuotedEarningsYet =>
       '«Ñô qûôţéð éářñîñğš ÿéţ ng ang mga»';
+
+  @override
+  String get enpIenPlotAlreadySent =>
+      '«Ţĥéšé fîéļðš ářé áļřéáðÿ šéñţ ţô ţĥé šîğñîñğ přôvîðéř, šô ţĥéÿ çáñ\'ţ bé môvéð ñôŵ. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get enpIenPlotOpenFailed =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé fîéļð pļáçéméñţ páğé. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para»';
 
   @override
   String get enpSessionDocsPlottingClosedWithoutSending =>

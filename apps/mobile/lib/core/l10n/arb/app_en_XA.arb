@@ -2257,6 +2257,8 @@
   "enpQuoteSendQuoteToClient": "«Šéñð qûôţé ţô çļîéñţ ng ang mga»",
   "enpDashChartsNoNotarizationDataYet": "«Ñô ñôţářîžáţîôñ ðáţá ÿéţ ng ang mga»",
   "enpDashChartsNoQuotedEarningsYet": "«Ñô qûôţéð éářñîñğš ÿéţ ng ang mga»",
+  "enpIenPlotAlreadySent": "«Ţĥéšé fîéļðš ářé áļřéáðÿ šéñţ ţô ţĥé šîğñîñğ přôvîðéř, šô ţĥéÿ çáñ'ţ bé môvéð ñôŵ. ng ang mga sa ay at ito para ng ang»",
+  "enpIenPlotOpenFailed": "«Ŵé çôûļðñ'ţ ôpéñ ţĥé fîéļð pļáçéméñţ páğé. Ţřÿ áğáîñ îñ á môméñţ. ng ang mga sa ay at ito para»",
   "enpSessionDocsPlottingClosedWithoutSending": "«Pļôţţîñğ çļôšéð ŵîţĥôûţ šéñðîñğ. Ôpéñ Pļôţ šîğñáţûřé fîéļðš ţô çôñţîñûé. ng ang mga sa ay at ito para»",
   "enpSessionDocsDocument": "«Ðôçûméñţ ng ang»",
   "enpSessionDocsSigningComplete": "«Šîğñîñğ çômpļéţé ng ang»",

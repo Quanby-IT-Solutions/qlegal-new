@@ -13638,6 +13638,18 @@ abstract class AppL10n {
   /// **'No quoted earnings yet'**
   String get enpDashChartsNoQuotedEarningsYet;
 
+  /// IEN-6 (PAL-138) — The plotter cannot reopen because the fields were already sent (from the web, or before the app heard back). Not an error: the step is done.
+  ///
+  /// In en, this message translates to:
+  /// **'These fields are already sent to the signing provider, so they can\'t be moved now.'**
+  String get enpIenPlotAlreadySent;
+
+  /// IEN-6 (PAL-138) — The signing provider refused to open the field placement page. Replaces the raw provider reply.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the field placement page. Try again in a moment.'**
+  String get enpIenPlotOpenFailed;
+
   /// ENP session documents panel (PAL-131): Plotting closed without sending. Open Plot signature fields to continu
   ///
   /// In en, this message translates to:

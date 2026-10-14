@@ -333,6 +333,9 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
   bool _editing = false;
   String? _error;
 
+  /// A calm note under the steps, for an outcome that is not a failure.
+  String? _info;
+
   /// The anchor step reports captured-and-fresh here (the web's `enpAnchorReady`).
   bool _anchorReady = false;
 
@@ -427,6 +430,7 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
       _busy = true;
       _active = which;
       _error = null;
+      _info = null;
     });
     try {
       await action();
@@ -473,7 +477,34 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
 
   Future<void> _plot() => _run(() async {
     final id = widget.row.projectId;
-    final link = await _client.plotLink(id);
+    final String link;
+    try {
+      link = await _client.plotLink(id);
+    } on Object catch (e) {
+      // The server passes DocOnChain's refusal through as text, e.g. "Could not open
+      // DocOnChain plotter: DC plot link 400: {"message":{"message":"Project has already
+      // been sent."}}". Never show that raw.
+      final raw = enpError(e);
+      if (!mounted) return;
+      final l10n = context.l10n;
+      if (raw.contains('already been sent')) {
+        // Sent already (from the web, or before the app heard back): the fields are
+        // placed and the provider will not reopen them, so the step is done.
+        try {
+          await _client.plotComplete(id);
+        } on Object {
+          // Already recorded, or the reload below says what the server holds.
+        }
+        await _load();
+        if (mounted) setState(() => _info = l10n.enpIenPlotAlreadySent);
+        return;
+      }
+      if (raw.startsWith('Could not open DocOnChain plotter')) {
+        setState(() => _error = l10n.enpIenPlotOpenFailed);
+        return;
+      }
+      rethrow;
+    }
     if (!mounted) return;
     final result = await ref.read(plotterRunnerProvider)(context, link);
     if (!mounted) return;
@@ -571,6 +602,18 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
                 child: Text(
                   _error!,
                   style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ],
+            if (_info != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _info!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

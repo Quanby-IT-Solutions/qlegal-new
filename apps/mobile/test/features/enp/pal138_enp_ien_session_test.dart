@@ -489,6 +489,67 @@ void main() {
       expect(_text('Place the signature fields first.'), findsOneWidget);
     });
 
+    testWidgets('plot: "already been sent" is a calm note, never the raw reply', (
+      tester,
+    ) async {
+      // The server passes DocOnChain's refusal through as text (merged-notarioph,
+      // 2026-10-14). The fields are placed and sent; the provider will not reopen them.
+      final server = _Server()
+        ..signatories.add({
+          'name': 'Wes Witness',
+          'email': 'wes@example.test',
+          'role': 'witness',
+          'order': 3,
+        })
+        ..failures['/plot-link'] = {
+          'message':
+              'Could not open DocOnChain plotter: DC plot link 400: '
+              '{"message":{"message":"Project has already been sent."}}',
+        };
+      await _pump(tester, server);
+      await _tap(tester, 'Place signature fields');
+      await tester.pumpAndSettle();
+      expect(
+        _text(
+          "These fields are already sent to the signing provider, so they can't be moved now.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('DC plot link'), findsNothing);
+      expect(
+        server.calls.where((c) => c.path.endsWith('/plot-complete')),
+        hasLength(1),
+        reason: 'sent means plotted, so the step is recorded',
+      );
+    });
+
+    testWidgets('plot: any other provider refusal reads in plain words', (
+      tester,
+    ) async {
+      final server = _Server()
+        ..signatories.add({
+          'name': 'Wes Witness',
+          'email': 'wes@example.test',
+          'role': 'witness',
+          'order': 3,
+        })
+        ..failures['/plot-link'] = {
+          'message':
+              'Could not open DocOnChain plotter: DC plot link 401: '
+              '{"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}',
+        };
+      await _pump(tester, server);
+      await _tap(tester, 'Place signature fields');
+      await tester.pumpAndSettle();
+      expect(
+        _text(
+          "We couldn't open the field placement page. Try again in a moment.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('E_UNAUTHORIZED_ACCESS'), findsNothing);
+    });
+
     testWidgets('plot: confirmed return records plot-complete', (tester) async {
       final server = _Server()
         ..signatories.add({
