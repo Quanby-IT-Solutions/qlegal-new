@@ -100,6 +100,7 @@ import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orph
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
+import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
 import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
@@ -265,7 +266,8 @@ export class DocumentReviewRequestsService {
 		private readonly quicksign: QuicksignService,
 		private readonly tokens: TokensService,
 		private readonly googleCalendar: GoogleCalendarService,
-		private readonly quoteEinvoice: QuoteEinvoiceService
+		private readonly quoteEinvoice: QuoteEinvoiceService,
+		private readonly quoteExternalPayment: QuoteExternalPaymentService
 	) {}
 
 	private reviewPlatformFilter(ctx: QlegalSessionContext): SQL {
@@ -1658,7 +1660,13 @@ export class DocumentReviewRequestsService {
 				(sum, li) => sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount).feePhp,
 				0
 			)
-		if (inputQuoteTotalPhp > 0) {
+		const useExternalPayment = inputQuoteTotalPhp > 0 && input.paymentChannel === "external"
+		if (useExternalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(
+				requireAssignedEnpUserId(row),
+				input.externalPayment!
+			)
+		} else if (inputQuoteTotalPhp > 0) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -1840,10 +1848,29 @@ export class DocumentReviewRequestsService {
 			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(updated, null, {
 				refreshFromQuote: true,
 			})
-			await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+			await db
+				.update(appointments)
+				.set({
+					quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+					updatedAt: new Date(),
+				})
+				.where(eq(appointments.id, quoteAppointmentId))
+			if (useExternalPayment) {
+				await this.quoteExternalPayment.issueForAppointment(quoteAppointmentId)
+			} else {
+				await this.quoteExternalPayment.supersedeOpen(
+					quoteAppointmentId,
+					"Switched to AltPayNet e-invoice"
+				)
+				await this.issueQuoteEinvoiceSafe(quoteAppointmentId)
+			}
 		} else if (updated.quoteAppointmentId) {
 			await this.quoteEinvoice.supersedeOpen(
 				{ appointmentId: updated.quoteAppointmentId },
+				"Quote revised to ₱0"
+			)
+			await this.quoteExternalPayment.supersedeOpen(
+				updated.quoteAppointmentId,
 				"Quote revised to ₱0"
 			)
 		}
@@ -4333,7 +4360,14 @@ export class DocumentReviewRequestsService {
 		 * Never match on client/enp/title — that cancelled sibling bookings (and even
 		 * unrelated direct quotes) that shared the same document title.
 		 */
+		let previousPaymentChannel: "altpaynet" | "external" = "altpaynet"
 		if (row.quoteAppointmentId) {
+			const [previousShell] = await db
+				.select({ quotePaymentChannel: appointments.quotePaymentChannel })
+				.from(appointments)
+				.where(eq(appointments.id, row.quoteAppointmentId))
+				.limit(1)
+			previousPaymentChannel = previousShell?.quotePaymentChannel ?? "altpaynet"
 			await db
 				.update(appointments)
 				.set({
@@ -4346,6 +4380,10 @@ export class DocumentReviewRequestsService {
 				)
 			await this.quoteEinvoice.supersedeOpen(
 				{ appointmentId: row.quoteAppointmentId },
+				"Replaced by updated quote checkout"
+			)
+			await this.quoteExternalPayment.supersedeOpen(
+				row.quoteAppointmentId,
 				"Replaced by updated quote checkout"
 			)
 		}
@@ -4403,6 +4441,7 @@ export class DocumentReviewRequestsService {
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
+				quotePaymentChannel: previousPaymentChannel,
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				sessionSignerSlots: resolveReviewSessionSignerSlots({

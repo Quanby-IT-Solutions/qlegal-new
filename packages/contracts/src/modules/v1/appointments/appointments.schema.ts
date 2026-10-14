@@ -7,6 +7,12 @@ import {
 } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
+	ExternalPaymentDetailsSchema,
+	ExternalQuotePaymentSummarySchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
+import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
@@ -457,9 +463,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped"]).optional(),
+	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external"]).optional(),
 	/** Present when the quote is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
+	/** Present when the ENP asked to be paid directly (GCash, Maya, bank transfer). */
+	externalPayment: ExternalQuotePaymentSummarySchema.nullable().optional(),
 	/** True when quotes are paid through e-Snapped e-invoices (wallet quote payment disabled). */
 	einvoiceEnabled: z.boolean().optional(),
 	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
@@ -681,7 +689,10 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
-})
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -734,6 +745,24 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 	syncFromRemote: z.coerce.boolean().optional(),
 	/** TLPE gateway transaction id from hosted checkout return URL. */
 	tlpeTransactionId: z.string().min(1).max(255).optional(),
+})
+
+export const SubmitExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	proofFileObjectId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(100),
+})
+
+export const ConfirmExternalQuotePaymentSchema = AppointmentIdSchema
+
+export const RejectExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema
+
+export const ExternalQuotePaymentProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
@@ -1019,6 +1048,10 @@ export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type SubmitExternalQuotePayment = z.infer<typeof SubmitExternalQuotePaymentSchema>
+export type ConfirmExternalQuotePayment = z.infer<typeof ConfirmExternalQuotePaymentSchema>
+export type RejectExternalQuotePayment = z.infer<typeof RejectExternalQuotePaymentSchema>
+export type ExternalQuotePaymentProofUrl = z.infer<typeof ExternalQuotePaymentProofUrlSchema>
 export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
