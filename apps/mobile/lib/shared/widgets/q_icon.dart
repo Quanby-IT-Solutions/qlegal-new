@@ -62,8 +62,10 @@ abstract final class QIcons {
   static const String speaker = '$_root/speaker.svg';
   static const String success = '$_root/success.svg';
   static const String support = '$_root/support.svg';
+  static const String textSize = '$_root/text_size.svg';
   static const String trackStatus = '$_root/track_status.svg';
   static const String upload = '$_root/upload.svg';
+  static const String vibration = '$_root/vibration.svg';
   static const String videoSession = '$_root/video_session.svg';
   static const String warning = '$_root/warning.svg';
 
@@ -129,8 +131,10 @@ abstract final class QIcons {
     speaker,
     success,
     support,
+    textSize,
     trackStatus,
     upload,
+    vibration,
     videoSession,
     warning,
   ];

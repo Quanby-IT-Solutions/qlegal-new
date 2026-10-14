@@ -195,7 +195,7 @@ class SettingsScreen extends StatelessWidget {
                     children: <Widget>[
                       SettingsSwitchRow(
                         key: const Key('settings-row-haptics'),
-                        icon: QIcons.phone,
+                        icon: QIcons.vibration,
                         title: l10n.setHaptics,
                         subtitle: l10n.setHapticsSubtitle,
                         value: hapticEnabled,

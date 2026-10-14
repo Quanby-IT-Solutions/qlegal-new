@@ -49,7 +49,7 @@ void main() {
     });
 
     test('fixed-paint masters have an explicit colour-treatment class', () {
-      expect(QIcons.all, hasLength(61));
+      expect(QIcons.all, hasLength(63));
       expect(QIcons.multicolor, hasLength(13));
       expect(QIcons.multicolor, contains(QIcons.homeFilled));
       expect(QIcons.multicolor, contains(QIcons.error));

@@ -94,9 +94,10 @@ class CompactTextSizeControl extends ConsumerWidget {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(child: label),
                       const SizedBox(width: AppSpacing.xs),
-                      Icon(
-                        Icons.expand_more,
-                        size: AppSizing.iconMd,
+                      // The same ">" as the sibling rows. The menu is a popup, not an
+                      // inline expansion, so a down-chevron promised something else.
+                      QIcon(
+                        QIcons.next,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ],
@@ -121,10 +122,10 @@ class _TextSizeIcon extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xs),
-        // The magnifier, the usual sign for "make it bigger"; Appearance keeps the gear
-        // (`NPH-UI-4`: both rows showed the same icon).
+        // A text-size glyph (two letter As), not the magnifier, which reads as Search.
+        // Appearance keeps the gear (`NPH-UI-4`: both rows showed the same icon).
         child: QIcon(
-          QIcons.search,
+          QIcons.textSize,
           size: AppSizing.iconMd,
           color: theme.colorScheme.primary,
         ),

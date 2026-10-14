@@ -47,7 +47,40 @@ void main() {
     final String appearance = iconOf(
       find.byKey(const Key('settings-row-appearance')),
     );
-    expect(textSize, QIcons.search);
+    expect(textSize, QIcons.textSize);
     expect(appearance, QIcons.settings);
+  });
+
+  /// UI pass 2026-10-14, finding 5: Text size drew a magnifier and a dropdown chevron
+  /// beside siblings with ">", and Vibration drew a telephone handset.
+  testWidgets('UIP5 — Text size and Vibration say what they are, and Text size '
+      'ends in the same chevron as its siblings', (WidgetTester tester) async {
+    await pumpSettingsSurface(tester, buildSettings(preferences: preferences));
+
+    final Finder control = find.byKey(const Key('settings-text-size-control'));
+    final Iterable<String> icons = tester
+        .widgetList<QIcon>(
+          find.descendant(of: control, matching: find.byType(QIcon)),
+        )
+        .map((QIcon i) => i.asset);
+    expect(icons, contains(QIcons.textSize));
+    expect(icons, contains(QIcons.next));
+    expect(icons, isNot(contains(QIcons.search)));
+    expect(
+      find.descendant(of: control, matching: find.byIcon(Icons.expand_more)),
+      findsNothing,
+    );
+
+    final Finder vibration = find.ancestor(
+      of: find.text('Vibration'),
+      matching: find.byType(Row),
+    );
+    final Iterable<String> rowIcons = tester
+        .widgetList<QIcon>(
+          find.descendant(of: vibration.first, matching: find.byType(QIcon)),
+        )
+        .map((QIcon i) => i.asset);
+    expect(rowIcons, contains(QIcons.vibration));
+    expect(rowIcons, isNot(contains(QIcons.phone)));
   });
 }

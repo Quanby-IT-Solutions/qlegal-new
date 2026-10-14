@@ -64,8 +64,10 @@
     "speaker",
     "success",
     "support",
+    "text_size",
     "track_status",
     "upload",
+    "vibration",
     "video_session",
     "warning"
   ]
