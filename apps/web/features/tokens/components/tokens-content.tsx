@@ -12,6 +12,7 @@ import {
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
+	type TokenPurchaseChannel,
 	type TokenPurchaseStatus,
 } from "@repo/contracts"
 
@@ -34,7 +35,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import { useAutoSinglePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -44,13 +45,8 @@ import {
 } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import {
-	defaultPaymentBrandLabel,
-	MeetingPaymentBrandPicker,
-	MeetingPaymentLinkDisplay,
-} from "@/features/appointments/components/meeting/meeting-payment-panel"
+import { MeetingPaymentLinkDisplay } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 import {
 	useCreateEnpGrantRequestMutation,
 	useMyEnpGrantRequestsQuery,
@@ -58,18 +54,21 @@ import {
 
 import {
 	clearStoredLastTokenPurchaseIntentId,
+	OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY,
 	patchTokenBalanceCache,
 	readStoredLastTokenPurchaseIntentId,
 	storeLastTokenPurchaseIntentId,
 	tokenPurchaseStatusQueryKey,
+	useCreateExternalTokenPurchaseMutation,
 	useCreateTokenPurchaseMutation,
+	useOpenExternalTokenPurchaseQuery,
 	useTokenBalanceQuery,
-	useTokenPaymentBrandsQuery,
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
+import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
 import { TokenCoinMark } from "./token-coin-mark"
 import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
@@ -91,6 +90,11 @@ const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
 ]
 
 const DEFAULT_PURCHASE_PHP = 500
+
+const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
+	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
+	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
+]
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(
@@ -146,7 +150,10 @@ export function TokensContent({
 	const [buyOpen, setBuyOpen] = React.useState(false)
 	const [supplementAckChecked, setSupplementAckChecked] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	/** User must confirm the pack before we call Billeroo purchase-request. */
+	const [purchaseConfirmed, setPurchaseConfirmed] = React.useState(false)
+	/** Bumps on each Confirm so a retry after error re-runs auto-checkout. */
+	const [confirmNonce, setConfirmNonce] = React.useState(0)
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
 		typeof window !== "undefined" ? readStoredLastTokenPurchaseIntentId() : null
 	)
@@ -178,6 +185,17 @@ export function TokensContent({
 	)
 	const presetOptions = purchasePresetOptions(amountPhp)
 
+	const [channel, setChannel] = React.useState<TokenPurchaseChannel>("altpaynet")
+	const [externalIntentId, setExternalIntentId] = React.useState<string | null>(null)
+	const openExternalQ = useOpenExternalTokenPurchaseQuery(buyOpen && !tokenPurchaseDisabled)
+	const createExternal = useCreateExternalTokenPurchaseMutation(
+		supplementAckReady && requiresSupplementAck ? { acknowledgedSupplement: true } : undefined
+	)
+	const externalStatusQ = useTokenPurchaseStatusQuery(externalIntentId, {
+		enabled: buyOpen && Boolean(externalIntentId),
+	})
+	const externalStatus = externalStatusQ.data as TokenPurchaseStatus | undefined
+
 	const trackIntentId = React.useCallback(
 		(paymentIntentId: string, opts?: { confirming?: boolean }) => {
 			const id = paymentIntentId.trim()
@@ -200,9 +218,11 @@ export function TokensContent({
 			}
 			setConfirmingReturn(false)
 			toast.success(
-				typeof status.availableTokens === "number"
-					? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
-					: `${formatQreditsLabel(status.tokensToCredit)} credited`
+				status.billerooInvoiceReference
+					? `${formatQreditsLabel(status.tokensToCredit)} paid · pending approval`
+					: typeof status.availableTokens === "number"
+						? `${formatQreditsLabel(status.tokensToCredit)} credited · balance ${formatTokens(status.availableTokens)}`
+						: `${formatQreditsLabel(status.tokensToCredit)} credited`
 			)
 			void balanceQ.refetch()
 		},
@@ -252,21 +272,11 @@ export function TokensContent({
 		if (confirmingReturn) return
 		createPayment.reset()
 		setPendingIntentId(null)
-		setSelectedBrandLabel("")
+		setPurchaseConfirmed(false)
+		setConfirmNonce(0)
 		paidHandledRef.current = false
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: amount-change reset only
 	}, [buyOpen, lockedAmountKey, confirmingReturn])
-
-	const brandsQ = useTokenPaymentBrandsQuery(buyOpen && amountValid)
-	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
-
-	React.useEffect(() => {
-		if (!brands.length) return
-		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
-			return defaultPaymentBrandLabel(brands)
-		})
-	}, [brands])
 
 	const activeIntentId = pendingIntentId || returnPaymentIntentId || null
 
@@ -276,8 +286,6 @@ export function TokensContent({
 
 	const status = statusQ.data as TokenPurchaseStatus | undefined
 	const paid = status?.paid ?? false
-	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
-	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
 
 	React.useEffect(() => {
 		if (!status?.amountPhp || amountHydratedFromStatusRef.current) return
@@ -287,26 +295,13 @@ export function TokensContent({
 		if (Number.isFinite(n) && n > 0) setAmountPhp(n)
 	}, [confirmingReturn, status?.amountPhp])
 
-	const syncedCheckoutBrandRef = React.useRef(false)
-	React.useEffect(() => {
-		syncedCheckoutBrandRef.current = false
-	}, [activeIntentId, lockedAmountKey])
-
-	React.useEffect(() => {
-		if (paid || syncedCheckoutBrandRef.current || createPayment.isPending) return
-		if (!activeCheckoutBrand || !hasActiveCheckout) return
-		syncedCheckoutBrandRef.current = true
-		setSelectedBrandLabel(prev => (prev === activeCheckoutBrand ? prev : activeCheckoutBrand))
-	}, [activeCheckoutBrand, createPayment.isPending, hasActiveCheckout, paid])
-
 	React.useEffect(() => {
 		if (!createPayment.data?.paymentIntentId) return
 		trackIntentId(createPayment.data.paymentIntentId)
 	}, [createPayment.data?.paymentIntentId, trackIntentId])
 
-	const paymentStatusForLink: TokenPurchaseStatus | undefined =
-		status ??
-		(createPayment.data
+	const paymentStatusForLink: TokenPurchaseStatus | undefined = React.useMemo(() => {
+		const fromCreate = createPayment.data
 			? {
 					paymentIntentId: createPayment.data.paymentIntentId,
 					status: createPayment.data.status,
@@ -316,34 +311,93 @@ export function TokensContent({
 					checkoutUrl: createPayment.data.checkoutUrl,
 					qrCode: createPayment.data.qrCode,
 					selectedPaymentBrand: createPayment.data.selectedPaymentBrand,
+					billerooInvoiceReference: createPayment.data.billerooInvoiceReference,
+					billerooPaymentEmail: createPayment.data.billerooPaymentEmail,
 				}
-			: undefined)
+			: undefined
+		if (!status && !fromCreate) return undefined
+		/** Prefer polled status, but keep Billeroo invoice fields from the create response. */
+		return {
+			...(fromCreate ?? status!),
+			...(status ?? {}),
+			billerooInvoiceReference:
+				status?.billerooInvoiceReference?.trim() ||
+				fromCreate?.billerooInvoiceReference?.trim() ||
+				null,
+			billerooPaymentEmail:
+				status?.billerooPaymentEmail?.trim() || fromCreate?.billerooPaymentEmail?.trim() || null,
+		}
+	}, [status, createPayment.data])
 
-	const selectedBrand = React.useMemo(
-		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
-		[brands, selectedBrandLabel]
-	)
-	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
+	const billerooInvoiceReference =
+		paymentStatusForLink?.billerooInvoiceReference?.trim() ||
+		createPayment.data?.billerooInvoiceReference?.trim() ||
+		null
+	const billerooPaymentEmail =
+		paymentStatusForLink?.billerooPaymentEmail?.trim() ||
+		createPayment.data?.billerooPaymentEmail?.trim() ||
+		null
+	const awaitingBillerooEmail =
+		Boolean(billerooInvoiceReference) && !paid && !paymentStatusForLink?.checkoutUrl?.trim()
 
 	const autoCheckoutEnabled =
 		buyOpen &&
 		amountValid &&
 		!paid &&
 		!confirmingReturn &&
-		Boolean(brands.length) &&
-		!visaClickToPaySelected
+		supplementAckReady &&
+		purchaseConfirmed &&
+		channel === "altpaynet" &&
+		/** Once a Billeroo invoice exists, never auto-create again. */
+		!billerooInvoiceReference
 
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
+	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoSinglePaymentLink({
 		enabled: autoCheckoutEnabled,
-		selectedBrandLabel,
 		paymentStatus: paymentStatusForLink,
 		createPayment,
+		resetKey: `${lockedAmountKey}:${confirmNonce}`,
 	})
+
+	const altPayNetInProgress =
+		purchaseConfirmed || awaitingBillerooEmail || confirmingReturn || paid || preparing
+
+	/** Reopen an unfinished bank transfer instead of starting a new purchase. */
+	const openExternalPurchase = openExternalQ.data?.purchase ?? null
+	React.useEffect(() => {
+		if (!openExternalPurchase || externalIntentId || altPayNetInProgress) return
+		setExternalIntentId(openExternalPurchase.paymentIntentId)
+		setChannel("external")
+		const n = Math.floor(openExternalPurchase.amountPhp)
+		if (Number.isFinite(n) && n > 0) {
+			prevLockedAmountRef.current = String(n)
+			setAmountPhp(n)
+		}
+	}, [altPayNetInProgress, externalIntentId, openExternalPurchase])
+
+	function startExternalPurchase() {
+		createExternal.mutate(amountPhp, {
+			onSuccess: result => setExternalIntentId(result.paymentIntentId),
+			onError: err => {
+				toast.error(getOrpcMutationErrorMessage(err, "Could not start the bank transfer purchase."))
+			},
+		})
+	}
+
+	function resetExternalPurchase() {
+		createExternal.reset()
+		setExternalIntentId(null)
+	}
+
+	/** Allow another Confirm after a failed purchase attempt. */
+	React.useEffect(() => {
+		if (!checkoutError) return
+		setPurchaseConfirmed(false)
+	}, [checkoutError])
 
 	const storageKey = activeIntentId || `token-amount-${lockedAmountKey}`
 	React.useEffect(() => {
 		/** Never overwrite the AltPayNet return gateway id with a checkout-URL extract. */
-		if (!buyOpen || paid || !amountValid || confirmingReturn) return
+		if (!buyOpen || paid || !amountValid || confirmingReturn || awaitingBillerooEmail) return
 		if (activeIntentId && readStoredTlpeCheckoutTransactionId(activeIntentId)) return
 		storeTlpeCheckoutTransactionId(
 			storageKey,
@@ -352,6 +406,7 @@ export function TokensContent({
 	}, [
 		activeIntentId,
 		amountValid,
+		awaitingBillerooEmail,
 		buyOpen,
 		confirmingReturn,
 		paid,
@@ -381,6 +436,7 @@ export function TokensContent({
 				void queryClient.invalidateQueries({
 					queryKey: tokenPurchaseStatusQueryKey(payload.paymentIntentId),
 				})
+				void queryClient.invalidateQueries({ queryKey: OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY })
 			}
 			void balanceQ.refetch()
 			if (activeIntentId) void statusQ.refetch()
@@ -416,10 +472,13 @@ export function TokensContent({
 		clearStoredLastTokenPurchaseIntentId()
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
-		setSelectedBrandLabel("")
+		setPurchaseConfirmed(false)
+		setConfirmNonce(0)
 		setSupplementAckChecked(false)
 		setAmountPhp(DEFAULT_PURCHASE_PHP)
 		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+		resetExternalPurchase()
+		setChannel("altpaynet")
 	}
 
 	function beginPurchaseFlow() {
@@ -452,19 +511,18 @@ export function TokensContent({
 		if (!open) {
 			void balanceQ.refetch()
 			setSupplementAckChecked(false)
-			if (paid) resetPurchaseState()
+			setPurchaseConfirmed(false)
+			if (paid || externalStatus?.paid) resetPurchaseState()
 		}
 	}
 
 	const availableTokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
 	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
+	const pendingApprovalTokens = balanceQ.data?.pendingApprovalTokens ?? 0
 	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
 	const pendingGrant = myGrantsQ.data?.items.find(item => item.status === "pending")
 	const recentGrants = myGrantsQ.data?.items.slice(0, 8) ?? []
-	const brandsErrorMessage = brandsQ.isError
-		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
-		: null
 	const balanceErrorMessage = balanceQ.isError
 		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load Qredit balance.")
 		: null
@@ -561,6 +619,11 @@ export function TokensContent({
 									>
 										{formatTokens(availableTokens)}
 									</p>
+									{pendingApprovalTokens > 0 ? (
+										<p className="text-muted-foreground mt-1 text-sm">
+											{formatQreditsLabel(pendingApprovalTokens)} pending approval
+										</p>
+									) : null}
 									{fromCancellationTokens > 0 ? (
 										<p className="text-muted-foreground mt-1 text-sm">
 											{formatTokens(fromCancellationTokens)} from cancelled bookings
@@ -770,7 +833,10 @@ export function TokensContent({
 					<DialogHeader>
 						<DialogTitle>Buy Qredits</DialogTitle>
 						<DialogDescription>
-							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit.{" "}
+							{channel === "external"
+								? "You'll pay by bank transfer to Quanby and upload your receipt."
+								: "You'll pay via the invoice Billeroo sends to your email."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -789,7 +855,7 @@ export function TokensContent({
 										<button
 											key={preset}
 											type="button"
-											disabled={confirmingReturn || paid}
+											disabled={confirmingReturn || paid || Boolean(externalIntentId)}
 											aria-pressed={selected}
 											onClick={() => setAmountPhp(preset)}
 											className={cn(
@@ -817,7 +883,68 @@ export function TokensContent({
 							) : null}
 						</div>
 
-						{paid ? (
+						<div className="space-y-2">
+							<Label id="token-channel-label">Payment method</Label>
+							<div
+								role="radiogroup"
+								aria-labelledby="token-channel-label"
+								className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+							>
+								{PAYMENT_CHANNEL_OPTIONS.map(option => {
+									const selected = channel === option.value
+									return (
+										<button
+											key={option.value}
+											type="button"
+											role="radio"
+											aria-checked={selected}
+											disabled={altPayNetInProgress || Boolean(externalIntentId)}
+											onClick={() => setChannel(option.value)}
+											className={cn(
+												"rounded-lg border px-3 py-2.5 text-left transition-colors",
+												"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+												"disabled:pointer-events-none disabled:opacity-50",
+												selected
+													? "border-emerald-600 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950/40"
+													: "hover:bg-muted/50"
+											)}
+										>
+											<p className="text-sm font-semibold">{option.label}</p>
+											<p className="text-muted-foreground text-xs">{option.hint}</p>
+										</button>
+									)
+								})}
+							</div>
+						</div>
+
+						{channel === "external" ? (
+							externalIntentId && externalStatus ? (
+								<ExternalTokenPurchasePanel
+									status={externalStatus}
+									onCancelled={resetExternalPurchase}
+									onBuyMore={resetPurchaseState}
+									onDone={() => handleBuyOpenChange(false)}
+								/>
+							) : externalIntentId ? (
+								<p className="text-muted-foreground text-center text-sm">Loading your purchase…</p>
+							) : amountValid ? (
+								<div className="space-y-2">
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Confirming shows Quanby&apos;s bank accounts. Transfer the amount, then upload
+										your receipt — your Qredits are added once Quanby confirms the transfer.
+									</p>
+									<Button
+										type="button"
+										className="w-full"
+										disabled={createExternal.isPending}
+										onClick={startExternalPurchase}
+									>
+										Confirm purchase · {formatPhp(amountPhp)} ·{" "}
+										{formatQreditsLabel(tokensFromPhp(amountPhp))}
+									</Button>
+								</div>
+							) : null
+						) : paid ? (
 							<div className="space-y-3">
 								<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
 									<HugeiconsIcon
@@ -830,14 +957,22 @@ export function TokensContent({
 										{status?.selectedPaymentBrand ? ` · ${status.selectedPaymentBrand}` : ""}
 									</AlertTitle>
 									<AlertDescription>
-										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
-											credited
-											{status?.availableTokens !== undefined
-												? ` · balance ${formatTokens(status.availableTokens)}`
-												: ` · balance ${formatTokens(availableTokens)}`}
-											.
-										</p>
+										{status?.billerooInvoiceReference ? (
+											<p className="text-muted-foreground text-left text-xs leading-relaxed">
+												{formatQreditsLabel(status.tokensToCredit ?? tokensFromPhp(amountPhp))} are
+												pending approval. They&apos;ll be added to your balance once
+											    approves the vouchers.
+											</p>
+										) : (
+											<p className="text-muted-foreground text-left text-xs leading-relaxed">
+												{formatQreditsLabel(status?.tokensToCredit ?? tokensFromPhp(amountPhp))}{" "}
+												credited
+												{status?.availableTokens !== undefined
+													? ` · balance ${formatTokens(status.availableTokens)}`
+													: ` · balance ${formatTokens(availableTokens)}`}
+												.
+											</p>
+										)}
 									</AlertDescription>
 								</Alert>
 								<div className="flex flex-wrap gap-2">
@@ -852,7 +987,7 @@ export function TokensContent({
 						) : confirmingReturn ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-center text-sm">
-									Confirming your AltPayNet payment…
+									Confirming your payment…
 								</p>
 								<p className="text-muted-foreground text-center text-xs">
 									Your balance will update as soon as payment is verified.
@@ -860,31 +995,31 @@ export function TokensContent({
 							</div>
 						) : amountValid ? (
 							<div className="space-y-3">
-								{brandsQ.isLoading ? (
-									<p className="text-muted-foreground text-xs">Loading payment options…</p>
-								) : brandsQ.isError ? (
-									<p className="text-destructive text-xs" role="alert">
-										{brandsErrorMessage}
-									</p>
-								) : brands.length > 0 ? (
-									<MeetingPaymentBrandPicker
-										key={lockedAmountKey}
-										brands={brands}
-										selectedLabel={selectedBrandLabel}
-										onSelect={setSelectedBrandLabel}
-										disabled={preparing}
-									/>
-								) : null}
-
-								{visaClickToPaySelected ? (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Visa Click to Pay is only available for booking quotes. Choose another payment
-										method to buy Qredits.
-									</p>
+								{!purchaseConfirmed && !awaitingBillerooEmail && !linkReady ? (
+									<div className="space-y-2">
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											Confirming creates a Billeroo invoice and emails it to you. Open that email
+											to pay — Qredits credit after Billeroo confirms payment.
+										</p>
+										<Button
+											type="button"
+											className="w-full"
+											disabled={preparing || createPayment.isPending}
+											onClick={() => {
+												setConfirmNonce(n => n + 1)
+												setPurchaseConfirmed(true)
+											}}
+										>
+											Confirm purchase · {formatPhp(amountPhp)} ·{" "}
+											{formatQreditsLabel(tokensFromPhp(amountPhp))}
+										</Button>
+									</div>
 								) : null}
 
 								{preparing ? (
-									<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
+									<p className="text-muted-foreground text-center text-xs">
+										Creating your Billeroo invoice — it will be sent to your email…
+									</p>
 								) : null}
 
 								{checkoutError ? (
@@ -893,10 +1028,38 @@ export function TokensContent({
 									</p>
 								) : null}
 
-								{!visaClickToPaySelected && linkReady && paymentUrl ? (
+								{awaitingBillerooEmail ? (
+									<Alert>
+										<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} />
+										<AlertTitle>Pay via email</AlertTitle>
+										<AlertDescription>
+											<p className="text-muted-foreground text-left text-xs leading-relaxed">
+												We sent a Billeroo purchase request
+												{billerooInvoiceReference
+													? ` (${billerooInvoiceReference})`
+													: ""}
+												. Check
+												{billerooPaymentEmail ? (
+													<>
+														{" "}
+														<span className="font-medium text-foreground">
+															{billerooPaymentEmail}
+														</span>
+													</>
+												) : (
+													" your email"
+												)}{" "}
+												to complete payment. Your Qredits will appear here once Billeroo
+												confirms generation.
+											</p>
+										</AlertDescription>
+									</Alert>
+								) : null}
+
+								{!awaitingBillerooEmail && linkReady && paymentUrl ? (
 									<MeetingPaymentLinkDisplay
 										paymentUrl={paymentUrl}
-										brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel}
+										brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? "Checkout"}
 									/>
 								) : null}
 							</div>

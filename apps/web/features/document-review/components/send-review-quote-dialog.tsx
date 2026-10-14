@@ -13,6 +13,7 @@ import {
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	migrateSessionSignerSlotsToSigningMode,
+	notarialActRateFor,
 	parseQuotedFeePhp,
 	pickSessionSignerRolesForEstimate,
 	resolveQuotedFeeAndEdst,
@@ -22,6 +23,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
+	type NotarialActRates,
 	type SessionSignerSlot,
 	type SignerAdmissionMode,
 	type SigningMode,
@@ -40,6 +42,15 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
+import {
+	QuoteEinvoiceRequirementNotice,
+	useEsnappedQuoteBlocked,
+} from "@/features/appointments/components/quote-einvoice-requirement-notice"
+import {
+	QuotePaymentChannelFields,
+	useQuotePaymentChannelDraft,
+} from "@/features/appointments/components/quote-payment-channel-fields"
 import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
@@ -76,7 +87,9 @@ import {
 	formatConsultationDurationLabel,
 	stepConsultationDurationMinutes,
 } from "../lib/consultation-duration"
+import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
@@ -124,10 +137,15 @@ export function SendReviewQuoteDialog({
 	const recordingNudgeShownRef = React.useRef(false)
 	const recordingCheckboxRef = React.useRef<HTMLDivElement>(null)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const paymentChannel = useQuotePaymentChannelDraft({
+		open,
+		saved: profileQ.data?.externalPaymentDetails,
+	})
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
+	const [consultationMeetingIso, setConsultationMeetingIso] = React.useState<string | null>(null)
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
@@ -140,6 +158,8 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
+	const actRates = profileQ.data?.notarialActRates
+	const actRatesKey = JSON.stringify(actRates ?? {})
 	React.useEffect(() => {
 		if (!open || !request) return
 		const clientProposed = request.proposedSlots?.[0]?.trim()
@@ -147,20 +167,23 @@ export function SendReviewQuoteDialog({
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
 				? new Date(clientProposed).toISOString()
 				: undefined
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		const rates = JSON.parse(actRatesKey) as NotarialActRates
+		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
 			request.files.map(f => ({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
-				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
+				notarizationType: initialAct,
 				feePhp: String(
-					seedQuotedFeePhp(
-						(request.appointmentPurpose ?? "notarization") === "consultation" &&
-							typeof request.quoteFeePhp === "number" &&
-							request.quoteFeePhp > 0
-							? request.quoteFeePhp
-							: 0,
-						EDST_COUNT_DEFAULT
-					)
+					isConsultation
+						? seedQuotedFeePhp(
+								typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+									? request.quoteFeePhp
+									: 0,
+								EDST_COUNT_DEFAULT
+							)
+						: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 				),
 				enpDocumentTypeId: "",
 				instrumentSelected: "",
@@ -176,12 +199,13 @@ export function SendReviewQuoteDialog({
 				: ""
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
-	}, [open, request, defaultAct])
+	}, [open, request, defaultAct, actRatesKey])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
 		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
@@ -213,6 +237,12 @@ export function SendReviewQuoteDialog({
 	}) {
 		if (!request || sendQuote.isPending) return
 
+		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		if (isConsultation && !isFutureSlot(consultationMeetingIso)) {
+			toast.error("Choose a future meeting time for this consultation.")
+			return
+		}
+
 		if (
 			shouldNudgeRenRecordingPreference({
 				sessionMode: request.sessionMode,
@@ -228,10 +258,17 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
+		const payment =
+			totalPhp > 0 ? paymentChannel.resolve() : { paymentChannel: "altpaynet" as const }
+		if (!payment) {
+			toast.error("Check the payment details before sending")
+			return
+		}
+
 		sendQuote.mutate(
 			{
 				id: draft.id,
+				...payment,
 				quoteProposedSlots: draft.quoteProposedSlots,
 				notes: draft.notes,
 				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
@@ -249,6 +286,9 @@ export function SendReviewQuoteDialog({
 							durationMinutes: clampConsultationDurationMinutes(
 								draft.durationMinutes ?? consultationDurationMinutes
 							),
+							...(consultationMeetingIso
+								? { consultationScheduledAt: consultationMeetingIso }
+								: {}),
 						}
 					: {}),
 			},
@@ -267,7 +307,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending) return
+		if (!request || sendQuote.isPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -309,9 +349,10 @@ export function SendReviewQuoteDialog({
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
 			const feePhp = resolved.feePhp
 			const edstCount = resolved.edstCount
-			const slotsForQuote =
-				!isConsultation &&
-				(sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
+			const slotsForQuote = HIDE_SCHEDULE_TIMES
+				? scheduleSlotsNow(line.sessionSignerSlots)
+				: !isConsultation &&
+					  (sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
 					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
 					: line.sessionSignerSlots
 			if (!isConsultation) {
@@ -404,6 +445,7 @@ export function SendReviewQuoteDialog({
 						durationMinutes: consultationDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
+						uploadLimitMb: request.uploadLimitMb,
 					}
 				: null,
 		[
@@ -423,12 +465,17 @@ export function SendReviewQuoteDialog({
 			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
 			: undefined
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
 		notarialFeePhp: totalPhp,
 		qreditsConsumed,
+		vatApplicable: enpVatRegistered,
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
+	const esnappedBlocked = useEsnappedQuoteBlocked(
+		totalPhp > 0 && paymentChannel.channel === "altpaynet"
+	)
 
 	return (
 		<>
@@ -449,6 +496,31 @@ export function SendReviewQuoteDialog({
 
 						{request && (
 							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
+								{isConsultationQuote ? (
+									<section className="space-y-3">
+										<div>
+											<h3 className="text-sm font-medium">Meeting time</h3>
+											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
+												{request.proposedSlots?.[0]
+													? `Client requested ${formatConsultationSchedule(request.proposedSlots[0])}. Keep it or propose another time (Philippine time).`
+													: "Set the consultation time (Philippine time)."}
+											</p>
+										</div>
+										<ConsultationDateTimeFields
+											key={request.id}
+											id="quote-consultation-schedule"
+											value={consultationMeetingIso}
+											onChange={setConsultationMeetingIso}
+										/>
+										{consultationMeetingIso &&
+										request.proposedSlots?.[0] &&
+										!isSameSlot(consultationMeetingIso, request.proposedSlots[0]) ? (
+											<p className="text-muted-foreground text-xs">
+												The client will see that you proposed a different time.
+											</p>
+										) : null}
+									</section>
+								) : null}
 								<section className="space-y-3">
 									<div className="flex items-baseline justify-between gap-3">
 										<h3 className="text-sm font-medium">
@@ -628,11 +700,20 @@ export function SendReviewQuoteDialog({
 																	<Label>Notarial act</Label>
 																	<Select
 																		value={line.notarizationType}
-																		onValueChange={v =>
+																		onValueChange={v => {
+																			const act = v as NotarizationType
+																			const rate = notarialActRateFor(actRates, act)
 																			patchLine(line.fileObjectId, {
-																				notarizationType: v as NotarizationType,
+																				notarizationType: act,
+																				...(rate !== null && !line.enpDocumentTypeId
+																					? {
+																							feePhp: String(
+																								seedQuotedFeePhp(rate, line.edstCount)
+																							),
+																						}
+																					: {}),
 																			})
-																		}
+																		}}
 																	>
 																		<SelectTrigger className="w-full">
 																			{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
@@ -640,11 +721,16 @@ export function SendReviewQuoteDialog({
 																		<SelectContent>
 																			{NOTARIZATION_TYPE_OPTIONS.filter(o =>
 																				actOptions.includes(o.value)
-																			).map(t => (
-																				<SelectItem key={t.value} value={t.value}>
-																					{t.label}
-																				</SelectItem>
-																			))}
+																			).map(t => {
+																				const rate = notarialActRateFor(actRates, t.value)
+																				return (
+																					<SelectItem key={t.value} value={t.value}>
+																						{rate !== null
+																							? `${t.label} · ${formatPhpLabel(rate)}`
+																							: t.label}
+																					</SelectItem>
+																				)
+																			})}
 																		</SelectContent>
 																	</Select>
 																</div>
@@ -864,6 +950,20 @@ export function SendReviewQuoteDialog({
 													)
 												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
 										}
+										showVat={enpVatRegistered}
+									/>
+								) : null}
+								{totalPhp > 0 ? (
+									<QuotePaymentChannelFields
+										state={paymentChannel}
+										disabled={sendQuote.isPending}
+										idPrefix="review-quote-payment"
+									/>
+								) : null}
+								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
+									<QuoteEinvoiceRequirementNotice
+										error={sendQuote.error}
+										blocked={esnappedBlocked}
 									/>
 								) : null}
 							</form>
@@ -890,6 +990,7 @@ export function SendReviewQuoteDialog({
 								form="send-review-quote-form"
 								disabled={
 									sendQuote.isPending ||
+									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}

@@ -215,7 +215,7 @@ export function SignedDocumentActions({
 				{awaitingQuote
 					? "Certified true copy request sent. Waiting for your notary to send a fee quote."
 					: paymentDue
-						? "Your notary sent a fee quote. Pay from your QLegal Wallet so they can grant the certified true copy."
+						? "Your notary sent a fee quote. Pay the e-invoice emailed to you so they can grant the certified true copy."
 						: "Payment received. Waiting for your notary to grant the certified true copy."}
 			</StatusNote>
 		)
@@ -233,7 +233,7 @@ export function SignedDocumentActions({
 						<Button
 							type="button"
 							size="sm"
-							title="Sealed notarized PDF from DocOnChain"
+							title="Sealed notarized PDF from Blockchain"
 							disabled={opening}
 							onClick={() => void handleViewNotarizedPdf()}
 						>
@@ -243,7 +243,7 @@ export function SignedDocumentActions({
 							type="button"
 							variant="outline"
 							size="sm"
-							title="Sealed notarized PDF from DocOnChain"
+							title="Sealed notarized PDF from Blockchain"
 							disabled={opening}
 							onClick={() => void handleDownloadNotarizedPdf()}
 						>
@@ -253,7 +253,7 @@ export function SignedDocumentActions({
 				) : null}
 				{paymentDue && ctcRequest ? (
 					<Button type="button" size="sm" onClick={() => setPayOpen(true)}>
-						Pay from wallet
+						Pay fee
 					</Button>
 				) : null}
 				{canRequestCtc && !isVoided ? (
@@ -302,8 +302,8 @@ export function SignedDocumentActions({
 						<DialogHeader className="text-left">
 							<DialogTitle>Pay certified true copy fee</DialogTitle>
 							<DialogDescription>
-								Pay the quoted fee from your QLegal Wallet. Your notary can grant the request after
-								payment succeeds.
+								Pay the quoted fee through the e-invoice emailed to you. Your notary can grant the
+								request after payment succeeds.
 							</DialogDescription>
 						</DialogHeader>
 						{docName ? (

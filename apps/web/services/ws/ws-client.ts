@@ -57,8 +57,6 @@ export type QlegalServerToClientEvents = {
 		tokenDebt?: number
 		paymentIntentId?: string
 	}) => void
-	/** Client: peso wallet top-up settled */
-	"wallet:topup-updated": (payload: { paymentIntentId: string; status: "succeeded" }) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
@@ -83,11 +81,6 @@ export type QlegalServerToClientEvents = {
 		reviewRequestId: string
 		status: string
 		appointmentId?: string
-	}) => void
-	/** Client: document upload-limit TLPE upgrade settled */
-	"document-review:upload-limit-payment-updated": (payload: {
-		paymentIntentId: string
-		status: string
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
@@ -138,6 +131,16 @@ export type QlegalServerToClientEvents = {
 	"session:signer-notarization-ready": (payload: {
 		appointmentId: string
 		signerUserId: string
+	}) => void
+	/** IEN QuickSign: ENP sent this user a document signing link (email + Messages) */
+	"quicksign:signing-link-sent": (payload: {
+		documentTitle: string
+		role: "principal" | "witness" | "enp"
+		signDocumentUrl: string
+		documentIndex: number | null
+		documentCount: number | null
+		/** Set only for the booking client — links to their upload details page. */
+		reviewRequestId?: string | null
 	}) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
@@ -313,14 +316,12 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
 	forward("tokens:balance-updated")
-	forward("wallet:topup-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")
 	forward("document-review:open")
 	forward("document-review:updated")
-	forward("document-review:upload-limit-payment-updated")
 	forward("session:chat")
 	forward("session:recording-notice")
 	forward("session:meeting-paused")
@@ -330,6 +331,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:meeting-time-block")
 	forward("session:signer-queue-updated")
 	forward("session:signer-notarization-ready")
+	forward("quicksign:signing-link-sent")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")

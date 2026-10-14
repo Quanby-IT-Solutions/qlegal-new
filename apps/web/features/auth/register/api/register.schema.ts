@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { PasswordPolicySchema } from "@repo/auth/password-policy"
+
 const NAME_PATTERN = /^[\p{L}\s'.-]+$/u
 
 function requiredName(message: string) {
@@ -23,7 +25,7 @@ export const RegisterSchema = z.object({
 	lastName: requiredName("Last name is required"),
 	suffix: optionalName(32),
 	email: z.email("Please enter a valid email address"),
-	password: z.string().min(8, "Password must be at least 8 characters"),
+	password: PasswordPolicySchema,
 })
 
 export type Register = z.infer<typeof RegisterSchema>

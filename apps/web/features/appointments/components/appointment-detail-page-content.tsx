@@ -17,6 +17,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -44,6 +45,7 @@ import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
+import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
 
@@ -198,7 +200,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	}`
 	const headerScheduleLabel = showPerChildMeetingStarts
 		? "Separate signer meetings"
-		: formatAppointmentDate(appointment.scheduledAt)
+		: HIDE_SCHEDULE_TIMES
+			? null
+			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
 	const headerActions = (
@@ -305,7 +309,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									/>
 								) : null}
 							</div>
-							<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
+							{headerScheduleLabel ? (
+								<p className="text-muted-foreground text-sm">{headerScheduleLabel}</p>
+							) : null}
 						</div>
 					</div>
 
@@ -337,7 +343,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 										: NOTARIZATION_TYPE_LABELS[appointment.notarizationType]
 								}
 							/>
-							{!isRenSession && !hasSplitRenChildren ? (
+							{!HIDE_SCHEDULE_TIMES && !isRenSession && !hasSplitRenChildren ? (
 								<div className="sm:col-span-2">
 									<DetailItem
 										label="Schedule"
@@ -349,7 +355,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						</div>
 						{isRenSession ? (
 							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
-						) : hasSplitRenChildren ? (
+						) : hasSplitRenChildren && !HIDE_SCHEDULE_TIMES ? (
 							<div className="min-w-0 space-y-2">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 									Signer schedules
@@ -380,6 +386,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<CardDescription>Current payment, receipt, and notary change status.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
+						{appointment.status === "quote_sent" && !isClientForAppointment ? (
+							<ExternalPaymentReviewCard appointmentId={appointment.id} />
+						) : null}
 						{appointment.appliedSavedPaymentCredit ? (
 							<AppointmentAppliedSavedPaymentNotice appointment={appointment} />
 						) : null}

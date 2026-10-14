@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import type { Appointment, AppointmentStatusCounts, EnpDocumentTypeOverview } from "@repo/contracts"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/document-type-overview"
@@ -481,9 +482,11 @@ export function EnpActivityBento({
 											{NOTARIZATION_TYPE_LABELS[appointment.notarizationType]}
 										</p>
 									</div>
-									<p className="text-muted-foreground shrink-0 text-right text-xs leading-relaxed">
-										{formatSessionTime(appointment.scheduledAt)}
-									</p>
+									{HIDE_SCHEDULE_TIMES ? null : (
+										<p className="text-muted-foreground shrink-0 text-right text-xs leading-relaxed">
+											{formatSessionTime(appointment.scheduledAt)}
+										</p>
+									)}
 								</div>
 							))}
 						</div>

@@ -20,23 +20,29 @@ export type QuotationPesoPreview = {
 }
 
 /**
- * Quote peso preview: notarial + Qredit ₱ [+ online facility] + VAT.
+ * Quote peso preview: notarial + Qredit ₱ [+ online facility] [+ VAT when the ENP is VAT-registered].
  * When `onlineFacilityFeePhp` is set, VAT base matches backend card path
- * (subtotal + MDR).
+ * (subtotal + MDR). A ₱0 notarial fee yields an all-zero client preview, matching
+ * backend billing; the ENP is still debited Qredits at session end.
  */
 export function computeQuotationPesoPreview(input: {
 	notarialFeePhp: number
 	qreditsConsumed: number
 	/** AltPayNet MDR for the selected TLPE brand; omit/0 for cash or no-facility preview. */
 	onlineFacilityFeePhp?: number
+	/** False when the quoting ENP is Non-VAT (no VAT line on the client total). */
+	vatApplicable?: boolean
 }): QuotationPesoPreview {
 	const notarialFeePhp = Math.max(0, Math.floor(input.notarialFeePhp))
 	const qreditsConsumed = Math.max(0, Math.floor(input.qreditsConsumed))
-	const qreditsFeePhp = qreditsConsumed * TOKEN_PHP_PER_TOKEN
+	const isFreeQuote = notarialFeePhp === 0
+	const qreditsFeePhp = isFreeQuote ? 0 : qreditsConsumed * TOKEN_PHP_PER_TOKEN
 	const subtotalPhp = notarialFeePhp + qreditsFeePhp
-	const onlineFacilityFeePhp = Math.max(0, Math.floor(input.onlineFacilityFeePhp ?? 0))
+	const onlineFacilityFeePhp = isFreeQuote
+		? 0
+		: Math.max(0, Math.floor(input.onlineFacilityFeePhp ?? 0))
 	const vatBase = subtotalPhp + onlineFacilityFeePhp
-	const vatPhp = feeFromBps(vatBase, QUOTATION_VAT_BPS)
+	const vatPhp = input.vatApplicable === false ? 0 : feeFromBps(vatBase, QUOTATION_VAT_BPS)
 	return {
 		notarialFeePhp,
 		qreditsConsumed,

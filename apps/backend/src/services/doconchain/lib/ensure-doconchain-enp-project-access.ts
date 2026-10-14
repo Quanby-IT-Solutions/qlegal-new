@@ -103,13 +103,8 @@ export async function ensureDoconchainEnpMembershipForProjectCreate(
 		}
 
 		log.log(`DC ensure parent org membership before create for ${email}`)
-		const token = await dc.getAccessToken(orgEmail, {
-			allowMock: false,
-			forceParentCredentials: true,
-		})
 		try {
-			const joined = await dc.autoJoinMemberInOrganization({
-				token,
+			const joined = await dc.autoJoinMemberToOrganization({
 				email: args.email.trim(),
 				firstName: args.firstName.trim(),
 				lastName: args.lastName.trim(),

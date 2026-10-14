@@ -70,11 +70,11 @@ export class AppointmentsController {
 		})
 	}
 
+	@AllowAnonymous()
 	@Implement(v1.appointment.listEnpOpenSlots)
-	async listEnpOpenSlots(@Req() req: Request, @Session() session: UserSession) {
-		requireAuthSession(session)
+	async listEnpOpenSlots(@Req() req: Request) {
 		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
-			return this.service.listEnpOpenSlots(resolveQlegalContext(context, session, req), input)
+			return this.service.listEnpOpenSlots(readOptionalQlegal(context, req), input)
 		})
 	}
 
@@ -407,6 +407,50 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.submitExternalQuotePayment)
+	async submitExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.submitExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.submitExternalQuotePayment(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.confirmExternalQuotePayment)
+	async confirmExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.confirmExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.confirmExternalQuotePayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rejectExternalQuotePayment)
+	async rejectExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectExternalQuotePayment(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.getExternalQuotePaymentProofUrl)
+	async getExternalQuotePaymentProofUrl(@Session() session: UserSession) {
+		return implement(v1.appointment.getExternalQuotePaymentProofUrl).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.getExternalQuotePaymentProofUrl(qlegal, String(input.id))
+			}
+		)
+	}
+
 	@Implement(v1.appointment.getBookingQuotePaymentBrands)
 	async getBookingQuotePaymentBrands(@Session() session: UserSession) {
 		return implement(v1.appointment.getBookingQuotePaymentBrands).handler(
@@ -540,6 +584,15 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.cancelAppointment(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.publishIenToNotarialBook)
+	async publishIenToNotarialBook(@Session() session: UserSession) {
+		return implement(v1.appointment.publishIenToNotarialBook).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.publishIenToNotarialBookForEnp(qlegal, input.id)
 		})
 	}
 

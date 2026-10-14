@@ -16,6 +16,7 @@ import {
 	type MeetingDocumentPlotLinkResult,
 	type MeetingEnpKycId,
 	type MeetingSignerParticipant,
+	type SyncMeetingDocumentPlotStatusResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -42,6 +43,7 @@ import {
 	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { isDoconchainProjectStillDraft } from "@/services/doconchain/doconchain-project-details"
 import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
@@ -53,7 +55,10 @@ import {
 	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	assertDoconchainProjectReadyForSigning,
+	generateDoconchainSignLink,
+} from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -1502,13 +1507,15 @@ export class MeetingSignersService {
 
 		const projectUuid = qs.doconchainProjectUuid!.trim()
 
-		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
-			apt.id,
-			documentId,
-			projectUuid,
-			enp.email,
-			apt.enpUserId
-		)
+		const dcCompleted =
+			qs.status === "completed" ||
+			(await this.syncMeetingSignaturesFromDoconchain(
+				apt.id,
+				documentId,
+				projectUuid,
+				enp.email,
+				apt.enpUserId
+			))
 
 		if (this.dcDeclinedDocs.has(`${apt.id}:${documentId}`)) {
 			throw new ORPCError("BAD_REQUEST", { message: DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE })
@@ -1562,21 +1569,9 @@ export class MeetingSignersService {
 			}
 		}
 
-		const projectUuidForSync = qs.doconchainProjectUuid!.trim()
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			beforeResolveAttempt:
-				enp?.email && projectUuidForSync
-					? async () => {
-							await this.syncMeetingSignaturesFromDoconchain(
-								apt.id,
-								documentId,
-								projectUuidForSync,
-								enp.email!,
-								apt.enpUserId
-							)
-						}
-					: undefined,
+			quickResolve: true,
 		})
 	}
 
@@ -2445,12 +2440,97 @@ export class MeetingSignersService {
 			})
 		}
 
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+		try {
+			await assertDoconchainProjectReadyForSigning(this.dc, {
+				ownerEmail: enp.email,
+				projectUuid,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 280) })
+		}
+
 		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
 			quicksignProjectId: qs.id,
 			appointmentId: apt.id,
 			documentId,
 		})
 		return { ok: true, plotCompletedAt }
+	}
+
+	/**
+	 * Read-only provider check for when the ENP answers "No" on the plot confirm dialog.
+	 * Records plotting complete only if DocOnChain/DocuSign already left draft; never edits the
+	 * project, registers signers, or mints links. Provider failures return the current state.
+	 */
+	async syncMeetingDocumentPlotStatus(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string
+	): Promise<SyncMeetingDocumentPlotStatusResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanManageMeetingSigning(ctx, apt)
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		if (!qs?.id) return { plotCompletedAt: null }
+		if (qs.plotCompletedAt) return { plotCompletedAt: qs.plotCompletedAt.toISOString() }
+
+		const projectUuid = qs.doconchainProjectUuid?.trim()
+		if (!projectUuid) return { plotCompletedAt: null }
+
+		let alreadySent = false
+		try {
+			if (usesDocusignForLiveSigning(qs.signingMode)) {
+				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+				alreadySent =
+					envelopeStatus.status === "sent" ||
+					envelopeStatus.status === "delivered" ||
+					envelopeStatus.status === "completed" ||
+					envelopeStatus.status === "signed"
+			} else {
+				const enp = await this.loadEnpRow(apt.enpUserId)
+				const enpEmail = enp?.email?.trim()
+				if (!enpEmail) return { plotCompletedAt: null }
+				const token = await this.dc.getAccessToken(enpEmail, {
+					allowOrgFallback: false,
+					preferGenerated: true,
+				})
+				const details = await this.dc.getProjectDetails({
+					token,
+					projectUuid,
+					bypassCache: true,
+				})
+				alreadySent = Boolean(
+					details &&
+					!isDoconchainEnvelopeDeclined(details) &&
+					!isDoconchainProjectStillDraft(details.projectStatus)
+				)
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`syncMeetingDocumentPlotStatus provider check failed document=${documentId}: ${msg.slice(0, 200)}`
+			)
+			return { plotCompletedAt: null }
+		}
+
+		if (!alreadySent) return { plotCompletedAt: null }
+
+		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+			quicksignProjectId: qs.id,
+			appointmentId: apt.id,
+			documentId,
+		})
+		return { plotCompletedAt }
 	}
 
 	private async persistPlotCompleteAndNotify(args: {
@@ -2547,6 +2627,11 @@ export class MeetingSignersService {
 				.limit(1)
 			if (syncedRow?.status === "signed") {
 				signerStatus = "signed"
+			} else {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"DocuSign does not show your signature yet. Finish signing in the DocuSign tab, then try again.",
+				})
 			}
 		}
 
@@ -2648,6 +2733,65 @@ export class MeetingSignersService {
 		}
 
 		return { ok: true }
+	}
+
+	/**
+	 * DocOnChain webhook for a QuickSign project: pull signer status, and on completion start the
+	 * S3 archive. The meeting room is notified now and again once the sealed PDF is stored.
+	 */
+	async handleDoconchainProjectWebhook(
+		quicksignProjectId: string,
+		opts: { completed: boolean }
+	): Promise<void> {
+		const [qs] = await db
+			.select({
+				id: quicksignProjects.id,
+				enpUserId: quicksignProjects.enpUserId,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+				notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, quicksignProjectId))
+			.limit(1)
+		if (!qs) return
+
+		const appointmentId = qs.appointmentId
+		const documentId = qs.documentFileObjectId
+		const projectUuid = qs.doconchainProjectUuid?.trim()
+
+		if (appointmentId && documentId && projectUuid) {
+			const enp = await this.loadEnpRow(qs.enpUserId)
+			if (enp?.email) {
+				this.markDcSignerSyncRan(appointmentId, documentId)
+				await this.syncMeetingSignaturesFromDoconchain(
+					appointmentId,
+					documentId,
+					projectUuid,
+					enp.email,
+					qs.enpUserId
+				)
+			}
+		}
+
+		if (opts.completed) {
+			if (!qs.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			}
+			this.completedBackgroundJobsScheduled.add(qs.id)
+			this.notarizedArchive.scheduleArchiveToS3(qs.id, {
+				force: true,
+				onArchived:
+					appointmentId && documentId
+						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
+						: undefined,
+			})
+		}
+
+		if (appointmentId && documentId) {
+			await this.emitMeetingSigningUpdated(appointmentId, documentId)
+		}
 	}
 
 	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {

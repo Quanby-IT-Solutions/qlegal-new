@@ -10,9 +10,12 @@ import {
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
-import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
-import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import {
+	ExternalPaymentDetailsSchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
@@ -29,7 +32,6 @@ import {
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
-	DocumentUploadLimitTargetMbSchema,
 } from "./document-upload-limit.js"
 
 export {
@@ -56,16 +58,11 @@ export type { SessionSignerRole, SessionSignerSlot } from "../shared/schemas.js"
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
-	DOCUMENT_UPLOAD_LIMIT_MID_MB,
-	DOCUMENT_UPLOAD_LIMIT_STEP_PHP,
 	DocumentUploadLimitMbSchema,
-	DocumentUploadLimitTargetMbSchema,
 	bytesForUploadLimitMb,
 	normalizeDocumentUploadLimitMb,
-	resolveUploadLimitUpgradePricePhp,
-	uploadLimitUpgradeOptions,
 } from "./document-upload-limit.js"
-export type { DocumentUploadLimitMb, DocumentUploadLimitTargetMb } from "./document-upload-limit.js"
+export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /** Open-pool competing-quote window (5 minutes). Server rolls it forward until the client accepts. */
 export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = 300_000
@@ -169,6 +166,8 @@ export const DocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().default(false),
 	quoteNotes: z.string().nullable(),
 	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
@@ -187,6 +186,16 @@ export const DocumentReviewRequestSchema = z.object({
 	approvedPath: DocumentReviewApprovalPathEnum.nullable(),
 	activeQuicksignProjectId: z.string().nullable(),
 	quicksignQueue: DocumentReviewQuicksignQueueSchema.nullable(),
+	/** IEN QuickSign: active document's signing session once the ENP sent sign links. */
+	activeIenSigning: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+			linksSentAt: z.string(),
+		})
+		.nullable()
+		.optional()
+		.default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
 	/** Total signers expected in session (ENP + principal + co-signers). */
@@ -197,7 +206,7 @@ export const DocumentReviewRequestSchema = z.object({
 	sessionSignerRoles: SessionSignerRolesSchema.default(["enp", "principal"]),
 	/** Per-signer role + schedule across the quoted session. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
-	/** Aggregate upload cap for this request (15 free; 25/50 after paid upgrade). */
+	/** Aggregate upload cap for this request (25MB default; 50MB adds a fee to the quote). */
 	uploadLimitMb: DocumentUploadLimitMbSchema.default(DOCUMENT_UPLOAD_LIMIT_BASE_MB),
 	/**
 	 * Legacy marketplace window end (ISO). Null for directed ENP uploads and for the
@@ -264,11 +273,8 @@ export const CreateDocumentReviewRequestSchema = z
 		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 		).optional(),
-		/**
-		 * Succeeded `document_upload_limit` payment intent to apply as this request's
-		 * aggregate upload cap (consumed on create).
-		 */
-		uploadLimitPaymentIntentId: z.string().min(1).optional(),
+		/** Aggregate upload cap; 50MB adds the upload-limit fee to the ENP's quote. */
+		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		/**
 		 * Consultation only — client-chosen length in 30-minute steps (₱50 per step).
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
@@ -287,6 +293,15 @@ export const CreateDocumentReviewRequestSchema = z
 			})
 		}
 		if (purpose === "consultation") {
+			const slots = value.proposedSlots ?? []
+			const slotTime = slots.length === 1 ? Date.parse(slots[0] ?? "") : Number.NaN
+			if (slots.length !== 1 || Number.isNaN(slotTime) || slotTime <= Date.now()) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["proposedSlots"],
+					message: "Choose a date and time for your consultation.",
+				})
+			}
 			if (typeof value.durationMinutes !== "number") {
 				ctx.addIssue({
 					code: z.ZodIssueCode.custom,
@@ -365,7 +380,12 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
-})
+	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
+	consultationScheduledAt: z.string().optional(),
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
@@ -382,6 +402,13 @@ export const SelectDocumentReviewOfferSchema = DocumentReviewRequestIdSchema.ext
 
 export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
+})
+
+/** Client swaps one uploaded file before the ENP sends a quote (open or pending). */
+export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.extend({
+	previousFileObjectId: z.string().min(1),
+	fileObjectId: z.string().min(1),
+	displayName: z.string().max(255).optional(),
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
@@ -446,6 +473,7 @@ export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSche
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>
+export type ReplaceDocumentReviewFile = z.infer<typeof ReplaceDocumentReviewFileSchema>
 export type AcceptDocumentReviewQuoteResponse = z.infer<
 	typeof AcceptDocumentReviewQuoteResponseSchema
 >
@@ -464,56 +492,6 @@ export type PrepareDocumentReviewQuicksignSigning = z.infer<
 export type PrepareDocumentReviewQuicksignSigningResponse = z.infer<
 	typeof PrepareDocumentReviewQuicksignSigningResponseSchema
 >
-
-export const CreateUploadLimitPaymentInputSchema = z.object({
-	targetLimitMb: DocumentUploadLimitTargetMbSchema,
-	paymentOptionCode: z.string().min(1).optional(),
-})
-
-export const PayUploadLimitWithWalletInputSchema = z.object({
-	targetLimitMb: DocumentUploadLimitTargetMbSchema,
-})
-
-export const GetUploadLimitPaymentStatusInputSchema = z
-	.object({
-		paymentOptionCode: z.string().min(1).optional(),
-		tlpeTransactionId: z.string().min(1).optional(),
-		syncFromRemote: z.boolean().optional(),
-	})
-	.optional()
-	.default({})
-
-export const UploadLimitUpgradeOptionSchema = z.object({
-	targetLimitMb: DocumentUploadLimitTargetMbSchema,
-	amountPhp: z.number().int().positive(),
-})
-
-export const UploadLimitPaymentStatusSchema = z.object({
-	currentLimitMb: DocumentUploadLimitMbSchema,
-	targetLimitMb: DocumentUploadLimitTargetMbSchema.nullable(),
-	amountPhp: z.number().int().nonnegative(),
-	paid: z.boolean(),
-	paymentIntentId: z.string().nullable(),
-	status: PaymentIntentStatusEnum.nullable(),
-	qrCode: z.string().nullable(),
-	checkoutUrl: z.string().nullable(),
-	paymentProvider: z.enum(["tlpe", "wallet"]).optional(),
-	tlpeTestMode: z.boolean().optional(),
-	selectedPaymentBrand: z.string().nullable().optional(),
-	upgradeOptions: z.array(UploadLimitUpgradeOptionSchema),
-	availableBalancePhp: z.number().int().nonnegative().optional(),
-	...PaymentSettlementFieldsSchema.shape,
-})
-
-export const CreateUploadLimitPaymentResultSchema = UploadLimitPaymentStatusSchema.extend({
-	paymentIntentId: z.string(),
-	status: PaymentIntentStatusEnum,
-})
-
-export type CreateUploadLimitPaymentInput = z.infer<typeof CreateUploadLimitPaymentInputSchema>
-export type PayUploadLimitWithWalletInput = z.infer<typeof PayUploadLimitWithWalletInputSchema>
-export type UploadLimitPaymentStatus = z.infer<typeof UploadLimitPaymentStatusSchema>
-export type CreateUploadLimitPaymentResult = z.infer<typeof CreateUploadLimitPaymentResultSchema>
 
 /** Short-lived signed download for a client KYC ID scan (ENP review dialog). */
 export const DocumentReviewClientKycImageSchema = z.object({

@@ -32,6 +32,7 @@ import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { splitBonusFirst } from "@/modules/v1/payments/lib/atomic-balance"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -597,9 +598,15 @@ export class CommissionHearingsService {
 
 			const availableTokens = available - tokensRequired
 			if (wallet) {
+				const { fromBonus, fromPurchased } = splitBonusFirst(wallet.bonusTokens, tokensRequired)
 				await tx
 					.update(clientTokenWallets)
-					.set({ availableTokens, updatedAt: now })
+					.set({
+						availableTokens,
+						bonusTokens: wallet.bonusTokens - fromBonus,
+						purchasedTokens: Math.max(0, wallet.purchasedTokens - fromPurchased),
+						updatedAt: now,
+					})
 					.where(eq(clientTokenWallets.userId, row.applicantUserId))
 			} else {
 				await tx.insert(clientTokenWallets).values({

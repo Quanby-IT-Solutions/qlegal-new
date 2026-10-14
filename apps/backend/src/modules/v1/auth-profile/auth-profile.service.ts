@@ -2,7 +2,12 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
-import { resolveAccountRoleBadge } from "@repo/contracts"
+import {
+	formatEnpTin,
+	normalizeLegalSpecializations,
+	normalizeNotarialActRates,
+	resolveAccountRoleBadge,
+} from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -68,6 +73,7 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { getSecretaryKind } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { firmSubOrgIdForOwner, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { enpRequiresTokenPurchaseSupplementAcknowledgement } from "@/modules/v1/tokens/lib/token-purchase-supplement"
@@ -96,7 +102,15 @@ function parseOptionalProfileDate(ymd: string | undefined, fieldLabel: string): 
 function mapEnpNotarialSealProfileFields(
 	enp: Pick<
 		typeof enpProfiles.$inferSelect,
-		"rollDate" | "ptrLocation" | "ptrDate" | "ibpDate" | "mclePeriod" | "mcleDate"
+		| "rollDate"
+		| "ptrLocation"
+		| "ptrDate"
+		| "ibpDate"
+		| "ibpChapter"
+		| "mcleStatus"
+		| "mclePeriod"
+		| "mcleDate"
+		| "ulasCompliance"
 	>
 ) {
 	return {
@@ -104,8 +118,11 @@ function mapEnpNotarialSealProfileFields(
 		ptrLocation: enp.ptrLocation ?? null,
 		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
 		ibpDate: enp.ibpDate ?? null,
+		ibpChapter: enp.ibpChapter ?? null,
+		mcleStatus: enp.mcleStatus ?? null,
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
+		ulasCompliance: enp.ulasCompliance ?? null,
 	}
 }
 
@@ -267,6 +284,11 @@ export class AuthProfileService {
 	private readonly doconchainAutoJoinSuccessUntil = new Map<string, number>()
 	/** Back off failed auto-join attempts (seat limits, DC outages) without blocking forever. */
 	private readonly doconchainAutoJoinFailureUntil = new Map<string, number>()
+	/** `/me` and bootstrap fire together on page load; concurrent joins create duplicate DC members. */
+	private readonly doconchainAutoJoinInflight = new Map<
+		string,
+		Promise<DoconchainParentOrgSyncResult>
+	>()
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
@@ -303,6 +325,21 @@ export class AuthProfileService {
 
 	/** Join a QLegal user into the configured DocOnChain parent org (prelive/staging). */
 	async syncDoconchainParentOrgMembershipForUser(
+		user: Pick<typeof users.$inferSelect, "email" | "name">,
+		options?: { bypassCooldown?: boolean }
+	): Promise<DoconchainParentOrgSyncResult> {
+		const emailKey = user.email?.trim().toLowerCase() ?? ""
+		if (!emailKey) return this.syncDoconchainParentOrgMembershipUncoalesced(user, options)
+		const inflight = this.doconchainAutoJoinInflight.get(emailKey)
+		if (inflight) return inflight
+		const work = this.syncDoconchainParentOrgMembershipUncoalesced(user, options).finally(() => {
+			this.doconchainAutoJoinInflight.delete(emailKey)
+		})
+		this.doconchainAutoJoinInflight.set(emailKey, work)
+		return work
+	}
+
+	private async syncDoconchainParentOrgMembershipUncoalesced(
 		user: Pick<typeof users.$inferSelect, "email" | "name">,
 		options?: { bypassCooldown?: boolean }
 	): Promise<DoconchainParentOrgSyncResult> {
@@ -376,12 +413,7 @@ export class AuthProfileService {
 				}
 			}
 
-			const token = await this.dc.getAccessToken(orgEmail, {
-				allowMock: false,
-				forceParentCredentials: true,
-			})
-			const result = await this.dc.autoJoinMemberInOrganization({
-				token,
+			const result = await this.dc.autoJoinMemberToOrganization({
 				email,
 				firstName,
 				lastName,
@@ -417,6 +449,8 @@ export class AuthProfileService {
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+		// Invited secretaries sign up through the public register form but are staff, not clients.
+		if (userRow.platformRole === "secretary") return this.getProfile(userId, "none")
 
 		const [existing] = await db
 			.select()
@@ -770,6 +804,11 @@ export class AuthProfileService {
 				hasEnpProfile,
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
+				legalSpecializations: enpRow.legalSpecializations ?? [],
+				notarialActRates: normalizeNotarialActRates(enpRow.notarialActRates),
+				vatRegistrationType: enpRow.vatRegistrationType,
+				tin: enpRow.tin ?? null,
+				externalPaymentDetails: enpRow.externalPaymentDetails ?? null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -801,8 +840,11 @@ export class AuthProfileService {
 							ptrLocation: null,
 							ptrDate: null,
 							ibpDate: null,
+							ibpChapter: null,
+							mcleStatus: null,
 							mclePeriod: null,
 							mcleDate: null,
+							ulasCompliance: null,
 						}
 			const identityStatus = mapIdentityFromEnp(clientRow.identityStatus)
 			const dailyLiveness = await resolveDailyLivenessProfileFields({
@@ -858,6 +900,16 @@ export class AuthProfileService {
 				identityReverifyReason: clientRow.identityReverifyReason ?? null,
 				identityBlockedReference: clientBlockedReference,
 				hasEnpProfile,
+				enpCommissionCertificate:
+					enpInProgress && enpRow
+						? {
+								status: enpRow.commissionCertificateStatus,
+								fileObjectId: enpRow.commissionCertificateFileObjectId ?? null,
+								submittedAt: dateToIsoOrNull(enpRow.commissionCertificateSubmittedAt ?? undefined),
+								reviewedAt: dateToIsoOrNull(enpRow.commissionCertificateReviewedAt ?? undefined),
+								rejectionReason: enpRow.commissionCertificateRejectionReason ?? null,
+							}
+						: null,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
 				notarizeModuleEnabled,
@@ -897,7 +949,7 @@ export class AuthProfileService {
 			accountRoleBadge,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
-			phone: null,
+			phone: userRow.phoneE164 ?? null,
 			organization: null,
 			position: null,
 			namePrefix: null,
@@ -930,6 +982,7 @@ export class AuthProfileService {
 			identityReverifyReason: null,
 			identityBlockedReference: null,
 			hasEnpProfile: false,
+			secretaryKind: role === "secretary" ? await getSecretaryKind(userId) : null,
 			lmsCertificationEnabled,
 			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
@@ -1017,11 +1070,14 @@ export class AuthProfileService {
 				: clientRow
 					? mapIdentityFromEnp(clientRow.identityStatus)
 					: "unverified"
-		const dailyLiveness = await resolveDailyLivenessProfileFields({
-			userId,
-			role,
-			identityStatus,
-		})
+		const [dailyLiveness, secretaryKind] = await Promise.all([
+			resolveDailyLivenessProfileFields({
+				userId,
+				role,
+				identityStatus,
+			}),
+			role === "secretary" ? getSecretaryKind(userId) : Promise.resolve(null),
+		])
 
 		return {
 			id: userRow.id,
@@ -1029,6 +1085,7 @@ export class AuthProfileService {
 			name: userRow.name,
 			role,
 			accountRoleBadge,
+			secretaryKind,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 			hasEnpProfile,
@@ -1193,6 +1250,13 @@ export class AuthProfileService {
 					.set({ phoneE164: data.phone || null, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
 			}
+			/** Platform roles (sub_org_admin, etc.) have no ENP/client row — persist on users. */
+			if (!enpRow && !clientRow) {
+				await db
+					.update(users)
+					.set({ phoneE164: data.phone || null, updatedAt: now })
+					.where(eq(users.id, userId))
+			}
 		}
 
 		if (data.governmentIdExpiry !== undefined && (enpRow || clientRow)) {
@@ -1240,11 +1304,14 @@ export class AuthProfileService {
 				ptrDate: data.ptrDate,
 				ibpNumber: data.ibpNumber,
 				ibpDate: data.ibpDate,
+				ibpChapter: data.ibpChapter,
+				mcleStatus: data.mcleStatus,
 				mclePeriod: data.mclePeriod,
 				mcleNumber: data.mcleNumber,
 				mcleDate: data.mcleDate,
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
+				ulasCompliance: data.ulasCompliance,
 			})
 
 			const nextRollYmd =
@@ -1309,20 +1376,48 @@ export class AuthProfileService {
 				enpPatch.ibpDate = data.ibpDate?.trim() || null
 				dirty = true
 			}
+			if (data.ibpChapter !== undefined) {
+				enpPatch.ibpChapter = data.ibpChapter.trim() || null
+				dirty = true
+			}
+			if (data.mcleStatus !== undefined) {
+				enpPatch.mcleStatus = data.mcleStatus
+				dirty = true
+			}
 			if (data.mclePeriod !== undefined) {
 				enpPatch.mclePeriod = data.mclePeriod || null
 				dirty = true
 			}
 			if (data.mcleNumber !== undefined) {
-				enpPatch.mcleNo = data.mcleNumber || null
+				enpPatch.mcleNo = data.mcleNumber.trim().toUpperCase() || null
 				dirty = true
 			}
 			if (data.mcleDate !== undefined) {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
 			}
+			if (data.ulasCompliance !== undefined) {
+				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
+				dirty = true
+			}
 			if (data.residentialAddress !== undefined) {
 				enpPatch.homeStreet = data.residentialAddress || null
+				dirty = true
+			}
+			if (data.legalSpecializations !== undefined) {
+				enpPatch.legalSpecializations = normalizeLegalSpecializations(data.legalSpecializations)
+				dirty = true
+			}
+			if (data.notarialActRates !== undefined) {
+				enpPatch.notarialActRates = normalizeNotarialActRates(data.notarialActRates)
+				dirty = true
+			}
+			if (data.vatRegistrationType !== undefined) {
+				enpPatch.vatRegistrationType = data.vatRegistrationType
+				dirty = true
+			}
+			if (data.tin !== undefined) {
+				enpPatch.tin = data.tin.trim() ? formatEnpTin(data.tin) : null
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {

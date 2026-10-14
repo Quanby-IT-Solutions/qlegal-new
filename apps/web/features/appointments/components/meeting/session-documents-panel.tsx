@@ -73,7 +73,7 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
-import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
+import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notarized-pdf-prefetch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
 import { env } from "@/env"
@@ -190,7 +190,7 @@ function InitiateAllSigningDialog({
 					<DialogTitle>Initiate all signing projects</DialogTitle>
 					<DialogDescription>
 						Create signing projects for every document attached to this booking before plotting or
-						signing. Starting all projects first avoids DocOnChain display issues when multiple
+						signing. Starting all projects first avoids Blockchain display issues when multiple
 						documents are in the session.
 					</DialogDescription>
 				</DialogHeader>
@@ -539,12 +539,9 @@ function DocumentInstrumentCard({
 			(signersResult?.totalCount !== undefined &&
 				signersResult.totalCount > 0 &&
 				signersResult.signedCount === signersResult.totalCount))
-	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
-	const waitForSealedPdf =
-		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfReady
-	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
-	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
+	const notarizedPdfFetchable =
+		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfLocked
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
@@ -562,6 +559,9 @@ function DocumentInstrumentCard({
 		}
 	}, [signingComplete, isPreSigned, hasDoconchainProject, notarizedPdfBase])
 
+	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
+		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, signersQ.dataUpdatedAt)
+	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
 	const [notarizedPdfOpening, setNotarizedPdfOpening] = React.useState(false)
 	const notarizedActionsBusy = notarizedPdfOpening || viewPreparing
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
@@ -746,7 +746,7 @@ function DocumentInstrumentCard({
 		}
 		setNotarizedPdfOpening(true)
 		try {
-			await viewNotarizedPdfFromApiUrl(notarizedViewHref, { bypassCache: true })
+			await viewNotarizedPdfFromApiUrl(notarizedViewHref)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -758,9 +758,7 @@ function DocumentInstrumentCard({
 	async function handleDownloadNotarizedPdf() {
 		setNotarizedPdfOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName, {
-				bypassCache: true,
-			})
+			await downloadNotarizedPdfFromApiUrl(notarizedDownloadHref, notarizedDownloadName)
 		} catch (e) {
 			const message = notarizedPdfOpenErrorMessage(e)
 			if (message) toast.error(message)
@@ -900,8 +898,8 @@ function DocumentInstrumentCard({
 							isPreSigned ? (
 								<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 									<p className="text-xs leading-relaxed">
-										Pre-signed document — create the DocOnChain project, then plot your notary
-										signature fields and sign. Only the ENP signs in DocOnChain.
+										Pre-signed document — create the Blockchain project, then plot your notary
+										signature fields and sign. Only the ENP signs in Blockchain.
 									</p>
 									<Button
 										type="button"
@@ -925,7 +923,7 @@ function DocumentInstrumentCard({
 					{/*
 				) : isPreSigned && !hasSigningProject ? (
 					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-						Pre-signed document — assign signers below to confirm this act. No DocOnChain plotting or
+						Pre-signed document — assign signers below to confirm this act. No Blockchain plotting or
 						live signing is required.
 					</p>
 				) : null}
@@ -933,6 +931,9 @@ function DocumentInstrumentCard({
 					{!isConsultationViewOnly ? (
 						<div className="space-y-2">
 							{showNotarizedPassword ? <DocumentPasswordCopy password={documentPassword} /> : null}
+							{notarizedPdfPrefetchError ? (
+								<p className="text-destructive text-xs">{notarizedPdfPrefetchError}</p>
+							) : null}
 							<div className="flex flex-wrap items-center gap-2">
 								{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 									notarizedPdfLocked ? (
@@ -1201,7 +1202,7 @@ function DocumentInstrumentCard({
 							{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
 								<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
 									Plot your notary signature fields on this pre-signed document, then sign in
-									DocOnChain. The principal&apos;s signature is already on the uploaded PDF.
+									Blockchain. The principal&apos;s signature is already on the uploaded PDF.
 								</p>
 							) : null}
 
@@ -1622,7 +1623,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — you and the client can upload, view, and download documents here. DocOnChain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here. Blockchain signing is not available."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp
@@ -1657,7 +1658,7 @@ export function SessionDocumentsPanel({
 								<li>
 									{items.length > 0 || hasBookedSections ? (
 										<>
-											<span className="font-medium">Initiate signing:</span> create the DocOnChain
+											<span className="font-medium">Initiate signing:</span> create the Blockchain
 											project for each document (use Initiate All when there are multiple).
 											Pre-signed uploads still need this step before plotting.
 										</>
@@ -1684,7 +1685,7 @@ export function SessionDocumentsPanel({
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">
 								These documents were attached when the booking was approved. Create all signing
-								projects before plotting or signing to avoid DocOnChain display issues.
+								projects before plotting or signing to avoid Blockchain display issues.
 							</p>
 							<Button
 								type="button"

@@ -385,6 +385,8 @@ export class HypervergeKycReconcileService {
 				idImageBackFileId: hypervergeTransactions.idImageBackFileId,
 				ocrJson: hypervergeTransactions.ocrJson,
 				kycArtifactsSyncedAt: hypervergeTransactions.kycArtifactsSyncedAt,
+				hvResultsJson: hypervergeTransactions.hvResultsJson,
+				hvResultsFetchedAt: hypervergeTransactions.hvResultsFetchedAt,
 				createdAt: hypervergeTransactions.createdAt,
 				updatedAt: hypervergeTransactions.updatedAt,
 				deletedAt: hypervergeTransactions.deletedAt,

@@ -7,6 +7,12 @@ import {
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "../external-api/external-api.schema.js"
+import {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+} from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
@@ -100,6 +106,8 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetUserAccountTierSchema,
+	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -154,7 +162,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries",
-			summary: "Create a secretary account with temporary credentials (admin)",
+			summary: "Invite a secretary by email; the account is created on sign-up (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminCreateSecretaryInputSchema)
@@ -164,7 +172,8 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/deactivate",
-			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
+			summary:
+				"Deactivate a secretary, or revoke a pending secretary invite, in the current sub-organization (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminUserIdParamSchema)
@@ -339,6 +348,76 @@ export const adminContract = {
 		})
 		.input(AdminSetComplianceAccessSchema)
 		.output(AdminUserSchema),
+
+	setUserEmailMfa: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/email-mfa",
+			summary: "Turn email MFA on/off for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	setUserKycBypass: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/kyc-bypass",
+			summary: "Bypass eKYC and liveness for a specific user (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserEmailMfaSchema)
+		.output(AdminUserSchema),
+
+	setUserAccountTier: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/account-tier",
+			summary: "Set a user's account tier (normal / enterprise); enterprise enables consultations",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserAccountTierSchema)
+		.output(AdminUserSchema),
+
+	promoteUserToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/promote-enp",
+			summary: "Auto-pass a user to a certified ENP, skipping course/exam/KYC (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ created: z.boolean() })),
+
+	listEnpCommissionCertificates: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-commission-certificates",
+			summary: "List commission status certificates uploaded by ENP applicants",
+			tags: ["Admin"],
+		})
+		.input(AdminListEnpCommissionCertificatesInputSchema)
+		.output(z.array(AdminEnpCommissionCertificateSchema)),
+
+	approveEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/approve",
+			summary: "Approve an applicant's commission certificate (skips QLearn, grants ENP)",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	rejectEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/reject",
+			summary: "Reject an applicant's commission certificate with a reason",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
 
 	identityAudits: oc
 		.route({

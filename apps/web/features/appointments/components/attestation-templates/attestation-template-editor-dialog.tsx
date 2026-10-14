@@ -289,8 +289,14 @@ export function AttestationTemplateEditorDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 min-h-16 shrink-0 items-center px-4 py-3 sm:flex-row sm:items-center sm:justify-end">
-					<Button type="button" variant="outline" disabled={busy} onClick={() => void onReset()}>
+				<DialogFooter className="mx-0 mb-0 min-h-16 w-full shrink-0 items-stretch px-4 py-3 sm:flex-row sm:items-center sm:justify-end">
+					<Button
+						type="button"
+						variant="outline"
+						className="sm:mr-auto"
+						disabled={busy}
+						onClick={() => void onReset()}
+					>
 						{reset.isPending ? "Resetting…" : "Reset to default"}
 					</Button>
 					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

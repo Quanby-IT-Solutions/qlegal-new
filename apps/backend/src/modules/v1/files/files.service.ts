@@ -5,7 +5,7 @@ import { stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import { canAccessRenSessionRecording } from "@repo/contracts"
@@ -24,6 +24,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	paymentIntents,
 	quicksignProjects,
 	subOrgs,
 	users,
@@ -99,8 +100,24 @@ const PURPOSES = [
 	"legal_template_upload",
 	"org_logo",
 	"void_request_attachment",
+	"enp_commission_certificate",
+	"profile_photo",
+	"quote_payment_proof",
+	"qredit_purchase_proof",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
+
+/** Same-origin path stored on `users.image`; the web edge routes `/api` to Nest. */
+export function profilePhotoUrl(fileObjectId: string): string {
+	return `/api/v1/profile-photos/${fileObjectId}`
+}
+
+const PROFILE_PHOTO_URL_PATTERN = /\/v1\/profile-photos\/([0-9a-f-]{36})(?:[/?#]|$)/i
+
+function profilePhotoIdFromUrl(url: string | null | undefined): string | null {
+	if (!url) return null
+	return PROFILE_PHOTO_URL_PATTERN.exec(url)?.[1] ?? null
+}
 
 function parseBucket(v: unknown): QlegalFileBucket {
 	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
@@ -444,6 +461,168 @@ export class FilesService {
 		})
 	}
 
+	/** Onboarding applicant uploads their commission status certificate for admin review. */
+	async uploadEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" }> {
+		const [enp] = await db
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				courseCompletedAt: enpProfiles.courseCompletedAt,
+				status: enpProfiles.commissionCertificateStatus,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Start the ENP application before uploading a certificate")
+		}
+		if (enp.courseCompletedAt || enp.status === "approved") {
+			throw new BadRequestException("Your ENP application is already approved")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: fileObjectId,
+				commissionCertificateStatus: "pending",
+				commissionCertificateSubmittedAt: new Date(),
+				commissionCertificateReviewedAt: null,
+				commissionCertificateReviewedByUserId: null,
+				commissionCertificateRejectionReason: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, args.userId))
+
+		return { fileObjectId, status: "pending" }
+	}
+
+	/** Client's proof of a direct (GCash, Maya, bank) quote payment; stored in their own workspace. */
+	async uploadQuotePaymentProof(args: {
+		userId: string
+		appointmentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [apt] = await db
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				quotePaymentChannel: appointments.quotePaymentChannel,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		if (!apt || apt.clientUserId !== args.userId) {
+			throw new BadRequestException("Appointment not found")
+		}
+		if (apt.status !== "quote_sent" || apt.quotePaymentChannel !== "external") {
+			throw new BadRequestException("This quote does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "quote_payment_proof",
+		})
+		return { fileObjectId }
+	}
+
+	/** ENP's proof of a bank transfer to Quanby for a Qredit purchase awaiting proof. */
+	async uploadQreditPurchaseProof(args: {
+		userId: string
+		paymentIntentId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [intent] = await db
+			.select({
+				userId: paymentIntents.userId,
+				purpose: paymentIntents.purpose,
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+			})
+			.from(paymentIntents)
+			.where(eq(paymentIntents.id, args.paymentIntentId))
+			.limit(1)
+		if (!intent || intent.userId !== args.userId) {
+			throw new BadRequestException("Purchase not found")
+		}
+		if (
+			intent.purpose !== "token_purchase" ||
+			intent.provider !== "external" ||
+			intent.status !== "pending"
+		) {
+			throw new BadRequestException("This purchase does not accept proof of payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "qredit_purchase_proof",
+		})
+		return { fileObjectId }
+	}
+
+	/** Streams the client's proof for a direct-to-ENP quote payment (client, ENP, or ENP secretary). */
+	async openQuotePaymentProofStream(args: { userId: string; appointmentId: string }) {
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, args.appointmentId))
+			.limit(1)
+		const allowed =
+			apt &&
+			(apt.clientUserId === args.userId ||
+				apt.enpUserId === args.userId ||
+				(await secretaryCanActForEnp(args.userId, apt.enpUserId)))
+		if (!allowed) throw new NotFoundException()
+
+		const intents = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, args.appointmentId),
+					eq(paymentIntents.provider, "external"),
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+				)
+			)
+			.orderBy(desc(paymentIntents.updatedAt))
+			.limit(5)
+		const proofFileObjectId = intents
+			.map(i => (i.metadata as { proofFileObjectId?: unknown } | null)?.proofFileObjectId)
+			.find((id): id is string => typeof id === "string" && id.length > 0)
+		if (!proofFileObjectId) throw new NotFoundException("No proof of payment has been submitted")
+
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, proofFileObjectId),
+					eq(fileObjects.purpose, "quote_payment_proof"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) throw new NotFoundException()
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		return { ...opened, contentType: row.mime || opened.contentType }
+	}
+
 	async uploadIntakeTemplateForFirmAdmin(args: {
 		userId: string
 		subOrgId: string
@@ -468,6 +647,127 @@ export class FilesService {
 			rawPurpose: "legal_template_upload",
 			allowLegalTemplateUpload: true,
 		})
+	}
+
+	async uploadProfilePhoto(args: {
+		userId: string
+		role: QlegalSessionContext["role"]
+		subOrgIds: string[]
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; avatarUrl: string }> {
+		const subOrgId = await this.resolveProfilePhotoSubOrgId(args)
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "profile_photo",
+		})
+		const avatarUrl = profilePhotoUrl(fileObjectId)
+		await this.replaceUserProfilePhoto(args.userId, avatarUrl)
+		return { fileObjectId, avatarUrl }
+	}
+
+	async removeProfilePhoto(userId: string): Promise<void> {
+		await this.replaceUserProfilePhoto(userId, null)
+	}
+
+	/** Public read for avatars shown to other users (directory, chat, cards). */
+	async openProfilePhotoStream(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileId),
+					eq(fileObjects.purpose, "profile_photo"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException()
+		}
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		const contentType = row.mime?.trim() || opened.contentType
+		return { ...opened, contentType }
+	}
+
+	private async replaceUserProfilePhoto(userId: string, nextImage: string | null): Promise<void> {
+		const [current] = await db
+			.select({ image: users.image })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const now = new Date()
+		await db.update(users).set({ image: nextImage, updatedAt: now }).where(eq(users.id, userId))
+
+		const previousId = profilePhotoIdFromUrl(current?.image)
+		if (previousId && previousId !== profilePhotoIdFromUrl(nextImage)) {
+			await db
+				.update(fileObjects)
+				.set({ deletedAt: now })
+				.where(
+					and(
+						eq(fileObjects.id, previousId),
+						eq(fileObjects.ownerUserId, userId),
+						eq(fileObjects.purpose, "profile_photo")
+					)
+				)
+		}
+	}
+
+	private async resolveProfilePhotoSubOrgId(args: {
+		userId: string
+		role: QlegalSessionContext["role"]
+		subOrgIds: string[]
+	}): Promise<string> {
+		if (args.role === "client") return this.ensureClientPersonalSubOrgId(args.userId)
+		if (args.role === "admin" || args.role === "super_admin") {
+			return this.ensureOwnedPersonalSubOrgId(args.userId)
+		}
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+		if (enp?.subOrgId) return enp.subOrgId
+		const first = args.subOrgIds[0]
+		if (first) return first
+		return this.ensureOwnedPersonalSubOrgId(args.userId)
+	}
+
+	/** Storage-only personal workspace for staff accounts that have no client/ENP profile. */
+	private async ensureOwnedPersonalSubOrgId(userId: string): Promise<string> {
+		const [existing] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(
+				and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt))
+			)
+			.limit(1)
+		if (existing) return existing.id
+
+		const [user] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const now = new Date()
+		const [created] = await db
+			.insert(subOrgs)
+			.values({
+				ownerId: userId,
+				name: `${user?.name?.trim() || "User"} documents`,
+				kind: "personal",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: subOrgs.id })
+		if (!created?.id) {
+			throw new BadRequestException("Could not create storage for your profile photo")
+		}
+		return created.id
 	}
 
 	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
@@ -698,6 +998,14 @@ export class FilesService {
 				.where(eq(enpProfiles.certificateFileObjectId, fileId))
 				.limit(1)
 			if (enpCert) {
+				return row
+			}
+			const [onboardingCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.commissionCertificateFileObjectId, fileId))
+				.limit(1)
+			if (onboardingCert) {
 				return row
 			}
 			const [commissionCert] = await db

@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
@@ -10,13 +10,14 @@ import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
+import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
-	GoogleSignUpTracker,
-	isGoogleSignUpRequest,
-	type AuthGoogleSignUpPayload,
-} from "./google-signup.js"
-import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+	getPasswordPolicyError,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+} from "./password-policy.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -575,6 +576,35 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+const PASSWORD_POLICY_FIELD_BY_PATH: Record<string, "password" | "newPassword"> = {
+	"/sign-up/email": "password",
+	"/reset-password": "newPassword",
+	"/change-password": "newPassword",
+}
+
+function passwordPolicyPlugin() {
+	return {
+		id: "password-policy",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return Boolean(context.path && context.path in PASSWORD_POLICY_FIELD_BY_PATH)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const field = PASSWORD_POLICY_FIELD_BY_PATH[ctx.path]
+						if (!field) return
+						const password = (ctx.body as Record<string, unknown> | undefined)?.[field]
+						if (typeof password !== "string") return
+						const message = getPasswordPolicyError(password)
+						if (message) throw new APIError("BAD_REQUEST", { message })
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -669,39 +699,35 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						data: {
 							...user,
 							emailVerified: true,
-							// MFA on by default; users can turn it off in Settings → Security.
-							emailMfaEnabled: true,
+							// Super-admin controlled default; users can still change it in Settings → Security.
+							emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 						},
 					}),
-					after: async (user, context) => {
-						if (context)
-							googleSignUps.markUser(
-								context.context,
-								context.path,
-								{
-									id: user.id,
-									email: user.email,
-									name: user.name?.trim() || "",
-								},
-								context.params?.id
-							)
-						// Enforce MFA on at create time even if a database's column default is still false.
+					after: async user => {
+						// Re-apply the default in case a database's column default disagrees with the flag.
 						await db
 							.update(users)
 							.set({
 								emailVerified: true,
-								emailMfaEnabled: true,
+								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
 							.where(eq(users.id, user.id))
 
-						// Placeholder firm-admin emails become real `sub_org_admin` accounts on sign-up.
+						// Placeholder firm-admin / secretary emails become real accounts on sign-up.
 						try {
-							await claimPendingSubOrgAdminInvite(db, {
+							const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 								userId: user.id,
 								email: user.email,
 								name: user.name,
 							})
+							if (!claimedAdmin) {
+								await claimPendingSecretaryInvite(db, {
+									userId: user.id,
+									email: user.email,
+									name: user.name,
+								})
+							}
 						} catch {
 							// Never break account creation if claim fails.
 						}
@@ -756,11 +782,18 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.where(eq(users.id, session.userId))
 								.limit(1)
 							if (row?.email) {
-								await claimPendingSubOrgAdminInvite(db, {
+								const claimedAdmin = await claimPendingSubOrgAdminInvite(db, {
 									userId: session.userId,
 									email: row.email,
 									name: row.name,
 								})
+								if (!claimedAdmin) {
+									await claimPendingSecretaryInvite(db, {
+										userId: session.userId,
+										email: row.email,
+										name: row.name,
+									})
+								}
 							}
 						} catch {
 							// Never break sign-in if claim fails.
@@ -785,6 +818,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			minPasswordLength: PASSWORD_MIN_LENGTH,
+			maxPasswordLength: PASSWORD_MAX_LENGTH,
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
@@ -853,6 +888,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			passwordPolicyPlugin(),
 			emailSignUpHandoffPlugin(),
 			{
 				id: "google-sign-up-provisioning",

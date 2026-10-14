@@ -7,9 +7,16 @@ import {
 } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
+	ExternalPaymentDetailsSchema,
+	ExternalQuotePaymentSummarySchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
+import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	ExpectedSessionSignerCountSchema,
+	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
 	PaginationInputSchema,
 	RequiredSessionSignerSlotsSchema,
@@ -124,6 +131,8 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
@@ -412,6 +421,27 @@ export const MeetingFeeBreakdownSchema = z.object({
 	processingFeeLabel: z.string().optional(),
 })
 
+/** e-Snapped e-invoice issued for an ENP quote (client pays through the emailed invoice). */
+export const EsnappedInvoiceSummarySchema = z.object({
+	paymentIntentId: z.string(),
+	/** e-Snapped invoice number shown to the client, once created. */
+	referenceNo: z.string().nullable(),
+	/** Remote e-Snapped status (GENERATED, EMAIL_SENT, PAID, OVERDUE, CANCELLED, …). */
+	status: z.string().nullable(),
+	amountPhp: z.number().int().nonnegative(),
+	dueDate: z.string().nullable(),
+	/** Billeroo company name (ENP or firm) the invoice is issued on behalf of. */
+	issuerName: z.string().nullable(),
+	companyCode: z.string().nullable(),
+	sentAt: z.string().nullable(),
+	paidAt: z.string().nullable(),
+	/** True while the invoice has not been emailed yet (created/sending or retrying). */
+	issuing: z.boolean(),
+	lastError: z.string().nullable(),
+	/** e-Snapped hosted pay page for this invoice; null once paid/closed or when unknown. */
+	paymentUrl: z.string().nullable(),
+})
+
 export const MeetingPaymentStatusSchema = z.object({
 	appointmentId: z.string(),
 	required: z.boolean(),
@@ -427,7 +457,13 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src"]).optional(),
+	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external"]).optional(),
+	/** Present when the quote is billed through an e-Snapped e-invoice. */
+	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
+	/** Present when the ENP asked to be paid directly (GCash, Maya, bank transfer). */
+	externalPayment: ExternalQuotePaymentSummarySchema.nullable().optional(),
+	/** True when quotes are paid through e-Snapped e-invoices (wallet quote payment disabled). */
+	einvoiceEnabled: z.boolean().optional(),
 	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
 	sandboxTestMode: z.boolean().optional(),
 	/** True in local dev when TLPE test API is configured. */
@@ -548,7 +584,10 @@ export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",
@@ -644,7 +683,10 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
-})
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -697,6 +739,24 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 	syncFromRemote: z.coerce.boolean().optional(),
 	/** TLPE gateway transaction id from hosted checkout return URL. */
 	tlpeTransactionId: z.string().min(1).max(255).optional(),
+})
+
+export const SubmitExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	proofFileObjectId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(100),
+})
+
+export const ConfirmExternalQuotePaymentSchema = AppointmentIdSchema
+
+export const RejectExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema
+
+export const ExternalQuotePaymentProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
@@ -815,6 +875,8 @@ export const DirectorySearchSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum.optional(),
 	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
+	/** `consultation` lists only enterprise-tier professionals (the only ones who take consultations). */
+	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({
@@ -825,6 +887,8 @@ export const NotaryDirectoryEntrySchema = z.object({
 	city: z.string(),
 	province: z.string(),
 	specializations: z.array(AppointmentNotarizationTypeEnum),
+	/** Areas of law the ENP practices (e.g. Corporate Law). */
+	legalSpecializations: z.array(z.string()).optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
@@ -867,6 +931,15 @@ export const EnpAvailabilityDaysSchema = z
 		message: "Update at most 60 days at a time",
 	})
 
+/** Weekday key: `"0"` Sunday … `"6"` Saturday. */
+export const EnpAvailabilityWeekdaySchema = z.enum(["0", "1", "2", "3", "4", "5", "6"])
+
+/** Recurring weekly schedule — open times per weekday (empty array = closed that day every week). */
+export const EnpWeeklyAvailabilitySchema = z.record(
+	EnpAvailabilityWeekdaySchema,
+	z.array(EnpAvailabilityTimeSchema).max(48)
+)
+
 export const GetMyEnpAvailabilityInputSchema = z.object({
 	/** Inclusive local date range start (`YYYY-MM-DD`). */
 	fromDate: EnpAvailabilityDateKeySchema,
@@ -882,15 +955,29 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	/**
 	 * Available times for each date in the requested window.
 	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 * Any 30-minute start from 00:00 to 23:30 is valid; unsaved dates fall back
+	 * to the Mon–Fri 09:00–17:00 starter template.
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
+	 * default template (Mon–Fri 09:00–17:00, weekends closed).
+	 */
+	weekly: EnpWeeklyAvailabilitySchema,
+	/** True once the ENP saved a weekly schedule (it then drives every date). */
+	weeklyConfigured: z.boolean(),
 })
 
-export const UpdateMyEnpAvailabilitySchema = z.object({
-	/** Merge these date → available-times maps into the saved schedule. */
-	days: EnpAvailabilityDaysSchema,
-})
+export const UpdateMyEnpAvailabilitySchema = z
+	.object({
+		/** Merge these date → available-times maps into the saved schedule. */
+		days: EnpAvailabilityDaysSchema.optional(),
+		/** Replace the recurring weekly schedule (applies to every week). */
+		weekly: EnpWeeklyAvailabilitySchema.optional(),
+	})
+	.refine(input => input.days !== undefined || input.weekly !== undefined, {
+		message: "Provide days or weekly",
+	})
 
 export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
 
@@ -955,6 +1042,10 @@ export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type SubmitExternalQuotePayment = z.infer<typeof SubmitExternalQuotePaymentSchema>
+export type ConfirmExternalQuotePayment = z.infer<typeof ConfirmExternalQuotePaymentSchema>
+export type RejectExternalQuotePayment = z.infer<typeof RejectExternalQuotePaymentSchema>
+export type ExternalQuotePaymentProofUrl = z.infer<typeof ExternalQuotePaymentProofUrlSchema>
 export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
@@ -965,11 +1056,13 @@ export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
+export type EnpWeeklyAvailability = z.infer<typeof EnpWeeklyAvailabilitySchema>
 export type UpdateMyEnpAvailability = z.infer<typeof UpdateMyEnpAvailabilitySchema>
 export type UpdateMyEnpAvailabilityResult = z.infer<typeof UpdateMyEnpAvailabilityResultSchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
 export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
 export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
+export type EsnappedInvoiceSummary = z.infer<typeof EsnappedInvoiceSummarySchema>
 export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>
 export type TlpePaymentBrand = z.infer<typeof TlpePaymentBrandSchema>
 export type MeetingPaymentBrands = z.infer<typeof MeetingPaymentBrandsSchema>

@@ -62,6 +62,7 @@ import {
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
 	StopSessionRecordingResultSchema,
+	SyncMeetingDocumentPlotStatusResultSchema,
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
 	UpdateSessionStatusSchema,
@@ -112,7 +113,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/start",
-			summary: "Start HyperVerge hosted workflow_liveness for session lobby",
+			summary: "Start HyperVerge hosted workflow_liveness_faceauth for session lobby",
 			tags: ["Sessions"],
 		})
 		.input(SessionLivenessAppointmentInputSchema)
@@ -142,7 +143,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/daily/start",
-			summary: "Start once-per-day HyperVerge workflow_liveness for ENP/client profile",
+			summary: "Start once-per-day HyperVerge workflow_liveness_faceauth for ENP/client profile",
 			tags: ["Sessions"],
 		})
 		.input(StartDailyLivenessInputSchema)
@@ -421,6 +422,17 @@ export const sessionsContract = {
 		})
 		.input(MarkMeetingDocumentPlotCompleteInputSchema)
 		.output(MarkMeetingDocumentPlotCompleteResultSchema),
+
+	syncMeetingDocumentPlotStatus: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-status-sync",
+			summary:
+				"ENP or assigned secretary: record plotting complete only if DocOnChain/DocuSign already sent the document",
+			tags: ["Sessions"],
+		})
+		.input(MarkMeetingDocumentPlotCompleteInputSchema)
+		.output(SyncMeetingDocumentPlotStatusResultSchema),
 
 	markSignedForCurrentUser: oc
 		.route({

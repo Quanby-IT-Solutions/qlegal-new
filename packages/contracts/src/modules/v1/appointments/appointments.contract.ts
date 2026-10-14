@@ -31,8 +31,13 @@ import {
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
+	ConfirmExternalQuotePaymentSchema,
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
+	ExternalQuotePaymentProofUrlSchema,
+	GetExternalQuotePaymentProofUrlSchema,
+	RejectExternalQuotePaymentSchema,
+	SubmitExternalQuotePaymentSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
@@ -425,6 +430,46 @@ export const appointmentsContract = {
 		.input(CreateBookingQuotePaymentInputSchema)
 		.output(CreateBookingQuotePaymentResultSchema),
 
+	submitExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Client submits proof of a direct (GCash, Maya, bank) quote payment",
+			tags: ["Appointments"],
+		})
+		.input(SubmitExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	confirmExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/confirm",
+			summary: "ENP confirms the client's direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	rejectExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/reject",
+			summary: "ENP rejects the client's proof of a direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(RejectExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	getExternalQuotePaymentProofUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Short-lived URL to view the client's proof of payment",
+			tags: ["Appointments"],
+		})
+		.input(GetExternalQuotePaymentProofUrlSchema)
+		.output(ExternalQuotePaymentProofUrlSchema),
+
 	visaSrcIdentityLookup: oc
 		.route({
 			method: "POST",
@@ -514,6 +559,17 @@ export const appointmentsContract = {
 		})
 		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
+
+	publishIenToNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/publish-ien-notarial-book",
+			summary:
+				"ENP ends a finished IEN signing appointment so its acts appear in the notarial book (live: after ENP seal; pre-signed: after principal/witness ENB signatures)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(z.object({ ended: z.boolean(), reason: z.string().nullable() })),
 
 	applyClientNoShow: oc
 		.route({

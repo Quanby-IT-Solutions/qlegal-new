@@ -14,6 +14,14 @@ export const SALES_SUPPORT_DISPLAY_NAME = "QLegal Sales"
 /** Shown in chat UI — what this contact is for. */
 export const SALES_SUPPORT_TAG = "Sales & enterprise"
 
+export const ACCOUNTING_SUPPORT_DISPLAY_NAME = "QLegal Accounting"
+/** Shown in chat UI — what this contact is for. */
+export const ACCOUNTING_SUPPORT_TAG = "Billing & payments"
+
+export const WAREHOUSE_SUPPORT_DISPLAY_NAME = "QLegal Token Warehouse"
+/** Shown in chat UI — what this contact is for. */
+export const WAREHOUSE_SUPPORT_TAG = "Token supply"
+
 export function supportPeerPresentation(platformRole: PlatformRole | null | undefined): {
 	displayName: string
 	supportTag: string
@@ -26,6 +34,12 @@ export function supportPeerPresentation(platformRole: PlatformRole | null | unde
 	}
 	if (platformRole === "sales") {
 		return { displayName: SALES_SUPPORT_DISPLAY_NAME, supportTag: SALES_SUPPORT_TAG }
+	}
+	if (platformRole === "accounting") {
+		return { displayName: ACCOUNTING_SUPPORT_DISPLAY_NAME, supportTag: ACCOUNTING_SUPPORT_TAG }
+	}
+	if (platformRole === "warehouse") {
+		return { displayName: WAREHOUSE_SUPPORT_DISPLAY_NAME, supportTag: WAREHOUSE_SUPPORT_TAG }
 	}
 	return null
 }

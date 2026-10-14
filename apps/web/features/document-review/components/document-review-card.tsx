@@ -19,7 +19,9 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
 import {
 	DocumentReviewQreditEstimate,
@@ -44,8 +46,10 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -137,6 +141,7 @@ function ReviewRequestFilesList({
 	onView,
 	onDownload,
 	signingMode,
+	replaceRequest,
 	className,
 	compact = false,
 }: {
@@ -146,6 +151,8 @@ function ReviewRequestFilesList({
 	onView: (fileObjectId: string, displayName: string | null) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
+	/** Set when the client may still swap files (before a quote is sent). */
+	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
 	className?: string
 	compact?: boolean
 }) {
@@ -225,6 +232,14 @@ function ReviewRequestFilesList({
 										>
 											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
+										{replaceRequest ? (
+											<ReplaceReviewFileButton
+												request={replaceRequest}
+												fileObjectId={f.fileObjectId}
+												displayName={f.displayName}
+												disabled={anyBusy}
+											/>
+										) : null}
 										<Button
 											type="button"
 											size="icon-sm"
@@ -323,6 +338,7 @@ export function DocumentReviewCard({
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
@@ -444,7 +460,7 @@ export function DocumentReviewCard({
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && r.status !== "open" ? (
+			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
 				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 					View details
 				</Link>
@@ -545,8 +561,12 @@ export function DocumentReviewCard({
 
 					<CardContent className="flex flex-1 flex-col gap-3">
 						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-							<span>{formatTimestamp(r.createdAt)}</span>
-							<span aria-hidden>·</span>
+							{HIDE_SCHEDULE_TIMES ? null : (
+								<>
+									<span>{formatTimestamp(r.createdAt)}</span>
+									<span aria-hidden>·</span>
+								</>
+							)}
 							<span>{sessionModeLabel(r.sessionMode)}</span>
 							{quotedTotal !== null ? (
 								<>
@@ -566,6 +586,7 @@ export function DocumentReviewCard({
 									isQuoted={isQuoted}
 									fileBusy={fileBusy}
 									signingMode={r.signingMode}
+									replaceRequest={replaceRequest}
 									onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 									onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 									compact={r.files.length > 3}
@@ -648,10 +669,14 @@ export function DocumentReviewCard({
 								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 									·
 								</span>
-								{formatTimestamp(r.createdAt)}
-								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-									·
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<>
+										{formatTimestamp(r.createdAt)}
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+									</>
+								)}
 								{sessionModeLabel(r.sessionMode)}
 								{quotedTotal !== null ? (
 									<>
@@ -708,6 +733,10 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					)}
 
+					{isEnp && r.status === "quote_sent" && r.quoteAppointmentId ? (
+						<ExternalPaymentReviewCard appointmentId={r.quoteAppointmentId} />
+					) : null}
+
 					{r.status === "approved" &&
 						!isNotarizationComplete &&
 						r.approvedPath === "meeting" &&
@@ -723,7 +752,7 @@ export function DocumentReviewCard({
 											: "Your REN meeting is ready"}
 								</p>
 								<p className="text-muted-foreground mt-0.5">
-									{r.quoteScheduledAt
+									{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
 										? meetingReadyScheduleLine(r.quoteScheduledAt)
 										: "The appointment session is ready."}
 								</p>
@@ -748,16 +777,23 @@ export function DocumentReviewCard({
 
 					{r.status === "approved" && r.approvedPath === "quicksign" && approvedQuicksignCallout}
 
-					{r.proposedSlots.length > 0 && r.status === "pending" && (
-						<div className="flex flex-wrap items-center gap-1.5">
-							<span className="text-muted-foreground text-xs">Preferred times:</span>
-							{r.proposedSlots.map(s => (
-								<Badge key={s} variant="secondary" className="text-[10px] font-normal">
-									{formatSlotIso(s)}
-								</Badge>
-							))}
-						</div>
-					)}
+					{isConsultation ? (
+						<ConsultationScheduleSummary request={r} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+
+					{!HIDE_SCHEDULE_TIMES &&
+						!isConsultation &&
+						r.proposedSlots.length > 0 &&
+						r.status === "pending" && (
+							<div className="flex flex-wrap items-center gap-1.5">
+								<span className="text-muted-foreground text-xs">Preferred times:</span>
+								{r.proposedSlots.map(s => (
+									<Badge key={s} variant="secondary" className="text-[10px] font-normal">
+										{formatSlotIso(s)}
+									</Badge>
+								))}
+							</div>
+						)}
 
 					{!isNotarizationComplete && r.files.length > 0 && (
 						<ReviewRequestFilesList
@@ -765,6 +801,7 @@ export function DocumentReviewCard({
 							isQuoted={isQuoted}
 							fileBusy={fileBusy}
 							signingMode={r.signingMode}
+							replaceRequest={replaceRequest}
 							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 						/>

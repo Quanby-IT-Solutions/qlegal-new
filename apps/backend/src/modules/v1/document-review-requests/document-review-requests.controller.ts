@@ -8,7 +8,6 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { v1 } from "@/config/api-versions.config"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
-import { DocumentUploadLimitPaymentService } from "./document-upload-limit-payment.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -55,10 +54,7 @@ function resolveQlegalContext(
 
 @Controller()
 export class DocumentReviewRequestsController {
-	constructor(
-		private readonly service: DocumentReviewRequestsService,
-		private readonly uploadLimitPayment: DocumentUploadLimitPaymentService
-	) {}
+	constructor(private readonly service: DocumentReviewRequestsService) {}
 
 	@Implement(v1.documentReviewRequest.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
@@ -186,6 +182,15 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.replaceFile)
+	async replaceFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.replaceFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.replaceFile(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.claim)
 	async claim(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
@@ -202,28 +207,6 @@ export class DocumentReviewRequestsController {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.getClientKycId(qlegal, input.id)
-			}
-		)
-	}
-
-	@Implement(v1.documentReviewRequest.getUploadLimitPaymentStatus)
-	async getUploadLimitPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.getUploadLimitPaymentStatus).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.uploadLimitPayment.getPaymentStatus(qlegal, input)
-			}
-		)
-	}
-
-	@Implement(v1.documentReviewRequest.payUploadLimitWithWallet)
-	async payUploadLimitWithWallet(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.documentReviewRequest.payUploadLimitWithWallet).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session, req)
-				return this.uploadLimitPayment.payWithWallet(qlegal, input)
 			}
 		)
 	}

@@ -10,6 +10,8 @@ export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete", "
 
 export const RegistryEnbSignerRoleEnum = z.enum(["principal", "witness"])
 
+export const RegistryScEnvironmentEnum = z.enum(["production", "staging", "legacy", "stub"])
+
 export const RegistryEnbSignatureSchema = z.object({
 	signerName: z.string(),
 	signerRole: RegistryEnbSignerRoleEnum.default("principal"),
@@ -67,6 +69,8 @@ export const RegistryActSchema = z.object({
 	scSyncedAt: z.string().nullable(),
 	scRejectionReason: z.string().nullable(),
 	scExternalRef: z.string().nullable(),
+	/** SC API the act was synced to; null when never synced. */
+	scEnvironment: RegistryScEnvironmentEnum.nullable().optional(),
 	appointmentId: z.string().nullable(),
 	/** Client booking purpose / notes from the linked appointment, when any. */
 	appointmentPurpose: z.string().nullable(),
@@ -146,6 +150,29 @@ export const BulkScSyncResultSchema = z.object({
 })
 
 export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
+
+/** Deployment-level facts printed on the notarial register export. */
+export const RegistryExportContextSchema = z.object({
+	/** ENF accreditation number — the Supreme Court Notary Facility Number (NFN). */
+	enfAccreditationNo: z.string().nullable(),
+})
+export type RegistryExportContext = z.infer<typeof RegistryExportContextSchema>
+
+export const EnpLedgerSignatureSchema = z.object({
+	imageData: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+})
+export type EnpLedgerSignature = z.infer<typeof EnpLedgerSignatureSchema>
+
+/** `imageData: null` clears the saved signature. */
+export const SaveEnpLedgerSignatureSchema = z.object({
+	imageData: z
+		.string()
+		.min(32)
+		.max(600_000)
+		.refine(v => v.startsWith("data:image/png;base64,"), "Signature must be a PNG data URL")
+		.nullable(),
+})
 
 export const SubmitMonthlyNotarialBookSchema = z.object({
 	/** Calendar book key: YYYY-MM (book month = MM). */

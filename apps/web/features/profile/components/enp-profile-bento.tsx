@@ -52,9 +52,13 @@ export function EnpProfileBento({
 	scheduleCard,
 	personalInformationCard,
 	credentialsCard,
+	taxCard,
+	qreditsPaymentCard,
+	specializationsCard,
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
+	actRatesCard,
 	firmInviteCard,
 	className,
 }: {
@@ -64,9 +68,13 @@ export function EnpProfileBento({
 	scheduleCard: ReactNode
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
+	taxCard?: ReactNode
+	qreditsPaymentCard?: ReactNode
+	specializationsCard?: ReactNode
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
+	actRatesCard?: ReactNode
 	firmInviteCard?: ReactNode
 	className?: string
 }) {
@@ -125,6 +133,9 @@ export function EnpProfileBento({
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+						{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
+						{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
+						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					</div>
 					<aside className="min-w-0 lg:col-span-5">
 						<div className="mb-3 flex items-center gap-2 lg:hidden">
@@ -155,13 +166,16 @@ export function EnpProfileBento({
 			<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
 				<SectionLabel
 					icon={File01Icon}
-					hint="Attestation wording, document prices, and firm client invite"
+					hint="Attestation wording, document and notarial act prices, and firm client invite"
 				>
 					<span id="enp-profile-toolkit">Notary toolkit</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					<BentoCell>{attestationCard}</BentoCell>
-					<BentoCell>{documentTypesCard}</BentoCell>
+					<div className="flex min-w-0 flex-col gap-4">
+						{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
+						<BentoCell>{documentTypesCard}</BentoCell>
+					</div>
 					{firmInviteCard ? (
 						<BentoCell className="lg:col-span-2">{firmInviteCard}</BentoCell>
 					) : null}
