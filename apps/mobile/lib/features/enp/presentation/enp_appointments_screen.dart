@@ -92,6 +92,12 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   String? _error;
   final Set<String> _busy = {};
   final Map<String, Future<Map<String, dynamic>>> _estimates = {};
+
+  /// The last estimate that arrived for each record. `_load` drops [_estimates] on every
+  /// refresh (a 20 second poll and every server event), and each drop sent the card back
+  /// to "Loading estimate…" while the same figure was re-fetched. The card keeps showing
+  /// this until the new answer replaces it.
+  final Map<String, Map<String, dynamic>> _lastEstimates = {};
   EnpAppointmentsClient get _api => ref.read(enpAppointmentsClientProvider);
   @override
   void initState() {
@@ -1009,15 +1015,35 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       ],
     ),
   );
+
+  /// How long the Qredit estimate may take before the card says it is unavailable.
+  ///
+  /// The shared client times a request out after ten seconds, but a response that is not
+  /// the estimate (no `totalTokens`, a `breakdown` that is not a list) used to throw inside
+  /// the card's builder, and nothing at all bounded a request the client never gave up on.
+  /// The card now always ends in a value or in "unavailable, try again".
+  static const Duration _estimateTimeout = Duration(seconds: 15);
+
+  Future<Map<String, dynamic>> _loadEstimate(String id) =>
+      _api.estimate(id).timeout(_estimateTimeout).then((estimate) {
+        if (estimate['totalTokens'] is! num ||
+            estimate['availableTokens'] is! num ||
+            (estimate['breakdown'] != null && estimate['breakdown'] is! List)) {
+          throw const FormatException('Unexpected Qredit estimate');
+        }
+        _lastEstimates[id] = estimate;
+        return estimate;
+      });
+
   Widget _qredits(EnpRecord r) {
     if (!['open', 'pending', 'quote_sent', 'approved'].contains(r.status)) {
       return const SizedBox.shrink();
     }
-    final future = _estimates.putIfAbsent(r.id, () => _api.estimate(r.id));
+    final future = _estimates.putIfAbsent(r.id, () => _loadEstimate(r.id));
     return FutureBuilder<Map<String, dynamic>>(
       future: future,
       builder: (ctx, snapshot) {
-        final p = snapshot.data;
+        final p = snapshot.data ?? _lastEstimates[r.id];
         return Container(
           margin: const EdgeInsets.only(top: AppSpacing.md),
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1035,9 +1061,20 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: AppSpacing.xs),
-              if (snapshot.hasError)
-                Text(ctx.l10n.enpApptsEstimateUnavailable)
-              else if (p == null)
+              if (p == null && snapshot.hasError) ...[
+                Text(ctx.l10n.enpApptsEstimateUnavailable),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    // The failed future is dropped so the next build asks again; it used
+                    // to stay cached until a whole-list refresh.
+                    onPressed: () => setState(() {
+                      _estimates.remove(r.id);
+                    }),
+                    child: Text(ctx.l10n.enpDashTryAgain),
+                  ),
+                ),
+              ] else if (p == null)
                 Text(ctx.l10n.enpApptsEstimateLoading)
               else ...[
                 ...mapList(p['breakdown'] ?? []).map(

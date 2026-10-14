@@ -6462,7 +6462,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpApptsGuideBody =>
-      '1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.';
+      '1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-person sessions to continue signing.';
 
   @override
   String get enpApptsClose => 'Close';
@@ -6487,8 +6487,7 @@ class AppL10nEn extends AppL10n {
   String get enpApptsEstimateTitle => 'Estimated session Qredits';
 
   @override
-  String get enpApptsEstimateUnavailable =>
-      'Estimate unavailable. Refresh to try again.';
+  String get enpApptsEstimateUnavailable => 'Estimate unavailable. Try again.';
 
   @override
   String get enpApptsEstimateLoading => 'Loading estimate…';
@@ -7917,7 +7916,7 @@ class AppL10nEn extends AppL10n {
   String get enpApptsDocumentReviews => 'Document reviews';
 
   @override
-  String get enpApptsInPersonSession => 'In-Person Session';
+  String get enpApptsInPersonSession => 'In-person sessions';
 
   @override
   String get enpApptsAllTime => 'All time';
@@ -16143,7 +16142,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpApptsGuideBody =>
-      '«1. Řévîéŵ á çļîéñţ ûpļôáð áñð çĥéçķ ţĥé Qřéðîţ éšţîmáţé.\n\n2. Áppřôvé áñ áváîļábļé ûpļôáð ţô çļáîm îţ, ţĥéñ šéñð á qûôţé.\n\n3. Ûšé Šéššîôñš ţô máñáğé bôôķéð mééţîñğš, ôř Îñ-Péřšôñ Šéššîôñ ţô çôñţîñûé šîğñîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+      '«1. Řévîéŵ á çļîéñţ ûpļôáð áñð çĥéçķ ţĥé Qřéðîţ éšţîmáţé.\n\n2. Áppřôvé áñ áváîļábļé ûpļôáð ţô çļáîm îţ, ţĥéñ šéñð á qûôţé.\n\n3. Ûšé Šéššîôñš ţô máñáğé bôôķéð mééţîñğš, ôř Îñ-péřšôñ šéššîôñš ţô çôñţîñûé šîğñîñğ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
 
   @override
   String get enpApptsClose => '«Çļôšé ng»';
@@ -16169,7 +16168,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpApptsEstimateUnavailable =>
-      '«Éšţîmáţé ûñáváîļábļé. Řéfřéšĥ ţô ţřÿ áğáîñ. ng ang mga sa ay at»';
+      '«Éšţîmáţé ûñáváîļábļé. Ţřÿ áğáîñ. ng ang mga sa»';
 
   @override
   String get enpApptsEstimateLoading => '«Ļôáðîñğ éšţîmáţé… ng ang»';
@@ -17648,7 +17647,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get enpApptsDocumentReviews => '«Ðôçûméñţ řévîéŵš ng ang»';
 
   @override
-  String get enpApptsInPersonSession => '«Îñ-Péřšôñ Šéššîôñ ng ang»';
+  String get enpApptsInPersonSession => '«Îñ-péřšôñ šéššîôñš ng ang mga»';
 
   @override
   String get enpApptsAllTime => '«Áļļ ţîmé ng ang»';

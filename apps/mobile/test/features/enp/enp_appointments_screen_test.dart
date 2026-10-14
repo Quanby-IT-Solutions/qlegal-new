@@ -330,8 +330,8 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('In-Person Session'), findsOneWidget);
-      await tester.tap(find.text('In-Person Session'));
+      expect(find.text('In-person sessions'), findsOneWidget);
+      await tester.tap(find.text('In-person sessions'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('No sessions found'),

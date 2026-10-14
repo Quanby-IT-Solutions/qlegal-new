@@ -10929,7 +10929,7 @@ abstract class AppL10n {
   /// ENP appointments screen: three-step guide shown in the guide bottom sheet.
   ///
   /// In en, this message translates to:
-  /// **'1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-Person Session to continue signing.'**
+  /// **'1. Review a client upload and check the Qredit estimate.\n\n2. Approve an available upload to claim it, then send a quote.\n\n3. Use Sessions to manage booked meetings, or In-person sessions to continue signing.'**
   String get enpApptsGuideBody;
 
   /// ENP appointments screen: closes the guide bottom sheet.
@@ -10971,7 +10971,7 @@ abstract class AppL10n {
   /// ENP appointments screen: shown when the Qredit estimate failed to load.
   ///
   /// In en, this message translates to:
-  /// **'Estimate unavailable. Refresh to try again.'**
+  /// **'Estimate unavailable. Try again.'**
   String get enpApptsEstimateUnavailable;
 
   /// ENP appointments screen: shown while the Qredit estimate loads.
@@ -13446,10 +13446,10 @@ abstract class AppL10n {
   /// **'Document reviews'**
   String get enpApptsDocumentReviews;
 
-  /// ENP appointments screen (PAL-131): In-Person Session
+  /// ENP appointments screen (PAL-131): tab label for in-person sessions, plural like the Sessions and Document reviews tabs beside it.
   ///
   /// In en, this message translates to:
-  /// **'In-Person Session'**
+  /// **'In-person sessions'**
   String get enpApptsInPersonSession;
 
   /// ENP appointments screen (PAL-131): All time
