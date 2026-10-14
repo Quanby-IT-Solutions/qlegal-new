@@ -10,6 +10,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/enp_theme.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
@@ -565,6 +566,16 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
           ),
       ],
     );
+  }
+
+  /// The appointment whose direct payment this record is waiting on, while quoted.
+  /// A booking is its own appointment; a document review's payment sits on the
+  /// appointment its quote created (`quoteAppointmentId`, present only when the fee is
+  /// above zero). Null means there is nothing to confirm.
+  String? _paymentAppointmentId(EnpRecord r) {
+    if (r.status != 'quote_sent') return null;
+    final id = widget.review ? r.text('quoteAppointmentId') : r.id;
+    return id.isEmpty ? null : id;
   }
 
   String role(String value) => switch (value) {
@@ -1428,6 +1439,14 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
               ),
               const SizedBox(height: AppSpacing.md),
               actions(r),
+              if (_paymentAppointmentId(r) case final String id)
+                // Keyed by the appointment it reads, so a record that changes hands
+                // never shows the previous one's proof.
+                EnpExternalPaymentCard(
+                  key: ValueKey('direct-payment-$id'),
+                  appointmentId: id,
+                  onChanged: _load,
+                ),
               if (_busy) const LinearProgressIndicator(),
               const SizedBox(height: AppSpacing.lg),
               if (widget.review) upload(r) else session(r),

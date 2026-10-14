@@ -11,6 +11,8 @@ const enpAppointmentEventNames = [
   'document-review:pending',
   'document-review:updated',
   'appointments:updated',
+  // A client's proof of payment arriving, rejected or confirmed (direct payment).
+  'appointments:payment-updated',
 ];
 
 final enpAppointmentEventsProvider = StreamProvider.autoDispose<int>((ref) {
