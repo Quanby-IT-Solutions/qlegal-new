@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { brand } from "@/core/brand/brand"
+import { consultationBrand } from "@/features/consultation/lib/consultation-brand"
 
 import { ConsultationDisclaimer } from "./consultation-disclaimer"
 
@@ -22,7 +22,9 @@ describe("the online consultation disclaimer", () => {
 		expect(screen.getByText(/Independent legal advice/i)).toBeInTheDocument()
 		// The operating company is named in full, beside whichever brand the client sees.
 		expect(screen.getAllByText(/Quanby Solutions, Inc\./).length).toBeGreaterThan(0)
-		expect(screen.getAllByText(new RegExp(brand.shortName)).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(new RegExp(consultationBrand.shortName)).length).toBeGreaterThan(
+			0
+		)
 	})
 
 	it("reports the tick to its owner", async () => {

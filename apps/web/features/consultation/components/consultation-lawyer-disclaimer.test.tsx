@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { brand } from "@/core/brand/brand"
+import { consultationBrand } from "@/features/consultation/lib/consultation-brand"
 
 import { ConsultationLawyerDisclaimer } from "./consultation-lawyer-disclaimer"
 
@@ -34,7 +34,9 @@ describe("the lawyer's professional acknowledgment", () => {
 			screen.getAllByText(/Code of Professional Responsibility and Accountability/).length
 		).toBeGreaterThan(0)
 		expect(screen.getAllByText(/Quanby Solutions, Inc\./).length).toBeGreaterThan(0)
-		expect(screen.getAllByText(new RegExp(brand.shortName)).length).toBeGreaterThan(0)
+		expect(screen.getAllByText(new RegExp(consultationBrand.shortName)).length).toBeGreaterThan(
+			0
+		)
 	})
 
 	it("reports the tick to its owner", async () => {

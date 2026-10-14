@@ -3,8 +3,8 @@
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { brand } from "@/core/brand/brand"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import { consultationBrand } from "@/features/consultation/lib/consultation-brand"
 
 interface ConsultationLawyerDisclaimerProps {
 	accepted: boolean
@@ -53,7 +53,7 @@ export function ConsultationLawyerDisclaimer({
 				tabIndex={0}
 				className="max-h-56 space-y-3 overflow-y-auto overscroll-contain rounded-sm pr-3 text-sm leading-relaxed text-yellow-900 focus-visible:ring-2 focus-visible:ring-yellow-600 focus-visible:outline-none"
 			>
-				<p>As a consulting lawyer using {brand.name}, I acknowledge and agree that:</p>
+				<p>As a consulting lawyer using {consultationBrand.name}, I acknowledge and agree that:</p>
 				<ul className="list-disc space-y-3 pl-5">
 					<li>
 						<span className="font-semibold">Independent Professional Practice:</span> I provide
@@ -72,8 +72,8 @@ export function ConsultationLawyerDisclaimer({
 						<span className="font-semibold">Professional Responsibility:</span> I am solely
 						responsible for the legal advice, opinions, recommendations, and representations I
 						provide during the consultation. My participation in the platform does not make{" "}
-						{brand.shortName} or Quanby Solutions, Inc. the provider of my legal advice or a
-						guarantor of my professional judgment.
+						{consultationBrand.shortName} or Quanby Solutions, Inc. the provider of my legal advice
+						or a guarantor of my professional judgment.
 					</li>
 					<li>
 						<span className="font-semibold">Confidentiality and Data Privacy:</span> I shall
@@ -96,9 +96,9 @@ export function ConsultationLawyerDisclaimer({
 					</li>
 					<li>
 						<span className="font-semibold">Independent Relationship with the Platform:</span> My
-						participation in {brand.shortName} does not, by itself, create an employer-employee,
-						partnership, joint venture, or agency relationship between me and {brand.shortName} or
-						Quanby Solutions, Inc.
+						participation in {consultationBrand.shortName} does not, by itself, create an
+						employer-employee, partnership, joint venture, or agency relationship between me and{" "}
+						{consultationBrand.shortName} or Quanby Solutions, Inc.
 					</li>
 					<li>
 						<span className="font-semibold">Legal Consequences:</span> I understand that violations
@@ -110,7 +110,7 @@ export function ConsultationLawyerDisclaimer({
 				<p>
 					By checking this box, I confirm that I have read, understood, and agreed to these terms
 					and undertake to observe my professional and legal obligations when conducting
-					consultations through {brand.name}.
+					consultations through {consultationBrand.name}.
 				</p>
 			</div>
 			<div className="flex items-start gap-3">

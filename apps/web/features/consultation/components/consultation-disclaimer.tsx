@@ -3,8 +3,8 @@
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { brand } from "@/core/brand/brand"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import { consultationBrand } from "@/features/consultation/lib/consultation-brand"
 
 interface ConsultationDisclaimerProps {
 	accepted: boolean
@@ -54,29 +54,30 @@ export function ConsultationDisclaimer({
 				<ul className="list-disc space-y-3 pl-5">
 					<li>
 						<span className="font-semibold">No automatic attorney-client relationship:</span> Using{" "}
-						{brand.name} or its online consultation service does not, by itself, establish an
-						attorney-client relationship with {brand.shortName} or Quanby Solutions, Inc. Any
-						attorney-client relationship arising from the consultation is solely between me and the
-						consulting lawyer, subject to our separate engagement, applicable laws, and professional
-						rules.
+						{consultationBrand.name} or its online consultation service does not, by itself,
+						establish an attorney-client relationship with {consultationBrand.shortName} or Quanby
+						Solutions, Inc. Any attorney-client relationship arising from the consultation is solely
+						between me and the consulting lawyer, subject to our separate engagement, applicable
+						laws, and professional rules.
 					</li>
 					<li>
 						<span className="font-semibold">Independent legal professionals:</span> The consulting
 						lawyer acts in their independent professional capacity and exercises their own
 						professional judgment. Any legal advice, opinion, or recommendation provided is solely
 						that of the consulting lawyer and does not represent the views or position of{" "}
-						{brand.shortName} or Quanby Solutions, Inc.
+						{consultationBrand.shortName} or Quanby Solutions, Inc.
 					</li>
 					<li>
 						<span className="font-semibold">No employment or agency relationship:</span> A lawyer’s
 						participation in or use of the platform does not, by itself, create an
 						employer-employee, principal-agent, partnership, joint venture, or similar relationship
-						between the lawyer and {brand.shortName} or Quanby Solutions, Inc.
+						between the lawyer and {consultationBrand.shortName} or Quanby Solutions, Inc.
 					</li>
 					<li>
-						<span className="font-semibold">Independent legal advice:</span> {brand.shortName} and
-						Quanby Solutions, Inc. do not direct, control, supervise, adopt, or guarantee the legal
-						advice or professional judgment of any consulting lawyer.
+						<span className="font-semibold">Independent legal advice:</span>{" "}
+						{consultationBrand.shortName} and Quanby Solutions, Inc. do not direct, control,
+						supervise, adopt, or guarantee the legal advice or professional judgment of any
+						consulting lawyer.
 					</li>
 				</ul>
 				<p>
