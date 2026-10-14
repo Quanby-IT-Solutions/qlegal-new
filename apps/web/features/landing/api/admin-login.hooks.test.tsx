@@ -7,6 +7,7 @@ import { useAdminLandingLoginMutation } from "@/features/landing/api/admin-login
 const mocks = vi.hoisted(() => ({
 	routerPush: vi.fn(),
 	routerRefresh: vi.fn(),
+	signUpEmail: vi.fn(),
 	signInEmail: vi.fn(),
 	signOut: vi.fn(),
 }))
@@ -22,6 +23,9 @@ vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: {
 		signIn: {
 			email: mocks.signInEmail,
+		},
+		signUp: {
+			email: mocks.signUpEmail,
 		},
 		signOut: mocks.signOut,
 	},
@@ -42,6 +46,7 @@ describe("useAdminLandingLoginMutation", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.signOut.mockResolvedValue({ data: null, error: null })
+		mocks.signUpEmail.mockResolvedValue({ data: { user: { id: "created-admin" } }, error: null })
 		mocks.signInEmail.mockResolvedValue({ data: { user: { id: "admin-1" } }, error: null })
 	})
 
@@ -59,5 +64,35 @@ describe("useAdminLandingLoginMutation", () => {
 		expect(signOutOrder).toBeDefined()
 		expect(signInOrder).toBeDefined()
 		expect(signOutOrder!).toBeLessThan(signInOrder!)
+	})
+
+	it("does not create an admin account when sign-in fails", async () => {
+		mocks.signInEmail.mockResolvedValue({
+			data: null,
+			error: { message: "Invalid email or password" },
+		})
+		const { result } = renderHook(() => useAdminLandingLoginMutation(), { wrapper })
+
+		await expect(
+			result.current.mutateAsync({
+				username: "admin",
+				password: "wrong-password",
+			})
+		).rejects.toThrow("Invalid username or password.")
+
+		expect(mocks.signUpEmail).not.toHaveBeenCalled()
+	})
+
+	it("does not call the dev role sync endpoint after sign-in", async () => {
+		const fetchSpy = vi.fn()
+		vi.stubGlobal("fetch", fetchSpy)
+		const { result } = renderHook(() => useAdminLandingLoginMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			username: "admin",
+			password: "password123",
+		})
+
+		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 })

@@ -3,25 +3,17 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
-import { operatorLandingAuthError } from "@/features/landing/lib/operator-landing-auth"
-import {
-	resolveSuperAdminLandingEmail,
-	SUPER_ADMIN_LANDING_EMAIL,
-} from "@/features/landing/lib/super-admin-login"
+import { resolveSuperAdminLandingEmail } from "@/features/landing/lib/super-admin-login"
 
-async function syncDevSuperAdminPlatformRole(): Promise<void> {
-	const res = await fetch(`${getApiUrl()}/dev/sync-admin-role`, {
-		method: "POST",
-		credentials: "include",
-	})
-	if (!res.ok) {
-		const text = await res.text().catch(() => "")
-		throw new Error(text || "Failed to grant super admin platform role")
-	}
+function invalidOperatorCredentialsError(message: string | null | undefined): Error {
+	return new Error(
+		/invalid|credential|password|email|user/i.test(message ?? "")
+			? "Invalid username or password."
+			: message || "Invalid username or password."
+	)
 }
 
 export function useSuperAdminLandingLoginMutation() {
@@ -37,34 +29,9 @@ export function useSuperAdminLandingLoginMutation() {
 				password: input.password,
 			})
 			if (!signIn.error) {
-				if (email === SUPER_ADMIN_LANDING_EMAIL) {
-					await syncDevSuperAdminPlatformRole()
-				}
 				return signIn
 			}
-
-			const signUp = await authClient.signUp.email({
-				email,
-				password: input.password,
-				name: "Super Admin",
-			})
-			if (signUp.error) {
-				throw operatorLandingAuthError(
-					signIn.error,
-					signUp.error,
-					"Failed to sign in as super admin"
-				)
-			}
-
-			await prepareFreshAuthSignIn()
-			const retry = await authClient.signIn.email({ email, password: input.password })
-			if (retry.error) {
-				throw new Error(retry.error.message || "Super admin account created but sign-in failed")
-			}
-			if (email === SUPER_ADMIN_LANDING_EMAIL) {
-				await syncDevSuperAdminPlatformRole()
-			}
-			return retry
+			throw invalidOperatorCredentialsError(signIn.error.message)
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: sessionKeys.all })
