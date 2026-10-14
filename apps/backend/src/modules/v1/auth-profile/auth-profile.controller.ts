@@ -18,9 +18,9 @@ export class AuthProfileController {
 
 	constructor(private readonly service: AuthProfileService) {}
 
-	private rejectPlatformMismatchIfPresent(context: unknown): void {
+	private rejectPlatformMismatchIfPresent(context: unknown, req?: Request): void {
 		const response = (context as { response?: Response }).response
-		const request = (context as { request?: Request }).request
+		const request = (context as { request?: Request }).request ?? req
 		if (!request?.qlegalSessionPlatformMismatch) return
 		clearAuthSessionCookies(response)
 		throw new ORPCError("UNAUTHORIZED", {
@@ -28,13 +28,22 @@ export class AuthProfileController {
 		})
 	}
 
+	private readQlegalSession(context: unknown, req?: Request): QlegalSessionContext | null {
+		const fromContext =
+			context && typeof context === "object" && "qlegal" in context
+				? ((context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null)
+				: null
+		return fromContext ?? req?.qlegalSessionContext ?? null
+	}
+
 	private resolveProfileReadSession(
 		context: unknown,
-		userId: string
+		userId: string,
+		req?: Request
 	): QlegalSessionContext | null {
-		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
+		const qlegal = this.readQlegalSession(context, req)
 		if (!qlegal) {
-			this.rejectPlatformMismatchIfPresent(context)
+			this.rejectPlatformMismatchIfPresent(context, req)
 			return null
 		}
 		if (qlegal.userId !== userId) {
@@ -45,10 +54,14 @@ export class AuthProfileController {
 		return qlegal
 	}
 
-	private requirePlatformSession(context: unknown, userId: string): QlegalSessionContext {
-		const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal
+	private requirePlatformSession(
+		context: unknown,
+		userId: string,
+		req?: Request
+	): QlegalSessionContext {
+		const qlegal = this.readQlegalSession(context, req)
 		if (!qlegal) {
-			this.rejectPlatformMismatchIfPresent(context)
+			this.rejectPlatformMismatchIfPresent(context, req)
 			throw new ORPCError("UNAUTHORIZED", {
 				message: "Authentication required for this platform",
 			})
@@ -79,7 +92,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = this.resolveProfileReadSession(context, userId)
+			const qlegal = this.resolveProfileReadSession(context, userId, req)
 			return runOrpcHandler(() =>
 				this.service.getProfile(userId, qlegal?.role ?? "none", qlegal?.activeContext ?? null)
 			)
@@ -96,7 +109,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = this.resolveProfileReadSession(context, userId)
+			const qlegal = this.resolveProfileReadSession(context, userId, req)
 			return runOrpcHandler(() => this.service.getBootstrap(userId, qlegal?.activeContext ?? null))
 		})
 	}
@@ -112,7 +125,7 @@ export class AuthProfileController {
 				const scenario = getMockScenario(req)
 				applyCommonScenario(scenario, "Profile")
 				await applyDelay(scenario)
-				const qlegal = this.requirePlatformSession(context, userId)
+				const qlegal = this.requirePlatformSession(context, userId, req)
 				await this.service.ensureClientProfile(userId, qlegal?.platformId)
 				return { ok: true as const }
 			}
@@ -129,7 +142,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			const qlegal = this.requirePlatformSession(context, userId)
+			const qlegal = this.requirePlatformSession(context, userId, req)
 			try {
 				this.log.debug(
 					`bootstrapRole start userId=${userId} platformId=${qlegal?.platformId ?? "(none)"} role=${String((input as { role?: unknown }).role)}`
@@ -175,7 +188,7 @@ export class AuthProfileController {
 			}
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
-			this.requirePlatformSession(context, userId)
+			this.requirePlatformSession(context, userId, req)
 			return runOrpcHandler(() => this.service.updateProfile(userId, input))
 		})
 	}
@@ -190,7 +203,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity History")
-			this.requirePlatformSession(context, userId)
+			this.requirePlatformSession(context, userId, req)
 			return runOrpcHandler(() => this.service.getIdentityHistory(userId))
 		})
 	}
@@ -205,7 +218,7 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return { workflowFlags: [] }
 			applyCommonScenario(scenario, "Identity Workflow Flags")
-			this.requirePlatformSession(context, userId)
+			this.requirePlatformSession(context, userId, req)
 			return runOrpcHandler(() => this.service.getIdentityLatestWorkflowFlags(userId))
 		})
 	}
@@ -283,7 +296,7 @@ export class AuthProfileController {
 			if (!userId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			}
-			const qlegal = (context as { qlegal: QlegalSessionContext | null }).qlegal
+			const qlegal = this.readQlegalSession(context, req)
 			const sessionId = qlegal?.sessionId ?? session.session?.id
 			if (!sessionId) {
 				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })

@@ -80,6 +80,37 @@ export class LiveKitTokenService {
 		}
 	}
 
+	/** True when the LiveKit server API can be queried for live room presence. */
+	canQueryRoomPresence(): boolean {
+		if (env.LOAD_TEST_MODE === "true") return false
+		return Boolean(
+			env.LIVEKIT_URL?.trim() && env.LIVEKIT_API_KEY?.trim() && env.LIVEKIT_API_SECRET?.trim()
+		)
+	}
+
+	/**
+	 * How many participants are connected to a LiveKit room right now (server-side truth).
+	 * A room LiveKit no longer knows about has nobody in it. Any other failure THROWS so the
+	 * caller can fail safe instead of treating an outage as "nobody is connected".
+	 */
+	async countRoomParticipants(roomName: string): Promise<number> {
+		const host = env.LIVEKIT_URL?.trim()
+		const apiKey = env.LIVEKIT_API_KEY?.trim()
+		const apiSecret = env.LIVEKIT_API_SECRET?.trim()
+		if (!host || !apiKey || !apiSecret) {
+			throw new Error("LiveKit is not configured; cannot read room presence")
+		}
+		const client = new RoomServiceClient(host, apiKey, apiSecret)
+		try {
+			const participants = await client.listParticipants(roomName)
+			return participants.length
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/requested room does not exist|room not found/i.test(message)) return 0
+			throw err
+		}
+	}
+
 	livekitWsUrl(): string | undefined {
 		if (env.LOAD_TEST_MODE === "true") return LOAD_TEST_LIVEKIT_URL
 		const raw = env.LIVEKIT_URL?.trim()

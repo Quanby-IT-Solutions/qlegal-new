@@ -1,4 +1,23 @@
 /** Whether a confirmed appointment may be started in the schedule window. */
+/** Schema default for `appointments.duration_minutes`; used when a row carries no usable duration. */
+export const DEFAULT_APPOINTMENT_DURATION_MINUTES = 60
+
+/**
+ * When an appointment's scheduled window closes: `scheduledAt + durationMinutes`.
+ * The same end `computeCanStart` uses. A missing or non-positive duration falls back to the
+ * schema default so a malformed row still has an end.
+ */
+export function scheduledSessionEnd(
+	scheduledAt: Date,
+	durationMinutes: number | null | undefined
+): Date {
+	const minutes =
+		typeof durationMinutes === "number" && Number.isFinite(durationMinutes) && durationMinutes > 0
+			? durationMinutes
+			: DEFAULT_APPOINTMENT_DURATION_MINUTES
+	return new Date(scheduledAt.getTime() + minutes * 60_000)
+}
+
 export function computeCanStart(args: {
 	status: string
 	scheduledAt: Date

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { bearer, emailOTP, openAPI } from "better-auth/plugins"
 import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -13,11 +13,18 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import { resolveNewUserEmailVerified } from "./email-verified-policy.js"
 import {
 	createDrizzleGlobalProfileStore,
 	ensureGlobalProfileForAuthUser,
+	syncGlobalProfileEmailVerified,
 } from "./global-profile.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	getPasswordPolicyError,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+} from "./password-policy.js"
 import {
 	DEFAULT_PLATFORM_ID,
 	getCurrentAuthPlatformId,
@@ -856,6 +863,35 @@ function setPlatformCookie(
 	})
 }
 
+const PASSWORD_POLICY_FIELD_BY_PATH: Record<string, "password" | "newPassword"> = {
+	"/sign-up/email": "password",
+	"/reset-password": "newPassword",
+	"/change-password": "newPassword",
+}
+
+function passwordPolicyPlugin() {
+	return {
+		id: "password-policy",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return Boolean(context.path && context.path in PASSWORD_POLICY_FIELD_BY_PATH)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const field = PASSWORD_POLICY_FIELD_BY_PATH[ctx.path]
+						if (!field) return
+						const password = (ctx.body as Record<string, unknown> | undefined)?.[field]
+						if (typeof password !== "string") return
+						const message = getPasswordPolicyError(password)
+						if (message) throw new APIError("BAD_REQUEST", { message })
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -1084,13 +1120,14 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 								...user,
 								platformId,
 								globalProfileId: globalProfile?.id,
-								emailVerified: true,
+								// PAL-111: false only for a phone email sign-up; true for everything else.
+								emailVerified: resolveNewUserEmailVerified(context),
 								// Super-admin controlled default; users can still change it in Settings → Security.
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 							},
 						}
 					},
-					after: async user => {
+					after: async (user, context) => {
 						const createdPlatformId =
 							(user as { platformId?: string | null }).platformId ?? resolvePlatformIdFromHeaders()
 						const globalProfile = await ensureGlobalProfileForAuthUser(globalProfileStore, {
@@ -1106,7 +1143,7 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 							.set({
 								platformId: createdPlatformId,
 								globalProfileId: globalProfile?.id,
-								emailVerified: true,
+								emailVerified: resolveNewUserEmailVerified(context),
 								emailMfaEnabled: await getEmailMfaDefaultEnabled(),
 								updatedAt: new Date(),
 							})
@@ -1141,6 +1178,20 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 							} catch {
 								// Handlers must never break auth.
 							}
+						}
+					},
+				},
+				update: {
+					// PAL-111: Better Auth's own verification routes (email-otp sign-in,
+					// /email-otp/verify-email, /email-otp/reset-password) flip users.email_verified through
+					// internalAdapter.updateUser; mirror the new value onto the global profile.
+					after: async user => {
+						const userId = (user as { id?: string } | null)?.id
+						if (!userId) return
+						try {
+							await syncGlobalProfileEmailVerified(db, userId)
+						} catch {
+							// The user row is already correct; a profile sync failure must not fail the request.
 						}
 					},
 				},
@@ -1245,6 +1296,8 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			minPasswordLength: PASSWORD_MIN_LENGTH,
+			maxPasswordLength: PASSWORD_MAX_LENGTH,
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
@@ -1331,6 +1384,7 @@ export function createAuth(options: { baseURL?: string } = {}): ReturnType<typeo
 			tenantAuthSchemaPlugin(),
 			platformContextPlugin(baseURL),
 			authCookieCleanupPlugin(),
+			passwordPolicyPlugin(),
 			/**
 			 * BEN-1 — bearer-token authentication for native clients.
 			 *

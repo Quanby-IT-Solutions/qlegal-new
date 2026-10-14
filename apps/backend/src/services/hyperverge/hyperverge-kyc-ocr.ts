@@ -43,6 +43,67 @@ const EXPIRY_FIELD_KEYS = [
 	"exp_date",
 ] as const
 
+const ID_NUMBER_FIELD_KEYS = [
+	"idNumber",
+	"id_number",
+	"idNo",
+	"id_no",
+	"documentNumber",
+	"document_number",
+	"documentNo",
+	"document_no",
+	"cardNumber",
+	"card_number",
+	"passportNumber",
+	"passport_number",
+	"passportNo",
+	"passport_no",
+	"licenseNumber",
+	"license_number",
+	"licenseNo",
+	"license_no",
+	"dlNumber",
+	"dl_number",
+	"pcn",
+	"crn",
+	"umidNumber",
+	"umid_number",
+	"sssNumber",
+	"sss_number",
+	"prcNumber",
+	"prc_number",
+	"registrationNumber",
+	"registration_number",
+] as const
+
+const ISSUE_DATE_FIELD_KEYS = [
+	"dateOfIssue",
+	"date_of_issue",
+	"issueDate",
+	"issue_date",
+	"dateOfIssuance",
+	"date_of_issuance",
+	"issuedDate",
+	"issued_date",
+	"issuedOn",
+	"issued_on",
+	"doi",
+] as const
+
+const PLACE_OF_ISSUE_FIELD_KEYS = [
+	"placeOfIssue",
+	"place_of_issue",
+	"placeOfIssuance",
+	"place_of_issuance",
+	"issuingAuthority",
+	"issuing_authority",
+	"issuingOffice",
+	"issuing_office",
+	"issuedAt",
+	"issued_at",
+	"authority",
+] as const
+
 const FULL_NAME_FIELD_KEYS = [
 	"fullName",
 	"full_name",
@@ -540,6 +601,20 @@ export function extractExpiryDateFromOcr(ocr: Record<string, unknown>): string |
 	const fromFields = pickBestExpiryYmd(collectExpiryCandidatesFromOcr(ocr))
 	if (fromFields) return fromFields
 	return findExpiryDateInNode(ocr)
+}
+
+export function extractIdNumberFromOcr(ocr: Record<string, unknown>): string | null {
+	return extractFieldFromOcr(ocr, ID_NUMBER_FIELD_KEYS)?.trim() || null
+}
+
+/** Issue date as `YYYY-MM-DD` (same day-first parsing as expiry). */
+export function extractIdIssueDateFromOcr(ocr: Record<string, unknown>): string | null {
+	const raw = extractFieldFromOcr(ocr, ISSUE_DATE_FIELD_KEYS)
+	return raw ? normalizeExpiryToYmd(raw) : null
+}
+
+export function extractIdPlaceOfIssueFromOcr(ocr: Record<string, unknown>): string | null {
+	return extractFieldFromOcr(ocr, PLACE_OF_ISSUE_FIELD_KEYS)?.trim() || null
 }
 
 /** Parse expiry from Logs API response (module OCR + deep fallback). */

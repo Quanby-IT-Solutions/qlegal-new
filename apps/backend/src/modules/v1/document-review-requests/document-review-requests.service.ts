@@ -32,6 +32,7 @@ import {
 	type DocumentReviewOffer,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
+	type ReplaceDocumentReviewFile,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
@@ -108,6 +109,10 @@ import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
+import {
+	assertEnterpriseConsultationProvider,
+	CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE,
+} from "./lib/assert-enterprise-consultation-provider.js"
 import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -127,6 +132,7 @@ import {
 	rolesFromSessionSignerSlots,
 	sharedOrEarliestSignerSchedule,
 } from "./lib/session-signer-slots.js"
+import { findReplayedRequest, isIdempotencyKeyConflict } from "./lib/request-idempotency"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
@@ -558,10 +564,20 @@ export class DocumentReviewRequestsService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: CreateDocumentReviewRequest
+		input: CreateDocumentReviewRequest,
+		options: { idempotencyKey?: string | null } = {}
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await assertNotarizeModuleEnabled()
+
+		// **A resend returns the request it already made** (CON-DEV-18). Checked first, so a
+		// replay is answered with the original rather than run through the slot guard, where
+		// the client's own pending hold would refuse it as a clash.
+		const idempotencyKey = options.idempotencyKey ?? null
+		const alreadyMade = await findReplayedRequest(db, ctx.userId, idempotencyKey)
+		if (alreadyMade) {
+			return (await this.shapeMany([alreadyMade], { viewerUserId: ctx.userId }))[0]!
+		}
 
 		const platformId = ctx.platformId ?? "qlegal"
 
@@ -663,6 +679,9 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "consultation" && targetEnpId) {
+			await assertEnterpriseConsultationProvider(targetEnpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -716,7 +735,10 @@ export class DocumentReviewRequestsService {
 		})
 
 		const now = new Date()
-		const [inserted] = await this.insertHoldingProposedSlots(
+		const {
+			rows: [inserted],
+			replayed,
+		} = await this.insertHoldingProposedSlots(
 			{
 				enpId: targetEnpId,
 				proposedSlots,
@@ -725,6 +747,7 @@ export class DocumentReviewRequestsService {
 			{
 				platformId,
 				clientUserId: ctx.userId,
+				idempotencyKey,
 				enpUserId: targetEnpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 				title: input.title.trim(),
@@ -755,6 +778,11 @@ export class DocumentReviewRequestsService {
 
 		if (!inserted) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+		}
+		// A concurrent replay that lost the race: the original already has its files and
+		// its notifications, so it is returned as it is.
+		if (replayed) {
+			return (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
 		}
 
 		const fileRows = uniqueDocuments.map((doc, index) => ({
@@ -812,26 +840,41 @@ export class DocumentReviewRequestsService {
 	private async insertHoldingProposedSlots(
 		hold: { enpId: string | null; proposedSlots: string[]; durationMinutes: number | null },
 		values: typeof documentReviewRequests.$inferInsert
-	): Promise<DocumentReviewRequestRow[]> {
-		return db.transaction(async tx => {
-			if (hold.enpId && hold.proposedSlots.length > 0) {
-				await tx.execute(
-					sql`SELECT pg_advisory_xact_lock(hashtext(${`enp_booking:${hold.enpId}`}))`
-				)
-				const clash = await findProposedSlotClash(
-					tx,
-					hold.enpId,
-					hold.proposedSlots,
-					hold.durationMinutes
-				)
-				if (clash) {
-					throw new ORPCError("CONFLICT", {
-						message: "That time is no longer free. Choose another time.",
-					})
+	): Promise<{ rows: DocumentReviewRequestRow[]; replayed: boolean }> {
+		const key = values.idempotencyKey ?? null
+		try {
+			return await db.transaction(async tx => {
+				if (hold.enpId && hold.proposedSlots.length > 0) {
+					await tx.execute(
+						sql`SELECT pg_advisory_xact_lock(hashtext(${`enp_booking:${hold.enpId}`}))`
+					)
+					// Under the lock, before the clash check: a replay that waited here behind
+					// its own original gets that original back, not a 409 (CON-DEV-18).
+					const original = await findReplayedRequest(tx, values.clientUserId, key)
+					if (original) return { rows: [original], replayed: true }
+					const clash = await findProposedSlotClash(
+						tx,
+						hold.enpId,
+						hold.proposedSlots,
+						hold.durationMinutes
+					)
+					if (clash) {
+						throw new ORPCError("CONFLICT", {
+							message: "That time is no longer free. Choose another time.",
+						})
+					}
 				}
-			}
-			return tx.insert(documentReviewRequests).values(values).returning()
-		})
+				const rows = await tx.insert(documentReviewRequests).values(values).returning()
+				return { rows, replayed: false }
+			})
+		} catch (error) {
+			// Two creates under one key with no lock between them (the open pool): the index
+			// refuses the second insert, and the second caller gets the first's row.
+			if (!key || !isIdempotencyKeyConflict(error)) throw error
+			const original = await findReplayedRequest(db, values.clientUserId, key)
+			if (!original) throw error
+			return { rows: [original], replayed: true }
+		}
 	}
 
 	/**
@@ -900,6 +943,9 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "consultation") {
+			await assertEnterpriseConsultationProvider(enpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -942,8 +988,12 @@ export class DocumentReviewRequestsService {
 			return d.toISOString()
 		})
 
+		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
+
 		const now = new Date()
-		const [inserted] = await this.insertHoldingProposedSlots(
+		const {
+			rows: [inserted],
+		} = await this.insertHoldingProposedSlots(
 			{
 				enpId,
 				proposedSlots,
@@ -953,6 +1003,7 @@ export class DocumentReviewRequestsService {
 				platformId,
 				clientUserId,
 				enpUserId: enpId,
+				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? null,
@@ -1051,7 +1102,12 @@ export class DocumentReviewRequestsService {
 		// Asserted here rather than above because a consultation does not need a commission,
 		// and that is only knowable once the row has loaded.
 		const isConsultation = (openRow.appointmentPurpose ?? "notarization") === "consultation"
-		if (!isConsultation) {
+		if (isConsultation) {
+			await assertEnterpriseConsultationProvider(
+				ctx.userId,
+				CONSULTATION_CLAIM_REQUIRES_ENTERPRISE_MESSAGE
+			)
+		} else {
 			const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 			if (!commission.ok) {
 				throw new ORPCError("FORBIDDEN", { message: commission.detail })
@@ -3029,6 +3085,110 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([released], { viewerUserId: ctx.userId }))[0]!
 	}
 
+	async replaceFile(
+		ctx: QlegalSessionContext | null,
+		input: ReplaceDocumentReviewFile
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if (row.clientUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", { message: "Only the client can change these documents" })
+		}
+		if (row.status !== "open" && row.status !== "pending") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Documents can only be changed before the notary sends a quote",
+			})
+		}
+
+		const previousFileObjectId = input.previousFileObjectId.trim()
+		const nextFileObjectId = input.fileObjectId.trim()
+		if (previousFileObjectId === nextFileObjectId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Choose a different file to replace this one" })
+		}
+
+		const files = await this.loadOrderedReviewFiles(row.id)
+		const target = files.find(f => f.fileObjectId === previousFileObjectId)
+		if (!target) {
+			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
+		}
+		if (files.some(f => f.fileObjectId === nextFileObjectId)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "That file is already attached to this upload",
+			})
+		}
+
+		await this.assertClientUploadFiles(
+			ctx.userId,
+			[...files.filter(f => f !== target).map(f => f.fileObjectId), nextFileObjectId],
+			{
+				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
+				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
+			}
+		)
+
+		const now = new Date()
+		await db
+			.update(documentReviewRequestFiles)
+			.set({
+				fileObjectId: nextFileObjectId,
+				displayName: input.displayName?.trim() || target.displayName,
+				notarizationType: null,
+				feePhp: null,
+				edstCount: 0,
+				quicksignProjectId: null,
+			})
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, row.id),
+					eq(documentReviewRequestFiles.fileObjectId, previousFileObjectId)
+				)
+			)
+
+		// Marketplace offers priced the old document; drop them so ENPs re-quote the new file.
+		const withdrawnOffers = await db
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.reviewRequestId, row.id),
+					eq(documentReviewOffers.status, "active")
+				)
+			)
+			.returning({ enpUserId: documentReviewOffers.enpUserId })
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				updatedAt: now,
+				...(withdrawnOffers.length > 0 ? { offersOpenUntil: null } : {}),
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+
+		const notifyEnpIds = new Set(withdrawnOffers.map(o => o.enpUserId))
+		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
+		for (const enpUserId of notifyEnpIds) {
+			this.events.emitToUser(enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: row.status,
+			})
+		}
+		if (row.enpUserId) {
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: row.status,
+			})
+		}
+
+		return (await this.shapeMany([updated ?? row], { viewerUserId: ctx.userId }))[0]!
+	}
+
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
@@ -3807,6 +3967,12 @@ export class DocumentReviewRequestsService {
 		opts?: { excludeEnpUserIds?: string[] }
 	): Promise<void> {
 		const excluded = new Set(opts?.excludeEnpUserIds ?? [])
+		const [review] = await db
+			.select({ appointmentPurpose: documentReviewRequests.appointmentPurpose })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewRequestId))
+			.limit(1)
+		const isConsultation = (review?.appointmentPurpose ?? "notarization") === "consultation"
 		const enpRows = await db
 			.select({ userId: enpProfiles.userId, kind: subOrgs.kind, subOrgId: subOrgs.id })
 			.from(enpProfiles)
@@ -3816,7 +3982,8 @@ export class DocumentReviewRequestsService {
 				and(
 					eq(enpProfiles.certificateStatus, "certified"),
 					isNull(users.deletedAt),
-					isNull(subOrgs.deletedAt)
+					isNull(subOrgs.deletedAt),
+					isConsultation ? eq(users.accountTier, "enterprise") : undefined
 				)
 			)
 

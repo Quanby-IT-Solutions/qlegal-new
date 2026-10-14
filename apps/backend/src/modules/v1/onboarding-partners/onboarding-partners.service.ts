@@ -14,6 +14,8 @@ import { db } from "@/common/database/database.client"
 import { type V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 
+const DEFAULT_PLATFORM_ID = "qlegal"
+
 const DEFAULT_ONBOARDING_PARTNERS = [
 	{
 		id: "op_quanbylegal",
@@ -58,7 +60,11 @@ export class OnboardingPartnersService implements OnModuleInit {
 	}
 
 	private async ensureDefaultPartners() {
-		const [{ n }] = await db.select({ n: count() }).from(onboardingPartners)
+		const [existing] = await db
+			.select({ n: count() })
+			.from(onboardingPartners)
+			.where(eq(onboardingPartners.platformId, DEFAULT_PLATFORM_ID))
+		const n = existing?.n ?? 0
 		if (Number(n) > 0) return
 
 		const now = new Date()
@@ -67,6 +73,7 @@ export class OnboardingPartnersService implements OnModuleInit {
 			.values(
 				DEFAULT_ONBOARDING_PARTNERS.map(partner => ({
 					id: partner.id,
+					platformId: DEFAULT_PLATFORM_ID,
 					slug: partner.slug,
 					displayName: partner.displayName,
 					joinToken: partner.joinToken,
@@ -76,7 +83,9 @@ export class OnboardingPartnersService implements OnModuleInit {
 					updatedAt: now,
 				}))
 			)
-			.onConflictDoNothing({ target: onboardingPartners.slug })
+			.onConflictDoNothing({
+				target: [onboardingPartners.platformId, onboardingPartners.slug],
+			})
 
 		this.logger.log("Seeded default onboarding partners for local development")
 	}

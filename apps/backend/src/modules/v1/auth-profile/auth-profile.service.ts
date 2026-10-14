@@ -18,6 +18,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { syncGlobalProfileEmailVerified } from "@/common/database/sync-global-profile-email-verified"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { formatGovernmentIdTypeLabel } from "@/services/hyperverge/government-id-type-label"
 import {
@@ -109,7 +110,15 @@ function parseOptionalProfileDate(ymd: string | undefined, fieldLabel: string): 
 function mapEnpNotarialSealProfileFields(
 	enp: Pick<
 		typeof enpProfiles.$inferSelect,
-		"rollDate" | "ptrLocation" | "ptrDate" | "ibpDate" | "mclePeriod" | "mcleDate"
+		| "rollDate"
+		| "ptrLocation"
+		| "ptrDate"
+		| "ibpDate"
+		| "ibpChapter"
+		| "mcleStatus"
+		| "mclePeriod"
+		| "mcleDate"
+		| "ulasCompliance"
 	>
 ) {
 	return {
@@ -117,8 +126,11 @@ function mapEnpNotarialSealProfileFields(
 		ptrLocation: enp.ptrLocation ?? null,
 		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
 		ibpDate: enp.ibpDate ?? null,
+		ibpChapter: enp.ibpChapter ?? null,
+		mcleStatus: enp.mcleStatus ?? null,
 		mclePeriod: enp.mclePeriod ?? null,
 		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
+		ulasCompliance: enp.ulasCompliance ?? null,
 	}
 }
 
@@ -1046,6 +1058,9 @@ export class AuthProfileService {
 					.update(users)
 					.set({ emailVerified: true, updatedAt: new Date() })
 					.where(eq(users.id, userId))
+					// PAL-111: this write bypasses Better Auth, so mirror it onto the global profile.
+					.then(() => syncGlobalProfileEmailVerified(db, userId, true))
+					.catch(() => undefined)
 			}
 		}
 
@@ -1200,8 +1215,11 @@ export class AuthProfileService {
 							ptrLocation: null,
 							ptrDate: null,
 							ibpDate: null,
+							ibpChapter: null,
+							mcleStatus: null,
 							mclePeriod: null,
 							mcleDate: null,
+							ulasCompliance: null,
 						}
 			const identityStatus = mapGlobalEffectiveIdentityStatus(
 				clientRow.identityStatus,
@@ -1702,11 +1720,14 @@ export class AuthProfileService {
 				ptrDate: data.ptrDate,
 				ibpNumber: data.ibpNumber,
 				ibpDate: data.ibpDate,
+				ibpChapter: data.ibpChapter,
+				mcleStatus: data.mcleStatus,
 				mclePeriod: data.mclePeriod,
 				mcleNumber: data.mcleNumber,
 				mcleDate: data.mcleDate,
 				officeAddress: data.officeAddress,
 				commissionArea: data.commissionArea,
+				ulasCompliance: data.ulasCompliance,
 			})
 
 			const nextRollYmd =
@@ -1771,16 +1792,28 @@ export class AuthProfileService {
 				enpPatch.ibpDate = data.ibpDate?.trim() || null
 				dirty = true
 			}
+			if (data.ibpChapter !== undefined) {
+				enpPatch.ibpChapter = data.ibpChapter.trim() || null
+				dirty = true
+			}
+			if (data.mcleStatus !== undefined) {
+				enpPatch.mcleStatus = data.mcleStatus
+				dirty = true
+			}
 			if (data.mclePeriod !== undefined) {
 				enpPatch.mclePeriod = data.mclePeriod || null
 				dirty = true
 			}
 			if (data.mcleNumber !== undefined) {
-				enpPatch.mcleNo = data.mcleNumber || null
+				enpPatch.mcleNo = data.mcleNumber.trim().toUpperCase() || null
 				dirty = true
 			}
 			if (data.mcleDate !== undefined) {
 				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
+				dirty = true
+			}
+			if (data.ulasCompliance !== undefined) {
+				enpPatch.ulasCompliance = data.ulasCompliance.trim() || null
 				dirty = true
 			}
 			if (data.residentialAddress !== undefined) {

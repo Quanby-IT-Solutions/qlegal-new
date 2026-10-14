@@ -48,6 +48,7 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -139,6 +140,7 @@ function ReviewRequestFilesList({
 	onView,
 	onDownload,
 	signingMode,
+	replaceRequest,
 	className,
 	compact = false,
 }: {
@@ -148,6 +150,8 @@ function ReviewRequestFilesList({
 	onView: (fileObjectId: string, displayName: string | null) => void
 	onDownload: (fileObjectId: string, name: string | null) => void
 	signingMode?: DocumentReviewRequest["signingMode"]
+	/** Set when the client may still swap files (before a quote is sent). */
+	replaceRequest?: Pick<DocumentReviewRequest, "id" | "enpId" | "uploadLimitMb">
 	className?: string
 	compact?: boolean
 }) {
@@ -227,6 +231,14 @@ function ReviewRequestFilesList({
 										>
 											{isViewBusy ? "Opening…" : "Review"}
 										</Button>
+										{replaceRequest ? (
+											<ReplaceReviewFileButton
+												request={replaceRequest}
+												fileObjectId={f.fileObjectId}
+												displayName={f.displayName}
+												disabled={anyBusy}
+											/>
+										) : null}
 										<Button
 											type="button"
 											size="icon-sm"
@@ -325,6 +337,7 @@ export function DocumentReviewCard({
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
 	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
 		? r.status === "open"
@@ -446,7 +459,7 @@ export function DocumentReviewCard({
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && r.status !== "open" ? (
+			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
 				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 					View details
 				</Link>
@@ -572,6 +585,7 @@ export function DocumentReviewCard({
 									isQuoted={isQuoted}
 									fileBusy={fileBusy}
 									signingMode={r.signingMode}
+									replaceRequest={replaceRequest}
 									onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 									onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 									compact={r.files.length > 3}
@@ -766,15 +780,15 @@ export function DocumentReviewCard({
 						!isConsultation &&
 						r.proposedSlots.length > 0 &&
 						r.status === "pending" && (
-						<div className="flex flex-wrap items-center gap-1.5">
-							<span className="text-muted-foreground text-xs">Preferred times:</span>
-							{r.proposedSlots.map(s => (
-								<Badge key={s} variant="secondary" className="text-[10px] font-normal">
-									{formatSlotIso(s)}
-								</Badge>
-							))}
-						</div>
-					)}
+							<div className="flex flex-wrap items-center gap-1.5">
+								<span className="text-muted-foreground text-xs">Preferred times:</span>
+								{r.proposedSlots.map(s => (
+									<Badge key={s} variant="secondary" className="text-[10px] font-normal">
+										{formatSlotIso(s)}
+									</Badge>
+								))}
+							</div>
+						)}
 
 					{!isNotarizationComplete && r.files.length > 0 && (
 						<ReviewRequestFilesList
@@ -782,6 +796,7 @@ export function DocumentReviewCard({
 							isQuoted={isQuoted}
 							fileBusy={fileBusy}
 							signingMode={r.signingMode}
+							replaceRequest={replaceRequest}
 							onView={(fileObjectId, displayName) => viewFile(fileObjectId, displayName)}
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 						/>

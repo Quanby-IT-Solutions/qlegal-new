@@ -85,9 +85,9 @@ function PeerRow({
 					<p className="text-muted-foreground text-xs">
 						Token supply, stock, and token request questions
 					</p>
-				) : (
+				) : peer.email ? (
 					<p className="text-muted-foreground truncate text-xs">{peer.email}</p>
-				)}
+				) : null}
 			</div>
 			{peer.existingConversationId ? (
 				<span className="text-muted-foreground text-[10px]">Open</span>

@@ -1,7 +1,13 @@
+import type { SQL } from "drizzle-orm"
+import { PgDialect } from "drizzle-orm/pg-core"
+
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 
-import { assertClientEnaDmAllowed } from "./lib/assert-client-ena-dm-allowed"
+import {
+	assertClientEnaDmAllowed,
+	resolveDmParticipantKind,
+} from "./lib/assert-client-ena-dm-allowed"
 import { MessagesService } from "./messages.service"
 
 jest.mock("@orpc/server", () => ({
@@ -35,6 +41,8 @@ jest.mock("@repo/db/schema", () => {
 		clientProfiles: table,
 		dmConversations: table,
 		dmMessages: table,
+		appointments: table,
+		documentReviewRequests: table,
 		enpProfiles: table,
 		tickets: table,
 		users: table,
@@ -85,6 +93,13 @@ function mockSelectDistinctLimitOnce(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ leftJoin: leftJoin1 })
 	mockDb.selectDistinct.mockReturnValueOnce({ from })
 	return { from, where, orderBy, limit }
+}
+
+function mockSelectDistinctWhereOnce(rows: unknown[]) {
+	const where = jest.fn().mockResolvedValue(rows)
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.selectDistinct.mockReturnValueOnce({ from })
+	return { from, where }
 }
 
 function mockSelectWhereOnce(rows: unknown[]) {
@@ -578,5 +593,179 @@ describe("MessagesService messages a caller does not scope to a platform", () =>
 		expect(insertConversation.values).toHaveBeenCalledWith(
 			expect.objectContaining({ platformId: "notarioph" })
 		)
+	})
+})
+
+describe("MessagesService.searchPeers scoping (PAL-126)", () => {
+	const dialect = new PgDialect()
+	const contentFilter = {
+		getActiveTerms: jest.fn(async () => []),
+	} as unknown as ContentFilterService
+	const service = new MessagesService({ emit: jest.fn() } as never, contentFilter)
+
+	const row = (id: string, name: string, platformRole: string | null = null) => ({
+		id,
+		name,
+		email: `${id}@example.com`,
+		platformRole,
+		emailVerified: true,
+		clientIdentityStatus: "verified",
+		enpIdentityStatus: null,
+		enpCertificateStatus: null,
+	})
+
+	/** Params bound into the main search query's WHERE clause. */
+	function searchParams(search: ReturnType<typeof mockSelectDistinctLimitOnce>): unknown[] {
+		return dialect.sqlToQuery(search.where.mock.calls[0]![0] as SQL).params
+	}
+
+	beforeEach(() => {
+		jest.resetAllMocks()
+		;(assertClientEnaDmAllowed as jest.Mock).mockResolvedValue(undefined)
+	})
+
+	function mockClientRelationships(
+		conversations: Array<{ low: string; high: string }>,
+		appointmentEnps: string[],
+		reviewEnps: Array<string | null>
+	) {
+		;(resolveDmParticipantKind as jest.Mock).mockResolvedValue("client")
+		mockSelectWhereOnce(conversations)
+		mockSelectDistinctWhereOnce(appointmentEnps.map(enpUserId => ({ enpUserId })))
+		mockSelectDistinctWhereOnce(reviewEnps.map(enpUserId => ({ enpUserId })))
+	}
+
+	it("scopes a client's query to related users and support roles only", async () => {
+		mockClientRelationships(
+			[{ low: "client-1", high: "chat-partner" }],
+			["notary-from-appointment"],
+			["notary-from-request", null]
+		)
+		const search = mockSelectDistinctLimitOnce([])
+
+		await service.searchPeers("client-1", "a")
+
+		const params = searchParams(search)
+		expect(params).toEqual(
+			expect.arrayContaining([
+				"chat-partner",
+				"notary-from-appointment",
+				"notary-from-request",
+				"sales",
+				"accounting",
+				"warehouse",
+				"super_admin",
+			])
+		)
+	})
+
+	it("adds no user ids for a client with no relationships (client-to-client search finds nothing)", async () => {
+		mockClientRelationships([], [], [])
+		const search = mockSelectDistinctLimitOnce([])
+
+		await service.searchPeers("client-1", "other-client")
+
+		const params = searchParams(search)
+		// Only the four support roles scope the query; no user id is allow-listed.
+		expect(params).toEqual(
+			expect.arrayContaining(["sales", "accounting", "warehouse", "super_admin"])
+		)
+		expect(params).not.toEqual(expect.arrayContaining(["n1"]))
+		// The same query for a client WITH related users allow-lists exactly those ids.
+		mockClientRelationships([], ["n1", "n2", "n3"], [])
+		const related = mockSelectDistinctLimitOnce([])
+		await service.searchPeers("client-1", "other-client")
+		expect(searchParams(related)).toEqual(expect.arrayContaining(["n1", "n2", "n3"]))
+	})
+
+	it("returns a client's own notary without an email field", async () => {
+		mockClientRelationships([], ["notary-1"], [])
+		mockSelectDistinctLimitOnce([row("notary-1", "Notary One")])
+		mockSelectWhereOnce([])
+
+		const result = await service.searchPeers("client-1", "notary")
+
+		expect(result).toHaveLength(1)
+		expect(result[0]).toEqual(expect.objectContaining({ id: "notary-1", name: "Notary One" }))
+		expect(result[0]).not.toHaveProperty("email")
+		expect(JSON.stringify(result)).not.toContain("@example.com")
+	})
+
+	it("leaves ENP and operator search unscoped and keeps their email", async () => {
+		for (const kind of ["enp", "sales"]) {
+			;(resolveDmParticipantKind as jest.Mock).mockResolvedValue(kind)
+			const search = mockSelectDistinctLimitOnce([row("someone", "Some One")])
+			mockSelectWhereOnce([])
+
+			const result = await service.searchPeers("viewer-1", "some")
+
+			// No relationship lookups (select) were issued for a non-client viewer.
+			expect(mockDb.select).toHaveBeenCalledTimes(1)
+			expect(result[0]).toEqual(
+				expect.objectContaining({ id: "someone", email: "someone@example.com" })
+			)
+			expect(searchParams(search)).not.toContain("sales")
+			mockDb.select.mockReset()
+			mockDb.selectDistinct.mockReset()
+		}
+	})
+})
+
+describe("MessagesService.listSupportPeers platform naming (PAL-128)", () => {
+	const contentFilter = {
+		getActiveTerms: jest.fn(async () => []),
+	} as unknown as ContentFilterService
+	const service = new MessagesService({ emit: jest.fn() } as never, contentFilter)
+
+	function mockSupportRoleQuery(rows: unknown[]) {
+		const limit = jest.fn().mockResolvedValue(rows)
+		const orderBy = jest.fn().mockReturnValue({ limit })
+		const where = jest.fn().mockReturnValue({ orderBy })
+		const leftJoin2 = jest.fn().mockReturnValue({ where })
+		const leftJoin1 = jest.fn().mockReturnValue({ leftJoin: leftJoin2 })
+		const from = jest.fn().mockReturnValue({ leftJoin: leftJoin1 })
+		mockDb.select.mockReturnValueOnce({ from })
+	}
+
+	const support = (id: string, platformRole: string) => ({
+		id,
+		name: `raw-${id}`,
+		email: `${id}@example.com`,
+		platformRole,
+		clientIdentityStatus: null,
+		enpIdentityStatus: null,
+	})
+
+	async function namesFor(platformId: string) {
+		jest.resetAllMocks()
+		;(resolveDmParticipantKind as jest.Mock).mockResolvedValue("client")
+		// One query per allowed role for a client: super_admin, sales, accounting, warehouse.
+		mockSupportRoleQuery([support("t", "super_admin")])
+		mockSupportRoleQuery([support("s", "sales")])
+		mockSupportRoleQuery([support("a", "accounting")])
+		mockSupportRoleQuery([support("w", "warehouse")])
+		mockSelectWhereOnce([])
+		const result = await service.listSupportPeers("client-1", platformId)
+		return result.map(peer => peer.name)
+	}
+
+	it("uses the Notario.ph name on notarioph, with no QLegal in any support contact", async () => {
+		const names = await namesFor("notarioph")
+		expect(names).toEqual([
+			"Notario.ph Tech Team",
+			"Notario.ph Sales",
+			"Notario.ph Accounting",
+			"Notario.ph Token Warehouse",
+		])
+		expect(names.join(" ")).not.toMatch(/qlegal|quanby legal/i)
+	})
+
+	it("leaves the QLegal names unchanged on qlegal", async () => {
+		expect(await namesFor("qlegal")).toEqual([
+			"Quanby Legal Tech Team",
+			"QLegal Sales",
+			"QLegal Accounting",
+			"QLegal Token Warehouse",
+		])
 	})
 })

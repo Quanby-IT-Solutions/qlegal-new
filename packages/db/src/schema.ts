@@ -39,6 +39,12 @@ export const globalProfiles = createTable(
 		name: t.text("name").notNull().default(""),
 		image: t.text("image"),
 		emailVerified: t.boolean("email_verified").notNull().default(true),
+		/**
+		 * Shared personal Billeroo merchant for every platform user attached to this profile.
+		 * Firm/workspace merchants remain on `sub_orgs`.
+		 */
+		billerooCompanyCode: t.text("billeroo_company_code"),
+		billerooCompanySyncedAt: t.timestamp("billeroo_company_synced_at"),
 		deletedAt: t.timestamp("deleted_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -46,6 +52,9 @@ export const globalProfiles = createTable(
 	t => [
 		index("global_profiles_deleted_at_idx").on(t.deletedAt),
 		index("global_profiles_normalized_email_idx").on(t.normalizedEmail),
+		uniqueIndex("global_profiles_billeroo_company_code_uidx")
+			.on(t.billerooCompanyCode)
+			.where(sql`${t.billerooCompanyCode} is not null`),
 	]
 )
 
@@ -105,6 +114,17 @@ export const users = createTable(
 		emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 		/** Super-admin verification bypass; real KYC verification is stored on profile/global identity rows. */
 		kycBypass: t.boolean("kyc_bypass").notNull().default(false),
+		/**
+		 * Admin-assigned account tier. Enterprise lawyers/ENPs can be surfaced in
+		 * consultation-oriented views without changing their platform role.
+		 */
+		accountTier: t
+			.text("account_tier")
+			.notNull()
+			.default("normal")
+			.$type<"normal" | "enterprise">(),
+		/** Brand/front door where the account first signed up; used for brand-safe background work. */
+		signupBrand: t.text("signup_brand"),
 		/**
 		 * @deprecated Prefer `user_workspace_presence` (per-workspace lastSeenAt).
 		 * Kept for backfill; no longer written by presence heartbeats.
@@ -223,6 +243,16 @@ export const globalProfileQreditWallets = createTable(
 			.references(() => globalProfiles.id, { onDelete: "cascade" }),
 		availableTokens: t.integer("available_tokens").notNull().default(0),
 		tokenDebt: t.integer("token_debt").notNull().default(0),
+		/**
+		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals):
+		 * never vouchers on Billeroo, spent first.
+		 */
+		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		/**
+		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
+		 * voucher count is pending AltPayNet approval and not spendable.
+		 */
+		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -254,10 +284,7 @@ export const globalProfileQreditLedger = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
-		index("global_profile_qredit_ledger_profile_created_idx").on(
-			t.globalProfileId,
-			t.createdAt
-		),
+		index("global_profile_qredit_ledger_profile_created_idx").on(t.globalProfileId, t.createdAt),
 		index("global_profile_qredit_ledger_source_platform_idx").on(t.sourcePlatformId),
 		index("global_profile_qredit_ledger_actor_user_idx").on(t.actorUserId),
 	]
@@ -1896,9 +1923,12 @@ export const enpProfiles = createTable(
 		ibpNo: t.text("ibp_no"),
 		/** Display string for DocOnChain seal, e.g. `Dec 18, 2024 (for 2025)` */
 		ibpDate: t.text("ibp_date"),
+		ibpChapter: t.text("ibp_chapter"),
+		mcleStatus: t.text("mcle_status").$type<"newly_admitted" | "practicing">(),
 		mcleNo: t.text("mcle_no"),
 		mclePeriod: t.text("mcle_period"),
 		mcleDate: t.timestamp("mcle_date"),
+		ulasCompliance: t.text("ulas_compliance"),
 		notaryAddress: t.text("notary_address"),
 		homeStreet: t.text("home_street"),
 		barangay: t.text("barangay"),
@@ -4645,6 +4675,8 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The client's `Idempotency-Key` for the create, so a resend returns this row (CON-DEV-18). */
+		idempotencyKey: t.text("idempotency_key"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -4759,6 +4791,9 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
+		uniqueIndex("document_review_requests_client_idempotency_key_uidx")
+			.on(t.clientUserId, t.idempotencyKey)
+			.where(sql`${t.idempotencyKey} is not null`),
 	]
 )
 
@@ -5396,6 +5431,7 @@ export const dmMessages = createTable(
 			.default("text")
 			.$type<"text" | "file" | "system" | "notification">(),
 		content: t.text("content").notNull(),
+		dedupeKey: t.text("dedupe_key"),
 		fileUrl: t.text("file_url"),
 		ticketId: t.integer("ticket_id").references(() => tickets.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -5403,6 +5439,9 @@ export const dmMessages = createTable(
 	t => [
 		index("dm_messages_conversation_id_created_at_idx").on(t.conversationId, t.createdAt),
 		index("dm_messages_ticket_id_created_at_idx").on(t.ticketId, t.createdAt),
+		uniqueIndex("dm_messages_sender_dedupe_key_uidx")
+			.on(t.conversationId, t.senderUserId, t.dedupeKey)
+			.where(sql`${t.dedupeKey} is not null`),
 	]
 )
 

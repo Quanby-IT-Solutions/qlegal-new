@@ -8,6 +8,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { v1 } from "@/config/api-versions.config"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+import { IDEMPOTENCY_HEADER, normalizeIdempotencyKey } from "./lib/request-idempotency"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -79,7 +80,9 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.create).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.create(qlegal, input)
+			return this.service.create(qlegal, input, {
+				idempotencyKey: normalizeIdempotencyKey(req.headers[IDEMPOTENCY_HEADER]),
+			})
 		})
 	}
 
@@ -179,6 +182,15 @@ export class DocumentReviewRequestsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.cancel(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.replaceFile)
+	async replaceFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.replaceFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.replaceFile(qlegal, input)
 		})
 	}
 
