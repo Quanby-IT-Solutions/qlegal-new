@@ -31,8 +31,13 @@ import {
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
+	ConfirmExternalQuotePaymentSchema,
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
+	ExternalQuotePaymentProofUrlSchema,
+	GetExternalQuotePaymentProofUrlSchema,
+	RejectExternalQuotePaymentSchema,
+	SubmitExternalQuotePaymentSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
@@ -218,10 +223,7 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/meeting-documents",
-			summary:
-				"Link an uploaded file to the appointment during a live session (ENP, or the booking client on a consultation)",
-			description:
-				"The appointment's ENP may link a file while the meeting is in session. The booking client may also link a file they own, but only on a consultation that is in session; a notarisation stays ENP only.",
+			summary: "Link an uploaded file to the appointment during a live session (ENP only)",
 			tags: ["Appointments"],
 		})
 		.input(LinkMeetingDocumentInputSchema)
@@ -427,6 +429,46 @@ export const appointmentsContract = {
 		})
 		.input(CreateBookingQuotePaymentInputSchema)
 		.output(CreateBookingQuotePaymentResultSchema),
+
+	submitExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Client submits proof of a direct (GCash, Maya, bank) quote payment",
+			tags: ["Appointments"],
+		})
+		.input(SubmitExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	confirmExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/confirm",
+			summary: "ENP confirms the client's direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	rejectExternalQuotePayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/external-payment/reject",
+			summary: "ENP rejects the client's proof of a direct quote payment",
+			tags: ["Appointments"],
+		})
+		.input(RejectExternalQuotePaymentSchema)
+		.output(BookingQuotePaymentStatusSchema),
+
+	getExternalQuotePaymentProofUrl: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/booking-quote/external-payment/proof",
+			summary: "Short-lived URL to view the client's proof of payment",
+			tags: ["Appointments"],
+		})
+		.input(GetExternalQuotePaymentProofUrlSchema)
+		.output(ExternalQuotePaymentProofUrlSchema),
 
 	visaSrcIdentityLookup: oc
 		.route({

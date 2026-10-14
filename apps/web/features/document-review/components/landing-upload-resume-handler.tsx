@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { DEFAULT_CONSULTATION_DURATION_MINUTES, type UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useCreateDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
@@ -122,6 +123,9 @@ export function LandingUploadResumeHandler() {
 							typeof meta.durationMinutes === "number"
 								? meta.durationMinutes
 								: DEFAULT_CONSULTATION_DURATION_MINUTES,
+						legalSpecializations: meta.legalSpecializations ?? [],
+						// Accepted before the draft was saved; replayed, not re-asked.
+						disclaimerAccepted: meta.disclaimerAccepted === true,
 					}
 				: {}),
 		})
@@ -136,7 +140,7 @@ export function LandingUploadResumeHandler() {
 						meta.scheduledAtIso,
 						meta.durationMinutes
 					)}. A certified lawyer will confirm it with their quote.`
-				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+				: `Document uploaded. A certified notary will review it and contact you through ${brand.shortName}.`
 		)
 	}, [clearResumeQuery, createMutation])
 

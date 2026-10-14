@@ -2,6 +2,7 @@ import type { ComponentProps } from "react"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
 import { SidebarProvider } from "@/core/components/ui/sidebar"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 
@@ -53,7 +54,7 @@ describe("SidebarBrandLink", () => {
 			href: "/dashboard",
 			portalLabel: "Client Portal",
 		})
-		expect(screen.getByRole("link", { name: /NotarioPH/ })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: new RegExp(brand.shortName) })).toBeInTheDocument()
 		expect(screen.queryByText("Armando Law")).not.toBeInTheDocument()
 	})
 

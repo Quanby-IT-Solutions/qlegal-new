@@ -38,6 +38,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		appointmentPurpose: "notarization",
 		status: "pending",
 		proposedSlots: [],
+		legalSpecializations: [],
 		rejectionReason: null,
 		declineReason: null,
 		quoteSentAt: null,
@@ -148,5 +149,100 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Completed")).toBeInTheDocument()
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+	})
+
+	/**
+	 * A notary who turns an upload down writes a reason, and so does a client who turns down
+	 * a quote. Both are saved on the request; the upload then goes back to the open pool.
+	 * Until now the only callouts that read those fields were keyed to `rejected` and
+	 * `declined` — statuses the request no longer reaches — so the client saw an upload
+	 * sitting in "Awaiting notary" with no hint that anyone had looked at it, and the reason
+	 * lived only in an email.
+	 */
+	it("shows why an upload came back to the pool", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "open",
+					rejectionReason: "Please re-upload page 2 — it is unreadable.",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Returned to the notary pool")).toBeInTheDocument()
+		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
+	})
+
+	it("reads the reason off either field for the legacy terminal statuses", () => {
+		// Rows from before uploads returned to the pool carry their reason in whichever of
+		// the two columns the path of the day wrote to, and read as Cancelled either way.
+		const { unmount } = render(
+			<DocumentReviewCard
+				request={request({ status: "declined", declineReason: "Too expensive." })}
+			/>
+		)
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Too expensive.")).toBeInTheDocument()
+		expect(screen.queryByText("Quote declined")).not.toBeInTheDocument()
+		unmount()
+
+		render(
+			<DocumentReviewCard
+				request={request({ status: "rejected", rejectionReason: "Not a notarizable document." })}
+			/>
+		)
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
+		expect(screen.queryByText("Rejected")).not.toBeInTheDocument()
+	})
+
+	it("tells a client which service a request is for", () => {
+		// Consultations and notarizations share this card, and the word for which one it was
+		// only ever rendered on the notary's side — so a client's list showed two services
+		// that looked identical.
+		render(<DocumentReviewCard request={request({ appointmentPurpose: "consultation" })} />)
+
+		expect(screen.getByText("Consultation")).toBeInTheDocument()
+	})
+
+	/**
+	 * The open pool for a consultation is lawyers, not notaries — and nobody is approving an
+	 * upload, because a consultation can have no files at all. A client watching their
+	 * request sit there was told the wrong profession was looking at it.
+	 */
+	it("says a consultation is waiting on a lawyer", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ appointmentPurpose: "consultation", status: "open", files: [] })}
+			/>
+		)
+
+		expect(screen.getAllByText("Awaiting lawyer").length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/Shared with certified lawyers/).length).toBeGreaterThan(0)
+		expect(screen.queryByText(/certified notaries/)).not.toBeInTheDocument()
+	})
+
+	it("still says a notarization is waiting on a notary", () => {
+		render(<DocumentReviewCard request={request({ status: "open" })} />)
+
+		expect(screen.getAllByText("Awaiting notary").length).toBeGreaterThan(0)
+		expect(screen.getAllByText(/Shared with certified notaries/).length).toBeGreaterThan(0)
+	})
+
+	/**
+	 * The button opens the QChat sheet, and the sidebar, the nav and the page itself all call
+	 * that QChat. Calling it "Messages" here made it look like a different place.
+	 */
+	it("names the chat button after where it goes", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp
+				onMessageClient={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByRole("button", { name: "QChat" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Messages" })).not.toBeInTheDocument()
 	})
 })

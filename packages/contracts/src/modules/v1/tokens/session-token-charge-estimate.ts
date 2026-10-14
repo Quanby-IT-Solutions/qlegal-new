@@ -303,9 +303,10 @@ function estimateConsultationSessionTokenCharge(
 	}
 
 	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
-	// A consultation is never recorded and has no upload cap, so only time blocks are charged
-	// (recording and upload-limit inputs are ignored on purpose).
-	const totalTokens = timeTokens
+	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
+	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
+	const totalTokens =
+		timeTokens + recordingOptInQreditTotal(input) + uploadLimitQreditTotal(input.uploadLimitMb)
 
 	return {
 		expectedSessionSignerCount: CONSULTATION_SESSION_PARTICIPANT_COUNT,
@@ -316,7 +317,11 @@ function estimateConsultationSessionTokenCharge(
 		livekitTokens: 0,
 		kycTokens: 0,
 		totalTokens,
-		breakdown: buildConsultationTimeBlockBreakdown(input.durationMinutes),
+		breakdown: [
+			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
+			...recordingBreakdown,
+			...uploadBreakdown,
+		],
 		meetingTimeNote: null,
 	}
 }

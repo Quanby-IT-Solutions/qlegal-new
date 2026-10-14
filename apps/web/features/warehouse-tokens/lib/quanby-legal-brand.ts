@@ -1,7 +1,9 @@
+import { brand } from "@/core/brand/brand"
+
 /** Quanby Legal brand tokens for the Token Warehouse operator console only. */
 export const QUANBY_LEGAL_BRAND = {
-	name: "Quanby Legal",
-	logoAlt: "Quanby Legal",
+	name: brand.operator,
+	logoAlt: brand.operator,
 	logoSrc: "/partners/quanby-legal-logo.png",
 	siteUrl: "https://quanbylegal.com",
 	portalLabel: "Token Warehouse",

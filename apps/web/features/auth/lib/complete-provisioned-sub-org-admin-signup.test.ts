@@ -16,7 +16,6 @@ vi.mock("@/services/orpc/client", () => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
-	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "notarioph" } }),
 	authClient: {
 		signIn: {
 			email: mocks.signInEmail,
@@ -59,7 +58,6 @@ describe("completeProvisionedSubOrgAdminSignup", () => {
 		})
 		expect(mocks.signInEmail).toHaveBeenCalledWith({
 			email: "maria@firm.ph",
-			fetchOptions: { headers: { "x-qlegal-platform-id": "notarioph" } },
 			password: "password1",
 		})
 	})

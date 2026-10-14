@@ -19,6 +19,7 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
 import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
+import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -42,7 +43,8 @@ interface BookingQuotePaymentPanelProps {
 }
 
 /**
- * Quote settlement through the e-Snapped e-invoice. Wallet credit (from cancellations) is
+ * Quote settlement through the e-Snapped e-invoice, or directly to the ENP (GCash, Maya,
+ * bank transfer) with a client-uploaded proof the ENP confirms. Wallet credit (from cancellations) is
  * applied automatically by the server and shown here read-only.
  */
 export function BookingQuotePaymentPanel({
@@ -59,7 +61,8 @@ export function BookingQuotePaymentPanel({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice)
+	const externalPayment = status?.externalPayment ?? null
+	const einvoiceMode = !externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
@@ -129,9 +132,7 @@ export function BookingQuotePaymentPanel({
 	}, [appointmentId, onPaid, paid, queryClient, status])
 
 	if (!status && !statusQ.isError) {
-		return (
-			<EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
-		)
+		return <EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
 	}
 	if (statusQ.isError) {
 		return (
@@ -166,6 +167,7 @@ export function BookingQuotePaymentPanel({
 	if (paid) {
 		const paidWithSavedCredit = walletCreditPhp > 0 && walletCreditPhp >= totalFeePhp
 		const paidInvoiceRef = status?.einvoice?.referenceNo
+		const paidExternalRef = externalPayment?.referenceNo
 
 		return (
 			<div className="space-y-3">
@@ -191,6 +193,12 @@ export function BookingQuotePaymentPanel({
 						{paidInvoiceRef ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Paid through e-invoice {paidInvoiceRef}.
+							</p>
+						) : null}
+						{externalPayment ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Your notary confirmed your direct payment
+								{paidExternalRef ? ` (reference ${paidExternalRef})` : ""}.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -228,7 +236,13 @@ export function BookingQuotePaymentPanel({
 				<p className="text-foreground text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
 			) : null}
 
-			{einvoiceMode ? (
+			{externalPayment ? (
+				<ExternalPaymentPanel
+					appointmentId={appointmentId}
+					summary={externalPayment}
+					amountDuePhp={amountDuePhp}
+				/>
+			) : einvoiceMode ? (
 				<EinvoicePaymentStatus
 					einvoice={status?.einvoice}
 					amountDuePhp={amountDuePhp}

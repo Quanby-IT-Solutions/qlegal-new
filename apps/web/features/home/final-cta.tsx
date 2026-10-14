@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
@@ -36,7 +37,7 @@ export function FinalCTA({
 					transition={{ duration: 0.5 }}
 				>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
-						Protect your documents with NotarioPH by QLegal
+						Protect your documents with {brand.name}
 					</h2>
 					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						Verify identity, notarize online, and start a trusted workflow in minutes.

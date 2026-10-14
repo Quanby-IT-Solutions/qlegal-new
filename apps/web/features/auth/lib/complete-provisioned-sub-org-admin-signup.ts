@@ -1,4 +1,4 @@
-import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
+import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { isUserAlreadyExistsError } from "@/features/landing/lib/operator-landing-auth"
 
@@ -38,7 +38,6 @@ export async function completeProvisionedSubOrgAdminSignup(input: {
 	const signIn = await authClient.signIn.email({
 		email: input.email,
 		password: input.password,
-		fetchOptions: platformAuthFetchOptions(),
 	})
 	if (signIn.error) {
 		throw new Error(signIn.error.message || "Password set, but sign-in failed. Try signing in.")

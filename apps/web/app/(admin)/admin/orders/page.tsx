@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminPartnerOrdersContent } from "@/features/admin/components/admin-partner-orders-content"
 import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
@@ -19,7 +20,7 @@ export default async function AdminOrdersPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Orders"
-				description="Review Quanby Legal Order Form submissions from partner clients."
+				description={`Review ${brand.shortName} Order Form submissions from partner clients.`}
 			/>
 			<AdminPartnerOrdersContent />
 		</div>

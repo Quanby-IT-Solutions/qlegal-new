@@ -90,8 +90,8 @@ export function SubmitMonthlyNotarialBookDialog({
 				<div className="space-y-4 py-1">
 					{entryCount === 0 ? (
 						<p className="bg-muted/60 text-muted-foreground rounded-md border px-3 py-2 text-sm">
-							No notarial acts were recorded this month. An empty book will still be submitted so
-							no monthly book is skipped.
+							No notarial acts were recorded this month. An empty book will still be submitted so no
+							monthly book is skipped.
 						</p>
 					) : null}
 					{pendingSyncCount > 0 ? (
@@ -151,9 +151,7 @@ export function SubmitMonthlyNotarialBookDialog({
 					<Button
 						type="button"
 						onClick={() => void handleSubmit()}
-						disabled={
-							submitting || (destination === "scp" && pendingSyncCount > 0)
-						}
+						disabled={submitting || (destination === "scp" && pendingSyncCount > 0)}
 					>
 						{submitting ? (
 							<>

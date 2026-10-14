@@ -67,8 +67,8 @@ export function LedgerSignatureDialog({ open, onOpenChange }: LedgerSignatureDia
 				<DialogHeader>
 					<DialogTitle>ENP signature for the notarial register</DialogTitle>
 					<DialogDescription>
-						Printed in the &ldquo;ENP Digital Signature&rdquo; box of every exported notarial register
-						and the monthly book submitted to the Supreme Court.
+						Printed in the &ldquo;ENP Digital Signature&rdquo; box of every exported notarial
+						register and the monthly book submitted to the Supreme Court.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -80,7 +80,11 @@ export function LedgerSignatureDialog({ open, onOpenChange }: LedgerSignatureDia
 					<div className="space-y-2">
 						<div className="flex h-36 items-center justify-center rounded-md border bg-white p-3">
 							{/* eslint-disable-next-line @next/next/no-img-element -- data URL */}
-							<img src={saved} alt="Saved ENP signature" className="max-h-full max-w-full object-contain" />
+							<img
+								src={saved}
+								alt="Saved ENP signature"
+								className="max-h-full max-w-full object-contain"
+							/>
 						</div>
 						{signatureQ.data?.updatedAt ? (
 							<p className="text-muted-foreground text-xs">

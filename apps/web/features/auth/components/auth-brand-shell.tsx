@@ -13,22 +13,24 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
+import { brand as siteBrand } from "@/core/brand/brand"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
 import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
 import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 
 const AUTH_HOME_HREF = "/" as Route
-const NOTARIOPH_DARK = "/notarioph-logo.png?v=19"
+const WORDMARK_ON_DARK = brandAssets.wordmarkOnDark
 
 const BRAND_PILLARS = [
 	{
 		icon: SmartPhone01Icon,
 		label: "Digital",
 		title: "Modern notarization without boundaries.",
-		body: "NotarioPH by QLegal transforms traditional notarization into a seamless digital experience, making it easy to send, review, pay and notarize documents online, anytime, anywhere in the Philippines.",
+		body: `${siteBrand.name} transforms traditional notarization into a seamless digital experience, making it easy to send, review, pay and notarize documents online, anytime, anywhere in the Philippines.`,
 	},
 	{
 		icon: Shield01Icon,
@@ -40,7 +42,7 @@ const BRAND_PILLARS = [
 		icon: Certificate01Icon,
 		label: "Trusted",
 		title: "Built on legal integrity.",
-		body: "NotarioPH by QLegal combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology, delivering notarizations that are valid, binding, and trusted.",
+		body: `${siteBrand.name} combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology, delivering notarizations that are valid, binding, and trusted.`,
 	},
 ] as const
 
@@ -49,19 +51,19 @@ const QUANBY_PILLARS = [
 		icon: Shield01Icon,
 		label: "Secure",
 		title: "Operator-only token inventory.",
-		body: "The warehouse sits above NotarioPH by QLegal. Only Quanby Legal operators can stock, supply, and approve platform token transfers.",
+		body: `The warehouse sits above ${siteBrand.name}. Only ${siteBrand.operator} operators can stock, supply, and approve platform token transfers.`,
 	},
 	{
 		icon: Certificate01Icon,
 		label: "Trusted",
-		title: "Built for the NotarioPH by QLegal network.",
-		body: "Tokens supplied here become the NotarioPH by QLegal pool that firms allocate to their sub-organizations.",
+		title: `Built for the ${siteBrand.name} network.`,
+		body: `Tokens supplied here become the ${siteBrand.name} pool that firms allocate to their sub-organizations.`,
 	},
 	{
 		icon: SmartPhone01Icon,
 		label: "Controlled",
 		title: "Audited supply, not public access.",
-		body: "This console is reserved for Quanby Legal operators and is separate from ENP, client, and admin portals.",
+		body: `This console is reserved for ${siteBrand.operator} operators and is separate from ENP, client, and admin portals.`,
 	},
 ] as const
 
@@ -124,7 +126,7 @@ function BackToHomeLink({ brand }: { brand: "notarioph" | "quanby" }) {
 			className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-white/80 transition-colors hover:text-white sm:text-sm"
 		>
 			<HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" strokeWidth={2} />
-			Back to NotarioPH by QLegal
+			Back to {siteBrand.name}
 		</Link>
 	)
 }
@@ -260,12 +262,12 @@ function BrandAside({
 				<div className="space-y-1.5 [@media(min-height:740px)]:space-y-2">
 					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
 						{quanby
-							? "Quanby Legal token warehouse"
+							? `${siteBrand.operator} token warehouse`
 							: "Electronic notarization for the Philippines"}
 					</h2>
 					<p className="text-sm leading-relaxed text-white/85 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
 						{quanby
-							? "Stock platform inventory and supply tokens to NotarioPH by QLegal."
+							? `Stock platform inventory and supply tokens to ${siteBrand.name}.`
 							: "Court-compliant workflows for attorneys, ENPs, and clients."}
 					</p>
 				</div>
@@ -311,12 +313,12 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
-			aria-label="NotarioPH by QLegal home"
+			aria-label={`${siteBrand.name} home`}
 			className="inline-flex items-center"
 		>
 			<Image
-				src="/notarioph-logo-light.png?v=19"
-				alt="NotarioPH by QLegal"
+				src={brandAssets.wordmark}
+				alt={siteBrand.name}
 				width={180}
 				height={68}
 				priority
@@ -324,7 +326,7 @@ function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
 				className="h-10 w-auto object-contain sm:h-11 dark:hidden"
 			/>
 			<Image
-				src={NOTARIOPH_DARK}
+				src={WORDMARK_ON_DARK}
 				alt=""
 				width={180}
 				height={68}

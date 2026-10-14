@@ -1,5 +1,7 @@
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 export const ONBOARDING_STEP_LABEL: Record<UserProfile["onboardingStep"], string> = {
 	profile: "Get started",
 	client_profile: "Contact details",
@@ -51,7 +53,7 @@ export function onboardingCurrentSupportingCopy(
 	}
 	if (step === "certification_course") {
 		if (options?.lmsIntegration) {
-			return "Complete all modules and the Final Quiz on QLearn (Quanby Legal Enp Certification). When status is passed, QLegal syncs automatically."
+			return `Complete all modules and the Final Quiz on QLearn (${brand.shortName} Enp Certification). When status is passed, ${brand.shortName} syncs automatically.`
 		}
 		return "Work through the five modules (nine lessons), then take the multiple-choice certification exam."
 	}

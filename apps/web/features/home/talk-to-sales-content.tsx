@@ -31,6 +31,8 @@ import { orpcClient } from "@/services/orpc/client"
 
 import "@/features/home/landing-brand.css"
 
+import { brand } from "@/core/brand/brand"
+
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
 const TERMS_HREF = "/terms-of-use" as Route
@@ -73,10 +75,6 @@ const stagger = {
 }
 
 type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
-
-type FormValuesSubscriptionState = {
-	values: Record<string, unknown>
-}
 
 interface SalesLeadSubmitInput {
 	firstName: string
@@ -205,7 +203,7 @@ export function TalkToSalesContent() {
 						<span className="hidden sm:inline">Back</span>
 					</button>
 					<div className="bg-border hidden h-4 w-px sm:block" />
-					<Logo href={"/" as Route} text="NotarioPH by QLegal" size="sm" className="truncate" />
+					<Logo href={"/" as Route} text={brand.name} size="sm" className="truncate" />
 				</div>
 				<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 					<Link
@@ -215,7 +213,7 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get NotarioPH by QLegal
+						Get {brand.name}
 					</Link>
 					<div className="border-border/70 bg-muted/50 rounded-full border p-0.5">
 						<ThemeSwitcher />
@@ -242,8 +240,8 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore NotarioPH by QLegal demos,
-								enterprise plans, integrations and customized solutions.
+								requirements and our team will help you explore {brand.name} demos, enterprise
+								plans, integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
@@ -269,7 +267,7 @@ export function TalkToSalesContent() {
 								<motion.form
 									className="mt-8"
 									variants={shouldReduceMotion ? undefined : fadeUp}
-									onSubmit={(e: React.FormEvent<HTMLFormElement>) => {
+									onSubmit={e => {
 										e.preventDefault()
 										form.handleSubmit()
 									}}
@@ -475,44 +473,39 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe>
-											{(state: FormValuesSubscriptionState) => {
-												const isHelpDetailsRequired = state.values.helpTopic === "other"
-												return (
-													<form.Field
-														name="helpDetails"
-														children={field => {
-															const isInvalid =
-																field.state.meta.isTouched && !field.state.meta.isValid
-															return (
-																<Field data-invalid={isInvalid} className="gap-1.5">
-																	<FieldLabel
-																		htmlFor={field.name}
-																		className="text-xs font-semibold"
-																	>
-																		{isHelpDetailsRequired
-																			? "Tell us how we can help*"
-																			: "Tell us more (optional)"}
-																	</FieldLabel>
-																	<Textarea
-																		id={field.name}
-																		name={field.name}
-																		value={field.state.value}
-																		onBlur={field.handleBlur}
-																		onChange={e => field.handleChange(e.target.value)}
-																		aria-invalid={isInvalid}
-																		disabled={isSubmitting}
-																		placeholder="Describe your needs, timeline, or any questions…"
-																		rows={4}
-																		className="bg-background border-input dark:placeholder:text-muted-foreground min-h-24 w-full dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:bg-[var(--brand-midnight-elevated)]"
-																	/>
-																	{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-																</Field>
-															)
-														}}
-													/>
-												)
-											}}
+										<form.Subscribe selector={state => state.values.helpTopic}>
+											{helpTopic => (
+												<form.Field
+													name="helpDetails"
+													children={field => {
+														const isInvalid =
+															field.state.meta.isTouched && !field.state.meta.isValid
+														const isRequired = helpTopic === "other"
+														return (
+															<Field data-invalid={isInvalid} className="gap-1.5">
+																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																	{isRequired
+																		? "Tell us how we can help*"
+																		: "Tell us more (optional)"}
+																</FieldLabel>
+																<Textarea
+																	id={field.name}
+																	name={field.name}
+																	value={field.state.value}
+																	onBlur={field.handleBlur}
+																	onChange={e => field.handleChange(e.target.value)}
+																	aria-invalid={isInvalid}
+																	disabled={isSubmitting}
+																	placeholder="Describe your needs, timeline, or any questions…"
+																	rows={4}
+																	className="bg-background border-input dark:placeholder:text-muted-foreground min-h-24 w-full dark:border-[color-mix(in_srgb,var(--brand-royal)_28%,var(--brand-midnight-elevated))] dark:bg-[var(--brand-midnight-elevated)]"
+																/>
+																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+															</Field>
+														)
+													}}
+												/>
+											)}
 										</form.Subscribe>
 
 										<form.Field
@@ -544,9 +537,7 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																		event.stopPropagation()
-																	}
+																	onClick={event => event.stopPropagation()}
 																>
 																	Terms of Use
 																</Link>
@@ -556,9 +547,7 @@ export function TalkToSalesContent() {
 																	target="_blank"
 																	rel="noopener noreferrer"
 																	className="text-primary underline underline-offset-2"
-																	onClick={(event: React.MouseEvent<HTMLAnchorElement>) =>
-																		event.stopPropagation()
-																	}
+																	onClick={event => event.stopPropagation()}
 																>
 																	Privacy Policy
 																</Link>
@@ -573,11 +562,11 @@ export function TalkToSalesContent() {
 											}}
 										/>
 
-										<form.Subscribe>
-											{(state: FormValuesSubscriptionState) => (
+										<form.Subscribe selector={state => state.values.acceptedTerms}>
+											{acceptedTerms => (
 												<Button
 													type="submit"
-													disabled={isSubmitting || state.values.acceptedTerms !== true}
+													disabled={isSubmitting || !acceptedTerms}
 													className="bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
 												>
 													{isSubmitting ? "Submitting…" : "Submit"}
@@ -610,7 +599,7 @@ export function TalkToSalesContent() {
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
 						<p className="max-w-sm text-sm leading-relaxed text-white/90">
-							Talk with NotarioPH by QLegal about enterprise notarization, ENP workflows, and secure
+							Talk with {brand.name} about enterprise notarization, ENP workflows, and secure
 							integrations for your organization.
 						</p>
 					</div>

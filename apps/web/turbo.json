@@ -4,7 +4,8 @@
 	"tasks": {
 		"build": {
 			"dependsOn": ["^build"],
-			"outputs": [".next/**", "!.next/cache/**", "next-env.d.ts"]
+			"outputs": [".next/**", "!.next/cache/**", "next-env.d.ts"],
+			"env": ["NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID"]
 		},
 		"dev": {
 			"persistent": true

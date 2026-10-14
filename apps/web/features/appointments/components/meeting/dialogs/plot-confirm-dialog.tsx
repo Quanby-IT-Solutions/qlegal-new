@@ -48,8 +48,8 @@ export function PlotConfirmDialog({
 						<strong>Send</strong> in Blockchain?
 						<br />
 						<br />
-						Choose <strong>No</strong> if you closed the plotter early — signers will not be able
-						to sign until you open Plot Signature Fields again and send the document.
+						Choose <strong>No</strong> if you closed the plotter early — signers will not be able to
+						sign until you open Plot Signature Fields again and send the document.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>

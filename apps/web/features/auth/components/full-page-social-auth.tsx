@@ -7,8 +7,9 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
 import { getApiUrl } from "@/core/lib/utils"
-import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
+import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
@@ -137,7 +138,6 @@ export function FullPageSocialAuth({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),
 				errorCallbackURL: getOAuthErrorUrl(),
-				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (result?.error) {
 				setErrorDetails(
@@ -165,18 +165,17 @@ export function FullPageSocialAuth({
 	const dialogTitle = isLogin ? "Nice to see you again." : "Create your account"
 	const dialogSubtitle = isLogin ? (
 		<>
-			Sign in to your{" "}
 			<Link
 				href={AUTH_HOME_HREF}
-				aria-label="Go to QLegal home"
+				aria-label={`Go to ${brand.shortName} home`}
 				className="text-primary font-medium hover:underline"
 			>
-				QLegal
+				{brand.name}
 			</Link>{" "}
 			account.
 		</>
 	) : (
-		"Create a free NotarioPH by QLegal account to get started with digital notarization."
+		`Create a free ${brand.name} account to get started with digital notarization.`
 	)
 
 	return (

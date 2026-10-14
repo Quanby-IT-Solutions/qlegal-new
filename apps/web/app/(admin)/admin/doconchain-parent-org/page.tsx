@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { brand } from "@/core/brand/brand"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminDoconchainParentOrgSyncContent } from "@/features/admin/components/admin-doconchain-parent-org-sync-content"
 import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
@@ -18,7 +19,7 @@ export default async function AdminDoconchainParentOrgPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Document Vault sync"
-				description="Super-admin backfill: auto-join QLegal users into the configured Document Vault parent organization."
+				description={`Super-admin backfill: auto-join ${brand.shortName} users into the configured Document Vault parent organization.`}
 			/>
 			<AdminDoconchainParentOrgSyncContent />
 		</div>

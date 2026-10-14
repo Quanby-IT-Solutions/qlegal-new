@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { brand } from "@/core/brand/brand"
+
 import { FAQ } from "./faq"
 
 vi.mock("motion/react", async importOriginal => {
@@ -16,7 +18,7 @@ describe("FAQ", () => {
 		expect(screen.getByRole("heading", { name: "Frequently Asked Questions" })).toBeInTheDocument()
 		expect(screen.getByRole("searchbox", { name: "Search FAQs" })).toBeInTheDocument()
 		expect(screen.getByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true")
-		expect(screen.getByRole("button", { name: "What is NotarioPH by QLegal?" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: `What is ${brand.name}?` })).toBeInTheDocument()
 	})
 
 	it("switches categories and shows matching questions", async () => {
@@ -36,10 +38,8 @@ describe("FAQ", () => {
 
 		await user.type(screen.getByRole("searchbox", { name: "Search FAQs" }), "24/7")
 		expect(
-			screen.getByRole("button", { name: "Is NotarioPH by QLegal available 24/7?" })
+			screen.getByRole("button", { name: `Is ${brand.name} available 24/7?` })
 		).toBeInTheDocument()
-		expect(
-			screen.queryByRole("button", { name: "What is NotarioPH by QLegal?" })
-		).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: `What is ${brand.name}?` })).not.toBeInTheDocument()
 	})
 })

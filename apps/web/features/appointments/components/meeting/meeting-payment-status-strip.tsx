@@ -46,14 +46,11 @@ export function MeetingPaymentStatusStrip({
 					{role === "enp" ? (
 						creditPaid ? (
 							<>
-								Client payment received ({formatPhp(creditAppliedPhp)} credit applied). Complete the
-								remaining notarization steps before ending the session.
+								Client payment received ({formatPhp(creditAppliedPhp)} credit applied). You can end
+								the session when ready.
 							</>
 						) : (
-							<>
-								Client payment received. Complete the remaining notarization steps before ending the
-								session.
-							</>
+							<>Client payment received. You can end the session when ready.</>
 						)
 					) : creditPaid ? (
 						<>Payment complete ({formatPhp(creditAppliedPhp)} credit applied).</>

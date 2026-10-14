@@ -12,6 +12,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -52,6 +53,7 @@ import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
 import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
+import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { EsnappedAccountCard } from "./esnapped-account-card"
@@ -574,7 +576,7 @@ export function ProfilePageContent({
 												profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
 											if (
 												!window.confirm(
-													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`
+													`Leave ${orgName}? You will return to the general ${brand.shortName} client experience. Your past documents and appointments stay on your account.`
 												)
 											) {
 												return
@@ -1167,6 +1169,7 @@ export function ProfilePageContent({
 						savedTin={profile.tin ?? null}
 					/>
 				}
+				qreditsPaymentCard={<EnpQreditsBankTransferCard />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}

@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import { TOKEN_PHP_PER_TOKEN, type AdminDoconchainSubOrg } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -117,7 +118,7 @@ export function AdminTokenAllocationsContent() {
 	async function resolveQlegalSubOrgId(firm: FirmOption): Promise<string> {
 		if (firm.qlegalSubOrgId) return firm.qlegalSubOrgId
 		if (!firm.doconchain) {
-			throw new Error("This firm is missing a QLegal workspace link")
+			throw new Error(`This firm is missing a ${brand.shortName} workspace link`)
 		}
 		const ensured = await ensureInviteM.mutateAsync({
 			subOrganizationUuid: firm.doconchain.uuid,
@@ -126,7 +127,9 @@ export function AdminTokenAllocationsContent() {
 		})
 		const linkedId = ensured.qlegalSubOrgId?.trim()
 		if (!linkedId) {
-			throw new Error("Could not provision a QLegal firm wallet for this sub-organization")
+			throw new Error(
+				`Could not provision a ${brand.shortName} firm wallet for this sub-organization`
+			)
 		}
 		return linkedId
 	}
@@ -137,9 +140,10 @@ export function AdminTokenAllocationsContent() {
 				<CardHeader>
 					<CardTitle>Credit firm Qredits</CardTitle>
 					<CardDescription>
-						After confirming an offline bank transfer to Quanby, credit Qredits from the NotarioPH
-						by QLegal inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per Qredit reference
-						rate).
+						After confirming an offline bank transfer to Quanby, credit Qredits from the{" "}
+						{brand.shortName}
+						by {brand.shortName} inventory to that firm ({formatPhp(TOKEN_PHP_PER_TOKEN)} per Qredit
+						reference rate).
 					</CardDescription>
 				</CardHeader>
 				<CardContent>

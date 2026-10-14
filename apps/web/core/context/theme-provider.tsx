@@ -4,10 +4,6 @@ import { createContext, useCallback, useContext, type ReactNode } from "react"
 import { ThemeProvider as NextThemesProvider, useTheme, type ThemeProviderProps } from "next-themes"
 import { flushSync } from "react-dom"
 
-type AppThemeProviderProps = ThemeProviderProps & {
-	children: ReactNode
-}
-
 type ThemeTransitionContextValue = {
 	setThemeWithTransition: (theme: string) => void
 }
@@ -121,7 +117,7 @@ export function useThemeTransition() {
 	}
 }
 
-export function ThemeProvider({ children, ...props }: AppThemeProviderProps) {
+export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
 	return (
 		<NextThemesProvider {...props}>
 			<ThemeTransitionBridge>{children}</ThemeTransitionBridge>

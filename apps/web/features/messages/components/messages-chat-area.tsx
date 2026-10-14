@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -48,6 +49,7 @@ import { DmMessageAttachment } from "@/features/messages/components/dm-message-a
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
@@ -207,6 +209,25 @@ export function MessagesChatArea() {
 		setPendingFile(file)
 	}
 
+	/**
+	 * Paste a screenshot straight into the thread, the way every chat app works.
+	 *
+	 * Attaching one otherwise means saving it to disk first, finding it in a file picker,
+	 * and leaving behind a file nobody wanted.
+	 */
+	function handlePasteAttachment(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+		const file = pastedImageFile(event.clipboardData, new Date())
+		if (!file) return
+
+		event.preventDefault()
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
+			return
+		}
+		setPendingFile(file)
+	}
+
 	function clearPendingFile() {
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
@@ -287,7 +308,7 @@ export function MessagesChatArea() {
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
 						{isQuanbyLegalChat
-							? "Automated notices from Quanby Legal"
+							? `Automated notices from ${brand.shortName}`
 							: peerSupportTag
 								? peerSupportTag
 								: isPeerTyping
@@ -471,6 +492,7 @@ export function MessagesChatArea() {
 							<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
 						</Button>
 						<Textarea
+							onPaste={handlePasteAttachment}
 							placeholder="Type a message…"
 							value={draft}
 							maxLength={DM_MESSAGE_MAX_LENGTH}

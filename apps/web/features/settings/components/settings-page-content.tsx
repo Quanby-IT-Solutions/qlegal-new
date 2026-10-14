@@ -21,6 +21,7 @@ import { toast } from "sonner"
 import { getPasswordPolicyError } from "@repo/auth/password-policy"
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -460,7 +461,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Account</CardTitle>
 							<CardDescription>
-								Update how your name and contact details appear across Quanby Legal.
+								Update how your name and contact details appear across {brand.shortName}.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -836,7 +837,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how Quanby Legal looks on this device. Your preference is saved locally.
+								Choose how {brand.shortName} looks on this device. Your preference is saved locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">

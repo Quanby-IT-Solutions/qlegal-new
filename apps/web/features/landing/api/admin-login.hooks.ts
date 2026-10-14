@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { getApiUrl } from "@/core/lib/utils"
-import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
+import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { ADMIN_LANDING_EMAIL, resolveAdminLandingEmail } from "@/features/landing/lib/admin-login"
@@ -32,7 +32,6 @@ export function useAdminLandingLoginMutation() {
 			const signIn = await authClient.signIn.email({
 				email,
 				password: input.password,
-				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (!signIn.error) {
 				if (email === ADMIN_LANDING_EMAIL) {
@@ -45,18 +44,13 @@ export function useAdminLandingLoginMutation() {
 				email,
 				password: input.password,
 				name: "Electronic Notary Administrator",
-				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (signUp.error) {
 				throw operatorLandingAuthError(signIn.error, signUp.error, "Failed to sign in as admin")
 			}
 
 			await prepareFreshAuthSignIn()
-			const retry = await authClient.signIn.email({
-				email,
-				password: input.password,
-				fetchOptions: platformAuthFetchOptions(),
-			})
+			const retry = await authClient.signIn.email({ email, password: input.password })
 			if (retry.error) {
 				throw new Error(retry.error.message || "Admin account created but sign-in failed")
 			}

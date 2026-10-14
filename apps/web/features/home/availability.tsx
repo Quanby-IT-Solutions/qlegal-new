@@ -3,6 +3,7 @@
 import { Calendar03Icon, Clock01Icon, GlobeIcon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
@@ -57,8 +58,7 @@ export function Availability() {
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
 						When you are finalizing a transaction, filing a legal document, or meeting a critical
-						deadline - NotarioPH by QLegal gives you secure access to on demand electronic
-						notarization.
+						deadline - {brand.name} gives you secure access to on demand electronic notarization.
 					</p>
 				</MotionEffect>
 

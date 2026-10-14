@@ -181,7 +181,7 @@ export function MeetingPaymentBrandPicker({
 			className="border-foreground/15 overflow-hidden rounded-md border"
 		>
 			<CollapsibleTrigger
-				className="hover:bg-muted/40 group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
+				className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
 				aria-label="Toggle payment methods"
 			>
 				<div className="min-w-0 flex-1">
@@ -201,7 +201,7 @@ export function MeetingPaymentBrandPicker({
 				<HugeiconsIcon
 					icon={ArrowDown01Icon}
 					strokeWidth={2}
-					className="text-muted-foreground group-data-panel-open:rotate-180 size-4 shrink-0 transition-transform duration-200"
+					className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
 				/>
 			</CollapsibleTrigger>
 			<CollapsibleContent>
@@ -348,13 +348,13 @@ export function MeetingPaymentPanel({
 				<CardTitle className="text-sm">Pay session fees</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">
 					{paid
-						? "Payment received. The notary can end after the remaining session steps are complete."
+						? "Payment received. The notary can end the session."
 						: isEnp
 							? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
 							: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pb-4 pt-0">
+			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
 				{status?.breakdown ? (
 					<div className="space-y-2">
 						<div className="flex items-center justify-between gap-2">

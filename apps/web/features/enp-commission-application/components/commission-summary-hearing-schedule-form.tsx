@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import type { EnpCommissionApplication } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/core/components/ui/field"
@@ -107,7 +108,7 @@ export function CommissionSummaryHearingScheduleForm({
 			toast.success(
 				hearing.scheduledAt
 					? "Virtual summary hearing updated."
-					: "Virtual summary hearing scheduled. A secure QLegal meeting room was created."
+					: `Virtual summary hearing scheduled. A secure ${brand.shortName} meeting room was created.`
 			)
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not schedule hearing")
@@ -119,9 +120,9 @@ export function CommissionSummaryHearingScheduleForm({
 			<CardHeader>
 				<CardTitle className="text-base">Virtual summary hearing</CardTitle>
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					Schedule a QLegal encrypted videoconference with the applicant under A.M. No. 20-12-01-SC.
-					You will host the hearing from the session lobby; the ENP completes liveness and location
-					checks before joining.
+					Schedule a {brand.shortName} encrypted videoconference with the applicant under A.M. No.
+					20-12-01-SC. You will host the hearing from the session lobby; the ENP completes liveness
+					and location checks before joining.
 				</p>
 			</CardHeader>
 			<CardContent className="space-y-4">

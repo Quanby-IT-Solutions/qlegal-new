@@ -1,3 +1,4 @@
+import { brand } from "@/core/brand/brand"
 import { faqCategories, faqs } from "@/features/home/lib/faq-content"
 
 describe("FAQ content", () => {
@@ -13,7 +14,7 @@ describe("FAQ content", () => {
 	})
 
 	it("includes the core NotarioPH overview question", () => {
-		const faq = faqs.find(entry => entry.question === "What is NotarioPH by QLegal?")
+		const faq = faqs.find(entry => entry.question === `What is ${brand.name}?`)
 		expect(faq?.category).toBe("General Information")
 		expect(faq?.blocks[0]).toMatchObject({
 			type: "p",

@@ -10,6 +10,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -29,13 +30,12 @@ const pillars = [
 	{
 		icon: UserCheck01Icon,
 		title: "Built for High-Volume Notarization",
-		description:
-			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, NotarioPH by QLegal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
+		description: `Whether you're an ENP handling daily transactions or an organization processing thousands of documents, ${brand.name} gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.`,
 		ctas: [
 			{ href: "/talk-to-sales", label: "Request an Enterprise Demo", external: true },
 			{
 				href: "/register/business",
-				label: "Explore NotarioPH by QLegal for Enterprise",
+				label: `Explore ${brand.name} for Enterprise`,
 				external: true,
 			},
 		],
@@ -43,8 +43,7 @@ const pillars = [
 	{
 		icon: FileValidationIcon,
 		title: "Enterprise-Ready Integration",
-		description:
-			"Connect NotarioPH by QLegal with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
+		description: `Connect ${brand.name} with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.`,
 		ctas: [{ href: "/talk-to-sales", label: "Talk to Our API Team", external: true }],
 	},
 ]
@@ -67,7 +66,7 @@ export function Problem() {
 					className="lg:sticky lg:top-28 lg:self-start"
 				>
 					<p className="text-xs font-semibold tracking-[0.22em] text-[var(--brand-red)] uppercase">
-						NotarioPH by QLegal certainty
+						{brand.name} certainty
 					</p>
 					<h2
 						id="pillars-title"

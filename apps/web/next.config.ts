@@ -65,7 +65,6 @@ const config: NextConfig = {
 			{ source: "/api/v1/docs", destination: "/404" },
 			{ source: "/api/v1/spec.json", destination: "/404" },
 			{ source: "/api/v1/internal/:path*", destination: "/404" },
-			{ source: "/api/v1/auth/:path*", destination: "/api-auth/v1/:path*" },
 			{ source: "/api/:path*", destination: `${backend}/api/:path*` },
 			{ source: "/socket.io", destination: `${backend}/socket.io` },
 			{ source: "/socket.io/:path*", destination: `${backend}/socket.io/:path*` },

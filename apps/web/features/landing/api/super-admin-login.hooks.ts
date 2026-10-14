@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { getApiUrl } from "@/core/lib/utils"
-import { authClient, platformAuthFetchOptions } from "@/services/better-auth/auth-client"
+import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { operatorLandingAuthError } from "@/features/landing/lib/operator-landing-auth"
@@ -35,7 +35,6 @@ export function useSuperAdminLandingLoginMutation() {
 			const signIn = await authClient.signIn.email({
 				email,
 				password: input.password,
-				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (!signIn.error) {
 				if (email === SUPER_ADMIN_LANDING_EMAIL) {
@@ -48,7 +47,6 @@ export function useSuperAdminLandingLoginMutation() {
 				email,
 				password: input.password,
 				name: "Super Admin",
-				fetchOptions: platformAuthFetchOptions(),
 			})
 			if (signUp.error) {
 				throw operatorLandingAuthError(
@@ -59,11 +57,7 @@ export function useSuperAdminLandingLoginMutation() {
 			}
 
 			await prepareFreshAuthSignIn()
-			const retry = await authClient.signIn.email({
-				email,
-				password: input.password,
-				fetchOptions: platformAuthFetchOptions(),
-			})
+			const retry = await authClient.signIn.email({ email, password: input.password })
 			if (retry.error) {
 				throw new Error(retry.error.message || "Super admin account created but sign-in failed")
 			}

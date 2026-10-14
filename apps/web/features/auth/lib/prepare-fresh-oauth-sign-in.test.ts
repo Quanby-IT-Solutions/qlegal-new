@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
-	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "notarioph" } }),
 	authClient: {
 		signOut: mocks.signOut,
 		$store: {

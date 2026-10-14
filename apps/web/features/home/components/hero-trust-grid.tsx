@@ -6,28 +6,29 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 const trustItems = [
 	{
 		icon: CourtHouseIcon,
-		title: "Supreme Court-accredited ENP",
-		subtitle: "Compliant electronic notarization",
+		title: `Supreme Court Accredited ${brand.shortName} ENF & ENPs`,
+		subtitle: "SCP compliant electronic notarization facility & electronic notaries public",
 	},
 	{
 		icon: UserGroupIcon,
-		title: "Verified ENPs",
-		subtitle: "Licensed and commissioned",
+		title: "Legally Valid, Secured & Tamper Proof",
+		subtitle: "Same legal effect as traditional notarization, with blockchain-secured records.",
 	},
 	{
 		icon: SecurityCheckIcon,
-		title: "Secure identity verification",
-		subtitle: "Your identity, our priority",
+		title: "Bigger Savings & Less Hassle",
+		subtitle: "Avoid unnecessary travel, printing, courier costs, and repeated visits.",
 	},
 	{
 		icon: File01Icon,
-		title: "Digital records & verification",
-		subtitle: "Tamper-evident and secure",
+		title: "Accessible Online Anywhere & Anytime",
+		subtitle: "Book an ENP anytime & have your documents notarized",
 	},
 ] as const
 

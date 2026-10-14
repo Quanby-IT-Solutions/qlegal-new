@@ -1,11 +1,25 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+
+import { brand } from "@/core/brand/brand"
 
 import { Footer } from "./footer"
 
 describe("Footer", () => {
 	it("renders the simplified footer nav, address, and legal links", () => {
 		render(<Footer />)
+
+		const exploreLinks = within(screen.getByRole("navigation", { name: "Explore" })).getAllByRole(
+			"link"
+		)
+		expect(exploreLinks.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+			["Book Consultation", "/consultation"],
+			["Upcoming Events", "/#upcoming-events"],
+			["Services", "/#services"],
+			["How It Works", "/#how-it-works"],
+			["Notarization Options", "/#notarize-options"],
+			["Frequently Asked Questions", "/#faqs"],
+		])
 
 		expect(screen.getByRole("link", { name: "Services" })).toHaveAttribute("href", "/#services")
 		expect(screen.getByRole("link", { name: "Frequently Asked Questions" })).toHaveAttribute(
@@ -24,7 +38,7 @@ describe("Footer", () => {
 			screen.getByText(/DPO\/DPS registration under the Data Privacy Act of 2012/i)
 		).toBeInTheDocument()
 		expect(
-			screen.getByText(/© 2026 NotarioPH by QLegal\. All rights reserved\./i)
+			screen.getByText(new RegExp(`© 2026 ${brand.name}\. All rights reserved\.`, "i"))
 		).toBeInTheDocument()
 		expect(
 			screen.getAllByRole("button", { name: /View National Privacy Commission/i })

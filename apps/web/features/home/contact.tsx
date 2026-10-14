@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { canUseGoogleMapsUi } from "@/core/lib/browser-capabilities"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -37,7 +38,7 @@ const socialChannels = [
 		id: "facebook-quanby-legal",
 		icon: BubbleChatIcon,
 		label: "Facebook",
-		title: "Quanby Legal",
+		title: brand.operator,
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 	},
 	{
@@ -179,7 +180,7 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": "Quanby Solutions Inc.",
-	"alternateName": "Quanby Legal",
+	"alternateName": brand.operator,
 	"email": email.title,
 	"sameAs": socialChannels.map(item => item.href),
 	"contactPoint": offices.map(office => ({
@@ -221,7 +222,7 @@ export function Contact() {
 					<p className="text-muted-foreground mt-4 text-lg">
 						Wether youre an individual looking to notarize a document, a business seeking a smarter
 						way to manage notarization or an organization interested in enterprise solutions
-						integrations, NotarioPH by QLegal is here to help.
+						integrations, {brand.name} is here to help.
 					</p>
 					<a
 						href={email.href}

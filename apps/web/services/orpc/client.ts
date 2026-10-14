@@ -5,10 +5,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 import { v1Contract } from "@repo/contracts"
 
 import { getMockScenarioHeader } from "@/core/lib/mock-scenario-header"
-import { applyPlatformHeader } from "@/core/lib/platform-id"
 import { env } from "@/env"
-
-import { handlePlatformSessionRecoveryResponse } from "./platform-session-recovery"
 
 export function createOrpcLink(options?: {
 	getCookieHeader?: () => string | undefined | Promise<string | undefined>
@@ -18,15 +15,12 @@ export function createOrpcLink(options?: {
 		fetch: async (url, init) => {
 			const base = (init ?? {}) as RequestInit
 			const headers = new Headers(base.headers)
-			applyPlatformHeader(headers)
 			const cookie = await Promise.resolve(options?.getCookieHeader?.())
 			if (cookie) headers.set("cookie", cookie)
 			const mock = getMockScenarioHeader()
 			if (mock) headers.set("X-Mock-Scenario", mock)
 			// Cross-origin (e.g. web :3001 → API :3000): session cookies only flow when credentials are included.
-			const response = await fetch(url, { ...base, headers, credentials: "include" })
-			handlePlatformSessionRecoveryResponse(response)
-			return response
+			return fetch(url, { ...base, headers, credentials: "include" })
 		},
 	})
 }

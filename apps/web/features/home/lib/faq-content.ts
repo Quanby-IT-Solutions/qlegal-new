@@ -1,3 +1,5 @@
+import { brand } from "@/core/brand/brand"
+
 export const faqCategories = [
 	"General Information",
 	"Electronic Notarization",
@@ -48,27 +50,27 @@ export const faqs: FaqEntry[] = [
 	// General Information
 	{
 		category: "General Information",
-		question: "What is NotarioPH by QLegal?",
+		question: `What is ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through QLegal’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.",
+				text: `${brand.name} is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through ${brand.shortName}’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.`,
 			},
 		],
 	},
 	{
 		category: "General Information",
-		question: "Who can use NotarioPH by QLegal?",
+		question: `Who can use ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.",
+				text: `${brand.name} is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.`,
 			},
 		],
 	},
 	{
 		category: "General Information",
-		question: "Do I need an account to use NotarioPH by QLegal?",
+		question: `Do I need an account to use ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
@@ -78,11 +80,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "General Information",
-		question: "Is creating a NotarioPH by QLegal account free?",
+		question: `Is creating a ${brand.name} account free?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Creating and activating your NotarioPH by QLegal account is free. You only pay when you use paid notarial services, with fees clearly quoted by the Electronic Notaries Public (ENP) before you proceed.",
+				text: `Yes. Creating and activating your ${brand.name} account is free. You only pay when you use paid notarial services, with fees clearly quoted by the Electronic Notaries Public (ENP) before you proceed.`,
 			},
 		],
 	},
@@ -92,27 +94,27 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Create your NotarioPH by QLegal account using your basic information. Verify your email or contact details, then complete the required identity verification (KYC) to securely access electronic notarization services.",
+				text: `Create your ${brand.name} account using your basic information. Verify your email or contact details, then complete the required identity verification (KYC) to securely access electronic notarization services.`,
 			},
 		],
 	},
 	{
 		category: "General Information",
-		question: "What devices can I use to access NotarioPH by QLegal?",
+		question: `What devices can I use to access ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Access NotarioPH by QLegal anytime, anywhere from your desktop, laptop, tablet, or smartphone. Enjoy a seamless and secure notarization experience across all your devices.",
+				text: `Access ${brand.name} anytime, anywhere from your desktop, laptop, tablet, or smartphone. Enjoy a seamless and secure notarization experience across all your devices.`,
 			},
 		],
 	},
 	{
 		category: "General Information",
-		question: "Is NotarioPH by QLegal available 24/7?",
+		question: `Is ${brand.name} available 24/7?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal is available anytime, anywhere, so you can start your notarization request whenever it’s convenient for you. Your notarization session will then be scheduled with an available participating ENP.",
+				text: `Yes. ${brand.name} is available anytime, anywhere, so you can start your notarization request whenever it’s convenient for you. Your notarization session will then be scheduled with an available participating ENP.`,
 			},
 		],
 	},
@@ -167,11 +169,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question: "How do I get a document notarized through NotarioPH by QLegal?",
+		question: `How do I get a document notarized through ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Create or log in to your NotarioPH by QLegal account, upload your document, and choose In-Person Electronic Notarization (IEN) or Remote Electronic Notarization (REN). Submit your request, complete the required identity verification and payment, and your selected or assigned Electronic Notary Public (ENP) will review your documents and guide you through the notarization process.",
+				text: `Create or log in to your ${brand.name} account, upload your document, and choose In-Person Electronic Notarization (IEN) or Remote Electronic Notarization (REN). Submit your request, complete the required identity verification and payment, and your selected or assigned Electronic Notary Public (ENP) will review your documents and guide you through the notarization process.`,
 			},
 		],
 	},
@@ -251,7 +253,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Each witness must have their own NotarioPH by QLegal account. Witnesses cannot use the principal’s account or share the principal’s device for the same videoconference session. This is because the ENF must independently verify the identity and credentials of every participant before the notarial act is performed.",
+				text: `Each witness must have their own ${brand.name} account. Witnesses cannot use the principal’s account or share the principal’s device for the same videoconference session. This is because the ENF must independently verify the identity and credentials of every participant before the notarial act is performed.`,
 			},
 			{
 				type: "p",
@@ -261,7 +263,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question: "Can a witness use the principal’s NotarioPH by QLegal account or device?",
+		question: `Can a witness use the principal’s ${brand.name} account or device?`,
 		blocks: [
 			{
 				type: "p",
@@ -285,7 +287,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. You may request to reschedule your notarization session through NotarioPH by QLegal, subject to the availability of your selected ENP and applicable scheduling or rescheduling policies.",
+				text: `Yes. You may request to reschedule your notarization session through ${brand.name}, subject to the availability of your selected ENP and applicable scheduling or rescheduling policies.`,
 			},
 		],
 	},
@@ -338,8 +340,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question:
-			"Can I upload multiple documents or use batch eNotarization with NotarioPH by QLegal?",
+		question: `Can I upload multiple documents or use batch eNotarization with ${brand.name}?`,
 		blocks: [
 			{
 				type: "p",
@@ -369,11 +370,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Legal Compliance",
-		question: "How does NotarioPH by QLegal verify my identity?",
+		question: `How does ${brand.name} verify my identity?`,
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal uses KYC, document verification, liveness detection, and other security controls to support the identity-verification process. However, technology is not the final authority. The ENP is.",
+				text: `${brand.name} uses KYC, document verification, liveness detection, and other security controls to support the identity-verification process. However, technology is not the final authority. The ENP is.`,
 			},
 			{
 				type: "p",
@@ -381,7 +382,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "NotarioPH by QLegal combines trusted professionals with secure technology to create a scalable model of decentralized digital trust enabling people and organizations to verify, transact, and notarize securely and confidently in the digital economy.",
+				text: `${brand.name} combines trusted professionals with secure technology to create a scalable model of decentralized digital trust enabling people and organizations to verify, transact, and notarize securely and confidently in the digital economy.`,
 			},
 		],
 	},
@@ -405,7 +406,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal uses encryption, secure access controls, identity verification, audit trails, and other security safeguards designed to protect your documents and personal information throughout the notarization process.",
+				text: `${brand.name} uses encryption, secure access controls, identity verification, audit trails, and other security safeguards designed to protect your documents and personal information throughout the notarization process.`,
 			},
 			{
 				type: "p",
@@ -419,7 +420,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal uses digital notarial seals and tamper-evident records, including blockchain-based security controls, to help protect the integrity, authenticity, and traceability of electronically notarized documents.",
+				text: `Yes. ${brand.name} uses digital notarial seals and tamper-evident records, including blockchain-based security controls, to help protect the integrity, authenticity, and traceability of electronically notarized documents.`,
 			},
 			{
 				type: "p",
@@ -433,11 +434,11 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal provides secure mechanisms to verify electronically notarized documents and their associated notarial records, subject to the applicable verification process.",
+				text: `Yes. ${brand.name} provides secure mechanisms to verify electronically notarized documents and their associated notarial records, subject to the applicable verification process.`,
 			},
 			{
 				type: "p",
-				text: "To verify a NotarioPH by QLegal–notarized document, simply scan its QR code to access the available verification information and confirm its authenticity and integrity.",
+				text: `To verify a ${brand.name}–notarized document, simply scan its QR code to access the available verification information and confirm its authenticity and integrity.`,
 			},
 		],
 	},
@@ -447,11 +448,11 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Completed notarized documents and live session recordings are securely stored and accessible through your NotarioPH by QLegal account for up to 90 days under the standard retention period.",
+				text: `Completed notarized documents and live session recordings are securely stored and accessible through your ${brand.name} account for up to 90 days under the standard retention period.`,
 			},
 			{
 				type: "p",
-				text: "Extended storage may be available for an additional fee, subject to QLegal’s applicable policies, legal requirements, and retention rules.",
+				text: `Extended storage may be available for an additional fee, subject to ${brand.shortName}’s applicable policies, legal requirements, and retention rules.`,
 			},
 		],
 	},
@@ -475,7 +476,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal uses geolocation and other security controls to verify a participant’s location during an electronic notarization session. The platform is designed to detect and restrict the use of VPNs or similar technologies intended to mask or alter the user’s actual location, in accordance with the Rules on eNotarization.",
+				text: `${brand.name} uses geolocation and other security controls to verify a participant’s location during an electronic notarization session. The platform is designed to detect and restrict the use of VPNs or similar technologies intended to mask or alter the user’s actual location, in accordance with the Rules on eNotarization.`,
 			},
 			{
 				type: "p",
@@ -535,7 +536,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Payments can be made through the available cash and online payment options provided by NotarioPH by QLegal. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.",
+				text: `Payments can be made through the available cash and online payment options provided by ${brand.name}. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.`,
 			},
 			{
 				type: "p",
@@ -549,7 +550,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Refund eligibility depends on the reason for cancellation, transaction status, applicable ENP policies, and NotarioPH by QLegal’s prevailing terms and conditions. Any approved refund will be processed in accordance with the applicable refund policy.",
+				text: `Refund eligibility depends on the reason for cancellation, transaction status, applicable ENP policies, and ${brand.name}’s prevailing terms and conditions. Any approved refund will be processed in accordance with the applicable refund policy.`,
 			},
 			{
 				type: "h",
@@ -583,7 +584,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "All applicable fees and refund conditions will be disclosed in accordance with NotarioPH by QLegal’s prevailing policies and terms.",
+				text: `All applicable fees and refund conditions will be disclosed in accordance with ${brand.name}’s prevailing policies and terms.`,
 			},
 		],
 	},
@@ -591,11 +592,11 @@ export const faqs: FaqEntry[] = [
 	// For Electronic Notary Publics (ENPs)
 	{
 		category: "For Electronic Notary Publics (ENPs)",
-		question: "How do I become a NotarioPH by QLegal Partner ENP?",
+		question: `How do I become a ${brand.name} Partner ENP?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Getting started is simple. Create your NotarioPH by QLegal account, complete the required business information, and upload the legal and supporting documents required for ENP registration.",
+				text: `Getting started is simple. Create your ${brand.name} account, complete the required business information, and upload the legal and supporting documents required for ENP registration.`,
 			},
 			{
 				type: "p",
@@ -609,7 +610,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the NotarioPH by QLegal platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.",
+				text: `Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the ${brand.name} platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.`,
 			},
 			{
 				type: "p",
@@ -623,7 +624,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. ENPs can manage their availability and schedules through NotarioPH by QLegal, allowing them to accept notarization requests based on their preferred working hours, availability, and capacity.",
+				text: `Yes. ENPs can manage their availability and schedules through ${brand.name}, allowing them to accept notarization requests based on their preferred working hours, availability, and capacity.`,
 			},
 			{
 				type: "p",
@@ -637,7 +638,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. ENPs may coordinate with clients and reschedule notarization sessions through NotarioPH by QLegal, subject to client communication, ENP availability, and applicable scheduling policies.",
+				text: `Yes. ENPs may coordinate with clients and reschedule notarization sessions through ${brand.name}, subject to client communication, ENP availability, and applicable scheduling policies.`,
 			},
 			{
 				type: "p",
@@ -651,7 +652,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "ENPs can receive applicable payments through their preferred designated payment facility. NotarioPH by QLegal provides participating ENPs with available payment options and facilitates the application and account-linking process.",
+				text: `ENPs can receive applicable payments through their preferred designated payment facility. ${brand.name} provides participating ENPs with available payment options and facilitates the application and account-linking process.`,
 			},
 			{
 				type: "p",
@@ -669,7 +670,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "QRedits are NotarioPH by QLegal’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.",
+				text: `QRedits are ${brand.name}’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.`,
 			},
 			{
 				type: "p",
@@ -687,11 +688,11 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "NotarioPH by QLegal ENP Partner status and access to perform electronic notarization are subject to maintaining a valid and active Electronic Notary Public (ENP) commission.",
+				text: `${brand.name} ENP Partner status and access to perform electronic notarization are subject to maintaining a valid and active Electronic Notary Public (ENP) commission.`,
 			},
 			{
 				type: "p",
-				text: "If an ENP’s commission expires, is suspended, cancelled, or revoked, NotarioPH by QLegal may temporarily suspend the ENP’s electronic notarization access until the commission is renewed or reinstated and all applicable requirements are satisfied.",
+				text: `If an ENP’s commission expires, is suspended, cancelled, or revoked, ${brand.name} may temporarily suspend the ENP’s electronic notarization access until the commission is renewed or reinstated and all applicable requirements are satisfied.`,
 			},
 			{
 				type: "p",
@@ -833,11 +834,11 @@ export const faqs: FaqEntry[] = [
 	// For Enterprises
 	{
 		category: "For Enterprises",
-		question: "Can enterprises integrate NotarioPH by QLegal with their existing systems?",
+		question: `Can enterprises integrate ${brand.name} with their existing systems?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal is designed to integrate with eligible ERP, case management, document management, and other enterprise systems through secure APIs.",
+				text: `Yes. ${brand.name} is designed to integrate with eligible ERP, case management, document management, and other enterprise systems through secure APIs.`,
 			},
 			{
 				type: "p",
@@ -847,11 +848,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "Does NotarioPH by QLegal offer API integration?",
+		question: `Does ${brand.name} offer API integration?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal provides secure API capabilities that allow organizations to integrate electronic notarization directly into their existing systems, applications, and business workflows.",
+				text: `Yes. ${brand.name} provides secure API capabilities that allow organizations to integrate electronic notarization directly into their existing systems, applications, and business workflows.`,
 			},
 			{
 				type: "p",
@@ -865,7 +866,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Organizations can integrate NotarioPH by QLegal into their existing systems, applications, and workflows through secure APIs. This can help automate key processes such as document submission, notarization requests, electronic signing, transaction tracking, and record management, subject to the applicable integration scope and requirements.",
+				text: `Yes. Organizations can integrate ${brand.name} into their existing systems, applications, and workflows through secure APIs. This can help automate key processes such as document submission, notarization requests, electronic signing, transaction tracking, and record management, subject to the applicable integration scope and requirements.`,
 			},
 			{
 				type: "p",
@@ -879,7 +880,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Business and organizational accounts can support multiple authorized users with role-based access, depending on the organization’s NotarioPH by QLegal account configuration.",
+				text: `Yes. Business and organizational accounts can support multiple authorized users with role-based access, depending on the organization’s ${brand.name} account configuration.`,
 			},
 			{
 				type: "p",
@@ -889,11 +890,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "Can NotarioPH by QLegal support high-volume notarization?",
+		question: `Can ${brand.name} support high-volume notarization?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal is designed to support scalable, high-volume electronic notarization workflows for businesses and organizations.",
+				text: `Yes. ${brand.name} is designed to support scalable, high-volume electronic notarization workflows for businesses and organizations.`,
 			},
 			{
 				type: "p",
@@ -907,7 +908,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. NotarioPH by QLegal maintains verifiable notarization records, audit trails, transaction histories, and electronic notarial records to support monitoring, traceability, and audit requirements.",
+				text: `Yes. ${brand.name} maintains verifiable notarization records, audit trails, transaction histories, and electronic notarial records to support monitoring, traceability, and audit requirements.`,
 			},
 			{
 				type: "p",
@@ -917,11 +918,11 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "How can our organization become a NotarioPH by QLegal Enterprise Partner?",
+		question: `How can our organization become a ${brand.name} Enterprise Partner?`,
 		blocks: [
 			{
 				type: "p",
-				text: "Organizations can partner with NotarioPH by QLegal to integrate electronic notarization into their business workflows, serving clients at scale. We offer flexible partnership opportunities based on your organization’s transaction volume, integration requirements, and business objectives.",
+				text: `Organizations can partner with ${brand.name} to integrate electronic notarization into their business workflows, serving clients at scale. We offer flexible partnership opportunities based on your organization’s transaction volume, integration requirements, and business objectives.`,
 			},
 			{
 				type: "h",
@@ -930,9 +931,9 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"NotarioPH by QLegal for Business – Enterprise solutions for businesses and organizations.",
-					"NotarioPH by QLegal Affiliate Partner – Grow your business by referring clients to QLegal.",
-					"NotarioPH by QLegal Referral Partner – Earn through qualified client referrals and introductions.",
+					`${brand.name} for Business – Enterprise solutions for businesses and organizations.`,
+					`${brand.name} Affiliate Partner – Grow your business by referring clients to ${brand.shortName}.`,
+					`${brand.name} Referral Partner – Earn through qualified client referrals and introductions.`,
 				],
 			},
 			{

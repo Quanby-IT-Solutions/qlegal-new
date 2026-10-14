@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { TICKET_STATUS_GROUPS, type TicketStatusGroup } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import {
@@ -181,7 +182,7 @@ export function SubmitTicketContent() {
 				<div>
 					<h1 className="text-2xl font-semibold tracking-normal">Support tickets</h1>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Submit a ticket and review updates from QLegal support.
+						Submit a ticket and review updates from {brand.shortName} support.
 					</p>
 				</div>
 				{newTicketButton}

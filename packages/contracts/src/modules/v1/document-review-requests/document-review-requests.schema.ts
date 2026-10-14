@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { LegalSpecializationsSchema } from "../auth-profile/legal-specializations.js"
+
 import {
 	AppointmentNotarizationTypeEnum,
 	AppointmentPurposeEnum,
@@ -11,6 +13,11 @@ import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
+import {
+	ExternalPaymentDetailsSchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
@@ -158,6 +165,17 @@ export const DocumentReviewRequestSchema = z.object({
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	/**
+	 * Consultation only — the fields of law the client says their concern falls under.
+	 *
+	 * The same vocabulary a lawyer lists on their profile, so a lawyer reading the open pool
+	 * can tell at a glance whether a request is theirs to take.
+	 */
+	legalSpecializations: z.array(z.string()).default([]),
+	/** When the client accepted the Online Consultation Disclaimer (consultations only). */
+	clientDisclaimerAcceptedAt: z.string().nullable().default(null),
+	/** When the lawyer accepted the Professional Acknowledgment, sending the quote. */
+	lawyerAcknowledgmentAcceptedAt: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
@@ -275,6 +293,15 @@ export const CreateDocumentReviewRequestSchema = z
 		 * Stored as `quoteDurationMinutes` (+ computed `quoteFeePhp`) on create.
 		 */
 		durationMinutes: z.number().int().positive().optional(),
+		/** Consultation only — fields of law the concern falls under; see `LEGAL_EXPERTISE_FIELDS`. */
+		legalSpecializations: LegalSpecializationsSchema.optional(),
+		/**
+		 * Consultation only — the client ticked the Online Consultation Disclaimer.
+		 *
+		 * Required, and recorded with the time the server accepted it. A screen that blocks
+		 * the button proves nothing six months later; a timestamp on the row does.
+		 */
+		disclaimerAccepted: z.boolean().optional(),
 		/** Enterprise intake may set queued 1:1; ignored/rejected for non-firm ENPs. */
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
@@ -285,6 +312,13 @@ export const CreateDocumentReviewRequestSchema = z
 				code: z.ZodIssueCode.custom,
 				path: ["documents"],
 				message: "Attach at least one document for notarization.",
+			})
+		}
+		if (purpose === "consultation" && value.disclaimerAccepted !== true) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["disclaimerAccepted"],
+				message: "Accept the Online Consultation Disclaimer to request a consultation.",
 			})
 		}
 		if (purpose === "consultation") {
@@ -377,7 +411,18 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	consultationFeePhp: z.number().int().nonnegative().optional(),
 	/** Consultation only — meeting time (ISO). Defaults to the client's requested time when omitted. */
 	consultationScheduledAt: z.string().optional(),
-})
+	/**
+	 * Consultation only — the lawyer ticked the Professional Acknowledgment.
+	 *
+	 * Required for a consultation quote, and recorded with the time it was received. This is
+	 * the undertaking about independent judgment, confidentiality and not recording the
+	 * session, so whether it was given has to survive the click.
+	 */
+	professionalAcknowledgmentAccepted: z.boolean().optional(),
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+}).superRefine(refineQuotePaymentChannel)
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */

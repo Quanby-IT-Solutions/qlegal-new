@@ -13,6 +13,8 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
+import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import type {
@@ -87,6 +89,10 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [isSaving, setIsSaving] = React.useState(false)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
+	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
+	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
+	/** Required before a guest consultation can be sent; see `ConsultationDisclaimer`. */
+	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [consultationScheduledAtIso, setConsultationScheduledAtIso] = React.useState<string | null>(
 		null
 	)
@@ -105,6 +111,7 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 			appointmentPurpose,
 			documents: uploadedDocsForTitle,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!isConsultation || isFutureSlot(consultationScheduledAtIso))
@@ -138,6 +145,9 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					sessionMode === "remote" || sessionMode === "hybrid" ? clientRecordingRequested : false,
 				durationMinutes:
 					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
+				legalSpecializations:
+					appointmentPurpose === "consultation" ? legalSpecializations : undefined,
+				disclaimerAccepted: appointmentPurpose === "consultation" ? disclaimerAccepted : undefined,
 				scheduledAtIso:
 					appointmentPurpose === "consultation"
 						? (consultationScheduledAtIso ?? undefined)
@@ -209,6 +219,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 					/>
 				) : null}
 
+				{/* Same disclaimer a signed-in client sees, under the time for the same reason. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
+					/>
+				) : null}
+
 				<section className="space-y-3">
 					<SectionHeading
 						icon={NoteIcon}
@@ -235,6 +253,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						/>
 					</div>
 				</section>
+
+				{/* After the description: which fields of law the concern falls under. */}
+				{isConsultation ? (
+					<LegalExpertiseFieldsPicker
+						value={legalSpecializations}
+						onChange={setLegalSpecializations}
+					/>
+				) : null}
 
 				<section id={tourAnchors.documentUpload} className="space-y-3">
 					<SectionHeading

@@ -16,11 +16,14 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
+import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
+import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -69,6 +72,8 @@ interface PrincipalUploadDocumentFormProps {
 	initialScheduledAtIso?: string | null
 	/** Find a Notary booking — lock to consultation + remote (REN). */
 	lockConsultationRen?: boolean
+	/** The service the tab already settled; session mode stays the user's choice. */
+	lockedPurpose?: "notarization" | "consultation"
 	/** Find an ENP booking: lock to notarization + remote (REN). */
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length (minutes) from Find a Notary. */
@@ -105,6 +110,7 @@ export function PrincipalUploadDocumentForm({
 	lockedEnp = null,
 	initialScheduledAtIso = null,
 	lockConsultationRen = false,
+	lockedPurpose,
 	lockNotarizationRen = false,
 	initialDurationMinutes = null,
 }: PrincipalUploadDocumentFormProps = {}) {
@@ -115,6 +121,10 @@ export function PrincipalUploadDocumentForm({
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
+	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
+	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
+	const [disclaimerAccepted, setDisclaimerAccepted] = React.useState(false)
 	const [scheduledSlotIso, setScheduledSlotIso] = React.useState<string | null>(() =>
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
@@ -171,7 +181,7 @@ export function PrincipalUploadDocumentForm({
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
 	const [appointmentPurpose, setAppointmentPurpose] = React.useState<WizardAppointmentPurpose>(
-		lockConsultationRen ? "consultation" : "notarization"
+		lockConsultationRen ? "consultation" : (lockedPurpose ?? "notarization")
 	)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(
 		lockConsultationRen || lockNotarizationRen ? "remote" : null
@@ -215,6 +225,7 @@ export function PrincipalUploadDocumentForm({
 			appointmentPurpose,
 			documents: uploadedDocs,
 			note,
+			disclaimerAccepted,
 		}) &&
 		Boolean(title) &&
 		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
@@ -243,6 +254,11 @@ export function PrincipalUploadDocumentForm({
 
 		if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your appointment.")
+			return
+		}
+
+		if (isConsultation && !disclaimerAccepted) {
+			toast.error("Read and accept the Online Consultation Disclaimer to continue.")
 			return
 		}
 
@@ -279,7 +295,11 @@ export function PrincipalUploadDocumentForm({
 				})),
 				proposedSlots: scheduledSlotIso ? [scheduledSlotIso] : [],
 				...(appointmentPurpose === "consultation"
-					? { durationMinutes: consultationDurationMinutes }
+					? {
+							durationMinutes: consultationDurationMinutes,
+							legalSpecializations,
+							disclaimerAccepted,
+						}
 					: {}),
 				...(appointmentPurpose === "consultation" ? {} : { uploadLimitMb }),
 			})
@@ -300,7 +320,7 @@ export function PrincipalUploadDocumentForm({
 										? formatConsultationSchedule(scheduledSlotIso, consultationDurationMinutes)
 										: "—"
 								}. A certified lawyer will confirm it with their quote.`
-							: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+							: `Document uploaded. A certified notary will review it and contact you through ${brand.shortName}.`
 			)
 			void router.push(resolveCreatedDocumentReviewRedirectHref(created))
 		} catch (error) {
@@ -358,9 +378,10 @@ export function PrincipalUploadDocumentForm({
 					appointmentPurpose={appointmentPurpose}
 					sessionMode={sessionMode}
 					lockedToConsultationRen={lockConsultationRen}
+					lockedPurpose={lockedPurpose}
 					lockedToNotarizationRen={lockNotarizationRen}
 					onAppointmentPurposeChange={purpose => {
-						if (lockConsultationRen || lockNotarizationRen) return
+						if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
 						if (
 							appointmentPurpose === "consultation" &&
 							purpose !== "consultation" &&
@@ -422,6 +443,14 @@ export function PrincipalUploadDocumentForm({
 					/>
 				) : null}
 
+				{/* Under the time, where the client is deciding to book, not after they have. */}
+				{isConsultation ? (
+					<ConsultationDisclaimer
+						accepted={disclaimerAccepted}
+						onAcceptedChange={setDisclaimerAccepted}
+					/>
+				) : null}
+
 				<section className="space-y-3">
 					<SectionHeading
 						icon={NoteIcon}
@@ -448,6 +477,14 @@ export function PrincipalUploadDocumentForm({
 						/>
 					</div>
 				</section>
+
+				{/* After the description: which fields of law the concern falls under. */}
+				{isConsultation ? (
+					<LegalExpertiseFieldsPicker
+						value={legalSpecializations}
+						onChange={setLegalSpecializations}
+					/>
+				) : null}
 
 				<section id={tourAnchors.documentUpload} className="space-y-3">
 					<SectionHeading

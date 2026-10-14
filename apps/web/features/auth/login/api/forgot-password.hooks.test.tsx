@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
-	platformAuthFetchOptions: () => ({ headers: { "x-qlegal-platform-id": "notarioph" } }),
 	authClient: {
 		requestPasswordReset: mocks.requestPasswordReset,
 	},
@@ -40,7 +39,6 @@ describe("useForgotPasswordMutation", () => {
 		expect(mocks.requestPasswordReset).toHaveBeenCalledWith({
 			email: "enp@example.com",
 			redirectTo: PASSWORD_RESET_REDIRECT_PATH,
-			fetchOptions: { headers: { "x-qlegal-platform-id": "notarioph" } },
 		})
 	})
 

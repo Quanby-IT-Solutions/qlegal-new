@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
+import { brand } from "@/core/brand/brand"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 
 export const metadata: Metadata = {
 	title: "Talk to Sales",
-	description:
-		"Talk to Quanby Legal sales about enterprise notarization, demos, pricing, and integrations.",
+	description: `Talk to ${brand.shortName} sales about enterprise notarization, demos, pricing, and integrations.`,
 	alternates: { canonical: "/talk-to-sales" },
 }
 

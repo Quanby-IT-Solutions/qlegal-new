@@ -6,6 +6,18 @@
 // Export version contracts and types
 export * from "./contracts.js"
 
+// The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
+// the name on the page it links to cannot drift.
+export {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	NOTARIOPH,
+	QLEGAL,
+	brandById,
+	isBrandId,
+} from "./common/brand.js"
+export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
 export {
@@ -148,6 +160,10 @@ export type {
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
+	SubmitExternalQuotePayment,
+	ConfirmExternalQuotePayment,
+	RejectExternalQuotePayment,
+	ExternalQuotePaymentProofUrl,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
@@ -419,6 +435,7 @@ export type {
 	SessionSignerSlot,
 	SessionSigningMode,
 } from "./modules/v1/shared/schemas.js"
+export * from "./modules/v1/shared/external-payment.schema.js"
 export {
 	collectNotarialCredentialIssues,
 	IBP_NUMBER_REGEX,
@@ -435,6 +452,11 @@ export {
 	type NotarialCredentialInput,
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export {
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+	type LegalExpertiseField,
+} from "./modules/v1/auth-profile/legal-expertise-fields.js"
 export {
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATION_PRESETS,
@@ -801,7 +823,6 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
-
 export {
 	DeregisterPushDeviceSchema,
 	PushCategoryEnum,
@@ -813,7 +834,6 @@ export {
 	type RegisterPushDevice,
 	type DeregisterPushDevice,
 } from "./modules/v1/push/push.schema.js"
-
 export {
 	ConsentRecordSchema,
 	DataSubjectReceiptSchema,
@@ -1017,12 +1037,18 @@ export type {
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
 export {
+	AdminExternalTokenPurchaseFilterEnum,
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	ExternalTokenPurchaseSummarySchema,
 	SessionTokenChargePreviewSchema,
+	SubmitExternalTokenPurchaseProofInputSchema,
+	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
 	TokenApplyToQuoteInputSchema,
 	TokenApplyToQuoteResultSchema,
@@ -1099,9 +1125,20 @@ export type {
 	WarehouseTokenLedgerEntry,
 } from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export type {
+	AdminExternalTokenPurchase,
+	AdminExternalTokenPurchaseFilter,
+	AdminListExternalTokenPurchasesInput,
+	AdminListExternalTokenPurchasesResult,
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,
+	ExternalTokenPurchaseProofStatus,
+	ExternalTokenPurchaseProofUrl,
+	ExternalTokenPurchaseSummary,
+	OpenExternalTokenPurchase,
+	RejectExternalTokenPurchaseInput,
 	SessionTokenChargePreview,
+	SubmitExternalTokenPurchaseProofInput,
+	TokenPurchaseChannel,
 	TokenApplyToQuoteInput,
 	TokenApplyToQuoteResult,
 	TokenBalance,

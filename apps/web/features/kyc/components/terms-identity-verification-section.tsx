@@ -89,13 +89,6 @@ export function TermsIdentityVerificationSection({
 	usePendingIdentityStatusRefresh({ identityStatus }, profileQ.refetch)
 
 	React.useEffect(() => {
-		void profileQ.refetch()
-		// The terms gate may be rendered from a stale server bootstrap. Always re-read the
-		// live profile when this blocker appears so a completed KYC is reflected immediately.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [])
-
-	React.useEffect(() => {
 		onIdentityStatusChange?.(identityStatus)
 	}, [identityStatus, onIdentityStatusChange])
 
