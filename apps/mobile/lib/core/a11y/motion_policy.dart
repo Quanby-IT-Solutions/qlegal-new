@@ -41,6 +41,22 @@ class MotionPolicy {
   static bool reduceMotionOf(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context);
 
+  /// The same answer, for a caller with no element to ask from.
+  ///
+  /// **Still the only place the setting is read.** A `Route` decides its transition when
+  /// it is constructed — before it has a context — so `QPage.imperative` cannot reach a
+  /// `MediaQuery`. It asks here instead of reading the platform itself, because this class
+  /// owning the question is what keeps Reduce Motion from being honoured in some places
+  /// and forgotten in others.
+  ///
+  /// Reads the dispatcher rather than a cached value, so a user who turns the setting on
+  /// mid-session gets it on the next push.
+  static bool get reduceMotion => WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+
   /// The duration a component should actually animate for.
   ///
   /// Decorative motion becomes instant; essential motion keeps a duration so the

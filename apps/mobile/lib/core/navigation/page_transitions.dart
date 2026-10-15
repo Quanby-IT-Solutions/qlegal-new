@@ -108,28 +108,69 @@ abstract final class QPage {
 
   /// A screen pushed **imperatively**, with `Navigator.push`, rather than by the router.
   ///
+  /// **A `CupertinoPageRoute`, so it arrives like every other screen does** — reported
+  /// against the tabs: a card's screen "transitions ... not smooth it just like the
+  /// content is being delayed", where what was wanted was "the same swipe effect to the
+  /// right". These were `MaterialPageRoute`s, and with no `pageTransitionsTheme` set that
+  /// is Flutter's `ZoomPageTransitionsBuilder` on Android: the screen fades up and scales
+  /// into place, so its content reads as settling late rather than sliding in. Every
+  /// *routed* screen uses [hierarchical], which is a `CupertinoPage` — a horizontal slide
+  /// with parallax — so the app had two different ideas about what going deeper looks
+  /// like, decided by which API happened to push the screen.
+  ///
+  /// It brings the back-swipe with it, for the reason [hierarchical] gives: the gesture is
+  /// a property of the route type, not of the animation.
+  ///
   /// **It needs the same screen gate every routed screen gets.** `QTapScopeHost` is
   /// installed by [branch] and [hierarchical], so a `GoRoute` inherits it by existing — but
-  /// a `MaterialPageRoute` pushed from a screen is built under the `Navigator`, not under
-  /// the pushing screen's host, so it had no gate at all. Its controls kept their own
-  /// per-control guard and nothing coordinated between them: three different buttons on a
-  /// document preview would all fire.
+  /// a route pushed from a screen is built under the `Navigator`, not under the pushing
+  /// screen's host, so it had no gate at all. Its controls kept their own per-control
+  /// guard and nothing coordinated between them: three different buttons on a document
+  /// preview would all fire.
   ///
   /// Twenty-nine routes were pushed this way. A helper rather than twenty-nine wrappers,
   /// for the reason `QSingleTap` gives for living in the library: the one call site that
   /// forgets is the one that is found in production.
-  static MaterialPageRoute<T> imperative<T>({
+  static PageRoute<T> imperative<T>({
     required WidgetBuilder builder,
     bool fullscreenDialog = false,
-  }) => MaterialPageRoute<T>(
-    fullscreenDialog: fullscreenDialog,
-    builder: (BuildContext context) => QTapScopeHost(
+  }) {
+    Widget page(BuildContext context) => QTapScopeHost(
       // The router's delegate, as the routed pages pass: a screen whose gate is held by
       // an abandoned future is released once the user has moved on.
       navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
       child: Builder(builder: builder),
-    ),
-  );
+    );
+
+    // SF-31 asks for the translation to be replaced by a fade, exactly as `hierarchical`
+    // does under the same setting. The gesture goes with it, which is the configuration
+    // where sliding was refused anyway.
+    if (MotionPolicy.reduceMotion) {
+      return PageRouteBuilder<T>(
+        fullscreenDialog: fullscreenDialog,
+        transitionDuration: AppMotion.fast,
+        reverseTransitionDuration: AppMotion.fast,
+        pageBuilder:
+            (
+              BuildContext context,
+              Animation<double> animation,
+              Animation<double> secondary,
+            ) => page(context),
+        transitionsBuilder:
+            (
+              BuildContext context,
+              Animation<double> animation,
+              Animation<double> secondary,
+              Widget child,
+            ) => FadeTransition(opacity: animation, child: child),
+      );
+    }
+
+    return CupertinoPageRoute<T>(
+      fullscreenDialog: fullscreenDialog,
+      builder: page,
+    );
+  }
 
   /// Gives a pushed route a surface of its own.
   ///
