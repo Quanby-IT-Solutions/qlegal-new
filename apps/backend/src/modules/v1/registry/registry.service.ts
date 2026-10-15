@@ -64,7 +64,6 @@ import {
 	appointments,
 	clientProfiles,
 	clientTokenLedger,
-	clientTokenWallets,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
@@ -120,7 +119,6 @@ import {
 	TokensService,
 } from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { atomicDebitTokenWallet } from "@/modules/v1/payments/lib/atomic-balance"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
@@ -2485,13 +2483,14 @@ export class RegistryService {
 		const { ensureClientPersonalSubOrgId: ensurePersonalWorkspace } =
 			await import("@/common/session/resolve-user-workspace")
 		const walletWorkspaceSubOrgId = await ensurePersonalWorkspace(enpUserId)
-		const { redeem, fromBonus } = await this.tokens.redeemNonBonusQreditsOnBilleroo({
+		const plan = await this.tokens.prepareEnpSpend({
 			userId: enpUserId,
 			workspaceSubOrgId: walletWorkspaceSubOrgId,
 			tokens: STORAGE_UPGRADE_TOKENS,
 			referenceId: `${actId}:${current.storageExpiresAt?.toISOString() ?? "none"}`,
 			entryType: "storage_upgrade",
 		})
+		const { redeem, fromBonus } = plan
 
 		const result = await db.transaction(async tx => {
 			const [row] = await tx
@@ -2505,30 +2504,20 @@ export class RegistryService {
 			const now = new Date()
 			const nextExpiry = extendStorageExpiresAt(row.storageExpiresAt, now)
 
-			const { ensureClientPersonalSubOrgId } =
-				await import("@/common/session/resolve-user-workspace")
-			const workspaceSubOrgId = await ensureClientPersonalSubOrgId(enpUserId)
+			const workspaceSubOrgId = walletWorkspaceSubOrgId
 
-			await tx
-				.insert(clientTokenWallets)
-				.values({
-					userId: enpUserId,
-					workspaceSubOrgId,
-					availableTokens: 0,
-					tokenDebt: 0,
-					createdAt: now,
-					updatedAt: now,
-				})
-				.onConflictDoNothing()
-
-			const debited = await atomicDebitTokenWallet(tx, {
+			const debited = await this.tokens.applyEnpSpendTx(tx, plan, {
 				userId: enpUserId,
 				workspaceSubOrgId,
 				tokens: STORAGE_UPGRADE_TOKENS,
 				now,
 			})
 			if (!debited) {
-				throw new ForbiddenException(insufficientMsg)
+				throw new ForbiddenException(
+					plan.postpaid
+						? "This storage upgrade would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
+						: insufficientMsg
+				)
 			}
 
 			await tx.insert(clientTokenLedger).values({
@@ -2537,10 +2526,18 @@ export class RegistryService {
 				amountTokens: -STORAGE_UPGRADE_TOKENS,
 				balanceAfterTokens: debited.availableTokens,
 				entryType: "storage_upgrade" satisfies ClientTokenLedgerEntryType,
+				postpaidTokens: debited.postpaidTokens,
 				metadata: {
 					registryActId: actId,
 					years: 1,
 					bonusTokensUsed: fromBonus,
+					...(plan.postpaid
+						? {
+								billing: "postpaid",
+								debitedFromBalance: debited.debitedFromBalance,
+								postpaidTokens: debited.postpaidTokens,
+							}
+						: {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2560,11 +2557,17 @@ export class RegistryService {
 			}
 		})
 
-		this.events.emitToUser(enpUserId, "tokens:balance-updated", {
-			availableTokens: result.availableTokens,
-			tokenDebt: result.tokenDebt,
-			registryActId: actId,
-		})
+		if (plan.postpaid) {
+			await this.tokens.emitWalletBalance(enpUserId, walletWorkspaceSubOrgId, {
+				registryActId: actId,
+			})
+		} else {
+			this.events.emitToUser(enpUserId, "tokens:balance-updated", {
+				availableTokens: result.availableTokens,
+				tokenDebt: result.tokenDebt,
+				registryActId: actId,
+			})
+		}
 		if (redeem) {
 			void this.tokens.syncWalletWithBilleroo(enpUserId, walletWorkspaceSubOrgId, { fresh: true })
 		}

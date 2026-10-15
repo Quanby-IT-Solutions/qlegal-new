@@ -987,7 +987,7 @@ export class SessionsService {
 		apt: typeof appointments.$inferSelect,
 		sessionRoomId: string,
 		invitedByUserId: string,
-		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
+		input: { recipientEmail: string; intendedRole: "principal" | "witness"; rescheduled?: boolean }
 	): Promise<void> {
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -1010,8 +1010,84 @@ export class SessionsService {
 					input.intendedRole
 				)
 			),
+			rescheduled: input.rescheduled,
 		})
 		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
+	}
+
+	/**
+	 * After the ENP moves signer times, emails each invited guest whose own slot changed a
+	 * fresh link with their new time. Returns how many guests were emailed.
+	 */
+	async resendGuestInvitesAfterReschedule(
+		appointmentId: string,
+		previousSlots: (typeof appointments.$inferSelect)["sessionSignerSlots"]
+	): Promise<number> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || !sessionUsesVideoMeeting(apt.sessionMode)) return 0
+		if (apt.status !== "confirmed" && apt.status !== "in_session") return 0
+
+		const [room] = await db
+			.select({ id: sessionRooms.id, endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room || room.endedAt) return 0
+
+		const invites = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+				appearanceMode: sessionRoomGuestInvites.appearanceMode,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			.orderBy(asc(sessionRoomGuestInvites.createdAt), asc(sessionRoomGuestInvites.id))
+
+		const previousApt = { ...apt, sessionSignerSlots: previousSlots ?? apt.sessionSignerSlots }
+		let sent = 0
+		for (const invite of invites) {
+			if (invite.inviteeUserId === apt.enpUserId) continue
+			const role =
+				invite.intendedRole === "principal" || invite.intendedRole === "witness"
+					? invite.intendedRole
+					: "witness"
+			const match = { emailNorm: invite.inviteeEmail, userId: invite.inviteeUserId }
+			const [before, after] = await Promise.all([
+				this.resolveGuestSlotScheduledAt(previousApt, room.id, match, role),
+				this.resolveGuestSlotScheduledAt(apt, room.id, match, role),
+			])
+			if (before.getTime() === after.getTime()) continue
+
+			try {
+				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) {
+					await this.inviteGuestToChooseAppearance(apt, room.id, apt.enpUserId, {
+						recipientEmail: invite.inviteeEmail,
+						intendedRole: role,
+						rescheduled: true,
+					})
+				} else {
+					await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+						recipientEmail: invite.inviteeEmail,
+						intendedRole: role,
+						appearanceMode: invite.appearanceMode ?? undefined,
+						rescheduled: true,
+					})
+				}
+				sent += 1
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`resend guest invite after reschedule appointment=…${appointmentId.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+		return sent
 	}
 
 	/** Current link for a hybrid signer's appearance (mints a fresh meeting token for REN). */
@@ -1057,6 +1133,7 @@ export class SessionsService {
 			intendedRole?: SessionGuestIntendedRole
 			appearanceMode?: SignerAppearanceMode
 			sendEmail?: boolean
+			rescheduled?: boolean
 		}
 	): Promise<{
 		guestInviteToken: string
@@ -1064,6 +1141,13 @@ export class SessionsService {
 		joinMeetingUrl: string
 		inviteKind: "meeting" | "signing"
 	}> {
+		const slotScheduledAt = await this.resolveGuestSlotScheduledAt(
+			apt,
+			sessionRoomId,
+			{ emailNorm: input.recipientEmail.trim().toLowerCase() },
+			input.intendedRole
+		)
+
 		const usesIenSigningInvite = signerUsesIenSigningPath(
 			apt.sessionMode,
 			input.appearanceMode ?? null
@@ -1072,7 +1156,7 @@ export class SessionsService {
 		// token and invalidate another guest's meeting link.
 		const minted = usesIenSigningInvite
 			? null
-			: await this.mintGuestInviteToken(sessionRoomId, input.intendedRole, apt.scheduledAt)
+			: await this.mintGuestInviteToken(sessionRoomId, input.intendedRole, slotScheduledAt)
 		const inviteKind = usesIenSigningInvite ? ("signing" as const) : ("meeting" as const)
 		const intendedRole =
 			input.intendedRole === "principal" || input.intendedRole === "witness"
@@ -1083,7 +1167,7 @@ export class SessionsService {
 			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
 		const token = minted?.token ?? ""
 		const expiresAt =
-			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: apt.scheduledAt })
+			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: slotScheduledAt })
 
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -1096,14 +1180,6 @@ export class SessionsService {
 		if (input.sendEmail ?? true) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
 			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
-			const scheduledAtLabel = formatIenScheduleLabel(
-				await this.resolveGuestSlotScheduledAt(
-					apt,
-					sessionRoomId,
-					{ emailNorm: input.recipientEmail.trim().toLowerCase() },
-					input.intendedRole
-				)
-			)
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,
@@ -1111,8 +1187,9 @@ export class SessionsService {
 				joinMeetingUrl,
 				sessionMode: apt.sessionMode,
 				appearanceMode: input.appearanceMode,
-				scheduledAtLabel,
+				scheduledAtLabel: formatIenScheduleLabel(slotScheduledAt),
 				inviteKind,
+				rescheduled: input.rescheduled,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}

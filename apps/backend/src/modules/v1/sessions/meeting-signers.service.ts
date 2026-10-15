@@ -146,6 +146,11 @@ export class MeetingSignersService {
 	private readonly lastApiIntegrationCreateFailureAt = new Map<string, number>()
 	/** Fire background notarized delivery/archive once per QuickSign project (poll-safe). */
 	private readonly completedBackgroundJobsScheduled = new Set<string>()
+	/** Registry act sync calls DocOnChain several times — run it once per completed project, off the request path. */
+	private readonly registrySyncInflight = new Set<string>()
+	private readonly registrySyncDone = new Set<string>()
+	private readonly registrySyncRetryMs = 60_000
+	private readonly lastRegistrySyncAt = new Map<string, number>()
 	private readonly plotLinkInflight = new Map<
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
@@ -767,9 +772,11 @@ export class MeetingSignersService {
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		this.assertAuthenticated(ctx)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		await this.assertDocumentOnAppointment(apt.id, documentId)
-
-		let qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		const [, initialQs] = await Promise.all([
+			this.assertDocumentOnAppointment(apt.id, documentId),
+			this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
+		])
+		let qs = initialQs
 
 		if (qs && presignedHasDoconchainProject(qs)) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -780,11 +787,15 @@ export class MeetingSignersService {
 			)
 		}
 
-		const isPreSigned = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: await isPreSignedMeetingDocument(apt.id, documentId)
-		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		const countQsSigners = async (projectId: string | undefined) =>
+			projectId
+				? (
+						await db
+							.select({ id: quicksignSigners.id })
+							.from(quicksignSigners)
+							.where(eq(quicksignSigners.projectId, projectId))
+					).length
+				: 0
 
 		const loadSignatureRows = () =>
 			db
@@ -805,7 +816,18 @@ export class MeetingSignersService {
 				)
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
 
-		let rows = await loadSignatureRows()
+		const [isPreSigned, initialRows, initialQsSignerCount, enp] = await Promise.all([
+			qs?.id
+				? this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+				: isPreSignedMeetingDocument(apt.id, documentId),
+			loadSignatureRows(),
+			countQsSigners(qs?.id),
+			this.loadEnpRow(apt.enpUserId),
+		])
+		let rows = initialRows
+		let qsSignerCount = initialQsSignerCount
+		const resolvedSigningMode = qs?.signingMode ?? (isPreSigned ? "pre_signed" : "live")
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
 
 		if (
@@ -814,7 +836,6 @@ export class MeetingSignersService {
 			(apt.status === "in_session" || apt.status === "confirmed") &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
-			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
@@ -835,8 +856,13 @@ export class MeetingSignersService {
 						)
 					}
 				}
-				rows = await loadSignatureRows()
-				qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
+				const [freshRows, freshQs] = await Promise.all([
+					loadSignatureRows(),
+					this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
+				])
+				rows = freshRows
+				qs = freshQs ?? qs
+				qsSignerCount = await countQsSigners(qs?.id)
 			}
 		}
 
@@ -845,15 +871,6 @@ export class MeetingSignersService {
 			this.loadEmails(userIds),
 			this.loadDisplayNames(userIds),
 		])
-
-		const qsSignerCount = qs
-			? (
-					await db
-						.select({ id: quicksignSigners.id })
-						.from(quicksignSigners)
-						.where(eq(quicksignSigners.projectId, qs.id))
-				).length
-			: 0
 
 		let currentAssigned = false
 		const signers = rows.map(r => {
@@ -894,7 +911,7 @@ export class MeetingSignersService {
 		const signedCount = signers.filter(s => s.status === "signed").length
 		const totalCount = signers.length
 		const doconchainDeclined = this.dcDeclinedDocs.has(declineKey)
-		const enpForCompletion = await this.loadEnpRow(apt.enpUserId)
+		const enpForCompletion = enp
 		const partiesComplete =
 			!isPreSigned &&
 			qs?.id &&
@@ -1563,19 +1580,13 @@ export class MeetingSignersService {
 		}
 
 		if (dcCompleted || allSignedLocally) {
-			try {
-				await this.registry.syncActsFromEndedMeeting({
-					appointmentId: apt.id,
-					enpUserId: apt.enpUserId,
-					meetingEndedAt: now,
-					onlyFileObjectId: documentId,
-					allowDuringActiveSession: true,
-					allowWhenMeetingSignaturesComplete: allSignedLocally,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry act sync before notarized PDF view skipped: ${msg.slice(0, 200)}`)
-			}
+			this.scheduleRegistryActSync({
+				quicksignProjectId: qs.id,
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				documentId,
+				allowWhenMeetingSignaturesComplete: allSignedLocally,
+			})
 		}
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
@@ -2807,11 +2818,62 @@ export class MeetingSignersService {
 						? () => this.emitMeetingSigningUpdated(appointmentId, documentId)
 						: undefined,
 			})
+			if (appointmentId && documentId) {
+				this.scheduleRegistryActSync({
+					quicksignProjectId: qs.id,
+					appointmentId,
+					enpUserId: qs.enpUserId,
+					documentId,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			}
 		}
 
 		if (appointmentId && documentId) {
 			await this.emitMeetingSigningUpdated(appointmentId, documentId)
 		}
+	}
+
+	private scheduleRegistryActSync(args: {
+		quicksignProjectId: string
+		appointmentId: string
+		enpUserId: string
+		documentId: string
+		allowWhenMeetingSignaturesComplete: boolean
+	}): void {
+		const key = args.quicksignProjectId
+		if (this.registrySyncDone.has(key) || this.registrySyncInflight.has(key)) return
+		const lastAt = this.lastRegistrySyncAt.get(key)
+		if (lastAt !== undefined && Date.now() - lastAt < this.registrySyncRetryMs) return
+		this.lastRegistrySyncAt.set(key, Date.now())
+		this.registrySyncInflight.add(key)
+		void (async () => {
+			if (
+				await this.registry.hasRegistryActForAppointmentDocument(
+					args.appointmentId,
+					args.documentId
+				)
+			) {
+				this.registrySyncDone.add(key)
+				return
+			}
+			const { created } = await this.registry.syncActsFromEndedMeeting({
+				appointmentId: args.appointmentId,
+				enpUserId: args.enpUserId,
+				meetingEndedAt: new Date(),
+				onlyFileObjectId: args.documentId,
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: args.allowWhenMeetingSignaturesComplete,
+			})
+			if (created > 0) this.registrySyncDone.add(key)
+		})()
+			.catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Registry act sync for notarized document skipped: ${msg.slice(0, 200)}`)
+			})
+			.finally(() => {
+				this.registrySyncInflight.delete(key)
+			})
 	}
 
 	private async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {

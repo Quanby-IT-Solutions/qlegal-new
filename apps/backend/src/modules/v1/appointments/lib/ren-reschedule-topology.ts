@@ -21,27 +21,16 @@ export function isSplitRenSignerTopology(slots: RenSessionSignerSlot[]): boolean
 }
 
 /**
- * v1 REN reschedule keeps child topology stable (shared = no children, split = has children).
- * Non-ENP wall-clock times may match or differ; matching times do not create or collapse children.
+ * REN reschedule never creates or collapses child meetings. Single meetings accept matching or
+ * different signer times (each signer joins at their own slot); legacy split bookings keep one
+ * child per non-ENP signer.
  */
 export function renRescheduleTopologyError(args: {
 	nextSlots: RenSessionSignerSlot[]
 	childCount: number
 }): string | null {
-	const nextNonEnp = nonEnpSlots(args.nextSlots)
-	const nextTimesDiffer = isSplitRenSignerTopology(args.nextSlots)
-
-	if (args.childCount > 0) {
-		if (nextNonEnp.length !== args.childCount) {
-			return "Cannot add or remove signer meetings when rescheduling — only scheduled times"
-		}
-		return null
+	if (args.childCount > 0 && nonEnpSlots(args.nextSlots).length !== args.childCount) {
+		return "Cannot add or remove signer meetings when rescheduling — only scheduled times"
 	}
-
-	// Shared session (no children): different non-ENP times would imply creating child meetings.
-	if (nextTimesDiffer) {
-		return "Cannot split into separate signer meetings when rescheduling — only scheduled times"
-	}
-
 	return null
 }

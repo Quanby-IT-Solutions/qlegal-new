@@ -8,7 +8,6 @@ import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	DOCUMENT_UPLOAD_LIMIT_MAX_MB,
 	estimateSessionTokenCharge,
-	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 	type SessionTokenChargePreview,
 } from "@repo/contracts"
@@ -19,6 +18,7 @@ import {
 	useDocumentReviewTokenEstimateQuery,
 	useSessionTokenChargePreviewQuery,
 } from "@/features/tokens/api/session-token-estimate.hooks"
+import { useTokenBalanceQuery } from "@/features/tokens/api/tokens.hooks"
 import { SessionQreditEstimateCard } from "@/features/tokens/components/session-qredit-estimate-card"
 import {
 	formatQreditsLabel,
@@ -120,63 +120,6 @@ export function useDocumentReviewQreditPreview(
 	}
 }
 
-export function DocumentReviewQreditEstimate({
-	reviewRequestId,
-	expectedSessionSignerCount,
-	signerCountLabel,
-	liveDraft,
-	enabled = true,
-	className,
-	appointmentPurpose = "notarization",
-	sessionMode = "remote",
-}: {
-	reviewRequestId: string
-	expectedSessionSignerCount: number
-	signerCountLabel?: string
-	/** Recompute breakdown client-side while composing a quote (before send). */
-	liveDraft?: DocumentReviewQreditLiveDraft | null
-	enabled?: boolean
-	className?: string
-	appointmentPurpose?: "notarization" | "consultation"
-	sessionMode?: "remote" | "in_person" | "hybrid"
-}) {
-	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, { enabled })
-
-	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
-		if (!estimateQ.data) return undefined
-		if (!liveDraft || !estimateQ.data.isEstimate) return estimateQ.data
-		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
-	}, [estimateQ.data, liveDraft])
-
-	const isConsultation = appointmentPurpose === "consultation"
-	if (isConsultation && !sessionUsesVideoMeeting(sessionMode)) {
-		return null
-	}
-
-	const count =
-		liveDraft?.expectedSessionSignerCount ??
-		preview?.expectedSessionSignerCount ??
-		expectedSessionSignerCount
-	const isEstimate = preview?.isEstimate ?? true
-	const durationMinutes = liveDraft?.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
-	const resolvedSignerCountLabel =
-		signerCountLabel ??
-		(isConsultation
-			? consultationQreditCountLabel(isEstimate, durationMinutes)
-			: sessionSignerCountLabel(count, isEstimate))
-
-	return (
-		<SessionQreditEstimateCard
-			className={className}
-			preview={preview}
-			isLoading={estimateQ.isLoading}
-			isError={estimateQ.isError}
-			signerCountLabel={resolvedSignerCountLabel}
-			isConsultation={isConsultation}
-		/>
-	)
-}
-
 export function useAppointmentQreditPreview(
 	appointmentId: string | null | undefined,
 	opts?: {
@@ -276,8 +219,19 @@ export function AppointmentQreditEstimate({
 		: sessionSignerCountLabel(count, isEstimate)
 
 	const qreditsShort =
-		preview && !preview.alreadyCharged && preview.availableTokens < preview.totalTokens
+		preview &&
+		!preview.alreadyCharged &&
+		!preview.postpaidActive &&
+		preview.availableTokens < preview.totalTokens
 	const pendingApproval = preview?.pendingApprovalTokens ?? 0
+	const balanceQ = useTokenBalanceQuery(Boolean(preview?.postpaidActive))
+	const postpaidRemaining = balanceQ.data?.postpaid?.remainingTokens
+	const postpaidLimitShort =
+		preview &&
+		!preview.alreadyCharged &&
+		preview.postpaidActive &&
+		postpaidRemaining !== undefined &&
+		preview.availableTokens + postpaidRemaining < preview.totalTokens
 
 	return (
 		<>
@@ -305,11 +259,33 @@ export function AppointmentQreditEstimate({
 								be used yet.
 							</p>
 						) : null}
+						{preview.postpaidSuspended ? (
+							<p>
+								Postpaid billing is paused until your overdue statement is paid. Paying it lets
+								you spend past your balance again.
+							</p>
+						) : null}
 						<Link
 							href={profilePath("enp", { focus: "tokens" })}
 							className="font-medium underline underline-offset-2"
 						>
 							Buy Qredits
+						</Link>
+					</AlertDescription>
+				</Alert>
+			) : postpaidLimitShort ? (
+				<Alert variant="destructive" className={className}>
+					<AlertTitle>Postpaid limit reached</AlertTitle>
+					<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+						<p>
+							This session needs {formatQreditsLabel(preview.totalTokens)}, which would pass your
+							postpaid limit. Request a reload so Quanby can raise it.
+						</p>
+						<Link
+							href={profilePath("enp", { focus: "tokens" })}
+							className="font-medium underline underline-offset-2"
+						>
+							Request a reload
 						</Link>
 					</AlertDescription>
 				</Alert>

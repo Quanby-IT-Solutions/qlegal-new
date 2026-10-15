@@ -62,6 +62,13 @@ export type HypervergeWebhookHandleOptions = {
 	deferSideEffects?: boolean
 	/** The caller just read complete Logs, so skip the settle-time wait before reading them again. */
 	logsReady?: boolean
+	/**
+	 * A superadmin synced this decision from HyperVerge. Reviewer decisions (manually approved /
+	 * declined) only reach the user this way; a webhook alone just records that one is ready.
+	 */
+	adminSync?: boolean
+	/** The caller just stored fresh Results for this decision; keep them instead of clearing. */
+	keepResultsSnapshot?: boolean
 }
 
 /** Pushed to the user whenever their identity status may have changed. */
@@ -168,6 +175,10 @@ export class HypervergeWebhookService implements OnModuleInit {
 		const manualDecision = isLivenessWorkflowKind(workflowKind)
 			? null
 			: manualReviewDecision(hyperStatus)
+		if (manualDecision && !opts.adminSync) {
+			await this.recordManualDecisionReady(txn, transactionId, hyperStatus, now)
+			return {}
+		}
 		const priorDedupe = dedupeReviewDecisionFromTxnRaw(txn.rawResponseJson)
 		// The reviewer's approval wins over our duplicate suspicion, but not over HyperVerge's blocklist.
 		const reviewerApproved =
@@ -196,6 +207,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 			return this.runKycSideEffects(txn, transactionId, dbStatus, opts, reviewerApproved)
 		}
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
+		if (opts.adminSync) delete mergedRaw.hvManualDecision
 		const priorReview = isRecord(mergedRaw.dedupeReview) ? mergedRaw.dedupeReview : {}
 		if (reviewerApproved && priorDedupe !== "approved") {
 			mergedRaw.dedupeReview = {
@@ -225,8 +237,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 					webhookReceivedAt: now,
 					rawResponseJson: mergedRaw,
 					// A new decision (e.g. reviewer override) makes the stored Results payload stale.
-					hvResultsJson: null,
-					hvResultsFetchedAt: null,
+					...(opts.keepResultsSnapshot ? {} : { hvResultsJson: null, hvResultsFetchedAt: null }),
 					updatedAt: now,
 				})
 				.where(eq(hypervergeTransactions.id, txn.id))
@@ -397,21 +408,47 @@ export class HypervergeWebhookService implements OnModuleInit {
 		opts: HypervergeWebhookHandleOptions,
 		reviewerApproved: boolean
 	): Promise<{ transactionNotFound?: boolean }> {
+		// needs_review waits for a superadmin sync after HyperVerge's reviewer decides; no Logs read here.
 		if (dbStatus === "success") {
 			return this.runAfterWebhook(opts, transactionId, () =>
 				this.runSuccessSideEffects(txn, transactionId, reviewerApproved)
 			)
 		}
-		if (dbStatus === "needs_review") {
-			await this.runAfterWebhook(opts, transactionId, async () => {
-				const dedupe = await this.runDedupeOutcome(txn, transactionId, "hold")
-				if (dedupe.kind === "enrolled" && dedupe.autoVerified) {
-					this.notifyIdentityUpdated(txn.userId, transactionId)
-				}
-				return {}
-			})
-		}
 		return {}
+	}
+
+	private async recordManualDecisionReady(
+		txn: { id: string; userId: string; rawResponseJson: unknown },
+		transactionId: string,
+		hyperStatus: string,
+		now: Date
+	): Promise<void> {
+		const prior = isRecord(txn.rawResponseJson) ? txn.rawResponseJson : {}
+		await db.transaction(async tx => {
+			await tx
+				.update(hypervergeTransactions)
+				.set({
+					rawResponseJson: {
+						...prior,
+						hvManualDecision: { status: hyperStatus, at: now.toISOString() },
+					},
+					updatedAt: now,
+				})
+				.where(eq(hypervergeTransactions.id, txn.id))
+			await tx.insert(auditEvents).values({
+				id: randomUUID(),
+				actorUserId: null,
+				subOrgId: null,
+				eventType: "hyperverge_manual_decision_received",
+				targetTable: "hyperverge_transactions",
+				targetId: txn.id,
+				payload: { transactionId, applicationStatus: hyperStatus },
+				occurredAt: now,
+			})
+		})
+		this.log.log(
+			`HV_MANUAL_DECISION_READY transactionId=${transactionId} status=${hyperStatus}; awaiting superadmin sync`
+		)
 	}
 
 	private async runDedupeOutcome(
