@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
@@ -74,10 +74,7 @@ describe("the brand this build serves", () => {
 		const copy = [
 			...TERMS_OF_USE.intro,
 			...PRIVACY_POLICY.intro,
-			...faqs.flatMap(f => [
-				f.question,
-				...f.blocks.flatMap(b => ("text" in b ? [b.text] : [])),
-			]),
+			...faqs.flatMap(f => [f.question, ...f.blocks.flatMap(b => ("text" in b ? [b.text] : []))]),
 		]
 
 		expect(copy.filter(text => /\{brand\.|\$\{|\\`/.test(text))).toEqual([])
@@ -123,7 +120,8 @@ describe("the brand this build serves", () => {
 		// The one that matters: this is what stopped the two doors being two branches.
 		const offenders: string[] = []
 		for (const path of SEARCHED.flatMap(d => sourceFiles(join(ROOT, d)))) {
-			const relative = path.slice(ROOT.length + 1)
+			// EXEMPT_FILES is written with "/"; on Windows the path comes back with "\\".
+			const relative = path.slice(ROOT.length + 1).replaceAll("\\", "/")
 			if (EXEMPT_FILES.includes(relative)) continue
 			const source = readFileSync(path, "utf8")
 			for (const [index, rawLine] of source.split("\n").entries()) {

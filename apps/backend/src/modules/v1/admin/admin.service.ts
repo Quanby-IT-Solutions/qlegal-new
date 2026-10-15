@@ -162,7 +162,10 @@ import {
 import { enpInAnyFirm, enpInFirm, firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
-import { hvManualDecisionReady } from "../onboarding/hyperverge-manual-review-sync.service"
+import {
+	hvManualDecisionReady,
+	kycArtifactsMissing,
+} from "../onboarding/hyperverge-manual-review-sync.service"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
@@ -2229,6 +2232,7 @@ export class AdminService {
 				reviewedAt: reviewed ? t.updatedAt.toISOString() : null,
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
+				kycArtifactsMissing: kycArtifactsMissing(t),
 			})
 		}
 		return out

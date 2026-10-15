@@ -78,6 +78,10 @@ jest.mock("@/config/api-versions.config", () => ({
 			upsertFormDraft: {},
 			getDraft: {},
 			upsertDraft: {},
+			listSavedDocuments: {},
+			createSavedDocument: {},
+			updateSavedDocument: {},
+			deleteSavedDocument: {},
 		},
 	},
 }))
@@ -99,6 +103,10 @@ describe("LegalTemplatesController", () => {
 		prepareRenderedDocument: jest.fn(),
 		getDraft: jest.fn(),
 		upsertDraft: jest.fn(),
+		listSavedDocuments: jest.fn(),
+		createSavedDocument: jest.fn(),
+		updateSavedDocument: jest.fn(),
+		deleteSavedDocument: jest.fn(),
 	}
 	const session = { user: { id: "enp-user-id" } }
 
@@ -243,6 +251,58 @@ describe("LegalTemplatesController", () => {
 			{ formId: "form-id", draftData: { client_name: "Ada" } },
 			qlegal
 		)
+	})
+
+	function qlegalAs(role: string) {
+		return {
+			qlegal: {
+				userId: "enp-user-id",
+				sessionId: "session-id",
+				role,
+				subOrgIds: [],
+				complianceAuditAccess: false,
+				activeContext: "personal" as const,
+				activeSubOrgId: null,
+				availableContexts: { personal: true, firm: null },
+			},
+		}
+	}
+
+	it("lets ENPs list and save documents under their own user id", async () => {
+		service.listSavedDocuments.mockResolvedValue([])
+		service.createSavedDocument.mockResolvedValue({ id: "doc-1" })
+		const listHandler = (await controller.listSavedDocuments(
+			session as never
+		)) as unknown as MockHandler
+		const createHandler = (await controller.createSavedDocument(
+			session as never
+		)) as unknown as MockHandler
+		const input = { templateId: "deed-of-absolute-sale", title: "Lot 12", data: {} }
+
+		await listHandler({ input: undefined, context: qlegalAs("enp") })
+		await createHandler({ input, context: qlegalAs("enp") })
+
+		expect(service.listSavedDocuments).toHaveBeenCalledWith({ userId: "enp-user-id" })
+		expect(service.createSavedDocument).toHaveBeenCalledWith({ userId: "enp-user-id", input })
+	})
+
+	it("refuses saved documents to anyone who is not an ENP", async () => {
+		const handlers = (await Promise.all([
+			controller.listSavedDocuments(session as never),
+			controller.createSavedDocument(session as never),
+			controller.updateSavedDocument(session as never),
+			controller.deleteSavedDocument(session as never),
+		])) as unknown as MockHandler[]
+
+		for (const handler of handlers) {
+			await expect(
+				handler({ input: { id: "doc-1" }, context: qlegalAs("client") })
+			).rejects.toThrow("Only ENPs can save documents")
+		}
+		expect(service.listSavedDocuments).not.toHaveBeenCalled()
+		expect(service.createSavedDocument).not.toHaveBeenCalled()
+		expect(service.updateSavedDocument).not.toHaveBeenCalled()
+		expect(service.deleteSavedDocument).not.toHaveBeenCalled()
 	})
 
 	it("rejects a session/context user mismatch before calling the service", async () => {

@@ -66,7 +66,18 @@ const STATUS_FILTERS = [
 ] as const
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]
-type QueueFilter = "waiting" | "all"
+type QueueFilter = "waiting" | "missing_images" | "all"
+
+const QUEUE_STATUS_OPTIONS: Record<Exclude<QueueFilter, "all">, readonly StatusFilter[]> = {
+	waiting: ["all", "needs_review", "in_progress", "pending"],
+	missing_images: ["all", "approved", "manually_approved"],
+}
+
+function inQueue(entry: AdminIdentityAudit, queue: QueueFilter): boolean {
+	if (queue === "waiting") return waitingOnKycReview(entry.status) || entry.hvDecisionReady
+	if (queue === "missing_images") return entry.kycArtifactsMissing
+	return true
+}
 
 function formatStatus(status: string): string {
 	return status.replaceAll("_", " ")
@@ -82,11 +93,15 @@ function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 }
 
 function canSyncFromHyperverge(entry: AdminIdentityAudit): boolean {
-	return entry.status === "needs_review" || entry.hvDecisionReady
+	return entry.status === "needs_review" || entry.hvDecisionReady || entry.kycArtifactsMissing
 }
 
 function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentityAuditResult) {
-	if (outcome.result === "applied") {
+	if (outcome.result === "artifacts_synced") {
+		toast.success(`${entry.userName}: ID images and details saved from HyperVerge`)
+	} else if (outcome.result === "artifacts_unavailable") {
+		toast.info("HyperVerge has no ID images for this KYC.")
+	} else if (outcome.result === "applied") {
 		toast.success(
 			`${entry.userName}: ${formatStatus(outcome.status ?? "decision")} applied from HyperVerge`
 		)
@@ -122,9 +137,7 @@ export function AdminIdentityAuditContent() {
 
 	const filtered = React.useMemo(() => {
 		return audits.filter(entry => {
-			if (queue === "waiting" && !waitingOnKycReview(entry.status) && !entry.hvDecisionReady) {
-				return false
-			}
+			if (!inQueue(entry, queue)) return false
 			if (statusFilter !== "all" && entry.status !== statusFilter) return false
 			return matchesSearch(entry, searchQuery)
 		})
@@ -141,11 +154,16 @@ export function AdminIdentityAuditContent() {
 		setPage(0)
 	}, [queue, statusFilter, searchQuery])
 
+	const statusOptions = queue === "all" ? STATUS_FILTERS : QUEUE_STATUS_OPTIONS[queue]
+
 	React.useEffect(() => {
-		if (queue !== "waiting") return
-		if (statusFilter === "all" || waitingOnKycReview(statusFilter)) return
-		setStatusFilter("all")
-	}, [queue, statusFilter])
+		if (!statusOptions.includes(statusFilter)) setStatusFilter("all")
+	}, [statusOptions, statusFilter])
+
+	const missingImagesCount = React.useMemo(
+		() => audits.filter(entry => entry.kycArtifactsMissing).length,
+		[audits]
+	)
 
 	React.useEffect(() => {
 		if (page !== safePage) setPage(safePage)
@@ -164,11 +182,6 @@ export function AdminIdentityAuditContent() {
 
 	const columnCount = isSuperAdmin ? 8 : 7
 
-	const statusOptions =
-		queue === "waiting"
-			? (["all", "needs_review", "in_progress", "pending"] as const)
-			: STATUS_FILTERS
-
 	return (
 		<Card>
 			<CardHeader className="gap-4">
@@ -182,6 +195,9 @@ export function AdminIdentityAuditContent() {
 					<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>
 						<TabsList>
 							<TabsTrigger value="waiting">Awaiting review</TabsTrigger>
+							<TabsTrigger value="missing_images">
+								Missing ID images{missingImagesCount > 0 ? ` (${missingImagesCount})` : ""}
+							</TabsTrigger>
 							<TabsTrigger value="all">All</TabsTrigger>
 						</TabsList>
 					</Tabs>
@@ -241,9 +257,13 @@ export function AdminIdentityAuditContent() {
 									{visible.length === 0 ? (
 										<TableRow>
 											<TableCell colSpan={columnCount} className="text-muted-foreground py-8 text-center">
-												{queue === "waiting" && !searchQuery && statusFilter === "all"
-													? "No KYC cases awaiting review."
-													: "No KYC records match the current filters."}
+												{searchQuery || statusFilter !== "all"
+													? "No KYC records match the current filters."
+													: queue === "waiting"
+														? "No KYC cases awaiting review."
+														: queue === "missing_images"
+															? "Every approved KYC has its ID images saved."
+															: "No KYC records match the current filters."}
 											</TableCell>
 										</TableRow>
 									) : (
@@ -265,6 +285,9 @@ export function AdminIdentityAuditContent() {
 														{entry.hvDecisionReady ? (
 															<Badge variant="outline">Decision ready</Badge>
 														) : null}
+														{entry.kycArtifactsMissing ? (
+															<Badge variant="outline">No ID images</Badge>
+														) : null}
 													</div>
 												</TableCell>
 												<TableCell className="text-muted-foreground text-sm">
@@ -283,7 +306,11 @@ export function AdminIdentityAuditContent() {
 																disabled={syncAudit.isPending}
 																onClick={() => handleSync(entry)}
 															>
-																{syncingId === entry.id ? "Syncing…" : "Sync from HyperVerge"}
+																{syncingId === entry.id
+																	? "Syncing…"
+																	: entry.kycArtifactsMissing
+																		? "Fetch ID images"
+																		: "Sync from HyperVerge"}
 															</Button>
 														) : null}
 													</TableCell>

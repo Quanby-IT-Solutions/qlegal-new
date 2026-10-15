@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LegalTemplatesHub } from "@/features/legal-templates/components/legal-templates-hub"
+import { defaultDeedOfAbsoluteSaleMotorVehicle } from "@/features/legal-templates/types"
 
 const useAuthProfileMeQueryMock = vi.fn()
 const useLegalTemplateFormsQueryMock = vi.fn()
@@ -11,6 +12,9 @@ const getUploadAccessMutateAsyncMock = vi.fn()
 const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
 const validateUploadMutateAsyncMock = vi.fn()
+const useSavedDocumentsQueryMock = vi.fn()
+const createSavedDocumentMutateAsyncMock = vi.fn()
+const updateSavedDocumentMutateAsyncMock = vi.fn()
 
 vi.mock("@/features/legal-templates/components/custom-docx-template-editor", () => ({
 	CustomDocxTemplateEditor: ({
@@ -51,12 +55,25 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 		isPending: false,
 		mutateAsync: validateUploadMutateAsyncMock,
 	}),
+	useLegalTemplateSavedDocumentsQuery: () => useSavedDocumentsQueryMock(),
+	useCreateLegalTemplateSavedDocumentMutation: () => ({
+		isPending: false,
+		mutateAsync: createSavedDocumentMutateAsyncMock,
+	}),
+	useUpdateLegalTemplateSavedDocumentMutation: () => ({
+		isPending: false,
+		mutateAsync: updateSavedDocumentMutateAsyncMock,
+	}),
+	useDeleteLegalTemplateSavedDocumentMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 
 describe("LegalTemplatesHub ENP template manager", () => {
 	beforeEach(() => {
 		useAuthProfileMeQueryMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReset()
+		createSavedDocumentMutateAsyncMock.mockReset()
+		updateSavedDocumentMutateAsyncMock.mockReset()
+		useSavedDocumentsQueryMock.mockReturnValue({ data: [], isPending: false })
 		getUploadAccessMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
@@ -124,12 +141,14 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
+		expect(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		).toBeInTheDocument()
 		expect(screen.getAllByText("Default")).toHaveLength(3)
-		expect(screen.queryByRole("button", { name: /contract of services/i })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /affidavit of loss/i })).not.toBeInTheDocument()
 	})
 
-	it("shows 10 default templates for firm / sub-org accounts", () => {
+	it("shows only the three deeds to firm / sub-org accounts too", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: {
 				role: "enp",
@@ -140,9 +159,202 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getAllByText("Default")).toHaveLength(10)
-		expect(screen.getByRole("button", { name: /contract of lease/i })).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: /contract of services/i })).not.toBeInTheDocument()
+		expect(screen.getAllByText("Default")).toHaveLength(3)
+		expect(screen.queryByRole("button", { name: /contract of lease/i })).not.toBeInTheDocument()
+	})
+
+	it("lists saved documents and reopens one in its editor with its contents", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+		useSavedDocumentsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "doc-1",
+					templateId: "deed-of-absolute-sale",
+					title: "Villanueva to Bautista — Lot 12",
+					data: { tctNo: "123-2021004817" },
+					createdAt: "2026-10-15T08:00:00.000Z",
+					updatedAt: "2026-10-15T08:00:00.000Z",
+				},
+			],
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.getByRole("heading", { name: /my saved documents/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Open" }))
+
+		expect(screen.getByText("Villanueva to Bautista — Lot 12")).toBeInTheDocument()
+		expect(screen.getByLabelText("TCT No.")).toHaveValue("123-2021004817")
+		// One save button for an open document: Save changes replaces Save Draft.
+		expect(screen.queryByRole("button", { name: "Save Draft" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "Save changes" }))
+		expect(updateSavedDocumentMutateAsyncMock).toHaveBeenCalledWith({
+			id: "doc-1",
+			data: expect.objectContaining({ tctNo: "123-2021004817" }),
+		})
+	})
+
+	it("lets clients fill in and export templates but not save them as documents", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "client" }, isPending: false })
+		useSavedDocumentsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "doc-1",
+					templateId: "deed-of-absolute-sale",
+					title: "Someone else's view",
+					data: {},
+					createdAt: "2026-10-15T08:00:00.000Z",
+					updatedAt: "2026-10-15T08:00:00.000Z",
+				},
+			],
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.queryByRole("heading", { name: /my saved documents/i })).not.toBeInTheDocument()
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+
+		expect(screen.queryByRole("button", { name: /save as/i })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Save Draft" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Export PDF" })).toBeInTheDocument()
+	})
+
+	it("saves a filled-in template under a new title", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+		createSavedDocumentMutateAsyncMock.mockImplementation(async input => ({
+			id: "doc-2",
+			createdAt: "2026-10-15T08:00:00.000Z",
+			updatedAt: "2026-10-15T08:00:00.000Z",
+			...input,
+		}))
+
+		renderHub()
+
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+		await user.click(screen.getByRole("button", { name: "Save as…" }))
+		const title = screen.getByLabelText("Title")
+		await user.clear(title)
+		await user.type(title, "Vios sale — J. Cruz")
+		await user.click(screen.getByRole("button", { name: "Save" }))
+
+		expect(createSavedDocumentMutateAsyncMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				templateId: "deed-of-absolute-sale-motor-vehicle",
+				title: "Vios sale — J. Cruz",
+			})
+		)
+		expect(await screen.findByText("Vios sale — J. Cruz")).toBeInTheDocument()
+	})
+
+	it("keeps the working draft when leaving the editor without saving", async () => {
+		const user = userEvent.setup()
+		localStorage.removeItem("qlegal:legal-template:deed-of-absolute-sale-motor-vehicle")
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+
+		renderHub()
+
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+		await user.type(screen.getByLabelText("Make"), "Toyota")
+		await user.click(screen.getByRole("button", { name: /templates/i }))
+
+		const draft = JSON.parse(
+			localStorage.getItem("qlegal:legal-template:deed-of-absolute-sale-motor-vehicle") ?? "{}"
+		)
+		expect(draft.vehicleMake).toBe("Toyota")
+		expect(createSavedDocumentMutateAsyncMock).not.toHaveBeenCalled()
+
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+		expect(screen.getByLabelText("Make")).toHaveValue("Toyota")
+	})
+
+	it("clears the form back to a blank template", async () => {
+		const user = userEvent.setup()
+		localStorage.setItem(
+			"qlegal:legal-template:deed-of-absolute-sale-motor-vehicle",
+			JSON.stringify({ ...defaultDeedOfAbsoluteSaleMotorVehicle, vehicleMake: "Toyota" })
+		)
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+
+		renderHub()
+
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+		expect(screen.getByLabelText("Make")).toHaveValue("Toyota")
+
+		await user.click(screen.getByRole("button", { name: "Clear" }))
+		const dialog = screen.getByRole("dialog")
+		await user.click(within(dialog).getByRole("button", { name: "Clear" }))
+
+		expect(screen.getByLabelText("Make")).toHaveValue("")
+		expect(
+			localStorage.getItem("qlegal:legal-template:deed-of-absolute-sale-motor-vehicle")
+		).toBeNull()
+	})
+
+	it("stops saving new documents once all five slots are used", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({ data: { role: "enp" }, isPending: false })
+		useSavedDocumentsQueryMock.mockReturnValue({
+			data: Array.from({ length: 5 }, (_, i) => ({
+				id: `doc-${i}`,
+				templateId: "deed-of-absolute-sale",
+				title: `Saved ${i + 1}`,
+				data: {},
+				createdAt: "2026-10-15T08:00:00.000Z",
+				updatedAt: "2026-10-15T08:00:00.000Z",
+			})),
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.getByText("5 / 5")).toBeInTheDocument()
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+		expect(screen.getByRole("button", { name: "Save as…" })).toBeDisabled()
+	})
+
+	it("groups templates by notarial act, with the deeds under acknowledgment", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.getByRole("heading", { name: "Acknowledgment" })).toBeInTheDocument()
+		expect(screen.queryByRole("heading", { name: "Jurat" })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /^jurat/i }))
+		expect(screen.getByText(/no jurat templates available yet/i)).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /^oath and affirmation/i }))
+		expect(screen.getByText(/no oath and affirmation templates available yet/i)).toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /^acknowledgment/i }))
+		await user.click(
+			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
+		)
+
+		expect(screen.getAllByText("DEED OF ABSOLUTE SALE OF MOTOR VEHICLE").length).toBeGreaterThan(0)
+		expect(screen.getByLabelText("Chassis/Serial No.")).toBeInTheDocument()
 	})
 
 	it("marks ENP-uploaded built-in forms as my template", () => {
@@ -153,10 +365,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: [
 				{
-					id: "form-affidavit-of-loss",
-					templateId: "affidavit-of-loss",
+					id: "form-deed-of-absolute-sale",
+					templateId: "deed-of-absolute-sale",
 					source: "enp_upload",
-					title: "Affidavit of Loss",
+					title: "Deed of Absolute Sale",
 					description: "My private version",
 					fileName: "affidavit-of-loss.pdf",
 					contentType: "application/pdf",
@@ -248,10 +460,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: [
 				{
-					id: "form-affidavit-of-loss",
-					templateId: "affidavit-of-loss",
+					id: "form-deed-of-absolute-sale",
+					templateId: "deed-of-absolute-sale",
 					source: "enp_upload",
-					title: "Affidavit of Loss",
+					title: "Deed of Absolute Sale",
 					description: "My private version",
 					fileName: "affidavit-of-loss.docx",
 					contentType: DOCX_MIME,
@@ -267,10 +479,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		expect(screen.getByRole("heading", { name: /my uploaded forms/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /affidavit of loss/i }))
+		await user.click(screen.getByRole("button", { name: /land covered by a TCT/i }))
 
 		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
-			"form-affidavit-of-loss|Affidavit of Loss|pending"
+			"form-deed-of-absolute-sale|Deed of Absolute Sale|pending"
 		)
 	})
 
