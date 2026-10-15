@@ -46,12 +46,11 @@ export function validateSigningDetails(value: DocumentSigningDetails): SigningDe
 	const normalized = normalizeSigningDetails(value)
 	const errors: string[] = []
 	if (normalized.parties.length === 0) errors.push("Add at least one signing party.")
-	if (normalized.mode === "pre_signed") {
-		normalized.parties.forEach((party, index) => {
-			if (!party.name || !party.signedAt || !party.signedLocation) {
-				errors.push(`Party ${index + 1}: enter the name, signing date, and signing location.`)
-			}
-		})
-	}
+	normalized.parties.forEach((party, index) => {
+		if (!party.name) errors.push(`Party ${index + 1}: enter the party name.`)
+		if (normalized.mode === "pre_signed" && (!party.signedAt || !party.signedLocation)) {
+			errors.push(`Party ${index + 1}: enter the name, signing date, and signing location.`)
+		}
+	})
 	return { valid: errors.length === 0, errors }
 }
