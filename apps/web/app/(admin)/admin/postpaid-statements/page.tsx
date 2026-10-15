@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { AdminPostpaidReloadRequestsCard } from "@/features/admin/components/admin-postpaid-reload-requests-card"
 import { AdminPostpaidStatementsContent } from "@/features/admin/components/admin-postpaid-statements-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
@@ -19,8 +20,9 @@ export default async function AdminPostpaidStatementsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Postpaid statements"
-				description="Monthly ENP Qredit usage invoices. Void write-offs, record offline payments, or lift a suspension."
+				description="Monthly ENP Qredit usage invoices. Approve reload requests, void write-offs, record offline payments, or lift a suspension."
 			/>
+			<AdminPostpaidReloadRequestsCard />
 			<AdminPostpaidStatementsContent />
 		</div>
 	)

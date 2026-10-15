@@ -615,6 +615,53 @@ function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars:
 	return { subject, text }
 }
 
+function renderPostpaidLimitWarningEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const limitTokens = vars.limitTokens?.trim() || "0"
+	const outstandingTokens = vars.outstandingTokens?.trim() || "0"
+	const remainingTokens = vars.remainingTokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You owe ${outstandingTokens} postpaid Qredits out of your ${limitTokens}-Qredit limit (${remainingTokens} left).`,
+		"Once the limit is reached, new sessions are blocked until your statement is paid or your limit is raised.",
+		"Request a reload on Profile or pay your open statement to keep working without interruption.",
+		"",
+		`See your Qredit usage: ${usageUrl}`,
+	].join("\n")
+	return { subject: "You're close to your postpaid Qredit limit", text }
+}
+
+function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const tokens = vars.tokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	if (vars.approved === "true") {
+		const limitTokens = vars.limitTokens?.trim() || "0"
+		const text = [
+			`Hello ${name},`,
+			"",
+			`Your postpaid reload was approved: ${tokens} Qredits were added to your postpaid limit, which is now ${limitTokens} Qredits.`,
+			"Usage is still billed on your monthly statement.",
+			"",
+			`See your Qredit usage: ${usageUrl}`,
+		].join("\n")
+		return { subject: "Your postpaid reload was approved", text }
+	}
+	const reason = vars.reason?.trim()
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your request to reload ${tokens} postpaid Qredits was not approved.`,
+		reason ? `Reason: ${reason}` : null,
+		"Contact Quanby support if you need more information.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
+	return { subject: "Your postpaid reload request was not approved", text }
+}
+
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
@@ -789,6 +836,14 @@ export function renderTransactionalEmail(
 		template === "postpaid_statement_settled"
 	) {
 		return renderPostpaidStatementEmail(template, vars)
+	}
+
+	if (template === "postpaid_limit_warning") {
+		return renderPostpaidLimitWarningEmail(vars)
+	}
+
+	if (template === "postpaid_reload_decided") {
+		return renderPostpaidReloadDecidedEmail(vars)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

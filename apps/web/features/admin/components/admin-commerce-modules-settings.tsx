@@ -1,8 +1,12 @@
 "use client"
 
+import * as React from "react"
 import { toast } from "sonner"
 
+import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -10,13 +14,17 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import { Switch } from "@/core/components/ui/switch"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	usePaymentsModuleStatusQuery,
 	usePostpaidBillingModuleStatusQuery,
+	usePostpaidDefaultCreditLimitQuery,
 	useSetPaymentsModuleMutation,
 	useSetPostpaidBillingModuleMutation,
+	useSetPostpaidDefaultCreditLimitMutation,
 	useSetTokenPurchaseModuleMutation,
 	useTokenPurchaseModuleStatusQuery,
 } from "@/features/platform-modules/api/platform-modules.hooks"
@@ -146,7 +154,77 @@ export function AdminCommerceModulesSettings() {
 						aria-label="Toggle postpaid Qredit billing"
 					/>
 				</div>
+
+				<PostpaidDefaultLimitField />
 			</CardContent>
 		</Card>
+	)
+}
+
+function PostpaidDefaultLimitField() {
+	const limitQ = usePostpaidDefaultCreditLimitQuery()
+	const setLimit = useSetPostpaidDefaultCreditLimitMutation()
+	const saved = limitQ.data?.creditLimitTokens
+	const [draft, setDraft] = React.useState("")
+
+	React.useEffect(() => {
+		if (saved !== undefined) setDraft(String(saved))
+	}, [saved])
+
+	const parsed = Number(draft)
+	const valid =
+		draft.trim() !== "" &&
+		Number.isInteger(parsed) &&
+		parsed >= 0 &&
+		parsed <= POSTPAID_CREDIT_LIMIT_MAX_TOKENS
+	const dirty = valid && parsed !== saved
+
+	const save = () => {
+		if (!dirty) return
+		void setLimit
+			.mutateAsync(parsed)
+			.then(() => toast.success(`Default postpaid limit set to ${parsed} Qredits`))
+			.catch((err: unknown) => {
+				toast.error(err instanceof Error ? err.message : "Could not update the postpaid limit")
+			})
+	}
+
+	return (
+		<form
+			className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-end sm:justify-between"
+			onSubmit={e => {
+				e.preventDefault()
+				save()
+			}}
+		>
+			<div className="space-y-1.5">
+				<Label htmlFor="postpaid-default-limit" className="text-sm font-semibold">
+					Default postpaid limit
+				</Label>
+				<p className="text-muted-foreground text-xs">
+					Most Qredits an ENP may owe (this month&apos;s usage plus unpaid statements) before new
+					sessions need a balance. 1 Qredit = ₱{TOKEN_PHP_PER_TOKEN}. Per-ENP overrides are set on
+					Postpaid statements.
+				</p>
+			</div>
+			<div className="flex shrink-0 items-center gap-2">
+				<Input
+					id="postpaid-default-limit"
+					type="number"
+					inputMode="numeric"
+					min={0}
+					max={POSTPAID_CREDIT_LIMIT_MAX_TOKENS}
+					step={1}
+					className="w-28 tabular-nums"
+					value={draft}
+					disabled={limitQ.isPending}
+					onChange={e => setDraft(e.target.value)}
+					aria-invalid={draft.trim() !== "" && !valid}
+				/>
+				<Button type="submit" size="sm" disabled={!dirty || setLimit.isPending}>
+					{setLimit.isPending ? "Saving…" : "Save"}
+				</Button>
+			</div>
+		</form>
 	)
 }
