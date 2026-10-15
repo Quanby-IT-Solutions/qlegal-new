@@ -563,45 +563,21 @@ class DocumentListRoute extends ConsumerWidget {
   /// A pushed route, so Back returns to the list with the scroll position and the search
   /// query intact — a user who opens the wrong document out of twelve should not have to
   /// find their place again.
-  /// Opens a row: its preview, or first a choice when it carries several documents (MUL-5).
+  /// Opens a row: its preview, and a choice over it when it carries several (MUL-5).
   ///
-  /// **Asked of the appointment, not assumed from the row.** The list holds one row per
-  /// appointment and nothing about how many documents it has, so the count is read when
-  /// the row is opened, through the same `/attachments` read the session uses
-  /// (`HttpIenSigningReader`). A read that fails opens the preview as before: the file
-  /// controls there fetch for themselves and carry their own failure sentence.
+  /// **Nothing is read before setting off.** This used to ask `/attachments` how many
+  /// documents the appointment has *before* pushing anything, so a press on a card sat
+  /// there for the length of a network call and only then began to slide — reported as a
+  /// transition that "is not smooth ... like the content is being delayed", against the
+  /// Help tab, which is a kept-alive branch and answers instantly.
+  ///
+  /// The preview needs none of that: it draws from what the row already carries. So the
+  /// screen is pushed at once and `_AppointmentPreview` asks the question on arrival.
   Future<void> _openDocument(
     BuildContext context,
     WidgetRef ref,
     DocumentSummary document,
-  ) async {
-    if (document.kind != DocumentRowKind.appointment) {
-      await _openPreview(context, ref, document);
-      return;
-    }
-    List<SigningDocument> documents = const <SigningDocument>[];
-    try {
-      documents = (await ref.read(ienSigningReaderProvider).read(document.id))
-          .documents;
-    } on Object catch (error) {
-      QDiagnostics.debugPrint('[documents] could not count documents: $error');
-    }
-    if (!context.mounted) return;
-    if (documents.length < 2) {
-      await _openPreview(context, ref, document);
-      return;
-    }
-    final ({SigningDocument document, String title})? chosen =
-        await AppointmentDocumentsSheet.show(context, documents: documents);
-    if (chosen == null || !context.mounted) return;
-    await _openPreview(
-      context,
-      ref,
-      document,
-      documentFileId: chosen.document.fileObjectId,
-      title: chosen.title,
-    );
-  }
+  ) => _openPreview(context, ref, document);
 
   /// **Answers the push, rather than starting one and returning.**
   ///
@@ -618,151 +594,262 @@ class DocumentListRoute extends ConsumerWidget {
     DocumentSummary document, {
     String? documentFileId,
     String? title,
-  }) {
-    return Navigator.of(context).push<void>(
-      QPage.imperative<void>(
-        // **A `Consumer`, because the file is gated on state the list does not carry**
-        // (`WN-247`). The signed-documents row decides whether the sealed PDF may be
-        // opened at all, and it is read here — once — so the lock and the lifecycle card
-        // below it cannot disagree about which document they are describing.
-        builder: (BuildContext context) => Consumer(
-          builder: (BuildContext context, WidgetRef ref, Widget? _) {
-            final List<SignedDocumentRecord>? rows = ref
-                .watch(signedDocumentsProvider)
-                .value;
-            // Null until the list has been read. A document is **not** locked while we
-            // are still finding out: withholding a file on a request we have not made
-            // yet would lock every document for the first second of every visit.
-            final SignedDocumentRecord? signed = rows == null
-                ? null
-                : matchSignedRow(
-                    rows,
-                    appointmentId: document.id,
-                    documentTitle: title ?? document.title,
+  }) => Navigator.of(context).push<void>(
+    QPage.imperative<void>(
+      builder: (BuildContext context) =>
+          // **Asked on the way in, not before setting off** (MUL-5).
+          //
+          // The several-documents question used to be answered *before* anything was
+          // pushed: the row read `/attachments` while the list sat there, so a press on a
+          // notarized card did nothing at all until the network came back and only then
+          // began to slide — "its not smooth it just like the content is being delayed".
+          // The preview needs none of that read to draw itself; it has the title, the
+          // status and the date from the row. So the screen leaves at once and asks once
+          // it is there.
+          //
+          // An appointment is the only kind that can carry several documents; the others
+          // go straight to their one.
+          document.kind == DocumentRowKind.appointment && documentFileId == null
+          ? _AppointmentPreview(
+              appointmentId: document.id,
+              contentFor: ({String? documentFileId, String? title}) =>
+                  _previewContent(
+                    ref,
+                    document,
                     documentFileId: documentFileId,
-                  );
+                    title: title,
+                  ),
+            )
+          : _previewContent(
+              ref,
+              document,
+              documentFileId: documentFileId,
+              title: title,
+            ),
+    ),
+  );
 
-            // **Voided, and nothing else** (`WN-264`).
-            //
-            // This read `!signed.allowsCtcAccess`, under a comment claiming it was the rule
-            // web's Signed row applies. It is not. Web gates View and Download on
-            // `!isVoided` alone — the certified-true-copy lifecycle governs a *separate*
-            // certified artefact, not the client's access to their own sealed PDF — and the
-            // server agrees: the only gate on the notarized stream is
-            // `assertMeetingNotarizedPdfViewAllowed`, which asks whether the **session fee**
-            // is settled and says nothing about certified copies.
-            //
-            // So a client who had simply never asked for a certified true copy was told
-            // "you can open and download this once your notary grants your certified true
-            // copy" — an instruction to request something they do not need, for a document
-            // that was already theirs to read.
-            final bool locked = signed?.isVoided ?? false;
-            // **A quicksign row is a notarized document, and its id is the project's**
-            // (`WN-263`). `WN-241` excluded it because the three lists' ids are not
-            // interchangeable and only an appointment's file was reachable — but
-            // `/quicksign/{projectId}/notarized-pdf` takes exactly this id, so the only
-            // thing still stopping it was the gate. A review request is genuinely
-            // different: it is pre-notarisation, and there is no sealed PDF to fetch yet.
-            final bool hasFile =
-                !locked &&
-                (document.kind == DocumentRowKind.appointment ||
-                    document.kind == DocumentRowKind.quicksign);
-
-            // **The password, read rather than stumbled upon** (`WN-251`). It used to
-            // arrive only as a by-product of pressing Open, so a client looking at their
-            // granted document saw none and met a viewer's prompt with nothing to type.
-            // Asked for only once the copy is granted: fetching the key to a door the
-            // client may not open would be the same inconsistency the lock avoids.
-            final String? documentPassword = signed == null || locked
-                ? null
-                : ref
-                      .watch(
-                        notarizedDocumentPasswordProvider(
-                          appointmentId: signed.appointmentId,
-                          documentFileId: signed.documentFileId,
-                        ),
-                      )
-                      // A roster that has not answered — or could not — is not a document
-                      // without a password. The panel simply waits rather than asserting
-                      // there is none, and pressing Open still reveals it.
-                      .value;
-
-            return DocumentPreviewScreen(
-              document: PreviewDocument(
-                id: document.id,
-                title: title ?? document.title,
-                // Still none: rasterising a PDF's pages for this carousel is a separate
-                // job. The screen no longer stops there, though — see `onView`.
-                pageCount: 1,
-                // What the list already knows, so the preview's summary card does not
-                // have to ask for it again — or invent it. Kept on this branch: the
-                // Notario preview leads with a status and a last-changed date, and the
-                // list is the only place that has them without a second request.
-                status: document.status,
-                updatedAt: document.updatedAt,
-                isConsultation: document.isConsultation,
-              ),
-              // **Only where the file can be found, and only where it may be opened.**
-              // The list is three lists — appointments, review requests and quicksign
-              // projects — and their ids are not interchangeable. An appointment's
-              // document is reachable through its attachments; the others are not
-              // (`WN-241`). A notarized document awaiting its certified true copy is
-              // reachable and still withheld, which `fileLockedReason` explains rather
-              // than leaving the "we can't show this yet" panel to imply a fault.
-              onView: hasFile
-                  ? () => _viewDocumentFile(
-                      context,
-                      ref,
-                      document,
-                      documentFileId: documentFileId,
-                      title: title,
-                    )
-                  : null,
-              onDownload: hasFile
-                  ? () => _downloadDocumentFile(
-                      ref,
-                      document,
-                      documentFileId: documentFileId,
-                    )
-                  : null,
-              fileLockedReason: locked ? context.l10n.docFileVoided : null,
-              documentPassword: documentPassword,
-              onCopyPassword: (String password) =>
-                  ref.read(clipboardWriterProvider).copy(password),
-              onBack: () => Navigator.of(context).pop(),
-              // **Told to the server, not only to the list** (QA-DOC-2 F4).
-              //
-              // This removed the row locally and wrote the shortened list to the cache, and
-              // nothing else. The app makes no DELETE request anywhere, so the document stayed
-              // exactly where it was and came back on the next refresh — under a confirmation
-              // that had just said "This cannot be undone". Watched on a real phone: five
-              // rows, withdraw one, four rows, pull, five rows.
-              //
-              // Only a review request can be withdrawn, and only by its own client: `cancel`
-              // refuses anyone else and refuses a request past `open`, `pending` or
-              // `quote_sent`. An appointment or quicksign row gets no control at all.
-              onDelete: document.kind == DocumentRowKind.reviewRequest
-                  ? () => _withdraw(context, ref, document)
-                  : null,
-              // **The lifecycle web's Signed page has always had** (`WN-246`): request a
-              // certified true copy, verify the document against the registry, ask for
-              // the registry entry to be voided. Mounted on every row rather than gated
-              // by `kind` or by the row's status — the section reads the same
-              // signed-documents list resolved above and draws nothing unless the server
-              // has a row for this document, which is a better answer than any guess
-              // this screen could make about whether a certified copy may be asked for.
-              lifecycle: NotarizedDocumentSection(
+  /// The preview for **one** document.
+  ///
+  /// **A `Consumer`, because the file is gated on state the list does not carry**
+  /// (`WN-247`). The signed-documents row decides whether the sealed PDF may be opened at
+  /// all, and it is read here — once — so the lock and the lifecycle card below it cannot
+  /// disagree about which document they are describing.
+  Widget _previewContent(
+    WidgetRef ref,
+    DocumentSummary document, {
+    String? documentFileId,
+    String? title,
+  }) {
+    return Consumer(
+      builder: (BuildContext context, WidgetRef ref, Widget? _) {
+        final List<SignedDocumentRecord>? rows = ref
+            .watch(signedDocumentsProvider)
+            .value;
+        // Null until the list has been read. A document is **not** locked while we
+        // are still finding out: withholding a file on a request we have not made
+        // yet would lock every document for the first second of every visit.
+        final SignedDocumentRecord? signed = rows == null
+            ? null
+            : matchSignedRow(
+                rows,
                 appointmentId: document.id,
-                documentTitle: document.title,
-                onGetHelp: onGetHelp,
-              ),
-              onGetHelp: onGetHelp,
-            );
-          },
-        ),
-      ),
+                documentTitle: title ?? document.title,
+                documentFileId: documentFileId,
+              );
+
+        // **Voided, and nothing else** (`WN-264`).
+        //
+        // This read `!signed.allowsCtcAccess`, under a comment claiming it was the rule
+        // web's Signed row applies. It is not. Web gates View and Download on
+        // `!isVoided` alone — the certified-true-copy lifecycle governs a *separate*
+        // certified artefact, not the client's access to their own sealed PDF — and the
+        // server agrees: the only gate on the notarized stream is
+        // `assertMeetingNotarizedPdfViewAllowed`, which asks whether the **session fee**
+        // is settled and says nothing about certified copies.
+        //
+        // So a client who had simply never asked for a certified true copy was told
+        // "you can open and download this once your notary grants your certified true
+        // copy" — an instruction to request something they do not need, for a document
+        // that was already theirs to read.
+        final bool locked = signed?.isVoided ?? false;
+        // **A quicksign row is a notarized document, and its id is the project's**
+        // (`WN-263`). `WN-241` excluded it because the three lists' ids are not
+        // interchangeable and only an appointment's file was reachable — but
+        // `/quicksign/{projectId}/notarized-pdf` takes exactly this id, so the only
+        // thing still stopping it was the gate. A review request is genuinely
+        // different: it is pre-notarisation, and there is no sealed PDF to fetch yet.
+        final bool hasFile =
+            !locked &&
+            (document.kind == DocumentRowKind.appointment ||
+                document.kind == DocumentRowKind.quicksign);
+
+        // **The password, read rather than stumbled upon** (`WN-251`). It used to
+        // arrive only as a by-product of pressing Open, so a client looking at their
+        // granted document saw none and met a viewer's prompt with nothing to type.
+        // Asked for only once the copy is granted: fetching the key to a door the
+        // client may not open would be the same inconsistency the lock avoids.
+        final String? documentPassword = signed == null || locked
+            ? null
+            : ref
+                  .watch(
+                    notarizedDocumentPasswordProvider(
+                      appointmentId: signed.appointmentId,
+                      documentFileId: signed.documentFileId,
+                    ),
+                  )
+                  // A roster that has not answered — or could not — is not a document
+                  // without a password. The panel simply waits rather than asserting
+                  // there is none, and pressing Open still reveals it.
+                  .value;
+
+        return DocumentPreviewScreen(
+          document: PreviewDocument(
+            id: document.id,
+            title: title ?? document.title,
+            // Still none: rasterising a PDF's pages for this carousel is a separate
+            // job. The screen no longer stops there, though — see `onView`.
+            pageCount: 1,
+            // What the list already knows, so the preview's summary card does not
+            // have to ask for it again — or invent it. Kept on this branch: the
+            // Notario preview leads with a status and a last-changed date, and the
+            // list is the only place that has them without a second request.
+            status: document.status,
+            updatedAt: document.updatedAt,
+            isConsultation: document.isConsultation,
+          ),
+          // **Only where the file can be found, and only where it may be opened.**
+          // The list is three lists — appointments, review requests and quicksign
+          // projects — and their ids are not interchangeable. An appointment's
+          // document is reachable through its attachments; the others are not
+          // (`WN-241`). A notarized document awaiting its certified true copy is
+          // reachable and still withheld, which `fileLockedReason` explains rather
+          // than leaving the "we can't show this yet" panel to imply a fault.
+          onView: hasFile
+              ? () => _viewDocumentFile(
+                  context,
+                  ref,
+                  document,
+                  documentFileId: documentFileId,
+                  title: title,
+                )
+              : null,
+          onDownload: hasFile
+              ? () => _downloadDocumentFile(
+                  ref,
+                  document,
+                  documentFileId: documentFileId,
+                )
+              : null,
+          fileLockedReason: locked ? context.l10n.docFileVoided : null,
+          documentPassword: documentPassword,
+          onCopyPassword: (String password) =>
+              ref.read(clipboardWriterProvider).copy(password),
+          onBack: () => Navigator.of(context).pop(),
+          // **Told to the server, not only to the list** (QA-DOC-2 F4).
+          //
+          // This removed the row locally and wrote the shortened list to the cache, and
+          // nothing else. The app makes no DELETE request anywhere, so the document stayed
+          // exactly where it was and came back on the next refresh — under a confirmation
+          // that had just said "This cannot be undone". Watched on a real phone: five
+          // rows, withdraw one, four rows, pull, five rows.
+          //
+          // Only a review request can be withdrawn, and only by its own client: `cancel`
+          // refuses anyone else and refuses a request past `open`, `pending` or
+          // `quote_sent`. An appointment or quicksign row gets no control at all.
+          onDelete: document.kind == DocumentRowKind.reviewRequest
+              ? () => _withdraw(context, ref, document)
+              : null,
+          // **The lifecycle web's Signed page has always had** (`WN-246`): request a
+          // certified true copy, verify the document against the registry, ask for
+          // the registry entry to be voided. Mounted on every row rather than gated
+          // by `kind` or by the row's status — the section reads the same
+          // signed-documents list resolved above and draws nothing unless the server
+          // has a row for this document, which is a better answer than any guess
+          // this screen could make about whether a certified copy may be asked for.
+          lifecycle: NotarizedDocumentSection(
+            appointmentId: document.id,
+            documentTitle: document.title,
+            onGetHelp: onGetHelp,
+          ),
+          onGetHelp: onGetHelp,
+        );
+      },
     );
   }
+}
+
+/// The preview, while it finds out whether the appointment carries more than one
+/// document (MUL-5).
+///
+/// **The question moved here so the press could leave at once.** It used to be answered on
+/// the list, which meant a press on a card read `/attachments` and navigated nowhere until
+/// the network came back — the transition started late and the screen looked like it was
+/// struggling to catch up. Nothing in the preview depends on that read, so the preview is
+/// drawn immediately and the question is asked over it.
+///
+/// A single-document appointment — the common one — is never asked anything and never
+/// sees this at all beyond the one frame it takes to find out.
+class _AppointmentPreview extends ConsumerStatefulWidget {
+  const _AppointmentPreview({
+    required this.appointmentId,
+    required this.contentFor,
+  });
+
+  final String appointmentId;
+
+  /// The preview for one document, or for the appointment's own when told nothing.
+  final Widget Function({String? documentFileId, String? title}) contentFor;
+
+  @override
+  ConsumerState<_AppointmentPreview> createState() =>
+      _AppointmentPreviewState();
+}
+
+class _AppointmentPreviewState extends ConsumerState<_AppointmentPreview> {
+  String? _documentFileId;
+  String? _title;
+
+  @override
+  void initState() {
+    super.initState();
+    // After the first frame, so the preview is on screen before anything is asked — and
+    // so showing a sheet cannot land during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_ask()));
+  }
+
+  Future<void> _ask() async {
+    List<SigningDocument> documents = const <SigningDocument>[];
+    try {
+      documents =
+          (await ref.read(ienSigningReaderProvider).read(widget.appointmentId))
+              .documents;
+    } on Object catch (error) {
+      // A read that fails leaves the preview as it is: the file controls there fetch for
+      // themselves and carry their own failure sentence.
+      QDiagnostics.debugPrint('[documents] could not count documents: $error');
+      return;
+    }
+    if (!mounted || documents.length < 2) return;
+
+    final ({SigningDocument document, String title})? chosen =
+        await AppointmentDocumentsSheet.show(context, documents: documents);
+    if (!mounted) return;
+    // Dismissed without choosing. Nothing was asked for, so nothing stays open — which is
+    // what cancelling meant when the sheet came before the preview.
+    if (chosen == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _documentFileId = chosen.document.fileObjectId;
+      _title = chosen.title;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.contentFor(documentFileId: _documentFileId, title: _title);
 }
 
 /// A fetched document and the password that opens it, if it has one.
