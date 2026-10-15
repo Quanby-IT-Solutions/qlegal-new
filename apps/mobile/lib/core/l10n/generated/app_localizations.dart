@@ -2685,7 +2685,7 @@ abstract class AppL10n {
   /// NAV-1 — the line beneath the hero card's heading. DELIBERATE DEVIATION from Annex A-2 screen 1, which says "Start a notarization". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again.
   ///
   /// In en, this message translates to:
-  /// **'Get a document notarized, or talk to a lawyer on video — anywhere in the Philippines.'**
+  /// **'Get a document notarized, or talk to a lawyer on video, anywhere in the Philippines.'**
   String get homePrimaryBody;
 
   /// NAV-1 — heads the documents still being worked on, verbatim from the approved reference. Kept apart from statusInProgress: one names a section, the other labels a badge, and they are free to diverge in translation.

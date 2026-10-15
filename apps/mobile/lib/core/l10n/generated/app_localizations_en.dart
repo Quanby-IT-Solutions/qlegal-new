@@ -1497,7 +1497,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get homePrimaryBody =>
-      'Get a document notarized, or talk to a lawyer on video — anywhere in the Philippines.';
+      'Get a document notarized, or talk to a lawyer on video, anywhere in the Philippines.';
 
   @override
   String get homeSectionInProgress => 'In Progress';
@@ -11064,7 +11064,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get homePrimaryBody =>
-      '«Ğéţ á ðôçûméñţ ñôţářîžéð, ôř ţáļķ ţô á ļáŵÿéř ôñ vîðéô — áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang»';
+      '«Ğéţ á ðôçûméñţ ñôţářîžéð, ôř ţáļķ ţô á ļáŵÿéř ôñ vîðéô, áñÿŵĥéřé îñ ţĥé Pĥîļîppîñéš. ng ang mga sa ay at ito para ng ang»';
 
   @override
   String get homeSectionInProgress => '«Îñ Přôğřéšš ng ang»';

@@ -1948,7 +1948,7 @@
   "@homeDocumentsSeeAll": {
     "description": "NAV-1 — Annex A-2 screen 1, verbatim. Goes to the Documents tab."
   },
-  "homePrimaryBody": "Get a document notarized, or talk to a lawyer on video — anywhere in the Philippines.",
+  "homePrimaryBody": "Get a document notarized, or talk to a lawyer on video, anywhere in the Philippines.",
   "@homePrimaryBody": {
     "description": "NAV-1 — the line beneath the hero card's heading. DELIBERATE DEVIATION from Annex A-2 screen 1, which says \"Start a notarization\". The card routes to the request wizard whose first step is the purpose question (Notarization / Consultation, NPR-2), so the approved line promised one of the two products and a client wanting a consultation had no reason to press it. The words cover both; the composition, the single action and the placement are unchanged. Re-confirm with the design owner before treating this as reference copy again."
   },
