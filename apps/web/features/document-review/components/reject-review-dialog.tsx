@@ -43,11 +43,11 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 			toast.success(
 				request.status === "quote_sent"
 					? "Quote cancelled — upload returned to the open pool"
-					: "Request rejected — upload returned to the open pool for other notaries"
+					: "Request declined — upload returned to the open pool for other notaries"
 			)
 			onOpenChange(false)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Rejection failed")
+			toast.error(e instanceof Error ? e.message : "Could not decline the request")
 		}
 	}
 
@@ -56,7 +56,7 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>
-						{request?.status === "quote_sent" ? "Cancel quote" : "Reject Review Request"}
+						{request?.status === "quote_sent" ? "Cancel quote" : "Decline Review Request"}
 					</DialogTitle>
 					<DialogDescription>
 						{request?.status === "quote_sent"
@@ -88,10 +88,10 @@ export function RejectReviewDialog({ request, open, onOpenChange }: RejectReview
 						{reject.isPending
 							? request?.status === "quote_sent"
 								? "Cancelling…"
-								: "Rejecting…"
+								: "Declining…"
 							: request?.status === "quote_sent"
 								? "Cancel quote"
-								: "Reject Request"}
+								: "Decline Request"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
