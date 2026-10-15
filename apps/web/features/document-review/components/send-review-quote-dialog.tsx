@@ -29,7 +29,6 @@ import {
 	type SigningMode,
 } from "@repo/contracts"
 
-import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -63,11 +62,6 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
-import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 import {
 	consultationQreditCountLabel,
 	useDocumentReviewQreditPreview,
@@ -105,9 +99,7 @@ interface QuoteLineDraft {
 	notarizationType: NotarizationType
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
-	enpDocumentTypeId: string
-	instrumentSelected: string
-	instrumentCustomTitle: string
+	documentType: string
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
@@ -128,7 +120,6 @@ export function SendReviewQuoteDialog({
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
-	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
@@ -185,9 +176,7 @@ export function SendReviewQuoteDialog({
 							)
 						: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 				),
-				enpDocumentTypeId: "",
-				instrumentSelected: "",
-				instrumentCustomTitle: "",
+				documentType: f.documentType ?? "",
 				signingMode: "live",
 				sessionSignerSlots: defaultSessionSignerSlots("live", seededAt),
 				edstCount: EDST_COUNT_DEFAULT,
@@ -332,18 +321,6 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			if (catalogTypes.length > 0) {
-				if (!line.enpDocumentTypeId) {
-					toast.error(`Select a document type for ${line.label}`)
-					return
-				}
-			} else if (
-				!isDocumentInstrumentSelectionValid(line.instrumentSelected, line.instrumentCustomTitle)
-			) {
-				toast.error(`Select a document type for ${line.label}`)
-				return
-			}
-
 			const resolved = isConsultation
 				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0 }
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
@@ -375,15 +352,7 @@ export function SendReviewQuoteDialog({
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
 							sessionSignerSlots: slotsForQuote,
 						}),
-				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
-				...(catalogTypes.length === 0
-					? {
-							documentType: resolveDocumentInstrumentTitle(
-								line.instrumentSelected,
-								line.instrumentCustomTitle
-							),
-						}
-					: {}),
+				...(line.documentType ? { documentType: line.documentType } : {}),
 			})
 		}
 
@@ -411,7 +380,6 @@ export function SendReviewQuoteDialog({
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 
-	const catalogTypes = docTypesQ.data ?? []
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
 		: lines.length > 0
@@ -649,51 +617,13 @@ export function SendReviewQuoteDialog({
 
 														<div className="grid gap-4 sm:grid-cols-2">
 															<div className="space-y-2 sm:col-span-2">
-																{catalogTypes.length > 0 ? (
-																	<>
-																		<Label>Document type</Label>
-																		<Select
-																			value={line.enpDocumentTypeId || undefined}
-																			onValueChange={v => {
-																				const t = catalogTypes.find(bt => bt.id === v)
-																				patchLine(line.fileObjectId, {
-																					enpDocumentTypeId: v ?? "",
-																					...(t
-																						? {
-																								feePhp: String(
-																									seedQuotedFeePhp(t.pricePhp, line.edstCount)
-																								),
-																							}
-																						: {}),
-																				})
-																			}}
-																		>
-																			<SelectTrigger className="w-full">
-																				{catalogTypes.find(t => t.id === line.enpDocumentTypeId)
-																					?.name ?? "Select document type"}
-																			</SelectTrigger>
-																			<SelectContent>
-																				{catalogTypes.map(t => (
-																					<SelectItem key={t.id} value={t.id}>
-																						{t.name} · {formatPhpLabel(t.pricePhp)}
-																					</SelectItem>
-																				))}
-																			</SelectContent>
-																		</Select>
-																	</>
-																) : (
-																	<DocumentInstrumentSelect
-																		id={`rq-doc-type-${line.fileObjectId}`}
-																		selected={line.instrumentSelected}
-																		customTitle={line.instrumentCustomTitle}
-																		onSelectedChange={v =>
-																			patchLine(line.fileObjectId, { instrumentSelected: v })
-																		}
-																		onCustomTitleChange={v =>
-																			patchLine(line.fileObjectId, { instrumentCustomTitle: v })
-																		}
-																	/>
-																)}
+																<Label>Document type</Label>
+																<div className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
+																	{line.documentType || line.label}
+																</div>
+																<p className="text-muted-foreground text-xs">
+																	Set by the client during upload.
+																</p>
 															</div>
 															{!isConsultationQuote ? (
 																<div className="space-y-2">
@@ -705,7 +635,7 @@ export function SendReviewQuoteDialog({
 																			const rate = notarialActRateFor(actRates, act)
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
-																				...(rate !== null && !line.enpDocumentTypeId
+																				...(rate !== null
 																					? {
 																							feePhp: String(
 																								seedQuotedFeePhp(rate, line.edstCount)
@@ -795,14 +725,7 @@ export function SendReviewQuoteDialog({
 																editable
 																count={line.edstCount}
 																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
-																documentType={
-																	catalogTypes.find(t => t.id === line.enpDocumentTypeId)?.name ||
-																	resolveDocumentInstrumentTitle(
-																		line.instrumentSelected,
-																		line.instrumentCustomTitle
-																	) ||
-																	line.label
-																}
+																documentType={line.documentType || line.label}
 																onCountChange={edstCount =>
 																	patchLine(line.fileObjectId, {
 																		edstCount,
