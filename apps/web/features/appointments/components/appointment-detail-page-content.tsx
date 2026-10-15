@@ -25,6 +25,7 @@ import { SplitRenChildMeetingActions } from "@/features/document-review/componen
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
@@ -413,6 +414,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								variant="compact"
 								presentation="dialog"
 								className="w-full"
+							/>
+						) : null}
+						{isEnpForAppointment && appointment.status === "ended" ? (
+							<SessionQreditsConsumedCard
+								appointmentId={appointment.id}
+								appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
 							/>
 						) : null}
 						{!appointment.appliedSavedPaymentCredit &&

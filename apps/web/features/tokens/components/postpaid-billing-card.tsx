@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import { Progress } from "@/core/components/ui/progress"
 import {
 	Table,
 	TableBody,
@@ -26,10 +27,12 @@ import {
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
+	postpaidLimitUsage,
 	postpaidStatusBadge,
 	postpaidUsageHref,
 } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
+import { PostpaidReloadAction } from "./postpaid-reload-request"
 
 /** Profile Qredits: this month's unbilled postpaid usage plus the statement history. */
 export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) {
@@ -43,6 +46,7 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 
 	const statements = statementsQ.data?.items ?? []
 	const open = summary.openStatement
+	const limit = postpaidLimitUsage(summary)
 
 	return (
 		<section
@@ -59,6 +63,42 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<AlertDescription>
 						A statement is past due, so new spends need Qredits in your balance. Paying the
 						Billeroo invoice restores postpaid billing automatically.
+					</AlertDescription>
+				</Alert>
+			) : summary.active && limit.level === "reached" ? (
+				<Alert variant="destructive">
+					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+					<AlertTitle>Postpaid limit reached</AlertTitle>
+					<AlertDescription className="space-y-2">
+						<p>Request a reload or wait until your statement is paid to start new sessions.</p>
+						<PostpaidReloadAction
+							creditLimitTokens={summary.creditLimitTokens}
+							pendingRequest={summary.pendingReloadRequest}
+						/>
+					</AlertDescription>
+				</Alert>
+			) : summary.active && limit.level === "near" ? (
+				<Alert>
+					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
+					<AlertTitle>Close to your postpaid limit</AlertTitle>
+					<AlertDescription className="space-y-2">
+						<p>
+							{formatQreditsLabel(summary.remainingTokens)} left before new sessions are blocked.
+							Request a reload to keep working without interruption.
+						</p>
+						<PostpaidReloadAction
+							creditLimitTokens={summary.creditLimitTokens}
+							pendingRequest={summary.pendingReloadRequest}
+						/>
+					</AlertDescription>
+				</Alert>
+			) : summary.active && summary.pendingReloadRequest ? (
+				<Alert>
+					<AlertDescription>
+						<PostpaidReloadAction
+							creditLimitTokens={summary.creditLimitTokens}
+							pendingRequest={summary.pendingReloadRequest}
+						/>
 					</AlertDescription>
 				</Alert>
 			) : null}
@@ -112,6 +152,28 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 						</p>
 					</div>
 				) : null}
+			</div>
+
+			<div className="space-y-1.5">
+				<div className="flex items-baseline justify-between gap-2 text-xs">
+					<span className="text-muted-foreground font-medium">Postpaid limit</span>
+					<span className="tabular-nums">
+						{formatQreditsLabel(summary.outstandingTokens)} of{" "}
+						{formatQreditsLabel(summary.creditLimitTokens)} used
+					</span>
+				</div>
+				<Progress
+					value={limit.percent}
+					aria-label="Postpaid limit used"
+					className={cn(
+						limit.level === "reached" && "[&_[data-slot=progress-indicator]]:bg-destructive",
+						limit.level === "near" && "[&_[data-slot=progress-indicator]]:bg-amber-500"
+					)}
+				/>
+				<p className="text-muted-foreground text-xs">
+					Includes this month&apos;s usage and unpaid statements.{" "}
+					{formatQreditsLabel(summary.remainingTokens)} left.
+				</p>
 			</div>
 
 			{statements.length > 0 ? (

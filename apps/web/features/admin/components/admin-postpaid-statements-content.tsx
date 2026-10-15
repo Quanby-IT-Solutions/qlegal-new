@@ -4,12 +4,15 @@ import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	AdminListPostpaidStatementsInput,
-	AdminListPostpaidStatementsResult,
-	AdminPostpaidStatement,
-	PostpaidStatement,
-	PostpaidStatementStatus,
+import {
+	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
+	type AdminListPostpaidStatementsInput,
+	type AdminListPostpaidStatementsResult,
+	type AdminPostpaidStatement,
+	type AdminSetPostpaidCreditLimitInput,
+	type AdminSetPostpaidCreditLimitResult,
+	type PostpaidStatement,
+	type PostpaidStatementStatus,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -82,6 +85,9 @@ type PostpaidAdminClient = {
 			userId: string
 			workspaceSubOrgId: string
 		}) => Promise<{ lifted: boolean }>
+		adminSetPostpaidCreditLimit: (
+			input: AdminSetPostpaidCreditLimitInput
+		) => Promise<AdminSetPostpaidCreditLimitResult>
 	}
 }
 
@@ -122,6 +128,7 @@ export function AdminPostpaidStatementsContent() {
 	const [search, setSearch] = React.useState("")
 	const [pending, setPending] = React.useState<PendingAction | null>(null)
 	const [note, setNote] = React.useState("")
+	const [limitTarget, setLimitTarget] = React.useState<AdminPostpaidStatement | null>(null)
 
 	React.useEffect(() => {
 		const t = window.setTimeout(() => {
@@ -246,6 +253,7 @@ export function AdminPostpaidStatementsContent() {
 								<TableHead>Status</TableHead>
 								<TableHead>Due</TableHead>
 								<TableHead>Invoice</TableHead>
+								<TableHead className="text-right">Limit</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
@@ -274,8 +282,24 @@ export function AdminPostpaidStatementsContent() {
 										<TableCell className="text-muted-foreground font-mono text-xs">
 											{statement.billerooInvoiceReference ?? "—"}
 										</TableCell>
+										<TableCell className="text-right">
+											<p className="tabular-nums">
+												{formatQreditsLabel(statement.creditLimitTokens)}
+											</p>
+											<p className="text-muted-foreground text-xs">
+												{statement.isDefaultLimit ? "Default" : "Custom"}
+											</p>
+										</TableCell>
 										<TableCell>
 											<div className="flex justify-end gap-1.5">
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													onClick={() => setLimitTarget(statement)}
+												>
+													Set limit
+												</Button>
 												{canMarkPaid(statement.status) ? (
 													<Button
 														type="button"
@@ -396,6 +420,120 @@ export function AdminPostpaidStatementsContent() {
 					) : null}
 				</DialogContent>
 			</Dialog>
+
+			<CreditLimitDialog
+				statement={limitTarget}
+				onClose={() => setLimitTarget(null)}
+				onSaved={invalidate}
+			/>
 		</Card>
+	)
+}
+
+function CreditLimitDialog({
+	statement,
+	onClose,
+	onSaved,
+}: {
+	statement: AdminPostpaidStatement | null
+	onClose: () => void
+	onSaved: () => Promise<unknown>
+}) {
+	const [draft, setDraft] = React.useState("")
+
+	React.useEffect(() => {
+		if (statement) setDraft(String(statement.creditLimitTokens))
+	}, [statement])
+
+	const saveM = useMutation({
+		mutationFn: (creditLimitTokens: number | null) => {
+			if (!statement) throw new Error("No ENP selected")
+			return client.tokens.adminSetPostpaidCreditLimit({
+				userId: statement.userId,
+				workspaceSubOrgId: statement.workspaceSubOrgId,
+				creditLimitTokens,
+			})
+		},
+		onSuccess: async result => {
+			toast.success(
+				result.isDefaultLimit
+					? `Reset to the default limit (${formatQreditsLabel(result.creditLimitTokens)})`
+					: `Limit set to ${formatQreditsLabel(result.creditLimitTokens)}`
+			)
+			onClose()
+			await onSaved()
+		},
+		onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+	})
+
+	const parsed = Number(draft)
+	const valid =
+		draft.trim() !== "" &&
+		Number.isInteger(parsed) &&
+		parsed >= 0 &&
+		parsed <= POSTPAID_CREDIT_LIMIT_MAX_TOKENS
+
+	return (
+		<Dialog
+			open={statement !== null}
+			onOpenChange={open => {
+				if (!open) onClose()
+			}}
+		>
+			<DialogContent className="sm:max-w-md">
+				{statement ? (
+					<form
+						className="space-y-4"
+						onSubmit={e => {
+							e.preventDefault()
+							if (valid) saveM.mutate(parsed)
+						}}
+					>
+						<DialogHeader>
+							<DialogTitle>Postpaid limit</DialogTitle>
+							<DialogDescription>
+								{statement.enpName} · currently{" "}
+								{formatQreditsLabel(statement.creditLimitTokens)}
+								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked
+								once unbilled usage plus unpaid statements reach this limit.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-1.5">
+							<Label htmlFor="postpaid-credit-limit">Limit (Qredits)</Label>
+							<Input
+								id="postpaid-credit-limit"
+								type="number"
+								inputMode="numeric"
+								min={0}
+								max={POSTPAID_CREDIT_LIMIT_MAX_TOKENS}
+								step={1}
+								className="tabular-nums"
+								value={draft}
+								onChange={e => setDraft(e.target.value)}
+								aria-invalid={draft.trim() !== "" && !valid}
+							/>
+						</div>
+						<DialogFooter className="gap-2 sm:justify-between">
+							<Button
+								type="button"
+								variant="ghost"
+								disabled={saveM.isPending || statement.isDefaultLimit}
+								onClick={() => saveM.mutate(null)}
+							>
+								Use default
+							</Button>
+							<div className="flex gap-2">
+								<Button type="button" variant="outline" disabled={saveM.isPending} onClick={onClose}>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={!valid || saveM.isPending}>
+									{saveM.isPending ? "Saving…" : "Save limit"}
+								</Button>
+							</div>
+						</DialogFooter>
+					</form>
+				) : null}
+			</DialogContent>
+		</Dialog>
 	)
 }

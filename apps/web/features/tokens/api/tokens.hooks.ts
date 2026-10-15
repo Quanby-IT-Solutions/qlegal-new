@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type {
 	AdminExternalTokenPurchase,
@@ -13,6 +14,7 @@ import type {
 	ListPostpaidUsageResult,
 	MeetingPaymentBrands,
 	OpenExternalTokenPurchase,
+	PostpaidReloadRequest,
 	PostpaidSummary,
 	TokenBalance,
 	TokenListLedgerResult,
@@ -419,6 +421,8 @@ const POSTPAID_EVENTS = [
 	"postpaid:statement-reminder",
 	"postpaid:suspended",
 	"postpaid:statement-settled",
+	"postpaid:limit-warning",
+	"postpaid:reload-decided",
 ] as const
 
 /** Refresh balance + postpaid views when a statement changes server-side. */
@@ -431,10 +435,46 @@ export function usePostpaidRealtimeSync(enabled = true) {
 				void queryClient.invalidateQueries({ queryKey: ["tokens"] })
 			})
 		)
+		unsubscribers.push(
+			subscribeQlegalEvent("postpaid:limit-warning", payload => {
+				toast.warning("You're close to your postpaid Qredit limit", {
+					description: `${payload.remainingTokens} of ${payload.creditLimitTokens} Qredits left. Request a reload or pay your statement to avoid interruptions.`,
+				})
+			}),
+			subscribeQlegalEvent("postpaid:reload-decided", ({ request }) => {
+				if (request.status === "approved") {
+					toast.success("Postpaid reload approved", {
+						description: `${request.approvedTokens ?? request.requestedTokens} Qredits were added to your postpaid limit.`,
+					})
+				} else if (request.status === "rejected") {
+					toast.error("Postpaid reload not approved", {
+						description: request.rejectedReason ?? undefined,
+					})
+				}
+			})
+		)
 		return () => {
 			for (const unsubscribe of unsubscribers) unsubscribe()
 		}
 	}, [enabled, queryClient])
+}
+
+export function useCreatePostpaidReloadRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestedTokens: number) =>
+			tokensApi().createPostpaidReloadRequest({ requestedTokens }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCancelPostpaidReloadRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestId: string) =>
+			tokensApi().cancelPostpaidReloadRequest({ requestId }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
 }
 
 export const OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY = ["tokens", "external-purchase", "open"]

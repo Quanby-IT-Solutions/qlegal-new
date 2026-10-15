@@ -2,7 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
-import type { PlatformModuleStatus, SetPlatformModuleInput } from "@repo/contracts"
+import type {
+	PlatformModuleStatus,
+	PostpaidDefaultCreditLimit,
+	SetPlatformModuleInput,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -26,6 +30,11 @@ type PlatformModulesClient = {
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPostpaidBilling: () => Promise<PlatformModuleStatus>
 		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+	}
+	tokens: {
+		adminSetPostpaidDefaultCreditLimit: (
+			input: PostpaidDefaultCreditLimit
+		) => Promise<PostpaidDefaultCreditLimit>
 	}
 }
 
@@ -141,6 +150,24 @@ export function useSetPostpaidBillingModuleMutation() {
 				invalidateModule(queryClient, () => api.platformModules.getPostpaidBilling.key()),
 				queryClient.invalidateQueries({ queryKey: api.tokens.key() }),
 			])
+		},
+	})
+}
+
+export function usePostpaidDefaultCreditLimitQuery(enabled = true) {
+	return useQuery<PostpaidDefaultCreditLimit>({
+		...api.tokens.adminGetPostpaidDefaultCreditLimit.queryOptions({ staleTime: 30 * 1000 }),
+		enabled,
+	})
+}
+
+export function useSetPostpaidDefaultCreditLimitMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (creditLimitTokens: number) =>
+			modulesClient.tokens.adminSetPostpaidDefaultCreditLimit({ creditLimitTokens }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.tokens.key() })
 		},
 	})
 }
