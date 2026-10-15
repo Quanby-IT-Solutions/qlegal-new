@@ -12143,6 +12143,10 @@
       }
     }
   },
+  "payExtPhotoChosen": "Photo attached",
+  "@payExtPhotoChosen": {
+    "description": "Line shown instead of the file name when the attached receipt is a photo whose name is the picker's temporary one."
+  },
   "payExtSubmit": "Submit proof of payment",
   "@payExtSubmit": {
     "description": "Primary button that sends the receipt and reference to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim. "

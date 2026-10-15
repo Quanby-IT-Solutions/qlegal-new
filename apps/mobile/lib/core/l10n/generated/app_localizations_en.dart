@@ -9434,6 +9434,9 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
+  String get payExtPhotoChosen => 'Photo attached';
+
+  @override
   String get payExtSubmit => 'Submit proof of payment';
 
   @override
@@ -19237,6 +19240,9 @@ class AppL10nEnXa extends AppL10nEn {
   String payExtFileChosen(String name) {
     return '«Áţţáçĥéð: $name ng ang»';
   }
+
+  @override
+  String get payExtPhotoChosen => '«Þĥôţô áţţáçĥéð ng ang mga»';
 
   @override
   String get payExtSubmit => '«Šûbmîţ přôôf ôf páÿméñţ ng ang mga»';

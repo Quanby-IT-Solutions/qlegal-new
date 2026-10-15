@@ -6,6 +6,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/documents/domain/document_source.dart';
 import 'package:mobile/features/payment/domain/external_payment.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -168,7 +169,9 @@ class ExternalPaymentPanel extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         if (chosenFileName != null) ...<Widget>[
           QWordSafeText(
-            l10n.payExtFileChosen(chosenFileName!),
+            _isPickerTempName(chosenFileName!)
+                ? l10n.payExtPhotoChosen
+                : l10n.payExtFileChosen(chosenFileName!),
             style: theme.textTheme.titleSmall,
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -406,3 +409,8 @@ class _StatusCard extends StatelessWidget {
     );
   }
 }
+
+/// Whether [name] is the temporary name the photo picker gives a copy of a photo
+/// (`image_picker_2C78E300-....png`) rather than a name the person chose.
+bool _isPickerTempName(String name) =>
+    name.startsWith('image_picker') || looksLikeRawId(name);

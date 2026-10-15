@@ -16062,6 +16062,12 @@ abstract class AppL10n {
   /// **'Attached: {name}'**
   String payExtFileChosen(String name);
 
+  /// Line shown instead of the file name when the attached receipt is a photo whose name is the picker's temporary one.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo attached'**
+  String get payExtPhotoChosen;
+
   /// Primary button that sends the receipt and reference to the notary. Web: apps/web direct-payment client panel (merged backend); copy verbatim.
   ///
   /// In en, this message translates to:

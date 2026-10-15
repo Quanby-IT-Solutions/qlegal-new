@@ -449,6 +449,26 @@ void main() {
       expect(find.text(l10n.payExtFileChosen('gcash.jpg')), findsOneWidget);
     });
 
+    testWidgets('a picker temp file name reads as Photo attached', (
+      WidgetTester tester,
+    ) async {
+      await pump(
+        tester,
+        status: payment(external: external()),
+        libraryChoice: const ChosenDocument(
+          path: '/tmp/x.png',
+          mimeType: 'image/png',
+          sizeBytes: 4096,
+          displayName: 'image_picker_2C78E300-1111-2222-3333-444455556666.png',
+        ),
+      );
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tapVisible(tester, const Key('external-payment-choose-photo'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.payExtPhotoChosen), findsOneWidget);
+      expect(find.textContaining('image_picker'), findsNothing);
+    });
+
     testWidgets('PAYEXT-T10: a rejected proof shows the reason and the form '
         'again', (WidgetTester tester) async {
       await pump(
