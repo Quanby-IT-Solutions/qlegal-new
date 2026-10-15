@@ -148,4 +148,21 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
 	})
+
+	/**
+	 * The button opens the QChat sheet, and the sidebar, the nav and the page itself all call
+	 * that QChat. Calling it "Messages" here made it look like a different place.
+	 */
+	it("names the chat button after where it goes", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp
+				onMessageClient={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByRole("button", { name: "QChat" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Messages" })).not.toBeInTheDocument()
+	})
 })
