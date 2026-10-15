@@ -28,6 +28,8 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	postpaid_statement_reminder: "Your Qredit statement is due soon",
 	postpaid_statement_overdue: "Your Qredit statement is overdue",
 	postpaid_statement_settled: "Payment received for your Qredit statement",
+	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
+	postpaid_reload_decided: "Update on your postpaid reload request",
 }
 
 @Injectable()

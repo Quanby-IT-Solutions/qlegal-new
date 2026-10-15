@@ -23,6 +23,8 @@ export type TransactionalEmailTemplate =
 	| "postpaid_statement_reminder"
 	| "postpaid_statement_overdue"
 	| "postpaid_statement_settled"
+	| "postpaid_limit_warning"
+	| "postpaid_reload_decided"
 
 export interface EmailAdapter {
 	sendTransactional(
