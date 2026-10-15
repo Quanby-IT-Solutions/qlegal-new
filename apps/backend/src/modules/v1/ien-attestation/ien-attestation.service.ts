@@ -52,6 +52,11 @@ import {
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
+import {
+	formatAttestationDate,
+	resolveAttestationPlaceholders,
+} from "./lib/resolve-attestation-placeholders"
+
 type AppointmentRow = typeof appointments.$inferSelect
 type TemplateRow = typeof enpNotarialAttestationTemplates.$inferSelect
 
@@ -301,6 +306,9 @@ export class IenAttestationService {
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: project.signingMode,
+			appointmentId: project.appointmentId,
+			documentFileId: project.documentFileObjectId,
+			signerUserId: ctx.userId,
 		})
 		const now = new Date()
 		await db
@@ -403,6 +411,10 @@ export class IenAttestationService {
 			sessionMode: apt.sessionMode,
 			role,
 			signingMode: project.signingMode,
+			appointmentId: apt.id,
+			documentFileId,
+			signerUserId: ctx.userId,
+			principalUserId: apt.clientUserId,
 		})
 		const now = new Date()
 		await db
@@ -497,6 +509,10 @@ export class IenAttestationService {
 			sessionMode: apt.sessionMode,
 			role: "principal",
 			signingMode: project.signingMode,
+			appointmentId: apt.id,
+			documentFileId,
+			signerUserId: principalUserId,
+			principalUserId,
 		})
 		const now = new Date()
 		await db
@@ -902,6 +918,10 @@ export class IenAttestationService {
 		sessionMode: AppointmentRow["sessionMode"]
 		role: IenAttestationRole
 		signingMode: SigningMode
+		appointmentId?: string | null
+		documentFileId: string
+		signerUserId: string
+		principalUserId?: string
 	}): Promise<string> {
 		const [custom] = await db
 			.select({ content: enpNotarialAttestationTemplates.content })
@@ -917,14 +937,69 @@ export class IenAttestationService {
 			)
 			.limit(1)
 		const customText = custom?.content?.trim()
-		if (customText) return customText
+		if (customText) return this.resolveAttestationTextPlaceholders(customText, args)
 
 		const text = this.systemDefaultText(args)
-		if (text) return text
+		if (text) return this.resolveAttestationTextPlaceholders(text, args)
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: `No attestation template is configured for role ${args.role}`,
 		})
+	}
+
+	private async resolveAttestationTextPlaceholders(
+		content: string,
+		args: {
+			appointmentId?: string | null
+			documentFileId: string
+			signerUserId: string
+			principalUserId?: string
+		}
+	): Promise<string> {
+		const principalUserId =
+			args.principalUserId ??
+			(await this.resolvePrincipalUserId(args.appointmentId, args.documentFileId)) ??
+			args.signerUserId
+		const [principal] = await db
+			.select({ governmentIdType: clientProfiles.governmentIdType })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, principalUserId))
+			.limit(1)
+		const now = new Date()
+		return resolveAttestationPlaceholders(content, {
+			notarizationDate: formatAttestationDate(now),
+			principalName: await this.resolveSignerDisplayName(principalUserId, "principal"),
+			idUsedForVerification:
+				principal?.governmentIdType?.trim() || "competent evidence of identity",
+			enpSigningDate: formatAttestationDate(now),
+		})
+	}
+
+	private async resolvePrincipalUserId(
+		appointmentId: string | null | undefined,
+		documentFileId: string
+	): Promise<string | null> {
+		if (!appointmentId) return null
+		const [signer] = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+			.limit(1)
+		if (signer?.signerUserId) return signer.signerUserId
+
+		const [appointment] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return appointment?.clientUserId ?? null
 	}
 
 	private requireUserId(ctx: QlegalSessionContext | null): string {

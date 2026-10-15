@@ -1,0 +1,25 @@
+export type AttestationPlaceholderValues = {
+	notarizationDate: string
+	principalName: string
+	idUsedForVerification: string
+	enpSigningDate: string
+}
+
+export function resolveAttestationPlaceholders(
+	content: string,
+	values: AttestationPlaceholderValues
+): string {
+	return content
+		.replaceAll("{{NOTARIZATION_DATE}}", values.notarizationDate)
+		.replaceAll("{{PRINCIPAL_NAME}}", values.principalName)
+		.replaceAll("{{ID_USED_FOR_VERIFICATION}}", values.idUsedForVerification)
+		.replaceAll("{{ENP_SIGNING_DATE}}", values.enpSigningDate)
+}
+
+export function formatAttestationDate(value: Date): string {
+	return new Intl.DateTimeFormat("en-PH", {
+		year: "numeric",
+		month: "long",
+		day: "numeric",
+	}).format(value)
+}
