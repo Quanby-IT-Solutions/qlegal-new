@@ -23,6 +23,10 @@ jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 	TokensService: class TokensService {},
 }))
 
+jest.mock("@/modules/v1/postpaid/postpaid.service", () => ({
+	PostpaidService: class PostpaidService {},
+}))
+
 jest.mock("@/modules/v1/sub-org-tokens/sub-org-tokens.service", () => ({
 	SubOrgTokensService: class SubOrgTokensService {},
 }))
@@ -43,7 +47,17 @@ describe("BillerooVouchersService webhook auth", () => {
 			credited: false,
 		}),
 	}
-	const service = new BillerooVouchersService(tokens as never, subOrgTokens as never)
+	const postpaid = {
+		settleStatementFromBillerooGenerate: jest.fn().mockResolvedValue({
+			matched: false,
+			credited: false,
+		}),
+	}
+	const service = new BillerooVouchersService(
+		tokens as never,
+		subOrgTokens as never,
+		postpaid as never
+	)
 
 	beforeEach(() => {
 		;(
