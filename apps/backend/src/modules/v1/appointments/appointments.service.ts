@@ -1869,7 +1869,13 @@ export class AppointmentsService {
 		if (liveAnalysis.error) {
 			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
-		const { wasLive, liveChildIds } = liveAnalysis
+		/**
+		 * One meeting hosts every signer at their own time, so moving a later signer while it is
+		 * live must not close the room — each signer is gated by their own slot instead.
+		 */
+		const keepsSingleMeetingLive = children.length === 0 && row.status === "in_session"
+		const wasLive = keepsSingleMeetingLive ? false : liveAnalysis.wasLive
+		const { liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
@@ -1880,7 +1886,7 @@ export class AppointmentsService {
 		const parentNextStatus =
 			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
 		const roomEndIds = new Set<string>()
-		if (row.status === "in_session") roomEndIds.add(appointmentId)
+		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
 
 		if (wasLive) {
@@ -1911,7 +1917,7 @@ export class AppointmentsService {
 					scheduledAt: earliestAt,
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
-					...(row.status === "in_session" ? { canRejoin: false } : {}),
+					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -2014,6 +2020,26 @@ export class AppointmentsService {
 			changedIndexes,
 			wasLive,
 		})
+
+		const guestResendTargets: Array<{ id: string; previousSlots: SessionSignerSlot[] }> = [
+			{ id: appointmentId, previousSlots: currentSlots },
+			...children
+				.filter(child => touchedChildIds.includes(child.id))
+				.map(child => ({
+					id: child.id,
+					previousSlots: (child.sessionSignerSlots ?? []) as SessionSignerSlot[],
+				})),
+		]
+		for (const target of guestResendTargets) {
+			try {
+				await this.sessions.resendGuestInvitesAfterReschedule(target.id, target.previousSlots)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`resend guest invites after REN reschedule appointment=…${target.id.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
 
 		const emitStatus = parentNextStatus
 		const emitIds = [appointmentId, ...touchedChildIds]
