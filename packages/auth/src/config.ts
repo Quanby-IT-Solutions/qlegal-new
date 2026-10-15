@@ -12,6 +12,11 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
+import {
+	GoogleSignUpTracker,
+	isGoogleSignUpRequest,
+	type AuthGoogleSignUpPayload,
+} from "./google-signup.js"
 import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 import {
 	getPasswordPolicyError,
