@@ -89,7 +89,6 @@ export class NotarizedPdfDeliveryService {
 				if (delay > 0) await sleep(delay)
 
 				const outcome = await this.tryDeliverOnce(projectId, {
-					tryVault: attempt >= 3,
 					checkDoconchainStatus: attempt === 0 || attempt % 4 === 0,
 				})
 				if (outcome === "done") {
@@ -112,7 +111,7 @@ export class NotarizedPdfDeliveryService {
 
 	private async tryDeliverOnce(
 		projectId: string,
-		opts: { tryVault: boolean; checkDoconchainStatus: boolean }
+		opts: { checkDoconchainStatus: boolean }
 	): Promise<"done" | "retry" | "abort"> {
 		const [row] = await db
 			.select({
@@ -175,19 +174,11 @@ export class NotarizedPdfDeliveryService {
 			)
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
-			token,
-			projectUuid,
-			tryVault: opts.tryVault,
-			forceVaultScan: opts.tryVault,
-		})
-		if (!pdfBytes) return "retry"
-
-		await this.notarizedArchive.archiveQuicksignProjectPdf(projectId, pdfBytes).catch(e => {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Notarized PDF S3 archive during email job: ${msg.slice(0, 200)}`)
-		})
+		const pdfBytes = await this.notarizedArchive.readStoredNotarizedPdf(projectId)
+		if (!pdfBytes) {
+			this.notarizedArchive.scheduleArchiveToS3(projectId)
+			return "retry"
+		}
 
 		const enpName = formatEnpName(enp)
 

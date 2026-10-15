@@ -68,6 +68,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { docusignEmbeddedReturnUrl, env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -92,7 +93,6 @@ import {
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
@@ -987,55 +987,6 @@ export class MeetingSignersService {
 			notarizedPdfReady,
 			documentPassword: qs?.documentPassword?.trim() || null,
 			doconchainDeclined,
-		}
-	}
-
-	/**
-	 * Resolves a sealed PDF HTTPS URL from DocOnChain using only the persisted create-project id
-	 * (`quicksign_projects.doconchainProjectUuid`). Vault list row `uuid` is resolved at runtime — never stored.
-	 */
-	private async resolveNotarizedDocumentUrlForMeeting(
-		enpUserId: string,
-		projectUuid: string,
-		quicksignProjectId: string,
-		currentStatus: typeof quicksignProjects.$inferSelect.status,
-		opts?: { deepVaultScan?: boolean }
-	): Promise<string | null> {
-		const enp = await this.loadEnpRow(enpUserId)
-		if (!enp?.email) return null
-
-		try {
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-
-			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({
-					token,
-					projectUuid,
-					maxVaultListPages: opts?.deepVaultScan ? undefined : 3,
-				})
-				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
-					url = vault.signedPdfUrl
-				}
-			}
-
-			if (!url?.startsWith("http")) return null
-
-			if (currentStatus !== "completed") {
-				const now = new Date()
-				await db
-					.update(quicksignProjects)
-					.set({ status: "completed", completedAt: now, updatedAt: now })
-					.where(eq(quicksignProjects.id, quicksignProjectId))
-			}
-
-			return url
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.debug(
-				`resolveNotarizedDocumentUrlForMeeting project=${projectUuid.slice(0, 8)}…: ${msg.slice(0, 160)}`
-			)
-			return null
 		}
 	}
 
@@ -2804,6 +2755,9 @@ export class MeetingSignersService {
 		}
 
 		if (opts.completed) {
+			this.log.log(
+				`[DC-WEBHOOK] project completed quicksign=${qs.id} project_uuid=${projectUuid ?? "-"}: scheduling archive${qs.notarizedPdfEmailedAt ? "" : " + delivery email"}${appointmentId ? " + registry sync" : ""}`
+			)
 			if (!qs.notarizedPdfEmailedAt) {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
 			}

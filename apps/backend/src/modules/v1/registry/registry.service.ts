@@ -2288,25 +2288,13 @@ export class RegistryService {
 				appointmentId
 			)
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
-			if (!projectUuid) return null
+			if (!projectUuid || qs?.status !== "completed") return null
 
 			const enpEmail = await this.loadEnpEmail(enpUserId)
 			if (!enpEmail) return null
 
 			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-
-			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
-			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({
-					token,
-					projectUuid,
-					maxVaultListPages: 3,
-				})
-				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
-					url = vault.signedPdfUrl
-				}
-			}
-			return url?.startsWith("http") ? url : null
+			return await this.dc.fetchNotarizedPdfUrl({ token, projectUuid })
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Registry notarized PDF URL resolve failed: ${msg.slice(0, 240)}`)
@@ -2424,7 +2412,6 @@ export class RegistryService {
 
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
-			fetchFromDoconchain: opts?.download === true,
 			registryResolve: true,
 		})
 	}
