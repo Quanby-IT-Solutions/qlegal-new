@@ -954,7 +954,12 @@ export class MeetingSignersService {
 				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
+			// Re-arm while nothing is stored: the panel waits on this poll instead of hitting
+			// …/notarized-pdf, so a missed webhook still gets archived (job has its own cooldown).
+			if (
+				!this.completedBackgroundJobsScheduled.has(quicksignProjectId) ||
+				!qs.notarizedFileObjectId?.trim()
+			) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
 				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 			}

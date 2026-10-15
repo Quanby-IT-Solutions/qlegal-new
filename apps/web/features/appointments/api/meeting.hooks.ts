@@ -505,7 +505,6 @@ export function useListMeetingDocumentSignersQuery(
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (!pollWhileSigning) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| {
@@ -520,13 +519,16 @@ export function useListMeetingDocumentSignersQuery(
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
+			const pdfAvailable =
+				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
+			// After the session ends, still watch (DB read only) for the sealed PDF to land —
+			// the panel loads it only once stored.
+			if (!pollWhileSigning) return data.completed && !pdfAvailable ? 20_000 : false
+			if (data.totalCount === 0) return 10_000
 			// Keep polling until parties finish, then until the sealed PDF is stored (the panel
 			// only loads the PDF after that). Socket "signing updated" usually arrives first.
 			if (!data.completed) return socketConnected ? 8_000 : 5_000
-			const pdfAvailable =
-				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
 			if (!pdfAvailable) return socketConnected ? 15_000 : 10_000
 			return false
 		},
