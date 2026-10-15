@@ -19,11 +19,11 @@
 ## Task progress
 
 - [x] Task 1 — contracts and persistence fields (contract tests, schema fields, reviewed migration SQL; migration not applied)
-- [ ] Task 2 — preserve and expose client proposals
-- [ ] Task 3 — backend enforcement
-- [ ] Task 4 — ENP quote confirmation workflow
-- [ ] Task 5 — secretary parity
-- [ ] Task 6 — IEN secretary plotting
-- [ ] Task 7 — client authoritative confirmation display
-- [ ] Task 8 — integration verification
+- [x] Task 2 — preserve and expose client proposals
+- [x] Task 3 — backend enforcement
+- [x] Task 4 — ENP quote confirmation workflow
+- [x] Task 5 — secretary parity
+- [x] Task 6 — IEN secretary plotting (existing confirmed/in-session secretary path verified)
+- [x] Task 7 — client authoritative confirmation display
+- [ ] Task 8 — integration verification (targeted checks pass; full backend typecheck remains blocked by unrelated existing errors)
 
