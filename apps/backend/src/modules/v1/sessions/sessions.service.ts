@@ -1,10 +1,12 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
+	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	nonEnpSessionSignerSlots,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
@@ -47,7 +49,10 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env, publicAppUrl } from "@/config/env.config"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
+import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
+import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -64,6 +69,12 @@ import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+function signerSchedulesShareOneTime(
+	slots: (typeof appointments.$inferSelect)["sessionSignerSlots"]
+): boolean {
+	return areSignerSchedulesShared(nonEnpSessionSignerSlots(slots ?? []))
 }
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
@@ -252,12 +263,20 @@ export class SessionsService {
 
 		if (apt.status !== "in_session") {
 			if (apt.status === "confirmed" && sessionUsesVideoMeeting(apt.sessionMode)) {
+				const isMeetingOwner = ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId
+				let scheduledAt = apt.scheduledAt
+				if (room && !isMeetingOwner) {
+					scheduledAt = await this.resolveGuestSlotScheduledAt(apt, room.id, {
+						userId: ctx.userId,
+						emailNorm: await this.loadUserEmailNorm(ctx.userId),
+					})
+				}
 				return {
 					kind: "wrong_status",
 					status: apt.status,
-					scheduledAt: apt.scheduledAt.toISOString(),
+					scheduledAt: scheduledAt.toISOString(),
 					opensAt: meetingStartWindowOpensAt(
-						apt.scheduledAt,
+						scheduledAt,
 						env.APPOINTMENT_SESSION_LEAD_MINUTES
 					).toISOString(),
 				}
@@ -287,7 +306,7 @@ export class SessionsService {
 		}
 
 		const isEnp = ctx.userId === apt.enpUserId
-		const isClient = ctx.userId === apt.clientUserId
+		const isClient = ctx.userId === apt.clientUserId && (await bookingClientBelongsToMeeting(apt))
 		const isLegacyCommissionHearingAppointment = apt.kind === "commission_hearing"
 
 		if (isClient && !isEnp && !signerUsesVideoMeeting(apt.sessionMode, apt.clientAppearanceMode)) {
@@ -317,6 +336,17 @@ export class SessionsService {
 				mode: "daily",
 			})
 			if (!liveness.ok) return { kind: "identity_required", detail: liveness.detail }
+			if (isClient && !isEnp) {
+				const slotGate = this.signerSlotNotOpen(
+					apt,
+					findSignerSlotScheduledAt({
+						slots: apt.sessionSignerSlots,
+						role: "principal",
+						occurrenceIndex: 0,
+					})
+				)
+				if (slotGate) return slotGate
+			}
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
 				kind: "ok",
@@ -357,6 +387,17 @@ export class SessionsService {
 			}
 		}
 
+		if (!signerSchedulesShareOneTime(apt.sessionSignerSlots)) {
+			const slotGate = this.signerSlotNotOpen(
+				apt,
+				await this.resolveGuestSlotScheduledAt(apt, sessionRoom.id, {
+					userId: ctx.userId,
+					emailNorm: await this.loadUserEmailNorm(ctx.userId),
+				})
+			)
+			if (slotGate) return slotGate
+		}
+
 		const displayName = await this.loadDisplayName(ctx.userId)
 		const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
 		const guestLivenessComplete = (
@@ -385,6 +426,11 @@ export class SessionsService {
 	): Promise<JoinTokenPayload> {
 		try {
 			const lobby = await this.lobbyCheck(ctx, { appointmentId })
+			if (lobby.kind === "signer_slot_not_open") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `It is not your signing time yet. You can join from ${formatIenScheduleLabel(lobby.opensAt)} (scheduled ${formatIenScheduleLabel(lobby.scheduledAt)}).`,
+				})
+			}
 			if (lobby.kind !== "ok") {
 				const detail = "detail" in lobby ? lobby.detail : undefined
 				throw new ORPCError("FORBIDDEN", {
@@ -934,7 +980,7 @@ export class SessionsService {
 		apt: typeof appointments.$inferSelect,
 		sessionRoomId: string,
 		invitedByUserId: string,
-		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
+		input: { recipientEmail: string; intendedRole: "principal" | "witness"; rescheduled?: boolean }
 	): Promise<void> {
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -949,14 +995,92 @@ export class SessionsService {
 			appointmentTitle: apt.title,
 			intendedRoleLabel: input.intendedRole === "principal" ? "a principal" : "a witness",
 			choiceUrl: `${base}/appointments/${encodeURIComponent(apt.id)}/signer-choice`,
-			scheduledAtLabel: apt.scheduledAt
-				? new Date(apt.scheduledAt).toLocaleString(undefined, {
-						dateStyle: "medium",
-						timeStyle: "short",
-					})
-				: null,
+			scheduledAtLabel: formatIenScheduleLabel(
+				await this.resolveGuestSlotScheduledAt(
+					apt,
+					sessionRoomId,
+					{ emailNorm: input.recipientEmail.trim().toLowerCase() },
+					input.intendedRole
+				)
+			),
+			rescheduled: input.rescheduled,
 		})
 		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
+	}
+
+	/**
+	 * After the ENP moves signer times, emails each invited guest whose own slot changed a
+	 * fresh link with their new time. Returns how many guests were emailed.
+	 */
+	async resendGuestInvitesAfterReschedule(
+		appointmentId: string,
+		previousSlots: (typeof appointments.$inferSelect)["sessionSignerSlots"]
+	): Promise<number> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || !sessionUsesVideoMeeting(apt.sessionMode)) return 0
+		if (apt.status !== "confirmed" && apt.status !== "in_session") return 0
+
+		const [room] = await db
+			.select({ id: sessionRooms.id, endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room || room.endedAt) return 0
+
+		const invites = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+				appearanceMode: sessionRoomGuestInvites.appearanceMode,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			.orderBy(asc(sessionRoomGuestInvites.createdAt), asc(sessionRoomGuestInvites.id))
+
+		const previousApt = { ...apt, sessionSignerSlots: previousSlots ?? apt.sessionSignerSlots }
+		let sent = 0
+		for (const invite of invites) {
+			if (invite.inviteeUserId === apt.enpUserId) continue
+			const role =
+				invite.intendedRole === "principal" || invite.intendedRole === "witness"
+					? invite.intendedRole
+					: "witness"
+			const match = { emailNorm: invite.inviteeEmail, userId: invite.inviteeUserId }
+			const [before, after] = await Promise.all([
+				this.resolveGuestSlotScheduledAt(previousApt, room.id, match, role),
+				this.resolveGuestSlotScheduledAt(apt, room.id, match, role),
+			])
+			if (before.getTime() === after.getTime()) continue
+
+			try {
+				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) {
+					await this.inviteGuestToChooseAppearance(apt, room.id, apt.enpUserId, {
+						recipientEmail: invite.inviteeEmail,
+						intendedRole: role,
+						rescheduled: true,
+					})
+				} else {
+					await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+						recipientEmail: invite.inviteeEmail,
+						intendedRole: role,
+						appearanceMode: invite.appearanceMode ?? undefined,
+						rescheduled: true,
+					})
+				}
+				sent += 1
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`resend guest invite after reschedule appointment=…${appointmentId.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+		return sent
 	}
 
 	/** Current link for a hybrid signer's appearance (mints a fresh meeting token for REN). */
@@ -1002,6 +1126,7 @@ export class SessionsService {
 			intendedRole?: SessionGuestIntendedRole
 			appearanceMode?: SignerAppearanceMode
 			sendEmail?: boolean
+			rescheduled?: boolean
 		}
 	): Promise<{
 		guestInviteToken: string
@@ -1009,10 +1134,16 @@ export class SessionsService {
 		joinMeetingUrl: string
 		inviteKind: "meeting" | "signing"
 	}> {
+		const slotScheduledAt = await this.resolveGuestSlotScheduledAt(
+			apt,
+			sessionRoomId,
+			{ emailNorm: input.recipientEmail.trim().toLowerCase() },
+			input.intendedRole
+		)
 		const { token, expiresAt } = await this.mintGuestInviteToken(
 			sessionRoomId,
 			input.intendedRole,
-			apt.scheduledAt
+			slotScheduledAt
 		)
 
 		const usesIenSigningInvite = signerUsesIenSigningPath(
@@ -1039,12 +1170,6 @@ export class SessionsService {
 		if (input.sendEmail ?? true) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
 			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
-			const scheduledAtLabel = apt.scheduledAt
-				? new Date(apt.scheduledAt).toLocaleString(undefined, {
-						dateStyle: "medium",
-						timeStyle: "short",
-					})
-				: null
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,
@@ -1052,8 +1177,9 @@ export class SessionsService {
 				joinMeetingUrl,
 				sessionMode: apt.sessionMode,
 				appearanceMode: input.appearanceMode,
-				scheduledAtLabel,
+				scheduledAtLabel: formatIenScheduleLabel(slotScheduledAt),
 				inviteKind,
+				rescheduled: input.rescheduled,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -1404,6 +1530,86 @@ export class SessionsService {
 				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
 				.onConflictDoNothing()
 		}
+	}
+
+	/**
+	 * Signers with different schedules share one live meeting; each may only join from
+	 * their own slot time minus the session lead.
+	 */
+	private signerSlotNotOpen(
+		apt: typeof appointments.$inferSelect,
+		slotScheduledAt: Date | string | null | undefined
+	): { kind: "signer_slot_not_open"; scheduledAt: string; opensAt: string } | null {
+		if ((apt.appointmentPurpose ?? "notarization") === "consultation") return null
+		if (signerSchedulesShareOneTime(apt.sessionSignerSlots)) return null
+		if (slotScheduledAt == null) return null
+		const scheduledAt = new Date(slotScheduledAt)
+		if (Number.isNaN(scheduledAt.getTime())) return null
+		const opensAt = meetingStartWindowOpensAt(scheduledAt, env.APPOINTMENT_SESSION_LEAD_MINUTES)
+		if (Date.now() >= opensAt.getTime()) return null
+		return {
+			kind: "signer_slot_not_open",
+			scheduledAt: scheduledAt.toISOString(),
+			opensAt: opensAt.toISOString(),
+		}
+	}
+
+	private async loadUserEmailNorm(userId: string): Promise<string | null> {
+		const [row] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		return row?.email?.trim().toLowerCase() ?? null
+	}
+
+	/**
+	 * Time the ENP set for this invitee's signer slot. Guests fill the role's slots in invite
+	 * order; the booking client holds the first principal slot when they belong to this meeting.
+	 */
+	private async resolveGuestSlotScheduledAt(
+		apt: typeof appointments.$inferSelect,
+		sessionRoomId: string,
+		match: { emailNorm?: string | null; userId?: string | null },
+		intendedRole?: SessionGuestIntendedRole | null
+	): Promise<Date> {
+		const invites = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+			.orderBy(asc(sessionRoomGuestInvites.createdAt), asc(sessionRoomGuestInvites.id))
+
+		const isMatch = (row: (typeof invites)[number]) =>
+			(!!match.emailNorm && row.inviteeEmail === match.emailNorm) ||
+			(!!match.userId && row.inviteeUserId === match.userId)
+		const role: "principal" | "witness" =
+			intendedRole === "principal" || intendedRole === "witness"
+				? intendedRole
+				: (invites.find(isMatch)?.intendedRole ?? "witness")
+
+		const sameRole = invites.filter(row => (row.intendedRole ?? "witness") === role)
+		const found = sameRole.findIndex(isMatch)
+		let occurrenceIndex = found >= 0 ? found : sameRole.length
+		if (
+			role === "principal" &&
+			apt.clientUserId &&
+			apt.clientUserId !== apt.enpUserId &&
+			(await bookingClientBelongsToMeeting(apt))
+		) {
+			occurrenceIndex += 1
+		}
+
+		const slotAt = findSignerSlotScheduledAt({
+			slots: apt.sessionSignerSlots,
+			role,
+			occurrenceIndex,
+		})
+		const date = slotAt ? new Date(slotAt) : null
+		return date && !Number.isNaN(date.getTime()) ? date : apt.scheduledAt
 	}
 
 	private async mintGuestInviteToken(

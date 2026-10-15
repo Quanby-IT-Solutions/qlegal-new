@@ -27,6 +27,7 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
+	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
@@ -36,12 +37,13 @@ import {
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
-	inferSessionSigningModeFromRoles,
 	validateSessionSignerSlotsForReschedule,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type AppointmentEdstDocument,
+	type AppointmentEdstDocumentsResponse,
 	type AppointmentListResponse,
 	type AppointmentReassignmentProposal,
 	type AppointmentStatusCounts,
@@ -75,6 +77,7 @@ import {
 	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
 } from "@repo/contracts"
@@ -133,7 +136,7 @@ import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
-import { env } from "@/config/env.config"
+import { env, publicAppUrl } from "@/config/env.config"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	findSignerSlotScheduledAt,
@@ -198,12 +201,17 @@ import {
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
 import {
+	listAppointmentEdstDocuments,
+	updateAppointmentDocumentEdst,
+} from "./lib/appointment-edst-documents"
+import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
+import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
@@ -607,7 +615,9 @@ export class AppointmentsService {
 		if (chargeDeferred) {
 			void this.tokens.chargeEnpTokensForCompletedSession(appointmentId, null).catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.error(`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`)
+				this.log.error(
+					`IEN QuickSign appointment ${appointmentId}: deferred Qredit charge failed: ${msg}`
+				)
 			})
 		} else {
 			await this.tokens.chargeEnpTokensForCompletedSession(appointmentId, preparedCharge)
@@ -1739,6 +1749,22 @@ export class AppointmentsService {
 		return this.getOne(ctx, appointmentId)
 	}
 
+	async listEdstDocuments(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentEdstDocumentsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return listAppointmentEdstDocuments(ctx.userId, appointmentId)
+	}
+
+	async updateDocumentEdst(
+		ctx: QlegalSessionContext | null,
+		input: UpdateAppointmentDocumentEdst
+	): Promise<AppointmentEdstDocument> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return updateAppointmentDocumentEdst(ctx.userId, input)
+	}
+
 	async rescheduleRenSignerSlots(
 		ctx: QlegalSessionContext | null,
 		input: RescheduleRenSignerSlots
@@ -1865,7 +1891,13 @@ export class AppointmentsService {
 		if (liveAnalysis.error) {
 			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
-		const { wasLive, liveChildIds } = liveAnalysis
+		/**
+		 * One meeting hosts every signer at their own time, so moving a later signer while it is
+		 * live must not close the room — each signer is gated by their own slot instead.
+		 */
+		const keepsSingleMeetingLive = children.length === 0 && row.status === "in_session"
+		const wasLive = keepsSingleMeetingLive ? false : liveAnalysis.wasLive
+		const { liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
@@ -1876,7 +1908,7 @@ export class AppointmentsService {
 		const parentNextStatus =
 			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
 		const roomEndIds = new Set<string>()
-		if (row.status === "in_session") roomEndIds.add(appointmentId)
+		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
 
 		if (wasLive) {
@@ -1907,7 +1939,7 @@ export class AppointmentsService {
 					scheduledAt: earliestAt,
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
-					...(row.status === "in_session" ? { canRejoin: false } : {}),
+					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -2011,6 +2043,26 @@ export class AppointmentsService {
 			wasLive,
 		})
 
+		const guestResendTargets: Array<{ id: string; previousSlots: SessionSignerSlot[] }> = [
+			{ id: appointmentId, previousSlots: currentSlots },
+			...children
+				.filter(child => touchedChildIds.includes(child.id))
+				.map(child => ({
+					id: child.id,
+					previousSlots: (child.sessionSignerSlots ?? []) as SessionSignerSlot[],
+				})),
+		]
+		for (const target of guestResendTargets) {
+			try {
+				await this.sessions.resendGuestInvitesAfterReschedule(target.id, target.previousSlots)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`resend guest invites after REN reschedule appointment=…${target.id.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
 		const emitStatus = parentNextStatus
 		const emitIds = [appointmentId, ...touchedChildIds]
 		for (const id of emitIds) {
@@ -2075,6 +2127,15 @@ export class AppointmentsService {
 				this.log.warn(
 					`REN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)}`
 				)
+			}
+			const firstChanged = changedNonEnp[0]
+			if (firstChanged) {
+				await this.emailSignerScheduleChange({
+					userId: args.clientUserId,
+					documentTitle: args.documentTitle,
+					scheduledAt: firstChanged.scheduledAt,
+					url: `${publicAppUrl()}/appointments/${encodeURIComponent(args.appointmentId)}`,
+				})
 			}
 		} catch (error) {
 			this.log.warn(
@@ -2166,6 +2227,12 @@ export class AppointmentsService {
 							`IEN schedule-update DM not delivered appointment=…${args.appointmentId.slice(-8)} role=${slot.role}`
 						)
 					}
+					await this.emailSignerScheduleChange({
+						userId: match.signerUserId,
+						documentTitle: title,
+						scheduledAt: slot.scheduledAt,
+						url: signDocumentUrl,
+					})
 				} catch (error) {
 					this.log.warn(
 						`Failed IEN schedule-update DM: ${
@@ -2515,6 +2582,14 @@ export class AppointmentsService {
 		await this.ensureConsultationMeetingDocumentsFromReview(row)
 
 		try {
+			const linkedReviewPromise = db
+				.select({ signingMode: documentReviewRequests.signingMode })
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
+				.limit(1)
+				.then(rows => rows[0])
+			// Settled here so a rejection while the queries below run is not unhandled.
+			void linkedReviewPromise.catch(() => undefined)
 			const links = await db
 				.select({
 					fileObjectId: appointmentDocuments.fileObjectId,
@@ -2582,11 +2657,7 @@ export class AppointmentsService {
 				}
 			}
 
-			const [linkedReview] = await db
-				.select({ signingMode: documentReviewRequests.signingMode })
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.approvedAppointmentId, appointmentId))
-				.limit(1)
+			const linkedReview = await linkedReviewPromise
 
 			return links.map((r, idx) => {
 				const qs = qsByFile.get(r.fileObjectId)
@@ -3929,6 +4000,13 @@ export class AppointmentsService {
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
 
+		// Booking acknowledgement: previously nothing was sent until the ENP confirmed or
+		// declined, so a client had no record that the request had gone through.
+		await this.notifyAppointmentLifecycle(inserted, "appointment_requested", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
+
 		this.events.emitToUser(input.enpId, "appointments:pending", {
 			appointmentId: inserted.id,
 			clientId: ctx.userId,
@@ -4143,6 +4221,87 @@ export class AppointmentsService {
 		return walletAppliedPhp >= breakdown.totalPhp + outstandingPhp
 	}
 
+	/**
+	 * Email the appointment lifecycle notice to the client and, optionally, the notary.
+	 *
+	 * Centralised so every lifecycle event sends the same fields. Failures are logged and
+	 * swallowed: a notification must never roll back a booking, a cancellation or a decline that
+	 * has already been committed.
+	 */
+	/**
+	 * Email one participant that their signing window moved.
+	 *
+	 * Complements the existing in-app DM: a DM is only seen on next sign-in, which is no use when
+	 * the point of the message is that a time has changed. Failures are logged and swallowed so a
+	 * mail problem cannot fail the reschedule itself.
+	 */
+	private async emailSignerScheduleChange(args: {
+		userId: string
+		documentTitle: string
+		scheduledAt: string
+		url?: string
+	}): Promise<void> {
+		try {
+			const [recipient] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, args.userId))
+				.limit(1)
+			if (!recipient?.email) return
+			await this.email.sendTransactional(recipient.email, "appointment_signing_slot_rescheduled", {
+				appointmentTitle: args.documentTitle,
+				scheduledAt: args.scheduledAt,
+				appointmentUrl: args.url ?? "",
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed signing-schedule email for user ${args.userId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
+	private async notifyAppointmentLifecycle(
+		row: typeof appointments.$inferSelect,
+		template:
+			| "appointment_requested"
+			| "appointment_confirmed"
+			| "appointment_declined"
+			| "appointment_cancelled",
+		opts: { enpName?: string | null; reason?: string; notifyEnp?: boolean } = {}
+	): Promise<void> {
+		try {
+			const recipientIds = [row.clientUserId, ...(opts.notifyEnp ? [row.enpUserId] : [])].filter(
+				(id, i, all) => all.indexOf(id) === i
+			)
+			const recipients = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(inArray(users.id, recipientIds))
+
+			const vars: Record<string, string> = {
+				appointmentTitle: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				enpName: opts.enpName ?? "",
+				location: row.location ?? "",
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				reason: opts.reason ?? "",
+				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
+			}
+			for (const recipient of recipients) {
+				if (!recipient.email) continue
+				await this.email.sendTransactional(recipient.email, template, vars)
+			}
+		} catch (error) {
+			this.log.error(
+				`Failed to send ${template} email for appointment ${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
+
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
 		bookingPaymentMethod: "cash" | "online" | null
@@ -4182,19 +4341,10 @@ export class AppointmentsService {
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 
-		const [clientUser] = await db
-			.select({ email: users.email })
-			.from(users)
-			.where(eq(users.id, row.clientUserId))
-			.limit(1)
-		if (clientUser?.email) {
-			await this.email.sendTransactional(clientUser.email, "appointment_confirmed", {
-				appointmentTitle: row.title,
-				scheduledAt: row.scheduledAt.toISOString(),
-				enpName: shaped.enpName,
-				declineReason: "",
-			})
-		}
+		await this.notifyAppointmentLifecycle(row, "appointment_confirmed", {
+			enpName: shaped.enpName,
+			notifyEnp: true,
+		})
 
 		await tryFinalizeDocumentReviewAfterQuotePayment(
 			row.id,
@@ -4942,6 +5092,14 @@ export class AppointmentsService {
 			this.events.emitToUser(row.enpUserId, "appointments:updated", payload)
 		}
 		this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
+		// This is the real cancellation path for every caller — both UI buttons and the two
+		// system-initiated cancellations. It writes the status directly rather than going through
+		// updateStatus, so the email must be sent here or a cancellation emails nobody.
+		await this.notifyAppointmentLifecycle(updated, "appointment_cancelled", {
+			enpName: shaped.enpName,
+			reason: reason.trim(),
+			notifyEnp: true,
+		})
 		return shaped
 	}
 
@@ -4963,7 +5121,9 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		}
 		if (ctx.userId !== row.enpUserId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the assigned ENP can publish this session." })
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can publish this session.",
+			})
 		}
 		return this.publishIenQuicksignAppointmentToNotarialBook(appointmentId, row.enpUserId)
 	}
@@ -7550,7 +7710,8 @@ export class AppointmentsService {
 		} else if (status === "in_session") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
 			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
-			const isParticipant = isAssignedEnp || isAssignedClient
+			const isParticipant =
+				isAssignedEnp || (isAssignedClient && (await bookingClientBelongsToMeeting(row)))
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Only the assigned ENP or client can join this session",
@@ -7803,21 +7964,20 @@ export class AppointmentsService {
 			this.notifySecretaryUsersForEnp(row.enpUserId, "appointments:updated", payload)
 		}
 
-		if (status === "confirmed" || status === "declined") {
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			if (clientUser?.email) {
-				const template = status === "confirmed" ? "appointment_confirmed" : "appointment_declined"
-				await this.email.sendTransactional(clientUser.email, template, {
-					appointmentTitle: row.title,
-					scheduledAt: row.scheduledAt.toISOString(),
-					enpName: shaped.enpName,
-					declineReason: status === "declined" ? (declineReason ?? "") : "",
-				})
-			}
+		// Cancellation used to emit only a websocket event, so a client whose appointment was
+		// cancelled while offline was never told.
+		if (status === "confirmed" || status === "declined" || status === "cancelled") {
+			const template =
+				status === "confirmed"
+					? "appointment_confirmed"
+					: status === "declined"
+						? "appointment_declined"
+						: "appointment_cancelled"
+			await this.notifyAppointmentLifecycle(row, template, {
+				enpName: shaped.enpName,
+				reason: status === "confirmed" ? "" : (declineReason ?? reasonCode ?? ""),
+				notifyEnp: true,
+			})
 		}
 
 		return shaped

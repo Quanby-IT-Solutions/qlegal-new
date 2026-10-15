@@ -181,6 +181,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Postpaid statements",
+		shortLabel: "Postpaid",
+		href: "/admin/postpaid-statements" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Qredit vouchers",
 		shortLabel: "Vouchers",
 		href: "/admin/vouchers" as Route,

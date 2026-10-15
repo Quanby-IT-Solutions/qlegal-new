@@ -9,23 +9,38 @@ export function buildSessionGuestInviteEmail(args: {
 	scheduledAtLabel?: string | null
 	/** Hybrid in-person uses IEN signing links; remote uses the meeting. */
 	inviteKind?: "meeting" | "signing"
+	/** The ENP moved this signer's time; earlier links and times no longer apply. */
+	rescheduled?: boolean
 }): { subject: string; html: string; text: string } {
 	const inPersonHybrid =
 		args.inviteKind === "signing" ||
 		(args.sessionMode === "hybrid" && args.appearanceMode === "in_person")
 	const scheduleLabel = args.scheduledAtLabel?.trim() || null
+	const rescheduled = args.rescheduled === true
 
-	const subject = inPersonHybrid
-		? `${args.enpName} invited you to sign in person as ${args.intendedRoleLabel}`
-		: `${args.enpName} invited you to a notarization session`
+	const subject = rescheduled
+		? `Updated schedule: your ${inPersonHybrid ? "signing" : "notarization session"} with ${args.enpName}${scheduleLabel ? ` — ${scheduleLabel}` : ""}`
+		: inPersonHybrid
+			? `${args.enpName} invited you to sign in person as ${args.intendedRoleLabel}`
+			: `${args.enpName} invited you to a notarization session`
 
-	const heading = inPersonHybrid
-		? "You're invited to sign in person"
-		: "You're invited to a session"
+	const heading = rescheduled
+		? "Your signing time was updated"
+		: inPersonHybrid
+			? "You're invited to sign in person"
+			: "You're invited to a session"
+
+	const rescheduleText = rescheduled
+		? `${args.enpName} changed your signing time. Use the new link below — earlier invite links and times no longer apply.`
+		: null
 
 	const introText = inPersonHybrid
 		? `${args.enpName} invited you to appear in person at the notary's office as ${args.intendedRoleLabel}. Use the signing link below — you do not join the video meeting. Other parties in this hybrid session may join on video.`
 		: `${args.enpName} has invited you to join a notarization session as ${args.intendedRoleLabel}. You can open the link early to prepare; join the live meeting when the notary starts it.`
+
+	const rescheduleHtml = rescheduleText
+		? `<p style="margin:0 0 12px;color:#fbbf24;">${escapeHtml(rescheduleText)}</p>`
+		: ""
 
 	const introHtml = inPersonHybrid
 		? `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to appear
@@ -55,6 +70,7 @@ export function buildSessionGuestInviteEmail(args: {
 	const text = [
 		"Hello,",
 		"",
+		...(rescheduleText ? [rescheduleText, ""] : []),
 		introText,
 		"",
 		`Session: ${args.appointmentTitle}`,
@@ -78,6 +94,7 @@ export function buildSessionGuestInviteEmail(args: {
           </td></tr>
           <tr><td style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:20px;font-size:14px;line-height:1.5;">
             <p style="margin:0 0 12px;">Hello,</p>
+            ${rescheduleHtml}
             <p style="margin:0 0 16px;color:#8892a4;">
               ${introHtml}
             </p>
@@ -109,10 +126,13 @@ export function buildHybridAppearanceChoiceEmail(args: {
 	intendedRoleLabel: string
 	choiceUrl: string
 	scheduledAtLabel?: string | null
+	rescheduled?: boolean
 }): { subject: string; html: string; text: string } {
 	const scheduleLabel = args.scheduledAtLabel?.trim() || null
-	const subject = `${args.enpName}: choose how you'll sign as ${args.intendedRoleLabel}`
-	const introText = `You were added as ${args.intendedRoleLabel} to a hybrid notarization with ${args.enpName}. Choose IEN to sign in person at the notary's office, or REN to join by video. We'll email your signing or meeting link right after you choose.`
+	const subject = args.rescheduled
+		? `Updated schedule: choose how you'll sign with ${args.enpName}${scheduleLabel ? ` — ${scheduleLabel}` : ""}`
+		: `${args.enpName}: choose how you'll sign as ${args.intendedRoleLabel}`
+	const introText = `${args.rescheduled ? `${args.enpName} changed your signing time. ` : ""}You were added as ${args.intendedRoleLabel} to a hybrid notarization with ${args.enpName}. Choose IEN to sign in person at the notary's office, or REN to join by video. We'll email your signing or meeting link right after you choose.`
 
 	const text = [
 		"Hello,",
