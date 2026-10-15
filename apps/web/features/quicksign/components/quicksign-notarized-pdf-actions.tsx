@@ -97,10 +97,12 @@ export function QuicksignNotarizedPdfActions({
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
-	const notarizedPdfFetchable = canAccessNotarized && !isPreSigned
+	const notarizedPdfExpected = canAccessNotarized && !isPreSigned
+	// Load once the webhook/archive job has stored the sealed PDF — no 425 polling while DocOnChain seals.
+	const notarizedPdfFetchable = notarizedPdfExpected && signers?.notarizedStoredInDb === true
 	const { isReady: notarizedPdfViewable, error: notarizedPdfPrefetchError } =
 		useNotarizedPdfPrefetch(notarizedPdfBase, notarizedPdfFetchable, meetingSignersQ.dataUpdatedAt)
-	const viewPreparing = notarizedPdfFetchable && !notarizedPdfViewable && !notarizedPdfPrefetchError
+	const viewPreparing = notarizedPdfExpected && !notarizedPdfViewable && !notarizedPdfPrefetchError
 
 	const notarizedActionsBusy = opening || viewPreparing || signersStatusLoading
 

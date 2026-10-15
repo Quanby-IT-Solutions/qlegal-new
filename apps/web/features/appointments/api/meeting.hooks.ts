@@ -514,16 +514,20 @@ export function useListMeetingDocumentSignersQuery(
 						doconchainProjectUuid?: string | null
 						totalCount?: number
 						notarizedPdfReady?: boolean
+						notarizedStoredInDb?: boolean
+						signingMode?: string
 						signedCount?: number
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			// Keep polling until parties finish (and notarized PDF is ready when applicable).
-			// When the socket is up, still poll slowly — DocOnChain does not push to us.
+			// Keep polling until parties finish, then until the sealed PDF is stored (the panel
+			// only loads the PDF after that). Socket "signing updated" usually arrives first.
 			if (!data.completed) return socketConnected ? 8_000 : 5_000
-			if (!data.notarizedPdfReady) return socketConnected ? 15_000 : 10_000
+			const pdfAvailable =
+				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
+			if (!pdfAvailable) return socketConnected ? 15_000 : 10_000
 			return false
 		},
 		refetchIntervalInBackground: false,
