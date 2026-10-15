@@ -5,13 +5,24 @@ import {
 	AdminListPostpaidStatementsResultSchema,
 	AdminLiftPostpaidSuspensionInputSchema,
 	AdminLiftPostpaidSuspensionResultSchema,
+	AdminApprovePostpaidReloadRequestInputSchema,
+	AdminListPostpaidReloadRequestsInputSchema,
+	AdminListPostpaidReloadRequestsResultSchema,
 	AdminPostpaidStatementActionInputSchema,
+	AdminRejectPostpaidReloadRequestInputSchema,
+	CreatePostpaidReloadRequestInputSchema,
+	OpenPostpaidReloadRequestSchema,
+	PostpaidReloadRequestIdInputSchema,
+	PostpaidReloadRequestSchema,
+	AdminSetPostpaidCreditLimitInputSchema,
+	AdminSetPostpaidCreditLimitResultSchema,
 	ExportPostpaidStatementInputSchema,
 	ExportPostpaidStatementResultSchema,
 	ListPostpaidStatementsInputSchema,
 	ListPostpaidStatementsResultSchema,
 	ListPostpaidUsageInputSchema,
 	ListPostpaidUsageResultSchema,
+	PostpaidDefaultCreditLimitSchema,
 	PostpaidStatementSchema,
 	PostpaidSummarySchema,
 } from "./postpaid.schema.js"
@@ -277,4 +288,92 @@ export const tokensContract = {
 		})
 		.input(AdminLiftPostpaidSuspensionInputSchema)
 		.output(AdminLiftPostpaidSuspensionResultSchema),
+
+	adminSetPostpaidCreditLimit: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/credit-limit",
+			summary: "Super-admin: set or reset an ENP wallet's postpaid credit limit",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminSetPostpaidCreditLimitInputSchema)
+		.output(AdminSetPostpaidCreditLimitResultSchema),
+
+	adminGetPostpaidDefaultCreditLimit: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/default-credit-limit",
+			summary: "Super-admin: platform default postpaid credit limit",
+			tags: ["Tokens", "Admin"],
+		})
+		.output(PostpaidDefaultCreditLimitSchema),
+
+	adminSetPostpaidDefaultCreditLimit: oc
+		.route({
+			method: "PUT",
+			path: "/admin/postpaid/default-credit-limit",
+			summary: "Super-admin: set the platform default postpaid credit limit",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(PostpaidDefaultCreditLimitSchema)
+		.output(PostpaidDefaultCreditLimitSchema),
+
+	createPostpaidReloadRequest: oc
+		.route({
+			method: "POST",
+			path: "/tokens/postpaid/reload-requests",
+			summary: "ENP asks a super admin to raise their postpaid limit",
+			tags: ["Tokens"],
+		})
+		.input(CreatePostpaidReloadRequestInputSchema)
+		.output(PostpaidReloadRequestSchema),
+
+	getOpenPostpaidReloadRequest: oc
+		.route({
+			method: "GET",
+			path: "/tokens/postpaid/reload-requests/open",
+			summary: "The ENP's pending postpaid reload request, if any",
+			tags: ["Tokens"],
+		})
+		.output(OpenPostpaidReloadRequestSchema),
+
+	cancelPostpaidReloadRequest: oc
+		.route({
+			method: "POST",
+			path: "/tokens/postpaid/reload-requests/{requestId}/cancel",
+			summary: "ENP cancels their pending postpaid reload request",
+			tags: ["Tokens"],
+		})
+		.input(PostpaidReloadRequestIdInputSchema)
+		.output(PostpaidReloadRequestSchema),
+
+	adminListPostpaidReloadRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/postpaid/reload-requests",
+			summary: "Super-admin: list postpaid reload requests",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminListPostpaidReloadRequestsInputSchema)
+		.output(AdminListPostpaidReloadRequestsResultSchema),
+
+	adminApprovePostpaidReloadRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/reload-requests/{requestId}/approve",
+			summary: "Super-admin: approve a reload and raise the ENP's postpaid limit",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminApprovePostpaidReloadRequestInputSchema)
+		.output(PostpaidReloadRequestSchema),
+
+	adminRejectPostpaidReloadRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/postpaid/reload-requests/{requestId}/reject",
+			summary: "Super-admin: reject a postpaid reload request",
+			tags: ["Tokens", "Admin"],
+		})
+		.input(AdminRejectPostpaidReloadRequestInputSchema)
+		.output(PostpaidReloadRequestSchema),
 }

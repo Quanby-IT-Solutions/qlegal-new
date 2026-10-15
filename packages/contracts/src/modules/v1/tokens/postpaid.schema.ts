@@ -27,6 +27,22 @@ export const PostpaidStatementSchema = z.object({
 	createdAt: z.string(),
 })
 
+export const PostpaidReloadRequestStatusEnum = z.enum(["pending", "approved", "rejected", "cancelled"])
+
+export const PostpaidReloadRequestSchema = z.object({
+	id: z.string(),
+	userId: z.string(),
+	workspaceSubOrgId: z.string(),
+	requestedTokens: z.number().int().positive(),
+	approvedTokens: z.number().int().nullable(),
+	status: PostpaidReloadRequestStatusEnum,
+	limitBeforeTokens: z.number().int().nullable(),
+	limitAfterTokens: z.number().int().nullable(),
+	decidedAt: z.string().nullable(),
+	rejectedReason: z.string().nullable(),
+	createdAt: z.string(),
+})
+
 export const PostpaidSummarySchema = z.object({
 	/** Module on and the caller is an ENP. */
 	enabled: z.boolean(),
@@ -41,6 +57,15 @@ export const PostpaidSummarySchema = z.object({
 	currentPeriodLabel: z.string(),
 	graceDays: z.number().int(),
 	openStatement: PostpaidStatementSchema.nullable(),
+	/** Most postpaid Qredits the ENP may owe before new spends are blocked. */
+	creditLimitTokens: z.number().int().nonnegative(),
+	/** Unbilled usage plus unpaid statements. */
+	outstandingTokens: z.number().int().nonnegative(),
+	remainingTokens: z.number().int().nonnegative(),
+	/** Outstanding is at least 80% of the limit. */
+	nearLimit: z.boolean(),
+	/** Reload request waiting on a super admin, if any. */
+	pendingReloadRequest: PostpaidReloadRequestSchema.nullable(),
 })
 
 export const ListPostpaidStatementsInputSchema = z.object({
@@ -117,6 +142,10 @@ export const AdminListPostpaidStatementsInputSchema = z.object({
 export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	enpName: z.string(),
 	enpEmail: z.string(),
+	/** The wallet's effective postpaid limit. */
+	creditLimitTokens: z.number().int().nonnegative(),
+	/** True when the wallet uses the platform default limit. */
+	isDefaultLimit: z.boolean(),
 })
 
 export const AdminListPostpaidStatementsResultSchema = z.object({
@@ -138,6 +167,76 @@ export const AdminLiftPostpaidSuspensionResultSchema = z.object({
 	lifted: z.boolean(),
 })
 
+export const POSTPAID_CREDIT_LIMIT_MAX_TOKENS = 100_000
+
+export const AdminSetPostpaidCreditLimitInputSchema = z.object({
+	userId: z.string().min(1),
+	workspaceSubOrgId: z.string().min(1),
+	/** Null resets the wallet to the platform default. */
+	creditLimitTokens: z.number().int().min(0).max(POSTPAID_CREDIT_LIMIT_MAX_TOKENS).nullable(),
+})
+
+export const AdminSetPostpaidCreditLimitResultSchema = z.object({
+	creditLimitTokens: z.number().int().nonnegative(),
+	isDefaultLimit: z.boolean(),
+})
+
+export const PostpaidDefaultCreditLimitSchema = z.object({
+	creditLimitTokens: z.number().int().min(0).max(POSTPAID_CREDIT_LIMIT_MAX_TOKENS),
+})
+
+export const CreatePostpaidReloadRequestInputSchema = z.object({
+	requestedTokens: z.number().int().min(1).max(POSTPAID_CREDIT_LIMIT_MAX_TOKENS),
+})
+
+export const PostpaidReloadRequestIdInputSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const OpenPostpaidReloadRequestSchema = z.object({
+	request: PostpaidReloadRequestSchema.nullable(),
+})
+
+export const AdminListPostpaidReloadRequestsInputSchema = z.object({
+	status: PostpaidReloadRequestStatusEnum.optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(25),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const AdminPostpaidReloadRequestSchema = PostpaidReloadRequestSchema.extend({
+	enpName: z.string(),
+	enpEmail: z.string(),
+	/** The wallet's effective postpaid limit right now. */
+	creditLimitTokens: z.number().int().nonnegative(),
+	/** Unbilled usage plus unpaid statements right now. */
+	outstandingTokens: z.number().int().nonnegative(),
+})
+
+export const AdminListPostpaidReloadRequestsResultSchema = z.object({
+	items: z.array(AdminPostpaidReloadRequestSchema),
+	total: z.number().int(),
+})
+
+export const AdminApprovePostpaidReloadRequestInputSchema = z.object({
+	requestId: z.string().min(1),
+	/** Defaults to the requested amount. */
+	approvedTokens: z.number().int().min(1).max(POSTPAID_CREDIT_LIMIT_MAX_TOKENS).optional(),
+})
+
+export const AdminRejectPostpaidReloadRequestInputSchema = z.object({
+	requestId: z.string().min(1),
+	reason: z.string().trim().min(1).max(500),
+})
+
+export type PostpaidReloadRequestStatus = z.infer<typeof PostpaidReloadRequestStatusEnum>
+export type PostpaidReloadRequest = z.infer<typeof PostpaidReloadRequestSchema>
+export type AdminPostpaidReloadRequest = z.infer<typeof AdminPostpaidReloadRequestSchema>
+export type AdminListPostpaidReloadRequestsInput = z.infer<
+	typeof AdminListPostpaidReloadRequestsInputSchema
+>
+export type AdminListPostpaidReloadRequestsResult = z.infer<
+	typeof AdminListPostpaidReloadRequestsResultSchema
+>
 export type PostpaidStatementStatus = z.infer<typeof PostpaidStatementStatusEnum>
 export type PostpaidStatement = z.infer<typeof PostpaidStatementSchema>
 export type PostpaidSummary = z.infer<typeof PostpaidSummarySchema>
@@ -151,3 +250,8 @@ export type AdminListPostpaidStatementsInput = z.infer<typeof AdminListPostpaidS
 export type AdminListPostpaidStatementsResult = z.infer<
 	typeof AdminListPostpaidStatementsResultSchema
 >
+export type AdminSetPostpaidCreditLimitInput = z.infer<typeof AdminSetPostpaidCreditLimitInputSchema>
+export type AdminSetPostpaidCreditLimitResult = z.infer<
+	typeof AdminSetPostpaidCreditLimitResultSchema
+>
+export type PostpaidDefaultCreditLimit = z.infer<typeof PostpaidDefaultCreditLimitSchema>
