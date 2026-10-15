@@ -3154,18 +3154,15 @@ export class DoconchainAdapterService {
 	 */
 	private buildVaultListQueryString(
 		page: number,
-		apiIntegratedProjectsOnly: "yes" | "no" = "no",
-		projectUuid?: string
+		apiIntegratedProjectsOnly: "yes" | "no" = "no"
 	): string {
-		const qs = new URLSearchParams({
+		return new URLSearchParams({
 			user_type: "ENTERPRISE_API",
 			per_page: String(VAULT_LIST_PER_PAGE),
 			page: String(page),
 			user_items_only: "no",
 			api_integrated_projects_only: apiIntegratedProjectsOnly,
-		})
-		if (projectUuid?.trim()) qs.set("project_uuid", projectUuid.trim())
-		return qs.toString()
+		}).toString()
 	}
 
 	/** `GET /api/v2/vault/items` — the only vault list route; `/vault/items/{uuid}` takes the list row `uuid`. */
@@ -3348,17 +3345,21 @@ export class DoconchainAdapterService {
 			),
 			VAULT_LIST_MAX_PAGES
 		)
-		// `project_uuid` filters server-side, so page 1 holds the row; an empty page means not vaulted yet.
-		// Only keep paging when DC returned rows without honouring the filter.
-		let filterIgnored = false
+		// DocOnChain answers 400 when `project_uuid` is sent, so page the list and match rows here.
 		{
 			let listLastPageFromMeta: number | undefined
-			for (let page = 1; page <= (filterIgnored ? maxPages : 1); page++) {
-				const qs = this.buildVaultListQueryString(page, "no", want)
+			for (let page = 1; page <= maxPages; page++) {
+				const qs = this.buildVaultListQueryString(page, "no")
 				const res = await fetch(`${itemsUrl}?${qs}`, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				})
-				if (!res.ok) break
+				if (!res.ok) {
+					const body = await res.text().catch(() => "")
+					this.log.warn(
+						`[DC-WEBHOOK] vault list HTTP ${res.status} page=${page} project_uuid=${want}: ${body.slice(0, 200)}`
+					)
+					break
+				}
 
 				let json: { data?: Array<Record<string, unknown>>; meta?: { last_page?: number } }
 				try {
@@ -3381,6 +3382,12 @@ export class DoconchainAdapterService {
 					listLastPageFromMeta = json.meta.last_page
 				}
 				const items = json.data ?? []
+				this.log.log(
+					`[DC-WEBHOOK] vault list HTTP ${res.status} page=${page} rows=${items.length} project_uuid=${want} row_project_uuids=[${items
+						.slice(0, 5)
+						.map(it => this.vaultRowProjectUuid(it) ?? "?")
+						.join(",")}]`
+				)
 				for (const it of items) {
 					const vu = this.vaultRowVaultItemUuid(it)
 					if (vu && this.vaultRowProjectUuid(it) === want) {
@@ -3391,7 +3398,6 @@ export class DoconchainAdapterService {
 						return hit
 					}
 				}
-				if (page === 1 && items.length > 0) filterIgnored = true
 				if (listLastPageFromMeta !== undefined && page >= listLastPageFromMeta) break
 				if (items.length < VAULT_LIST_PER_PAGE) break
 			}
@@ -3663,7 +3669,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * The DocOnChain document fetch: `GET /api/v2/vault/items?project_uuid=…` for the vault item, then
+	 * The DocOnChain document fetch: `GET /api/v2/vault/items` rows matched on `project_uuid`, then
 	 * `GET /api/v2/vault/items/{vault item uuid}/download`. Only completed vault items are downloaded.
 	 */
 	async fetchNotarizedPdfBytes(args: {
@@ -3686,7 +3692,7 @@ export class DoconchainAdapterService {
 		}
 
 		this.log.log(
-			`[DC-WEBHOOK] GET /api/v2/vault/items?project_uuid=${projectUuid} (up to ${MEETING_VAULT_LIST_MAX_PAGES} pages)`
+			`[DC-WEBHOOK] GET /api/v2/vault/items looking for project_uuid=${projectUuid} (up to ${MEETING_VAULT_LIST_MAX_PAGES} pages)`
 		)
 		const hit = await this.findVaultListRowForCreateProjectId(
 			args.token,
