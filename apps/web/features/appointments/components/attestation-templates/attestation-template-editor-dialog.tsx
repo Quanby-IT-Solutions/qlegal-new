@@ -34,6 +34,16 @@ import {
 	useUpsertIenAttestationTemplateMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import {
+	customPlaceholderFromName,
+	customPlaceholderFromToken,
+	DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS,
+	insertAttestationPlaceholder,
+	PREFILLED_ATTESTATION_PLACEHOLDERS,
+	removeAttestationPlaceholder,
+	tokensInAttestationContent,
+	type AttestationPlaceholder,
+} from "@/features/appointments/lib/attestation-placeholders"
+import {
 	ATTESTATION_ACT_SETUP_LABELS,
 	ATTESTATION_ROLE_SETUP_LABELS,
 	attestationTemplateDefaultContent,
@@ -109,6 +119,11 @@ export function AttestationTemplateEditorDialog({
 		React.useState<NotarialAttestationSigningMode>(initialSigningMode)
 	const [content, setContent] = React.useState("")
 	const [defaultContent, setDefaultContent] = React.useState("")
+	const [customPlaceholders, setCustomPlaceholders] = React.useState<AttestationPlaceholder[]>(
+		DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS
+	)
+	const [newPlaceholderName, setNewPlaceholderName] = React.useState("")
+	const contentRef = React.useRef<HTMLTextAreaElement>(null)
 
 	const key = React.useMemo<AttestationTemplateKey>(
 		() => ({ notarizationType, role, sessionMode, signingMode }),
@@ -121,6 +136,7 @@ export function AttestationTemplateEditorDialog({
 		setRole(initialRole)
 		setSessionMode(initialSessionMode)
 		setSigningMode(initialSigningMode)
+		setNewPlaceholderName("")
 	}, [initialNotarizationType, initialRole, initialSessionMode, initialSigningMode, open])
 
 	React.useEffect(() => {
@@ -128,12 +144,52 @@ export function AttestationTemplateEditorDialog({
 		const seeded = seedForKey(templates, key)
 		setContent(seeded.content)
 		setDefaultContent(seeded.defaultContent)
+		const knownTokens = new Set([
+			...PREFILLED_ATTESTATION_PLACEHOLDERS.map(item => item.token),
+			...DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS.map(item => item.token),
+		])
+		const savedCustomPlaceholders = tokensInAttestationContent(seeded.content)
+			.filter(token => !knownTokens.has(token))
+			.map(customPlaceholderFromToken)
+			.filter((item): item is AttestationPlaceholder => item !== null)
+		setCustomPlaceholders([...DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS, ...savedCustomPlaceholders])
 	}, [key, open, templates])
 
 	const busy = upsert.isPending || reset.isPending
 	const sessionLabel = SESSION_MODE_LABELS[sessionMode]
 	const actLabel = ATTESTATION_ACT_SETUP_LABELS[notarizationType]
 	const previewHeading = notarialActAttestationHeading({ notarizationType, role })
+	const usedTokens = tokensInAttestationContent(content)
+
+	function insertPlaceholder(placeholder: AttestationPlaceholder) {
+		const textarea = contentRef.current
+		const inserted = insertAttestationPlaceholder(
+			content,
+			placeholder.token,
+			textarea?.selectionStart ?? null,
+			textarea?.selectionEnd ?? null
+		)
+		setContent(inserted.value)
+		requestAnimationFrame(() => {
+			textarea?.focus()
+			textarea?.setSelectionRange(inserted.cursor, inserted.cursor)
+		})
+	}
+
+	function addCustomPlaceholder() {
+		const placeholder = customPlaceholderFromName(newPlaceholderName)
+		if (!placeholder) return
+		if (!customPlaceholders.some(item => item.token === placeholder.token)) {
+			setCustomPlaceholders(current => [...current, placeholder])
+		}
+		setNewPlaceholderName("")
+		insertPlaceholder(placeholder)
+	}
+
+	function removeCustomPlaceholder(placeholder: AttestationPlaceholder) {
+		setCustomPlaceholders(current => current.filter(item => item.token !== placeholder.token))
+		setContent(current => removeAttestationPlaceholder(current, placeholder.token))
+	}
 
 	async function onSave() {
 		const next = content.trim()
@@ -164,7 +220,7 @@ export function AttestationTemplateEditorDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[min(90vh,46rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+			<DialogContent className="flex max-h-[min(90vh,52rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
 				<div className="min-w-0 flex-1 overflow-y-auto px-4 pt-4">
 					<DialogHeader>
 						<div className="space-y-2">
@@ -240,16 +296,107 @@ export function AttestationTemplateEditorDialog({
 							</RadioGroup>
 						</div>
 
-						<div className="space-y-1.5">
-							<Label htmlFor="attestation-template-content">Statement text</Label>
-							<Textarea
-								id="attestation-template-content"
-								value={content}
-								onChange={e => setContent(e.target.value)}
-								rows={8}
-								disabled={busy}
-								placeholder="Enter the statement the signer will confirm."
-							/>
+						<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+							<div className="min-w-0 space-y-1.5">
+								<div className="flex items-center justify-between gap-2">
+									<Label htmlFor="attestation-template-content">Statement text</Label>
+									<span className="text-muted-foreground text-[11px]">
+										Click a field to insert at cursor
+									</span>
+								</div>
+								<Textarea
+									ref={contentRef}
+									id="attestation-template-content"
+									value={content}
+									onChange={e => setContent(e.target.value)}
+									rows={18}
+									disabled={busy}
+									placeholder="Enter the statement, then place dynamic fields where they belong."
+									className="min-h-72 resize-y font-mono text-[13px] leading-relaxed"
+								/>
+								<div className="flex flex-wrap gap-1.5 pt-1">
+									{usedTokens.map(token => (
+										<Badge key={token} variant="secondary" className="font-mono text-[10px]">
+											{token}
+										</Badge>
+									))}
+								</div>
+							</div>
+
+							<aside className="border-border bg-muted/20 min-w-0 space-y-4 rounded-lg border p-3">
+								<div className="space-y-2">
+									<div>
+										<p className="text-sm font-semibold">Prefilled fields</p>
+										<p className="text-muted-foreground text-[11px] leading-relaxed">
+											Filled automatically from the notarization session.
+										</p>
+									</div>
+									<div className="space-y-2">
+										{PREFILLED_ATTESTATION_PLACEHOLDERS.map(placeholder => (
+											<PlaceholderButton
+												key={placeholder.key}
+												placeholder={placeholder}
+												onInsert={insertPlaceholder}
+											/>
+										))}
+									</div>
+								</div>
+
+								<div className="border-border border-t pt-3">
+									<div className="space-y-2">
+										<div>
+											<p className="text-sm font-semibold">Editable placeholders</p>
+											<p className="text-muted-foreground text-[11px] leading-relaxed">
+												Add values that will be requested when preparing the act.
+											</p>
+										</div>
+										<div className="flex gap-2">
+											<input
+												value={newPlaceholderName}
+												onChange={e => setNewPlaceholderName(e.target.value)}
+												onKeyDown={e => {
+													if (e.key === "Enter") {
+														e.preventDefault()
+														addCustomPlaceholder()
+													}
+												}}
+												placeholder="e.g. Capacity"
+												className="border-input bg-background focus-visible:ring-ring min-w-0 flex-1 rounded-md border px-2.5 py-2 text-xs outline-none focus-visible:ring-2"
+											/>
+											<Button
+												type="button"
+												size="sm"
+												variant="secondary"
+												onClick={addCustomPlaceholder}
+												disabled={!newPlaceholderName.trim()}
+											>
+												Add
+											</Button>
+										</div>
+										<div className="space-y-2">
+											{customPlaceholders.map(placeholder => (
+												<div key={placeholder.key} className="flex items-center gap-2">
+													<PlaceholderButton
+														placeholder={placeholder}
+														onInsert={insertPlaceholder}
+														className="flex-1"
+													/>
+													<Button
+														type="button"
+														variant="ghost"
+														size="icon"
+														className="text-muted-foreground size-8 shrink-0"
+														onClick={() => removeCustomPlaceholder(placeholder)}
+														aria-label={`Remove ${placeholder.label}`}
+													>
+														×
+													</Button>
+												</div>
+											))}
+										</div>
+									</div>
+								</div>
+							</aside>
 						</div>
 
 						<div className="space-y-1.5">
@@ -308,5 +455,34 @@ export function AttestationTemplateEditorDialog({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
+	)
+}
+
+function PlaceholderButton({
+	placeholder,
+	onInsert,
+	className,
+}: {
+	placeholder: AttestationPlaceholder
+	onInsert: (placeholder: AttestationPlaceholder) => void
+	className?: string
+}) {
+	return (
+		<button
+			type="button"
+			onClick={() => onInsert(placeholder)}
+			className={cn(
+				"border-border bg-background hover:bg-muted/60 flex min-w-0 items-start gap-2 rounded-md border p-2 text-left transition-colors",
+				className
+			)}
+		>
+			<span className="bg-primary/10 text-primary mt-0.5 size-2 shrink-0 rounded-full" />
+			<span className="min-w-0">
+				<span className="block truncate text-xs font-medium">{placeholder.label}</span>
+				<span className="text-muted-foreground block truncate font-mono text-[10px]">
+					{placeholder.token}
+				</span>
+			</span>
+		</button>
 	)
 }
