@@ -78,7 +78,7 @@ export function customPlaceholderFromName(name: string): AttestationPlaceholder 
 export function customPlaceholderFromToken(token: string): AttestationPlaceholder | null {
 	const match = token.match(/^\{\{([A-Z0-9_]+)\}\}$/)
 	if (!match) return null
-	const label = match[1]
+	const label = (match[1] ?? "")
 		.toLowerCase()
 		.replace(/_/g, " ")
 		.replace(/\b\w/g, character => character.toUpperCase())
