@@ -183,6 +183,11 @@ export type GetKycLogsOptions = {
 	 * is the remembered source; falls back to the normal lookup when Link KYC has none.
 	 */
 	requireModules?: boolean
+	/**
+	 * With `requireModules`: also store a detailed Link KYC payload as the default snapshot, so
+	 * OCR / expiry / artifact reads that follow are served from it without another HyperVerge call.
+	 */
+	storeAsDefault?: boolean
 }
 
 function hypervergeAuth(): { appId: string; appKey: string } {
@@ -281,6 +286,10 @@ export class HypervergeKycLogsService {
 		const logs = parseLogsResponse(res)
 		if (logsHaveModuleResults(logs)) {
 			await this.saveSnapshot(transactionId, "modules", logs!, "link_kyc")
+			if (opts.storeAsDefault && logsHaveDetailedKycPayload(logs)) {
+				await this.saveSnapshot(transactionId, "default", logs!, "link_kyc")
+				cacheLogs(transactionId, logs!)
+			}
 			return logs!
 		}
 		if (!isHypervergeTransactionNotFound(res.status, res.text)) {

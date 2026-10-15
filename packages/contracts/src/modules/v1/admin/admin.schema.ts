@@ -190,6 +190,17 @@ export const AdminIdentityAuditSchema = z.object({
 	submittedAt: z.string(),
 	reviewedAt: z.string().nullable(),
 	reviewerNotes: z.string().nullable(),
+	/** HyperVerge reported a reviewer decision that has not been synced to the user yet. */
+	hvDecisionReady: z.boolean(),
+})
+
+export const AdminSyncIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminSyncIdentityAuditResultSchema = z.object({
+	result: z.enum(["applied", "still_review", "not_found"]),
+	status: z.string().optional(),
 })
 
 export const AdminScSyncStatusSchema = z.object({
@@ -1229,6 +1240,7 @@ export type AdminCreateSecretaryInput = z.input<typeof AdminCreateSecretaryInput
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
+export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema
