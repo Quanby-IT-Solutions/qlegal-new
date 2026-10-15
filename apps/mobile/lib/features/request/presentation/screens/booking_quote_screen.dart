@@ -517,7 +517,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
 
     final List<Widget> lower = <Widget>[];
     if (widget.onAcceptCash case final void Function(DateTime?) cash
-        when value != null && value.allowsCashPayment) {
+        when value != null &&
+            value.allowsCashPayment &&
+            value.totalFeePhp > 0) {
       final bool paying = running == QuoteAction.acceptCash;
       lower.add(
         QButton.secondary(
