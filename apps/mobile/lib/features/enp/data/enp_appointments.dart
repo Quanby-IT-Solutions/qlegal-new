@@ -418,11 +418,6 @@ class EnpAppointmentsClient {
 
 String enpError(Object error) {
   if (error is DioException) {
-    // A reply that never came is not a refusal, and for a write it may have landed.
-    if (error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout) {
-      return 'This is taking longer than usual. Pull to refresh to see if it went through before trying again.';
-    }
     final body = error.response?.data;
     final message = body is Map
         ? (body['message'] ??

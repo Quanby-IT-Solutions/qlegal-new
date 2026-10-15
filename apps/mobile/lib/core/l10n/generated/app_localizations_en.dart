@@ -12739,11 +12739,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ÿôûř ñôţářÿ îš ñôŵ áváîļábļé. ng ang mga sa»';
 
   @override
-  String get vidLobbyHostTitle => '«Ýôûř šéššîôñ îš řéáðÿ ng ang mga»';
+  String get vidLobbyHostTitle => '«Ÿôûř šéššîôñ îš řéáðÿ ng ang mga»';
 
   @override
   String get vidLobbyHostSubtitle =>
-      '«Çĥéçķ ÿôûř šéţûp, ţĥéñ ĵôîñ ÿôûř çļîéñţ. ng ang mga sa ay at»';
+      '«Çĥéçķ ÿôûř šéţûp, ţĥéñ ĵôîñ ÿôûř çļîéñţ. ng ang mga sa ay»';
 
   @override
   String get vidLobbyConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';
@@ -19098,7 +19098,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpExtPayUnconfirmed =>
-      '«Ŵé çôûļð ñôţ çôñfîřm ţĥîš ÿéţ. Půļļ ţô řéfřéšĥ béfôřé ţřÿîñg ágáîñ. ng ang mga sa ay»';
+      '«Ŵé çôûļð ñôţ çôñfîřm ţĥîš ÿéţ. Pûļļ ţô řéfřéšĥ béfôřé ţřÿîñğ áğáîñ. ng ang mga sa ay at ito para»';
 
   @override
   String get enpExtPayRejectTitle => '«Řéĵéçţ přôôf ôf páÿméñţ ng ang mga»';
