@@ -5,8 +5,13 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useQueries, useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, SessionSignerSlot } from "@repo/contracts"
+import {
+	resolveSplitBookingClientChildId,
+	type Appointment,
+	type SessionSignerSlot,
+} from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -19,12 +24,23 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
+function otherSignerMeetingStatus(appointment: Appointment | undefined): string {
+	if (!appointment) return "Loading…"
+	if (appointment.status === "ended") return "Signed"
+	if (appointment.status === "in_session") return "Signing in progress"
+	if (appointment.status === "cancelled" || appointment.status === "declined") return "Cancelled"
+	return "Not signed yet"
+}
+
 export function SplitRenChildMeetingActions({
 	childAppointmentIds,
 	slots,
+	viewerIsEnp,
 }: {
 	childAppointmentIds: string[]
 	slots: SessionSignerSlot[]
+	/** Non-ENP viewers (booking client) may only start/join their own signer meeting. */
+	viewerIsEnp: boolean
 }) {
 	const queryClient = useQueryClient()
 	const meetings = splitRenSignerMeetings({ slots, childAppointmentIds })
@@ -49,10 +65,36 @@ export function SplitRenChildMeetingActions({
 		})
 	}, [childIdsKey, queryClient, childAppointmentIds])
 
+	const childAppointments = childQueries.map(q => q.data as Appointment | undefined)
+	const childrenLoaded = childAppointments.every(Boolean)
+	const bookingClientChildId =
+		!viewerIsEnp && childrenLoaded
+			? resolveSplitBookingClientChildId(
+					slots,
+					childAppointments.map(apt => ({
+						id: apt!.id,
+						sessionSignerSlots: apt!.sessionSignerSlots ?? [],
+					}))
+				)
+			: null
+
 	return (
 		<>
 			{meetings.map((meeting, index) => {
-				const appointment = childQueries[index]?.data as Appointment | undefined
+				const appointment = childAppointments[index]
+
+				if (!viewerIsEnp && meeting.childAppointmentId !== bookingClientChildId) {
+					return (
+						<span
+							key={meeting.childAppointmentId}
+							className="inline-flex items-center gap-2 text-sm"
+						>
+							<span className="text-muted-foreground">{meeting.label}</span>
+							<Badge variant="secondary">{otherSignerMeetingStatus(appointment)}</Badge>
+						</span>
+					)
+				}
+
 				const started = appointment?.status === "in_session" && appointment.canRejoin
 				const startWindowOpen = appointment?.canStart === true
 				const lobbyHref = `/appointments/${meeting.childAppointmentId}/lobby` as Route

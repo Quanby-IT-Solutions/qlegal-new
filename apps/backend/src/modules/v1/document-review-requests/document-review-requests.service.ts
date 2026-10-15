@@ -112,7 +112,6 @@ import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
-import { createRenChildMeetingsForSplitSchedules } from "./lib/create-ren-child-meetings-for-split-schedules.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -125,7 +124,6 @@ import {
 } from "./lib/quote-proposed-slots.js"
 import {
 	areSignerSchedulesShared,
-	nonEnpSessionSignerSlots,
 	resolveLineSessionSignerSlots,
 	resolveReviewSessionSignerSlots,
 	rolesFromSessionSignerSlots,
@@ -287,8 +285,6 @@ export class DocumentReviewRequestsService {
 	async bootstrapQuicksignAfterQuoteFinalize(args: {
 		reviewId: string
 		parentAppointmentId: string
-		childAppointmentIds: string[]
-		shouldSplit: boolean
 	}): Promise<void> {
 		const [row] = await db
 			.select()
@@ -305,18 +301,9 @@ export class DocumentReviewRequestsService {
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 		const enpCtx = await this.buildEnpSessionContext(row.enpUserId)
-		const targets = args.shouldSplit
-			? args.childAppointmentIds
-			: row.activeQuicksignProjectId
-				? []
-				: [args.parentAppointmentId]
+		const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
 		for (const targetId of targets) {
 			this.enqueueCalendarSync(targetId)
-		}
-		if (args.shouldSplit) {
-			// The parent is a billing/registry shell for split REN schedules. Queue it
-			// after children exist so the worker removes any earlier placeholder event.
-			this.enqueueCalendarSync(args.parentAppointmentId)
 		}
 		let activeQuicksignProjectId = row.activeQuicksignProjectId
 		for (const targetId of targets) {
@@ -335,17 +322,15 @@ export class DocumentReviewRequestsService {
 				.set({ activeQuicksignProjectId, updatedAt: new Date() })
 				.where(eq(documentReviewRequests.id, row.id))
 		}
-		if (!args.shouldSplit) {
-			await this.quicksign
-				.sendHybridClientIenSigningLink(args.parentAppointmentId)
-				.catch(error =>
-					this.log.warn(
-						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					)
+		await this.quicksign
+			.sendHybridClientIenSigningLink(args.parentAppointmentId)
+			.catch(error =>
+				this.log.warn(
+					`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
 				)
-		}
+			)
 	}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
@@ -1885,38 +1870,10 @@ export class DocumentReviewRequestsService {
 					current,
 					current.approvedAppointmentId
 				)
-				const scheduledAt = current.quoteScheduledAt ?? new Date()
-				const slots = resolveReviewSessionSignerSlots({
-					sessionSignerSlots: current.sessionSignerSlots,
-					sessionSignerRoles: current.sessionSignerRoles,
-					fallbackScheduledAt: scheduledAt.toISOString(),
-				})
-				const shouldSplitRen =
-					(current.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
-					!areSignerSchedulesShared(slots) &&
-					nonEnpSessionSignerSlots(slots).length > 0
-				if (shouldSplitRen) {
-					await createRenChildMeetingsForSplitSchedules({
-						parentAppointmentId: current.approvedAppointmentId,
-						row: current,
-						slots,
-						primaryNotarizationType,
-					})
-				}
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
-				const childIds = shouldSplitRen
-					? (
-							await db
-								.select({ id: appointments.id })
-								.from(appointments)
-								.where(eq(appointments.parentAppointmentId, current.approvedAppointmentId))
-						).map(c => c.id)
-					: []
-				const bootstrapTargets = shouldSplitRen
-					? childIds
-					: current.activeQuicksignProjectId
-						? []
-						: [current.approvedAppointmentId]
+				const bootstrapTargets = current.activeQuicksignProjectId
+					? []
+					: [current.approvedAppointmentId]
 				let activeQuicksignProjectId = current.activeQuicksignProjectId
 				for (const targetId of bootstrapTargets) {
 					const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
@@ -2063,16 +2020,6 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (sessionUsesVideoMeeting(row.sessionMode)) {
-			const slots = resolveReviewSessionSignerSlots({
-				sessionSignerSlots: row.sessionSignerSlots,
-				sessionSignerRoles: row.sessionSignerRoles,
-				fallbackScheduledAt: scheduledAt.toISOString(),
-			})
-			const shouldSplitRen =
-				(row.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
-				!areSignerSchedulesShared(slots) &&
-				nonEnpSessionSignerSlots(slots).length > 0
-
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
@@ -2086,28 +2033,9 @@ export class DocumentReviewRequestsService {
 					})
 				}
 				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
-				if (shouldSplitRen) {
-					const childAppointmentIds = await createRenChildMeetingsForSplitSchedules({
-						parentAppointmentId: quoteAppointmentId,
-						row,
-						slots,
-						primaryNotarizationType,
-					})
-					for (const childAppointmentId of childAppointmentIds) {
-						this.enqueueCalendarSync(childAppointmentId)
-					}
-				}
 				this.enqueueCalendarSync(quoteAppointmentId)
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
-				const childIds = shouldSplitRen
-					? (
-							await db
-								.select({ id: appointments.id })
-								.from(appointments)
-								.where(eq(appointments.parentAppointmentId, quoteAppointmentId))
-						).map(c => c.id)
-					: []
-				const bootstrapTargets = shouldSplitRen ? childIds : [quoteAppointmentId]
+				const bootstrapTargets = [quoteAppointmentId]
 				let activeQuicksignProjectId: string | null = null
 				for (const targetId of bootstrapTargets) {
 					const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
@@ -2152,20 +2080,12 @@ export class DocumentReviewRequestsService {
 				return this.buildAcceptQuoteResponseForApproved(approved)
 			}
 
-			const result = shouldSplitRen
-				? await this.createRenMeetingFromReviewWithSplit(row, {
-						scheduledAt,
-						durationMinutes: quoteDurationMinutes,
-						notarizationType: primaryNotarizationType,
-						notes: row.quoteNotes,
-						slots,
-					})
-				: await this.createRenMeetingFromReview(row, {
-						scheduledAt,
-						durationMinutes: quoteDurationMinutes,
-						notarizationType: primaryNotarizationType,
-						notes: row.quoteNotes,
-					})
+			const result = await this.createRenMeetingFromReview(row, {
+				scheduledAt,
+				durationMinutes: quoteDurationMinutes,
+				notarizationType: primaryNotarizationType,
+				notes: row.quoteNotes,
+			})
 
 			if (!result.appointment) {
 				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Appointment create failed" })
@@ -2760,59 +2680,6 @@ export class DocumentReviewRequestsService {
 				updatedAt: createdAppt.updatedAt,
 			},
 		}
-	}
-
-	/** Shared parent + one child REN meeting per non-ENP signer with a distinct schedule. */
-	private async createRenMeetingFromReviewWithSplit(
-		row: DocumentReviewRequestRow,
-		input: {
-			scheduledAt: Date
-			durationMinutes: number
-			notarizationType:
-				| "acknowledgment"
-				| "jurat"
-				| "oath_affirmation"
-				| "copy_certification"
-				| "signature_witnessing"
-			notes: string | null
-			slots: SessionSignerSlot[]
-		}
-	): Promise<AcceptDocumentReviewQuoteResponse> {
-		const result = await this.createRenMeetingFromReview(row, {
-			scheduledAt: input.scheduledAt,
-			durationMinutes: input.durationMinutes,
-			notarizationType: input.notarizationType,
-			notes: input.notes,
-		})
-		if (result.appointment?.id) {
-			const createdChildIds = await createRenChildMeetingsForSplitSchedules({
-				parentAppointmentId: result.appointment.id,
-				row,
-				slots: input.slots,
-				primaryNotarizationType: input.notarizationType,
-			})
-			for (const childId of createdChildIds) {
-				this.enqueueCalendarSync(childId)
-			}
-			this.enqueueCalendarSync(result.appointment.id)
-			const enpCtx = await this.buildEnpSessionContext(requireAssignedEnpUserId(row))
-			const childIds = (
-				await db
-					.select({ id: appointments.id })
-					.from(appointments)
-					.where(eq(appointments.parentAppointmentId, result.appointment.id))
-			).map(c => c.id)
-			for (const childId of childIds) {
-				const projectId = await this.bootstrapRenMeetingQuicksignForAppointment(
-					enpCtx,
-					row,
-					childId,
-					input.notarizationType
-				)
-				if (projectId) await pruneOrphanAppointmentDocumentLinks(childId)
-			}
-		}
-		return result
 	}
 
 	private async approveForQuicksign(

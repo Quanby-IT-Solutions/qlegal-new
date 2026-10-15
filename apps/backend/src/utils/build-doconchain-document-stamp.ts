@@ -553,7 +553,10 @@ function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefine
 	if (!edst) return null
 	return {
 		edst_header: edst.header,
-		edst_amount_paid: `PHP ${edst.amountPhp.toFixed(2)}`,
+		edst_amount_paid: `PHP ${edst.amountPhp.toLocaleString("en-US", {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		})}`,
 		edst_transaction_no: str(edst.transactionNo),
 		edst_payment_datetime: formatDcEdstPaidAt(edst.paidAt),
 		edst_atc_code: edst.atcCode,

@@ -42,6 +42,8 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type AppointmentEdstDocument,
+	type AppointmentEdstDocumentsResponse,
 	type AppointmentListResponse,
 	type AppointmentReassignmentProposal,
 	type AppointmentStatusCounts,
@@ -75,6 +77,7 @@ import {
 	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
 } from "@repo/contracts"
@@ -199,12 +202,17 @@ import {
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
 import {
+	listAppointmentEdstDocuments,
+	updateAppointmentDocumentEdst,
+} from "./lib/appointment-edst-documents"
+import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
+import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
 import {
@@ -1742,6 +1750,22 @@ export class AppointmentsService {
 		return this.getOne(ctx, appointmentId)
 	}
 
+	async listEdstDocuments(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentEdstDocumentsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return listAppointmentEdstDocuments(ctx.userId, appointmentId)
+	}
+
+	async updateDocumentEdst(
+		ctx: QlegalSessionContext | null,
+		input: UpdateAppointmentDocumentEdst
+	): Promise<AppointmentEdstDocument> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return updateAppointmentDocumentEdst(ctx.userId, input)
+	}
+
 	async rescheduleRenSignerSlots(
 		ctx: QlegalSessionContext | null,
 		input: RescheduleRenSignerSlots
@@ -1868,7 +1892,13 @@ export class AppointmentsService {
 		if (liveAnalysis.error) {
 			throw new ORPCError("BAD_REQUEST", { message: liveAnalysis.error })
 		}
-		const { wasLive, liveChildIds } = liveAnalysis
+		/**
+		 * One meeting hosts every signer at their own time, so moving a later signer while it is
+		 * live must not close the room — each signer is gated by their own slot instead.
+		 */
+		const keepsSingleMeetingLive = children.length === 0 && row.status === "in_session"
+		const wasLive = keepsSingleMeetingLive ? false : liveAnalysis.wasLive
+		const { liveChildIds } = liveAnalysis
 
 		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
@@ -1879,7 +1909,7 @@ export class AppointmentsService {
 		const parentNextStatus =
 			wasLive && row.status === "in_session" ? ("confirmed" as const) : row.status
 		const roomEndIds = new Set<string>()
-		if (row.status === "in_session") roomEndIds.add(appointmentId)
+		if (row.status === "in_session" && !keepsSingleMeetingLive) roomEndIds.add(appointmentId)
 		for (const id of liveChildIds) roomEndIds.add(id)
 
 		if (wasLive) {
@@ -1910,7 +1940,7 @@ export class AppointmentsService {
 					scheduledAt: earliestAt,
 					...(parentNextStatus !== row.status ? { status: parentNextStatus } : {}),
 					canStart: parentCanStart,
-					...(row.status === "in_session" ? { canRejoin: false } : {}),
+					...(row.status === "in_session" && !keepsSingleMeetingLive ? { canRejoin: false } : {}),
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, appointmentId))
@@ -2013,6 +2043,26 @@ export class AppointmentsService {
 			changedIndexes,
 			wasLive,
 		})
+
+		const guestResendTargets: Array<{ id: string; previousSlots: SessionSignerSlot[] }> = [
+			{ id: appointmentId, previousSlots: currentSlots },
+			...children
+				.filter(child => touchedChildIds.includes(child.id))
+				.map(child => ({
+					id: child.id,
+					previousSlots: (child.sessionSignerSlots ?? []) as SessionSignerSlot[],
+				})),
+		]
+		for (const target of guestResendTargets) {
+			try {
+				await this.sessions.resendGuestInvitesAfterReschedule(target.id, target.previousSlots)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`resend guest invites after REN reschedule appointment=…${target.id.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
 
 		const emitStatus = parentNextStatus
 		const emitIds = [appointmentId, ...touchedChildIds]
@@ -4173,30 +4223,6 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * Calendar attachment for a confirmed appointment.
-	 *
-	 * Lets any mail client — Outlook, Apple Calendar, Thunderbird — add the appointment in one
-	 * click, covering the providers the Google Calendar OAuth sync does not. One-way publish:
-	 * a later reschedule needs a fresh email, it does not update a previously added entry.
-	 */
-	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
-		return [
-			appointmentIcsAttachment({
-				appointmentId: row.id,
-				title: row.title,
-				scheduledAt: row.scheduledAt,
-				durationMinutes: row.durationMinutes,
-				description: row.description,
-				location: row.location,
-				meetingUrl: row.meetingUrl,
-				enpName,
-				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
-				uidDomain: new URL(publicAppUrl()).host,
-			}),
-		]
-	}
-
-	/**
 	 * Email the appointment lifecycle notice to the client and, optionally, the notary.
 	 *
 	 * Centralised so every lifecycle event sends the same fields. Failures are logged and
@@ -4235,6 +4261,23 @@ export class AppointmentsService {
 				}`
 			)
 		}
+	}
+
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
 	}
 
 	private async notifyAppointmentLifecycle(
@@ -7696,7 +7739,8 @@ export class AppointmentsService {
 		} else if (status === "in_session") {
 			// Legacy-only compatibility: active commission hearings now use CommissionHearingsService.
 			const isLegacyCommissionHearingAppointment = row.kind === "commission_hearing"
-			const isParticipant = isAssignedEnp || isAssignedClient
+			const isParticipant =
+				isAssignedEnp || (isAssignedClient && (await bookingClientBelongsToMeeting(row)))
 			if (!isParticipant) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Only the assigned ENP or client can join this session",

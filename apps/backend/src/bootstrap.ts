@@ -22,7 +22,10 @@ import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
 import { EmailMfaService } from "@/modules/v1/email-mfa/email-mfa.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { DmsUserProvisioningService } from "@/modules/v1/partner/dms-user-provisioning.service"
+import {
+	dmsProvisioningConfigured,
+	DmsUserProvisioningService,
+} from "@/modules/v1/partner/dms-user-provisioning.service"
 import { createPartnerDelegationMiddleware } from "@/modules/v1/partner/partner-delegation.middleware"
 
 const logger = new Logger("Bootstrap")
@@ -32,6 +35,11 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const messages = app.get(MessagesService)
 	const emailMfa = app.get(EmailMfaService)
 	const dmsProvisioning = app.get(DmsUserProvisioningService)
+	if (dmsProvisioningConfigured()) {
+		logger.log(`DMS signup provisioning enabled: ${env.DMS_API_BASE_URL}`)
+	} else {
+		logger.warn("DMS signup provisioning disabled: configure DMS_API_BASE_URL and DMS_API_KEY")
+	}
 	setAuthLifecycleHandlers({
 		onEmailSignUp: async payload => {
 			try {
@@ -40,6 +48,13 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 				logger.error(
 					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
 				)
+			}
+		},
+		onGoogleSignUp: async payload => {
+			try {
+				await dmsProvisioning.provisionOnSignUp(payload)
+			} catch {
+				logger.error(`DMS Google provisioning failed for user ${payload.user.id}`)
 			}
 		},
 		/**

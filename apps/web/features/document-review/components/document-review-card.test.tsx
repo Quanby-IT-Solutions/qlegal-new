@@ -14,7 +14,6 @@ vi.mock("./enp-review-document-dialog", () => ({
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
-	DocumentReviewQreditEstimate: () => null,
 	useDocumentReviewQreditPreview: () => ({
 		insufficientQredits: false,
 		preview: null,

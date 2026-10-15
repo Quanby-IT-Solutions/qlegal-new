@@ -16,6 +16,7 @@ import {
 	CarouselItem,
 	CarouselNext,
 	CarouselPrevious,
+	type CarouselApi,
 } from "@/core/components/ui/carousel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
@@ -67,9 +68,24 @@ const trainingSlides = [
 
 export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	const [activeTab, setActiveTab] = useState<string | null>("video")
+	const [eventsApi, setEventsApi] = useState<CarouselApi>()
+	const [selectedEventIndex, setSelectedEventIndex] = useState(0)
+	const selectedEvent = notarioEvents[selectedEventIndex] ?? notarioEvents[0]!
 	const playbackId =
 		env.NEXT_PUBLIC_NOTARIO_DEMO_MUX_PLAYBACK_ID?.trim() ||
 		"NpUs9RSJq1ZTj15xY02eJnc6nc3nPhcpy02szIhcCYTzA"
+
+	useEffect(() => {
+		if (!eventsApi) return
+		const syncSelected = () => setSelectedEventIndex(eventsApi.selectedScrollSnap())
+		syncSelected()
+		eventsApi.on("select", syncSelected)
+		eventsApi.on("reInit", syncSelected)
+		return () => {
+			eventsApi.off("select", syncSelected)
+			eventsApi.off("reInit", syncSelected)
+		}
+	}, [eventsApi])
 
 	useEffect(() => {
 		const activateAnnouncement = () => {
@@ -184,8 +200,18 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 mx-auto w-full max-w-xl rounded-2xl border p-3 shadow-xl sm:p-5">
-						<Carousel opts={{ loop: true }} aria-label={`${brand.shortName} event posters`}>
-							<CarouselContent>
+						<Carousel
+							opts={{ loop: true }}
+							setApi={setEventsApi}
+							aria-label={`${brand.shortName} event posters`}
+							className="@container"
+						>
+							<CarouselContent
+								className="items-start transition-[height] duration-300 ease-out motion-reduce:transition-none"
+								style={{
+									height: `calc(100cqw * ${selectedEvent.height} / ${selectedEvent.width})`,
+								}}
+							>
 								{notarioEvents.map(event => (
 									<CarouselItem key={event.id}>
 										<figure className="overflow-hidden rounded-xl">
@@ -195,7 +221,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 												width={event.width}
 												height={event.height}
 												sizes="(max-width: 640px) 90vw, 576px"
-												className="h-auto w-full rounded-xl"
+												className="h-auto w-full"
 											/>
 										</figure>
 									</CarouselItem>
@@ -205,7 +231,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
 						</Carousel>
 						<p className="text-muted-foreground mt-3 text-center text-xs">
-							Use the arrows or swipe to view both event posters.
+							Use the arrows or swipe to view all event posters.
 						</p>
 					</div>
 				</TabsContent>

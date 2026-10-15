@@ -621,8 +621,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{reviewStatusLabel(
 									request.status,
 									request.approvedPath,
-									request.notarizationComplete,
-									request.appointmentPurpose
+									request.notarizationComplete
 								)}
 							</Badge>
 						</div>
@@ -734,6 +733,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
+							viewerIsEnp={isAssignedEnp}
 						/>
 					) : null}
 					{showWaitingForSchedule ? (

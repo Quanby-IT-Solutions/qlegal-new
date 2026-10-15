@@ -119,6 +119,8 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 		}
 
 		const result = await syncGovernmentIdExpiryFromKyc(kycLogs as never, "u1", "txn-2")
+		// OCR without an expiry is final: no retry waits
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
 		expect(result).toEqual({
 			saved: true,
 			expiryYmd: null,

@@ -27,4 +27,17 @@ export const notarioEvents = [
 		width: 1080,
 		height: 1080,
 	},
+	{
+		id: "electronic-notarization-goes-live",
+		title: "Electronic Notarization Goes Live",
+		category: "Live demonstration",
+		date: "2026-10-19",
+		dateLabel: "October 19, 2026",
+		time: "10:00 – 11:00 AM (Philippine Time)",
+		location: `Watch live on Facebook and YouTube: ${brand.shortName}`,
+		src: "/events/notarioph-october-19-goes-live.jpg",
+		alt: `${brand.name}: Electronic notarization goes live. The first ${brand.shortName} online notarizations, a nationwide live demonstration from Luzon, Visayas, and Mindanao on Monday, October 19, 2026, 10:00 to 11:00 AM Philippine time. Watch live on Facebook and YouTube.`,
+		width: 1024,
+		height: 409,
+	},
 ] as const

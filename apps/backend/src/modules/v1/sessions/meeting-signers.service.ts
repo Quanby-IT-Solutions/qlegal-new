@@ -92,6 +92,7 @@ import {
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
@@ -248,7 +249,15 @@ export class MeetingSignersService {
 			}
 		}
 
-		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds])]
+		const includeBookingClient = await bookingClientBelongsToMeeting(apt)
+		const userIds = [
+			...new Set([
+				apt.enpUserId,
+				...(includeBookingClient ? [apt.clientUserId] : []),
+				...guestIds,
+				...invitedGuestIds,
+			]),
+		]
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
 
@@ -821,9 +830,12 @@ export class MeetingSignersService {
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
 
+		// Completed projects have nothing left to pull from DocOnChain; viewers poll this until the
+		// webhook-stored PDF appears, so keep that poll a DB read.
 		if (
 			opts?.awaitDoconchainSync &&
 			projectUuid &&
+			qs?.status !== "completed" &&
 			(apt.status === "in_session" || apt.status === "confirmed") &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
@@ -945,7 +957,12 @@ export class MeetingSignersService {
 				// Keep re-arming until emailed — sealed PDF often lags; do not one-shot forever.
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(quicksignProjectId)
 			}
-			if (!this.completedBackgroundJobsScheduled.has(quicksignProjectId)) {
+			// Re-arm while nothing is stored: the panel waits on this poll instead of hitting
+			// …/notarized-pdf, so a missed webhook still gets archived (job has its own cooldown).
+			if (
+				!this.completedBackgroundJobsScheduled.has(quicksignProjectId) ||
+				!qs.notarizedFileObjectId?.trim()
+			) {
 				this.completedBackgroundJobsScheduled.add(quicksignProjectId)
 				this.notarizedArchive.scheduleArchiveToS3(quicksignProjectId)
 			}

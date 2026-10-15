@@ -124,6 +124,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getPostpaidBilling: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/postpaid-billing",
+			summary: "Get ENP postpaid Qredit billing enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setPostpaidBilling: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/postpaid-billing",
+			summary: "Toggle ENP postpaid Qredit billing (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getEmailMfaDefault: oc
 		.route({
 			method: "GET",
