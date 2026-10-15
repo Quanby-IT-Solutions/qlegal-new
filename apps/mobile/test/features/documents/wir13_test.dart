@@ -200,6 +200,43 @@ void main() {
     });
 
     test(
+      'an in-person request approved without an appointment waits, never "being checked"',
+      () async {
+        // Flow pass 2026-10-14: `approvedPath: quicksign` carries no appointment id until
+        // the signing ends, and the row read "Being checked" for days.
+        final DocumentList list = await HttpDocumentSource(
+          shellLike(
+            _Router(
+              reviewRequests:
+                  '[{"id":"r1","title":"Deed of Sale","status":"approved",'
+                  '"approvedPath":"quicksign","notarizationComplete":false}]',
+            ),
+          ),
+        ).fetch();
+        expect(list.documents.single.status, PlainStatus.waitingForNotary);
+      },
+    );
+
+    test(
+      'a notarised in-person request is listed once, by its ended appointment',
+      () async {
+        final DocumentList list = await HttpDocumentSource(
+          shellLike(
+            _Router(
+              appointments:
+                  '[{"id":"a1","title":"deed.pdf","status":"ended",'
+                  '"sessionMode":"in_person"}]',
+              reviewRequests:
+                  '[{"id":"r1","title":"Deed of Sale","status":"approved",'
+                  '"approvedPath":"quicksign","notarizationComplete":true}]',
+            ),
+          ),
+        ).fetch();
+        expect(list.documents.map((DocumentSummary d) => d.id), <String>['a1']);
+      },
+    );
+
+    test(
       'the list is the union — neither route alone answers the question',
       () async {
         final _Router r = _Router(
