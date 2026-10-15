@@ -386,7 +386,7 @@ export function ClientActivityBento({
 								href={bookAppointmentHref("appointments") as Route}
 								icon={CalendarUserFreeIcons}
 								title="Appointments"
-								description="View, schedule, and join your notary sessions."
+								description="View, schedule, and join consultation and notarization sessions."
 							/>
 							<QuickActionRow
 								href="/messages"
