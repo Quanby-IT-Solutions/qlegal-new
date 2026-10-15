@@ -654,15 +654,6 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
-		/**
-		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
-		 * started from this partner's handoff/referral links get a DMS account. Unset = any
-		 * active partner key with the notarization scope.
-		 */
-		DMS_INTEGRATION_KEY_ID: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-			z.string().optional()
-		),
 
 		/**
 		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
