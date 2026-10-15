@@ -12,6 +12,7 @@ import 'package:mobile/features/request/domain/signing_plan.dart';
 import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/documents/domain/upload_limit.dart';
 import 'package:mobile/features/request/domain/request_draft.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 /// One thing this notary will notarise, and what they charge for it.
 ///
@@ -876,6 +877,11 @@ class HttpRequestClient implements RequestClient {
     }
     await _dio.post<Object?>(
       acceptReviewQuoteEndpoint(requestId),
+      // **Provider-bound for an in-person request** (walk 2026-10-15): accepting starts the
+      // DocOnChain signing project, and the round trip took 18 s from a desktop. On the
+      // shared 10 s the accept landed while the phone reported an error and put "Accept
+      // quote" back on screen.
+      options: providerCallOptions(),
       data: <String, Object?>{
         // The server checks the payment itself; this states which route was taken.
         //
