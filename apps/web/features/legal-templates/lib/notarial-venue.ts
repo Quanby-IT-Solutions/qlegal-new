@@ -1,3 +1,5 @@
+import { brand } from "@/core/brand/brand"
+
 import type { NotarizationType } from "../types"
 
 export const NOTARIZATION_TYPES: Array<{ value: NotarizationType; short: string; long: string }> = [
@@ -6,7 +8,7 @@ export const NOTARIZATION_TYPES: Array<{ value: NotarizationType; short: string;
 ]
 
 /** The Electronic Notarial Facility a remote notarization is executed at. */
-export const ENF_NAME = "QLegal"
+export const ENF_NAME = brand.notarialFacility
 export const ENF_DESCRIPTION = "an Electronic Notarial Facility"
 /** Follows the stated place of an in-person electronic notarization. */
 export const ENF_SUFFIX = "through the Electronic Notarial Facility"
