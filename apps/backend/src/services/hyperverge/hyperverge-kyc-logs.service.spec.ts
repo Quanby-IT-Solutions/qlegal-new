@@ -254,19 +254,43 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 			expect(mockSaveSnapshot).not.toHaveBeenCalled()
 		})
 
-		it("refetches a stale snapshot when the caller needs image URLs", async () => {
+		it("refetches a stale snapshot when its image URLs may have expired", async () => {
+			const withImages = {
+				status: "success",
+				result: {
+					applicationStatus: "auto_approved",
+					results: [
+						{
+							module: "ID Card Validation front",
+							croppedDocumentImage: "https://hv.example/front.jpg",
+						},
+					],
+				},
+			}
+			mockLoadLookupState.mockResolvedValue({
+				skipped: false,
+				source: "output",
+				createdAt: null,
+				snapshot: { default: { logs: withImages, at: stale() } },
+			})
+			global.fetch = jest.fn(async () => jsonResponse(200, withImages)) as unknown as typeof fetch
+
+			await service.getKycLogs("tid-img", { needsImageUrls: true })
+			expect(global.fetch).toHaveBeenCalledTimes(1)
+		})
+
+		it("serves a stale settled snapshot without image URLs instead of asking HyperVerge again", async () => {
 			mockLoadLookupState.mockResolvedValue({
 				skipped: false,
 				source: "output",
 				createdAt: null,
 				snapshot: { default: { logs: detailedOutput, at: stale() } },
 			})
-			global.fetch = jest.fn(async () =>
-				jsonResponse(200, detailedOutput)
-			) as unknown as typeof fetch
+			global.fetch = jest.fn() as unknown as typeof fetch
 
-			await service.getKycLogs("tid-img", { needsImageUrls: true })
-			expect(global.fetch).toHaveBeenCalledTimes(1)
+			const logs = await service.getKycLogs("tid-img-none", { needsImageUrls: true })
+			expect(logs).toEqual(detailedOutput)
+			expect(global.fetch).not.toHaveBeenCalled()
 		})
 
 		it("serves a recent snapshot to image URL callers", async () => {

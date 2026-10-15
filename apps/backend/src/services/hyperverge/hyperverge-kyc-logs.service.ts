@@ -20,6 +20,7 @@ import {
 } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
 
 import { hypervergeResultsApiBase, hypervergeResultsFallbackBase } from "./hyperverge-idv-base"
+import { extractIdImagesFromLogs } from "./hyperverge-kyc-artifacts"
 import { hypervergeLogsRequestTimeoutMs } from "./hyperverge-kyc-logs-retry"
 import {
 	acquireHypervergeResultsBudget,
@@ -209,13 +210,23 @@ function cacheLogs(transactionId: string, logs: HyperVergeLogsApiResponse): void
 	}
 }
 
+function hasIdImageUrls(logs: HyperVergeLogsApiResponse): boolean {
+	const images = extractIdImagesFromLogs(logs)
+	return Boolean(images.front || images.back)
+}
+
 function usableSnapshot(
 	entry: HypervergeResultsSnapshotEntry | undefined,
 	opts: GetKycLogsOptions
 ): HyperVergeLogsApiResponse | null {
 	if (!entry || !logsHaveSettledApplicationStatus(entry.logs)) return null
 	if (opts.recheckReview && !logsHaveFinalApplicationStatus(entry.logs)) return null
-	if (opts.needsImageUrls && !(Date.now() - Date.parse(entry.at) < SNAPSHOT_IMAGE_URL_MAX_AGE_MS)) {
+	// A settled payload without image URLs will not gain them, so only expiring URLs justify a refetch.
+	if (
+		opts.needsImageUrls &&
+		!(Date.now() - Date.parse(entry.at) < SNAPSHOT_IMAGE_URL_MAX_AGE_MS) &&
+		hasIdImageUrls(entry.logs)
+	) {
 		return null
 	}
 	return entry.logs
@@ -279,7 +290,10 @@ export class HypervergeKycLogsService {
 			throw new HypervergeTransactionNotFoundError(transactionId, 404, NOT_FOUND_BODY)
 		}
 		const stored = usableSnapshot(state.snapshot?.modules, opts)
-		if (stored) return stored
+		if (stored) {
+			if (opts.storeAsDefault && logsHaveDetailedKycPayload(stored)) cacheLogs(transactionId, stored)
+			return stored
+		}
 		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, opts, state)
 
 		const res = await this.postLogsEndpoint("link_kyc", transactionId, hypervergeAuth())

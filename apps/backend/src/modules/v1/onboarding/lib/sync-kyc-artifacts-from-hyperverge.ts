@@ -53,12 +53,15 @@ function priorArtifactAttempts(raw: unknown): number {
 	return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
-/** Count an unsuccessful pass; after the cap the backfill skips this transaction for good. */
-function artifactMissPatch(raw: unknown, now: Date): Record<string, unknown> {
+/**
+ * Count an unsuccessful pass; after the cap the backfill skips this transaction for good. A settled
+ * payload that already lacks the artifacts gives up at once.
+ */
+function artifactMissPatch(raw: unknown, now: Date, settled = false): Record<string, unknown> {
 	const attempts = priorArtifactAttempts(raw) + 1
 	return mergeTxnRaw(raw, {
 		kycArtifactsAttempts: attempts,
-		...(attempts >= KYC_ARTIFACTS_MAX_ATTEMPTS
+		...(settled || attempts >= KYC_ARTIFACTS_MAX_ATTEMPTS
 			? {
 					kycArtifactsUnavailable: "no_artifacts_in_results",
 					kycArtifactsUnavailableAt: now.toISOString(),
@@ -134,17 +137,22 @@ export async function syncKycArtifactsFromHyperverge(
 	let images: { front?: string; back?: string } = {}
 	let ocrJson: KycOcrJson | null = null
 	let logsReady = false
+	let settled = false
 
 	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
 		if (delay > 0) await sleepMs(delay)
 
 		try {
+			// `/v1/output` carries only masked summary fields; ID images and per-module OCR live in
+			// Link KYC module results, which the dedupe check has usually just stored.
 			const logs = await deps.kycLogs.getKycLogs(args.hvTransactionId, {
 				fresh: attempt > 0,
 				needsImageUrls: true,
+				requireModules: true,
 			})
 			images = extractIdImagesFromLogs(logs)
 			ocrJson = buildOcrJsonFromLogs(logs, args.hvTransactionId)
+			settled = logsHaveSettledApplicationStatus(logs)
 			if (ocrJson.modules.length > 0 || ocrJson.mergedFields || images.front) {
 				logsReady = true
 				if (attempt > 0) {
@@ -155,7 +163,7 @@ export async function syncKycArtifactsFromHyperverge(
 				break
 			}
 			// Settled Results are served from the stored snapshot; waiting and re-reading cannot help.
-			if (logsHaveSettledApplicationStatus(logs)) break
+			if (settled) break
 		} catch (error) {
 			if (error instanceof HypervergeRateLimitError) {
 				throw error
@@ -187,7 +195,7 @@ export async function syncKycArtifactsFromHyperverge(
 
 	if (!logsReady || !ocrJson) {
 		const now = new Date()
-		const rawResponseJson = artifactMissPatch(txn.rawResponseJson, now)
+		const rawResponseJson = artifactMissPatch(txn.rawResponseJson, now, settled)
 		await db
 			.update(hypervergeTransactions)
 			.set({ rawResponseJson, updatedAt: now })
@@ -244,7 +252,13 @@ export async function syncKycArtifactsFromHyperverge(
 			ocrJson,
 			...(fullySynced
 				? { kycArtifactsSyncedAt: now }
-				: { rawResponseJson: artifactMissPatch(txn.rawResponseJson, now) }),
+				: {
+						rawResponseJson: artifactMissPatch(
+							txn.rawResponseJson,
+							now,
+							settled && !images.front
+						),
+					}),
 			updatedAt: now,
 		})
 		.where(eq(hypervergeTransactions.id, args.txnId))

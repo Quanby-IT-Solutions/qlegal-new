@@ -46,15 +46,6 @@ jest.mock("./hyperverge-webhook.service", () => ({
 	HypervergeWebhookService: class HypervergeWebhookService {},
 }))
 
-jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
-	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: false })),
-}))
-
-jest.mock("@/modules/v1/files/files.service", () => ({
-	__esModule: true,
-	FilesService: class FilesService {},
-}))
-
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	hypervergeTransactions: {
@@ -103,12 +94,8 @@ describe("HypervergeKycReconcileService", () => {
 	let updateSets: Array<{ rawResponseJson?: Record<string, unknown> }>
 	let selectBatchCount: number
 
-	function mockSelectBatches(
-		unverifiedSuccess: unknown[],
-		started: unknown[] = [],
-		missingArtifacts: unknown[] = []
-	) {
-		const batches = [unverifiedSuccess, started, missingArtifacts]
+	function mockSelectBatches(unverifiedSuccess: unknown[], started: unknown[] = []) {
+		const batches = [unverifiedSuccess, started]
 		selectBatchCount = 0
 		mockDb.select.mockImplementation((fields?: Record<string, unknown>) => {
 			if (fields && Object.keys(fields).length === 1 && "rawResponseJson" in fields) {
@@ -135,8 +122,7 @@ describe("HypervergeKycReconcileService", () => {
 		})
 		service = new HypervergeKycReconcileService(
 			{ getKycLogs } as never,
-			{ handleVerifiedJsonPayload } as never,
-			{} as never
+			{ handleVerifiedJsonPayload } as never
 		)
 	})
 
@@ -144,8 +130,8 @@ describe("HypervergeKycReconcileService", () => {
 		mockSelectBatches([], [])
 
 		const result = await service.reconcileStuckTransactions()
-		// unverified-success, started, then the artifact backfill; no needs_review query
-		expect(selectBatchCount).toBe(3)
+		// unverified-success and started only: no needs_review query and no artifact backfill
+		expect(selectBatchCount).toBe(2)
 		expect(getKycLogs).not.toHaveBeenCalled()
 		expect(result).toEqual({ scanned: 0, applied: 0, skipped: 0, failed: 0 })
 	})
@@ -274,21 +260,8 @@ describe("HypervergeKycReconcileService", () => {
 		expect(mockDb.update).toHaveBeenCalled()
 	})
 
-	it("aborts the batch on HyperVerge rate limit and skips artifact reconcile", async () => {
-		const { syncKycArtifactsFromHyperverge } = require("./lib/sync-kyc-artifacts-from-hyperverge")
-		mockSelectBatches(
-			[],
-			[stuckStarted("rl-1"), stuckStarted("next-1")],
-			[
-				{
-					id: "artifact-row",
-					hvTransactionId: "art-1",
-					userId: "u1",
-					status: "success",
-					rawResponseJson: { workflowKind: "onboarding" },
-				},
-			]
-		)
+	it("aborts the batch on HyperVerge rate limit", async () => {
+		mockSelectBatches([], [stuckStarted("rl-1"), stuckStarted("next-1")])
 		getKycLogs.mockRejectedValue(
 			new HypervergeRateLimitError('{"message":"Requests rate limit exceeded"}')
 		)
@@ -296,7 +269,6 @@ describe("HypervergeKycReconcileService", () => {
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
 		expect(getKycLogs).toHaveBeenCalledWith("rl-1", { fresh: true, recheckReview: true })
-		expect(syncKycArtifactsFromHyperverge).not.toHaveBeenCalled()
 		expect(result).toEqual({
 			scanned: 2,
 			applied: 0,
