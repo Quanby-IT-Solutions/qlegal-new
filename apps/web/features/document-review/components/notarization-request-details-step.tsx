@@ -1,5 +1,6 @@
 "use client"
 
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import {
 	Card,
 	CardContent,
@@ -11,6 +12,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import {
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
+} from "@/features/legal-templates/lib/document-instrument-options"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -37,6 +42,13 @@ export function NotarizationRequestDetailsStep({
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
 	const documentTypes = documentTypesQ.data ?? []
 	const selectedDocumentType = documentTypes.find(type => type.name === value.documentType)
+	const selectedPreset = DOCUMENT_INSTRUMENT_OPTIONS.find(
+		option => option.value === value.documentType
+	)
+	const presetSelected =
+		selectedPreset?.value ?? (value.documentType ? DOCUMENT_INSTRUMENT_OTHER_VALUE : "")
+	const presetCustomTitle =
+		presetSelected === DOCUMENT_INSTRUMENT_OTHER_VALUE && !selectedPreset ? value.documentType : ""
 
 	return (
 		<Card>
@@ -80,12 +92,19 @@ export function NotarizationRequestDetailsStep({
 							</SelectContent>
 						</Select>
 					) : (
-						<Input
+						<DocumentInstrumentSelect
 							id="upload-document-type"
-							value={value.documentType}
-							onChange={event => onChange({ ...value, documentType: event.target.value })}
+							selected={presetSelected}
+							customTitle={presetCustomTitle}
+							onSelectedChange={selected =>
+								onChange({
+									...value,
+									documentType: selected === DOCUMENT_INSTRUMENT_OTHER_VALUE ? "" : selected,
+								})
+							}
+							onCustomTitleChange={customTitle => onChange({ ...value, documentType: customTitle })}
 							disabled={disabled}
-							placeholder={`e.g. ${notarizationType === "jurat" ? "Affidavit" : "Special power of attorney"}`}
+							placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
 						/>
 					)}
 					{documentTypesQ.isLoading ? (
