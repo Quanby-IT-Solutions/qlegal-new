@@ -18,6 +18,7 @@ import { enbAccessContract } from "./enb-access/enb-access.contract.js"
 import { enpClientInviteContract } from "./enp-client-invite/enp-client-invite.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
+import { enpSavedAddressesContract } from "./enp-saved-addresses/enp-saved-addresses.contract.js"
 import { enpPartnerApplicationContract } from "./enp-partner-applications/enp-partner-applications.contract.js"
 import { enterpriseApplicationContract } from "./enterprise-applications/enterprise-applications.contract.js"
 import { enterpriseIntakeContract } from "./enterprise-intake/enterprise-intake.contract.js"
@@ -111,6 +112,7 @@ export type V1Contract = {
 	enpCommissionApplication: typeof enpCommissionApplicationsContract
 	commissionHearing: typeof commissionHearingsContract
 	enpDocumentType: typeof enpDocumentTypesContract
+	enpSavedAddress: typeof enpSavedAddressesContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
 	partner: typeof partnerContract
@@ -173,6 +175,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		enpCommissionApplication: enpCommissionApplicationsContract,
 		commissionHearing: commissionHearingsContract,
 		enpDocumentType: enpDocumentTypesContract,
+		enpSavedAddress: enpSavedAddressesContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
 		partner: partnerContract,
