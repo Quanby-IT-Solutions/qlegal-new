@@ -26,7 +26,10 @@ vi.mock("@repo/db/client", () => ({
 vi.mock("./claim-pending-sub-org-admin.js", () => ({
 	claimPendingSubOrgAdminInvite: async () => undefined,
 }))
-vi.mock("./mfa-requirement.js", () => ({ isEmailMfaRequiredForUser: async () => true }))
+vi.mock("./mfa-requirement.js", () => ({
+	isEmailMfaRequiredForUser: async () => true,
+	getEmailMfaDefaultEnabled: async () => true,
+}))
 
 afterEach(clearAuthLifecycleHandlers)
 it("provisions during a real Google callback before MFA verification", async () => {
@@ -83,4 +86,22 @@ it("provisions during a real Google callback before MFA verification", async () 
 	})
 	await Promise.resolve()
 	expect(handler).toHaveBeenCalledTimes(2)
+})
+
+it("dispatches manual signup provisioning before MFA verification", async () => {
+	const auth = createAuth()
+	const handler = vi.fn()
+	setAuthLifecycleHandlers({ onEmailSignUp: handler })
+	const password = "Signup-test-password-42!"
+	const result = await auth.api.signUpEmail({
+		body: { name: "Manual Signup", email: "manual@example.com", password },
+	})
+	await Promise.resolve()
+	expect(result.user.email).toBe("manual@example.com")
+	expect(handler).toHaveBeenCalledTimes(1)
+	expect(handler).toHaveBeenCalledWith({
+		user: expect.objectContaining({ id: result.user.id, email: "manual@example.com" }),
+		password,
+		signupSource: null,
+	})
 })

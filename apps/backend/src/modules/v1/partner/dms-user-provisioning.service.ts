@@ -48,14 +48,25 @@ export class DmsUserProvisioningService {
 		payload: AuthEmailSignUpPayload | AuthGoogleSignUpPayload
 	): Promise<void> {
 		const { user } = payload
-		if (!dmsProvisioningConfigured()) return
+		if (!dmsProvisioningConfigured()) {
+			this.logger.warn(`DMS provisioning skipped for user ${user.id}: integration not configured`)
+			return
+		}
 
 		const [existing] = await db
 			.select({ userId: dmsUserProvisioning.userId, status: dmsUserProvisioning.status })
 			.from(dmsUserProvisioning)
 			.where(eq(dmsUserProvisioning.userId, user.id))
 			.limit(1)
-		if (existing && !("googleIdToken" in payload && existing.status === "failed")) return
+		if (existing && !("googleIdToken" in payload && existing.status === "failed")) {
+			this.logger.log(
+				`DMS provisioning skipped for user ${user.id}: existing status ${existing.status}`
+			)
+			return
+		}
+		this.logger.log(
+			`Starting DMS ${"googleIdToken" in payload ? "Google" : "password"} provisioning for user ${user.id}`
+		)
 
 		if (!DMS_EXTERNAL_ID_PATTERN.test(user.id)) {
 			await this.record(user.id, {
