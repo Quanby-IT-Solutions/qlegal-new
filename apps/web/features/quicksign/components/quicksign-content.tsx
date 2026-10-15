@@ -44,6 +44,7 @@ import {
 	useSetQuicksignWitnessesMutation,
 } from "../api/quicksign.hooks"
 import { buildScheduledAtIso } from "../lib/build-meeting-schedule"
+import { switchSigningMode, validateSigningDetails } from "../lib/document-signing-details"
 import {
 	createInitialQuickSignState,
 	FIXTURE_FAILURE_OPTIONS,
@@ -56,6 +57,7 @@ import {
 	type WizardStep,
 } from "../lib/fixtures"
 import { exitIenSession } from "../lib/ien-session-exit"
+import { validateNotarizationRequestDetails } from "../lib/notarization-request-details"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
 import {
@@ -71,6 +73,8 @@ import {
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
+import { DocumentSigningDetailsStep } from "./document-signing-details-step"
+import { NotarizationRequestDetailsStep } from "./notarization-request-details-step"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
@@ -201,6 +205,9 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						notarizationType: persisted.upload?.notarizationType ?? initial.upload.notarizationType,
 					},
 					meeting: persisted.meeting ?? initial.meeting,
+					documentSigningDetails:
+						persisted.documentSigningDetails ?? initial.documentSigningDetails,
+					notarizationRequest: persisted.notarizationRequest ?? initial.notarizationRequest,
 					reviewQueue: persisted.reviewQueue ?? null,
 					ienFromReview,
 					witnesses: persisted.witnesses ?? initial.witnesses,
@@ -307,7 +314,10 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		) {
 			return
 		}
-		patch({ signingMode: "live" })
+		patch({
+			signingMode: "live",
+			documentSigningDetails: switchSigningMode(state.documentSigningDetails, "live"),
+		})
 		if (state.projectId) {
 			void setSigningMode.mutateAsync("live")
 		}
@@ -389,6 +399,9 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				},
 				witnesses: normalizedWitnesses(state.witnesses),
 				enpDocumentTypeIds: state.documentTypeIds,
+				documentSigningDetails: state.documentSigningDetails,
+				purposeOfNotarization: state.notarizationRequest.purposeOfNotarization.trim() || undefined,
+				documentType: state.notarizationRequest.documentType.trim() || undefined,
 			})
 
 			if (!project.doconchainProjectUuid) {
@@ -445,6 +458,10 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						},
 						witnesses: normalizedWitnesses(state.witnesses),
 						enpDocumentTypeIds: state.documentTypeIds,
+						documentSigningDetails: state.documentSigningDetails,
+						purposeOfNotarization:
+							state.notarizationRequest.purposeOfNotarization.trim() || undefined,
+						documentType: state.notarizationRequest.documentType.trim() || undefined,
 					})
 				: await retryDc.mutateAsync(state.projectId!)
 			if (!project.doconchainProjectUuid) {
@@ -608,6 +625,31 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		patch({ sessionMode })
 	}
 
+	function handleSigningDetailsChange(
+		documentSigningDetails: QuickSignState["documentSigningDetails"]
+	) {
+		patch({
+			documentSigningDetails,
+			signingMode: documentSigningDetails.mode,
+		})
+	}
+
+	function handleNotarizationRequestChange(
+		notarizationRequest: QuickSignState["notarizationRequest"]
+	) {
+		const scheduled = notarizationRequest.scheduledNotarizationAt
+		patch({ notarizationRequest })
+		if (scheduled.length >= 16) {
+			patch({
+				meeting: {
+					...state.meeting,
+					date: scheduled.slice(0, 10),
+					time: scheduled.slice(11, 16),
+				},
+			})
+		}
+	}
+
 	const hasQuicksignProgress =
 		state.projectId !== null ||
 		(state.step !== "assign_signer" && state.step !== "plot_fields") ||
@@ -625,6 +667,10 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
 	const signerComplete =
 		principalReady && (liveIenPlotPanel ? true : witnessesValid(state.witnesses))
+	const signingDetailsValid = validateSigningDetails(state.documentSigningDetails).valid
+	const notarizationRequestValid = validateNotarizationRequestDetails(
+		state.notarizationRequest
+	).valid
 	const canGoNext =
 		state.step === "assign_signer"
 			? signerComplete
@@ -632,7 +678,11 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				? state.documentTypeIds.length > 0
 				: state.step === "upload"
 					? Boolean(state.projectId && state.documentFileId)
-					: false
+					: state.step === "signing_details"
+						? Boolean(state.projectId && state.documentFileId && signingDetailsValid)
+						: state.step === "notarization_details"
+							? notarizationRequestValid
+							: false
 	const canCreateProjectFromUpload =
 		state.step === "upload" &&
 		!state.projectId &&
@@ -657,8 +707,12 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		}
 		if (state.step === "select_types") patch({ step: "assign_signer" })
 		if (state.step === "upload") patch({ step: "select_types" })
+		if (state.step === "signing_details") patch({ step: "upload" })
+		if (state.step === "notarization_details") patch({ step: "signing_details" })
 		if (state.step === "create_meeting") {
-			patch({ step: state.projectId && state.documentFileId ? "upload" : "select_types" })
+			patch({
+				step: state.projectId && state.documentFileId ? "notarization_details" : "select_types",
+			})
 		}
 	}
 
@@ -707,7 +761,25 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			return
 		}
 		if (state.step === "select_types") patch({ step: "upload", error: null, errorCode: null })
-		if (state.step === "upload") patch({ step: "create_meeting", error: null, errorCode: null })
+		if (state.step === "upload") patch({ step: "signing_details", error: null, errorCode: null })
+		if (state.step === "signing_details") {
+			if (state.projectId && state.documentSigningDetails.mode !== state.signingMode) {
+				patch({ isLoading: true })
+				try {
+					await setSigningMode.mutateAsync(state.documentSigningDetails.mode)
+				} catch (e) {
+					patch({
+						isLoading: false,
+						error: e instanceof Error ? e.message : "Could not save signing mode.",
+					})
+					return
+				}
+				patch({ isLoading: false })
+			}
+			patch({ step: "notarization_details", error: null, errorCode: null })
+		}
+		if (state.step === "notarization_details")
+			patch({ step: "create_meeting", error: null, errorCode: null })
 	}
 
 	function handleFooterPrimary() {
@@ -912,6 +984,25 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					/>
 				)}
 
+				{sessionReady && showStandaloneWizard && state.step === "signing_details" && (
+					<DocumentSigningDetailsStep
+						value={state.documentSigningDetails}
+						onChange={handleSigningDetailsChange}
+						disabled={state.isLoading}
+						onValidityChange={() => undefined}
+					/>
+				)}
+
+				{sessionReady && showStandaloneWizard && state.step === "notarization_details" && (
+					<NotarizationRequestDetailsStep
+						value={state.notarizationRequest}
+						notarizationType={state.upload.notarizationType}
+						onChange={handleNotarizationRequestChange}
+						disabled={state.isLoading}
+						onValidityChange={() => undefined}
+					/>
+				)}
+
 				{sessionReady && state.step === "create_meeting" && (
 					<StepCreateMeeting
 						meeting={state.meeting}
@@ -931,7 +1022,18 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						registrySynced={state.registrySynced}
 						signerEmail={state.signer.email.trim()}
 						projectRef={state.projectRef ?? ""}
-						onUpdate={m => patch({ meeting: { ...state.meeting, ...m } })}
+						onUpdate={m => {
+							const meeting = { ...state.meeting, ...m }
+							patch({ meeting })
+							if (meeting.date && meeting.time) {
+								patch({
+									notarizationRequest: {
+										...state.notarizationRequest,
+										scheduledNotarizationAt: `${meeting.date}T${meeting.time}`,
+									},
+								})
+							}
+						}}
 						onSubmit={() => void handleCreateMeeting()}
 						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
 						onBack={() =>
@@ -961,7 +1063,9 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					!state.meetingCreated &&
 					(state.step === "assign_signer" ||
 						state.step === "select_types" ||
-						state.step === "upload") && (
+						state.step === "upload" ||
+						state.step === "signing_details" ||
+						state.step === "notarization_details") && (
 						<div className="flex w-full max-w-lg items-center justify-between gap-2">
 							<Button
 								type="button"

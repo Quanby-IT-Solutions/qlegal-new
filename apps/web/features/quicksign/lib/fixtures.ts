@@ -1,6 +1,16 @@
 "use client"
 
-import type { DocumentReviewQuicksignQueue, QuicksignErrorCode, SigningMode } from "@repo/contracts"
+import type {
+	DocumentReviewQuicksignQueue,
+	DocumentSigningDetails,
+	QuicksignErrorCode,
+	SigningMode,
+} from "@repo/contracts"
+
+import {
+	createInitialNotarizationRequestDetails,
+	type NotarizationRequestDetails,
+} from "./notarization-request-details"
 
 export type NotarizationType =
 	| "acknowledgment"
@@ -33,6 +43,8 @@ export type WizardStep =
 	| "assign_signer"
 	| "select_types"
 	| "upload"
+	| "signing_details"
+	| "notarization_details"
 	| "plot_fields"
 	| "create_meeting"
 
@@ -40,7 +52,9 @@ export const WIZARD_STEPS: { key: WizardStep; label: string; number: number }[] 
 	{ key: "assign_signer", label: "Assign Signer", number: 1 },
 	{ key: "select_types", label: "Select Types", number: 2 },
 	{ key: "upload", label: "Upload Document", number: 3 },
-	{ key: "create_meeting", label: "Create Meeting", number: 4 },
+	{ key: "signing_details", label: "Signing Details", number: 4 },
+	{ key: "notarization_details", label: "Notarization", number: 5 },
+	{ key: "create_meeting", label: "Create Meeting", number: 6 },
 ]
 
 /** Live IEN from document review — plot panel handles witnesses per document (1 or more files). */
@@ -118,6 +132,8 @@ export interface QuickSignState {
 	documentTypeIds: string[]
 	meetingCreated: boolean
 	meeting: MeetingPayload
+	documentSigningDetails: DocumentSigningDetails
+	notarizationRequest: NotarizationRequestDetails
 	clientJoinLink: string
 	enpJoinLink: string
 	/** Principal/client DocOnChain URL (invite email). */
@@ -161,6 +177,12 @@ export function createInitialQuickSignState(): QuickSignState {
 		documentTypeIds: [],
 		meetingCreated: false,
 		meeting: { date: "", time: "", notes: "" },
+		documentSigningDetails: {
+			mode: "live",
+			partyStructure: "individual",
+			parties: [{ partyIndex: 0, name: "", signedAt: null, signedLocation: null }],
+		},
+		notarizationRequest: createInitialNotarizationRequestDetails(),
 		clientJoinLink: "",
 		enpJoinLink: "",
 		signDocumentUrl: "",

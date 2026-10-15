@@ -11,6 +11,7 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "./fixtures"
+import type { NotarizationRequestDetails } from "./notarization-request-details"
 import { formatQuicksignProjectLabel } from "./quicksign-error"
 
 const STORAGE_KEY = "qlegal-quicksign-wizard-session:v2"
@@ -19,6 +20,8 @@ const WIZARD_STEP_VALUES: WizardStep[] = [
 	"assign_signer",
 	"select_types",
 	"upload",
+	"signing_details",
+	"notarization_details",
 	"plot_fields",
 	"create_meeting",
 ]
@@ -27,8 +30,10 @@ const STEP_RANK: Record<WizardStep, number> = {
 	assign_signer: 0,
 	select_types: 1,
 	upload: 2,
-	plot_fields: 3,
-	create_meeting: 4,
+	signing_details: 3,
+	notarization_details: 4,
+	plot_fields: 5,
+	create_meeting: 6,
 }
 
 function maxWizardStep(a: WizardStep, b: WizardStep): WizardStep {
@@ -63,7 +68,13 @@ export function persistedSessionIsIenFromReview(
  */
 export function coerceIenReviewUiStep(step: WizardStep, signingMode: SigningMode): WizardStep {
 	if (signingMode === "pre_signed") return "plot_fields"
-	if (step === "assign_signer" || step === "select_types" || step === "upload") {
+	if (
+		step === "assign_signer" ||
+		step === "select_types" ||
+		step === "upload" ||
+		step === "signing_details" ||
+		step === "notarization_details"
+	) {
 		return "plot_fields"
 	}
 	return step
@@ -161,6 +172,8 @@ export type PersistedQuicksignSession = {
 	sessionMode?: QuickSignState["sessionMode"]
 	step?: WizardStep
 	upload?: Omit<QuickSignState["upload"], "file">
+	documentSigningDetails?: QuickSignState["documentSigningDetails"]
+	notarizationRequest?: NotarizationRequestDetails
 	signer?: SignerPayload
 	witnesses?: WitnessPayload[]
 	documentTypeIds?: string[]
@@ -226,6 +239,8 @@ export function savePersistedQuicksignSession(state: QuickSignState): void {
 			fileName: state.upload.fileName,
 			notarizationType: state.upload.notarizationType,
 		},
+		documentSigningDetails: state.documentSigningDetails,
+		notarizationRequest: state.notarizationRequest,
 		signer: state.signer,
 		witnesses: state.witnesses,
 		documentTypeIds: state.documentTypeIds,
