@@ -11957,6 +11957,10 @@
   "@enpExtPayConfirmed": {
     "description": "Direct payment card: snackbar after Confirm payment. Web copy without the dash."
   },
+  "enpExtPayUnconfirmed": "We could not confirm this yet. Pull to refresh before trying again.",
+  "@enpExtPayUnconfirmed": {
+    "description": "Direct payment card: snackbar when Confirm or Reject payment got no reply in time. The action may still have gone through, so it says to refresh rather than that it failed."
+  },
   "enpExtPayRejectTitle": "Reject proof of payment",
   "@enpExtPayRejectTitle": {
     "description": "Reject dialog: title. Web copy."

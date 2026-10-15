@@ -4,6 +4,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 /// Notary-side preparation of an in-person (IEN) QuickSign document (IEN-6, PAL-138).
 ///
@@ -261,6 +262,7 @@ class EnpIenSessionClient {
     await dio.post<Object?>(
       '${ApiConstants.versionedUrl}/document-review-requests/${Uri.encodeComponent(reviewId)}/prepare-quicksign-signing',
       data: {'scope': 'all'},
+      options: providerCallOptions(),
     );
   }
 
@@ -269,6 +271,7 @@ class EnpIenSessionClient {
     await dio.post<Object?>(
       _path(id, '/initiate-signing'),
       data: <String, Object?>{},
+      options: providerCallOptions(),
     );
   }
 
@@ -301,6 +304,7 @@ class EnpIenSessionClient {
       (await dio.post<Object?>(
         _path(id, '/plot-link'),
         data: <String, Object?>{},
+        options: providerCallOptions(),
       )).data,
     );
     return normalizePlotLink(data['plotLink'] as String? ?? '');
@@ -312,6 +316,7 @@ class EnpIenSessionClient {
       (await dio.post<Object?>(
         _path(id, '/plot-complete'),
         data: <String, Object?>{},
+        options: providerCallOptions(),
       )).data,
     );
     if (result['ok'] != true) {

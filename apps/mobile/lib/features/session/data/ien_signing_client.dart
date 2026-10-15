@@ -5,6 +5,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 /// What the server says about signing this document.
 class SigningStep {
@@ -392,6 +393,7 @@ class HttpIenSigningClient implements IenSigningClient {
         // account" — so this is a check, not a choice.
         'email': email,
       },
+      options: providerCallOptions(),
     );
     final String? link = extractMeetingSignLink(response.data);
     if (link != null) return upgradeInsecureSignLink(link);
@@ -408,6 +410,7 @@ class HttpIenSigningClient implements IenSigningClient {
         // Named `signerEmail` here and `email` on initiate. Two routes, two schemas.
         'signerEmail': email,
       },
+      options: providerCallOptions(),
     );
     final String? fallbackLink = extractMeetingSignLink(fallback.data);
     if (fallbackLink != null) return upgradeInsecureSignLink(fallbackLink);

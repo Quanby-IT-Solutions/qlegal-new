@@ -7,6 +7,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/payment/data/payment_client.dart';
 import 'package:mobile/features/payment/domain/payment_outcome.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 /// One way to pay, as the gateway describes it.
 ///
@@ -87,6 +88,7 @@ class HttpPaymentClient implements PaymentClient {
     final Response<Object?> response = await _dio.post<Object?>(
       endpoint(appointmentId),
       data: <String, Object?>{'paymentOptionCode': ?optionCode},
+      options: providerCallOptions(),
     );
     return _attemptFrom(response.data);
   }

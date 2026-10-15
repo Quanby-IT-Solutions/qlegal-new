@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 /// ENP document preparation uses the same endpoints as the web meeting.
 class EnpSessionDocuments {
@@ -31,6 +32,7 @@ class EnpSessionDocuments {
     await dio.post<Object?>(
       '${ApiConstants.versionedUrl}/appointments/$id/meeting-documents/$doc/create-project',
       data: <String, Object?>{},
+      options: providerCallOptions(),
     );
   }
 
@@ -50,6 +52,7 @@ class EnpSessionDocuments {
       (await dio.post<Object?>(
         '${_document(id, doc)}/plot-link',
         data: <String, Object?>{},
+        options: providerCallOptions(),
       )).data,
     );
     return normalizePlotLink(data['plotLink'] as String? ?? '');
@@ -60,6 +63,7 @@ class EnpSessionDocuments {
       (await dio.post<Object?>(
         '${_document(id, doc)}/plot-complete',
         data: <String, Object?>{},
+        options: providerCallOptions(),
       )).data,
     );
     if (result['ok'] != true) {

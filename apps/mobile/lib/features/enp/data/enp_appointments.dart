@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/services/api/api_client.dart';
+import 'package:mobile/services/api/provider_call_options.dart';
 
 final enpAppointmentsClientProvider = Provider<EnpAppointmentsClient>(
   (ref) => EnpAppointmentsClient(ref.watch(dioProvider)),
@@ -385,6 +386,7 @@ class EnpAppointmentsClient {
     await dio.post<Object?>(
       '${_quotePaymentPath(id)}/external-payment/confirm',
       data: <String, dynamic>{},
+      options: providerCallOptions(),
     );
   }
 
@@ -416,6 +418,11 @@ class EnpAppointmentsClient {
 
 String enpError(Object error) {
   if (error is DioException) {
+    // A reply that never came is not a refusal, and for a write it may have landed.
+    if (error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return 'This is taking longer than usual. Pull to refresh to see if it went through before trying again.';
+    }
     final body = error.response?.data;
     final message = body is Map
         ? (body['message'] ??

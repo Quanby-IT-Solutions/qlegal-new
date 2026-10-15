@@ -15810,6 +15810,12 @@ abstract class AppL10n {
   /// **'Payment confirmed, the appointment is booked'**
   String get enpExtPayConfirmed;
 
+  /// Direct payment card: snackbar when Confirm or Reject payment got no reply in time. The action may still have gone through, so it says to refresh rather than that it failed.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm this yet. Pull to refresh before trying again.'**
+  String get enpExtPayUnconfirmed;
+
   /// Reject dialog: title. Web copy.
   ///
   /// In en, this message translates to:

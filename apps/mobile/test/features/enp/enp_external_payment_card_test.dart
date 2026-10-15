@@ -298,6 +298,56 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     });
 
+    testWidgets('Confirm payment waits 60 s, not the shared 10 s', (
+      tester,
+    ) async {
+      Duration? waited;
+      await mountCard(
+        tester,
+        fakeDio([], [], (o) {
+          if (o.method == 'POST') {
+            waited = o.receiveTimeout;
+            return <String, dynamic>{};
+          }
+          return status();
+        }),
+      );
+      await tester.tap(key('enp-external-payment-confirm'));
+      await tester.pumpAndSettle();
+      expect(waited, const Duration(seconds: 60));
+    });
+
+    testWidgets(
+      'a confirm that got no reply says to refresh, not that it failed',
+      (tester) async {
+        var reads = 0;
+        await mountCard(
+          tester,
+          fakeDio([], [], (o) {
+            if (o.method == 'GET') {
+              reads++;
+              return status();
+            }
+            throw DioException.receiveTimeout(
+              timeout: const Duration(seconds: 60),
+              requestOptions: o,
+            );
+          }),
+        );
+        await tester.tap(key('enp-external-payment-confirm'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'We could not confirm this yet. Pull to refresh before trying again.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('slow at the moment'), findsNothing);
+        // The status is re-read, so a payment that did land shows as landed.
+        expect(reads, 2);
+      },
+    );
+
     testWidgets('View proof opens an image in the app', (tester) async {
       final calls = <String>[];
       await mountCard(

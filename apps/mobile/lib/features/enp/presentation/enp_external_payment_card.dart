@@ -105,7 +105,13 @@ class _CardState extends ConsumerState<EnpExternalPaymentCard> {
       await action();
       _say(done(l10n));
     } catch (e) {
-      _say(_failure(e));
+      // No reply in time is not a failure: the server may have taken the action. The
+      // reload below shows what it holds, so say that instead of "try again".
+      _say(
+        (failureOf(e) ?? FailureMapper.map(e)).kind == FailureKind.timeout
+            ? l10n.enpExtPayUnconfirmed
+            : _failure(e),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -9293,6 +9293,10 @@ class AppL10nEn extends AppL10n {
       'Payment confirmed, the appointment is booked';
 
   @override
+  String get enpExtPayUnconfirmed =>
+      'We could not confirm this yet. Pull to refresh before trying again.';
+
+  @override
   String get enpExtPayRejectTitle => 'Reject proof of payment';
 
   @override
@@ -19078,6 +19082,10 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get enpExtPayConfirmed =>
       '«Páÿméñţ çôñfîřméð, ţĥé áppôîñţméñţ îš bôôķéð ng ang mga sa ay at»';
+
+  @override
+  String get enpExtPayUnconfirmed =>
+      '«Ŵé çôûļð ñôţ çôñfîřm ţĥîš ÿéţ. Půļļ ţô řéfřéšĥ béfôřé ţřÿîñg ágáîñ. ng ang mga sa ay»';
 
   @override
   String get enpExtPayRejectTitle => '«Řéĵéçţ přôôf ôf páÿméñţ ng ang mga»';
