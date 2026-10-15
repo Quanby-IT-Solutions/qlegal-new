@@ -46,4 +46,19 @@ describe("buildSessionGuestInviteEmail", () => {
 		expect(mail.html).toContain("Sep 10, 2026, 5:00 PM")
 		expect(mail.text).toContain("open the link early to prepare")
 	})
+
+	it("flags a rescheduled invite with the new time in the subject", () => {
+		const mail = buildSessionGuestInviteEmail({
+			...base,
+			sessionMode: "remote",
+			scheduledAtLabel: "Oct 15, 2026, 9:27 AM",
+			rescheduled: true,
+		})
+
+		expect(mail.subject).toContain("Updated schedule")
+		expect(mail.subject).toContain("Oct 15, 2026, 9:27 AM")
+		expect(mail.text).toContain("earlier invite links and times no longer apply")
+		expect(mail.html).toContain("Your signing time was updated")
+		expect(mail.html).toContain(base.joinMeetingUrl)
+	})
 })
