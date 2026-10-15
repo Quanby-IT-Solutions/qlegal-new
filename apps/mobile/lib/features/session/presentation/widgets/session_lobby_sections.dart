@@ -46,14 +46,19 @@ class SessionLobbyCheckRow extends StatelessWidget {
   final bool isVerifying;
   final bool stacksContent;
 
-  static String _iconFor(ReadinessCheck check) => switch (check) {
-    ReadinessCheck.camera => QIcons.camera,
-    ReadinessCheck.microphone => QIcons.microphone,
-    ReadinessCheck.connection => QIcons.trackStatus,
-    ReadinessCheck.battery => QIcons.warning,
-    ReadinessCheck.location => QIcons.notary,
-    ReadinessCheck.liveness => QIcons.liveness,
-  };
+  /// The icon for a row. The battery row has no glyph of its own, so it borrows a status
+  /// one: the warning triangle only while the check is not passed, so the icon never
+  /// contradicts a badge that says "Ready".
+  static String _iconFor(ReadinessCheck check, CheckState state) =>
+      switch (check) {
+        ReadinessCheck.camera => QIcons.camera,
+        ReadinessCheck.microphone => QIcons.microphone,
+        ReadinessCheck.connection => QIcons.trackStatus,
+        ReadinessCheck.battery =>
+          state == CheckState.passed ? QIcons.success : QIcons.warning,
+        ReadinessCheck.location => QIcons.notary,
+        ReadinessCheck.liveness => QIcons.liveness,
+      };
 
   static QStatusTone _toneFor(CheckState state) => switch (state) {
     CheckState.checking => QStatusTone.inProgress,
@@ -87,7 +92,10 @@ class SessionLobbyCheckRow extends StatelessWidget {
               if (stacksContent) ...<Widget>[
                 Row(
                   children: <Widget>[
-                    QIcon(_iconFor(result.check), size: AppSizing.iconMd),
+                    QIcon(
+                      _iconFor(result.check, result.state),
+                      size: AppSizing.iconMd,
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(name, style: theme.textTheme.titleMedium),
@@ -99,7 +107,10 @@ class SessionLobbyCheckRow extends StatelessWidget {
               ] else
                 Row(
                   children: <Widget>[
-                    QIcon(_iconFor(result.check), size: AppSizing.iconMd),
+                    QIcon(
+                      _iconFor(result.check, result.state),
+                      size: AppSizing.iconMd,
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(name, style: theme.textTheme.titleMedium),
