@@ -939,6 +939,7 @@ export function SendReviewQuoteDialog({
 										isLoading={qreditPreviewQ.isLoading}
 										isError={qreditPreviewQ.isError}
 										availableTokens={qreditPreviewQ.preview?.availableTokens}
+										postpaidActive={qreditPreviewQ.preview?.postpaidActive}
 										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
 										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
 										isConsultation={isConsultationQuote}
