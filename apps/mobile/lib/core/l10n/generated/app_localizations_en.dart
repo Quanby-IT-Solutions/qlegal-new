@@ -4239,7 +4239,7 @@ class AppL10nEn extends AppL10n {
       'The notarization is finished. Publishing the sealed PDF usually takes a few moments — try again shortly.';
 
   @override
-  String get delSavedConfirmation => 'Saved to this device.';
+  String get delSavedConfirmation => 'Saved in the app.';
 
   @override
   String get delSavedBody =>
@@ -4328,7 +4328,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String delDownloadedAt(String date) {
-    return 'Saved to this phone on $date';
+    return 'Saved in the app on $date';
   }
 
   @override
@@ -5267,7 +5267,7 @@ class AppL10nEn extends AppL10n {
   String get ctcAccessLockedTitle => 'Certified true copy needed';
 
   @override
-  String get docPreviewDownloaded => 'Saved to this phone';
+  String get docPreviewDownloaded => 'Saved in the app';
 
   @override
   String get docPreviewDownloadedReason =>
@@ -13892,7 +13892,7 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ţĥé ñôţářîžáţîôñ îš fîñîšĥéð. Pûbļîšĥîñğ ţĥé šéáļéð PÐF ûšûáļļÿ ţáķéš á féŵ môméñţš — ţřÿ áğáîñ šĥôřţļÿ. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
-  String get delSavedConfirmation => '«Šávéð ţô ţĥîš ðévîçé. ng ang mga»';
+  String get delSavedConfirmation => '«Šávéð îñ ţĥé ápp. ng ang»';
 
   @override
   String get delSavedBody =>
@@ -13983,7 +13983,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String delDownloadedAt(String date) {
-    return '«Šávéð ţô ţĥîš pĥôñé ôñ $date ng ang mga»';
+    return '«Šávéð îñ ţĥé ápp ôñ $date ng ang mga»';
   }
 
   @override
@@ -14950,7 +14950,7 @@ class AppL10nEnXa extends AppL10nEn {
   String get ctcAccessLockedTitle => '«Çéřţîfîéð ţřûé çôpÿ ñééðéð ng ang mga»';
 
   @override
-  String get docPreviewDownloaded => '«Šávéð ţô ţĥîš pĥôñé ng ang mga»';
+  String get docPreviewDownloaded => '«Šávéð îñ ţĥé ápp ng ang»';
 
   @override
   String get docPreviewDownloadedReason =>
