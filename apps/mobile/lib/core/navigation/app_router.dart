@@ -976,7 +976,14 @@ GoRouter appRouter(Ref ref) {
             // user into onboarding. Settings is somewhere you come back from.
             onOpenProfile: () => context.push(AppRoutes.settingsProfile),
             onVerifyIdentity: () => _verifyIdentity(context),
-            onBack: () => context.go(AppRoutes.home),
+            // **Back to where the avatar was tapped, not always Home** (`WN-159` again).
+            // Every door into Settings is a `push` — Home's header, the documents list,
+            // the notification centre, Help, the ENP tabs — so `go(home)` threw that
+            // stack away and dropped someone who opened Settings from Help onto Home,
+            // while the back-swipe on the same screen popped correctly. `_leave` keeps
+            // the control and the gesture in agreement, and still falls back to Home for
+            // the one arrival with nothing beneath it (the daily-liveness gate's `go`).
+            onBack: () => _leave(context, AppRoutes.home),
           ),
         ),
       ),

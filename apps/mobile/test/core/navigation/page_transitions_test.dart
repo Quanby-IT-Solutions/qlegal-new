@@ -89,8 +89,11 @@ void main() {
       expect(
         RegExp(r'onBack: \(\) => _leave\(context').allMatches(router).length,
         // Seven since `WN-290`: the privacy screen was one of them. Eight since SET-2:
-        // the profile comes back to Settings.
-        8,
+        // the profile comes back to Settings. Nine once Settings itself joined them —
+        // every door into it is a `push` (Home's header, the documents list, the
+        // notification centre, Help, the ENP tabs), and its `go(home)` dropped a user
+        // who opened it from Help onto Home while the swipe popped back to Help.
+        9,
         reason:
             'Settings and its five sub-pages, one legal document, plus DOC-1\'s '
             'add-document screen — every route the user is pushed into and comes back '
