@@ -20,6 +20,7 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { shouldNudgeRenRecordingPreference } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -244,6 +245,14 @@ export function PrincipalUploadDocumentForm({
 		requiresOfflineSchedule,
 		scheduledSlotIso,
 	})
+	const wizardSteps = isConsultation
+		? [{ key: "request", label: "Request details" }]
+		: [
+				{ key: "request", label: "Upload document" },
+				{ key: "signing", label: "Signing details" },
+				{ key: "notarization", label: "Notarization details" },
+			]
+	const activeWizardIndex = wizardSteps.findIndex(step => step.key === wizardStep)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -357,6 +366,32 @@ export function PrincipalUploadDocumentForm({
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+				<nav aria-label="Upload request progress" className="space-y-2">
+					<div className="flex items-center justify-between gap-3">
+						<p className="text-sm font-semibold">
+							Step {activeWizardIndex + 1} of {wizardSteps.length}
+						</p>
+						<p className="text-muted-foreground text-xs">{wizardSteps[activeWizardIndex]?.label}</p>
+					</div>
+					<ol className="grid gap-2 sm:grid-cols-3">
+						{wizardSteps.map((step, index) => (
+							<li
+								key={step.key}
+								className={cn(
+									"rounded-md border px-3 py-2 text-xs font-medium",
+									index === activeWizardIndex
+										? "border-primary bg-primary/5 text-foreground"
+										: index < activeWizardIndex
+											? "border-primary/30 bg-primary/5 text-primary"
+											: "text-muted-foreground bg-muted/30"
+								)}
+							>
+								<span className="mr-1.5">{index + 1}.</span>
+								{step.label}
+							</li>
+						))}
+					</ol>
+				</nav>
 				{wizardStep === "request" ? (
 					<>
 						{lockedEnp ? (
@@ -580,10 +615,10 @@ export function PrincipalUploadDocumentForm({
 						: docsUploading
 							? "Uploading…"
 							: wizardStep === "request" && !isConsultation
-								? "Continue"
+								? "Continue to signing details"
 								: wizardStep === "signing"
-									? "Continue"
-									: "Submit"}
+									? "Continue to notarization details"
+									: "Submit request"}
 				</Button>
 			</div>
 		</form>
