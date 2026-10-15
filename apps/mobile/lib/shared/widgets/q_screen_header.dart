@@ -147,6 +147,10 @@ class QScreenHeader extends StatelessWidget {
           const SizedBox(width: AppSpacing.xxs),
           QTapTarget(
             child: Semantics(
+              // A container, so inside a `ListView` (Appointments) the avatar stays its own
+              // node. Without it the list folds the whole header row into ONE node,
+              // "NotarioPH, Your profile", and a screen reader cannot reach the button.
+              container: true,
               button: true,
               label: l10n.docListOpenProfile,
               excludeSemantics: true,
