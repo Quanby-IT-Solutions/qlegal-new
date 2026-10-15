@@ -35,6 +35,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
+	"signup_bonus_forfeit",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -71,6 +72,12 @@ export const TokenPostpaidStateSchema = z.object({
 	suspended: z.boolean(),
 	unbilledTokens: z.number().int().nonnegative(),
 	unbilledPhp: z.number().int().nonnegative(),
+	/** Most postpaid Qredits the wallet may owe (unbilled plus unpaid statements). */
+	creditLimitTokens: z.number().int().nonnegative().optional(),
+	/** Postpaid Qredits still available before new spends are blocked. */
+	remainingTokens: z.number().int().nonnegative().optional(),
+	/** Owed Qredits are at least 80% of the limit. */
+	nearLimit: z.boolean().optional(),
 })
 
 export const TokenBalanceSchema = z.object({
@@ -279,6 +286,20 @@ export const SessionTokenChargeBreakdownLineSchema = z.object({
 })
 
 /** Live estimate of multi-payer session token charges. */
+export const SessionQreditChargedLineSchema = z.object({
+	entryType: z.string(),
+	label: z.string(),
+	tokens: z.number().int().nonnegative(),
+})
+
+export const SessionQreditChargedSchema = z.object({
+	totalTokens: z.number().int().nonnegative(),
+	coveredByBalanceTokens: z.number().int().nonnegative(),
+	postpaidTokens: z.number().int().nonnegative(),
+	chargedAt: z.string().nullable(),
+	lines: z.array(SessionQreditChargedLineSchema),
+})
+
 export const SessionTokenChargePreviewSchema = z.object({
 	appointmentId: z.string().optional(),
 	reviewRequestId: z.string().optional(),
@@ -310,6 +331,8 @@ export const SessionTokenChargePreviewSchema = z.object({
 	postpaidActive: z.boolean().optional(),
 	/** ENP viewer's postpaid billing is paused by an overdue statement (prepaid rules apply). */
 	postpaidSuspended: z.boolean().optional(),
+	/** What the session actually charged (ENP viewers, once charged); null before that. */
+	charged: SessionQreditChargedSchema.nullable().optional(),
 })
 
 export type TokenPostpaidState = z.infer<typeof TokenPostpaidStateSchema>
@@ -325,6 +348,7 @@ export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSc
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
 export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>
 export type SessionTokenChargePreview = z.infer<typeof SessionTokenChargePreviewSchema>
+export type SessionQreditCharged = z.infer<typeof SessionQreditChargedSchema>
 export type TokenPurchaseChannel = z.infer<typeof TokenPurchaseChannelEnum>
 export type ExternalTokenPurchaseProofStatus = z.infer<typeof ExternalTokenPurchaseProofStatusEnum>
 export type ExternalTokenPurchaseSummary = z.infer<typeof ExternalTokenPurchaseSummarySchema>

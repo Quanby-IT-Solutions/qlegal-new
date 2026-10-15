@@ -2480,7 +2480,12 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * When true, ENPs spend Qredits past their balance and are billed monthly for the usage.
 	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
 	 */
-	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(false),
+	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
+	postpaidDefaultCreditLimitTokens: t
+		.integer("postpaid_default_credit_limit_tokens")
+		.notNull()
+		.default(1000),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2918,6 +2923,10 @@ export const clientTokenWallets = createTable(
 		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
 		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
 		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
+		/** Per-wallet postpaid credit limit; null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`. */
+		postpaidCreditLimitTokens: t.integer("postpaid_credit_limit_tokens"),
+		/** Set when the 80% limit warning was sent; cleared once usage drops back below 80%. */
+		postpaidLimitWarnedAt: t.timestamp("postpaid_limit_warned_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2950,6 +2959,7 @@ export type ClientTokenLedgerEntryType =
 	| "voucher_redeem"
 	| "billeroo_sync"
 	| "postpaid_settlement"
+	| "signup_bonus_forfeit"
 
 export type PostpaidStatementStatus =
 	| "pending_issue"
@@ -3004,6 +3014,46 @@ export const postpaidStatements = createTable(
 		),
 		index("postpaid_statements_status_idx").on(t.status, t.dueAt),
 		index("postpaid_statements_payment_intent_idx").on(t.paymentIntentId),
+	]
+)
+
+export type PostpaidReloadRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** ENP request to raise their postpaid credit limit; approval adds the Qredits to the wallet's limit. */
+export const postpaidReloadRequests = createTable(
+	"postpaid_reload_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		/** Qredits actually added on approval (the admin may change the amount). */
+		approvedTokens: t.integer("approved_tokens"),
+		status: t.text("status").notNull().default("pending").$type<PostpaidReloadRequestStatus>(),
+		limitBeforeTokens: t.integer("limit_before_tokens"),
+		limitAfterTokens: t.integer("limit_after_tokens"),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("postpaid_reload_requests_status_idx").on(t.status, t.createdAt),
+		uniqueIndex("postpaid_reload_requests_open_uidx")
+			.on(t.userId, t.workspaceSubOrgId)
+			.where(sql`${t.status} = 'pending'`),
 	]
 )
 
@@ -3101,6 +3151,9 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
+		uniqueIndex("client_token_ledger_signup_bonus_forfeit_uidx")
+			.on(t.userId)
+			.where(sql`${t.entryType} = 'signup_bonus_forfeit'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
 		index("client_token_ledger_billeroo_redeem_ref_idx")
 			.on(sql`(${t.metadata} ->> 'billerooRedeemReference')`)
