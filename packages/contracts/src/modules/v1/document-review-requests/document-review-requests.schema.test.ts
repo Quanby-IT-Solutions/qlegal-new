@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
 	CreateDocumentReviewRequestSchema,
+	CreateEnpInitiatedDocumentReviewSchema,
+	DocumentReviewRequestSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
@@ -69,5 +71,69 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		})
 		expect(result.success).toBe(true)
 		if (result.success) expect(result.data.consultationScheduledAt).toBe(at)
+	})
+})
+
+describe("CreateEnpInitiatedDocumentReviewSchema", () => {
+	const slotAt = new Date(Date.now() + HOUR_MS).toISOString()
+	const lineItem = (fileObjectId: string) => ({
+		fileObjectId,
+		notarizationType: "jurat",
+		feePhp: 500,
+		edstCount: 1,
+		signingMode: "live",
+		expectedSessionSignerCount: 2,
+		sessionSignerRoles: ["enp", "principal"],
+		sessionSignerSlots: [
+			{ role: "enp", scheduledAt: slotAt },
+			{ role: "principal", scheduledAt: slotAt },
+		],
+		documentType: "Affidavit of Loss",
+	})
+	const payload = {
+		paymentChannel: "altpaynet",
+		quoteProposedSlots: [],
+		enpRecordingRequested: false,
+		signerAdmissionMode: "shared_room",
+		lineItems: [lineItem("file-1")],
+		clientUserId: "client-1",
+		title: "Affidavit.pdf",
+		sessionMode: "remote",
+		documents: [{ fileObjectId: "file-1", displayName: "Affidavit.pdf" }],
+	}
+
+	it("accepts the payload the upload-for-client dialog sends", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse(payload)
+		expect(result.success).toBe(true)
+	})
+
+	it("requires one line item per uploaded document", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [...payload.documents, { fileObjectId: "file-2" }],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("requires at least one document", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			documents: [],
+			lineItems: [],
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("requires external payment details when paying outside the platform", () => {
+		const result = CreateEnpInitiatedDocumentReviewSchema.safeParse({
+			...payload,
+			paymentChannel: "external",
+		})
+		expect(result.success).toBe(false)
+	})
+
+	it("treats reviews without initiatedBy as client-initiated", () => {
+		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse(undefined)).toBe("client")
+		expect(DocumentReviewRequestSchema.shape.initiatedBy.parse("enp")).toBe("enp")
 	})
 })
