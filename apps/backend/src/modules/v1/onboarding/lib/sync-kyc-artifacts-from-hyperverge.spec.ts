@@ -182,6 +182,69 @@ describe("syncKycArtifactsFromHyperverge", () => {
 		)
 	})
 
+	it("reads settled Results once and counts the miss instead of retrying", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]) as never
+		)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest
+			.fn()
+			.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1" }
+		)
+
+		expect(result).toEqual({ synced: false })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
+		const patch = setCall.mock.calls[0]?.[0] as { rawResponseJson: Record<string, unknown> }
+		expect(patch.rawResponseJson).toMatchObject({ kycArtifactsAttempts: 1 })
+		expect(patch.rawResponseJson).not.toHaveProperty("kycArtifactsUnavailable")
+	})
+
+	it("gives up after the third miss so the backfill stops calling HyperVerge", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding", kycArtifactsAttempts: 2 },
+				},
+			]) as never
+		)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest
+			.fn()
+			.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+
+		await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1" }
+		)
+
+		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
+		expect(setCall).toHaveBeenCalledWith(
+			expect.objectContaining({
+				rawResponseJson: expect.objectContaining({
+					kycArtifactsAttempts: 3,
+					kycArtifactsUnavailable: "no_artifacts_in_results",
+				}),
+			})
+		)
+	})
+
 	it("does not call Logs when lastReconcileSkip is already transaction_not_found", async () => {
 		mockDb.select.mockReturnValueOnce(
 			chainSelect([
