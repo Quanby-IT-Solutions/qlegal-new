@@ -237,6 +237,7 @@ const PROJECT_DETAILS_CACHE_MS = 10_000
 const PROJECT_GET_MISS_COOLDOWN_MS = 10 * 60_000
 /** When vault metadata probe is negative, do not re-page vault list for this long. */
 const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
+const VAULT_LIST_ROW_CACHE_MS = 30 * 60_000
 /**
  * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
  * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
@@ -310,6 +311,11 @@ export class DoconchainAdapterService {
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	/** Create-project id → vault list row (the row `uuid` never changes once vaulted). */
+	private readonly vaultListRowCache = new Map<
+		string,
+		{ until: number; hit: { listRowUuid: string; row: Record<string, unknown> } }
+	>()
 	private parentOrganizationOverviewCache: {
 		expiresAt: number
 		value: Awaited<ReturnType<DoconchainAdapterService["fetchParentOrganizationOverview"]>>
@@ -3468,15 +3474,23 @@ export class DoconchainAdapterService {
 	 */
 	private buildVaultListQueryString(
 		page: number,
-		apiIntegratedProjectsOnly: "yes" | "no" = "no"
+		apiIntegratedProjectsOnly: "yes" | "no" = "no",
+		projectUuid?: string
 	): string {
-		return new URLSearchParams({
+		const qs = new URLSearchParams({
 			user_type: "ENTERPRISE_API",
 			per_page: String(VAULT_LIST_PER_PAGE),
 			page: String(page),
 			user_items_only: "no",
 			api_integrated_projects_only: apiIntegratedProjectsOnly,
-		}).toString()
+		})
+		if (projectUuid?.trim()) qs.set("project_uuid", projectUuid.trim())
+		return qs.toString()
+	}
+
+	/** `GET /api/v2/vault/items` — the only vault list route; `/vault/items/{uuid}` takes the list row `uuid`. */
+	private doconchainVaultItemsUrl(apiBaseUrl: string): string {
+		return `${this.doconchainApiV2Prefix(apiBaseUrl).replace(/\/$/, "")}/vault/items`
 	}
 
 	private vaultDetailResponseLooksNotFound(res: Response, errBody: string): boolean {
@@ -3700,8 +3714,12 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		maxPagesOverride?: number
 	): Promise<{ listRowUuid: string; row: Record<string, unknown> } | null> {
-		const listHost = this.doconchainVaultListHostRoot(baseUrl)
 		const want = projectUuid.trim()
+		if (!want) return null
+		const cached = this.vaultListRowCache.get(want)
+		if (cached && Date.now() < cached.until) return cached.hit
+
+		const itemsUrl = this.doconchainVaultItemsUrl(baseUrl)
 		const maxPages = Math.min(
 			Math.max(
 				1,
@@ -3711,27 +3729,17 @@ export class DoconchainAdapterService {
 			),
 			VAULT_LIST_MAX_PAGES
 		)
-		for (const apiIntegratedMode of ["no", "yes"] as const) {
+		// `project_uuid` filters server-side, so page 1 holds the row; an empty page means not vaulted yet.
+		// Only keep paging when DC returned rows without honouring the filter.
+		let filterIgnored = false
+		{
 			let listLastPageFromMeta: number | undefined
-			for (let page = 1; page <= maxPages; page++) {
-				const qs = this.buildVaultListQueryString(page, apiIntegratedMode)
-				const listCandidates = [
-					`${listHost}/vault/items?${qs}`,
-					`${listHost}/api/v2/vault/items?${qs}`,
-				]
-				let res: Response | null = null
-				for (const listUrl of listCandidates) {
-					const r = await fetch(listUrl, {
-						headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-					})
-					if (r.status === 401 || r.status === 403) return null
-					if (r.ok) {
-						res = r
-						break
-					}
-					res = r
-				}
-				if (!res?.ok) break
+			for (let page = 1; page <= (filterIgnored ? maxPages : 1); page++) {
+				const qs = this.buildVaultListQueryString(page, "no", want)
+				const res = await fetch(`${itemsUrl}?${qs}`, {
+					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+				})
+				if (!res.ok) break
 
 				let json: { data?: Array<Record<string, unknown>>; meta?: { last_page?: number } }
 				try {
@@ -3757,9 +3765,12 @@ export class DoconchainAdapterService {
 				for (const it of items) {
 					const vu = this.vaultRowVaultItemUuid(it)
 					if (vu && this.vaultStoredIdMatchesVaultListRow(want, it)) {
-						return { listRowUuid: vu.trim(), row: it }
+						const hit = { listRowUuid: vu.trim(), row: it }
+						this.vaultListRowCache.set(want, { until: Date.now() + VAULT_LIST_ROW_CACHE_MS, hit })
+						return hit
 					}
 				}
+				if (page === 1 && items.length > 0) filterIgnored = true
 				if (listLastPageFromMeta !== undefined && page >= listLastPageFromMeta) break
 				if (items.length < VAULT_LIST_PER_PAGE) break
 			}
@@ -3802,26 +3813,34 @@ export class DoconchainAdapterService {
 		projectOrFallbackUuid: string,
 		listRow?: Record<string, unknown>
 	): Promise<Response> {
-		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
-		const enc = encodeURIComponent(projectOrFallbackUuid)
-		const bases = [`${listHost}/vault/items/${enc}`, `${listHost}/api/v2/vault/items/${enc}`]
-		const variants = this.buildVaultItemDetailQueryVariants(listRow)
+		const given = projectOrFallbackUuid.trim()
+		let vaultItemUuid = isDoconchainVaultItemUuidShape(given)
+			? given
+			: listRow
+				? this.vaultRowVaultItemUuid(listRow)
+				: undefined
+		if (!vaultItemUuid) {
+			const hit = await this.findVaultListRowForCreateProjectId(token, apiBaseUrl, given, 1)
+			vaultItemUuid = hit?.listRowUuid
+			listRow ??= hit?.row
+		}
+		if (!vaultItemUuid) {
+			return new Response(JSON.stringify({ message: "No item found in vault" }), { status: 404 })
+		}
+		const base = `${this.doconchainVaultItemsUrl(apiBaseUrl)}/${encodeURIComponent(vaultItemUuid)}`
 		const headers = {
 			Authorization: `Bearer ${token}`,
 			Accept: "application/json",
 		} as const
 		let last: Response | null = null
-		for (const base of bases) {
-			for (const qs of variants) {
-				const url = `${base}?${qs}`
-				const res = await fetch(url, { headers })
-				last = res
-				if (res.ok) return res
-				if (res.status === 404 || res.status === 400) continue
-				if (res.status >= 500 && res.status < 600) continue
-				if (res.status === 401 || res.status === 403) continue
-				return res
-			}
+		for (const qs of this.buildVaultItemDetailQueryVariants(listRow)) {
+			const res = await fetch(`${base}?${qs}`, { headers })
+			last = res
+			if (res.ok) return res
+			if (res.status === 404 || res.status === 400) continue
+			if (res.status >= 500 && res.status < 600) continue
+			if (res.status === 401 || res.status === 403) continue
+			return res
 		}
 		return last!
 	}
@@ -3850,11 +3869,9 @@ export class DoconchainAdapterService {
 		vaultSlug: string,
 		vaultRow?: Record<string, unknown>
 	): string[] {
-		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl).replace(/\/$/, "")
-		const apiV2 = this.doconchainApiV2Prefix(apiBaseUrl).replace(/\/$/, "")
-		const enc = encodeURIComponent(vaultSlug)
-		// Staging returns E_ROUTE_NOT_FOUND for /document/download and /sealed/download — only probe /download.
-		const pathSuffixes = [`/vault/items/${enc}/download`]
+		// DC binds `/vault/items/{uuid}/download` to the vault list row `uuid` only — never the project id or numeric id.
+		if (!isDoconchainVaultItemUuidShape(vaultSlug.trim())) return []
+		const itemUrl = `${this.doconchainVaultItemsUrl(apiBaseUrl)}/${encodeURIComponent(vaultSlug.trim())}/download`
 		const urls: string[] = []
 		const cidRaw = vaultRow?.category_id ?? vaultRow?.categoryId
 		const clidRaw = vaultRow?.client_id ?? vaultRow?.clientId
@@ -3866,20 +3883,13 @@ export class DoconchainAdapterService {
 				: ""
 
 		const paramSets: Record<string, string>[] = [{ user_type: "ENTERPRISE_API" }]
-		if (cid) paramSets.push({ user_type: "ENTERPRISE_API", category_id: cid })
-		if (clid) paramSets.push({ user_type: "ENTERPRISE_API", client_id: clid })
 		if (cid && clid)
 			paramSets.push({ user_type: "ENTERPRISE_API", category_id: cid, client_id: clid })
 
-		const roots = listHost === apiV2 ? [listHost] : [...new Set([listHost, apiV2])]
-		for (const pathSuffix of pathSuffixes) {
-			for (const root of roots) {
-				for (const params of paramSets) {
-					const u = new URL(`${root}${pathSuffix}`)
-					for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
-					urls.push(u.toString())
-				}
-			}
+		for (const params of paramSets) {
+			const u = new URL(itemUrl)
+			for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
+			urls.push(u.toString())
 		}
 		return [...new Set(urls)]
 	}
@@ -4327,18 +4337,12 @@ export class DoconchainAdapterService {
 		let listUnauthorized: DoconchainVaultPdfOutcome | null = null
 		const matches: ListMatch[] = []
 
-		const listHost = vaultPublicRoot
-
 		listScan: for (const apiIntegratedMode of ["no", "yes"] as const) {
 			if (apiIntegratedMode === "yes" && matches.length > 0) break
 			let listLastPageFromMeta: number | undefined
 			for (let page = 1; page <= listPageCap; page++) {
-				const qs = this.buildVaultListQueryString(page, apiIntegratedMode)
-				// Doc: **Get Projects In Vault** — `GET {host}/vault/items?user_type=ENTERPRISE_API&per_page&page&user_items_only&api_integrated_projects_only`
-				const listCandidates = [
-					`${listHost}/vault/items?${qs}`,
-					`${listHost}/api/v2/vault/items?${qs}`,
-				]
+				const qs = this.buildVaultListQueryString(page, apiIntegratedMode, projectUuid)
+				const listCandidates = [`${this.doconchainVaultItemsUrl(baseUrl)}?${qs}`]
 				let res: Response | null = null
 				for (const listUrl of listCandidates) {
 					const r = await fetch(listUrl, {
