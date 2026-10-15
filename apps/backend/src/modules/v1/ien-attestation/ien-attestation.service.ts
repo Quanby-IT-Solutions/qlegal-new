@@ -10,6 +10,8 @@ import {
 	requiresNotarialAttestation,
 	signerUsesIenSigningPath,
 	witnessAttestationApplies,
+	type AttestationPrincipalCapacity,
+	type AttestationSignerCount,
 	type AttestationTemplate,
 	type AttestationTemplateKey,
 	type IenAttestationRole,
@@ -74,6 +76,11 @@ const NOTARIAL_ATTESTATION_SESSION_MODES: NotarialAttestationSessionMode[] = [
 ]
 const SIGNING_MODES: SigningMode[] = ["live", "pre_signed"]
 const IEN_ATTESTATION_ROLES: IenAttestationRole[] = ["enp", "principal", "witness"]
+const ATTESTATION_SIGNER_COUNTS: AttestationSignerCount[] = ["individual", "multiple"]
+const ATTESTATION_PRINCIPAL_CAPACITIES: AttestationPrincipalCapacity[] = [
+	"individual",
+	"representative",
+]
 
 /** Breaks circular import with meeting-signers.service.ts at module load time. */
 const lazyMeetingSignersService = () =>
@@ -111,9 +118,20 @@ export class IenAttestationService {
 		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
 			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
 				for (const signingMode of SIGNING_MODES) {
-					for (const role of IEN_ATTESTATION_ROLES) {
-						const key = { notarizationType, sessionMode, signingMode, role }
-						if (this.systemDefaultText(key)) keys.set(this.templateKey(key), key)
+					for (const signerCount of ATTESTATION_SIGNER_COUNTS) {
+						for (const principalCapacity of ATTESTATION_PRINCIPAL_CAPACITIES) {
+							for (const role of IEN_ATTESTATION_ROLES) {
+								const key = {
+									notarizationType,
+									sessionMode,
+									signingMode,
+									role,
+									signerCount,
+									principalCapacity,
+								}
+								if (this.systemDefaultText(key)) keys.set(this.templateKey(key), key)
+							}
+						}
 					}
 				}
 			}
@@ -150,6 +168,8 @@ export class IenAttestationService {
 				sessionMode: input.sessionMode,
 				signingMode: input.signingMode,
 				role: input.role,
+				signerCount: input.signerCount,
+				principalCapacity: input.principalCapacity,
 				content,
 				createdAt: now,
 				updatedAt: now,
@@ -161,6 +181,8 @@ export class IenAttestationService {
 					enpNotarialAttestationTemplates.sessionMode,
 					enpNotarialAttestationTemplates.signingMode,
 					enpNotarialAttestationTemplates.role,
+					enpNotarialAttestationTemplates.signerCount,
+					enpNotarialAttestationTemplates.principalCapacity,
 				],
 				set: {
 					content,
@@ -195,7 +217,9 @@ export class IenAttestationService {
 					eq(enpNotarialAttestationTemplates.notarizationType, input.notarizationType),
 					eq(enpNotarialAttestationTemplates.sessionMode, input.sessionMode),
 					eq(enpNotarialAttestationTemplates.signingMode, input.signingMode),
-					eq(enpNotarialAttestationTemplates.role, input.role)
+					eq(enpNotarialAttestationTemplates.role, input.role),
+					eq(enpNotarialAttestationTemplates.signerCount, input.signerCount),
+					eq(enpNotarialAttestationTemplates.principalCapacity, input.principalCapacity)
 				)
 			)
 
@@ -1016,12 +1040,21 @@ export class IenAttestationService {
 				asc(enpNotarialAttestationTemplates.notarizationType),
 				asc(enpNotarialAttestationTemplates.sessionMode),
 				asc(enpNotarialAttestationTemplates.signingMode),
-				asc(enpNotarialAttestationTemplates.role)
+				asc(enpNotarialAttestationTemplates.role),
+				asc(enpNotarialAttestationTemplates.signerCount),
+				asc(enpNotarialAttestationTemplates.principalCapacity)
 			)
 	}
 
 	private templateKey(key: AttestationTemplateKey): string {
-		return [key.notarizationType, key.sessionMode, key.signingMode, key.role].join(":")
+		return [
+			key.notarizationType,
+			key.sessionMode,
+			key.signingMode,
+			key.role,
+			key.signerCount,
+			key.principalCapacity,
+		].join(":")
 	}
 
 	private templateKeyFromRow(row: TemplateRow): AttestationTemplateKey {
@@ -1030,6 +1063,8 @@ export class IenAttestationService {
 			sessionMode: row.sessionMode,
 			signingMode: row.signingMode,
 			role: row.role,
+			signerCount: row.signerCount,
+			principalCapacity: row.principalCapacity,
 		}
 	}
 
@@ -1044,6 +1079,8 @@ export class IenAttestationService {
 				sessionMode: key.sessionMode,
 				role: key.role,
 				signingMode: key.signingMode,
+				signerCount: key.signerCount,
+				principalCapacity: key.principalCapacity,
 			})?.trim() || null
 		)
 	}
@@ -1116,6 +1153,8 @@ export class IenAttestationService {
 					sessionMode: apt.sessionMode,
 					signingMode: project.signingMode,
 					role,
+					signerCount: signers.length > 1 ? "multiple" : "individual",
+					principalCapacity: "individual" as const,
 				}
 				keys.set(this.templateKey(key), key)
 			}

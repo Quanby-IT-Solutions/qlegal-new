@@ -1,5 +1,9 @@
 import type { SignerAppearanceMode } from "../appointments/session-mode.js"
-import type { IenAttestationRole } from "./ien-attestation.schema.js"
+import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
+	IenAttestationRole,
+} from "./ien-attestation.schema.js"
 
 export type NotarialAttestationSigningMode = "live" | "pre_signed"
 
@@ -201,16 +205,80 @@ function resolveActType(
 	return "acknowledgment"
 }
 
+function acknowledgmentCertificateTextFor(args: {
+	channel: "ien" | "ren"
+	signingMode: NotarialAttestationSigningMode
+	signerCount: "individual" | "multiple"
+	principalCapacity: "individual" | "representative"
+}): string {
+	const individualOpening =
+		"BEFORE ME, a duly commissioned Electronic Notary Public, this {{NOTARIZATION_DATE}}, personally appeared {{PRINCIPAL_NAME}}, who was identified by me through {{ID_USED_FOR_VERIFICATION}}."
+	const multipleOpening =
+		"BEFORE ME, a duly commissioned Electronic Notary Public, this {{NOTARIZATION_DATE}}, personally appeared: Name; Competent Evidence of Identity; Date and Place of Issuance."
+	const appearance =
+		args.channel === "ien"
+			? args.signingMode === "live"
+				? "The Principal appeared in person, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that the electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+				: "The Principal appeared in person, confirmed that the electronic signature appearing on the foregoing electronic instrument/document is the Principal’s own and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+			: args.signingMode === "live"
+				? "The Principal appeared virtually before me by videoconference through the electronic notarization facility using the principal’s ENF account, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that the electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+				: "The Principal appeared virtually before me by videoconference through the electronic notarization facility using the principal’s ENF account, confirmed that the electronic signature appearing on the foregoing electronic instrument/document is the Principal’s own and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+	const multipleAppearance =
+		args.channel === "ien"
+			? args.signingMode === "live"
+				? "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared in person, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that their respective electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+				: "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared in person, confirmed that the electronic signature appearing on the foregoing electronic instrument/document in their respective name is theirs and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+			: args.signingMode === "live"
+				? "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared virtually before me by videoconference through the electronic notarization facility using their respective ENF accounts, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that their respective electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+				: "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared virtually before me by videoconference through the electronic notarization facility using their respective ENF accounts, confirmed that the electronic signature appearing on the foregoing electronic instrument/document in their respective name is theirs and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+	const representative =
+		args.principalCapacity === "representative"
+			? args.signerCount === "multiple"
+				? "Each such Principal further represented that they have authority to sign in the capacity stated above for and on behalf of the person or entity identified above."
+				: "The Principal further represented that the Principal has authority to sign in the capacity of {{CAPACITY}} for and on behalf of {{PERSON_OR_ENTITY_REPRESENTED}}."
+			: ""
+
+	return [
+		"ACKNOWLEDGMENT BY ELECTRONIC MEANS",
+		args.signingMode === "live" ? "(FOR SIGNING)" : "(PRE-SIGNED)",
+		"",
+		"ACKNOWLEDGMENT",
+		"",
+		args.signerCount === "multiple" ? multipleOpening : individualOpening,
+		"",
+		args.signerCount === "multiple" ? multipleAppearance : appearance,
+		representative,
+		"",
+		"IN WITNESS WHEREOF, I have hereunto set my electronic signature and affixed my official electronic notarial seal this {{ENP_SIGNING_DATE}}.",
+	]
+		.filter(Boolean)
+		.join("\n\n")
+}
+
 export function notarialAttestationTextFor(args: {
 	notarizationType: NotarialAttestationActType
 	sessionMode: NotarialAttestationSessionMode
 	role: IenAttestationRole
 	signingMode?: NotarialAttestationSigningMode
 	appearanceMode?: SignerAppearanceMode | null
+	signerCount?: AttestationSignerCount
+	principalCapacity?: AttestationPrincipalCapacity
 }): string | null {
 	const channel = notarialAttestationChannel(args.sessionMode, args.appearanceMode)
 	const signingMode = args.signingMode ?? "live"
 	const act = resolveActType(args.notarizationType)
+	const signerCount = args.signerCount ?? "individual"
+	const principalCapacity =
+		channel === "ien" ? (args.principalCapacity ?? "individual") : "individual"
+
+	if (act === "acknowledgment" && args.role === "enp") {
+		return acknowledgmentCertificateTextFor({
+			channel,
+			signingMode,
+			signerCount,
+			principalCapacity,
+		})
+	}
 
 	if (signingMode === "pre_signed") {
 		if (

@@ -827,6 +827,8 @@ export {
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationEntry,
 	IenAttestationRole,
 	IenPartyAttestationStatus,
@@ -843,6 +845,8 @@ export {
 	NotarialAttestationActTypeEnum,
 	NotarialAttestationSessionModeEnum,
 	SigningModeEnum,
+	AttestationPrincipalCapacityEnum,
+	AttestationSignerCountEnum,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
