@@ -565,16 +565,22 @@ function createPlaceholderChip(placeholder: AttestationPlaceholder): HTMLSpanEle
 
 function editorHtml(value: string, placeholders: AttestationPlaceholder[]): string {
 	const byToken = new Map(placeholders.map(placeholder => [placeholder.token, placeholder]))
+	const matches = [...value.matchAll(TOKEN_PATTERN)]
 	let cursor = 0
-	return value
-		.replace(TOKEN_PATTERN, token => {
-			const placeholder = byToken.get(token) ?? customPlaceholderFromToken(token)
-			if (!placeholder) return escapeEditorText(token)
-			const before = escapeEditorText(value.slice(cursor, value.indexOf(token, cursor)))
-			cursor = value.indexOf(token, cursor) + token.length
-			return `${before}<span contenteditable="false" data-attestation-token="${token}" class="mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary">${escapeEditorText(placeholder.label)}<button type="button" data-attestation-remove="true" class="ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary" aria-label="Remove ${escapeEditorText(placeholder.label)}">×</button></span>`
-		})
-		.concat(escapeEditorText(value.slice(cursor)))
+	let html = ""
+	for (const match of matches) {
+		const token = match[0]
+		const start = match.index ?? cursor
+		const placeholder = byToken.get(token) ?? customPlaceholderFromToken(token)
+		html += escapeEditorText(value.slice(cursor, start))
+		if (!placeholder) {
+			html += escapeEditorText(token)
+		} else {
+			html += `<span contenteditable="false" data-attestation-token="${token}" class="mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary">${escapeEditorText(placeholder.label)}<button type="button" data-attestation-remove="true" class="ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary" aria-label="Remove ${escapeEditorText(placeholder.label)}">×</button></span>`
+		}
+		cursor = start + token.length
+	}
+	return html + escapeEditorText(value.slice(cursor))
 }
 
 function serializeAttestationEditor(editor: HTMLDivElement): string {
