@@ -556,7 +556,11 @@ void main() {
       );
       // And the thread fills everything under the pinned row rather than ending with
       // the bubbles halfway down.
-      expect(tester.getRect(threadScroll()).bottom, phone.height);
+      // (The thread ends where the pinned composer begins, never under it.)
+      expect(
+        tester.getRect(threadScroll()).bottom,
+        tester.getRect(find.byKey(const Key('q-form-action-region'))).top,
+      );
     });
 
     testWidgets('a long thread opens on its newest message', (

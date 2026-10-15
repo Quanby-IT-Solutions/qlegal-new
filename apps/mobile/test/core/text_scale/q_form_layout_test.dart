@@ -211,9 +211,12 @@ void main() {
             find.byKey(const Key('q-form-content-scroll')),
           );
       final EdgeInsets contentPadding = contentScroll.padding! as EdgeInsets;
+      // The scroll area ends where the action begins, so it needs no reserved padding
+      // of its own; nothing scrolls under the button.
+      expect(contentPadding.bottom, AppLayout.pagePadding.bottom);
       expect(
-        contentPadding.bottom,
-        AppLayout.pagePadding.bottom + actionRegion.height,
+        tester.getRect(find.byKey(const Key('q-form-content-scroll'))).bottom,
+        lessThanOrEqualTo(actionRegion.top),
       );
       expect(finalItem.bottom, lessThanOrEqualTo(actionRegion.top));
     });
