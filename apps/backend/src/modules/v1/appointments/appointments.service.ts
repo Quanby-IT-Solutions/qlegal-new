@@ -42,6 +42,8 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type AppointmentEdstDocument,
+	type AppointmentEdstDocumentsResponse,
 	type AppointmentListResponse,
 	type AppointmentReassignmentProposal,
 	type AppointmentStatusCounts,
@@ -75,6 +77,7 @@ import {
 	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
 } from "@repo/contracts"
@@ -110,7 +113,6 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
-import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -198,6 +200,10 @@ import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
+import {
+	listAppointmentEdstDocuments,
+	updateAppointmentDocumentEdst,
+} from "./lib/appointment-edst-documents"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -1741,6 +1747,22 @@ export class AppointmentsService {
 		}
 
 		return this.getOne(ctx, appointmentId)
+	}
+
+	async listEdstDocuments(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentEdstDocumentsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return listAppointmentEdstDocuments(ctx.userId, appointmentId)
+	}
+
+	async updateDocumentEdst(
+		ctx: QlegalSessionContext | null,
+		input: UpdateAppointmentDocumentEdst
+	): Promise<AppointmentEdstDocument> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return updateAppointmentDocumentEdst(ctx.userId, input)
 	}
 
 	async rescheduleRenSignerSlots(
@@ -4200,30 +4222,6 @@ export class AppointmentsService {
 	}
 
 	/**
-	 * Calendar attachment for a confirmed appointment.
-	 *
-	 * Lets any mail client — Outlook, Apple Calendar, Thunderbird — add the appointment in one
-	 * click, covering the providers the Google Calendar OAuth sync does not. One-way publish:
-	 * a later reschedule needs a fresh email, it does not update a previously added entry.
-	 */
-	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
-		return [
-			appointmentIcsAttachment({
-				appointmentId: row.id,
-				title: row.title,
-				scheduledAt: row.scheduledAt,
-				durationMinutes: row.durationMinutes,
-				description: row.description,
-				location: row.location,
-				meetingUrl: row.meetingUrl,
-				enpName,
-				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
-				uidDomain: new URL(publicAppUrl()).host,
-			}),
-		]
-	}
-
-	/**
 	 * Email the appointment lifecycle notice to the client and, optionally, the notary.
 	 *
 	 * Centralised so every lifecycle event sends the same fields. Failures are logged and
@@ -4291,20 +4289,9 @@ export class AppointmentsService {
 				reason: opts.reason ?? "",
 				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
 			}
-			// Only a confirmed appointment is worth adding to a calendar.
-			const attachments =
-				template === "appointment_confirmed"
-					? this.confirmedAppointmentIcs(row, opts.enpName)
-					: undefined
-
 			for (const recipient of recipients) {
 				if (!recipient.email) continue
-				await this.email.sendTransactional(
-					recipient.email,
-					template,
-					vars,
-					attachments ? { attachments } : undefined
-				)
+				await this.email.sendTransactional(recipient.email, template, vars)
 			}
 		} catch (error) {
 			this.log.error(

@@ -25,6 +25,12 @@ export type TransactionalEmailTemplate =
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
 	| "ticket_status_updated"
+	| "postpaid_statement_issued"
+	| "postpaid_statement_reminder"
+	| "postpaid_statement_overdue"
+	| "postpaid_statement_settled"
+	| "postpaid_limit_warning"
+	| "postpaid_reload_decided"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -112,6 +118,12 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
 	ticket_status_updated: "Your support ticket status was updated",
+	postpaid_statement_issued: "Your {brand} Qredit statement",
+	postpaid_statement_reminder: "Your Qredit statement is due soon",
+	postpaid_statement_overdue: "Your Qredit statement is overdue",
+	postpaid_statement_settled: "Payment received for your Qredit statement",
+	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
+	postpaid_reload_decided: "Update on your postpaid reload request",
 }
 
 /**

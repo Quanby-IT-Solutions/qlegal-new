@@ -23,10 +23,7 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { formatAppointmentTitleDisplay } from "@/features/appointments/lib/format-appointment-title"
-import {
-	DocumentReviewQreditEstimate,
-	useDocumentReviewQreditPreview,
-} from "@/features/tokens/components/enp-session-qredit-estimate"
+import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
@@ -71,10 +68,6 @@ interface DocumentReviewCardProps {
 
 function enpCanMessageClient(status: DocumentReviewRequest["status"]): boolean {
 	return status === "open" || status === "pending" || status === "quote_sent"
-}
-
-function enpShowsTokenEstimate(status: DocumentReviewRequest["status"]): boolean {
-	return enpCanMessageClient(status)
 }
 
 function formatTimestamp(iso: string | Date): string {
@@ -324,7 +317,7 @@ export function DocumentReviewCard({
 		Boolean(r.activeQuicksignProjectId)
 
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
-	const showEnpQreditEstimate = isEnp && enpShowsTokenEstimate(r.status)
+	const showEnpQreditEstimate = isEnp && enpCanMessageClient(r.status)
 	const qreditGateQ = useDocumentReviewQreditPreview(r.id, null, {
 		enabled: showEnpQreditEstimate && (r.status === "open" || r.status === "pending"),
 	})
@@ -605,15 +598,6 @@ export function DocumentReviewCard({
 							</div>
 						) : null}
 
-						{isEnp && enpShowsTokenEstimate(r.status) ? (
-							<DocumentReviewQreditEstimate
-								reviewRequestId={r.id}
-								expectedSessionSignerCount={r.expectedSessionSignerCount}
-								appointmentPurpose={r.appointmentPurpose ?? "notarization"}
-								sessionMode={r.sessionMode}
-							/>
-						) : null}
-
 						{r.status === "open" ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
@@ -877,15 +861,6 @@ export function DocumentReviewCard({
 							onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
 						/>
 					)}
-
-					{isEnp && enpShowsTokenEstimate(r.status) ? (
-						<DocumentReviewQreditEstimate
-							reviewRequestId={r.id}
-							expectedSessionSignerCount={r.expectedSessionSignerCount}
-							appointmentPurpose={r.appointmentPurpose ?? "notarization"}
-							sessionMode={r.sessionMode}
-						/>
-					) : null}
 
 					{r.note ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
