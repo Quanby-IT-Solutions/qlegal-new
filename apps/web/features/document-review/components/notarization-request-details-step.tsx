@@ -10,13 +10,6 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
@@ -47,14 +40,15 @@ export function NotarizationRequestDetailsStep({
 	const validation = validateNotarizationRequestDetails(value)
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
 	const documentTypes = documentTypesQ.data ?? []
-	const selectedDocumentType = documentTypes.find(type => type.name === value.documentType)
-	const selectedPreset = DOCUMENT_INSTRUMENT_OPTIONS.find(
-		option => option.value === value.documentType
-	)
-	const presetSelected =
-		selectedPreset?.value ?? (value.documentType ? DOCUMENT_INSTRUMENT_OTHER_VALUE : "")
-	const presetCustomTitle =
-		presetSelected === DOCUMENT_INSTRUMENT_OTHER_VALUE && !selectedPreset ? value.documentType : ""
+	const documentTypeOptions = [
+		...documentTypes.map(documentType => ({
+			value: documentType.name,
+			label: `${documentType.name} · ₱${documentType.pricePhp.toLocaleString("en-PH")}`,
+		})),
+		...DOCUMENT_INSTRUMENT_OPTIONS.filter(
+			option => !documentTypes.some(documentType => documentType.name === option.value)
+		),
+	]
 
 	return (
 		<Card>
@@ -78,42 +72,22 @@ export function NotarizationRequestDetailsStep({
 				</div>
 				<div className="space-y-1.5">
 					<Label htmlFor="upload-document-type">Document type</Label>
-					{documentTypes.length > 0 ? (
-						<Select
-							value={selectedDocumentType?.name || undefined}
-							onValueChange={documentType =>
-								onChange({ ...value, documentType: documentType ?? "" })
-							}
-							disabled={disabled}
-						>
-							<SelectTrigger id="upload-document-type" className="w-full">
-								<SelectValue>{selectedDocumentType?.name ?? "Select document type"}</SelectValue>
-							</SelectTrigger>
-							<SelectContent>
-								{documentTypes.map(documentType => (
-									<SelectItem key={documentType.id} value={documentType.name}>
-										{documentType.name} · ₱{documentType.pricePhp.toLocaleString("en-PH")}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					) : (
-						<DocumentInstrumentSelect
-							id="upload-document-type"
-							label=""
-							selected={presetSelected}
-							customTitle={presetCustomTitle}
-							onSelectedChange={selected =>
-								onChange({
-									...value,
-									documentType: selected === DOCUMENT_INSTRUMENT_OTHER_VALUE ? "" : selected,
-								})
-							}
-							onCustomTitleChange={customTitle => onChange({ ...value, documentType: customTitle })}
-							disabled={disabled}
-							placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
-						/>
-					)}
+					<DocumentInstrumentSelect
+						id="upload-document-type"
+						label=""
+						selected={value.documentType}
+						customTitle={value.documentType}
+						onSelectedChange={selected =>
+							onChange({
+								...value,
+								documentType: selected === DOCUMENT_INSTRUMENT_OTHER_VALUE ? "" : selected,
+							})
+						}
+						onCustomTitleChange={customTitle => onChange({ ...value, documentType: customTitle })}
+						disabled={disabled}
+						options={documentTypeOptions}
+						placeholder={`Select document type${notarizationType === "jurat" ? " (e.g. Affidavit)" : ""}`}
+					/>
 					{documentTypesQ.isLoading ? (
 						<p className="text-muted-foreground text-xs">
 							Loading your notary&apos;s document types…

@@ -30,6 +30,7 @@ interface DocumentInstrumentSelectProps {
 	onCustomTitleChange: (value: string) => void
 	placeholder?: string
 	disabled?: boolean
+	options?: ReadonlyArray<{ value: string; label: string }>
 }
 
 export function DocumentInstrumentSelect({
@@ -41,11 +42,11 @@ export function DocumentInstrumentSelect({
 	onCustomTitleChange,
 	placeholder = "Select document type",
 	disabled = false,
+	options = DOCUMENT_INSTRUMENT_OPTIONS,
 }: DocumentInstrumentSelectProps) {
 	const [open, setOpen] = React.useState(false)
 	const showOther = selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
-	const selectedLabel =
-		DOCUMENT_INSTRUMENT_OPTIONS.find(option => option.value === selected)?.label ?? null
+	const selectedLabel = options.find(option => option.value === selected)?.label ?? null
 
 	return (
 		<div className="space-y-1.5">
@@ -82,7 +83,7 @@ export function DocumentInstrumentSelect({
 						<CommandList id={`${id}-listbox`} className="max-h-64">
 							<CommandEmpty>No document type found.</CommandEmpty>
 							<CommandGroup>
-								{DOCUMENT_INSTRUMENT_OPTIONS.map(option => (
+								{options.map(option => (
 									<CommandItem
 										key={option.value}
 										value={option.label}
