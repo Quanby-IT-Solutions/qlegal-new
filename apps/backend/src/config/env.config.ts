@@ -215,6 +215,10 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
+		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Days before `dueAt` the "statement due soon" reminder is sent. */
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
 		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
@@ -651,15 +655,6 @@ export const env = createEnv({
 			z.string().url().optional()
 		),
 		DMS_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-			z.string().optional()
-		),
-		/**
-		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
-		 * started from this partner's handoff/referral links get a DMS account. Unset = any
-		 * active partner key with the notarization scope.
-		 */
-		DMS_INTEGRATION_KEY_ID: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),

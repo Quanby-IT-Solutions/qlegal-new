@@ -359,7 +359,7 @@ describe("SessionsService inviteSessionGuest", () => {
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
 		;(
 			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
-		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T09:00:00.000Z"))
+		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-1",
@@ -424,7 +424,7 @@ describe("SessionsService inviteSessionGuest", () => {
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
 		;(
 			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
-		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T09:00:00.000Z"))
+		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-hybrid",

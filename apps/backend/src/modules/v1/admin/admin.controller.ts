@@ -13,6 +13,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { ExternalApiService } from "../external-api/external-api.service"
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
+import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
@@ -26,7 +27,8 @@ export class AdminController {
 	constructor(
 		private readonly service: AdminService,
 		private readonly firmClients: FirmClientInviteService,
-		private readonly externalApi: ExternalApiService
+		private readonly externalApi: ExternalApiService,
+		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -326,6 +328,16 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Identity Audits")
 			return this.service.listIdentityAudits()
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.syncIdentityAudit)
+	async syncIdentityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.syncIdentityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.hypervergeReviewSync.syncFromHyperverge(input.id, actorId)
 		})
 	}
 
