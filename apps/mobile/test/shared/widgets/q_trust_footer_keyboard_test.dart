@@ -26,13 +26,22 @@ void main() {
     expect(find.byType(Image), findsNWidgets(2));
   });
 
-  testWidgets('the band steps aside while the keyboard is open', (
+  testWidgets('the band steps aside when the keyboard opens, and returns', (
     WidgetTester tester,
   ) async {
-    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
+    // Mounted with the keyboard closed, then opened, as a user does. The first version
+    // read the inset once at build and passed a test that opened the keyboard first.
     await tester.pumpWidget(app());
+    expect(find.byType(Image), findsNWidgets(2));
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await tester.pump();
     expect(find.byType(Image), findsNothing);
     expect(tester.getSize(find.byType(QTrustFooter)).height, 0);
+
+    tester.view.resetViewInsets();
+    await tester.pump();
+    expect(find.byType(Image), findsNWidgets(2));
   });
 }

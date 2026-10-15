@@ -31,8 +31,58 @@ import 'package:mobile/core/theme/app_tokens.dart';
 /// An accreditation does: it is the reason a first-time user should trust any of this, and
 /// withholding it from the users most likely to want explicit reassurance would be the
 /// wrong way round. Merged into one node so the pair reads as a single claim.
-class QTrustFooter extends StatelessWidget {
+class QTrustFooter extends StatefulWidget {
   const QTrustFooter({super.key});
+
+  @override
+  State<QTrustFooter> createState() => _QTrustFooterState();
+}
+
+/// **Gone while the keyboard is up** (walk 2026-10-15). The page shrinks above the
+/// keyboard and this band rode up with it, taking a fifth of what was left and hiding
+/// Sign in. The pill stays at the screen's bottom edge, under the keyboard, so there is
+/// nothing for the band to sit beneath until the keyboard closes.
+///
+/// **The view's inset, not `MediaQuery`'s**: a [Scaffold] removes the keyboard inset from
+/// its body's media query once it has resized for it, so every screen that mounts this
+/// band would read zero. And `View.of` alone does not rebuild when the keyboard opens,
+/// which is why this listens for the window's metrics instead (the first version read the
+/// inset once, with the keyboard closed, and never hid on a device).
+class _QTrustFooterState extends State<QTrustFooter>
+    with WidgetsBindingObserver {
+  bool _keyboardOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keyboardOpen = View.of(context).viewInsets.bottom > 0;
+  }
+
+  @override
+  void didChangeMetrics() {
+    final bool open = View.of(context).viewInsets.bottom > 0;
+    if (open != _keyboardOpen) setState(() => _keyboardOpen = open);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _keyboardOpen ? const SizedBox.shrink() : const _TrustBand();
+}
+
+class _TrustBand extends StatelessWidget {
+  const _TrustBand();
 
   /// The same height the campaign script used in this band, and for the same reason: it
   /// is the largest a mark can be and still leave the gutter's own breathing room either
@@ -44,16 +94,6 @@ class QTrustFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // **Gone while the keyboard is up** (walk 2026-10-15). The page shrinks above the
-    // keyboard and this band rode up with it, taking a fifth of what was left and hiding
-    // Sign in. The pill stays at the screen's bottom edge, under the keyboard, so there
-    // is nothing for the band to sit beneath until the keyboard closes.
-    //
-    // **The view's inset, not `MediaQuery`'s**: a [Scaffold] removes the keyboard inset
-    // from its body's media query once it has resized for it, so every screen that mounts
-    // this band would read zero.
-    if (View.of(context).viewInsets.bottom > 0) return const SizedBox.shrink();
-
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
