@@ -566,6 +566,7 @@
   "docStatusNeedsAnotherCopy": "«Ñééðš áñôţĥéř çôpÿ ng ang mga»",
   "docStatusNeedsAnotherCopyDetail": "«Ŵé çôûļðñ'ţ ôpéñ ţĥîš fîļé šáféļÿ. Áððîñğ îţ áğáîñ ûšûáļļÿ fîxéš îţ — ôř ŵé çáñ ĥéļp. ng ang mga sa ay at ito para ng ang»",
   "reqQuotePerDocumentTitle": "«Ŵĥáţ ÿôû'řé páÿîñğ fôř ng ang mga»",
+  "reqQuoteIncludedTitle": "«Ŵĥáţ'š îñçļûðéð ng ang»",
   "reqQuoteFeePending": "«Ñôţ přîçéð ÿéţ ng ang»",
   "reqQuoteDocumentsTotal": "«Ñôţářÿ'š fééš ng ang»",
   "reqQuoteDocumentsPendingNote": "«{count, plural, =1{1 ðôçûméñţ îš ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.} other{{count} ðôçûméñţš ářé ñôţ přîçéð ÿéţ, šô ţĥîš máÿ šţîļļ ğô ûp.}} ng ang mga sa ay at ito para ng ang mga sa ay»",

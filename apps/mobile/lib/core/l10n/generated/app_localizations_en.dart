@@ -2011,6 +2011,9 @@ class AppL10nEn extends AppL10n {
   String get reqQuotePerDocumentTitle => 'What you\'re paying for';
 
   @override
+  String get reqQuoteIncludedTitle => 'What\'s included';
+
+  @override
   String get reqQuoteFeePending => 'Not priced yet';
 
   @override
@@ -11588,6 +11591,9 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuotePerDocumentTitle => '«Ŵĥáţ ÿôû\'řé páÿîñğ fôř ng ang mga»';
+
+  @override
+  String get reqQuoteIncludedTitle => '«Ŵĥáţ\'š îñçļûðéð ng ang»';
 
   @override
   String get reqQuoteFeePending => '«Ñôţ přîçéð ÿéţ ng ang»';

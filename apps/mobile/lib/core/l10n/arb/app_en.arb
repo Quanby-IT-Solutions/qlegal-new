@@ -2572,6 +2572,10 @@
   "@reqQuotePerDocumentTitle": {
     "description": "REQ-2 / FR-REQ-06 — the ENP's per-document quote, itemised. Each line is one instrument and its fee, which is the shape the ENP actually priced."
   },
+  "reqQuoteIncludedTitle": "What's included",
+  "@reqQuoteIncludedTitle": {
+    "description": "REQ-2 — the itemised document list's heading when nothing is due. 'What you're paying for' above a PHP 0.00 line reads wrongly beside 'Nothing is due for this request.'"
+  },
   "reqQuoteFeePending": "Not priced yet",
   "@reqQuoteFeePending": {
     "description": "MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0."

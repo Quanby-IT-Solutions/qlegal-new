@@ -105,7 +105,10 @@ class BookingQuoteContent extends StatelessWidget {
             value.documentLines.isNotEmpty) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           Text(
-            l10n.reqQuotePerDocumentTitle,
+            // Nothing due: "what you're paying for" over a PHP 0.00 line is wrong.
+            value.totalFeePhp == 0
+                ? l10n.reqQuoteIncludedTitle
+                : l10n.reqQuotePerDocumentTitle,
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: AppSpacing.xxs),

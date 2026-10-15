@@ -244,6 +244,26 @@ void main() {
       );
     });
 
+    testWidgets('a PHP 0 quote heads its document list "What\'s included"', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tester.pumpWidget(
+        quoteScreen(
+          quoted(
+            total: 0,
+            lines: const <QuotedDocument>[
+              QuotedDocument(label: 'Affidavit of Loss', feePhp: 0),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.reqQuoteIncludedTitle), findsOneWidget);
+      expect(find.text(l10n.reqQuotePerDocumentTitle), findsNothing);
+    });
+
     testWidgets('matching document lines render their localized itemisation', (
       WidgetTester tester,
     ) async {

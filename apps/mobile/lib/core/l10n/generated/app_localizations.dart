@@ -3486,6 +3486,12 @@ abstract class AppL10n {
   /// **'What you\'re paying for'**
   String get reqQuotePerDocumentTitle;
 
+  /// REQ-2 — the itemised document list's heading when nothing is due. 'What you're paying for' above a PHP 0.00 line reads wrongly beside 'Nothing is due for this request.'
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s included'**
+  String get reqQuoteIncludedTitle;
+
   /// MUL-7 — a document on the quote the notary has not priced yet. Shown instead of an amount, never as ₱0.
   ///
   /// In en, this message translates to:
