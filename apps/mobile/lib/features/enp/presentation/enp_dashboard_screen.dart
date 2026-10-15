@@ -556,8 +556,14 @@ class _DashboardState extends ConsumerState<_Dashboard>
                               fontWeight: FontWeight.w600,
                             ),
                           ),
+                          // The same label mapping as the Document type overview
+                          // ("Acknowledgment"), not the raw key.
                           _copy(
-                            a.text('notarizationType').replaceAll('_', ' '),
+                            a.text('notarizationType').isEmpty
+                                ? ''
+                                : _documentTypeLabel(
+                                    a.text('notarizationType'),
+                                  ),
                           ),
                         ],
                       ),
