@@ -112,29 +112,29 @@ describe("TokensContent postpaid", () => {
 		balanceQ.data = prepaidBalance
 	})
 
-	it("hides Buy Qredits while postpaid is active", () => {
+	it("hides Increase Qredits while postpaid is active", () => {
 		balanceQ.data = postpaidBalance()
 		render(<TokensContent role="enp" />)
 
-		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
 		expect(screen.getByText("Available postpaid Qredits")).toBeInTheDocument()
 		expect(screen.getByText("1,005")).toBeInTheDocument()
 		expect(screen.getByText("Includes 5 Qredits from your balance")).toBeInTheDocument()
 	})
 
-	it("hides Buy Qredits when the postpaid limit is reached", () => {
+	it("hides Increase Qredits when the postpaid limit is reached", () => {
 		balanceQ.data = postpaidBalance({ remainingTokens: 0 })
 		render(<TokensContent role="enp" />)
 
-		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
 		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
 	})
 
-	it("shows Buy Qredits again while postpaid is paused", () => {
+	it("shows Increase Qredits again while postpaid is paused", () => {
 		balanceQ.data = postpaidBalance({ active: false, suspended: true })
 		render(<TokensContent role="enp" />)
 
-		expect(screen.getByRole("button", { name: "Buy Qredits" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Increase Qredits" })).toBeInTheDocument()
 	})
 })
 
