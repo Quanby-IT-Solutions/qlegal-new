@@ -44,6 +44,16 @@ class QTrustFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // **Gone while the keyboard is up** (walk 2026-10-15). The page shrinks above the
+    // keyboard and this band rode up with it, taking a fifth of what was left and hiding
+    // Sign in. The pill stays at the screen's bottom edge, under the keyboard, so there
+    // is nothing for the band to sit beneath until the keyboard closes.
+    //
+    // **The view's inset, not `MediaQuery`'s**: a [Scaffold] removes the keyboard inset
+    // from its body's media query once it has resized for it, so every screen that mounts
+    // this band would read zero.
+    if (View.of(context).viewInsets.bottom > 0) return const SizedBox.shrink();
+
     final ThemeData theme = Theme.of(context);
     final AppL10n l10n = context.l10n;
 
