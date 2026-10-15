@@ -2,14 +2,19 @@ import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
 
+import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS } from "@repo/contracts"
+
 import {
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
 	paymentIntents,
+	platformModuleFlags,
+	postpaidReloadRequests,
 	postpaidStatements,
 	users,
 	type ClientTokenLedgerEntryType,
+	type PostpaidReloadRequestStatus,
 	type PostpaidStatementStatus,
 } from "@repo/db/schema"
 
@@ -21,6 +26,8 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { atomicMoveUnbilledToStatement } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { PLATFORM_MODULE_FLAGS_ROW_ID } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
@@ -34,10 +41,11 @@ import {
 	postpaidPeriodLabel,
 	previousPostpaidPeriod,
 } from "./lib/postpaid-period"
-import { loadPostpaidWalletStatus } from "./lib/postpaid-status"
+import { loadPostpaidWalletStatus, type PostpaidWalletStatus } from "./lib/postpaid-status"
 import { postpaidChargeLabel, summarizePostpaidUsage } from "./lib/postpaid-usage"
 
 type StatementRow = typeof postpaidStatements.$inferSelect
+type ReloadRequestRow = typeof postpaidReloadRequests.$inferSelect
 
 /** Statements the ENP still owes money on (or paid but not yet redeemed on Billeroo). */
 const OPEN_STATUSES: PostpaidStatementStatus[] = ["pending_issue", "issued", "overdue", "paid"]
@@ -105,6 +113,41 @@ function toStatementView(row: StatementRow): PostpaidStatementView {
 		settledAt: iso(row.settledAt),
 		createdAt: row.createdAt.toISOString(),
 	}
+}
+
+export type PostpaidReloadRequestView = {
+	id: string
+	userId: string
+	workspaceSubOrgId: string
+	requestedTokens: number
+	approvedTokens: number | null
+	status: PostpaidReloadRequestStatus
+	limitBeforeTokens: number | null
+	limitAfterTokens: number | null
+	decidedAt: string | null
+	rejectedReason: string | null
+	createdAt: string
+}
+
+function toReloadRequestView(row: ReloadRequestRow): PostpaidReloadRequestView {
+	return {
+		id: row.id,
+		userId: row.userId,
+		workspaceSubOrgId: row.workspaceSubOrgId,
+		requestedTokens: row.requestedTokens,
+		approvedTokens: row.approvedTokens,
+		status: row.status,
+		limitBeforeTokens: row.limitBeforeTokens,
+		limitAfterTokens: row.limitAfterTokens,
+		decidedAt: iso(row.decidedAt),
+		rejectedReason: row.rejectedReason,
+		createdAt: row.createdAt.toISOString(),
+	}
+}
+
+function isUniqueViolation(e: unknown): boolean {
+	const err = e as { code?: string; cause?: { code?: string } }
+	return err?.code === "23505" || err?.cause?.code === "23505"
 }
 
 function formatDueDate(d: Date | null): string {
@@ -703,7 +746,12 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		limit: number
 		offset: number
 	}): Promise<{
-		items: (PostpaidStatementView & { enpName: string; enpEmail: string })[]
+		items: (PostpaidStatementView & {
+			enpName: string
+			enpEmail: string
+			creditLimitTokens: number
+			isDefaultLimit: boolean
+		})[]
 		total: number
 	}> {
 		const conditions = [
@@ -715,11 +763,23 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		].filter(Boolean)
 		const where = conditions.length ? and(...conditions) : undefined
 
-		const [rows, [totalRow]] = await Promise.all([
+		const [rows, [totalRow], defaultLimit] = await Promise.all([
 			db
-				.select({ statement: postpaidStatements, enpName: users.name, enpEmail: users.email })
+				.select({
+					statement: postpaidStatements,
+					enpName: users.name,
+					enpEmail: users.email,
+					walletLimit: clientTokenWallets.postpaidCreditLimitTokens,
+				})
 				.from(postpaidStatements)
 				.innerJoin(users, eq(users.id, postpaidStatements.userId))
+				.leftJoin(
+					clientTokenWallets,
+					and(
+						eq(clientTokenWallets.userId, postpaidStatements.userId),
+						eq(clientTokenWallets.workspaceSubOrgId, postpaidStatements.workspaceSubOrgId)
+					)
+				)
 				.where(where)
 				.orderBy(desc(postpaidStatements.periodStart), desc(postpaidStatements.createdAt))
 				.limit(input.limit)
@@ -729,12 +789,15 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.from(postpaidStatements)
 				.innerJoin(users, eq(users.id, postpaidStatements.userId))
 				.where(where),
+			loadPostpaidDefaultCreditLimitTokens(),
 		])
 		return {
 			items: rows.map(r => ({
 				...toStatementView(r.statement),
 				enpName: r.enpName,
 				enpEmail: r.enpEmail,
+				creditLimitTokens: r.walletLimit ?? defaultLimit,
+				isDefaultLimit: r.walletLimit == null,
 			})),
 			total: totalRow?.n ?? 0,
 		}
@@ -774,6 +837,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				)
 		}
 		await this.liftSuspensionIfClear(row.userId, row.workspaceSubOrgId)
+		await this.emitBalanceSafe(row.userId, row.workspaceSubOrgId)
 		return toStatementView(row)
 	}
 
@@ -836,6 +900,116 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		return { lifted: lifted.length > 0 }
 	}
 
+	/** `creditLimitTokens: null` puts the wallet back on the platform default. */
+	async adminSetCreditLimit(input: {
+		userId: string
+		workspaceSubOrgId: string
+		creditLimitTokens: number | null
+	}): Promise<{ creditLimitTokens: number; isDefaultLimit: boolean }> {
+		const updated = await db
+			.update(clientTokenWallets)
+			.set({ postpaidCreditLimitTokens: input.creditLimitTokens, updatedAt: new Date() })
+			.where(
+				and(
+					eq(clientTokenWallets.userId, input.userId),
+					eq(clientTokenWallets.workspaceSubOrgId, input.workspaceSubOrgId)
+				)
+			)
+			.returning({ userId: clientTokenWallets.userId })
+		if (updated.length === 0) throw new ORPCError("NOT_FOUND", { message: "Wallet not found." })
+		await this.emitBalanceSafe(input.userId, input.workspaceSubOrgId)
+		const status = await loadPostpaidWalletStatus(input.userId, input.workspaceSubOrgId)
+		return { creditLimitTokens: status.creditLimitTokens, isDefaultLimit: !status.hasCustomLimit }
+	}
+
+	async getDefaultCreditLimit(): Promise<{ creditLimitTokens: number }> {
+		return { creditLimitTokens: await loadPostpaidDefaultCreditLimitTokens() }
+	}
+
+	async setDefaultCreditLimit(
+		creditLimitTokens: number,
+		actorUserId: string
+	): Promise<{ creditLimitTokens: number }> {
+		const now = new Date()
+		await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				postpaidDefaultCreditLimitTokens: creditLimitTokens,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					postpaidDefaultCreditLimitTokens: creditLimitTokens,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+		this.log.log(`Postpaid default credit limit set to ${creditLimitTokens} by ${actorUserId}`)
+		return { creditLimitTokens }
+	}
+
+	/**
+	 * Claim and send the 80% warning once per crossing; clear the claim when usage drops back
+	 * below 80% (statement paid, limit raised) so the next crossing warns again.
+	 */
+	async syncPostpaidLimitWarning(
+		userId: string,
+		workspaceSubOrgId: string,
+		status: PostpaidWalletStatus
+	): Promise<void> {
+		const walletWhere = and(
+			eq(clientTokenWallets.userId, userId),
+			eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+		)
+		if (!status.active || !status.nearLimit) {
+			if (status.limitWarnedAt && !status.nearLimit) {
+				await db
+					.update(clientTokenWallets)
+					.set({ postpaidLimitWarnedAt: null })
+					.where(and(walletWhere, isNotNull(clientTokenWallets.postpaidLimitWarnedAt)))
+			}
+			return
+		}
+		if (status.limitWarnedAt) return
+		const claimed = await db
+			.update(clientTokenWallets)
+			.set({ postpaidLimitWarnedAt: new Date() })
+			.where(and(walletWhere, isNull(clientTokenWallets.postpaidLimitWarnedAt)))
+			.returning({ userId: clientTokenWallets.userId })
+		if (claimed.length === 0) return
+
+		const payload = {
+			creditLimitTokens: status.creditLimitTokens,
+			outstandingTokens: status.outstandingTokens,
+			remainingTokens: status.remainingTokens,
+		}
+		try {
+			this.events.emitToUser(userId, "postpaid:limit-warning", payload)
+		} catch (e) {
+			this.log.warn(`postpaid limit socket notify failed: ${errorMessage(e)}`)
+		}
+		try {
+			const [user] = await db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1)
+			if (!user?.email) return
+			await this.email.sendTransactional(user.email, "postpaid_limit_warning", {
+				name: user.name,
+				limitTokens: String(status.creditLimitTokens),
+				outstandingTokens: String(status.outstandingTokens),
+				remainingTokens: String(status.remainingTokens),
+				usageUrl: `${publicAppUrl()}/tokens/usage`,
+			})
+		} catch (e) {
+			this.log.warn(`postpaid email postpaid_limit_warning failed user=${userId}: ${errorMessage(e)}`)
+		}
+	}
+
 	private async requireStatement(statementId: string): Promise<StatementRow> {
 		const [row] = await db
 			.select()
@@ -860,7 +1034,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const now = new Date()
 		const { periodStart, periodEnd } = postpaidPeriodContaining(now)
-		const [status, [openStatement]] = await Promise.all([
+		const [status, [openStatement], pendingReloadRequest] = await Promise.all([
 			loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId),
 			db
 				.select()
@@ -874,6 +1048,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				)
 				.orderBy(desc(postpaidStatements.periodStart))
 				.limit(1),
+			this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId),
 		])
 		return {
 			enabled: status.moduleEnabled && status.isEnp,
@@ -887,6 +1062,11 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			currentPeriodLabel: postpaidPeriodLabel(periodStart),
 			graceDays: env.POSTPAID_GRACE_DAYS,
 			openStatement: openStatement ? toStatementView(openStatement) : null,
+			creditLimitTokens: status.creditLimitTokens,
+			outstandingTokens: status.outstandingTokens,
+			remainingTokens: status.remainingTokens,
+			nearLimit: status.nearLimit,
+			pendingReloadRequest: pendingReloadRequest ? toReloadRequestView(pendingReloadRequest) : null,
 		}
 	}
 
@@ -1125,6 +1305,253 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			})
 		} catch (e) {
 			this.log.warn(`postpaid email ${template} failed statement=${statement.id}: ${errorMessage(e)}`)
+		}
+	}
+
+	// ---------------------------------------------------------------------------
+	// Reload requests
+	// ---------------------------------------------------------------------------
+
+	private async findPendingReloadRequest(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<ReloadRequestRow | null> {
+		const [row] = await db
+			.select()
+			.from(postpaidReloadRequests)
+			.where(
+				and(
+					eq(postpaidReloadRequests.userId, userId),
+					eq(postpaidReloadRequests.workspaceSubOrgId, workspaceSubOrgId),
+					eq(postpaidReloadRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		return row ?? null
+	}
+
+	async getOpenReloadRequest(ctx: QlegalSessionContext) {
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const row = await this.findPendingReloadRequest(ctx.userId, workspaceSubOrgId)
+		return { request: row ? toReloadRequestView(row) : null }
+	}
+
+	async createReloadRequest(
+		ctx: QlegalSessionContext,
+		requestedTokens: number
+	): Promise<PostpaidReloadRequestView> {
+		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
+		const status = await loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId)
+		if (!status.moduleEnabled || !status.isEnp) {
+			throw new ORPCError("FORBIDDEN", { message: "Postpaid billing is not available on this account." })
+		}
+		if (status.suspended) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Postpaid billing is paused. Pay your overdue statement to restore it.",
+			})
+		}
+		try {
+			const [row] = await db
+				.insert(postpaidReloadRequests)
+				.values({ userId: ctx.userId, workspaceSubOrgId, requestedTokens })
+				.returning()
+			if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request." })
+			this.log.log(
+				`Postpaid reload requested user=${ctx.userId} ws=${workspaceSubOrgId} tokens=${requestedTokens}`
+			)
+			return toReloadRequestView(row)
+		} catch (e) {
+			if (isUniqueViolation(e)) {
+				throw new ORPCError("CONFLICT", { message: "You already have a reload request pending." })
+			}
+			throw e
+		}
+	}
+
+	async cancelReloadRequest(
+		ctx: QlegalSessionContext,
+		requestId: string
+	): Promise<PostpaidReloadRequestView> {
+		const [row] = await db
+			.update(postpaidReloadRequests)
+			.set({ status: "cancelled", decidedAt: new Date(), updatedAt: new Date() })
+			.where(
+				and(
+					eq(postpaidReloadRequests.id, requestId),
+					eq(postpaidReloadRequests.userId, ctx.userId),
+					eq(postpaidReloadRequests.status, "pending")
+				)
+			)
+			.returning()
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "No pending reload request found." })
+		return toReloadRequestView(row)
+	}
+
+	async adminListReloadRequests(input: {
+		status?: PostpaidReloadRequestStatus
+		limit: number
+		offset: number
+	}) {
+		const where = input.status ? eq(postpaidReloadRequests.status, input.status) : undefined
+		const [rows, [totalRow]] = await Promise.all([
+			db
+				.select({ request: postpaidReloadRequests, enpName: users.name, enpEmail: users.email })
+				.from(postpaidReloadRequests)
+				.innerJoin(users, eq(users.id, postpaidReloadRequests.userId))
+				.where(where)
+				.orderBy(desc(postpaidReloadRequests.createdAt))
+				.limit(input.limit)
+				.offset(input.offset),
+			db
+				.select({ n: sql<number>`count(*)::int` })
+				.from(postpaidReloadRequests)
+				.where(where),
+		])
+		const items = await Promise.all(
+			rows.map(async r => {
+				const status = await loadPostpaidWalletStatus(r.request.userId, r.request.workspaceSubOrgId)
+				return {
+					...toReloadRequestView(r.request),
+					enpName: r.enpName,
+					enpEmail: r.enpEmail,
+					creditLimitTokens: status.creditLimitTokens,
+					outstandingTokens: status.outstandingTokens,
+				}
+			})
+		)
+		return { items, total: totalRow?.n ?? 0 }
+	}
+
+	/** Adds the approved Qredits on top of the wallet's current effective limit. */
+	async adminApproveReloadRequest(input: {
+		requestId: string
+		approvedTokens?: number
+		actorUserId: string
+	}): Promise<PostpaidReloadRequestView> {
+		const defaultLimit = await loadPostpaidDefaultCreditLimitTokens()
+		const approved = await db.transaction(async tx => {
+			const [request] = await tx
+				.select()
+				.from(postpaidReloadRequests)
+				.where(eq(postpaidReloadRequests.id, input.requestId))
+				.limit(1)
+				.for("update")
+			if (!request) throw new ORPCError("NOT_FOUND", { message: "Reload request not found." })
+			if (request.status !== "pending") {
+				throw new ORPCError("BAD_REQUEST", { message: `Request is already ${request.status}.` })
+			}
+			const tokens = input.approvedTokens ?? request.requestedTokens
+			const [wallet] = await tx
+				.select({ limit: clientTokenWallets.postpaidCreditLimitTokens })
+				.from(clientTokenWallets)
+				.where(
+					and(
+						eq(clientTokenWallets.userId, request.userId),
+						eq(clientTokenWallets.workspaceSubOrgId, request.workspaceSubOrgId)
+					)
+				)
+				.limit(1)
+				.for("update")
+			if (!wallet) throw new ORPCError("NOT_FOUND", { message: "Wallet not found." })
+			const limitBefore = wallet.limit ?? defaultLimit
+			const limitAfter = Math.min(limitBefore + tokens, POSTPAID_CREDIT_LIMIT_MAX_TOKENS)
+			const now = new Date()
+			await tx
+				.update(clientTokenWallets)
+				.set({ postpaidCreditLimitTokens: limitAfter, updatedAt: now })
+				.where(
+					and(
+						eq(clientTokenWallets.userId, request.userId),
+						eq(clientTokenWallets.workspaceSubOrgId, request.workspaceSubOrgId)
+					)
+				)
+			const [row] = await tx
+				.update(postpaidReloadRequests)
+				.set({
+					status: "approved",
+					approvedTokens: limitAfter - limitBefore,
+					limitBeforeTokens: limitBefore,
+					limitAfterTokens: limitAfter,
+					decidedByUserId: input.actorUserId,
+					decidedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(postpaidReloadRequests.id, request.id),
+						eq(postpaidReloadRequests.status, "pending")
+					)
+				)
+				.returning()
+			if (!row) throw new ORPCError("CONFLICT", { message: "Request changed; refresh and retry." })
+			return row
+		})
+		this.log.log(
+			`Postpaid reload approved request=${approved.id} user=${approved.userId} limit ${approved.limitBeforeTokens} -> ${approved.limitAfterTokens} by ${input.actorUserId}`
+		)
+		await this.emitBalanceSafe(approved.userId, approved.workspaceSubOrgId)
+		try {
+			const status = await loadPostpaidWalletStatus(approved.userId, approved.workspaceSubOrgId)
+			await this.syncPostpaidLimitWarning(approved.userId, approved.workspaceSubOrgId, status)
+		} catch (e) {
+			this.log.warn(`postpaid limit warning sync failed user=${approved.userId}: ${errorMessage(e)}`)
+		}
+		await this.notifyReloadDecided(approved)
+		return toReloadRequestView(approved)
+	}
+
+	async adminRejectReloadRequest(input: {
+		requestId: string
+		reason: string
+		actorUserId: string
+	}): Promise<PostpaidReloadRequestView> {
+		const now = new Date()
+		const [row] = await db
+			.update(postpaidReloadRequests)
+			.set({
+				status: "rejected",
+				rejectedReason: input.reason.trim(),
+				decidedByUserId: input.actorUserId,
+				decidedAt: now,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(postpaidReloadRequests.id, input.requestId),
+					eq(postpaidReloadRequests.status, "pending")
+				)
+			)
+			.returning()
+		if (!row) throw new ORPCError("BAD_REQUEST", { message: "No pending reload request found." })
+		await this.notifyReloadDecided(row)
+		return toReloadRequestView(row)
+	}
+
+	private async notifyReloadDecided(row: ReloadRequestRow): Promise<void> {
+		const view = toReloadRequestView(row)
+		try {
+			this.events.emitToUser(row.userId, "postpaid:reload-decided", { request: view })
+		} catch (e) {
+			this.log.warn(`postpaid reload socket notify failed: ${errorMessage(e)}`)
+		}
+		try {
+			const [user] = await db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, row.userId))
+				.limit(1)
+			if (!user?.email) return
+			const approved = row.status === "approved"
+			await this.email.sendTransactional(user.email, "postpaid_reload_decided", {
+				name: user.name,
+				approved: String(approved),
+				tokens: String(approved ? (row.approvedTokens ?? row.requestedTokens) : row.requestedTokens),
+				limitTokens: String(row.limitAfterTokens ?? ""),
+				reason: row.rejectedReason ?? "",
+				usageUrl: `${publicAppUrl()}/tokens/usage`,
+			})
+		} catch (e) {
+			this.log.warn(`postpaid email postpaid_reload_decided failed request=${row.id}: ${errorMessage(e)}`)
 		}
 	}
 

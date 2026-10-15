@@ -125,4 +125,99 @@ export class PostpaidController {
 			)
 		})
 	}
+
+	@Implement(v1.tokens.adminSetPostpaidCreditLimit)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminSetPostpaidCreditLimit() {
+		return implement(v1.tokens.adminSetPostpaidCreditLimit).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminSetCreditLimit(input))
+		})
+	}
+
+	@Implement(v1.tokens.createPostpaidReloadRequest)
+	async createPostpaidReloadRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.createPostpaidReloadRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.createReloadRequest(ctx, input.requestedTokens))
+		})
+	}
+
+	@Implement(v1.tokens.getOpenPostpaidReloadRequest)
+	async getOpenPostpaidReloadRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.getOpenPostpaidReloadRequest).handler(async ({ context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.getOpenReloadRequest(ctx))
+		})
+	}
+
+	@Implement(v1.tokens.cancelPostpaidReloadRequest)
+	async cancelPostpaidReloadRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.cancelPostpaidReloadRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.cancelReloadRequest(ctx, input.requestId))
+		})
+	}
+
+	@Implement(v1.tokens.adminListPostpaidReloadRequests)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminListPostpaidReloadRequests() {
+		return implement(v1.tokens.adminListPostpaidReloadRequests).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminListReloadRequests(input))
+		})
+	}
+
+	@Implement(v1.tokens.adminApprovePostpaidReloadRequest)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminApprovePostpaidReloadRequest(@Session() session: UserSession) {
+		return implement(v1.tokens.adminApprovePostpaidReloadRequest).handler(async ({ input }) => {
+			const actorUserId = requireActorId(session)
+			return runOrpcHandler(() =>
+				this.service.adminApproveReloadRequest({
+					requestId: input.requestId,
+					approvedTokens: input.approvedTokens,
+					actorUserId,
+				})
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminRejectPostpaidReloadRequest)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminRejectPostpaidReloadRequest(@Session() session: UserSession) {
+		return implement(v1.tokens.adminRejectPostpaidReloadRequest).handler(async ({ input }) => {
+			const actorUserId = requireActorId(session)
+			return runOrpcHandler(() =>
+				this.service.adminRejectReloadRequest({
+					requestId: input.requestId,
+					reason: input.reason,
+					actorUserId,
+				})
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminGetPostpaidDefaultCreditLimit)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminGetPostpaidDefaultCreditLimit() {
+		return implement(v1.tokens.adminGetPostpaidDefaultCreditLimit).handler(async () => {
+			return runOrpcHandler(() => this.service.getDefaultCreditLimit())
+		})
+	}
+
+	@Implement(v1.tokens.adminSetPostpaidDefaultCreditLimit)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async adminSetPostpaidDefaultCreditLimit(@Session() session: UserSession) {
+		return implement(v1.tokens.adminSetPostpaidDefaultCreditLimit).handler(async ({ input }) => {
+			const actorId = requireActorId(session)
+			return runOrpcHandler(() =>
+				this.service.setDefaultCreditLimit(input.creditLimitTokens, actorId)
+			)
+		})
+	}
 }

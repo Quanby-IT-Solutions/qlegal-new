@@ -1,5 +1,8 @@
 import { ORPCError } from "@orpc/server"
 
+import * as postpaidModuleLib from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+
+import * as postpaidStatusLib from "./lib/postpaid-status"
 import { PostpaidService } from "./postpaid.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -45,8 +48,10 @@ function chain(op: string) {
 		call.args.push(v)
 		return c
 	}
-	c.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
-		Promise.resolve(results.length ? results.shift() : []).then(res, rej)
+	c.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => {
+		const next = results.length ? results.shift() : []
+		return (next instanceof Error ? Promise.reject(next) : Promise.resolve(next)).then(res, rej)
+	}
 	return c
 }
 
@@ -330,5 +335,284 @@ describe("PostpaidService overdue cycle", () => {
 		})
 		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "postpaid:suspended", expect.anything())
 		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+	})
+})
+
+function walletStatus(overrides: Row = {}) {
+	return {
+		moduleEnabled: true,
+		isEnp: true,
+		suspended: false,
+		active: true,
+		unbilledTokens: 850,
+		suspendedAt: null,
+		hasCustomLimit: false,
+		limitWarnedAt: null,
+		creditLimitTokens: 1000,
+		outstandingTokens: 850,
+		remainingTokens: 150,
+		nearLimit: true,
+		atLimit: false,
+		...overrides,
+	} as never
+}
+
+describe("PostpaidService credit limit warning", () => {
+	it("claims the warning once and notifies by socket and email", async () => {
+		const { svc, events, email } = makeService()
+		results.push(
+			[{ userId: "enp-1" }], // warnedAt claim
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // user lookup
+		)
+
+		await svc.syncPostpaidLimitWarning("enp-1", "ws-1", walletStatus())
+
+		expect(calls[0]).toMatchObject({ op: "update" })
+		expect(calls[0]?.args[0]).toHaveProperty("postpaidLimitWarnedAt", expect.any(Date))
+		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "postpaid:limit-warning", {
+			creditLimitTokens: 1000,
+			outstandingTokens: 850,
+			remainingTokens: 150,
+		})
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_limit_warning",
+			expect.objectContaining({ limitTokens: "1000", remainingTokens: "150" })
+		)
+	})
+
+	it("does nothing when another request already claimed the warning", async () => {
+		const { svc, events, email } = makeService()
+		results.push([]) // claim lost
+
+		await svc.syncPostpaidLimitWarning("enp-1", "ws-1", walletStatus())
+
+		expect(events.emitToUser).not.toHaveBeenCalled()
+		expect(email.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("skips the claim when the wallet was already warned", async () => {
+		const { svc, events } = makeService()
+		await svc.syncPostpaidLimitWarning(
+			"enp-1",
+			"ws-1",
+			walletStatus({ limitWarnedAt: new Date("2026-10-10T00:00:00Z") })
+		)
+		expect(calls).toHaveLength(0)
+		expect(events.emitToUser).not.toHaveBeenCalled()
+	})
+
+	it("re-arms the warning once usage drops back below 80%", async () => {
+		const { svc, events } = makeService()
+		await svc.syncPostpaidLimitWarning(
+			"enp-1",
+			"ws-1",
+			walletStatus({
+				nearLimit: false,
+				outstandingTokens: 100,
+				remainingTokens: 900,
+				limitWarnedAt: new Date("2026-10-10T00:00:00Z"),
+			})
+		)
+		expect(calls).toHaveLength(1)
+		expect(calls[0]?.args[0]).toEqual({ postpaidLimitWarnedAt: null })
+		expect(events.emitToUser).not.toHaveBeenCalled()
+	})
+
+	it("never warns a wallet that is not on active postpaid", async () => {
+		const { svc, events } = makeService()
+		await svc.syncPostpaidLimitWarning("enp-1", "ws-1", walletStatus({ active: false }))
+		expect(calls).toHaveLength(0)
+		expect(events.emitToUser).not.toHaveBeenCalled()
+	})
+})
+
+describe("PostpaidService admin credit limits", () => {
+	it("rejects a limit change for a wallet that does not exist", async () => {
+		const { svc } = makeService()
+		results.push([]) // no wallet updated
+		await expect(
+			svc.adminSetCreditLimit({ userId: "enp-1", workspaceSubOrgId: "ws-1", creditLimitTokens: 50 })
+		).rejects.toBeInstanceOf(ORPCError)
+	})
+
+	it("stores the override (or null for default) and refreshes the ENP's balance", async () => {
+		const { svc, tokens } = makeService()
+		results.push([{ userId: "enp-1" }])
+		await svc
+			.adminSetCreditLimit({ userId: "enp-1", workspaceSubOrgId: "ws-1", creditLimitTokens: null })
+			.catch(() => undefined)
+		expect(calls[0]?.args[0]).toMatchObject({ postpaidCreditLimitTokens: null })
+		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+	})
+})
+
+function reloadRequest(overrides: Row = {}) {
+	return {
+		id: "rr-1",
+		userId: "enp-1",
+		workspaceSubOrgId: "ws-1",
+		requestedTokens: 500,
+		approvedTokens: null,
+		status: "pending",
+		limitBeforeTokens: null,
+		limitAfterTokens: null,
+		decidedByUserId: null,
+		decidedAt: null,
+		rejectedReason: null,
+		createdAt: new Date("2026-10-15T00:00:00Z"),
+		updatedAt: new Date("2026-10-15T00:00:00Z"),
+		...overrides,
+	}
+}
+
+describe("PostpaidService reload requests", () => {
+	const ctx = { userId: "enp-1", activeSubOrgId: "ws-1" } as never
+	let statusSpy: jest.SpyInstance
+	let defaultLimitSpy: jest.SpyInstance
+
+	beforeEach(() => {
+		statusSpy = jest
+			.spyOn(postpaidStatusLib, "loadPostpaidWalletStatus")
+			.mockResolvedValue(walletStatus({ nearLimit: false }))
+		defaultLimitSpy = jest
+			.spyOn(postpaidModuleLib, "loadPostpaidDefaultCreditLimitTokens")
+			.mockResolvedValue(1000)
+	})
+
+	afterEach(() => {
+		statusSpy.mockRestore()
+		defaultLimitSpy.mockRestore()
+	})
+
+	it("creates a pending request for an active postpaid ENP", async () => {
+		const { svc } = makeService()
+		results.push([reloadRequest()])
+
+		await expect(svc.createReloadRequest(ctx, 500)).resolves.toMatchObject({
+			id: "rr-1",
+			status: "pending",
+			requestedTokens: 500,
+		})
+		expect(calls.find(c => c.op === "insert")?.args[0]).toEqual({
+			userId: "enp-1",
+			workspaceSubOrgId: "ws-1",
+			requestedTokens: 500,
+		})
+	})
+
+	it("refuses while postpaid is suspended", async () => {
+		const { svc } = makeService()
+		statusSpy.mockResolvedValue(walletStatus({ suspended: true, active: false }))
+
+		await expect(svc.createReloadRequest(ctx, 500)).rejects.toBeInstanceOf(ORPCError)
+		expect(calls.some(c => c.op === "insert")).toBe(false)
+	})
+
+	it("returns CONFLICT when a request is already pending", async () => {
+		const { svc } = makeService()
+		results.push(Object.assign(new Error("dup"), { code: "23505" }))
+
+		await expect(svc.createReloadRequest(ctx, 500)).rejects.toMatchObject({ code: "CONFLICT" })
+	})
+
+	it("approves by adding the Qredits on top of the effective limit", async () => {
+		const { svc, tokens, events, email } = makeService()
+		const approved = reloadRequest({
+			status: "approved",
+			approvedTokens: 500,
+			limitBeforeTokens: 1000,
+			limitAfterTokens: 1500,
+		})
+		results.push(
+			[reloadRequest()], // lock request
+			[{ limit: null }], // wallet on the platform default
+			[], // wallet limit update
+			[approved], // request -> approved
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }] // notify user lookup
+		)
+
+		await expect(
+			svc.adminApproveReloadRequest({ requestId: "rr-1", actorUserId: "admin-1" })
+		).resolves.toMatchObject({ status: "approved", limitAfterTokens: 1500 })
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidCreditLimitTokens: 1500 })
+		expect(updates[1]).toMatchObject({
+			status: "approved",
+			approvedTokens: 500,
+			limitBeforeTokens: 1000,
+			limitAfterTokens: 1500,
+			decidedByUserId: "admin-1",
+		})
+		expect(tokens.emitWalletBalance).toHaveBeenCalledWith("enp-1", "ws-1")
+		expect(events.emitToUser).toHaveBeenCalledWith(
+			"enp-1",
+			"postpaid:reload-decided",
+			expect.objectContaining({ request: expect.objectContaining({ status: "approved" }) })
+		)
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_reload_decided",
+			expect.objectContaining({ approved: "true", tokens: "500", limitTokens: "1500" })
+		)
+	})
+
+	it("uses the admin's amount and a custom wallet limit when approving", async () => {
+		const { svc } = makeService()
+		results.push(
+			[reloadRequest()],
+			[{ limit: 2000 }],
+			[],
+			[reloadRequest({ status: "approved" })],
+			[]
+		)
+
+		await svc.adminApproveReloadRequest({
+			requestId: "rr-1",
+			approvedTokens: 250,
+			actorUserId: "admin-1",
+		})
+
+		const updates = calls.filter(c => c.op === "update").map(c => c.args[0])
+		expect(updates[0]).toMatchObject({ postpaidCreditLimitTokens: 2250 })
+		expect(updates[1]).toMatchObject({ approvedTokens: 250, limitBeforeTokens: 2000 })
+	})
+
+	it("refuses to approve a request that is no longer pending", async () => {
+		const { svc, tokens } = makeService()
+		results.push([reloadRequest({ status: "cancelled" })])
+
+		await expect(
+			svc.adminApproveReloadRequest({ requestId: "rr-1", actorUserId: "admin-1" })
+		).rejects.toBeInstanceOf(ORPCError)
+		expect(calls.some(c => c.op === "update")).toBe(false)
+		expect(tokens.emitWalletBalance).not.toHaveBeenCalled()
+	})
+
+	it("rejects with a reason and notifies the ENP", async () => {
+		const { svc, events, email } = makeService()
+		results.push(
+			[reloadRequest({ status: "rejected", rejectedReason: "Pay your statement first" })],
+			[{ name: "Atty. Cruz", email: "enp@test.ph" }]
+		)
+
+		await expect(
+			svc.adminRejectReloadRequest({
+				requestId: "rr-1",
+				reason: " Pay your statement first ",
+				actorUserId: "admin-1",
+			})
+		).resolves.toMatchObject({ status: "rejected" })
+		expect(calls[0]?.args[0]).toMatchObject({
+			status: "rejected",
+			rejectedReason: "Pay your statement first",
+		})
+		expect(events.emitToUser).toHaveBeenCalledWith("enp-1", "postpaid:reload-decided", expect.anything())
+		expect(email.sendTransactional).toHaveBeenCalledWith(
+			"enp@test.ph",
+			"postpaid_reload_decided",
+			expect.objectContaining({ approved: "false", reason: "Pay your statement first" })
+		)
 	})
 })
