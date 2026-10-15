@@ -383,29 +383,45 @@ export function PrincipalUploadDocumentForm({
 	return (
 		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
 			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
-				<nav aria-label="Upload request progress" className="space-y-2">
-					<div className="flex items-center justify-between gap-3">
-						<p className="text-sm font-semibold">
-							Step {activeWizardIndex + 1} of {wizardSteps.length}
-						</p>
-						<p className="text-muted-foreground text-xs">{wizardSteps[activeWizardIndex]?.label}</p>
-					</div>
-					<ol className="grid gap-2 sm:grid-cols-3">
+				<nav aria-label="Upload request progress">
+					<ol className="flex items-center">
 						{wizardSteps.map((step, index) => (
-							<li
-								key={step.key}
-								className={cn(
-									"rounded-md border px-3 py-2 text-xs font-medium",
-									index === activeWizardIndex
-										? "border-primary bg-primary/5 text-foreground"
-										: index < activeWizardIndex
-											? "border-primary/30 bg-primary/5 text-primary"
-											: "text-muted-foreground bg-muted/30"
-								)}
-							>
-								<span className="mr-1.5">{index + 1}.</span>
-								{step.label}
-							</li>
+							<React.Fragment key={step.key}>
+								<li
+									aria-current={index === activeWizardIndex ? "step" : undefined}
+									className={cn(
+										"flex min-w-0 items-center gap-2 text-xs font-medium",
+										index === activeWizardIndex
+											? "text-foreground"
+											: index < activeWizardIndex
+												? "text-primary"
+												: "text-muted-foreground"
+									)}
+								>
+									<span
+										className={cn(
+											"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+											index === activeWizardIndex
+												? "border-primary bg-primary text-primary-foreground"
+												: index < activeWizardIndex
+													? "border-primary bg-primary/10"
+													: "border-border bg-muted/40"
+										)}
+									>
+										{index + 1}
+									</span>
+									<span className="truncate">{step.label}</span>
+								</li>
+								{index < wizardSteps.length - 1 ? (
+									<span
+										aria-hidden="true"
+										className={cn(
+											"mx-2 h-px min-w-5 flex-1",
+											index < activeWizardIndex ? "bg-primary/50" : "bg-border"
+										)}
+									/>
+								) : null}
+							</React.Fragment>
 						))}
 					</ol>
 				</nav>
