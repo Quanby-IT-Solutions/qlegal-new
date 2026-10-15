@@ -26,6 +26,7 @@ import {
 } from "@/features/appointments/components/session-signer-roles-field"
 import {
 	formatSignerScheduleLabel,
+	labelNonEnpSignerSlots,
 	roleLabelForSignerSchedule,
 	splitRenSignerMeetings,
 } from "@/features/document-review/lib/ren-signer-meeting-schedules"
@@ -71,6 +72,9 @@ export function RenSignerScheduleEditor({
 			})
 		: []
 	const nonEnpDraft = nonEnpSessionSignerSlots(displaySlots)
+	const signerRows = labelNonEnpSignerSlots(displaySlots)
+	/** One meeting, several signers: each joins at their own slot, so edit each time separately. */
+	const perSignerSchedules = !hasSplitChildren && signerRows.length > 1
 	const scheduleMin = minDatetimeLocalValue()
 
 	const updateNonEnpAt = (nonEnpIndex: number, scheduledAt: string) => {
@@ -170,6 +174,30 @@ export function RenSignerScheduleEditor({
 				</div>
 			)
 		}
+		if (perSignerSchedules) {
+			return (
+				<div className={cn("min-w-0 space-y-2 sm:col-span-2", className)}>
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Signer schedules
+					</p>
+					<ul className="space-y-1.5">
+						{signerRows.map((row, index) => (
+							<li key={`${row.label}-${index}`} className="text-sm">
+								<span className="font-medium">{row.label}</span>
+								<span className="text-muted-foreground">
+									{" "}
+									· {formatSignerScheduleLabel(row.scheduledAt)}
+								</span>
+							</li>
+						))}
+					</ul>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						One meeting and one document. Each signer joins at their own time; the notary signs
+						last.
+					</p>
+				</div>
+			)
+		}
 		return (
 			<div className={cn("min-w-0 space-y-1 sm:col-span-2", className)}>
 				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -186,7 +214,7 @@ export function RenSignerScheduleEditor({
 			data-testid="ren-signer-schedule-editor"
 		>
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-				{hasSplitChildren ? "Signer schedules" : "Schedule"}
+				{hasSplitChildren || perSignerSchedules ? "Signer schedules" : "Schedule"}
 			</p>
 			{showLiveFeeNotice && appointment.status === "in_session" ? (
 				<p
@@ -242,6 +270,47 @@ export function RenSignerScheduleEditor({
 						)
 					})}
 				</ul>
+			) : perSignerSchedules ? (
+				<ul className="min-w-0 space-y-2">
+					{signerRows.map((row, index) => (
+						<li
+							key={`${row.label}-${index}`}
+							className="grid min-w-0 gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-end"
+						>
+							<div className="min-w-0 space-y-1">
+								<p className="text-sm font-medium break-words">{row.label}</p>
+								<p className="text-muted-foreground text-xs">
+									{roleLabelForSignerSchedule(row.role)} signing time
+								</p>
+							</div>
+							<div className="min-w-0 space-y-1.5">
+								<Label
+									htmlFor={`ren-signer-schedule-${index}`}
+									className="text-muted-foreground text-xs"
+								>
+									Schedule
+								</Label>
+								<DateTimeLocalPicker
+									id={`ren-signer-schedule-${index}`}
+									dateLabel={null}
+									timeLabel={null}
+									ariaLabel={`${row.label} schedule`}
+									size="sm"
+									min={scheduleMin}
+									value={toDatetimeLocalValue(row.scheduledAt)}
+									onChange={nextValue => {
+										updateNonEnpAt(
+											index,
+											nextValue
+												? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue))
+												: row.scheduledAt
+										)
+									}}
+								/>
+							</div>
+						</li>
+					))}
+				</ul>
 			) : (
 				<div className="min-w-0 space-y-1.5">
 					<Label htmlFor="ren-shared-schedule" className="text-muted-foreground text-xs">
@@ -268,6 +337,11 @@ export function RenSignerScheduleEditor({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					You sign last in each signer meeting. Matching times share one Start meeting; different
 					times keep separate Start actions. Each schedule stays editable on its own.
+				</p>
+			) : perSignerSchedules ? (
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					One meeting and one document. Each signer can join only from their own time; you sign last
+					after everyone else.
 				</p>
 			) : null}
 			<div className="flex flex-wrap items-center gap-2">
