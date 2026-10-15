@@ -173,6 +173,8 @@ export function QuicksignEnbSigningSection({
 			role: "enp",
 			sessionMode: "in_person",
 			signingMode: attestations?.signingMode ?? "live",
+			signerCount: assignedPrincipalCount > 1 ? "multiple" : "individual",
+			principalCapacity: "individual",
 		})?.content
 		if (fromTemplate?.trim()) return fromTemplate
 		const text = notarialAttestationTextFor({
@@ -180,9 +182,17 @@ export function QuicksignEnbSigningSection({
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: attestations?.signingMode ?? "live",
+			signerCount: assignedPrincipalCount > 1 ? "multiple" : "individual",
+			principalCapacity: "individual",
 		})
 		return text ?? "Please confirm the notarial certification before completing notarization."
-	}, [attestations?.signingMode, notarizationType, recordedEnpText, templates])
+	}, [
+		assignedPrincipalCount,
+		attestations?.signingMode,
+		notarizationType,
+		recordedEnpText,
+		templates,
+	])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined

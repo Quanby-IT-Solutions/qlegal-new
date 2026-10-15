@@ -366,6 +366,8 @@ export function AppointmentLobbyContent({
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
 			role,
+			signerCount: "individual" as const,
+			principalCapacity: "individual" as const,
 		}))
 	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
@@ -384,6 +386,8 @@ export function AppointmentLobbyContent({
 			role: lobbyAttestationRole,
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
+			signerCount: "individual",
+			principalCapacity: "individual",
 		})
 		return match?.content.trim() || undefined
 	}, [aptHint, documentSigningMode, lobbyAttestationRole, templates])
@@ -991,7 +995,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base leading-snug font-semibold">{title}</p>
+						<p className="text-base font-semibold leading-snug">{title}</p>
 					</CardContent>
 				</Card>
 
@@ -1002,13 +1006,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>

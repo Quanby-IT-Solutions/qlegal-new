@@ -1,4 +1,6 @@
 import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationRole,
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
@@ -24,6 +26,8 @@ export type AttestationTemplateKey = {
 	role: IenAttestationRole
 	sessionMode: NotarialAttestationSessionMode
 	signingMode: NotarialAttestationSigningMode
+	signerCount: AttestationSignerCount
+	principalCapacity: AttestationPrincipalCapacity
 }
 
 export type AttestationTemplateRow = AttestationTemplateKey & {
@@ -66,7 +70,9 @@ export function attestationTemplateMatches(
 		row.notarizationType === key.notarizationType &&
 		row.role === key.role &&
 		row.sessionMode === key.sessionMode &&
-		row.signingMode === key.signingMode
+		row.signingMode === key.signingMode &&
+		row.signerCount === key.signerCount &&
+		row.principalCapacity === key.principalCapacity
 	)
 }
 

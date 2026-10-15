@@ -4,8 +4,9 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
-	notarialActAttestationHeading,
 	notarialAttestationTextFor,
+	type AttestationPrincipalCapacity,
+	type AttestationSignerCount,
 	type IenAttestationRole,
 	type NotarialAttestationActType,
 	type NotarialAttestationSessionMode,
@@ -50,11 +51,12 @@ import {
 	findAttestationTemplate,
 	type AttestationTemplateKey,
 } from "@/features/appointments/lib/attestation-template-readiness"
-import { IEN_ATTESTATION_CHECKBOX_LABEL } from "@/features/appointments/lib/ien-attestation-texts"
 import { SESSION_MODE_LABELS } from "@/features/appointments/lib/labels"
 
 const ROLE_OPTIONS: IenAttestationRole[] = ["enp", "principal", "witness"]
 const SIGNING_OPTIONS: NotarialAttestationSigningMode[] = ["live", "pre_signed"]
+const SIGNER_COUNT_OPTIONS: AttestationSignerCount[] = ["individual", "multiple"]
+const PRINCIPAL_CAPACITY_OPTIONS: AttestationPrincipalCapacity[] = ["individual", "representative"]
 
 const SIGNING_MODE_LABELS: Record<NotarialAttestationSigningMode, string> = {
 	live: "Live signing",
@@ -64,6 +66,16 @@ const SIGNING_MODE_LABELS: Record<NotarialAttestationSigningMode, string> = {
 const SIGNING_MODE_DESCRIPTIONS: Record<NotarialAttestationSigningMode, string> = {
 	live: "The signer applies their signature during the notarial session.",
 	pre_signed: "The signer confirms a signature already applied before the session.",
+}
+
+const SIGNER_COUNT_LABELS: Record<AttestationSignerCount, string> = {
+	individual: "1 signer",
+	multiple: "Multiple signers",
+}
+
+const PRINCIPAL_CAPACITY_LABELS: Record<AttestationPrincipalCapacity, string> = {
+	individual: "Individual capacity",
+	representative: "Representative capacity",
 }
 
 const ROLE_DESCRIPTIONS: Record<IenAttestationRole, string> = {
@@ -83,6 +95,8 @@ function seedForKey(
 			sessionMode: key.sessionMode,
 			role: key.role,
 			signingMode: key.signingMode,
+			signerCount: key.signerCount,
+			principalCapacity: key.principalCapacity,
 		}) ?? ""
 	return {
 		content: row?.content ?? systemDefault,
@@ -97,6 +111,8 @@ export function AttestationTemplateEditorDialog({
 	initialRole = "enp",
 	initialSessionMode = "remote",
 	initialSigningMode = "live",
+	initialSignerCount = "individual",
+	initialPrincipalCapacity = "individual",
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -104,6 +120,8 @@ export function AttestationTemplateEditorDialog({
 	initialRole?: IenAttestationRole
 	initialSessionMode?: NotarialAttestationSessionMode
 	initialSigningMode?: NotarialAttestationSigningMode
+	initialSignerCount?: AttestationSignerCount
+	initialPrincipalCapacity?: AttestationPrincipalCapacity
 }) {
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: open })
 	const upsert = useUpsertIenAttestationTemplateMutation()
@@ -117,6 +135,10 @@ export function AttestationTemplateEditorDialog({
 		React.useState<NotarialAttestationSessionMode>(initialSessionMode)
 	const [signingMode, setSigningMode] =
 		React.useState<NotarialAttestationSigningMode>(initialSigningMode)
+	const [signerCount, setSignerCount] = React.useState<AttestationSignerCount>(initialSignerCount)
+	const [principalCapacity, setPrincipalCapacity] =
+		React.useState<AttestationPrincipalCapacity>(initialPrincipalCapacity)
+	const representativeAllowed = sessionMode === "in_person"
 	const [content, setContent] = React.useState("")
 	const [defaultContent, setDefaultContent] = React.useState("")
 	const [customPlaceholders, setCustomPlaceholders] = React.useState<AttestationPlaceholder[]>(
@@ -126,9 +148,15 @@ export function AttestationTemplateEditorDialog({
 	const contentRef = React.useRef<HTMLTextAreaElement>(null)
 
 	const key = React.useMemo<AttestationTemplateKey>(
-		() => ({ notarizationType, role, sessionMode, signingMode }),
-		[notarizationType, role, sessionMode, signingMode]
+		() => ({ notarizationType, role, sessionMode, signingMode, signerCount, principalCapacity }),
+		[notarizationType, role, sessionMode, signingMode, signerCount, principalCapacity]
 	)
+
+	React.useEffect(() => {
+		if (!representativeAllowed && principalCapacity !== "individual") {
+			setPrincipalCapacity("individual")
+		}
+	}, [principalCapacity, representativeAllowed])
 
 	React.useEffect(() => {
 		if (!open) return
@@ -136,8 +164,18 @@ export function AttestationTemplateEditorDialog({
 		setRole(initialRole)
 		setSessionMode(initialSessionMode)
 		setSigningMode(initialSigningMode)
+		setSignerCount(initialSignerCount)
+		setPrincipalCapacity(initialPrincipalCapacity)
 		setNewPlaceholderName("")
-	}, [initialNotarizationType, initialRole, initialSessionMode, initialSigningMode, open])
+	}, [
+		initialNotarizationType,
+		initialRole,
+		initialSessionMode,
+		initialSigningMode,
+		initialSignerCount,
+		initialPrincipalCapacity,
+		open,
+	])
 
 	React.useEffect(() => {
 		if (!open) return
@@ -158,7 +196,6 @@ export function AttestationTemplateEditorDialog({
 	const busy = upsert.isPending || reset.isPending
 	const sessionLabel = SESSION_MODE_LABELS[sessionMode]
 	const actLabel = ATTESTATION_ACT_SETUP_LABELS[notarizationType]
-	const previewHeading = notarialActAttestationHeading({ notarizationType, role })
 	const usedTokens = tokensInAttestationContent(content)
 
 	function insertPlaceholder(placeholder: AttestationPlaceholder) {
@@ -296,6 +333,60 @@ export function AttestationTemplateEditorDialog({
 							</RadioGroup>
 						</div>
 
+						<div className="grid gap-4 sm:grid-cols-2">
+							<div className="space-y-2">
+								<Label className="text-xs">Signer format</Label>
+								<RadioGroup
+									value={signerCount}
+									onValueChange={value => setSignerCount(value as AttestationSignerCount)}
+									className="grid gap-2 sm:grid-cols-2"
+								>
+									{SIGNER_COUNT_OPTIONS.map(option => (
+										<Label
+											key={option}
+											className={cn(
+												"border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs",
+												signerCount === option && "border-primary bg-primary/5"
+											)}
+										>
+											<RadioGroupItem value={option} />
+											{SIGNER_COUNT_LABELS[option]}
+										</Label>
+									))}
+								</RadioGroup>
+							</div>
+							<div className="space-y-2">
+								<Label className="text-xs">Principal capacity</Label>
+								<RadioGroup
+									value={principalCapacity}
+									onValueChange={value =>
+										setPrincipalCapacity(value as AttestationPrincipalCapacity)
+									}
+									className="grid gap-2 sm:grid-cols-2"
+								>
+									{PRINCIPAL_CAPACITY_OPTIONS.map(option => {
+										const disabled = option === "representative" && !representativeAllowed
+										return (
+											<Label
+												key={option}
+												className={cn(
+													"border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs",
+													disabled && "cursor-not-allowed opacity-50",
+													principalCapacity === option && "border-primary bg-primary/5"
+												)}
+											>
+												<RadioGroupItem value={option} disabled={disabled} />
+												{PRINCIPAL_CAPACITY_LABELS[option]}
+											</Label>
+										)
+									})}
+								</RadioGroup>
+								<p className="text-muted-foreground text-[11px]">
+									Representative capacity is available for IEN / in-person sessions only.
+								</p>
+							</div>
+						</div>
+
 						<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
 							<div className="min-w-0 space-y-1.5">
 								<div className="flex items-center justify-between gap-2">
@@ -397,41 +488,6 @@ export function AttestationTemplateEditorDialog({
 									</div>
 								</div>
 							</aside>
-						</div>
-
-						<div className="space-y-1.5">
-							<div className="flex flex-wrap items-center justify-between gap-2">
-								<p className="text-xs font-medium">Preview</p>
-								<Badge variant="outline">Preview only</Badge>
-							</div>
-							<div className="border-border bg-muted/20 space-y-3 rounded-lg border p-3">
-								<div className="space-y-1">
-									<p className="text-sm font-medium">{previewHeading}</p>
-									<p className="text-muted-foreground text-xs">
-										{ATTESTATION_ROLE_SETUP_LABELS[role]} · {sessionLabel} ·{" "}
-										{SIGNING_MODE_LABELS[signingMode]}
-									</p>
-								</div>
-								<div className="bg-background max-h-32 overflow-y-auto rounded-md border px-3 py-2">
-									<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
-										{content || "The attestation statement preview will appear here."}
-									</p>
-								</div>
-								<div className="border-border bg-muted/30 flex items-start gap-2.5 rounded-lg border p-2.5">
-									<span
-										aria-hidden
-										className="border-muted-foreground/30 bg-background mt-0.5 size-5 shrink-0 rounded-sm border"
-									/>
-									<div className="min-w-0">
-										<p className="text-sm leading-snug font-medium">
-											{IEN_ATTESTATION_CHECKBOX_LABEL}
-										</p>
-										<p className="text-muted-foreground mt-0.5 text-xs">
-											This is a static preview. The live checkbox appears during signing.
-										</p>
-									</div>
-								</div>
-							</div>
 						</div>
 					</div>
 				</div>

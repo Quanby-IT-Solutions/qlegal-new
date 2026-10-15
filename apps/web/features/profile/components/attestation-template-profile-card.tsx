@@ -29,7 +29,7 @@ const ACT_OPTIONS: NotarialAttestationActType[] = [
 ]
 
 const SESSION_OPTIONS: NotarialAttestationSessionMode[] = ["remote", "in_person", "hybrid"]
-const TEMPLATE_SLOTS_PER_ACT = 6
+const TEMPLATE_SLOTS_PER_ACT = 24
 
 type EditorSeed = Pick<AttestationTemplateKey, "notarizationType" | "sessionMode">
 
