@@ -72,7 +72,15 @@ class SubmittedRequest {
   /// [HttpRequestClient.submit].
   final bool wasAlreadyCreated;
 
-  String get displayReference => reference ?? id;
+  /// The number to quote: the server's [reference], else a short form of [id]. A uuid is
+  /// never shown whole (it is 36 characters nobody can read out): the first eight
+  /// characters, upper case, which is how support finds the request by prefix.
+  String get displayReference {
+    final String? ref = reference?.trim();
+    if (ref != null && ref.isNotEmpty && !looksLikeRawId(ref)) return ref;
+    final String raw = (ref != null && ref.isNotEmpty) ? ref : id;
+    return looksLikeRawId(raw) ? raw.substring(0, 8).toUpperCase() : raw;
+  }
 
   static SubmittedRequest? fromJson(
     Map<String, Object?> json, {
