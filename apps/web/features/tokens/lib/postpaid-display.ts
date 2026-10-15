@@ -29,6 +29,23 @@ export function formatPostpaidDate(iso: string | null): string {
 	})
 }
 
+export type PostpaidLimitLevel = "ok" | "near" | "reached"
+
+export function postpaidLimitUsage(input: {
+	creditLimitTokens: number
+	outstandingTokens: number
+	remainingTokens: number
+	nearLimit: boolean
+}): { percent: number; level: PostpaidLimitLevel } {
+	const percent =
+		input.creditLimitTokens > 0
+			? Math.min(100, Math.round((input.outstandingTokens / input.creditLimitTokens) * 100))
+			: 100
+	const level: PostpaidLimitLevel =
+		input.remainingTokens <= 0 ? "reached" : input.nearLimit ? "near" : "ok"
+	return { percent, level }
+}
+
 export function postpaidUsageHref(statementId?: string | null): string {
 	return statementId
 		? `/tokens/usage?statementId=${encodeURIComponent(statementId)}`
