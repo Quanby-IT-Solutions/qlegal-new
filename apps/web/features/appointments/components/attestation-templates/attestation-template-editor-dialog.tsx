@@ -25,7 +25,6 @@ import {
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
-import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
@@ -38,7 +37,6 @@ import {
 	customPlaceholderFromName,
 	customPlaceholderFromToken,
 	DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS,
-	insertAttestationPlaceholder,
 	PREFILLED_ATTESTATION_PLACEHOLDERS,
 	removeAttestationPlaceholder,
 	tokensInAttestationContent,
@@ -145,7 +143,8 @@ export function AttestationTemplateEditorDialog({
 		DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS
 	)
 	const [newPlaceholderName, setNewPlaceholderName] = React.useState("")
-	const contentRef = React.useRef<HTMLTextAreaElement>(null)
+	const contentRef = React.useRef<HTMLDivElement>(null)
+	const selectionRef = React.useRef<Range | null>(null)
 
 	const key = React.useMemo<AttestationTemplateKey>(
 		() => ({ notarizationType, role, sessionMode, signingMode, signerCount, principalCapacity }),
@@ -196,21 +195,24 @@ export function AttestationTemplateEditorDialog({
 	const busy = upsert.isPending || reset.isPending
 	const sessionLabel = SESSION_MODE_LABELS[sessionMode]
 	const actLabel = ATTESTATION_ACT_SETUP_LABELS[notarizationType]
-	const usedTokens = tokensInAttestationContent(content)
-
 	function insertPlaceholder(placeholder: AttestationPlaceholder) {
-		const textarea = contentRef.current
-		const inserted = insertAttestationPlaceholder(
-			content,
-			placeholder.token,
-			textarea?.selectionStart ?? null,
-			textarea?.selectionEnd ?? null
-		)
-		setContent(inserted.value)
-		requestAnimationFrame(() => {
-			textarea?.focus()
-			textarea?.setSelectionRange(inserted.cursor, inserted.cursor)
-		})
+		const editor = contentRef.current
+		if (!editor) return
+		editor.focus()
+		const selection = window.getSelection()
+		const currentRange = selectionRef.current
+		const range = currentRange?.cloneRange() ?? document.createRange()
+		if (!currentRange || !editor.contains(range.commonAncestorContainer)) {
+			range.selectNodeContents(editor)
+			range.collapse(false)
+		}
+		range.deleteContents()
+		range.insertNode(createPlaceholderChip(placeholder))
+		range.collapse(false)
+		selection?.removeAllRanges()
+		selection?.addRange(range)
+		selectionRef.current = range.cloneRange()
+		setContent(serializeAttestationEditor(editor))
 	}
 
 	function addCustomPlaceholder() {
@@ -395,23 +397,17 @@ export function AttestationTemplateEditorDialog({
 										Click a field to insert at cursor
 									</span>
 								</div>
-								<Textarea
+								<AttestationRichTextEditor
 									ref={contentRef}
 									id="attestation-template-content"
 									value={content}
 									onChange={e => setContent(e.target.value)}
-									rows={18}
 									disabled={busy}
-									placeholder="Enter the statement, then place dynamic fields where they belong."
-									className="min-h-72 resize-y font-mono text-[13px] leading-relaxed"
+									placeholders={[...PREFILLED_ATTESTATION_PLACEHOLDERS, ...customPlaceholders]}
+									onSelectionChange={range => {
+										selectionRef.current = range
+									}}
 								/>
-								<div className="flex flex-wrap gap-1.5 pt-1">
-									{usedTokens.map(token => (
-										<Badge key={token} variant="secondary" className="font-mono text-[10px]">
-											{token}
-										</Badge>
-									))}
-								</div>
 							</div>
 
 							<aside className="border-border bg-muted/20 min-w-0 space-y-4 rounded-lg border p-3">
@@ -535,10 +531,145 @@ function PlaceholderButton({
 			<span className="bg-primary/10 text-primary mt-0.5 size-2 shrink-0 rounded-full" />
 			<span className="min-w-0">
 				<span className="block truncate text-xs font-medium">{placeholder.label}</span>
-				<span className="text-muted-foreground block truncate font-mono text-[10px]">
-					{placeholder.token}
+				<span className="text-muted-foreground block truncate text-[10px]">
+					Click to insert at cursor
 				</span>
 			</span>
 		</button>
 	)
 }
+
+const TOKEN_PATTERN = /\{\{[A-Z0-9_]+\}\}/g
+
+function escapeEditorText(value: string): string {
+	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
+function createPlaceholderChip(placeholder: AttestationPlaceholder): HTMLSpanElement {
+	const chip = document.createElement("span")
+	chip.contentEditable = "false"
+	chip.dataset.attestationToken = placeholder.token
+	chip.className =
+		"mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary"
+	chip.textContent = placeholder.label
+	const remove = document.createElement("button")
+	remove.type = "button"
+	remove.dataset.attestationRemove = "true"
+	remove.className =
+		"ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary"
+	remove.setAttribute("aria-label", `Remove ${placeholder.label}`)
+	remove.textContent = "×"
+	chip.append(remove)
+	return chip
+}
+
+function editorHtml(value: string, placeholders: AttestationPlaceholder[]): string {
+	const byToken = new Map(placeholders.map(placeholder => [placeholder.token, placeholder]))
+	let cursor = 0
+	return value
+		.replace(TOKEN_PATTERN, token => {
+			const placeholder = byToken.get(token) ?? customPlaceholderFromToken(token)
+			if (!placeholder) return escapeEditorText(token)
+			const before = escapeEditorText(value.slice(cursor, value.indexOf(token, cursor)))
+			cursor = value.indexOf(token, cursor) + token.length
+			return `${before}<span contenteditable="false" data-attestation-token="${token}" class="mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary">${escapeEditorText(placeholder.label)}<button type="button" data-attestation-remove="true" class="ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary" aria-label="Remove ${escapeEditorText(placeholder.label)}">×</button></span>`
+		})
+		.concat(escapeEditorText(value.slice(cursor)))
+}
+
+function serializeAttestationEditor(editor: HTMLDivElement): string {
+	let value = ""
+	function visit(node: Node) {
+		if (node.nodeType === Node.TEXT_NODE) {
+			value += node.textContent ?? ""
+			return
+		}
+		if (!(node instanceof HTMLElement)) return
+		const token = node.dataset.attestationToken
+		if (token) {
+			value += token
+			return
+		}
+		node.childNodes.forEach(visit)
+	}
+	editor.childNodes.forEach(visit)
+	return value
+}
+
+const AttestationRichTextEditor = React.forwardRef<
+	HTMLDivElement,
+	{
+		id: string
+		value: string
+		onChange: (event: { target: { value: string } }) => void
+		disabled: boolean
+		placeholders: AttestationPlaceholder[]
+		onSelectionChange: (range: Range) => void
+	}
+>(function AttestationRichTextEditor(
+	{ id, value, onChange, disabled, placeholders, onSelectionChange },
+	ref
+) {
+	const innerRef = React.useRef<HTMLDivElement | null>(null)
+	const setRef = React.useCallback(
+		(node: HTMLDivElement | null) => {
+			innerRef.current = node
+			if (typeof ref === "function") ref(node)
+			else if (ref) ref.current = node
+		},
+		[ref]
+	)
+	const lastValue = React.useRef(value)
+
+	React.useEffect(() => {
+		const editor = innerRef.current
+		if (!editor || lastValue.current === value) return
+		if (document.activeElement !== editor) editor.innerHTML = editorHtml(value, placeholders)
+		lastValue.current = value
+	}, [placeholders, value])
+
+	function rememberSelection() {
+		const editor = innerRef.current
+		const selection = window.getSelection()
+		if (!editor || !selection?.rangeCount) return
+		const range = selection.getRangeAt(0)
+		if (!editor.contains(range.commonAncestorContainer)) return
+		onSelectionChange(range.cloneRange())
+	}
+
+	return (
+		<div
+			ref={setRef}
+			id={id}
+			contentEditable={!disabled}
+			onInput={event => {
+				const next = serializeAttestationEditor(event.currentTarget)
+				lastValue.current = next
+				onChange({ target: { value: next } })
+			}}
+			onKeyUp={rememberSelection}
+			onMouseUp={rememberSelection}
+			onClick={event => {
+				if ((event.target as HTMLElement).dataset.attestationRemove) {
+					event.preventDefault()
+					;(event.target as HTMLElement).closest("[data-attestation-token]")?.remove()
+					const editor = innerRef.current
+					if (editor) {
+						const next = serializeAttestationEditor(editor)
+						lastValue.current = next
+						onChange({ target: { value: next } })
+					}
+				}
+			}}
+			onBlur={rememberSelection}
+			dangerouslySetInnerHTML={{ __html: editorHtml(value, placeholders) }}
+			className={cn(
+				"border-input bg-background focus-visible:ring-ring min-h-72 w-full rounded-md border px-3 py-2 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2",
+				disabled && "cursor-not-allowed opacity-50"
+			)}
+			role="textbox"
+			aria-multiline="true"
+			data-placeholder="Enter the statement, then place dynamic fields where they belong."
+		/>
+	)
+})

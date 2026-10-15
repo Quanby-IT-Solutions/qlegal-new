@@ -239,11 +239,6 @@ function acknowledgmentCertificateTextFor(args: {
 			: ""
 
 	return [
-		"ACKNOWLEDGMENT BY ELECTRONIC MEANS",
-		args.signingMode === "live" ? "(FOR SIGNING)" : "(PRE-SIGNED)",
-		"",
-		"ACKNOWLEDGMENT",
-		"",
 		args.signerCount === "multiple" ? multipleOpening : individualOpening,
 		"",
 		args.signerCount === "multiple" ? multipleAppearance : appearance,
