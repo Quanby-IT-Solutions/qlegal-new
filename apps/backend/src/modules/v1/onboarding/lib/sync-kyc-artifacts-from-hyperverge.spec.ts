@@ -119,6 +119,7 @@ describe("syncKycArtifactsFromHyperverge", () => {
 		expect(kycLogs.getKycLogs).toHaveBeenCalledWith("hv-1", {
 			fresh: false,
 			needsImageUrls: true,
+			requireModules: true,
 		})
 		expect(files.uploadKycImageBuffer).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -182,7 +183,7 @@ describe("syncKycArtifactsFromHyperverge", () => {
 		)
 	})
 
-	it("reads settled Results once and counts the miss instead of retrying", async () => {
+	it("reads settled Results once and gives up, since they will never gain artifacts", async () => {
 		mockDb.select.mockReturnValueOnce(
 			chainSelect([
 				{
@@ -208,8 +209,10 @@ describe("syncKycArtifactsFromHyperverge", () => {
 		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
 		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
 		const patch = setCall.mock.calls[0]?.[0] as { rawResponseJson: Record<string, unknown> }
-		expect(patch.rawResponseJson).toMatchObject({ kycArtifactsAttempts: 1 })
-		expect(patch.rawResponseJson).not.toHaveProperty("kycArtifactsUnavailable")
+		expect(patch.rawResponseJson).toMatchObject({
+			kycArtifactsAttempts: 1,
+			kycArtifactsUnavailable: "no_artifacts_in_results",
+		})
 	})
 
 	it("gives up after the third miss so the backfill stops calling HyperVerge", async () => {
