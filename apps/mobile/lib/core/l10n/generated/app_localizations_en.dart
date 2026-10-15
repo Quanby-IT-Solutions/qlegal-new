@@ -2537,6 +2537,18 @@ class AppL10nEn extends AppL10n {
       'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.';
 
   @override
+  String get reqDocumentNeeded => 'Add a document to continue.';
+
+  @override
+  String get reqInstrumentNeeded => 'Choose the type of document to continue.';
+
+  @override
+  String get reqActNeeded => 'Choose a type of notarial act to continue.';
+
+  @override
+  String get reqModeNeeded => 'Choose a session mode to continue.';
+
+  @override
   String get reqModeNeededConsultation =>
       'Choose how you\'ll meet to continue.';
 
@@ -12127,6 +12139,21 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqModeIntro =>
       '«Šéļéçţ ĥôŵ ÿôû ŵáñţ ţĥé ñôţářîžáţîôñ ţô ĥáppéñ. Áváîļábîļîţÿ máÿ ðépéñð ôñ ÿôûř ðôçûméñţ ţÿpé áñð ţĥé ñôţářÿ\'š šçĥéðûļé. ng ang mga sa ay at ito para ng ang mga sa ay at»';
+
+  @override
+  String get reqDocumentNeeded => '«Áðð á ðôçûméñţ ţô çôñţîñûé. ng ang mga»';
+
+  @override
+  String get reqInstrumentNeeded =>
+      '«Çĥôôšé ţĥé ţÿpé ôf ðôçûméñţ ţô çôñţîñûé. ng ang mga sa ay»';
+
+  @override
+  String get reqActNeeded =>
+      '«Çĥôôšé á ţÿpé ôf ñôţářîáļ áçţ ţô çôñţîñûé. ng ang mga sa ay»';
+
+  @override
+  String get reqModeNeeded =>
+      '«Çĥôôšé á šéššîôñ môðé ţô çôñţîñûé. ng ang mga sa»';
 
   @override
   String get reqModeNeededConsultation =>

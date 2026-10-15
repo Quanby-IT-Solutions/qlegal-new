@@ -3243,6 +3243,22 @@
   "@reqModeIntro": {
     "description": "REQ-1 / FR-REQ-01 — the line beneath the session-mode heading, verbatim from the approved reference. Says availability is not guaranteed before the user picks, rather than after."
   },
+  "reqDocumentNeeded": "Add a document to continue.",
+  "@reqDocumentNeeded": {
+    "description": "UI pass 1015 finding 6 — why Continue is unavailable on the Add document step. It said what is missing; it used to repeat the intro card word for word."
+  },
+  "reqInstrumentNeeded": "Choose the type of document to continue.",
+  "@reqInstrumentNeeded": {
+    "description": "UI pass 1015 finding 6 — why Continue is unavailable once a document is added but its type is not chosen. It used to repeat the instruction above the choices."
+  },
+  "reqActNeeded": "Choose a type of notarial act to continue.",
+  "@reqActNeeded": {
+    "description": "UI pass 1015 finding 6 — why Continue is unavailable on the notarial act step. It used to repeat the step's intro."
+  },
+  "reqModeNeeded": "Choose a session mode to continue.",
+  "@reqModeNeeded": {
+    "description": "UI pass 1015 finding 6 — why Continue is unavailable on the session mode step of a notarisation. It used to repeat the step's intro."
+  },
   "reqModeNeededConsultation": "Choose how you'll meet to continue.",
   "@reqModeNeededConsultation": {
     "description": "CON-DEV-16 — why Continue is unavailable on the meeting step of a consultation. The notarisation reason ('how you want the notarization to happen') was shown on consultations."

@@ -104,8 +104,8 @@ class RequestDocumentStep extends StatelessWidget {
           disabledReason: complete
               ? null
               : draft.documents.isEmpty
-              ? l10n.docAddIntro
-              : l10n.reqInstrumentIntro,
+              ? l10n.reqDocumentNeeded
+              : l10n.reqInstrumentNeeded,
           analyticsAction: 'request_document_chosen',
         ),
       ),

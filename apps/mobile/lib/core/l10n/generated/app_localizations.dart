@@ -4296,6 +4296,30 @@ abstract class AppL10n {
   /// **'Select how you want the notarization to happen. Availability may depend on your document type and the notary\'s schedule.'**
   String get reqModeIntro;
 
+  /// UI pass 1015 finding 6 — why Continue is unavailable on the Add document step. It said what is missing; it used to repeat the intro card word for word.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a document to continue.'**
+  String get reqDocumentNeeded;
+
+  /// UI pass 1015 finding 6 — why Continue is unavailable once a document is added but its type is not chosen. It used to repeat the instruction above the choices.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the type of document to continue.'**
+  String get reqInstrumentNeeded;
+
+  /// UI pass 1015 finding 6 — why Continue is unavailable on the notarial act step. It used to repeat the step's intro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a type of notarial act to continue.'**
+  String get reqActNeeded;
+
+  /// UI pass 1015 finding 6 — why Continue is unavailable on the session mode step of a notarisation. It used to repeat the step's intro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a session mode to continue.'**
+  String get reqModeNeeded;
+
   /// CON-DEV-16 — why Continue is unavailable on the meeting step of a consultation. The notarisation reason ('how you want the notarization to happen') was shown on consultations.
   ///
   /// In en, this message translates to:

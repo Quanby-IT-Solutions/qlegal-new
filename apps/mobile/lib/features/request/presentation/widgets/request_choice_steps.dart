@@ -111,7 +111,9 @@ class _RequestActStepState extends State<RequestActStep> {
               onPressed: widget.selected == null ? null : widget.onContinue,
               // SF-08: unavailable until there is something to continue with, and it
               // says which.
-              disabledReason: widget.selected == null ? l10n.reqActIntro : null,
+              disabledReason: widget.selected == null
+                  ? l10n.reqActNeeded
+                  : null,
               analyticsAction: 'request_act_chosen',
             ),
           ],
@@ -285,7 +287,7 @@ class RequestModeStep extends StatelessWidget {
               disabledReason: selected == null
                   ? (purpose == AppointmentPurpose.consultation
                         ? l10n.reqModeNeededConsultation
-                        : l10n.reqModeIntro)
+                        : l10n.reqModeNeeded)
                   : null,
               analyticsAction: 'request_mode_chosen',
             ),
