@@ -208,7 +208,7 @@ export class PlatformModulesService {
 			.from(platformModuleFlags)
 			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
 			.limit(1)
-		return { enabled: row?.postpaidBillingEnabled ?? false }
+		return { enabled: row?.postpaidBillingEnabled ?? true }
 	}
 
 	async setPostpaidBilling(input: SetInput, actorUserId: string): Promise<StatusDto> {
