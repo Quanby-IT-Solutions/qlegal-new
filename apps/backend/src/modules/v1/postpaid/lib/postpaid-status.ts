@@ -1,11 +1,81 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 
-import { clientTokenWallets, enpProfiles } from "@repo/db/schema"
+import { clientTokenWallets, enpProfiles, postpaidStatements } from "@repo/db/schema"
+import type { PostpaidStatementStatus } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import {
+	isPostpaidBillingModuleEnabled,
+	loadPostpaidDefaultCreditLimitTokens,
+} from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 
-export type PostpaidWalletStatus = {
+/** Statements whose usage is still owed and so counts against the credit limit. */
+export const POSTPAID_UNPAID_STATEMENT_STATUSES: PostpaidStatementStatus[] = [
+	"pending_issue",
+	"issued",
+	"overdue",
+]
+
+/** Share of the credit limit at which the ENP is warned once. */
+export const POSTPAID_LIMIT_WARNING_RATIO = 0.8
+
+export type PostpaidHeadroom = {
+	creditLimitTokens: number
+	/** Unbilled usage plus unpaid statements. */
+	outstandingTokens: number
+	remainingTokens: number
+	nearLimit: boolean
+	atLimit: boolean
+}
+
+export function computePostpaidHeadroom(input: {
+	limit: number
+	unbilled: number
+	outstandingStatementTokens: number
+}): PostpaidHeadroom {
+	const creditLimitTokens = Math.max(0, Math.floor(input.limit))
+	const outstandingTokens =
+		Math.max(0, Math.floor(input.unbilled)) + Math.max(0, Math.floor(input.outstandingStatementTokens))
+	const remainingTokens = Math.max(0, creditLimitTokens - outstandingTokens)
+	return {
+		creditLimitTokens,
+		outstandingTokens,
+		remainingTokens,
+		nearLimit: outstandingTokens >= creditLimitTokens * POSTPAID_LIMIT_WARNING_RATIO,
+		atLimit: remainingTokens <= 0,
+	}
+}
+
+export function postpaidLimitReachedMessage(
+	headroom: Pick<PostpaidHeadroom, "creditLimitTokens" | "remainingTokens">
+): string {
+	const remaining = headroom.remainingTokens
+	return `This would pass your postpaid limit of ${headroom.creditLimitTokens} Qredits (${remaining} Qredit${remaining === 1 ? "" : "s"} left). Request a reload on Profile or pay your open statement, then try again.`
+}
+
+/** Sum of `usageTokens` on the wallet's statements that are not yet paid. */
+export async function loadUnpaidStatementTokens(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- db or drizzle tx
+	executor: any,
+	userId: string,
+	workspaceSubOrgId: string
+): Promise<number> {
+	const [row] = await executor
+		.select({
+			tokens: sql<number>`coalesce(sum(${postpaidStatements.usageTokens}), 0)::int`,
+		})
+		.from(postpaidStatements)
+		.where(
+			and(
+				eq(postpaidStatements.userId, userId),
+				eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId),
+				inArray(postpaidStatements.status, POSTPAID_UNPAID_STATEMENT_STATUSES)
+			)
+		)
+	return Number(row?.tokens) || 0
+}
+
+export type PostpaidWalletStatus = PostpaidHeadroom & {
 	moduleEnabled: boolean
 	isEnp: boolean
 	suspended: boolean
@@ -13,6 +83,9 @@ export type PostpaidWalletStatus = {
 	active: boolean
 	unbilledTokens: number
 	suspendedAt: Date | null
+	/** True when the wallet has its own limit instead of the platform default. */
+	hasCustomLimit: boolean
+	limitWarnedAt: Date | null
 }
 
 export function resolvePostpaidActive(input: {
@@ -27,8 +100,10 @@ export async function loadPostpaidWalletStatus(
 	userId: string,
 	workspaceSubOrgId: string
 ): Promise<PostpaidWalletStatus> {
-	const [moduleEnabled, [enp], [wallet]] = await Promise.all([
+	const [moduleEnabled, defaultLimit, statementTokens, [enp], [wallet]] = await Promise.all([
 		isPostpaidBillingModuleEnabled(),
+		loadPostpaidDefaultCreditLimitTokens(),
+		loadUnpaidStatementTokens(db, userId, workspaceSubOrgId),
 		(async () =>
 			db
 				.select({ userId: enpProfiles.userId })
@@ -40,6 +115,8 @@ export async function loadPostpaidWalletStatus(
 				.select({
 					postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
 					postpaidSuspendedAt: clientTokenWallets.postpaidSuspendedAt,
+					postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
+					postpaidLimitWarnedAt: clientTokenWallets.postpaidLimitWarnedAt,
 				})
 				.from(clientTokenWallets)
 				.where(
@@ -52,13 +129,22 @@ export async function loadPostpaidWalletStatus(
 	])
 	const isEnp = Boolean(enp)
 	const suspendedAt = wallet?.postpaidSuspendedAt ?? null
+	const unbilledTokens = wallet?.postpaidUnbilledTokens ?? 0
+	const customLimit = wallet?.postpaidCreditLimitTokens ?? null
 	return {
 		moduleEnabled,
 		isEnp,
 		suspended: Boolean(suspendedAt),
 		active: resolvePostpaidActive({ moduleEnabled, isEnp, suspendedAt }),
-		unbilledTokens: wallet?.postpaidUnbilledTokens ?? 0,
+		unbilledTokens,
 		suspendedAt,
+		hasCustomLimit: customLimit !== null,
+		limitWarnedAt: wallet?.postpaidLimitWarnedAt ?? null,
+		...computePostpaidHeadroom({
+			limit: customLimit ?? defaultLimit,
+			unbilled: unbilledTokens,
+			outstandingStatementTokens: statementTokens,
+		}),
 	}
 }
 

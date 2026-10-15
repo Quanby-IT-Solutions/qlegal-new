@@ -1,25 +1,7 @@
+import { qreditChargeLabel } from "@/modules/v1/tokens/lib/qredit-charge-summary"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 
-const CHARGE_LABELS: Record<string, string> = {
-	session_fee: "Session fee",
-	session_liveness: "Liveness check",
-	session_documents: "Session documents",
-	session_livekit: "Video session",
-	session_kyc: "Session KYC",
-	session_time: "Session time",
-	kyc: "KYC",
-	ren_reschedule: "REN reschedule",
-	storage_upgrade: "Storage upgrade",
-	quote_apply: "Quote",
-	hearing_apply: "Commission hearing",
-}
-
-export function postpaidChargeLabel(entryType: string): string {
-	return (
-		CHARGE_LABELS[entryType] ??
-		entryType.replaceAll("_", " ").replace(/^\w/, c => c.toUpperCase())
-	)
-}
+export const postpaidChargeLabel = qreditChargeLabel
 
 /** Per-charge-type subtotals, largest first. */
 export function summarizePostpaidUsage(
