@@ -347,11 +347,23 @@ export function ClientActivityBento({
 									showSupportLink={false}
 								/>
 							) : (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can book notaries and use secure messaging across QLegal."
-										: "Complete liveness check and upload a valid government ID to book sessions and message your notary."}
-								</p>
+								profile.identityStatus === "verified" ? (
+									<div className="space-y-1.5">
+										<p className="text-foreground text-sm font-semibold">
+											Your Identity Is Verified!
+										</p>
+										<p className="text-muted-foreground text-sm leading-relaxed">
+											You can now book accredited Electronic Notaries Public (ENPs) for notarization
+											and consult lawyers for professional advice. Enjoy secure messaging and
+											convenient access to legal services all in one place with QLegal.
+										</p>
+									</div>
+								) : (
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										Complete liveness check and upload a valid government ID to book sessions and
+										message your notary.
+									</p>
+								)
 							)}
 							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
 								{identitySteps(profile).map(step => (
