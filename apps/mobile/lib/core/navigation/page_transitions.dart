@@ -135,11 +135,20 @@ abstract final class QPage {
     required WidgetBuilder builder,
     bool fullscreenDialog = false,
   }) {
-    Widget page(BuildContext context) => QTapScopeHost(
-      // The router's delegate, as the routed pages pass: a screen whose gate is held by
-      // an abandoned future is released once the user has moved on.
-      navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
-      child: Builder(builder: builder),
+    // **Opaque, exactly as [hierarchical] is** (`WN-103`). Screens here are deliberately
+    // transparent `Material`s, so one pushed over another shows it straight through: the
+    // list's filter chips, its rows and the navigation bar were all visible through a
+    // document preview, and the blend reads as the arriving screen lagging rather than
+    // the two screens being legitimately on top of each other. The animation was never
+    // the problem — the same conclusion `_opaque` was written for, missed here because
+    // this helper was added later.
+    Widget page(BuildContext context) => _opaque(
+      QTapScopeHost(
+        // The router's delegate, as the routed pages pass: a screen whose gate is held by
+        // an abandoned future is released once the user has moved on.
+        navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
+        child: Builder(builder: builder),
+      ),
     );
 
     // SF-31 asks for the translation to be replaced by a fade, exactly as `hierarchical`

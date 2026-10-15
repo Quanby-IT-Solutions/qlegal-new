@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/navigation/page_transitions.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 
 /// A screen pushed with `Navigator.push` arrives like every routed screen does.
 ///
@@ -73,5 +74,55 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('pushed'), findsOneWidget);
+  });
+
+  testWidgets('the arriving screen hides the one underneath', (
+    WidgetTester tester,
+  ) async {
+    // `WN-103`, reached a second time by a different route. Screens here are transparent
+    // `Material`s, so a pushed one without a surface of its own shows the screen below
+    // straight through — the Requests list's filter chips, its rows and the navigation
+    // bar were all legible through a document preview, which reads as the arriving
+    // screen lagging rather than as two screens genuinely on top of each other.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Column(
+              children: <Widget>[
+                const Text('underneath'),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    QPage.imperative<void>(
+                      // A transparent screen, as every screen in this app is.
+                      builder: (BuildContext _) => const Material(
+                        type: MaterialType.transparency,
+                        child: Text('pushed'),
+                      ),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final ColoredBox surface = tester.widget<ColoredBox>(
+      find
+          .ancestor(of: find.text('pushed'), matching: find.byType(ColoredBox))
+          .first,
+    );
+    expect(
+      surface.color.a,
+      1.0,
+      reason: 'a route pushed over another must hide it, not tint it',
+    );
   });
 }
