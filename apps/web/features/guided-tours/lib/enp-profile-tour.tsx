@@ -62,8 +62,9 @@ export const enpProfileTour: Tour = {
 		{
 			...fieldStepOptions,
 			icon: tourIcon.calendar,
-			title: "Roll date",
-			content: "The date you were admitted to the Bar and signed the Roll of Attorneys.",
+			title: "Commission start date",
+			content:
+				"The date your current notarial commission began. This date is used for your Electronic Notarial Book (ENB).",
 			selector: `#${tourAnchors.profileNcRollDate}`,
 		},
 		{
