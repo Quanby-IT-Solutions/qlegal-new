@@ -1468,9 +1468,9 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
                 onRefresh: _load,
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageGutter,
                     AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.md,
+                    AppLayout.pageGutter,
                     AppSpacing.xxl,
                   ),
                   physics: const AlwaysScrollableScrollPhysics(),

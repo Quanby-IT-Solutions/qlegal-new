@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/features/enp/data/enp_dashboard.dart';
@@ -64,6 +66,11 @@ void main() {
 
   Future<void> expectClientHeader(WidgetTester tester) async {
     expect(find.byType(QScreenHeader), findsOneWidget);
+    // The page gutter every other tab uses (24 dp), not the old 16.
+    expect(
+      tester.getTopLeft(find.byType(QScreenHeader)).dx,
+      AppLayout.pageGutter,
+    );
     // Initials, not the generic person glyph, and no second header.
     expect(find.text('ET'), findsOneWidget);
     expect(find.byIcon(Icons.account_circle), findsNothing);
@@ -71,6 +78,33 @@ void main() {
     await tester.tap(find.text('ET'));
     await tester.pumpAndSettle();
     expect(find.text('SETTINGS PAGE'), findsOneWidget);
+  }
+
+  /// What a screen reader receives for the header: the avatar must be its own node,
+  /// labelled "Your profile", not folded into the logo's node (UI pass 1015 finding 2).
+  void expectAvatarIsOwnNode(WidgetTester tester) {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final List<String> labels = <String>[];
+    void walk(SemanticsNode n) {
+      if (!n.isMergedIntoParent) labels.add(n.getSemanticsData().label);
+      n.visitChildren((SemanticsNode c) {
+        walk(c);
+        return true;
+      });
+    }
+
+    walk(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    final Iterable<String> profile = labels.where(
+      (String l) => l.contains('Your profile'),
+    );
+    expect(profile, hasLength(1), reason: 'nodes: $labels');
+    expect(profile.single, 'Your profile', reason: 'nodes: $labels');
+    expect(
+      labels.where((String l) => l.contains('NotarioPH')),
+      isNotEmpty,
+      reason: 'nodes: $labels',
+    );
+    handle.dispose();
   }
 
   testWidgets(
@@ -91,6 +125,7 @@ void main() {
       await mount(tester, const EnpDashboardScreen(profile: enp), <Override>[
         enpDashboardProvider.overrideWith((Ref ref) async => data),
       ]);
+      expectAvatarIsOwnNode(tester);
       await expectClientHeader(tester);
     },
   );
@@ -128,6 +163,7 @@ void main() {
         EnpAppointmentsClient(dio),
       ),
     ]);
+    expectAvatarIsOwnNode(tester);
     await expectClientHeader(tester);
   });
 }
