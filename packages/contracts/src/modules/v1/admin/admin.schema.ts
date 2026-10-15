@@ -192,6 +192,8 @@ export const AdminIdentityAuditSchema = z.object({
 	reviewerNotes: z.string().nullable(),
 	/** HyperVerge reported a reviewer decision that has not been synced to the user yet. */
 	hvDecisionReady: z.boolean(),
+	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
+	kycArtifactsMissing: z.boolean(),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -199,7 +201,13 @@ export const AdminSyncIdentityAuditSchema = z.object({
 })
 
 export const AdminSyncIdentityAuditResultSchema = z.object({
-	result: z.enum(["applied", "still_review", "not_found"]),
+	result: z.enum([
+		"applied",
+		"still_review",
+		"not_found",
+		"artifacts_synced",
+		"artifacts_unavailable",
+	]),
 	status: z.string().optional(),
 })
 

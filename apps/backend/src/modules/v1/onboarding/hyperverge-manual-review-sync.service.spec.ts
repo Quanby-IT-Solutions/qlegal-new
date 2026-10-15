@@ -8,7 +8,9 @@ import {
 import {
 	hvManualDecisionReady,
 	HypervergeManualReviewSyncService,
+	kycArtifactsMissing,
 } from "./hyperverge-manual-review-sync.service"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 
 jest.mock("@/config/env.config", () => ({ env: {} }))
 
@@ -35,6 +37,15 @@ jest.mock("./hyperverge-webhook.service", () => ({
 jest.mock("@/common/rate-limit/sliding-window-rate-limit.service", () => ({
 	__esModule: true,
 	SlidingWindowRateLimitService: class SlidingWindowRateLimitService {},
+}))
+
+jest.mock("@/modules/v1/files/files.service", () => ({
+	__esModule: true,
+	FilesService: class FilesService {},
+}))
+
+jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
+	syncKycArtifactsFromHyperverge: jest.fn(),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -82,7 +93,8 @@ describe("HypervergeManualReviewSyncService", () => {
 		service = new HypervergeManualReviewSyncService(
 			{ getKycLogs } as never,
 			{ handleVerifiedJsonPayload } as never,
-			{ check: rateLimitCheck } as never
+			{ check: rateLimitCheck } as never,
+			{} as never
 		)
 		mockTxn()
 	})
@@ -103,6 +115,7 @@ describe("HypervergeManualReviewSyncService", () => {
 			recheckReview: true,
 			requireModules: true,
 			storeAsDefault: true,
+			needsImageUrls: false,
 		})
 		expect(handleVerifiedJsonPayload).toHaveBeenCalledWith(
 			{
@@ -165,8 +178,8 @@ describe("HypervergeManualReviewSyncService", () => {
 		expect(getKycLogs).not.toHaveBeenCalled()
 	})
 
-	it("refuses cases that are not awaiting review", async () => {
-		mockTxn({ status: "success" })
+	it("refuses approved cases that already have their ID images", async () => {
+		mockTxn({ status: "success", idImageFileId: "file-1", ocrJson: { modules: [] } })
 
 		await expect(service.syncFromHyperverge("txn-1", "admin-1")).rejects.toMatchObject({
 			code: "BAD_REQUEST",
@@ -189,12 +202,73 @@ describe("HypervergeManualReviewSyncService", () => {
 		})
 	})
 
+	it("fetches missing ID images for an approved case with one Link KYC read", async () => {
+		mockTxn({ status: "success", idImageFileId: null, ocrJson: null })
+		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+		jest.mocked(syncKycArtifactsFromHyperverge).mockResolvedValue({ synced: true })
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "artifacts_synced",
+		})
+		expect(getKycLogs).toHaveBeenCalledTimes(1)
+		expect(getKycLogs).toHaveBeenCalledWith("hv-1", {
+			fresh: true,
+			recheckReview: true,
+			requireModules: true,
+			storeAsDefault: true,
+			needsImageUrls: true,
+		})
+		expect(syncKycArtifactsFromHyperverge).toHaveBeenCalledWith(expect.anything(), {
+			txnId: "txn-1",
+			userId: "u1",
+			hvTransactionId: "hv-1",
+		})
+		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
+		expect(auditRows[0]).toMatchObject({ eventType: "admin_hyperverge_artifacts_synced" })
+	})
+
+	it("reports when HyperVerge has no ID images for an approved case", async () => {
+		mockTxn({ status: "success", idImageFileId: null, ocrJson: null })
+		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+		jest.mocked(syncKycArtifactsFromHyperverge).mockResolvedValue({ synced: false })
+
+		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
+			result: "artifacts_unavailable",
+		})
+	})
+
 	it("refuses liveness transactions", async () => {
 		mockTxn({ rawResponseJson: { workflowKind: "liveness" } })
 
 		await expect(service.syncFromHyperverge("txn-1", "admin-1")).rejects.toMatchObject({
 			code: "BAD_REQUEST",
 		})
+	})
+})
+
+describe("kycArtifactsMissing", () => {
+	const base = {
+		status: "success",
+		hvTransactionId: "hv-1",
+		idImageFileId: null,
+		ocrJson: null,
+		rawResponseJson: { workflowKind: "onboarding" },
+	}
+
+	it("flags approved onboarding KYC without saved ID images or OCR", () => {
+		expect(kycArtifactsMissing(base)).toBe(true)
+		expect(kycArtifactsMissing({ ...base, idImageFileId: "f", ocrJson: { modules: [] } })).toBe(false)
+	})
+
+	it("ignores undecided, liveness and not-found transactions", () => {
+		expect(kycArtifactsMissing({ ...base, status: "needs_review" })).toBe(false)
+		expect(kycArtifactsMissing({ ...base, rawResponseJson: { workflowKind: "liveness" } })).toBe(false)
+		expect(
+			kycArtifactsMissing({
+				...base,
+				rawResponseJson: { workflowKind: "onboarding", lastReconcileSkip: "transaction_not_found" },
+			})
+		).toBe(false)
 	})
 })
 
