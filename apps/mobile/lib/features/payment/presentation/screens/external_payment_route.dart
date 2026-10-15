@@ -74,6 +74,9 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
   ExternalProofPhase _phase = ExternalProofPhase.idle;
   ChosenDocument? _file;
 
+  /// [_file] came from the photo library or the camera rather than the file picker.
+  bool _fileIsPhoto = false;
+
   /// The id of the upload that already succeeded for [_file], kept so a failed second step
   /// is retried without sending the receipt again.
   String? _uploadedId;
@@ -132,13 +135,18 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
     if (mounted) setState(() => _checking = false);
   }
 
-  Future<void> _pick(DocumentSource source) =>
-      _take(() => ref.read(externalProofPickerProvider).choose(source));
+  Future<void> _pick(DocumentSource source) => _take(
+    () => ref.read(externalProofPickerProvider).choose(source),
+    isPhoto: source == DocumentSource.photos,
+  );
 
   Future<void> _pickFromLibrary() =>
-      _take(ref.read(externalProofLibraryPickerProvider));
+      _take(ref.read(externalProofLibraryPickerProvider), isPhoto: true);
 
-  Future<void> _take(Future<DocumentChoice> Function() choose) async {
+  Future<void> _take(
+    Future<DocumentChoice> Function() choose, {
+    required bool isPhoto,
+  }) async {
     final AppL10n l10n = context.l10n;
     final DocumentChoice choice = await choose();
     if (!mounted) return;
@@ -158,6 +166,7 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
             _fileError = l10n.payExtErrorFileTooLarge;
           } else {
             _file = choice;
+            _fileIsPhoto = isPhoto;
             _fileError = null;
           }
         });
@@ -332,6 +341,7 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
                           unawaited(_pick(source)),
                       onPickFromLibrary: () => unawaited(_pickFromLibrary()),
                       chosenFileName: _file?.displayName,
+                      chosenIsPhoto: _fileIsPhoto,
                       referenceError: _referenceError,
                       fileError: _fileError,
                     ),

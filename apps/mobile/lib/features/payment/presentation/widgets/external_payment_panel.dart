@@ -33,6 +33,7 @@ class ExternalPaymentPanel extends StatelessWidget {
     required this.onPickFile,
     this.onPickFromLibrary,
     this.chosenFileName,
+    this.chosenIsPhoto = false,
     this.referenceError,
     this.fileError,
   });
@@ -52,6 +53,11 @@ class ExternalPaymentPanel extends StatelessWidget {
   /// Picks a screenshot from the photo library. Null hides the option.
   final VoidCallback? onPickFromLibrary;
   final String? chosenFileName;
+
+  /// The file came from the photo library or the camera, whose names are the picker's
+  /// own (`image_picker_<uuid>.png` on iOS, a media number like `35.jpg` on Android) and
+  /// mean nothing to the person who chose it.
+  final bool chosenIsPhoto;
   final String? referenceError;
   final String? fileError;
 
@@ -169,7 +175,7 @@ class ExternalPaymentPanel extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         if (chosenFileName != null) ...<Widget>[
           QWordSafeText(
-            _isPickerTempName(chosenFileName!)
+            chosenIsPhoto || _isPickerTempName(chosenFileName!)
                 ? l10n.payExtPhotoChosen
                 : l10n.payExtFileChosen(chosenFileName!),
             style: theme.textTheme.titleSmall,

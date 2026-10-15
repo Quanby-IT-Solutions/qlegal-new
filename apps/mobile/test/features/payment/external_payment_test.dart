@@ -446,7 +446,30 @@ void main() {
       expect(find.text(l10n.payExtChoosePhoto), findsOneWidget);
       await tapVisible(tester, const Key('external-payment-choose-photo'));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.payExtFileChosen('gcash.jpg')), findsOneWidget);
+      // A library pick reads as a photo whatever its name: the picker's names mean
+      // nothing to the person (walk 2026-10-15).
+      expect(find.text(l10n.payExtPhotoChosen), findsOneWidget);
+    });
+
+    testWidgets('an Android photo-picker name (a media number) reads as Photo '
+        'attached', (WidgetTester tester) async {
+      // Walk 2026-10-15: the Android picker returned "35.jpg", which neither the
+      // image_picker prefix nor the raw-id check caught.
+      await pump(
+        tester,
+        status: payment(external: external()),
+        libraryChoice: const ChosenDocument(
+          path: '/tmp/35.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 4096,
+          displayName: '35.jpg',
+        ),
+      );
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      await tapVisible(tester, const Key('external-payment-choose-photo'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.payExtPhotoChosen), findsOneWidget);
+      expect(find.textContaining('35.jpg'), findsNothing);
     });
 
     testWidgets('a picker temp file name reads as Photo attached', (
