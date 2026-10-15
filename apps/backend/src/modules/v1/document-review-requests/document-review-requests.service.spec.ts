@@ -104,4 +104,18 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 		expect(applyFn).toContain("before approving this upload")
 	})
+
+	/** The meeting place is part of an in-person quote, and the notary gets it back next time. */
+	it("requires and remembers the meeting address on an in-person notarization quote", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+
+		expect(sendQuote).toContain('row.sessionMode === "in_person" && !meetingAddress')
+		expect(sendQuote).toContain("Add the meeting address for this in-person session")
+		expect(sendQuote).toContain("quoteMeetingAddress: meetingAddress || null")
+		expect(sendQuote).toContain("rememberEnpMeetingAddress(")
+		expect(source).toContain("location: row.quoteMeetingAddress ?? null")
+	})
 })
