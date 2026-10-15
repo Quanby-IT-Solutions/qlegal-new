@@ -19,8 +19,9 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
-	useAppointmentEdstDocumentsQuery,
-	useUpdateAppointmentDocumentEdstMutation,
+	useEdstDocumentsQuery,
+	useUpdateEdstDocumentMutation,
+	type EdstDocumentsSource,
 } from "@/features/edst/api/edst.hooks"
 
 /** BIR portal times are Philippine time; the certificate prints them as UTC+8. */
@@ -49,17 +50,19 @@ function documentLabel(doc: AppointmentEdstDocument, index: number): string {
 }
 
 function EdstReceiptForm({
-	appointmentId,
+	source,
+	ownerId,
 	doc,
 	label,
 	editable,
 }: {
-	appointmentId: string
+	source: EdstDocumentsSource
+	ownerId: string
 	doc: AppointmentEdstDocument
 	label: string
 	editable: boolean
 }) {
-	const updateMut = useUpdateAppointmentDocumentEdstMutation()
+	const updateMut = useUpdateEdstDocumentMutation(source)
 	const initialPaidAt = toManilaParts(doc.paidAt)
 	const [amount, setAmount] = React.useState(String(doc.amountPhp ?? doc.quotedAmountPhp))
 	const [transactionNo, setTransactionNo] = React.useState(doc.transactionNo ?? "")
@@ -79,7 +82,7 @@ function EdstReceiptForm({
 		if (!canSave) return
 		try {
 			await updateMut.mutateAsync({
-				id: appointmentId,
+				id: ownerId,
 				fileObjectId: doc.fileObjectId,
 				transactionNo: transactionNo.trim(),
 				paidAt: `${paidAt.date}T${paidAt.time}:00+08:00`,
@@ -165,8 +168,8 @@ function EdstReceiptForm({
 }
 
 /** ENP enters BIR eDST receipt details after the client pays; printed on the notarial certificate. */
-export function AppointmentEdstDetailsCard({ appointmentId }: { appointmentId: string }) {
-	const edstQ = useAppointmentEdstDocumentsQuery(appointmentId, true)
+export function EdstDetailsCard({ source, id }: { source: EdstDocumentsSource; id: string }) {
+	const edstQ = useEdstDocumentsQuery(source, id)
 	const documents = edstQ.data?.documents ?? []
 	if (!documents.length) return null
 
@@ -190,7 +193,8 @@ export function AppointmentEdstDetailsCard({ appointmentId }: { appointmentId: s
 				{documents.map((doc, index) => (
 					<EdstReceiptForm
 						key={`${doc.fileObjectId}:${doc.transactionNo ?? ""}:${doc.paidAt ?? ""}:${doc.amountPhp ?? ""}`}
-						appointmentId={appointmentId}
+						source={source}
+						ownerId={id}
 						doc={doc}
 						label={documentLabel(doc, index)}
 						editable={editable}

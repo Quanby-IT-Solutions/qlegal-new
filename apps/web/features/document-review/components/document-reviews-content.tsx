@@ -71,6 +71,7 @@ import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
 import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { EnpUploadForClientDialog } from "./enp-upload-for-client-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
@@ -467,6 +468,7 @@ export function DocumentReviewsContent({
 					</div>
 					<div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
 						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
+						{isEnp && !consultationsOnly ? <EnpUploadForClientDialog /> : null}
 						<div className="hidden sm:block">
 							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
 						</div>

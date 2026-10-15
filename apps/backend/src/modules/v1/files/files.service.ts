@@ -33,6 +33,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -370,6 +371,27 @@ export class FilesService {
 		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
 		return this.uploadAppointmentAttachmentForNotary({
 			notaryUserId: args.notaryUserId,
+			userId: args.clientUserId,
+			file: args.file,
+		})
+	}
+
+	/**
+	 * ENP uploads an already-prepared document for one of their clients. Ownership is
+	 * attributed to the client so the review files pass the client attachment checks.
+	 */
+	async uploadAppointmentAttachmentForClientByEnp(args: {
+		enpUserId: string
+		clientUserId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		if (!(await enpCanUploadForClient(args.enpUserId, args.clientUserId))) {
+			throw new BadRequestException(
+				"You can only upload for clients you have worked with or clients of your firm"
+			)
+		}
+		return this.uploadAppointmentAttachmentForNotary({
+			notaryUserId: args.enpUserId,
 			userId: args.clientUserId,
 			file: args.file,
 		})
