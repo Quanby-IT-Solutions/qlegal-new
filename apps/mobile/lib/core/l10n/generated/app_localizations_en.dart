@@ -11715,12 +11715,12 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String reqQuoteWhenLine(String time) {
-    return '«Šçĥéðûļéð fôř $time ng ang mga»';
+    return '«Šçĥéðûļéð fôř $time ng ang»';
   }
 
   @override
   String reqQuoteAcceptedVideoAt(String time) {
-    return '«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ îš šéţ fôř $time. Wé\'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para»';
+    return '«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ îš šéţ fôř $time. Ŵé\'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para»';
   }
 
   @override
@@ -13432,7 +13432,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidNotaryDroppedBody =>
-      '«Šţáÿ ĥéřé. Ţĥéÿ máÿ řéĵôîñ. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito para ng»';
+      '«Šţáÿ ĥéřé. Ţĥéÿ máÿ řéĵôîñ. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito»';
 
   @override
   String get vidReconnectFailedTitle =>
@@ -19279,7 +19279,7 @@ class AppL10nEnXa extends AppL10nEn {
   }
 
   @override
-  String get payExtPhotoChosen => '«Þĥôţô áţţáçĥéð ng ang mga»';
+  String get payExtPhotoChosen => '«Pĥôţô áţţáçĥéð ng ang»';
 
   @override
   String get payExtSubmit => '«Šûbmîţ přôôf ôf páÿméñţ ng ang mga»';
