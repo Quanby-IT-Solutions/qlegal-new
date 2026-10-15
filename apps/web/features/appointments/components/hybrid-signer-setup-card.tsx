@@ -160,7 +160,7 @@ export function HybridSignerSetupCard({
 	return (
 		<div className="space-y-3 sm:col-span-2">
 			<div className="space-y-1">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 					Signer setup
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
@@ -256,7 +256,9 @@ export function HybridSignerSetupCard({
 				</div>
 			) : (
 				<p className="text-muted-foreground text-xs">
-					Signer setup is locked because the session has started.
+					{setup.locked
+						? "Signer setup is locked because the notary finished plotting signatures."
+						: "Signer setup is locked because the session has started."}
 				</p>
 			)}
 		</div>

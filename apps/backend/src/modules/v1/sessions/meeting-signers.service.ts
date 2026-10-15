@@ -68,6 +68,7 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { docusignEmbeddedReturnUrl, env, usesDocusignForLiveSigning } from "@/config/env.config"
+import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -92,7 +93,6 @@ import {
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { canPrepareMeetingSigning } from "@/modules/v1/sessions/lib/can-prepare-meeting-signing"
 import { getMeetingClientKycIdForEnp } from "@/modules/v1/sessions/lib/meeting-client-kyc-id"
 import { getMeetingEnpKycIdForParticipant } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
@@ -2556,6 +2556,17 @@ export class MeetingSignersService {
 				updatedAt: now,
 			})
 			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+		// Hybrid: once plotting is confirmed, IEN/REN modes can no longer change.
+		await db
+			.update(appointments)
+			.set({ hybridSignersLockedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(appointments.id, args.appointmentId),
+					eq(appointments.sessionMode, "hybrid"),
+					sql`${appointments.hybridSignersLockedAt} is null`
+				)
+			)
 		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
 		return now.toISOString()
 	}

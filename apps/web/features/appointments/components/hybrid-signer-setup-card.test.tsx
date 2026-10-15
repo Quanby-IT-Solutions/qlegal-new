@@ -111,4 +111,13 @@ describe("HybridSignerSetupCard", () => {
 		expect(screen.getByLabelText("Witness email")).toBeDisabled()
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
 	})
+
+	it("explains the lock once the notary finished plotting", () => {
+		setupData = { ...setupData, editable: false, locked: true }
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByLabelText("Witness email")).toBeDisabled()
+		expect(screen.getByText(/finished plotting signatures/)).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
+	})
 })

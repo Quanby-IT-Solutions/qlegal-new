@@ -66,6 +66,18 @@ export class HybridSignerSetupService {
 			})
 		}
 
+		if (apt.hybridSignersLockedAt) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer setup is locked because the notary finished plotting signatures.",
+			})
+		}
+
+		if (viewerRole !== "enp" && input.guests.some(guest => guest.appearanceMode)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary can set how a witness or additional principal appears.",
+			})
+		}
+
 		const { guestRoles } = hybridSignerSeats(apt)
 		const guests = input.guests.map(guest => ({
 			...guest,
@@ -230,7 +242,8 @@ export class HybridSignerSetupService {
 		})
 		return {
 			appointmentId: apt.id,
-			editable: apt.status === "confirmed",
+			editable: apt.status === "confirmed" && !apt.hybridSignersLockedAt,
+			locked: Boolean(apt.hybridSignersLockedAt),
 			viewerRole,
 			enpAppearanceMode: apt.enpAppearanceMode ?? null,
 			effectiveEnpAppearanceMode: enp.appearanceMode,
@@ -274,6 +287,7 @@ export class HybridSignerSetupService {
 
 	/** Changing is allowed before the session; a guest who never chose may still pick once it starts. */
 	private guestMayChoose(apt: AppointmentRow, current: string | null): boolean {
+		if (apt.hybridSignersLockedAt) return false
 		return apt.status === "confirmed" || (apt.status === "in_session" && !current)
 	}
 

@@ -47,13 +47,13 @@ import { ContentFilterService } from "@/common/content-filter/content-filter.ser
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
-import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
-import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
-import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
+import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
+import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -363,6 +363,13 @@ export class SessionsService {
 		}
 
 		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
+		if (guestOk === "ok" && apt.sessionMode === "hybrid") {
+			// The room token is shared, so a valid token alone must not admit a guest the ENP
+			// has since moved to in-person (IEN) signing.
+			if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
+				return { kind: "guest_invite_invalid" }
+			}
+		}
 		if (guestOk !== "ok") {
 			/**
 			 * The room keeps one link token, so each new invite replaces it. Guests invited
@@ -1057,24 +1064,26 @@ export class SessionsService {
 		joinMeetingUrl: string
 		inviteKind: "meeting" | "signing"
 	}> {
-		const { token, expiresAt } = await this.mintGuestInviteToken(
-			sessionRoomId,
-			input.intendedRole,
-			apt.scheduledAt
-		)
-
 		const usesIenSigningInvite = signerUsesIenSigningPath(
 			apt.sessionMode,
 			input.appearanceMode ?? null
 		)
+		// IEN signers use a fixed signing URL, so minting would only overwrite the room's single
+		// token and invalidate another guest's meeting link.
+		const minted = usesIenSigningInvite
+			? null
+			: await this.mintGuestInviteToken(sessionRoomId, input.intendedRole, apt.scheduledAt)
 		const inviteKind = usesIenSigningInvite ? ("signing" as const) : ("meeting" as const)
 		const intendedRole =
 			input.intendedRole === "principal" || input.intendedRole === "witness"
 				? input.intendedRole
 				: "witness"
-		const joinMeetingUrl = usesIenSigningInvite
-			? await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
-			: this.buildGuestMeetingUrl(apt.id, token)
+		const joinMeetingUrl = minted
+			? this.buildGuestMeetingUrl(apt.id, minted.token)
+			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
+		const token = minted?.token ?? ""
+		const expiresAt =
+			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: apt.scheduledAt })
 
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -1695,6 +1704,30 @@ export class SessionsService {
 		if (!invite) return false
 		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
 		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
+	}
+
+	/** True when this user's invite on a hybrid room is marked in-person (IEN). */
+	private async hasHybridInPersonInviteForUser(
+		sessionRoomId: string,
+		userId: string
+	): Promise<boolean> {
+		const emailNorm = await this.loadUserEmailNorm(userId)
+		const [invite] = await db
+			.select({ appearanceMode: sessionRoomGuestInvites.appearanceMode })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					emailNorm
+						? or(
+								eq(sessionRoomGuestInvites.inviteeUserId, userId),
+								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+							)
+						: eq(sessionRoomGuestInvites.inviteeUserId, userId)
+				)
+			)
+			.limit(1)
+		return invite?.appearanceMode === "in_person"
 	}
 
 	/** Revokes a pending or accepted email invite (seat reassigned or cleared). */

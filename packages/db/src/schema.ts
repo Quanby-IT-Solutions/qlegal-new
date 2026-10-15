@@ -3443,6 +3443,8 @@ export const appointments = createTable(
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
 		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
+		/** Hybrid: set when the ENP confirms plotting is done; signer IEN/REN modes are frozen after. */
+		hybridSignersLockedAt: t.timestamp("hybrid_signers_locked_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")

@@ -118,6 +118,8 @@ export const HybridSignerSetupSchema = z.object({
 	appointmentId: z.string(),
 	/** Locked once the session starts. */
 	editable: z.boolean(),
+	/** True once the ENP confirmed plotting is done; modes can no longer change. */
+	locked: z.boolean().default(false),
 	viewerRole: z.enum(["client", "enp"]),
 	/** The ENP's own choice (null until they pick). */
 	enpAppearanceMode: SignerAppearanceModeEnum.nullable(),
