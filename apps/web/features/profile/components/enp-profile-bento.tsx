@@ -43,7 +43,7 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 
 /**
  * ENP profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → availability → notary toolkit.
+ * readiness → account details / feedback → availability → notarial act.
  */
 export function EnpProfileBento({
 	profile,
@@ -168,7 +168,7 @@ export function EnpProfileBento({
 					icon={File01Icon}
 					hint="Attestation wording, document and notarial act prices, and firm client invite"
 				>
-					<span id="enp-profile-toolkit">Notary toolkit</span>
+					<span id="enp-profile-toolkit">Notarial Act</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					<BentoCell>{attestationCard}</BentoCell>
