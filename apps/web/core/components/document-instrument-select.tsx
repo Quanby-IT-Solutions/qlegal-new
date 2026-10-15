@@ -49,7 +49,7 @@ export function DocumentInstrumentSelect({
 
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
+			{label ? <Label htmlFor={id}>{label}</Label> : null}
 			{/* modal={false}: searchable list must work inside Upload Document dialog */}
 			<Popover open={open} onOpenChange={setOpen} modal={false}>
 				<PopoverTrigger

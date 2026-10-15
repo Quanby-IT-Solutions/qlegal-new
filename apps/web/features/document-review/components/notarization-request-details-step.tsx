@@ -10,7 +10,13 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
@@ -81,7 +87,7 @@ export function NotarizationRequestDetailsStep({
 							disabled={disabled}
 						>
 							<SelectTrigger id="upload-document-type" className="w-full">
-								{selectedDocumentType?.name ?? "Select document type"}
+								<SelectValue>{selectedDocumentType?.name ?? "Select document type"}</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								{documentTypes.map(documentType => (
@@ -94,6 +100,7 @@ export function NotarizationRequestDetailsStep({
 					) : (
 						<DocumentInstrumentSelect
 							id="upload-document-type"
+							label=""
 							selected={presetSelected}
 							customTitle={presetCustomTitle}
 							onSelectedChange={selected =>
