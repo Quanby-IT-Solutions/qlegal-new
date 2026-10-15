@@ -47,6 +47,10 @@ class BookingQuoteContent extends StatelessWidget {
       );
     }
 
+    final DateTime? bookedAt = !value.isConsultation && !isAccepted
+        ? quoteBookedTime(value, selectedSlot)
+        : null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -54,6 +58,37 @@ class BookingQuoteContent extends StatelessWidget {
         // long, and when. The fee card is its whole price: the lawyer's fee.
         if (value.isConsultation) ...<Widget>[
           _ConsultationSummary(quote: value),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        // **Nothing due, no payment method** (a PHP 0 in-person quote used to offer "Pay in
+        // cash at the session"). The pinned actions drop cash for the same reason.
+        if (value.totalFeePhp == 0 && !isAccepted) ...<Widget>[
+          QCard(
+            key: const Key('booking-quote-nothing-due'),
+            tone: QCardTone.tinted,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const QIcon(QIcons.success, size: AppSizing.iconLg),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    l10n.reqQuoteNothingDue,
+                    style: theme.textTheme.bodyLarge,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        // The booked time for a notarisation, which the consultation summary already
+        // states for its own kind of quote.
+        if (bookedAt != null) ...<Widget>[
+          _SummaryLine(
+            icon: QIcons.calendar,
+            text: l10n.reqQuoteWhenLine(PhFormats.dateTime(bookedAt)),
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
         if (value.breakdown case final breakdown?)
@@ -293,10 +328,23 @@ String bookingQuoteAcceptedMessage(
         ? l10n.reqQuoteAcceptedConsultationNoTime
         : l10n.reqQuoteAcceptedConsultation(PhFormats.dateTime(at));
   }
+  final DateTime? at = quoteBookedTime(value, picked);
+  if (at != null) {
+    final String when = PhFormats.dateTime(at);
+    return value.isVideoMeeting
+        ? l10n.reqQuoteAcceptedVideoAt(when)
+        : l10n.reqQuoteAcceptedInPersonAt(when);
+  }
   return value.isVideoMeeting
       ? l10n.reqQuoteAcceptedVideo
       : l10n.reqQuoteAcceptedInPerson;
 }
+
+/// The time a quote books: the one the notary fixed, else the one the client picked,
+/// else the only one offered. Null when the client still has to choose, or the booking is
+/// instant.
+DateTime? quoteBookedTime(BookingQuote value, DateTime? picked) =>
+    value.scheduledAt ?? picked ?? value.soleSlot;
 
 class _ConsultationSummary extends StatelessWidget {
   const _ConsultationSummary({required this.quote});

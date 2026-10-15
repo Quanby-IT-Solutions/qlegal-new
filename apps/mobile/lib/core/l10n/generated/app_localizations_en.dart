@@ -2128,6 +2128,24 @@ class AppL10nEn extends AppL10n {
       'Accepted. Please visit your notary at the agreed time to sign in person.';
 
   @override
+  String get reqQuoteNothingDue => 'Nothing is due for this request.';
+
+  @override
+  String reqQuoteWhenLine(String time) {
+    return 'Scheduled for $time';
+  }
+
+  @override
+  String reqQuoteAcceptedVideoAt(String time) {
+    return 'Accepted. Your online meeting is set for $time. We\'ll tell you when to join.';
+  }
+
+  @override
+  String reqQuoteAcceptedInPersonAt(String time) {
+    return 'Accepted. Please visit your notary on $time to sign in person.';
+  }
+
+  @override
   String get reqQuoteDeclineTitle => 'Decline this quote?';
 
   @override
@@ -11690,6 +11708,25 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get reqQuoteAcceptedInPerson =>
       '«Áççépţéð. Pļéášé vîšîţ ÿôûř ñôţářÿ áţ ţĥé áğřééð ţîmé ţô šîğñ îñ péřšôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteNothingDue =>
+      '«Ñôţĥîñğ îš ðûé fôř ţĥîš řéqûéšţ. ng ang mga sa»';
+
+  @override
+  String reqQuoteWhenLine(String time) {
+    return '«Šçĥéðûļéð fôř $time ng ang mga»';
+  }
+
+  @override
+  String reqQuoteAcceptedVideoAt(String time) {
+    return '«Áççépţéð. Ÿôûř ôñļîñé mééţîñğ îš šéţ fôř $time. Wé\'ļļ ţéļļ ÿôû ŵĥéñ ţô ĵôîñ. ng ang mga sa ay at ito para»';
+  }
+
+  @override
+  String reqQuoteAcceptedInPersonAt(String time) {
+    return '«Áççépţéð. Pļéášé vîšîţ ÿôûř ñôţářÿ ôñ $time ţô šîğñ îñ péřšôñ. ng ang mga sa ay at ito»';
+  }
 
   @override
   String get reqQuoteDeclineTitle => '«Ðéçļîñé ţĥîš qûôţé? ng ang mga»';

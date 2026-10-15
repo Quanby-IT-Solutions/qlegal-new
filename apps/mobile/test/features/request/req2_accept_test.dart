@@ -483,5 +483,59 @@ void main() {
 
       expect(find.byKey(const Key('booking-quote-cash')), findsNothing);
     });
+
+    testWidgets(
+      'a PHP 0 in-person quote offers no payment method and says nothing '
+      'is due',
+      (WidgetTester tester) async {
+        final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+        await tester.pumpWidget(
+          screen(
+            value: const BookingQuote(
+              appointmentId: 'r0',
+              isPaymentRequired: false,
+              totalFeePhp: 0,
+              isPaid: false,
+              sessionMode: SessionMode.inPerson,
+            ),
+            onAcceptCash: (DateTime? _) {},
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('booking-quote-cash')), findsNothing);
+        expect(find.text(l10n.reqQuoteAcceptCash), findsNothing);
+        expect(find.text(l10n.reqQuoteNothingDue), findsOneWidget);
+      },
+    );
+
+    testWidgets('the quote and its acceptance state the session time', (
+      WidgetTester tester,
+    ) async {
+      final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
+      final DateTime at = DateTime.utc(2026, 10, 20, 2);
+      final BookingQuote timed = BookingQuote(
+        appointmentId: 'r2',
+        isPaymentRequired: false,
+        totalFeePhp: 0,
+        isPaid: false,
+        sessionMode: SessionMode.inPerson,
+        scheduledAt: at,
+      );
+      await tester.pumpWidget(screen(value: timed));
+      await tester.pump();
+      expect(
+        find.text(l10n.reqQuoteWhenLine(PhFormats.dateTime(at))),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(screen(value: timed, isAccepted: true));
+      await tester.pump();
+      expect(
+        find.text(l10n.reqQuoteAcceptedInPersonAt(PhFormats.dateTime(at))),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.reqQuoteAcceptedInPerson), findsNothing);
+    });
   });
 }

@@ -2715,6 +2715,37 @@
   "@reqQuoteAcceptedInPerson": {
     "description": "REQ-2 — what happens next for an in-person session. The two outcomes are genuinely different and one sentence cannot cover both."
   },
+  "reqQuoteNothingDue": "Nothing is due for this request.",
+  "@reqQuoteNothingDue": {
+    "description": "Quote screen: shown instead of any payment method when the total due is zero."
+  },
+  "reqQuoteWhenLine": "Scheduled for {time}",
+  "@reqQuoteWhenLine": {
+    "description": "Quote screen (notarisation): the time the notary fixed or the client picked. {time} is a full date and time in Asia/Manila.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteAcceptedVideoAt": "Accepted. Your online meeting is set for {time}. We'll tell you when to join.",
+  "@reqQuoteAcceptedVideoAt": {
+    "description": "After accepting a remote or hybrid notarisation quote whose time is known. {time} is a full date and time.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reqQuoteAcceptedInPersonAt": "Accepted. Please visit your notary on {time} to sign in person.",
+  "@reqQuoteAcceptedInPersonAt": {
+    "description": "After accepting an in-person notarisation quote whose time is known. {time} is a full date and time. The place is not part of the quote the app receives, so it is not named.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "reqQuoteDeclineTitle": "Decline this quote?",
   "@reqQuoteDeclineTitle": {
     "description": "REQ-2 — declining an ENP quote on a pooled request. A question, because it is a decision and not a confirmation of something already begun."

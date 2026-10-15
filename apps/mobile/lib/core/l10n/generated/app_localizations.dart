@@ -3666,6 +3666,30 @@ abstract class AppL10n {
   /// **'Accepted. Please visit your notary at the agreed time to sign in person.'**
   String get reqQuoteAcceptedInPerson;
 
+  /// Quote screen: shown instead of any payment method when the total due is zero.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is due for this request.'**
+  String get reqQuoteNothingDue;
+
+  /// Quote screen (notarisation): the time the notary fixed or the client picked. {time} is a full date and time in Asia/Manila.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled for {time}'**
+  String reqQuoteWhenLine(String time);
+
+  /// After accepting a remote or hybrid notarisation quote whose time is known. {time} is a full date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. Your online meeting is set for {time}. We\'ll tell you when to join.'**
+  String reqQuoteAcceptedVideoAt(String time);
+
+  /// After accepting an in-person notarisation quote whose time is known. {time} is a full date and time. The place is not part of the quote the app receives, so it is not named.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted. Please visit your notary on {time} to sign in person.'**
+  String reqQuoteAcceptedInPersonAt(String time);
+
   /// REQ-2 — declining an ENP quote on a pooled request. A question, because it is a decision and not a confirmation of something already begun.
   ///
   /// In en, this message translates to:
