@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	CreateDocumentReviewRequestSchema,
+	DocumentSigningDetailsSchema,
 	SendDocumentReviewQuoteSchema,
 } from "./document-review-requests.schema.js"
 
@@ -67,5 +68,33 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		})
 		expect(result.success).toBe(true)
 		if (result.success) expect(result.data.consultationScheduledAt).toBe(at)
+	})
+})
+
+describe("DocumentSigningDetailsSchema", () => {
+	const base = {
+		mode: "pre_signed" as const,
+		partyStructure: "individual" as const,
+		principalCapacity: "representative" as const,
+		parties: [
+			{
+				partyIndex: 0,
+				name: "Maria Santos",
+				signedAt: "2026-10-01",
+				signedLocation: "Manila",
+			},
+		],
+	}
+
+	it("accepts representative capacity and pre-signed facts", () => {
+		expect(DocumentSigningDetailsSchema.safeParse(base).success).toBe(true)
+	})
+
+	it("rejects incomplete pre-signed facts", () => {
+		const result = DocumentSigningDetailsSchema.safeParse({
+			...base,
+			parties: [{ ...base.parties[0], signedAt: null }],
+		})
+		expect(result.success).toBe(false)
 	})
 })

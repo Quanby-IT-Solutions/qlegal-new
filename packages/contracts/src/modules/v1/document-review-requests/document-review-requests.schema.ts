@@ -9,7 +9,10 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
 	ExternalPaymentDetailsSchema,
@@ -130,6 +133,58 @@ export const DocumentReviewRequestFileSchema = z.object({
 	createdAt: z.string(),
 })
 
+export const DocumentSigningPartyDetailSchema = z.object({
+	partyIndex: z.number().int().min(0),
+	name: z.string().trim().min(1).max(255),
+	signedAt: z.string().trim().nullable(),
+	signedLocation: z.string().trim().nullable(),
+})
+
+export const DocumentSigningDetailsSchema = z
+	.object({
+		mode: SigningModeEnum,
+		partyStructure: z.enum(["individual", "multiple"]),
+		principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+		parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	})
+	.superRefine((value, ctx) => {
+		if (value.partyStructure === "individual" && value.parties.length !== 1) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties"],
+				message: "Individual signing requires one party",
+			})
+		}
+		value.parties.forEach((party, index) => {
+			if (!party.name) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "name"],
+					message: "Party name is required",
+				})
+			}
+			if (value.mode === "pre_signed") {
+				if (!party.signedAt) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedAt"],
+						message: "Signing date is required",
+					})
+				}
+				if (!party.signedLocation) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedLocation"],
+						message: "Signing location is required",
+					})
+				}
+			}
+		})
+	})
+
+export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
+export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
+
 export const DocumentReviewQuicksignQueueSchema = z.object({
 	reviewRequestId: z.string(),
 	totalDocuments: z.number().int().nonnegative(),
@@ -245,6 +300,10 @@ export const CreateDocumentReviewRequestSchema = z
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
 		signingMode: SigningModeEnum.default("live").optional(),
+		documentSigningDetails: DocumentSigningDetailsSchema.optional(),
+		purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+		documentType: z.string().trim().min(1).max(255).optional(),
+		scheduledNotarizationAt: z.string().datetime().optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 		/**

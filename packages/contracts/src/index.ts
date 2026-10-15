@@ -297,17 +297,11 @@ export type {
 } from "./modules/v1/sessions/session-presence.schema.js"
 export type {
 	CreateQuicksignProject,
-	DocumentSigningDetails,
-	DocumentSigningPartyDetail,
 	QuicksignErrorCode,
 	QuicksignProject,
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
-export {
-	DocumentSigningDetailsSchema,
-	DocumentSigningPartyDetailSchema,
-	SetQuicksignSigningModeSchema,
-} from "./modules/v1/quicksign/quicksign.schema.js"
+export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
@@ -890,11 +884,17 @@ export type {
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DocumentSigningDetailsSchema,
+	DocumentSigningPartyDetailSchema,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
