@@ -47,7 +47,7 @@ describe("EnpLegalSpecializationsCard", () => {
 		const user = userEvent.setup()
 		render(<EnpLegalSpecializationsCard saved={[]} />)
 
-		expect(screen.getByText("Legal Specializations")).toBeInTheDocument()
+		expect(screen.getByText("Legal Expertise")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Edit" }))
 		await user.click(screen.getByRole("button", { name: "Corporate Law" }))
 		await user.click(screen.getByRole("button", { name: "Save" }))
