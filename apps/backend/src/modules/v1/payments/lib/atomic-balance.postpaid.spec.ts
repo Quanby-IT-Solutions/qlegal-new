@@ -1,3 +1,15 @@
+const mockDefaultLimit = jest.fn(async () => 1000)
+const mockUnpaidStatementTokens = jest.fn(async () => 0)
+
+jest.mock("@/common/database/database.client", () => ({ db: {} }))
+jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
+	loadPostpaidDefaultCreditLimitTokens: () => mockDefaultLimit(),
+}))
+jest.mock("@/modules/v1/postpaid/lib/postpaid-status", () => ({
+	...jest.requireActual("@/modules/v1/postpaid/lib/postpaid-status"),
+	loadUnpaidStatementTokens: () => mockUnpaidStatementTokens(),
+}))
+
 import {
 	atomicApplyPostpaidDebit,
 	atomicMoveUnbilledToStatement,
@@ -91,6 +103,73 @@ describe("atomicApplyPostpaidDebit", () => {
 				tokens: 1,
 			})
 		).rejects.toThrow("existing wallet")
+	})
+})
+
+describe("atomicApplyPostpaidDebit with enforceLimit", () => {
+	beforeEach(() => {
+		mockDefaultLimit.mockClear()
+		mockDefaultLimit.mockResolvedValue(1000)
+		mockUnpaidStatementTokens.mockResolvedValue(0)
+	})
+
+	it("posts a spend that fits inside the remaining headroom", async () => {
+		mockDefaultLimit.mockResolvedValue(10)
+		mockUnpaidStatementTokens.mockResolvedValue(4)
+		const { tx, updates } = walletTx({ availableTokens: 1, tokenDebt: 0, postpaidUnbilledTokens: 2 })
+		const result = await atomicApplyPostpaidDebit(tx, {
+			userId: "enp-1",
+			workspaceSubOrgId: "ws-1",
+			tokens: 5,
+			enforceLimit: true,
+		})
+		expect(result).toMatchObject({ debitedFromBalance: 1, postpaidTokens: 4 })
+		expect(updates[0]).toMatchObject({ postpaidUnbilledTokens: 6 })
+	})
+
+	it("returns null without writing when the unbilled part passes the limit", async () => {
+		mockDefaultLimit.mockResolvedValue(10)
+		mockUnpaidStatementTokens.mockResolvedValue(4)
+		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 2 })
+		await expect(
+			atomicApplyPostpaidDebit(tx, {
+				userId: "enp-1",
+				workspaceSubOrgId: "ws-1",
+				tokens: 5,
+				enforceLimit: true,
+			})
+		).resolves.toBeNull()
+		expect(updates).toHaveLength(0)
+	})
+
+	it("uses the wallet's own limit instead of the platform default", async () => {
+		const { tx } = walletTx({
+			availableTokens: 0,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 0,
+			postpaidCreditLimitTokens: 2,
+		})
+		await expect(
+			atomicApplyPostpaidDebit(tx, {
+				userId: "enp-1",
+				workspaceSubOrgId: "ws-1",
+				tokens: 3,
+				enforceLimit: true,
+			})
+		).resolves.toBeNull()
+		expect(mockDefaultLimit).not.toHaveBeenCalled()
+	})
+
+	it("still posts past the limit without enforceLimit (end-of-session charges)", async () => {
+		mockDefaultLimit.mockResolvedValue(1)
+		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 5 })
+		const result = await atomicApplyPostpaidDebit(tx, {
+			userId: "enp-1",
+			workspaceSubOrgId: "ws-1",
+			tokens: 3,
+		})
+		expect(result.postpaidTokens).toBe(3)
+		expect(updates[0]).toMatchObject({ postpaidUnbilledTokens: 8 })
 	})
 })
 

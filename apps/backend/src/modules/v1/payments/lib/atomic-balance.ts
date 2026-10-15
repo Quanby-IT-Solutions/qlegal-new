@@ -2,6 +2,11 @@ import { and, eq, sql } from "drizzle-orm"
 
 import { clientTokenWallets, clientWallets, enpWallets } from "@repo/db/schema"
 
+import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import {
+	computePostpaidHeadroom,
+	loadUnpaidStatementTokens,
+} from "@/modules/v1/postpaid/lib/postpaid-status"
 import { applyTokenCreditAgainstDebt } from "@/modules/v1/tokens/lib/token-purchase"
 
 type TokenWalletState = { availableTokens: number; tokenDebt: number }
@@ -207,21 +212,34 @@ export function splitPostpaidDebit(input: {
 	return { debitedFromBalance, postpaidTokens: spend - debitedFromBalance }
 }
 
+type PostpaidDebitInput = {
+	userId: string
+	workspaceSubOrgId: string
+	tokens: number
+	maxFromBalance?: number | null
+	now?: Date
+}
+
 /**
  * Lock the wallet row, spend from the balance (bonus first), and add the remainder to
- * `postpaidUnbilledTokens`. Never fails for lack of balance.
+ * `postpaidUnbilledTokens`. Without `enforceLimit` it never fails for lack of balance; with
+ * it, returns null when the unbilled part would exceed the wallet's postpaid credit limit.
  */
 export async function atomicApplyPostpaidDebit(
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
 	tx: any,
-	input: {
-		userId: string
-		workspaceSubOrgId: string
-		tokens: number
-		maxFromBalance?: number | null
-		now?: Date
-	}
-): Promise<PostpaidDebitResult> {
+	input: PostpaidDebitInput & { enforceLimit: true }
+): Promise<PostpaidDebitResult | null>
+export async function atomicApplyPostpaidDebit(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: PostpaidDebitInput & { enforceLimit?: false }
+): Promise<PostpaidDebitResult>
+export async function atomicApplyPostpaidDebit(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: PostpaidDebitInput & { enforceLimit?: boolean }
+): Promise<PostpaidDebitResult | null> {
 	const tokens = Math.floor(input.tokens)
 	if (tokens <= 0) {
 		throw new Error("atomicApplyPostpaidDebit requires a positive token debit")
@@ -237,6 +255,7 @@ export async function atomicApplyPostpaidDebit(
 			availableTokens: clientTokenWallets.availableTokens,
 			tokenDebt: clientTokenWallets.tokenDebt,
 			postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
+			postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
 		})
 		.from(clientTokenWallets)
 		.where(where)
@@ -251,6 +270,21 @@ export async function atomicApplyPostpaidDebit(
 		tokens,
 		maxFromBalance: input.maxFromBalance,
 	})
+
+	if (input.enforceLimit && postpaidTokens > 0) {
+		const [limit, statementTokens] = await Promise.all([
+			before.postpaidCreditLimitTokens == null
+				? loadPostpaidDefaultCreditLimitTokens(tx)
+				: Promise.resolve(before.postpaidCreditLimitTokens),
+			loadUnpaidStatementTokens(tx, input.userId, workspaceSubOrgId),
+		])
+		const { remainingTokens } = computePostpaidHeadroom({
+			limit,
+			unbilled: before.postpaidUnbilledTokens,
+			outstandingStatementTokens: statementTokens,
+		})
+		if (postpaidTokens > remainingTokens) return null
+	}
 	const availableTokens = before.availableTokens - debitedFromBalance
 	const postpaidUnbilledTokens = before.postpaidUnbilledTokens + postpaidTokens
 
