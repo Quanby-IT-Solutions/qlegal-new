@@ -6,6 +6,18 @@
 // Export version contracts and types
 export * from "./contracts.js"
 
+// The vocabulary both front doors read (`SET-3`): one place, so the name on an email and
+// the name on the page it links to cannot drift.
+export {
+	BRANDS,
+	DEFAULT_BRAND_ID,
+	NOTARIOPH,
+	QLEGAL,
+	brandById,
+	isBrandId,
+} from "./common/brand.js"
+export type { Brand, BrandId, BrandPalette } from "./common/brand.js"
+
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
 export {
@@ -442,6 +454,26 @@ export {
 	type NotarialCredentialIssue,
 } from "./modules/v1/auth-profile/notarial-credential-patterns.js"
 export {
+	ENP_SERVICES,
+	EnpServiceEnum,
+	EnpServicesSchema,
+	enpServiceLabel,
+	normalizeEnpServices,
+	type EnpService,
+} from "./modules/v1/auth-profile/enp-services.js"
+export {
+	hasCompleteNotarialCertificateFields,
+	listNotarialCertificateFields,
+	missingNotarialCertificateFields,
+	type NotarialCertificateField,
+	type NotarialCertificateValues,
+} from "./modules/v1/auth-profile/notarial-certificate-fields.js"
+export {
+	LEGAL_EXPERTISE_FIELDS,
+	LEGAL_EXPERTISE_OTHER_LABELS,
+	type LegalExpertiseField,
+} from "./modules/v1/auth-profile/legal-expertise-fields.js"
+export {
 	LEGAL_SPECIALIZATION_MAX_LENGTH,
 	LEGAL_SPECIALIZATION_PRESETS,
 	LEGAL_SPECIALIZATIONS_MAX,
@@ -816,6 +848,7 @@ export type {
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
+	RequestEmailMfaOtpInput,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
@@ -1012,8 +1045,10 @@ export {
 	SubmitExternalTokenPurchaseProofInputSchema,
 	TokenPurchaseChannelEnum,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_DEFAULT_PHP,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_PRESETS_PHP,
 	TOKEN_SIGNUP_BONUS,
 	TokenApplyToQuoteInputSchema,
 	TokenApplyToQuoteResultSchema,

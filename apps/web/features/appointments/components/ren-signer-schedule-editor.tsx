@@ -112,7 +112,7 @@ export function RenSignerScheduleEditor({
 			return
 		}
 		try {
-			const wasLive = appointment.status === "in_session"
+			const closesLiveMeeting = appointment.status === "in_session" && hasSplitChildren
 			await reschedule.mutateAsync({
 				id: appointment.id,
 				sessionSignerSlots,
@@ -120,9 +120,9 @@ export function RenSignerScheduleEditor({
 			setDraftSlots(sessionSignerSlots)
 			setDirty(false)
 			toast.success(
-				wasLive
+				closesLiveMeeting
 					? "Schedules updated. The live meeting was closed and 1 Qredit was charged."
-					: "Signer schedules updated. The client was notified in Messages."
+					: "Signer schedules updated. Invited signers were emailed their new time and link."
 			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not update signer schedules."))
@@ -216,7 +216,7 @@ export function RenSignerScheduleEditor({
 			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 				{hasSplitChildren || perSignerSchedules ? "Signer schedules" : "Schedule"}
 			</p>
-			{showLiveFeeNotice && appointment.status === "in_session" ? (
+			{showLiveFeeNotice && appointment.status === "in_session" && hasSplitChildren ? (
 				<p
 					className="min-w-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed break-words text-amber-950 dark:text-amber-100"
 					data-testid="ren-schedule-live-fee-notice"
