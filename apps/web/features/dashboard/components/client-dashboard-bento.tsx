@@ -392,7 +392,7 @@ export function ClientActivityBento({
 								href="/messages"
 								icon={Message01FreeIcons}
 								title="QChat"
-								description="Talk to your notary and follow up on documents."
+								description="Securely message your ENP, lawyers, other principals, and witnesses on the platform."
 							/>
 							<QuickActionRow
 								href={profilePath(profile.role)}
