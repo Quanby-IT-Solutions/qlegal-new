@@ -24,7 +24,6 @@ import {
 
 import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
-import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	Select,
 	SelectContent,
@@ -32,6 +31,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 
 const LIVE_SIGNER_COUNT_OPTIONS = Array.from(
 	{ length: EXPECTED_SESSION_SIGNER_COUNT_MAX - EXPECTED_SESSION_SIGNER_COUNT_MIN + 1 },
@@ -253,9 +253,9 @@ export function SessionSignerRolesField({
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{hideEnpSchedule
 							? isRenMeeting
-								? "Same time = one session. Different times = separate REN meetings (you + each signer). You sign last in each meeting — set schedules for other signers only."
+								? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
 								: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-							: "Same time = one session. Different times = separate signing windows (IEN) or separate REN meetings (ENP + each signer)."}
+							: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
 						{schedulesShared ? null : " Different schedules detected."}
 					</p>
 				)}

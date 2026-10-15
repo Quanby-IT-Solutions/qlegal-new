@@ -39,6 +39,7 @@ import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
 	useCancelDocumentReviewRequestMutation,
@@ -132,8 +133,18 @@ function statusDescription(request: DocumentReviewRequest, isEnp: boolean): stri
 			: "Review the quote and continue to payment."
 	}
 	if (request.status === "approved") return "The quote has been accepted."
-	if (request.status === "pending") return "The ENP is reviewing this upload."
+	if (request.status === "pending") {
+		// A consultation is booked, not uploaded; the word "upload" describes the other service.
+		return isConsultationOnlyPurpose(request.appointmentPurpose)
+			? "The ENP is reviewing this booking."
+			: "The ENP is reviewing this upload."
+	}
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept this consultation to take it exclusively, then send a quote."
+				: "Waiting for a certified lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve this upload to review it exclusively, then send a quote."
 			: "Waiting for a certified notary to approve this upload."
@@ -153,13 +164,19 @@ function reviewNextAction({
 	approvedMeeting: Pick<Appointment, "status"> | undefined
 }): string {
 	if (request.status === "open") {
+		if (isConsultationOnlyPurpose(request.appointmentPurpose)) {
+			return isEnp
+				? "Accept the consultation, then send a quote."
+				: "Wait for a lawyer to accept this booking."
+		}
 		return isEnp
 			? "Approve the upload, then send a quote."
 			: "Wait for a notary to approve this upload."
 	}
 	if (request.status === "pending") {
-		return isEnp && isAssignedEnp
-			? "Send the quote to the principal."
+		if (isEnp && isAssignedEnp) return "Send the quote to the principal."
+		return isConsultationOnlyPurpose(request.appointmentPurpose)
+			? "Wait for the ENP / Lawyer to send a quote."
 			: "Wait for the ENP to send a quote."
 	}
 	if (request.status === "quote_sent") {
@@ -199,6 +216,9 @@ function reviewProgressSteps({
 		  }
 		| undefined
 }): ReviewProgressStep[] {
+	// A consultation has no notary, no room and no principal — it has a lawyer, a session
+	// and a client, and every line here said otherwise.
+	const isConsultation = isConsultationOnlyPurpose(request.appointmentPurpose)
 	const paymentReceived = isPaymentReceived(request)
 	const sessionStarted = isSessionStarted(approvedMeeting)
 	const ienLinksSent =
@@ -228,7 +248,9 @@ function reviewProgressSteps({
 			title: "Quotation sent",
 			description: request.quoteSentAt
 				? `${request.enpName ?? "The ENP"} issued a quote for this upload.`
-				: "Waiting for the ENP to issue a quote.",
+				: isConsultation
+					? "Waiting for the ENP / Lawyer to issue a quote."
+					: "Waiting for the ENP to issue a quote.",
 			timestamp: request.quoteSentAt,
 			state: request.quoteSentAt
 				? "complete"
@@ -241,7 +263,9 @@ function reviewProgressSteps({
 			title: "Payment received",
 			description: paymentReceived
 				? `Quote accepted${request.respondedAt ? "" : " and payment confirmed"}.`
-				: "Waiting for the principal to accept and pay the quote.",
+				: isConsultation
+					? "Waiting for the client to accept and pay the quote."
+					: "Waiting for the principal to accept and pay the quote.",
 			timestamp: paymentTimestamp,
 			state: paymentReceived ? "complete" : request.status === "quote_sent" ? "current" : "pending",
 		},
@@ -249,10 +273,14 @@ function reviewProgressSteps({
 			key: "session",
 			title: "Session started",
 			description: sessionStarted
-				? "Remote online notarization room opened."
+				? isConsultation
+					? "Consultation session started."
+					: "Remote online notarization room opened."
 				: ienLinksSent
 					? "Your notary sent signing links. Click Start IEN to sign."
-					: "Waiting for the ENP to open the room.",
+					: isConsultation
+						? "Waiting for the ENP / Lawyer to start the session."
+						: "Waiting for the ENP to open the room.",
 			timestamp: sessionTimestamp,
 			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
 		},
@@ -470,6 +498,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
+	const isConsultationRequest = isConsultationOnlyPurpose(request.appointmentPurpose)
 	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
 	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
 	const progressValue = (completedProgressSteps / progressSteps.length) * 100
@@ -592,7 +621,8 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{reviewStatusLabel(
 									request.status,
 									request.approvedPath,
-									request.notarizationComplete
+									request.notarizationComplete,
+									request.appointmentPurpose
 								)}
 							</Badge>
 						</div>
@@ -704,6 +734,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 						<SplitRenChildMeetingActions
 							childAppointmentIds={childAppointmentIds}
 							slots={signerSlots}
+							viewerIsEnp={isAssignedEnp}
 						/>
 					) : null}
 					{showWaitingForSchedule ? (
@@ -834,7 +865,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<div className="flex items-center justify-between gap-3">
 								<div>
 									<CardTitle>Timeline history</CardTitle>
-									<CardDescription>Every step of this notarization, in order.</CardDescription>
+									<CardDescription>
+										{isConsultationRequest
+											? "Every step of this consultation."
+											: "Every step of this notarization, in order."}
+									</CardDescription>
 								</div>
 								{HIDE_SCHEDULE_TIMES ? null : (
 									<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
