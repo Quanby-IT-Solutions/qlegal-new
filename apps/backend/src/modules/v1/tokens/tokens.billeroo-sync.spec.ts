@@ -52,15 +52,26 @@ jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 
 const postpaidActive = jest.fn(async () => false)
 jest.mock("@/modules/v1/postpaid/lib/postpaid-status", () => ({
+	...jest.requireActual("@/modules/v1/postpaid/lib/postpaid-status"),
 	isPostpaidActive: (...a: unknown[]) => postpaidActive(...(a as [])),
-	loadPostpaidWalletStatus: jest.fn(async () => ({
-		moduleEnabled: false,
-		isEnp: true,
-		suspended: false,
-		active: false,
-		unbilledTokens: 0,
-		suspendedAt: null,
-	})),
+	loadPostpaidWalletStatus: jest.fn(async () => {
+		const active = await postpaidActive()
+		return {
+			moduleEnabled: active,
+			isEnp: true,
+			suspended: false,
+			active,
+			unbilledTokens: 0,
+			suspendedAt: null,
+			hasCustomLimit: false,
+			limitWarnedAt: null,
+			creditLimitTokens: 1000,
+			outstandingTokens: 0,
+			remainingTokens: 1000,
+			nearLimit: false,
+			atLimit: false,
+		}
+	}),
 }))
 
 jest.mock("@/services/billeroo/billeroo-vouchers", () => ({
@@ -493,6 +504,7 @@ describe("Postpaid spends", () => {
 		const { svc, internals } = makeService()
 		const order: string[] = []
 		svc.registerPostpaidSettler({
+			syncPostpaidLimitWarning: jest.fn(async () => {}),
 			settlePaidStatementsForWallet: jest.fn(async () => {
 				order.push("settle")
 			}),

@@ -2513,7 +2513,11 @@ export class RegistryService {
 				now,
 			})
 			if (!debited) {
-				throw new ForbiddenException(insufficientMsg)
+				throw new ForbiddenException(
+					plan.postpaid
+						? "This storage upgrade would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
+						: insufficientMsg
+				)
 			}
 
 			await tx.insert(clientTokenLedger).values({

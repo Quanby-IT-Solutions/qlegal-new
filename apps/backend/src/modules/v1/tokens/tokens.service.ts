@@ -74,10 +74,13 @@ import {
 } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import { isPostpaidBillingModuleEnabled } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
 import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import {
 	isPostpaidActive,
 	loadPostpaidWalletStatus,
+	postpaidLimitReachedMessage,
+	type PostpaidWalletStatus,
 } from "@/modules/v1/postpaid/lib/postpaid-status"
 import { secretaryCanViewForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertFirmEnpCannotSelfPurchase } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
@@ -88,6 +91,10 @@ import {
 	EXTERNAL_TOKEN_PURCHASE_BRAND_LABEL,
 	externalTokenPurchaseSummary,
 } from "./lib/external-token-purchase-state"
+import {
+	APPOINTMENT_QREDIT_CHARGE_TYPES,
+	summarizeAppointmentQreditCharges,
+} from "./lib/qredit-charge-summary"
 import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import {
 	defaultSessionSignerRoles,
@@ -240,6 +247,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"voucher_redeem",
 		"billeroo_sync",
 		"postpaid_settlement",
+		"signup_bonus_forfeit",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -344,6 +352,27 @@ const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 /** Settles paid postpaid statements; implemented by PostpaidService (avoids a module cycle). */
 export interface PostpaidSettler {
 	settlePaidStatementsForWallet(userId: string, workspaceSubOrgId: string): Promise<void>
+	/** Send the one-time 80% limit warning, or re-arm it once usage drops back below 80%. */
+	syncPostpaidLimitWarning(
+		userId: string,
+		workspaceSubOrgId: string,
+		status: PostpaidWalletStatus
+	): Promise<void>
+}
+
+function shapePostpaidBalanceState(
+	status: PostpaidWalletStatus
+): NonNullable<TokenBalance["postpaid"]> {
+	return {
+		active: status.active,
+		enabled: status.moduleEnabled && status.isEnp,
+		suspended: status.suspended,
+		unbilledTokens: status.unbilledTokens,
+		unbilledPhp: tokensToPhp(status.unbilledTokens),
+		creditLimitTokens: status.creditLimitTokens,
+		remainingTokens: status.remainingTokens,
+		nearLimit: status.nearLimit,
+	}
 }
 
 @Injectable()
@@ -387,6 +416,9 @@ export class TokensService {
 		userId: string
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
 		const resolvedWorkspaceSubOrgId = await this.resolvePersonalWorkspaceSubOrgId(userId)
+		if (await this.isPostpaidEnp(userId)) {
+			return this.forfeitSignupBonusForPostpaid(userId, resolvedWorkspaceSubOrgId)
+		}
 
 		try {
 			const result = await db.transaction(async tx => {
@@ -465,6 +497,118 @@ export class TokensService {
 					credited: false,
 					...(await this.loadWalletState(userId, resolvedWorkspaceSubOrgId)),
 				}
+			}
+			throw e
+		}
+	}
+
+	private async isPostpaidEnp(userId: string): Promise<boolean> {
+		if (!(await isPostpaidBillingModuleEnabled())) return false
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return Boolean(enp)
+	}
+
+	/**
+	 * Postpaid ENPs don't keep welcome Qredits: remove what's left of the signup bonus once.
+	 * Bonus Qredits are spent first, so at most `TOKEN_SIGNUP_BONUS` of the remaining bonus is
+	 * the signup grant; later vouchers, grants and cancel credits stay.
+	 */
+	private async forfeitSignupBonusForPostpaid(
+		userId: string,
+		workspaceSubOrgId: string
+	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
+		try {
+			const result = await db.transaction(async tx => {
+				await this.ensureWalletTx(tx, userId, workspaceSubOrgId)
+				const [[bonus], [alreadyForfeited]] = await Promise.all([
+					tx
+						.select({ id: clientTokenLedger.id })
+						.from(clientTokenLedger)
+						.where(
+							and(
+								eq(clientTokenLedger.userId, userId),
+								eq(clientTokenLedger.entryType, "signup_bonus")
+							)
+						)
+						.limit(1),
+					tx
+						.select({ id: clientTokenLedger.id })
+						.from(clientTokenLedger)
+						.where(
+							and(
+								eq(clientTokenLedger.userId, userId),
+								eq(clientTokenLedger.entryType, "signup_bonus_forfeit")
+							)
+						)
+						.limit(1),
+				])
+				if (!bonus || alreadyForfeited) {
+					return {
+						forfeited: 0,
+						...(await this.loadWalletStateTx(tx, userId, workspaceSubOrgId)),
+					}
+				}
+
+				const walletWhere = and(
+					eq(clientTokenWallets.userId, userId),
+					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+				)
+				const [wallet] = await tx
+					.select({
+						availableTokens: clientTokenWallets.availableTokens,
+						bonusTokens: clientTokenWallets.bonusTokens,
+						tokenDebt: clientTokenWallets.tokenDebt,
+					})
+					.from(clientTokenWallets)
+					.where(walletWhere)
+					.limit(1)
+					.for("update")
+				const available = wallet?.availableTokens ?? 0
+				const forfeited = Math.max(
+					0,
+					Math.min(TOKEN_SIGNUP_BONUS, wallet?.bonusTokens ?? 0, available)
+				)
+				const now = new Date()
+				await tx.insert(clientTokenLedger).values({
+					userId,
+					workspaceSubOrgId,
+					amountTokens: -forfeited,
+					balanceAfterTokens: available - forfeited,
+					entryType: "signup_bonus_forfeit" satisfies ClientTokenLedgerEntryType,
+					metadata: { reason: "postpaid_billing", tokens: forfeited },
+					createdAt: now,
+				})
+				if (forfeited > 0) {
+					await tx
+						.update(clientTokenWallets)
+						.set({
+							availableTokens: sql`greatest(${clientTokenWallets.availableTokens} - ${forfeited}, 0)`,
+							bonusTokens: sql`greatest(${clientTokenWallets.bonusTokens} - ${forfeited}, 0)`,
+							updatedAt: now,
+						})
+						.where(walletWhere)
+				}
+				return {
+					forfeited,
+					availableTokens: available - forfeited,
+					tokenDebt: wallet?.tokenDebt ?? 0,
+				}
+			})
+			if (result.forfeited > 0) {
+				this.log.log(`Removed ${result.forfeited} signup bonus Qredits from postpaid ENP ${userId}`)
+				this.emitBalance(userId, result.availableTokens, result.tokenDebt, {
+					reason: "signup_bonus_forfeit",
+				})
+			}
+			return { credited: false, availableTokens: result.availableTokens, tokenDebt: result.tokenDebt }
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("client_token_ledger_signup_bonus_forfeit_uidx") || msg.includes("unique")) {
+				return { credited: false, ...(await this.loadWalletState(userId, workspaceSubOrgId)) }
 			}
 			throw e
 		}
@@ -1472,7 +1616,8 @@ export class TokensService {
 		entryType: ClientTokenLedgerEntryType
 	}): Promise<EnpSpendPlan> {
 		const tokens = Math.max(0, Math.floor(input.tokens))
-		if (!(await isPostpaidActive(input.userId, input.workspaceSubOrgId))) {
+		const postpaidStatus = await loadPostpaidWalletStatus(input.userId, input.workspaceSubOrgId)
+		if (!postpaidStatus.active) {
 			const { redeem, fromBonus } = await this.redeemNonBonusQreditsOnBilleroo(input)
 			return { postpaid: false, redeem, fromBonus, maxFromBalance: null }
 		}
@@ -1481,6 +1626,9 @@ export class TokensService {
 		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), tokens)
 		const purchasedSpendable = Math.max(0, wallet.availableTokens - wallet.bonusTokens)
 		const purchasedCover = Math.min(tokens - fromBonus, purchasedSpendable)
+		if (tokens - fromBonus - purchasedCover > postpaidStatus.remainingTokens) {
+			throw new ORPCError("FORBIDDEN", { message: postpaidLimitReachedMessage(postpaidStatus) })
+		}
 		if (!this.billeroo.isConfigured()) {
 			return { postpaid: true, redeem: null, fromBonus, maxFromBalance: null }
 		}
@@ -1509,7 +1657,7 @@ export class TokensService {
 
 	/**
 	 * Phase 2 of an ENP Qredit spend, inside the caller's transaction. Returns null when a
-	 * prepaid wallet can't cover the spend; postpaid spends always succeed.
+	 * prepaid wallet can't cover the spend or a postpaid spend would pass the credit limit.
 	 */
 	async applyEnpSpendTx(
 		tx: DbTx,
@@ -1525,7 +1673,9 @@ export class TokensService {
 		const applied = await atomicApplyPostpaidDebit(tx, {
 			...input,
 			maxFromBalance: plan.maxFromBalance,
+			enforceLimit: true,
 		})
+		if (!applied) return null
 		return {
 			availableTokens: applied.availableTokens,
 			tokenDebt: applied.tokenDebt,
@@ -1561,25 +1711,28 @@ export class TokensService {
 		workspaceSubOrgId: string,
 		extra?: Record<string, unknown>
 	): Promise<void> {
-		const wallet = await this.loadWalletState(userId, workspaceSubOrgId)
+		const [wallet, status] = await Promise.all([
+			this.loadWalletState(userId, workspaceSubOrgId),
+			loadPostpaidWalletStatus(userId, workspaceSubOrgId),
+		])
 		this.emitBalance(userId, wallet.availableTokens, wallet.tokenDebt, {
 			...extra,
-			postpaid: await this.postpaidBalanceState(userId, workspaceSubOrgId),
+			postpaid: shapePostpaidBalanceState(status),
 		})
+		await this.postpaidSettler
+			?.syncPostpaidLimitWarning(userId, workspaceSubOrgId, status)
+			.catch(e =>
+				this.log.warn(
+					`Postpaid limit warning failed for user ${userId}: ${e instanceof Error ? e.message : String(e)}`
+				)
+			)
 	}
 
 	private async postpaidBalanceState(
 		userId: string,
 		workspaceSubOrgId: string
 	): Promise<NonNullable<TokenBalance["postpaid"]>> {
-		const status = await loadPostpaidWalletStatus(userId, workspaceSubOrgId)
-		return {
-			active: status.active,
-			enabled: status.moduleEnabled && status.isEnp,
-			suspended: status.suspended,
-			unbilledTokens: status.unbilledTokens,
-			unbilledPhp: tokensToPhp(status.unbilledTokens),
-		}
+		return shapePostpaidBalanceState(await loadPostpaidWalletStatus(userId, workspaceSubOrgId))
 	}
 
 	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
@@ -1615,7 +1768,12 @@ export class TokensService {
 		})
 		const wallet = await this.loadWalletState(enpUserId, workspaceSubOrgId)
 		if (wallet.availableTokens >= estimate.totalTokens) return
-		if (await isPostpaidActive(enpUserId, workspaceSubOrgId)) return
+		const postpaid = await loadPostpaidWalletStatus(enpUserId, workspaceSubOrgId)
+		if (postpaid.active) {
+			const postpaidShortfall = estimate.totalTokens - Math.max(0, wallet.availableTokens)
+			if (postpaidShortfall <= postpaid.remainingTokens) return
+			throw new ORPCError("FORBIDDEN", { message: postpaidLimitReachedMessage(postpaid) })
+		}
 
 		const shortfall = estimate.totalTokens - wallet.availableTokens
 		const shortfallLabel = Number.isInteger(shortfall)
@@ -1674,8 +1832,9 @@ export class TokensService {
 				})
 				if (!applied) {
 					throw new ORPCError("BAD_REQUEST", {
-						message:
-							"You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
+						message: plan.postpaid
+							? "This reschedule would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
+							: "You need at least 1 Qredit to reschedule a live REN meeting. Buy Qredits, then try again.",
 					})
 				}
 
@@ -1792,10 +1951,31 @@ export class TokensService {
 			row.clientUserId === ctx.userId || computed.alreadyCharged
 				? await this.storedWalletSync(walletUserId, workspaceSubOrgId)
 				: await this.syncWalletWithBilleroo(walletUserId, workspaceSubOrgId)
-		const postpaid =
-			row.clientUserId === ctx.userId
+		const isClientViewer = row.clientUserId === ctx.userId
+		const postpaid = isClientViewer
+			? null
+			: await loadPostpaidWalletStatus(walletUserId, workspaceSubOrgId)
+		const charged =
+			isClientViewer || !walletUserId
 				? null
-				: await loadPostpaidWalletStatus(walletUserId, workspaceSubOrgId)
+				: summarizeAppointmentQreditCharges(
+						await db
+							.select({
+								entryType: clientTokenLedger.entryType,
+								amountTokens: clientTokenLedger.amountTokens,
+								postpaidTokens: clientTokenLedger.postpaidTokens,
+								createdAt: clientTokenLedger.createdAt,
+							})
+							.from(clientTokenLedger)
+							.where(
+								and(
+									eq(clientTokenLedger.appointmentId, appointmentId),
+									eq(clientTokenLedger.userId, walletUserId),
+									inArray(clientTokenLedger.entryType, [...APPOINTMENT_QREDIT_CHARGE_TYPES])
+								)
+							),
+						estimate.breakdown
+					)
 
 		return {
 			appointmentId,
@@ -1819,6 +1999,7 @@ export class TokensService {
 			...(postpaid
 				? { postpaidActive: postpaid.active, postpaidSuspended: postpaid.suspended }
 				: {}),
+			charged,
 		}
 	}
 
