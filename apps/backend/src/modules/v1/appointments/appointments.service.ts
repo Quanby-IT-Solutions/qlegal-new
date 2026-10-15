@@ -113,6 +113,7 @@ import {
 	DoconchainProjectProvisionService,
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
+import { appointmentIcsAttachment } from "@/services/email/appointment-ics"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
 import {
@@ -4262,6 +4263,23 @@ export class AppointmentsService {
 		}
 	}
 
+	private confirmedAppointmentIcs(row: typeof appointments.$inferSelect, enpName?: string | null) {
+		return [
+			appointmentIcsAttachment({
+				appointmentId: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt,
+				durationMinutes: row.durationMinutes,
+				description: row.description,
+				location: row.location,
+				meetingUrl: row.meetingUrl,
+				enpName,
+				appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(row.id)}`,
+				uidDomain: new URL(publicAppUrl()).host,
+			}),
+		]
+	}
+
 	private async notifyAppointmentLifecycle(
 		row: typeof appointments.$inferSelect,
 		template:
@@ -4289,9 +4307,20 @@ export class AppointmentsService {
 				reason: opts.reason ?? "",
 				declineReason: template === "appointment_declined" ? (opts.reason ?? "") : "",
 			}
+			// Only a confirmed appointment is worth adding to a calendar.
+			const attachments =
+				template === "appointment_confirmed"
+					? this.confirmedAppointmentIcs(row, opts.enpName)
+					: undefined
+
 			for (const recipient of recipients) {
 				if (!recipient.email) continue
-				await this.email.sendTransactional(recipient.email, template, vars)
+				await this.email.sendTransactional(
+					recipient.email,
+					template,
+					vars,
+					attachments ? { attachments } : undefined
+				)
 			}
 		} catch (error) {
 			this.log.error(
