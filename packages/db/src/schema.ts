@@ -4493,6 +4493,12 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
+		/** Reviewer decision about the client's proposed appointment time. */
+		quoteClientTimeDecision: t
+			.text("quote_client_time_decision")
+			.$type<"accept_client_time" | "propose_another_time" | "no_client_time">(),
+		/** Reviewer-proposed alternative when the client time is rejected. */
+		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
@@ -4655,6 +4661,8 @@ export const documentReviewRequestFiles = createTable(
 		displayName: t.text("display_name"),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
+		/** Immutable copy of the client's original document type proposal. */
+		clientDocumentType: t.text("client_document_type"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
@@ -4670,6 +4678,10 @@ export const documentReviewRequestFiles = createTable(
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** Immutable copy of the client's original signing status proposal. */
+		clientSigningMode: t.text("client_signing_mode").$type<"live" | "pre_signed" | null>(),
+		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
+		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t

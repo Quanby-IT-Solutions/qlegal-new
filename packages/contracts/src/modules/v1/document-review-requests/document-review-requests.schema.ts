@@ -129,6 +129,12 @@ export const DocumentReviewRequestFileSchema = z.object({
 	/** Per-signer role + schedule set when sending the quote. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	enpDocumentTypeId: z.string().nullable(),
+	/** Original client proposal, retained when the reviewer changes the quote value. */
+	clientDocumentType: z.string().nullable().optional().default(null),
+	/** Original client signing status, retained when the reviewer changes the quote value. */
+	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
+	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
+	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
 })
@@ -218,6 +224,10 @@ export const DocumentReviewRequestSchema = z.object({
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.default("no_client_time"),
+	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
@@ -422,6 +432,13 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
 	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
+	/** How the reviewer handled the client's suggested appointment time. */
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.optional()
+		.default("no_client_time"),
+	/** Required when the reviewer rejects a client-proposed time. */
+	reviewerProposedSlot: z.string().datetime().optional(),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
@@ -444,7 +461,36 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+})
+	.superRefine((value, ctx) => {
+		value.lineItems.forEach((lineItem, index) => {
+			if (lineItem.documentTypeConfirmed !== true) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["lineItems", index, "documentTypeConfirmed"],
+					message: "Confirm the document type before sending the quote.",
+				})
+			}
+			if (lineItem.signingStatusConfirmed !== true) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["lineItems", index, "signingStatusConfirmed"],
+					message: "Confirm the signing status before sending the quote.",
+				})
+			}
+		})
+		if (
+			value.clientTimeDecision === "propose_another_time" &&
+			!value.reviewerProposedSlot
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["reviewerProposedSlot"],
+				message: "Provide another time when rejecting the client's suggested time.",
+			})
+		}
+	})
+	.superRefine(refineQuotePaymentChannel)
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
