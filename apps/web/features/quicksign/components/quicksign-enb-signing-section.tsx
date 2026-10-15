@@ -130,10 +130,6 @@ export function QuicksignEnbSigningSection({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
-	const completeNotarizationDisabled =
-		startEnbSigning.isPending ||
-		(enbSigningStatus === "not_started" && !canStartEnbSigning) ||
-		(enbSigningStatus === "not_started" && enpTemplateMissing)
 	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
 	const hasWitnesses = participants.some(p => p.role === "witness")
@@ -173,6 +169,10 @@ export function QuicksignEnbSigningSection({
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const enpTemplateMissing = templateReadiness?.ready === false
+	const completeNotarizationDisabled =
+		startEnbSigning.isPending ||
+		(enbSigningStatus === "not_started" && !canStartEnbSigning) ||
+		(enbSigningStatus === "not_started" && enpTemplateMissing)
 	const enpAlreadyAttested = React.useMemo(() => {
 		const rows = attestations?.attestations ?? []
 		return rows.some(a => a.role === "enp")

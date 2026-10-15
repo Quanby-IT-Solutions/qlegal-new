@@ -621,8 +621,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								{reviewStatusLabel(
 									request.status,
 									request.approvedPath,
-									request.notarizationComplete,
-									request.appointmentPurpose
+									request.notarizationComplete
 								)}
 							</Badge>
 						</div>
