@@ -9,6 +9,7 @@ import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/delivery/data/delivery_seams.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
+import 'package:mobile/features/delivery/data/sealed_pdf_fetch.dart';
 
 /// Where downloaded files live, injected so a test needs no plugin.
 typedef PrivateDirectory = Future<Directory> Function();
@@ -53,19 +54,16 @@ class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
   /// on Android it would also survive the sign-out purge in the media store.
   static const String folderName = 'notarized';
 
-  /// The statuses that mean "not yet", not "no".
+  /// The retry policy, shared with `HttpIenSigningClient` — see [SealedPdfFetch].
   ///
-  /// `425 Too Early` is the archive service's own answer while DocOnChain is still
-  /// publishing; `503` is the vault being briefly unreachable. Everything else is a real
-  /// refusal and is left to the shell to map (FR-GEN-05).
-  static const Set<int> retryableStatuses = <int>{425, 503};
-
-  /// Web's numbers, deliberately: a user pressing View is patient, and the seal usually
-  /// lands within seconds.
-  static const int maxAttempts = 24;
-  static const Duration initialRetryDelay = Duration(seconds: 1);
-  static const Duration maxRetryDelay = Duration(seconds: 4);
-  static const double retryBackoff = 1.25;
+  /// Re-exported rather than re-declared: the tests and the ENP screens name these, and a
+  /// second set of numbers is how two clients come to disagree about how long "not yet"
+  /// lasts.
+  static const Set<int> retryableStatuses = SealedPdfFetch.retryableStatuses;
+  static const int maxAttempts = SealedPdfFetch.maxAttempts;
+  static const Duration initialRetryDelay = SealedPdfFetch.initialRetryDelay;
+  static const Duration maxRetryDelay = SealedPdfFetch.maxRetryDelay;
+  static const double retryBackoff = SealedPdfFetch.retryBackoff;
 
   @override
   Future<NotarizedDocument> download(NotarizedDocument document) async {
@@ -98,59 +96,15 @@ class HttpNotarizedDocumentDownloader implements NotarizedDocumentDownloader {
   Future<Uint8List> sealedBytes(String projectId) => _fetchSealedPdf(projectId);
 
   /// Asks until the vault answers with a PDF, or until waiting stops being reasonable.
-  Future<Uint8List> _fetchSealedPdf(String projectId) async {
-    Duration delay = initialRetryDelay;
-
-    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-      final Response<List<int>> response = await _dio.get<List<int>>(
-        endpoint(projectId),
-        options: Options(
-          responseType: ResponseType.bytes,
-          // `425` and `503` are resolved here rather than thrown, so the shell does not map
-          // "the seal is still being published" onto a failure the screen would render as a
-          // refusal. Every other status still throws and is still mapped by FND-6.
-          validateStatus: (int? status) =>
-              status == 200 ||
-              (status != null && retryableStatuses.contains(status)),
-        ),
-      );
-
-      final int? status = response.statusCode;
-      if (status == 200) {
-        final List<int>? body = response.data;
-        // **Checked for what it is, not for what was asked.** The server streams the vault's
-        // bytes, and a vault that answered with an error page or an empty object would
-        // otherwise be written to disk as a `.pdf` — the zero-byte "notarized document" a
-        // user would take to a bank. `%PDF` is the same magic the backend validates on.
-        if (_isPdf(body)) return Uint8List.fromList(body!);
-      }
-
-      if (attempt == maxAttempts) break;
-      await _sleep(delay);
-      delay = _nextDelay(delay);
-    }
-
-    // Out of patience, not out of hope: the document is not lost, the seal simply has not
-    // been published yet, and the screen's copy says to try again shortly.
-    throw const NotarizedPdfNotReady();
-  }
-
-  static Duration _nextDelay(Duration current) {
-    final int next = (current.inMilliseconds * retryBackoff).round();
-    return next >= maxRetryDelay.inMilliseconds
-        ? maxRetryDelay
-        : Duration(milliseconds: next);
-  }
-
-  /// Whether these bytes actually begin a PDF.
-  static bool _isPdf(List<int>? bytes) {
-    if (bytes == null || bytes.length < 5) return false;
-    // "%PDF" — the same four bytes `NotarizedPdfArchiveService.isValidPdfBuffer` checks.
-    return bytes[0] == 0x25 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x44 &&
-        bytes[3] == 0x46;
-  }
+  ///
+  /// The policy itself lives in [SealedPdfFetch], because `HttpIenSigningClient` fetches
+  /// the same kind of file from a different route and has to treat `425` the same way.
+  Future<Uint8List> _fetchSealedPdf(String projectId) => SealedPdfFetch.fetch(
+    dio: _dio,
+    endpoint: endpoint(projectId),
+    sleep: _sleep,
+    maxAttempts: maxAttempts,
+  );
 }
 
 /// The OS share sheet (WIR-20, FR-DEL-03).

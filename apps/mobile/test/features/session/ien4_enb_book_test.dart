@@ -300,7 +300,9 @@ void main() {
       final opened2 = opened!;
       expect(opened2.password, 'Xk3p-91fa');
       expect(opened2.path, '/tmp/file-1.pdf');
-      expect(written, <String>['file-1:4']);
+      // Five, with the fixture: the sealed-PDF fetch wants a document behind the magic,
+      // not the magic on its own.
+      expect(written, <String>['file-1:5']);
       expect(clipboard.copied, <String>['Xk3p-91fa']);
       expect(server.pdfFetches, 1);
     });
@@ -470,8 +472,11 @@ class _Server implements HttpClientAdapter {
       body = _enb();
     } else if (path.endsWith('/notarized-pdf')) {
       pdfFetches++;
+      // `%PDF-` — five bytes, because the sealed-PDF fetch checks the magic *and* that
+      // there is a document behind it: a body that is only the magic is the zero-byte
+      // "notarized document" the check exists to refuse. This fixture had four.
       return ResponseBody.fromBytes(
-        <int>[37, 80, 68, 70],
+        <int>[37, 80, 68, 70, 45],
         200,
         headers: <String, List<String>>{
           Headers.contentTypeHeader: <String>['application/pdf'],

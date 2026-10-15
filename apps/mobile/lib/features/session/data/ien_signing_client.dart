@@ -5,6 +5,7 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
+import 'package:mobile/features/delivery/data/sealed_pdf_fetch.dart';
 import 'package:mobile/services/api/provider_call_options.dart';
 
 /// What the server says about signing this document.
@@ -294,9 +295,15 @@ abstract interface class IenSigningClient {
 
 /// The shipped client.
 class HttpIenSigningClient implements IenSigningClient {
-  const HttpIenSigningClient(this._dio);
+  const HttpIenSigningClient(
+    this._dio, {
+    Future<void> Function(Duration)? sleep,
+  }) : _sleep = sleep ?? Future<void>.delayed;
 
   final Dio _dio;
+
+  /// Injected so a test can wait out the `425` retries without really waiting.
+  final Future<void> Function(Duration) _sleep;
 
   /// `POST /sessions/meetings/{id}/documents/{doc}/initiate-signing`.
   ///
@@ -364,18 +371,21 @@ class HttpIenSigningClient implements IenSigningClient {
   Future<List<int>> notarizedPdf({
     required String meetingId,
     required String documentId,
-  }) async {
-    final Response<List<int>> response = await _dio.get<List<int>>(
-      notarizedPdfEndpoint(meetingId, documentId),
-      options: Options(responseType: ResponseType.bytes),
+  }) {
+    // **Waits the seal out, as the delivery downloader always did** (`WN-262`). This was
+    // a plain `GET`, so the `425` DocOnChain answers while it is still publishing arrived
+    // as a `DioException` and the Requests list reported "something went wrong" over a
+    // document that was fine — the vault's own sentence, "DocOnChain has not published…",
+    // sitting unread in the bytes of the failed response.
+    //
+    // `SealedPdfFetch` is the one copy of that policy: retry the "not yet" statuses, keep
+    // the PDF check so a zero-byte instrument is never written as one, and raise
+    // `NotarizedPdfNotReady` when the wait runs out so the screen can say so.
+    return SealedPdfFetch.fetch(
+      dio: _dio,
+      endpoint: notarizedPdfEndpoint(meetingId, documentId),
+      sleep: _sleep,
     );
-    final List<int>? bytes = response.data;
-    // **A zero-byte notarised instrument is worse than none** — it is the one a signer
-    // would take to a bank. The same rule the delivery downloader keeps.
-    if (bytes == null || bytes.isEmpty) {
-      throw FailureMapper.of(FailureKind.server);
-    }
-    return bytes;
   }
 
   @override
