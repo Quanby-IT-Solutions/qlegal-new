@@ -23,6 +23,7 @@ import 'package:mobile/features/session/presentation/open_appointment_signing.da
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/features/enp/presentation/enp_proof_waiting_badge.dart';
 
 /// The row's booked document, for the notary's signing link. Null lets the sign page use the
 /// appointment's first booked document (IEN-8).
@@ -735,6 +736,20 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     ),
   );
 
+  /// The "Proof submitted" badge for a quoted request, or null when nothing can be
+  /// waiting. Same id rule as the detail screen: a review's payment lives on its
+  /// `quoteAppointmentId`, a booking's on its own id.
+  Widget? _proofBadge(EnpRecord row, {required bool review}) {
+    if (row.status != 'quote_sent') return null;
+    final id = review ? row.text('quoteAppointmentId') : row.id;
+    if (id.isEmpty) return null;
+    return EnpProofWaitingBadge(
+      key: ValueKey('proof-badge-$id'),
+      appointmentId: id,
+      badge: _badge,
+    );
+  }
+
   Widget _cardHeading(String title, IconData icon) =>
       Text(title, style: Theme.of(context).textTheme.titleMedium);
 
@@ -1149,6 +1164,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
               if (row.isConsultation)
                 _badge(context.l10n.enpApptsConsultation, outlined: true),
               _badge(row.statusLabel),
+              if (_proofBadge(row, review: true) case final Widget w) w,
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -1301,7 +1317,14 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           _tab == 2 ? Icons.people_outline : Icons.calendar_month_outlined,
         ),
         const SizedBox(height: AppSpacing.xs),
-        _badge(row.statusLabel),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            _badge(row.statusLabel),
+            if (_proofBadge(row, review: false) case final Widget w) w,
+          ],
+        ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           _tab == 2
