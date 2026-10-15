@@ -145,6 +145,19 @@ export function reviewStatusLabel(
 	}
 }
 
+/** Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting review" orange, "Approved" green. */
+export function reviewStatusBadgeClass(
+	status: ReviewRequestStatus,
+	approvedPath?: ReviewApprovedPath,
+	notarizationComplete?: boolean
+): string | undefined {
+	if (status === "pending") return "border-transparent bg-orange-500 text-white"
+	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
+		return "border-transparent bg-green-600 text-white"
+	}
+	return undefined
+}
+
 export const REVIEW_STATUS_VARIANT: Record<
 	ReviewRequestStatus,
 	"default" | "secondary" | "outline" | "destructive"
