@@ -102,6 +102,7 @@ export type {
 } from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	LegalTemplateDraft,
+	LegalTemplateSavedDocument,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
@@ -113,6 +114,8 @@ export {
 	FIRM_DEFAULT_TEMPLATE_LIMIT,
 	isAllowedDefaultTemplateId,
 	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT,
+	LEGAL_TEMPLATE_SAVED_DOCUMENT_TITLE_MAX,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"

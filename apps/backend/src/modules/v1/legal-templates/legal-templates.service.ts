@@ -6,9 +6,9 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import { allowedDefaultTemplateIds } from "@repo/contracts"
+import { allowedDefaultTemplateIds, LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT } from "@repo/contracts"
 import {
 	enpProfiles,
 	fileObjects,
@@ -17,6 +17,7 @@ import {
 	legalTemplateFormDrafts,
 	legalTemplateForms,
 	legalTemplateRenderJobs,
+	legalTemplateSavedDocuments,
 	legalTemplateUploads,
 } from "@repo/db/schema"
 
@@ -42,6 +43,10 @@ type BuiltInTemplateId = NonNullable<LegalTemplateForm["templateId"]>
 type ListFormsInput = V1Inputs["legalTemplates"]["listForms"]
 type CreateCustomFormInput = V1Inputs["legalTemplates"]["createCustomForm"]
 type RegisterUploadInput = V1Inputs["legalTemplates"]["registerUpload"]
+type SavedDocument = V1Outputs["legalTemplates"]["listSavedDocuments"][number]
+type CreateSavedDocumentInput = V1Inputs["legalTemplates"]["createSavedDocument"]
+type UpdateSavedDocumentInput = V1Inputs["legalTemplates"]["updateSavedDocument"]
+type SavedDocumentRow = typeof legalTemplateSavedDocuments.$inferSelect
 type LegalTemplatesDb = Pick<typeof db, "select" | "insert" | "update">
 type RenderLegalTemplateInput = {
 	formId: string
@@ -146,7 +151,19 @@ const BUILT_IN_FORMS: Array<{
 		templateId: "deed-of-absolute-sale",
 		title: "Deed of Absolute Sale",
 		description:
-			"Deed for the absolute sale and transfer of real property with seller and buyer information, property details, and notarial acknowledgment.",
+			"Deed for the absolute sale and transfer of land covered by a TCT, with seller and buyer details, technical description, marital consent, and witnesses.",
+	},
+	{
+		templateId: "deed-of-absolute-sale-land",
+		title: "Deed of Absolute Sale (Contract Affecting Land)",
+		description:
+			"Deed of absolute sale for a contract affecting land, with seller, buyer and spouse details, technical description, and every party signing the left margin of each page.",
+	},
+	{
+		templateId: "deed-of-absolute-sale-motor-vehicle",
+		title: "Deed of Absolute Sale of Motor Vehicle",
+		description:
+			"Deed for the absolute sale and transfer of a motor vehicle with seller and buyer details, vehicle particulars, and witnesses.",
 	},
 	{
 		templateId: "special-power-of-attorney",
@@ -179,6 +196,23 @@ const BUILT_IN_FORMS: Array<{
 			"Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.",
 	},
 ]
+
+const BUILT_IN_TEMPLATE_IDS = new Set<string>(BUILT_IN_FORMS.map(form => form.templateId))
+
+function isBuiltInTemplateId(value: string): value is BuiltInTemplateId {
+	return BUILT_IN_TEMPLATE_IDS.has(value)
+}
+
+function toSavedDocument(row: SavedDocumentRow & { templateId: BuiltInTemplateId }): SavedDocument {
+	return {
+		id: row.id,
+		templateId: row.templateId,
+		title: row.title,
+		data: row.data,
+		createdAt: iso(row.createdAt),
+		updatedAt: iso(row.updatedAt),
+	}
+}
 
 function iso(value: Date | string): string {
 	return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
@@ -537,6 +571,89 @@ export class LegalTemplatesService {
 			accessUrl: signed.url,
 			expiresAt: new Date(Date.now() + signed.expiresInSeconds * 1000).toISOString(),
 		}
+	}
+
+	async listSavedDocuments({ userId }: { userId: string }): Promise<SavedDocument[]> {
+		const rows = await db
+			.select()
+			.from(legalTemplateSavedDocuments)
+			.where(eq(legalTemplateSavedDocuments.userId, userId))
+			.orderBy(desc(legalTemplateSavedDocuments.updatedAt))
+
+		// A template retired from the catalogue has no editor to open its saves in.
+		return rows.flatMap(row =>
+			isBuiltInTemplateId(row.templateId)
+				? [toSavedDocument({ ...row, templateId: row.templateId })]
+				: []
+		)
+	}
+
+	async createSavedDocument({
+		userId,
+		input,
+	}: {
+		userId: string
+		input: CreateSavedDocumentInput
+	}): Promise<SavedDocument> {
+		return db.transaction(async tx => {
+			// One create per user at a time, so two quick saves cannot both slip under the limit.
+			await tx.execute(
+				sql`SELECT pg_advisory_xact_lock(hashtext(${`legal_template_saved_documents:${userId}`}))`
+			)
+			const [existing] = await tx
+				.select({ count: sql<number>`count(*)::int` })
+				.from(legalTemplateSavedDocuments)
+				.where(eq(legalTemplateSavedDocuments.userId, userId))
+			if ((existing?.count ?? 0) >= LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT) {
+				throw new ConflictException(
+					`You can keep up to ${LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT} saved documents. Delete one to save another.`
+				)
+			}
+			const [row] = await tx
+				.insert(legalTemplateSavedDocuments)
+				.values({ userId, templateId: input.templateId, title: input.title, data: input.data })
+				.returning()
+			if (!row) throw new Error("Failed to save legal document")
+			return toSavedDocument({ ...row, templateId: input.templateId })
+		})
+	}
+
+	async updateSavedDocument({
+		userId,
+		input,
+	}: {
+		userId: string
+		input: UpdateSavedDocumentInput
+	}): Promise<SavedDocument> {
+		const [row] = await db
+			.update(legalTemplateSavedDocuments)
+			.set({
+				...(input.title !== undefined ? { title: input.title } : {}),
+				...(input.data !== undefined ? { data: input.data } : {}),
+				updatedAt: new Date(),
+			})
+			.where(
+				and(
+					eq(legalTemplateSavedDocuments.id, input.id),
+					eq(legalTemplateSavedDocuments.userId, userId)
+				)
+			)
+			.returning()
+		if (!row || !isBuiltInTemplateId(row.templateId)) {
+			throw new NotFoundException("Saved document not found")
+		}
+		return toSavedDocument({ ...row, templateId: row.templateId })
+	}
+
+	async deleteSavedDocument({ userId, id }: { userId: string; id: string }) {
+		const [row] = await db
+			.delete(legalTemplateSavedDocuments)
+			.where(
+				and(eq(legalTemplateSavedDocuments.id, id), eq(legalTemplateSavedDocuments.userId, userId))
+			)
+			.returning({ id: legalTemplateSavedDocuments.id })
+		if (!row) throw new NotFoundException("Saved document not found")
+		return { id: row.id }
 	}
 
 	async getDraft({ userId, templateId }: { userId: string; templateId: string }) {
