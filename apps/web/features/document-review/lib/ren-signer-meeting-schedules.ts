@@ -44,6 +44,30 @@ export function isSharedRenSignerSchedule(slots: SessionSignerSlot[]): boolean {
 	return areSignerSchedulesShared(nonEnpSessionSignerSlots(slots))
 }
 
+/** Non-ENP signer slots in quote order, labelled "Client 1", "Client 2", "Witness 1", … */
+export function labelNonEnpSignerSlots(slots: SessionSignerSlot[]): Array<{
+	role: SessionSignerRole
+	scheduledAt: string
+	label: string
+}> {
+	const nonEnp = nonEnpSessionSignerSlots(slots)
+	const principalCount = nonEnp.filter(s => s.role === "principal").length
+	let principals = 0
+	let witnesses = 0
+	return nonEnp.map(slot => {
+		if (slot.role === "witness") {
+			witnesses += 1
+			return { role: slot.role, scheduledAt: slot.scheduledAt, label: `Witness ${witnesses}` }
+		}
+		principals += 1
+		return {
+			role: slot.role,
+			scheduledAt: slot.scheduledAt,
+			label: principalCount > 1 ? `Client ${principals}` : "Client",
+		}
+	})
+}
+
 export function splitRenSignerMeetings(args: {
 	slots: SessionSignerSlot[]
 	childAppointmentIds: string[]
@@ -53,22 +77,15 @@ export function splitRenSignerMeetings(args: {
 	scheduledAt: string
 	label: string
 }> {
-	const nonEnp = nonEnpSessionSignerSlots(args.slots)
+	const labelled = labelNonEnpSignerSlots(args.slots)
 	return args.childAppointmentIds.map((childAppointmentId, index) => {
-		const slot = nonEnp[index]
-		const role = slot?.role ?? "principal"
-		const scheduledAt = slot?.scheduledAt ?? ""
-		const ordinal =
-			role === "witness"
-				? nonEnp.slice(0, index + 1).filter(s => s.role === "witness").length
-				: nonEnp.slice(0, index + 1).filter(s => s.role === "principal").length
-		const label =
-			role === "witness"
-				? `Witness ${ordinal}`
-				: nonEnp.filter(s => s.role === "principal").length > 1
-					? `Client ${ordinal}`
-					: "Client"
-		return { childAppointmentId, role, scheduledAt, label }
+		const slot = labelled[index]
+		return {
+			childAppointmentId,
+			role: slot?.role ?? "principal",
+			scheduledAt: slot?.scheduledAt ?? "",
+			label: slot?.label ?? "Client",
+		}
 	})
 }
 

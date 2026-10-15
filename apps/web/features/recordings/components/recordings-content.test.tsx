@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import { RecordingsContent } from "./recordings-content"
 
+let mockRole: string | undefined
+
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({ data: [], isLoading: false, isError: false }),
 	useDeleteMeetingRecordingGlobalMutation: () => ({
@@ -12,14 +14,34 @@ vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useSessionBootstrapQuery: () => ({ data: { role: mockRole } }),
+}))
+
 describe("RecordingsContent", () => {
-	it("explains recording opt-in Qredit charges", () => {
+	it("explains recording opt-in Qredit charges for ENP viewers", () => {
+		mockRole = "enp"
 		render(<RecordingsContent />)
 
 		expect(screen.getByRole("heading", { name: "Recordings" })).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Each REN appointment can include continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Session Qredits are charged at 1 Qredit per signer, plus 1 Qredit when the client opts into recording and 1 Qredit when the ENP opts into recording. Recording length does not change the fee."
+				"At the start of the session, the ENP chooses to record the session and informs all signers that recording and screen sharing will take place.",
+				{ exact: false }
+			)
+		).toBeInTheDocument()
+		expect(screen.getByText("+1 Qredit if the client opts in to recording")).toBeInTheDocument()
+		expect(screen.getByText("+1 Qredit if the ENP opts in to recording")).toBeInTheDocument()
+	})
+
+	it("explains recording opt-in Qredit charges for client viewers", () => {
+		mockRole = "client"
+		render(<RecordingsContent />)
+
+		expect(
+			screen.getByText(
+				"At the start of the session, the Client/Principal chooses to record the session and informs the ENP that recording and screen sharing will take place.",
+				{ exact: false }
 			)
 		).toBeInTheDocument()
 	})

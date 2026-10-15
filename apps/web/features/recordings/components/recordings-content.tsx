@@ -9,16 +9,51 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
 } from "@/features/recordings/api/recordings.hooks"
 import { env } from "@/env"
 
+function RecordingsDescription({ isEnp }: { isEnp: boolean }) {
+	return (
+		<div className="space-y-3">
+			<p>
+				Each REN appointment may include continuous video and screen-sharing recording, which
+				is automatically saved when the ENP ends the session.
+			</p>
+			<p>
+				{isEnp ? (
+					<>
+						At the start of the session, the ENP chooses to record the session and informs all
+						signers that recording and screen sharing will take place.
+					</>
+				) : (
+					<>
+						At the start of the session, the Client/Principal chooses to record the session and
+						informs the ENP that recording and screen sharing will take place.
+					</>
+				)}
+			</p>
+			<div>
+				<p>Qredit Charges</p>
+				<ul className="list-disc space-y-1 pl-5">
+					<li>+1 Qredit if the client opts in to recording</li>
+					<li>+1 Qredit if the ENP opts in to recording</li>
+				</ul>
+			</div>
+			<p>Recording fees are fixed and do not depend on the duration of the recording.</p>
+		</div>
+	)
+}
+
 export function RecordingsContent() {
 	const recordingsQ = useAllMeetingRecordingsQuery()
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const deleteMutation = useDeleteMeetingRecordingGlobalMutation()
+	const sessionBootstrapQ = useSessionBootstrapQuery()
+	const isEnp = sessionBootstrapQ.data?.role === "enp"
 
 	function handleDeleteRecording(recording: MeetingRecording) {
 		void deleteMutation
@@ -31,10 +66,7 @@ export function RecordingsContent() {
 
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6">
-			<PageHeader
-				title="Recordings"
-				description="Each REN appointment can include continuous recording, automatically saved when the ENP ends the session. At the start, all signers are informed by the ENP that video recording and screen sharing will begin. Session Qredits are charged at 1 Qredit per signer, plus 1 Qredit when the client opts into recording and 1 Qredit when the ENP opts into recording. Recording length does not change the fee."
-			/>
+			<PageHeader title="Recordings" description={<RecordingsDescription isEnp={isEnp} />} />
 
 			{recordingsQ.isLoading ? (
 				<RecordingsSkeleton />

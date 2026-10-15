@@ -44,6 +44,23 @@ export function logsHaveFinalApplicationStatus(logs: unknown): boolean {
 	return isFinalHypervergeApplicationStatus(extractHypervergeApplicationStatus(logs))
 }
 
+const REVIEW_STATUSES = new Set(["needs_review", "manual_review", "needsreview"])
+
+/**
+ * HyperVerge's Results payload only changes when the workflow is relaunched or a reviewer decides,
+ * and a reviewer decision arrives by webhook (which clears the snapshot). Only in-flight statuses
+ * such as `started` or `kyc_in_progress` are not worth storing.
+ */
+export function isSettledHypervergeApplicationStatus(status: string | null | undefined): boolean {
+	if (!status) return false
+	if (isFinalHypervergeApplicationStatus(status)) return true
+	return REVIEW_STATUSES.has(status.toLowerCase().trim().replace(/\s+/g, "_"))
+}
+
+export function logsHaveSettledApplicationStatus(logs: unknown): boolean {
+	return isSettledHypervergeApplicationStatus(extractHypervergeApplicationStatus(logs))
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
 

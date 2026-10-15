@@ -168,7 +168,7 @@ describe("HypervergeKycReconcileService", () => {
 
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
-		expect(getKycLogs).toHaveBeenCalledWith("review-1")
+		expect(getKycLogs).toHaveBeenCalledWith("review-1", { fresh: true, recheckReview: true })
 		expect(handleVerifiedJsonPayload).not.toHaveBeenCalled()
 		expect(result).toEqual({ scanned: 3, applied: 0, skipped: 3, failed: 0 })
 	})
@@ -336,7 +336,7 @@ describe("HypervergeKycReconcileService", () => {
 
 		const result = await service.reconcileStuckTransactions()
 		expect(getKycLogs).toHaveBeenCalledTimes(1)
-		expect(getKycLogs).toHaveBeenCalledWith("rl-1")
+		expect(getKycLogs).toHaveBeenCalledWith("rl-1", { fresh: true, recheckReview: true })
 		expect(syncKycArtifactsFromHyperverge).not.toHaveBeenCalled()
 		expect(result).toEqual({
 			scanned: 2,
