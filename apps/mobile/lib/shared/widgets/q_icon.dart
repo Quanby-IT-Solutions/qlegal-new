@@ -8,6 +8,7 @@ abstract final class QIcons {
   static const String add = '$_root/add.svg';
   static const String appointment = '$_root/appointment.svg';
   static const String back = '$_root/back.svg';
+  static const String battery = '$_root/battery.svg';
   static const String calendar = '$_root/calendar.svg';
   static const String camera = '$_root/camera.svg';
   static const String chat = '$_root/chat.svg';
@@ -77,6 +78,7 @@ abstract final class QIcons {
     add,
     appointment,
     back,
+    battery,
     calendar,
     camera,
     chat,

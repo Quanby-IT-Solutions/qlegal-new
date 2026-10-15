@@ -71,24 +71,24 @@ void main() {
         .toList();
   }
 
-  testWidgets('a passed Battery row shows a success icon, not a warning', (
+  testWidgets('a passed Battery row leads with the battery, not a warning', (
     tester,
   ) async {
     final icons = await iconsFor(
       tester,
       const CheckResult.passed(ReadinessCheck.battery),
     );
-    expect(icons, contains(QIcons.success));
+    expect(icons.first, QIcons.battery);
     expect(icons, isNot(contains(QIcons.warning)));
   });
 
-  testWidgets('an unknown Battery row still shows the warning icon', (
+  testWidgets('an unknown Battery row still leads with the battery', (
     tester,
   ) async {
     final icons = await iconsFor(
       tester,
       const CheckResult.unknown(ReadinessCheck.battery),
     );
-    expect(icons, contains(QIcons.warning));
+    expect(icons.first, QIcons.battery);
   });
 }
