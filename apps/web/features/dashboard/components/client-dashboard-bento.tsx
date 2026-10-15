@@ -398,13 +398,13 @@ export function ClientActivityBento({
 								href={bookAppointmentHref("appointments") as Route}
 								icon={CalendarUserFreeIcons}
 								title="Appointments"
-								description="View, schedule, and join your notary sessions."
+								description="View, schedule, and join consultation and notarization sessions."
 							/>
 							<QuickActionRow
 								href="/messages"
 								icon={Message01FreeIcons}
 								title="QChat"
-								description="Talk to your notary and follow up on documents."
+								description="Securely message your ENP, lawyers, other principals, and witnesses on the platform."
 							/>
 							<QuickActionRow
 								href={profilePath(profile.role)}
