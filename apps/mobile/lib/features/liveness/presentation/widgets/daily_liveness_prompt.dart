@@ -140,7 +140,7 @@ class _DailyLivenessPromptDialogState
           label: _starting
               ? l10n.livenessDailyStarting
               : l10n.livenessDailyStart,
-          onPressed: _starting ? null : () => unawaited(_start()),
+          onPressed: _starting ? null : () => _start(),
           disabledReason: _starting ? l10n.shellLoadingBody : null,
           analyticsAction: 'daily_liveness_prompt_start',
         ),

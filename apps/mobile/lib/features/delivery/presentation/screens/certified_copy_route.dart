@@ -26,6 +26,7 @@ import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'certified_copy_route.g.dart';
 
@@ -339,7 +340,7 @@ class _NotarizedDocumentSectionState
             onRequestVoid: () => _openVoidForm(resolved),
             // **A control, as well as the poll.** Several stage sentences already tell the
             // user to refresh; until now the screen had no way for them to do it.
-            onRefresh: () => unawaited(_refreshNow()),
+            onRefresh: () => _refreshNow(),
           ),
         );
       },
@@ -455,7 +456,7 @@ class _NotarizedDocumentSectionState
   Future<void> _openRequestForm(SignedDocumentRecord record) async {
     final UserModel? user = ref.read(currentUserProvider);
     final bool? sent = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      QPage.imperative<bool>(
         builder: (BuildContext _) => _RequestCertifiedCopyRoute(
           record: record,
           requesterName: user?.name ?? '',
@@ -470,7 +471,7 @@ class _NotarizedDocumentSectionState
 
   Future<void> _openVoidForm(SignedDocumentRecord record) async {
     final bool? sent = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
+      QPage.imperative<bool>(
         builder: (BuildContext _) => _RequestVoidRoute(record: record),
       ),
     );
@@ -479,9 +480,12 @@ class _NotarizedDocumentSectionState
     await _refreshQuietly();
   }
 
-  void _openVerify() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+  /// Answers the push, so the control that opened it stays held while it is open — a
+  /// `void` here releases the guard as soon as the screen *starts* opening, which is the
+  /// window a second press lands in (see `_openPreview` on the documents list).
+  Future<void> _openVerify() {
+    return Navigator.of(context).push<void>(
+      QPage.imperative<void>(
         builder: (BuildContext _) => const VerifyDocumentRoute(),
       ),
     );
@@ -523,12 +527,10 @@ class _RequestCertifiedCopyRouteState
           required String requesterAddress,
           required CtcComplianceForm compliance,
           required QSignature signature,
-        }) => unawaited(
-          _submit(
-            requesterAddress: requesterAddress,
-            compliance: compliance,
-            signature: signature,
-          ),
+        }) => _submit(
+          requesterAddress: requesterAddress,
+          compliance: compliance,
+          signature: signature,
         ),
   );
 
@@ -598,7 +600,10 @@ class _RequestVoidRouteState extends ConsumerState<_RequestVoidRoute> {
     isSubmitting: _submitting,
     failure: _failure,
     onBack: () => Navigator.of(context).pop(false),
-    onSubmit: (String reason) => unawaited(_submit(reason)),
+    // **Returned, not `unawaited`** — this one asks for a certified copy, which is a
+    // write and a fee. `unawaited` answers void, so `QSingleTap` had nothing to hold the
+    // button with; see the signing route's note.
+    onSubmit: (String reason) => _submit(reason),
   );
 
   Future<void> _submit(String reason) async {
@@ -670,7 +675,7 @@ class _VerifyRouteState extends ConsumerState<VerifyDocumentRoute> {
       isChecking: _checking,
       result: _result,
       onBack: () => Navigator.of(context).pop(),
-      onCheck: (String reference) => unawaited(_check(reference)),
+      onCheck: (String reference) => _check(reference),
       // The seal's other check, typed. Offered unconditionally: unlike the scanner, it
       // needs no camera, so there is no device state that makes it a dead control.
       onVerifyCommission: () =>
@@ -688,7 +693,7 @@ class _VerifyRouteState extends ConsumerState<VerifyDocumentRoute> {
     EnpCommissionRef? initial, {
     bool scanned = false,
   }) => navigator.push<void>(
-    MaterialPageRoute<void>(
+    QPage.imperative<void>(
       builder: (BuildContext _) =>
           VerifyCommissionRoute(initial: initial, wasScanned: scanned),
     ),
@@ -702,7 +707,7 @@ class _VerifyRouteState extends ConsumerState<VerifyDocumentRoute> {
   Future<String?> _scan(BuildContext context) async {
     final NavigatorState navigator = Navigator.of(context);
     final Object? read = await navigator.push<Object>(
-      MaterialPageRoute<Object>(
+      QPage.imperative<Object>(
         builder: (BuildContext context) => ScanDocumentCodeScreen(
           onCode: (String code) => Navigator.of(context).pop(code),
           // **The seal carries a commission QR too**, and aiming at it is not a mis-scan:
@@ -795,7 +800,7 @@ class _CommissionRouteState extends ConsumerState<VerifyCommissionRoute> {
     isChecking: _checking,
     status: _status,
     onBack: () => Navigator.of(context).pop(),
-    onCheck: (EnpCommissionRef commission) => unawaited(_check(commission)),
+    onCheck: (EnpCommissionRef commission) => _check(commission),
   );
 
   /// The parameter is `commission`, not `ref`: `ref` is Riverpod's, and shadowing it here

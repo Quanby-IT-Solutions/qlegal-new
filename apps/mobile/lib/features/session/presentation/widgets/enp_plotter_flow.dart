@@ -4,6 +4,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// How a plotting visit ended.
 enum PlotterResult {
@@ -30,7 +31,7 @@ final plotterRunnerProvider = Provider<PlotterRunner>((ref) => runPlotter);
 /// here once. The caller records `plot-complete` only on [PlotterResult.confirmed].
 Future<PlotterResult> runPlotter(BuildContext context, String link) async {
   final returned = await Navigator.of(context).push<String>(
-    MaterialPageRoute(
+    QPage.imperative<String>(
       fullscreenDialog: true,
       builder: (plotContext) => Scaffold(
         body: SessionSigningSheet(

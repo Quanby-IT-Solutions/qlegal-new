@@ -405,19 +405,28 @@ class _ReviewRow extends StatelessWidget {
     // At large text the Edit link under the value, not beside it: beside it, it takes
     // the width the label and value need and splits their words (SF-03).
     final bool stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    // **Through the library's guard, like every other control.** A bare `TextButton` is
+    // outside [QSingleTap], so three fast taps ran this three times. Jumping steps is
+    // synchronous today — `goTo` on the step controller — so the repeats were harmless;
+    // the guard is here because the control, not the action, is what the rule is about,
+    // and the next thing wired to `onEdit` need not be synchronous.
     final Widget? editLink = editable
-        ? Semantics(
-            button: true,
-            label: l10n.reqReviewEditHint(label),
-            excludeSemantics: true,
-            onTap: () => edit(target),
-            child: QTapTarget(
-              child: TextButton(
-                key: Key('request-review-edit-${target.name}'),
-                onPressed: () => edit(target),
-                child: QWordSafeText(l10n.reqReviewEdit),
-              ),
-            ),
+        ? QSingleTap(
+            action: () => edit(target),
+            builder: (BuildContext context, VoidCallback? activate) =>
+                Semantics(
+                  button: true,
+                  label: l10n.reqReviewEditHint(label),
+                  excludeSemantics: true,
+                  onTap: activate,
+                  child: QTapTarget(
+                    child: TextButton(
+                      key: Key('request-review-edit-${target.name}'),
+                      onPressed: activate,
+                      child: QWordSafeText(l10n.reqReviewEdit),
+                    ),
+                  ),
+                ),
           )
         : null;
 

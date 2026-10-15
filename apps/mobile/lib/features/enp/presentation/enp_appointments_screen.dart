@@ -23,6 +23,7 @@ import 'package:mobile/features/session/presentation/open_appointment_signing.da
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 import 'package:mobile/features/enp/presentation/enp_proof_waiting_badge.dart';
 
 /// The row's booked document, for the notary's signing link. Null lets the sign page use the
@@ -233,7 +234,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   /// Rows on this tab are QuickSign projects, so the row id is the project id.
   Future<void> _prepare(EnpRecord row) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      QPage.imperative<void>(
         builder: (_) => EnpIenSessionScreen(
           sessionEnpEmail: widget.profile.email,
           projectId: row.id,
@@ -258,7 +259,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
   Future<void> _quote(EnpRecord row) async {
     if (!mounted) return;
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      QPage.imperative<bool>(
         builder: (_) => EnpQuoteSheet(
           record: row,
           loadDocumentTypes: () => _api.quoteDocumentTypes(row),
@@ -386,7 +387,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
         }
         if ((file['mimeType'] as String? ?? '').startsWith('image/')) {
           await Navigator.of(context).push<void>(
-            MaterialPageRoute(
+            QPage.imperative<void>(
               builder: (ctx) => Scaffold(
                 appBar: AppBar(title: Text(name)),
                 body: Center(
@@ -410,7 +411,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
           await local.writeAsBytes(bytes, flush: true);
           if (!mounted) return;
           await Navigator.of(context).push<void>(
-            MaterialPageRoute(
+            QPage.imperative<void>(
               builder: (ctx) => Scaffold(
                 body: NotarizedPdfViewerScreen(
                   path: local.path,
@@ -428,7 +429,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final files = await _api.attachments(row.id);
     if (!mounted) return;
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
+      QPage.imperative<bool>(
         builder: (_) => EnpQuoteSheet(
           record: EnpRecord({
             ...row.data,
@@ -583,7 +584,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
     final tab = _tab;
     if (tab != 2 || row.text('appointmentId').isNotEmpty) {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        QPage.imperative<void>(
           builder: (_) => Theme(
             data: EnpTheme.from(Theme.of(context)),
             child: EnpAppointmentDetailScreen(
@@ -602,7 +603,7 @@ class _EnpAppointmentsScreenState extends ConsumerState<_EnpAppointmentsBody>
       return;
     }
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      QPage.imperative<void>(
         builder: (ctx) => Scaffold(
           appBar: AppBar(title: Text(ctx.l10n.enpApptsDetailsTitle)),
           body: ListView(

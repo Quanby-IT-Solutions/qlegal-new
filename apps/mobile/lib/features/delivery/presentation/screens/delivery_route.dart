@@ -23,6 +23,7 @@ import 'package:mobile/features/delivery/presentation/screens/completion_screen.
 import 'package:mobile/features/delivery/presentation/screens/notarized_document_screen.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'delivery_route.g.dart';
 
@@ -243,7 +244,7 @@ class _NotarizedDocumentRouteState
         if (path == null) return;
         if (!context.mounted) return;
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          QPage.imperative<void>(
             builder: (BuildContext context) => NotarizedPdfViewerScreen(
               path: path,
               title: saved!.title,

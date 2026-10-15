@@ -54,6 +54,7 @@ import 'package:mobile/features/session/presentation/widgets/consultation_share_
 import 'package:mobile/features/documents/presentation/screens/add_document_route.dart'
     show documentPickerProvider;
 import 'package:mobile/features/session/presentation/widgets/session_live_view.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'notarial_session_route.g.dart';
 
@@ -1426,7 +1427,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       await file.writeAsBytes(bytes, flush: true);
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        QPage.imperative<void>(
           builder: (BuildContext context) => NotarizedPdfViewerScreen(
             path: file.path,
             title: doc.name,
@@ -1472,7 +1473,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     await _withNotarizedDocument(doc: target, (File file, AppL10n l10n) async {
       if (mounted) {
         await Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          QPage.imperative<void>(
             builder: (BuildContext context) => NotarizedPdfViewerScreen(
               path: file.path,
               // One document per session, so its own name is not needed to tell it apart
@@ -2176,7 +2177,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               attestation: _attestation,
               isBusy: _attestationBusy,
               failure: _attestationFailure,
-              onConfirm: () => unawaited(_confirmAttestation()),
+              // **Returned, not `unawaited`.** `_attestationBusy` is set in a `setState`,
+              // which disables the control on the *next* frame — so two taps inside one
+              // frame both recorded the acknowledgment. `QSingleTap` refuses the second
+              // in the same frame, which is the only thing that can.
+              onConfirm: () => _confirmAttestation(),
               onClose: () => setState(() => _attestationOpen = false),
             )
           : _signingOpen
@@ -2184,17 +2189,20 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
               signUrl: _signUrl,
               refusal: _signRefusal,
               isBusy: _signingBusy,
+              // The provider's own callback, not a tap: no control is held open for it.
               onOutcome: (SigningOutcome outcome) =>
                   unawaited(_onSigningOutcome(outcome)),
-              onClose: () => unawaited(_onSigningDismissed()),
+              onClose: () => _onSigningDismissed(),
             )
           : _bookOpen
           ? EnbBookSigningSheet(
               status: _enb,
               isBusy: _bookBusy,
               failure: _bookFailure,
+              // The notarial book entry, guarded the same way and for the same reason:
+              // `_bookBusy` arrives a frame late, and this writes the register.
               onSign: (String requestId, QSignature? signature) =>
-                  unawaited(_submitBookEntry(requestId, signature)),
+                  _submitBookEntry(requestId, signature),
               onClose: () => setState(() => _bookOpen = false),
             )
           : null,

@@ -181,12 +181,21 @@ class _SessionChatPanelState extends State<SessionChatPanel> {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   QTapTarget(
-                    child: IconButton.filled(
-                      // SF-08 — disabled while a send is in flight, so a second tap does
-                      // not post the same sentence twice into a legal record.
-                      onPressed: widget.isSending ? null : _send,
-                      icon: const Icon(Icons.send),
-                      tooltip: l10n.vidChatSend,
+                    // **Through `QSingleTap`, not only behind `isSending`.** That flag
+                    // comes back from the parent on the *next* frame, so two taps inside
+                    // one frame both passed it — and this posts into a legal record. The
+                    // guard refuses the second in the same frame, which is the only thing
+                    // that can; `isSending` still draws the state.
+                    child: QSingleTap(
+                      action: widget.isSending ? null : _send,
+                      builder: (BuildContext context, VoidCallback? activate) =>
+                          IconButton.filled(
+                            // SF-08 — disabled while a send is in flight, so a second
+                            // tap does not post the same sentence twice.
+                            onPressed: activate,
+                            icon: const Icon(Icons.send),
+                            tooltip: l10n.vidChatSend,
+                          ),
                     ),
                   ),
                 ],

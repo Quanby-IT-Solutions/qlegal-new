@@ -15,6 +15,7 @@ import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controlle
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// Opens the provider's viewer for the pre-signed seal. A provider so a test can answer
 /// without a web view.
@@ -22,7 +23,7 @@ final ienSealViewerRunnerProvider =
     Provider<Future<void> Function(BuildContext context, String url)>(
       (ref) => (context, url) async {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute(
+          QPage.imperative<void>(
             fullscreenDialog: true,
             builder: (viewerContext) => Scaffold(
               body: SessionSigningSheet(

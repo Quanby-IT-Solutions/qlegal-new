@@ -15,6 +15,7 @@ import 'package:mobile/features/request/domain/appointment_purpose.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// Native counterpart of the web upload and appointment detail pages.
 /// Fetches the detail contract instead of treating a list snapshot as current data.
@@ -541,7 +542,7 @@ class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
                 ? null
                 : () async {
                     await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
+                      QPage.imperative<void>(
                         builder: (_) => EnpIenSessionScreen(
                           sessionEnpEmail: widget.profile.email,
                           reviewRequestId: r.id,

@@ -42,6 +42,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_scr
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'document_list_route.g.dart';
 
@@ -229,14 +230,14 @@ class DocumentListRoute extends ConsumerWidget {
           pendingSignings:
               ref.watch(pendingIenSigningsProvider).value ??
               const <PendingIenSigning>[],
-          onSignPending: (PendingIenSigning item) => unawaited(
-            openAppointmentSigning(
-              context,
-              ref,
-              item.appointmentId,
-              documentFileId: item.documentFileId,
-              role: item.role.wireName,
-            ),
+          // Returned, not `unawaited`: see Home's copy of this row. The `Future` is what
+          // keeps a second tap from pushing a second signing screen.
+          onSignPending: (PendingIenSigning item) => openAppointmentSigning(
+            context,
+            ref,
+            item.appointmentId,
+            documentFileId: item.documentFileId,
+            role: item.role.wireName,
           ),
           // The code on the notary's screen is the client's main way in (IEN-5).
           onScanNotaryCode: () => context.push(AppRoutes.scan),
@@ -256,12 +257,19 @@ class DocumentListRoute extends ConsumerWidget {
             ref.invalidate(pendingIenSigningsProvider);
             await ref.read(documentListControllerProvider.notifier).refresh();
           },
-          onOpen: (DocumentSummary document) {
+          // **`async`, and every branch awaited** — reported from a device: "i clicked
+          // many times the documents". The rows are `QCard`s and so run through
+          // `QSingleTap`, but this handler was a block body that dropped all four of its
+          // futures (two bare `context.push` calls and an `unawaited`), and a void body
+          // gives the guard nothing to wait on. Each tap pushed another screen, each
+          // needing its own Back. Awaiting `push` holds the row for exactly as long as
+          // the screen it opened is on top, which is the window a second tap lands in.
+          onOpen: (DocumentSummary document) async {
             // **A quote is not a preview** (`WN-179`). Every other row opens DOC-3's viewer;
             // a quoted row opens the price, because that is the thing the row is telling the
             // user about and the only reason it asked to be tapped.
             if (document.status == PlainStatus.quoteReady) {
-              context.push(AppRoutes.requestQuoteFor(document.id));
+              await context.push(AppRoutes.requestQuoteFor(document.id));
               return;
             }
             // **Offers are compared before a price exists.** The same reasoning as the line
@@ -269,7 +277,7 @@ class DocumentListRoute extends ConsumerWidget {
             // decision — but the pool has several prices and no quote yet, so the
             // destination is the list rather than the quote screen.
             if (document.status == PlainStatus.offersReady) {
-              context.push(AppRoutes.requestOffersFor(document.id));
+              await context.push(AppRoutes.requestOffersFor(document.id));
               return;
             }
             // **The session is running now** (`WN-190`). Opening DOC-3's viewer here shows
@@ -282,10 +290,10 @@ class DocumentListRoute extends ConsumerWidget {
             // `sessionUsesVideoMeeting` goes to the lobby, `sessionIsInPersonOnly` goes to
             // IEN signing, and an unstated mode opens neither.
             if (document.status == PlainStatus.sessionLive) {
-              _openLiveSession(context, ref, document);
+              await _openLiveSession(context, ref, document);
               return;
             }
-            unawaited(_openDocument(context, ref, document));
+            await _openDocument(context, ref, document);
           },
           onGetHelp: (DocumentSummary _) => onGetHelp(),
         ),
@@ -387,7 +395,7 @@ class DocumentListRoute extends ConsumerWidget {
     );
     if (!context.mounted) return fetched.password;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      QPage.imperative<void>(
         builder: (BuildContext context) => NotarizedPdfViewerScreen(
           path: fetched.file.path,
           title: title ?? document.title,
@@ -568,7 +576,7 @@ class DocumentListRoute extends ConsumerWidget {
     DocumentSummary document,
   ) async {
     if (document.kind != DocumentRowKind.appointment) {
-      _openPreview(context, ref, document);
+      await _openPreview(context, ref, document);
       return;
     }
     List<SigningDocument> documents = const <SigningDocument>[];
@@ -580,13 +588,13 @@ class DocumentListRoute extends ConsumerWidget {
     }
     if (!context.mounted) return;
     if (documents.length < 2) {
-      _openPreview(context, ref, document);
+      await _openPreview(context, ref, document);
       return;
     }
     final ({SigningDocument document, String title})? chosen =
         await AppointmentDocumentsSheet.show(context, documents: documents);
     if (chosen == null || !context.mounted) return;
-    _openPreview(
+    await _openPreview(
       context,
       ref,
       document,
@@ -595,15 +603,24 @@ class DocumentListRoute extends ConsumerWidget {
     );
   }
 
-  void _openPreview(
+  /// **Answers the push, rather than starting one and returning.**
+  ///
+  /// This was `void`, so `_openDocument` finished the moment the preview *began* opening
+  /// — and `QSingleTap` releases a control when its action's `Future` completes. The row
+  /// therefore went live again immediately and a second press pushed a second preview:
+  /// reported on a Waiting-for-notary row, "i can still press many waiting for notary".
+  ///
+  /// `Navigator.push` answers a `Future` that completes when the pushed route is popped,
+  /// which is exactly the window the repeated press lands in.
+  Future<void> _openPreview(
     BuildContext context,
     WidgetRef ref,
     DocumentSummary document, {
     String? documentFileId,
     String? title,
   }) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+    return Navigator.of(context).push<void>(
+      QPage.imperative<void>(
         // **A `Consumer`, because the file is gated on state the list does not carry**
         // (`WN-247`). The signed-documents row decides whether the sealed PDF may be
         // opened at all, and it is read here — once — so the lock and the lifecycle card

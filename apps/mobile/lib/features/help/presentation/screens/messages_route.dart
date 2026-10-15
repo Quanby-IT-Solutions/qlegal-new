@@ -35,6 +35,7 @@ import 'package:mobile/features/help/presentation/screens/support_chat_screen.da
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// The content filter's terms, fetched once and kept (QC-5).
 ///
@@ -707,7 +708,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
 
     if (message.isImageAttachment) {
       await navigator.push(
-        MaterialPageRoute<void>(
+        QPage.imperative<void>(
           builder: (BuildContext page) => _AttachmentImagePage(
             bytes: bytes,
             name: name,
@@ -726,7 +727,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         await local.writeAsBytes(bytes, flush: true);
         if (!mounted) return;
         await navigator.push(
-          MaterialPageRoute<void>(
+          QPage.imperative<void>(
             builder: (BuildContext page) => Scaffold(
               body: NotarizedPdfViewerScreen(
                 path: local.path,
@@ -806,12 +807,16 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         ),
         onOpenProfile: _profileOpener(context, open),
         pending: _outbox.pendingFor(open.id),
-        onRetryPending: (String localId) => unawaited(_outbox.retry(localId)),
+        onRetryPending: (String localId) => _outbox.retry(localId),
         messages: _thread,
         // WIR-11's profile, the only place the app knows its own user id. Empty while it
         // loads: everything then reads as incoming, which is the safer way to be wrong.
         selfId: ref.watch(currentProfileProvider).value?.id ?? '',
         isSending: _sending,
+        // **Deliberately still `unawaited`** (`WN-291`). `_attach` hands off to the OS
+        // picker, which sometimes never answers — and `QSingleTap` releases only on the
+        // action's `Future`, so handing it one would hold Attach shut for the rest of the
+        // conversation. The sheet in front of the picker is what keeps a second tap out.
         onAttach: () => unawaited(_attach(context, open.id)),
         blockedTermsIn: _blockedTermsIn(
           ref.watch(dmFilterTermsProvider).value ?? const <DmFilterTerm>[],
@@ -819,13 +824,14 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
         hasOlder: _hasOlder,
         isLoadingOlder: _loadingOlder,
         olderFailed: _olderFailed,
+        // Not a tap — the list reaching its top. There is no control to hold.
         onReachTop: () => unawaited(_loadOlder()),
-        onRetryOlder: () => unawaited(_loadOlder(retry: true)),
+        onRetryOlder: () => _loadOlder(retry: true),
         isUploading: _uploading,
         notice: _notice,
         loadAttachment: (String id) => ref.read(qChatProvider).attachment(id),
         onOpenAttachment: (DirectMessage message) =>
-            unawaited(_openAttachment(context, message)),
+            _openAttachment(context, message),
         // **A signing link goes through the app, not the browser** (`WN-272`). The URL
         // names an appointment — `…/ien/{appointmentId}/…` — and the app already has it,
         // so following one runs the same entry the documents list runs: the
@@ -880,7 +886,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     if (_failure case final QFailure failure?) {
       return QErrorView(
         failure: failure,
-        onRetry: () => unawaited((_retry ?? _loadList)()),
+        onRetry: () => (_retry ?? _loadList)(),
         // SF-26 — a recovery that is not a retry, so an offline load has somewhere to go.
         alternativeLabel: context.l10n.commonBack,
         onAlternative: widget.onBack,
@@ -898,8 +904,8 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
           conversations: _conversations ?? const <DmConversation>[],
         ),
         isOpening: _opening,
-        onPick: (DmPeer peer) => unawaited(_startWith(peer)),
-        onRetrySupport: () => unawaited(_loadSupportPeers()),
+        onPick: (DmPeer peer) => _startWith(peer),
+        onRetrySupport: () => _loadSupportPeers(),
         onBack: () => setState(() => _picking = false),
       );
     }
@@ -910,7 +916,7 @@ class _MessagesRouteState extends ConsumerState<MessagesRoute> {
     return MessagesScreen(
       conversations: rows,
       selfId: ref.watch(currentProfileProvider).value?.id,
-      onOpen: (DmConversation c) => unawaited(_openThread(c)),
+      onOpen: (DmConversation c) => _openThread(c),
       onBack: widget.onBack,
       onRefresh: _loadList,
       onNewMessage: _startPicking,

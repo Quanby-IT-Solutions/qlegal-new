@@ -93,7 +93,12 @@ void main() {
         // every door into it is a `push` (Home's header, the documents list, the
         // notification centre, Help, the ENP tabs), and its `go(home)` dropped a user
         // who opened it from Help onto Home while the swipe popped back to Help.
-        9,
+        //
+        // Twelve once the quote, the offers pool and the notarized-document landing
+        // joined: `go` there abandoned the push of the row that opened them, and an
+        // abandoned push leaves that row held — dimmed and unpressable — because the tap
+        // guard releases on the action's future.
+        12,
         reason:
             'Settings and its five sub-pages, one legal document, plus DOC-1\'s '
             'add-document screen — every route the user is pushed into and comes back '

@@ -12,6 +12,7 @@ import 'package:mobile/features/enp/data/enp_appointment_events.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
 import 'package:mobile/shared/widgets/q_word_safe_text.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// Opens a link outside the app. A seam so a test can see what would have been opened.
 typedef ProofLinkOpener = Future<bool> Function(Uri uri);
@@ -152,7 +153,7 @@ class _CardState extends ConsumerState<EnpExternalPaymentCard> {
       if (!mounted) return;
       if ('${proof['mimeType'] ?? ''}'.startsWith('image/')) {
         await Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => _ProofImageScreen(url: url)),
+          QPage.imperative<void>(builder: (_) => _ProofImageScreen(url: url)),
         );
       } else if (!await widget.openLink(url)) {
         throw const FormatException('Could not open proof link');

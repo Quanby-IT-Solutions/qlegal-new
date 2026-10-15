@@ -75,7 +75,7 @@ class _DailyLivenessTileState extends ConsumerState<DailyLivenessTile> {
       liveness: state.value,
       isChecking: state.isLoading && !state.hasValue,
       isStarting: _starting,
-      onStart: () => unawaited(_start()),
+      onStart: () => _start(),
     );
   }
 }

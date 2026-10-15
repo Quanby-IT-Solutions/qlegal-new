@@ -475,6 +475,9 @@ class _SourceTile extends StatelessWidget {
     return QCard(
       key: Key('upload-source-${source.name}'),
       onTap: onTap,
+      // `WN-291` — this screen's `_busy` gate is the guard, and it is the only one that
+      // can be released when the OS picker never answers. See [QCard.guardsRepeatTaps].
+      guardsRepeatTaps: false,
       semanticLabel: '$title. $description',
       child: Column(
         mainAxisSize: MainAxisSize.min,

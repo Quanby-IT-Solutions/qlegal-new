@@ -169,7 +169,7 @@ class SettingsRoute extends ConsumerWidget {
         // identity", which the server would refuse with a 409.
         isUnderReview: isUnderReview,
         isCheckingIdentity: profile.isLoading,
-        onCheckIdentityAgain: () => unawaited(checkIdentityAgain(context, ref)),
+        onCheckIdentityAgain: () => checkIdentityAgain(context, ref),
         onBack: onBack,
         // WIR-11 — real now. Null while loading or when the fetch failed, which the card
         // draws as its neutral heading rather than as an error: a name that did not load is

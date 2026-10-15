@@ -323,6 +323,11 @@ class _ExternalPaymentRouteState extends ConsumerState<ExternalPaymentRoute>
                       isPaid: isPaid,
                       referenceController: _reference,
                       phase: _phase,
+                      // **Deliberately `unawaited`** (`WN-291`): both hand off to the OS
+                      // picker, which sometimes never answers. Handing `QSingleTap` that
+                      // `Future` would hold the control shut for good, because it
+                      // releases only when the action completes. This screen's own
+                      // `_phase` is the guard, and it can be put back.
                       onPickFile: (DocumentSource source) =>
                           unawaited(_pick(source)),
                       onPickFromLibrary: () => unawaited(_pickFromLibrary()),

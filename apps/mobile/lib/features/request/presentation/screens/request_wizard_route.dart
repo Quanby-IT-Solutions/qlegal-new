@@ -583,13 +583,13 @@ class _RequestVerificationGate extends ConsumerWidget {
                   builder: (BuildContext inner) => QButton.primary(
                     key: const Key('request-identity-check-again'),
                     label: l10n.identityReviewCheckAgain,
-                    onPressed: () => unawaited(checkIdentityAgain(inner, ref)),
+                    onPressed: () => checkIdentityAgain(inner, ref),
                     analyticsAction: 'identity_review_check_again',
                   ),
                 )
               : QButton.primary(
                   label: l10n.verifyNeededAction,
-                  onPressed: () => unawaited(_verify(context, ref)),
+                  onPressed: () => _verify(context, ref),
                   analyticsAction: 'request_verification_start',
                 ),
           children: <Widget>[
@@ -854,7 +854,7 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             onPay: ref.watch(isFeatureEnabledProvider(FeatureFlag.payments))
                 ? _pay
                 : null,
-            onCheckPayment: () => unawaited(_checkPayment()),
+            onCheckPayment: () => _checkPayment(),
             // A quote the charge already reports paid is accepted as paid online, the
             // same call `_pay` makes when it finds the payment settled (PAL-81).
             onAccept: (DateTime? slot) =>

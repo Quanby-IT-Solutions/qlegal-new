@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/a11y/motion_policy.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_tap_scope.dart';
 
 /// How a route arrives (NAV-1, DES-29, SF-31, `WN-158`).
 ///
@@ -18,17 +19,28 @@ import 'package:mobile/core/theme/app_tokens.dart';
 abstract final class QPage {
   /// A tab, which no longer animates as a route.
   ///
+  /// Carries a [QTapScopeHost] like every other route: one gate per screen, so a spam
+  /// across three different controls runs one action rather than three.
+  ///
   /// The four tabs are `StatefulShellRoute` branches now, kept alive and swapped by
   /// [QBranchSlider]. The route itself must therefore contribute *no* transition, or the
   /// branch would slide while the page underneath it also faded. Stated with a page type
   /// rather than by falling back to `builder:`, so every route in the app still says what
   /// it does on arrival and the absence is deliberate rather than forgotten.
-  static Page<void> branch(GoRouterState state, {required Widget child}) =>
-      NoTransitionPage<void>(
-        key: state.pageKey,
-        name: _nameOf(state),
-        child: child,
-      );
+  static Page<void> branch(
+    BuildContext context,
+    GoRouterState state, {
+    required Widget child,
+  }) => NoTransitionPage<void>(
+    key: state.pageKey,
+    name: _nameOf(state),
+    child: QTapScopeHost(
+      // The router's own delegate: the gate clears once the app has navigated away, which
+      // is what keeps a leaked navigation future from holding a tab for ever.
+      navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
+      child: child,
+    ),
+  );
 
   /// What the route calls itself, for anything reading `route.settings.name` (`WN-267`).
   ///
@@ -44,6 +56,9 @@ abstract final class QPage {
       state.name ?? state.matchedLocation;
 
   /// A destination one level deeper, or a step in a flow.
+  ///
+  /// Wrapped in a [QTapScopeHost], so every control on the screen shares one in-flight
+  /// gate — see `QTapScope` for why that is per screen and not per app.
   ///
   /// **A `CupertinoPage`, which is what carries the back-swipe** (`WN-159`). The gesture is
   /// not a transition — it is a property of the route type, and a `CustomTransitionPage`
@@ -62,7 +77,12 @@ abstract final class QPage {
     GoRouterState state, {
     required Widget child,
   }) {
-    final Widget page = _opaque(child);
+    final Widget page = _opaque(
+      QTapScopeHost(
+        navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
+        child: child,
+      ),
+    );
     if (MotionPolicy.reduceMotionOf(context)) {
       return CustomTransitionPage<void>(
         key: state.pageKey,
@@ -85,6 +105,31 @@ abstract final class QPage {
       child: page,
     );
   }
+
+  /// A screen pushed **imperatively**, with `Navigator.push`, rather than by the router.
+  ///
+  /// **It needs the same screen gate every routed screen gets.** `QTapScopeHost` is
+  /// installed by [branch] and [hierarchical], so a `GoRoute` inherits it by existing — but
+  /// a `MaterialPageRoute` pushed from a screen is built under the `Navigator`, not under
+  /// the pushing screen's host, so it had no gate at all. Its controls kept their own
+  /// per-control guard and nothing coordinated between them: three different buttons on a
+  /// document preview would all fire.
+  ///
+  /// Twenty-nine routes were pushed this way. A helper rather than twenty-nine wrappers,
+  /// for the reason `QSingleTap` gives for living in the library: the one call site that
+  /// forgets is the one that is found in production.
+  static MaterialPageRoute<T> imperative<T>({
+    required WidgetBuilder builder,
+    bool fullscreenDialog = false,
+  }) => MaterialPageRoute<T>(
+    fullscreenDialog: fullscreenDialog,
+    builder: (BuildContext context) => QTapScopeHost(
+      // The router's delegate, as the routed pages pass: a screen whose gate is held by
+      // an abandoned future is released once the user has moved on.
+      navigationSignal: GoRouter.maybeOf(context)?.routerDelegate,
+      child: Builder(builder: builder),
+    ),
+  );
 
   /// Gives a pushed route a surface of its own.
   ///

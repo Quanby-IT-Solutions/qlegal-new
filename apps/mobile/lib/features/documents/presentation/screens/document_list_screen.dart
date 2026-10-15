@@ -1257,13 +1257,19 @@ class _DocumentRow extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: QTapTarget(
-                  child: TextButton.icon(
-                    onPressed: inPerson.onScan,
-                    icon: const Icon(
-                      Icons.qr_code_scanner_outlined,
-                      size: AppSizing.iconSm,
-                    ),
-                    label: Text(l10n.docInPersonScanAction),
+                  // A bare `TextButton` is outside the library's guard, and this one
+                  // pushes the scanner: three taps were three scanners.
+                  child: QSingleTap(
+                    action: inPerson.onScan,
+                    builder: (BuildContext context, VoidCallback? activate) =>
+                        TextButton.icon(
+                          onPressed: activate,
+                          icon: const Icon(
+                            Icons.qr_code_scanner_outlined,
+                            size: AppSizing.iconSm,
+                          ),
+                          label: Text(l10n.docInPersonScanAction),
+                        ),
                   ),
                 ),
               ),
@@ -1273,10 +1279,18 @@ class _DocumentRow extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: QTapTarget(
-                child: TextButton.icon(
-                  onPressed: onGetHelp,
-                  icon: const QIcon(QIcons.support, size: AppSizing.iconSm),
-                  label: Text(l10n.docListGetHelp),
+                // Opens the support surface; a second tap would open a second one.
+                child: QSingleTap(
+                  action: onGetHelp,
+                  builder: (BuildContext context, VoidCallback? activate) =>
+                      TextButton.icon(
+                        onPressed: activate,
+                        icon: const QIcon(
+                          QIcons.support,
+                          size: AppSizing.iconSm,
+                        ),
+                        label: Text(l10n.docListGetHelp),
+                      ),
                 ),
               ),
             ),

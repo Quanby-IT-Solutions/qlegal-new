@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/shared/widgets/q_single_tap.dart';
 import 'package:mobile/shared/widgets/q_tap_target.dart';
 
 /// Card surface treatments drawn from Annex A and Annex A-2.
@@ -33,6 +34,7 @@ class QCard extends StatelessWidget {
     this.onTap,
     this.semanticLabel,
     this.isSelected,
+    this.guardsRepeatTaps = true,
   }) : assert(
          onTap == null || semanticLabel != null,
          'SF-30: a tappable card is a control and must carry a label. '
@@ -45,7 +47,33 @@ class QCard extends StatelessWidget {
 
   /// Making the whole card tappable is how both annexes present list rows. When set,
   /// [semanticLabel] is required.
-  final VoidCallback? onTap;
+  ///
+  /// **A [QAction], so a card is as hard to spam as a button.** `QButton` has run its
+  /// action through [QSingleTap] since that widget was written; a tappable card was a bare
+  /// `InkWell`, and a card *is* a control — Home's Messages card pushes a conversation,
+  /// its document rows open a document, the first-notarization hero starts a request.
+  /// Three fast taps ran all three three times, which is a stack of identical screens for
+  /// the user and three requests for whoever is at the other end (the same defect
+  /// `WN-297` fixed on the Help screen's chat row, one widget lower down).
+  ///
+  /// A synchronous `onTap` is unaffected: it has already finished when it returns, so
+  /// there is no window to guard.
+  final QAction? onTap;
+
+  /// Whether this card refuses a second tap while [onTap] is still running.
+  ///
+  /// **Set to false only by a screen that owns a better guard** — and one screen does.
+  /// `WN-291`: the add-a-document tiles hand off to the OS picker, which runs in another
+  /// activity and sometimes never answers (the activity recreated under memory pressure,
+  /// the plugin's `pendingResult` dropped). [QSingleTap] releases on the action's
+  /// `Future`, so an action that never answers holds the control for ever — which is the
+  /// reported bug, not a fix for it: "when i choose from files again its not working".
+  /// That screen's own `_busy` gate clears on an app-lifecycle resume, so leaving the
+  /// picker and coming back releases it. A second guard here could only take that away.
+  ///
+  /// Everywhere else the default stands: an action that answers is one the library can
+  /// keep a second tap out of.
+  final bool guardsRepeatTaps;
 
   /// Announced in place of the card's rendered contents, which are usually several
   /// separate nodes that read poorly one at a time.
@@ -137,10 +165,31 @@ class QCard extends StatelessWidget {
           child: Material(
             type: MaterialType.transparency,
             borderRadius: AppRadius.cardAll,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: AppRadius.cardAll,
-              child: Ink(decoration: decoration, child: themedContent),
+            child: QSingleTap(
+              // Null hands the builder the raw action: no hold, and the screen's own
+              // guard is what decides whether the tap is accepted.
+              action: guardsRepeatTaps ? onTap : null,
+              builder: (BuildContext context, VoidCallback? activate) => InkWell(
+                onTap: guardsRepeatTaps ? activate : () => onTap?.call(),
+                borderRadius: AppRadius.cardAll,
+                // **The row that was pressed says it is working.** A tap that opens
+                // something takes a moment, and a card has no loading state of its
+                // own — so the user got nothing back and pressed it again ("i dont
+                // see any ui or something after i press").
+                //
+                // Dimmed rather than spinning: an indeterminate indicator animates
+                // for as long as it exists, which is a ticker on every list in the
+                // app and a `pumpAndSettle` that never returns in any test waiting on
+                // one. Dimmed rather than greyed-out, because a disabled control says
+                // "you cannot" and this one says "I am doing it".
+                child: AnimatedOpacity(
+                  opacity: QTapBusy.of(context)
+                      ? AppOpacity.working
+                      : AppOpacity.full,
+                  duration: AppMotion.fast,
+                  child: Ink(decoration: decoration, child: themedContent),
+                ),
+              ),
             ),
           ),
         ),

@@ -20,6 +20,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/core/theme/app_typography.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/shared/widgets/q_screen_header.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 class EnpDashboardScreen extends StatelessWidget {
   const EnpDashboardScreen({super.key, required this.profile});
@@ -119,7 +120,7 @@ class _DashboardState extends ConsumerState<_Dashboard>
           try {
             if (mounted) {
               await Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                QPage.imperative<void>(
                   builder: (ctx) => Scaffold(
                     body: NotarizedPdfViewerScreen(
                       path: file.path,

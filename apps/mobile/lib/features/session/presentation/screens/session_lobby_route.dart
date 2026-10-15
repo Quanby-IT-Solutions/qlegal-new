@@ -32,6 +32,7 @@ import 'package:mobile/features/session/presentation/screens/notarial_session_ro
 import 'package:mobile/features/session/presentation/screens/session_lobby_screen.dart';
 import 'package:mobile/features/session/presentation/widgets/session_lobby_sections.dart';
 import 'package:mobile/features/session/domain/session_appointment.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 part 'session_lobby_route.g.dart';
 
@@ -873,7 +874,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
     await _copyEndedDocumentPasswordIfAny();
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      QPage.imperative<void>(
         builder: (BuildContext context) => NotarizedPdfViewerScreen(
           path: file.path,
           // One document per session, so its own name is not what tells it apart.
@@ -1070,7 +1071,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         isHost: _isHost,
         onMessage: () => context.push(AppRoutes.messages),
         onReschedule: () => context.go(AppRoutes.requestWizard),
-        onRecheck: () => unawaited(_runChecks(userRequested: true)),
+        onRecheck: () => _runChecks(userRequested: true),
         onVerifyIdentity: widget.appointmentId == null ? null : _verify,
         isVerifying: _verifying,
         deviceCheck: LobbyDeviceCheck(
@@ -1105,7 +1106,9 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         // and the session screen already carries the audio-only notice. The lobby was the
         // only part still refusing, so a failed camera stopped the user dead on the one
         // screen whose job is to get them past exactly that.
-        onJoinAudioOnly: () => unawaited(_join(withCamera: false)),
+        // Returned, not `unawaited`: joining is one join. See the signing route's note on
+        // why `unawaited` leaves `QSingleTap` nothing to hold the control with.
+        onJoinAudioOnly: () => _join(withCamera: false),
         // Same as the session (`WN-203`): the sheet opens over the lobby rather than
         // navigating. `go` would discard the four readiness checks and both FR-VID-02
         // confirmations, and `push` cannot reach a shell branch from a full-screen route.
@@ -1123,12 +1126,12 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
         completion: _endedDocumentSealed != true
             ? null
             : CompletionScreen(
-                onViewDocument: () => unawaited(_readEndedDocument()),
-                onDownload: () => unawaited(_downloadEndedDocument()),
+                onViewDocument: () => _readEndedDocument(),
+                onDownload: () => _downloadEndedDocument(),
                 // Kept, and now distinct from reading: FR-DEL-03 asks for share as well, and
                 // sending a copy to someone is the client's own errand rather than a second
                 // name for opening their own document.
-                onShare: () => unawaited(_shareEndedDocument()),
+                onShare: () => _shareEndedDocument(),
                 onBackToHome: () => context.go(AppRoutes.documents),
                 // Shown from the moment the file is, and under the same condition — a
                 // document that can be read is never one whose key is hidden.

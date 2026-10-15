@@ -180,13 +180,20 @@ class SessionLobbyScreen extends StatelessWidget {
                     QBackControl(label: l10n.commonBack, onPressed: onBack),
                     if (isAvailable)
                       QTapTarget(
-                        child: TextButton.icon(
-                          onPressed: onRecheck,
-                          icon: const Icon(
-                            Icons.refresh,
-                            size: AppSizing.iconSm,
-                          ),
-                          label: Text(l10n.vidCheckAgain),
+                        // Re-runs the four device checks; a bare `TextButton` would run
+                        // them once per tap.
+                        child: QSingleTap(
+                          action: onRecheck,
+                          builder:
+                              (BuildContext context, VoidCallback? activate) =>
+                                  TextButton.icon(
+                                    onPressed: activate,
+                                    icon: const Icon(
+                                      Icons.refresh,
+                                      size: AppSizing.iconSm,
+                                    ),
+                                    label: Text(l10n.vidCheckAgain),
+                                  ),
                         ),
                       ),
                   ],

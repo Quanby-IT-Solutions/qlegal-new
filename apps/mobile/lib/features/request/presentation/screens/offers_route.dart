@@ -78,7 +78,9 @@ class _OffersRouteState extends ConsumerState<OffersRoute> {
             ref.invalidate(reviewOffersProvider(widget.requestId));
             await ref.read(reviewOffersProvider(widget.requestId).future);
           },
-          onChoose: (MarketplaceOffer offer) => unawaited(_choose(offer)),
+          // Returned, not `unawaited`: choosing assigns the notary. `isChoosing` disables
+          // the control, but only from the next frame — the guard covers this one.
+          onChoose: (MarketplaceOffer offer) => _choose(offer),
           onBack: widget.onBack,
         ),
       ),

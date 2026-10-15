@@ -88,6 +88,10 @@ class _MfaPreferenceTileState extends ConsumerState<MfaPreferenceTile> {
           title: l10n.setMfaTitle,
           subtitle: status.enabled ? l10n.setMfaOn : l10n.setMfaOff,
           value: status.enabled,
+          // **A switch, so deliberately `unawaited`.** A guard that refuses the second
+          // activation would leave someone who turned this on unable to turn it off
+          // until the write returned — the same reasoning as the request flow's
+          // recording checkbox. `_busy` disables the row while the write is in flight.
           onChanged: (bool next) => unawaited(_set(enabled: next)),
         ),
         // Where this sign-in stands, which is a different fact from whether the setting is

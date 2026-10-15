@@ -10,6 +10,7 @@ import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_view
 import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
 
 /// `/appointments/:id/ien-sign?documentFileId=&role=` (IEN-2): the in-person sign page.
 ///
@@ -84,7 +85,7 @@ class _IenSignViewState extends ConsumerState<_IenSignView>
         .openSealed();
     if (opened == null || !mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      QPage.imperative<void>(
         builder: (BuildContext context) => NotarizedPdfViewerScreen(
           path: opened.path,
           title: title,
@@ -111,18 +112,30 @@ class _IenSignViewState extends ConsumerState<_IenSignView>
       onCheckLocation: controller.checkLocation,
       onContinue: controller.continueToSigning,
       onSigningReturn: controller.onProviderReturn,
+      // These two are the provider's callbacks, not a user's tap: nothing is holding a
+      // control open for them, so there is nothing to hand the `Future` to.
       onSigningOutcome: (SigningOutcome outcome) =>
           unawaited(controller.signingOutcome(outcome)),
       onSigningClosed: () => unawaited(controller.signingClosed()),
-      onCheckSigned: () => unawaited(controller.checkSigned()),
-      onConfirmSigned: () => unawaited(controller.confirmSigned()),
+      // **Returned, not `unawaited`** — the rest of these are buttons.
+      //
+      // `QSingleTap` holds a control while its action's `Future` is pending, and
+      // `unawaited` answers void: the guard saw nothing to wait for and let every tap
+      // through. The controller methods that *write* carry their own synchronous
+      // re-entry guards (`confirmSigned`'s `askSigned`, `signBook`'s `bookBusy`), so the
+      // signature itself was never recorded twice — but `checkSigned` has no such guard,
+      // and each repeat was another roster read. Handing the `Future` back is all the
+      // library needed to guard the control, and it puts the signing screen under the
+      // same rule as Home and the request flow.
+      onCheckSigned: () => controller.checkSigned(),
+      onConfirmSigned: () => controller.confirmSigned(),
       onNotSigned: controller.notSigned,
-      onBookRetry: () => unawaited(controller.refreshBook()),
+      onBookRetry: () => controller.refreshBook(),
       onBookSign: (String requestId, signature) =>
-          unawaited(controller.signBook(requestId, signature)),
+          controller.signBook(requestId, signature),
       onBookSheetOpen: controller.openBookSheet,
       onBookSheetClose: controller.closeBookSheet,
-      onOpenSealed: () => unawaited(_openSealed(controller)),
+      onOpenSealed: () => _openSealed(controller),
       onCopyPassword: controller.copyPassword,
     );
   }

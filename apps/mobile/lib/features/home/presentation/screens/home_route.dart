@@ -116,14 +116,15 @@ class HomeRoute extends ConsumerWidget {
         summary: data,
         now: clock?.call(),
         readyToSign: pending,
-        onSignPending: (PendingIenSigning item) => unawaited(
-          openAppointmentSigning(
-            context,
-            ref,
-            item.appointmentId,
-            documentFileId: item.documentFileId,
-            role: item.role.wireName,
-          ),
+        // **Returned, not `unawaited`.** This row opens the signing screen, and
+        // `QSingleTap` can only hold a control while it has a `Future` to wait on —
+        // `unawaited` answers void, so three taps pushed three signing screens.
+        onSignPending: (PendingIenSigning item) => openAppointmentSigning(
+          context,
+          ref,
+          item.appointmentId,
+          documentFileId: item.documentFileId,
+          role: item.role.wireName,
         ),
         // The refetch the tabs used to get by accident (`WN-183`). The profile decides the
         // greeting and whether the notarisation card lets the user through, so a stale one is
@@ -172,16 +173,21 @@ class HomeRoute extends ConsumerWidget {
       summary: data,
       now: clock?.call(),
       onRefresh: () async => ref.invalidate(currentProfileProvider),
-      onConfirmEmail: () => unawaited(confirm()),
+      // **Returned rather than `unawaited`, all the way down.** Every one of these opens
+      // the email-code step, which is a sheet — and `unawaited` answers void, so
+      // `QSingleTap` had nothing to hold the control with and a repeated tap stacked a
+      // second sheet on the first. The full Home above passes its actions straight
+      // through, which is why only this state was exposed.
+      onConfirmEmail: () => confirm(),
       // Each of these asks for the code first; once it is entered the profile refreshes,
       // Home leaves this state, and the user carries on with what they tapped.
-      onStartRequest: () => unawaited(_startRequest(context, ref, data)),
-      onSeeAllDocuments: () => unawaited(confirm()),
+      onStartRequest: () => _startRequest(context, ref, data),
+      onSeeAllDocuments: () => confirm(),
       onScanQr: () => context.push(AppRoutes.scan),
-      onOpenDocument: (HomeDocument _) => unawaited(confirm()),
+      onOpenDocument: (HomeDocument _) => confirm(),
       onOpenSettings: () => context.push(AppRoutes.settings),
       initials: QScreenHeader.initialsFrom(profile?.name),
-      onOpenMessages: () => unawaited(_openMessages(context)),
+      onOpenMessages: () => _openMessages(context),
     );
   }
 

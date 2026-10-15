@@ -770,7 +770,13 @@ GoRouter appRouter(Ref ref) {
             onGetHelp: () => context.go(AppRoutes.help),
             child: BookingQuoteRoute(
               appointmentId: state.pathParameters['id'] ?? '',
-              onBack: () => context.go(AppRoutes.documents),
+              // **Popped, not `go`** — the quote is reached by pressing a quote-ready row
+              // on the documents list, and `go` replaces the stack, which abandons that
+              // row's push: the row was left dimmed and unpressable ("i go back it seems
+              // disabled or dimmed or something i cant click it"). Popping completes the
+              // push, so the row is released the moment the user is back on it, and the
+              // fallback still lands on the list for a quote reached cold.
+              onBack: () => _leave(context, AppRoutes.documents),
             ),
           ),
         ),
@@ -788,7 +794,10 @@ GoRouter appRouter(Ref ref) {
             onGetHelp: () => context.go(AppRoutes.help),
             child: OffersRoute(
               requestId: state.pathParameters['id'] ?? '',
-              onBack: () => context.go(AppRoutes.documents),
+              // Popped like the quote above, and for the same reason. It still reaches the
+              // documents list: the pool is pushed *from* that list, so what is beneath it
+              // is the list.
+              onBack: () => _leave(context, AppRoutes.documents),
               // **Replaces rather than stacks**: the pool is gone once an offer is taken,
               // so Back from the quote should reach the documents list, not a list of
               // offers that no longer exist.
@@ -876,7 +885,7 @@ GoRouter appRouter(Ref ref) {
             onCommission: (EnpCommissionRef commission) => leaveScanner(
               context,
               (_, NavigatorState navigator) => navigator.push(
-                MaterialPageRoute<void>(
+                QPage.imperative<void>(
                   builder: (BuildContext _) => VerifyCommissionRoute(
                     initial: commission,
                     wasScanned: true,
@@ -887,7 +896,7 @@ GoRouter appRouter(Ref ref) {
             onCode: (String code) => leaveScanner(
               context,
               (_, NavigatorState navigator) => navigator.push(
-                MaterialPageRoute<void>(
+                QPage.imperative<void>(
                   builder: (BuildContext _) =>
                       VerifyDocumentRoute(initialCode: code),
                 ),
@@ -899,7 +908,7 @@ GoRouter appRouter(Ref ref) {
             onTypeInstead: () => leaveScanner(
               context,
               (_, NavigatorState navigator) => navigator.push(
-                MaterialPageRoute<void>(
+                QPage.imperative<void>(
                   builder: (BuildContext _) => const VerifyDocumentRoute(),
                 ),
               ),
@@ -1088,7 +1097,11 @@ GoRouter appRouter(Ref ref) {
             document: state.extra is NotarizedDocument
                 ? state.extra! as NotarizedDocument
                 : null,
-            onBack: () => context.go(AppRoutes.documents),
+            // Popped where there is something to pop, for the reason the quote above
+            // gives; `go` here abandoned the push of whichever row or completion screen
+            // opened it. A notification deep link arrives cold and still lands on the
+            // list.
+            onBack: () => _leave(context, AppRoutes.documents),
           ),
         ),
       ),
@@ -1211,7 +1224,7 @@ GoRouter appRouter(Ref ref) {
                 path: AppRoutes.home,
                 name: AppRoutes.home,
                 pageBuilder: (context, state) =>
-                    QPage.branch(state, child: const HomeRoute()),
+                    QPage.branch(context, state, child: const HomeRoute()),
                 routes: [
                   GoRoute(
                     path: 'enp-appointments',
@@ -1257,6 +1270,7 @@ GoRouter appRouter(Ref ref) {
                 path: AppRoutes.documents,
                 name: AppRoutes.documents,
                 pageBuilder: (context, state) => QPage.branch(
+                  context,
                   state,
                   // PAL-111: an unconfirmed address cannot list documents (the server
                   // answers 403), so the tab says so instead of building the screen that
@@ -1276,6 +1290,7 @@ GoRouter appRouter(Ref ref) {
                 path: AppRoutes.notifications,
                 name: AppRoutes.notifications,
                 pageBuilder: (context, state) => QPage.branch(
+                  context,
                   state,
                   child: NotificationCentreRoute(
                     // FR-NOT-03 — a tapped notification's target is a **registry path**, already
@@ -1294,6 +1309,7 @@ GoRouter appRouter(Ref ref) {
                 path: AppRoutes.help,
                 name: AppRoutes.help,
                 pageBuilder: (context, state) => QPage.branch(
+                  context,
                   state,
                   child: HelpRoute(
                     // FR-SUP-04 — the screen the user came from, so its help is offered first.

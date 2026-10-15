@@ -40,7 +40,7 @@ class HomeDashboard extends StatelessWidget {
   /// The limited Home's "Confirm your email" card (PAL-111). Non-null only while the
   /// account's address is unconfirmed: the card is drawn above the rest, and its action
   /// opens the email code step. Null draws Home exactly as it was.
-  final VoidCallback? onConfirmEmail;
+  final QAction? onConfirmEmail;
 
   /// In-person signings waiting for this user (IEN-5, PAL-137). Empty draws nothing.
   final List<PendingIenSigning> readyToSign;
@@ -52,7 +52,7 @@ class HomeDashboard extends StatelessWidget {
 
   /// The one primary action. Gated by FR-NAV-05 for a browse-only user — the caller
   /// decides, because the explanation and the resume belong to the shell, not here.
-  final VoidCallback onStartRequest;
+  final QAction onStartRequest;
 
   /// Opens the camera for any QLegal QR.
   ///
@@ -68,7 +68,7 @@ class HomeDashboard extends StatelessWidget {
 
   /// SET-1 (FR-SET-01). The header control, because Annex A-2's binding nav bar has no
   /// Profile tab for Settings to live in — see `WN-059`.
-  final VoidCallback onOpenSettings;
+  final QAction onOpenSettings;
 
   /// The account's initials for the header avatar, or null for a person glyph.
   final String? initials;
@@ -78,7 +78,7 @@ class HomeDashboard extends StatelessWidget {
 
   /// Opens QChat (QC-9). Null leaves the entry off: a visitor with no session has no
   /// conversations, and the route is gated on one.
-  final VoidCallback? onOpenMessages;
+  final QAction? onOpenMessages;
 
   /// The server's unread count across conversations, or null while it is not known. Null
   /// draws no badge rather than a zero nobody reported.
@@ -275,7 +275,7 @@ class HomeDashboard extends StatelessWidget {
 class _ConfirmEmailCard extends StatelessWidget {
   const _ConfirmEmailCard({required this.onConfirm});
 
-  final VoidCallback onConfirm;
+  final QAction onConfirm;
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +323,7 @@ class _MessagesEntry extends StatelessWidget {
   const _MessagesEntry({required this.unread, required this.onOpen});
 
   final int? unread;
-  final VoidCallback onOpen;
+  final QAction onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -412,7 +412,7 @@ class _Section extends StatelessWidget {
 
   final String heading;
   final List<HomeDocument> documents;
-  final VoidCallback onSeeAll;
+  final QAction onSeeAll;
   final void Function(HomeDocument document) onOpenDocument;
 
   @override
@@ -555,7 +555,7 @@ class _PrimaryCard extends StatelessWidget {
                       // **Secondary, and below the primary.** Starting a request is still
                       // the one thing this card is for; scanning is how a user who was
                       // handed a QR gets to the same place without typing a notary's name.
-                      if (onScanQr case final VoidCallback scan) ...<Widget>[
+                      if (onScanQr case final QAction scan) ...<Widget>[
                         const SizedBox(height: AppSpacing.sm),
                         QButton.secondary(
                           key: const Key('home-scan-action'),
@@ -583,7 +583,7 @@ class _DocumentRow extends StatelessWidget {
   const _DocumentRow({required this.document, required this.onTap});
 
   final HomeDocument document;
-  final VoidCallback onTap;
+  final QAction onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -674,7 +674,11 @@ class _DocumentRow extends StatelessWidget {
 class _FirstNotarizationCard extends StatelessWidget {
   const _FirstNotarizationCard({required this.onPressed});
 
-  final VoidCallback onPressed;
+  /// **A [QAction], guarded like a button.** The whole card is the control here rather
+  /// than a `QButton` inside it, so it did not inherit [QSingleTap] — and three fast taps
+  /// started three requests. This card is what an account with nothing in it taps first,
+  /// which is exactly the user least likely to believe the first tap worked.
+  final QAction onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -682,60 +686,69 @@ class _FirstNotarizationCard extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final Color on = theme.colorScheme.onPrimary;
 
-    return Semantics(
-      button: true,
-      label: '${l10n.homeFirstTitle} ${l10n.homeFirstBody}',
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: Material(
-        color: theme.colorScheme.primary,
-        borderRadius: AppRadius.cardAll,
-        child: InkWell(
-          key: const Key('home-primary-action'),
-          onTap: onPressed,
+    return QSingleTap(
+      action: onPressed,
+      builder: (BuildContext context, VoidCallback? activate) => Semantics(
+        button: true,
+        label: '${l10n.homeFirstTitle} ${l10n.homeFirstBody}',
+        excludeSemantics: true,
+        // The guarded activation, not the raw action: a screen-reader double-activation
+        // must be refused on the same terms as a double-tap.
+        onTap: activate,
+        child: Material(
+          color: theme.colorScheme.primary,
           borderRadius: AppRadius.cardAll,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                QIcon(QIcons.documents, size: AppSizing.iconLg, color: on),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        l10n.homeFirstTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(color: on),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      QWordSafeText(
-                        l10n.homeFirstBody,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: on),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                SizedBox.square(
-                  dimension: MediaQuery.textScalerOf(
-                    context,
-                  ).scale(AppSizing.minTouchTarget),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: on,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.arrow_forward,
-                      size: AppSizing.iconMd,
-                      color: theme.colorScheme.primary,
+          child: InkWell(
+            key: const Key('home-primary-action'),
+            onTap: activate,
+            borderRadius: AppRadius.cardAll,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  QIcon(QIcons.documents, size: AppSizing.iconLg, color: on),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          l10n.homeFirstTitle,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: on,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        QWordSafeText(
+                          l10n.homeFirstBody,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: on,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: AppSpacing.sm),
+                  SizedBox.square(
+                    dimension: MediaQuery.textScalerOf(
+                      context,
+                    ).scale(AppSizing.minTouchTarget),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: on,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.arrow_forward,
+                        size: AppSizing.iconMd,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

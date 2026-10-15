@@ -5,6 +5,7 @@ import 'package:mobile/core/theme/app_tokens.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
 import 'package:mobile/shared/widgets/q_card.dart';
 import 'package:mobile/shared/widgets/q_readable_width.dart';
+import 'package:mobile/shared/widgets/q_single_tap.dart';
 import 'package:mobile/shared/widgets/q_tap_target.dart';
 
 /// What one document in the session is waiting for, in a word (`WN-294`).
@@ -246,10 +247,16 @@ class _Row extends StatelessWidget {
       button: onOpen != null,
       child: onOpen == null
           ? framed
-          : InkWell(
-              onTap: onOpen,
-              borderRadius: AppRadius.controlAll,
-              child: framed,
+          // Guarded like a button: this opens a document in a live notarial session, and
+          // a raw `InkWell` is outside the library's guard.
+          : QSingleTap(
+              action: onOpen,
+              builder: (BuildContext context, VoidCallback? activate) =>
+                  InkWell(
+                    onTap: activate,
+                    borderRadius: AppRadius.controlAll,
+                    child: framed,
+                  ),
             ),
     );
   }

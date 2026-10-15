@@ -221,6 +221,22 @@ class AppSizing {
 }
 
 /// Restrained Material elevation levels.
+/// Opacities the design system names (FND-1).
+///
+/// Kept here for the same reason every other number is: a control that picks its own
+/// alpha is a second opinion about how the app looks, and the first one to drift is the
+/// one nobody notices.
+class AppOpacity {
+  const AppOpacity._();
+
+  /// Fully opaque — the ordinary state.
+  static const double full = 1;
+
+  /// A control that is running its action. Visibly held without reading as disabled: a
+  /// disabled control says "you cannot", and this one says "I am doing it".
+  static const double working = 0.55;
+}
+
 class AppElevation {
   const AppElevation._();
 
