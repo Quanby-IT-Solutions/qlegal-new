@@ -337,7 +337,7 @@ export function DocumentReviewCard({
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
-	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const enpQuoteNotYetSent = isEnp && r.status === "pending"
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -439,28 +439,18 @@ export function DocumentReviewCard({
 						{r.status === "quote_sent" ? "Cancel quote" : "Reject"}
 					</Button>
 					{r.status === "pending" ? (
-						detailHref ? (
-							<Link
-								href={detailHref}
-								className={buttonVariants({ size: "sm" })}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Link>
-						) : (
-							<Button
-								size="sm"
-								onClick={() => onSendQuote?.(r)}
-								disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Button>
-						)
+						<Button
+							size="sm"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
+			{detailHref && !enpQuoteNotYetSent && (!isEnp || r.status !== "open") ? (
 				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
 					View details
 				</Link>
