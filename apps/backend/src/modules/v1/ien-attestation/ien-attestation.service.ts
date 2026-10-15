@@ -99,7 +99,9 @@ export class IenAttestationService {
 	buildIenSignPageUrl(
 		appointmentId: string,
 		documentFileId: string,
-		role: IenAttestationRole
+		role: IenAttestationRole,
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual"
 	): string {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const params = new URLSearchParams({
@@ -278,7 +280,14 @@ export class IenAttestationService {
 			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
 				for (const signingMode of SIGNING_MODES) {
 					for (const role of IEN_ATTESTATION_ROLES) {
-						selected.push({ notarizationType, sessionMode, signingMode, role })
+						selected.push({
+							notarizationType,
+							sessionMode,
+							signingMode,
+							role,
+							signerCount: "individual",
+							principalCapacity: "individual",
+						})
 					}
 				}
 			}
@@ -392,7 +401,9 @@ export class IenAttestationService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		documentFileId: string,
-		role: IenAttestationRole
+		role: IenAttestationRole,
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual"
 	): Promise<ListIenAttestationsResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -439,6 +450,8 @@ export class IenAttestationService {
 			documentFileId,
 			signerUserId: ctx.userId,
 			principalUserId: apt.clientUserId,
+			principalCapacity,
+			signerCount,
 		})
 		const now = new Date()
 		await db
@@ -946,6 +959,8 @@ export class IenAttestationService {
 		documentFileId: string
 		signerUserId: string
 		principalUserId?: string
+		principalCapacity?: AttestationPrincipalCapacity
+		signerCount?: AttestationSignerCount
 	}): Promise<string> {
 		const [custom] = await db
 			.select({ content: enpNotarialAttestationTemplates.content })
@@ -956,14 +971,26 @@ export class IenAttestationService {
 					eq(enpNotarialAttestationTemplates.notarizationType, args.notarizationType),
 					eq(enpNotarialAttestationTemplates.sessionMode, args.sessionMode),
 					eq(enpNotarialAttestationTemplates.signingMode, args.signingMode),
-					eq(enpNotarialAttestationTemplates.role, args.role)
+					eq(enpNotarialAttestationTemplates.role, args.role),
+					eq(enpNotarialAttestationTemplates.signerCount, args.signerCount ?? "individual"),
+					eq(
+						enpNotarialAttestationTemplates.principalCapacity,
+						args.principalCapacity ?? "individual"
+					)
 				)
 			)
 			.limit(1)
 		const customText = custom?.content?.trim()
 		if (customText) return this.resolveAttestationTextPlaceholders(customText, args)
 
-		const text = this.systemDefaultText(args)
+		const text = this.systemDefaultText({
+			notarizationType: args.notarizationType,
+			sessionMode: args.sessionMode,
+			signingMode: args.signingMode,
+			role: args.role,
+			signerCount: args.signerCount ?? "individual",
+			principalCapacity: args.principalCapacity ?? "individual",
+		})
 		if (text) return this.resolveAttestationTextPlaceholders(text, args)
 
 		throw new ORPCError("BAD_REQUEST", {
@@ -974,10 +1001,13 @@ export class IenAttestationService {
 	private async resolveAttestationTextPlaceholders(
 		content: string,
 		args: {
+			enpUserId: string
 			appointmentId?: string | null
 			documentFileId: string
 			signerUserId: string
 			principalUserId?: string
+			principalCapacity?: AttestationPrincipalCapacity
+			signerCount?: AttestationSignerCount
 		}
 	): Promise<string> {
 		const principalUserId =
@@ -993,6 +1023,7 @@ export class IenAttestationService {
 		return resolveAttestationPlaceholders(content, {
 			notarizationDate: formatAttestationDate(now),
 			principalName: await this.resolveSignerDisplayName(principalUserId, "principal"),
+			enpName: await this.resolveSignerDisplayName(args.enpUserId, "enp"),
 			idUsedForVerification:
 				principal?.governmentIdType?.trim() || "competent evidence of identity",
 			enpSigningDate: formatAttestationDate(now),
@@ -1153,7 +1184,7 @@ export class IenAttestationService {
 					sessionMode: apt.sessionMode,
 					signingMode: project.signingMode,
 					role,
-					signerCount: signers.length > 1 ? "multiple" : "individual",
+					signerCount: (signers.length > 1 ? "multiple" : "individual") as AttestationSignerCount,
 					principalCapacity: "individual" as const,
 				}
 				keys.set(this.templateKey(key), key)

@@ -3,6 +3,8 @@
 import * as React from "react"
 
 import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationRole,
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
@@ -49,6 +51,8 @@ export function AttestationTemplateReadinessCard({
 	initialRole = "enp",
 	initialSessionMode,
 	initialSigningMode,
+	initialSignerCount = "individual",
+	initialPrincipalCapacity = "individual",
 	className,
 }: {
 	readiness: AttestationTemplateReadiness | undefined
@@ -57,6 +61,8 @@ export function AttestationTemplateReadinessCard({
 	initialRole?: IenAttestationRole
 	initialSessionMode?: NotarialAttestationSessionMode
 	initialSigningMode?: NotarialAttestationSigningMode
+	initialSignerCount?: AttestationSignerCount
+	initialPrincipalCapacity?: AttestationPrincipalCapacity
 	className?: string
 }) {
 	const [editorOpen, setEditorOpen] = React.useState(false)
@@ -102,6 +108,8 @@ export function AttestationTemplateReadinessCard({
 				initialRole={firstMissing?.role ?? initialRole}
 				initialSessionMode={firstMissing?.sessionMode ?? initialSessionMode}
 				initialSigningMode={firstMissing?.signingMode ?? initialSigningMode}
+				initialSignerCount={firstMissing?.signerCount ?? initialSignerCount}
+				initialPrincipalCapacity={firstMissing?.principalCapacity ?? initialPrincipalCapacity}
 			/>
 		</div>
 	)

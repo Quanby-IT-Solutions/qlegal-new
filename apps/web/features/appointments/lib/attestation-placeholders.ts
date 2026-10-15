@@ -24,6 +24,13 @@ export const PREFILLED_ATTESTATION_PLACEHOLDERS: AttestationPlaceholder[] = [
 		kind: "prefilled",
 	},
 	{
+		key: "enp_name",
+		label: "Name of ENP",
+		description: "The assigned Electronic Notary Public's verified name.",
+		token: "{{ENP_NAME}}",
+		kind: "prefilled",
+	},
+	{
 		key: "id_used_for_verification",
 		label: "ID used for verification",
 		description: "The competent evidence of identity captured during eKYC.",

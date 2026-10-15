@@ -397,6 +397,16 @@ export function AttestationTemplateEditorDialog({
 										Click a field to insert at cursor
 									</span>
 								</div>
+								<div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+									<span>
+										<span className="mr-1 inline-block size-2 rounded-full bg-sky-400 align-middle" />
+										Prefilled
+									</span>
+									<span>
+										<span className="mr-1 inline-block size-2 rounded-full bg-amber-400 align-middle" />
+										Editable
+									</span>
+								</div>
 								<AttestationRichTextEditor
 									ref={contentRef}
 									id="attestation-template-content"
@@ -549,18 +559,25 @@ function createPlaceholderChip(placeholder: AttestationPlaceholder): HTMLSpanEle
 	const chip = document.createElement("span")
 	chip.contentEditable = "false"
 	chip.dataset.attestationToken = placeholder.token
-	chip.className =
-		"mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary"
+	chip.className = placeholderChipClasses(placeholder)
 	chip.textContent = placeholder.label
 	const remove = document.createElement("button")
 	remove.type = "button"
 	remove.dataset.attestationRemove = "true"
-	remove.className =
-		"ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary"
+	remove.className = "ml-0.5 rounded-sm px-0.5 opacity-70 hover:bg-black/10 hover:opacity-100"
 	remove.setAttribute("aria-label", `Remove ${placeholder.label}`)
 	remove.textContent = "×"
 	chip.append(remove)
 	return chip
+}
+
+function placeholderChipClasses(placeholder: AttestationPlaceholder): string {
+	return cn(
+		"mx-0.5 inline-flex select-none items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-xs font-medium",
+		placeholder.kind === "prefilled"
+			? "border-sky-300/60 bg-sky-100 text-sky-800 dark:border-sky-400/40 dark:bg-sky-950/40 dark:text-sky-200"
+			: "border-amber-300/60 bg-amber-100 text-amber-800 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-200"
+	)
 }
 
 function editorHtml(value: string, placeholders: AttestationPlaceholder[]): string {
@@ -576,7 +593,7 @@ function editorHtml(value: string, placeholders: AttestationPlaceholder[]): stri
 		if (!placeholder) {
 			html += escapeEditorText(token)
 		} else {
-			html += `<span contenteditable="false" data-attestation-token="${token}" class="mx-0.5 inline-flex select-none items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-1.5 py-0.5 align-baseline text-xs font-medium text-primary">${escapeEditorText(placeholder.label)}<button type="button" data-attestation-remove="true" class="ml-0.5 rounded-sm px-0.5 text-primary/70 hover:bg-primary/15 hover:text-primary" aria-label="Remove ${escapeEditorText(placeholder.label)}">×</button></span>`
+			html += `<span contenteditable="false" data-attestation-token="${token}" class="${placeholderChipClasses(placeholder)}">${escapeEditorText(placeholder.label)}<button type="button" data-attestation-remove="true" class="ml-0.5 rounded-sm px-0.5 opacity-70 hover:bg-black/10 hover:opacity-100" aria-label="Remove ${escapeEditorText(placeholder.label)}">×</button></span>`
 		}
 		cursor = start + token.length
 	}

@@ -1,6 +1,7 @@
 export type AttestationPlaceholderValues = {
 	notarizationDate: string
 	principalName: string
+	enpName: string
 	idUsedForVerification: string
 	enpSigningDate: string
 }
@@ -12,6 +13,7 @@ export function resolveAttestationPlaceholders(
 	return content
 		.replaceAll("{{NOTARIZATION_DATE}}", values.notarizationDate)
 		.replaceAll("{{PRINCIPAL_NAME}}", values.principalName)
+		.replaceAll("{{ENP_NAME}}", values.enpName)
 		.replaceAll("{{ID_USED_FOR_VERIFICATION}}", values.idUsedForVerification)
 		.replaceAll("{{ENP_SIGNING_DATE}}", values.enpSigningDate)
 }

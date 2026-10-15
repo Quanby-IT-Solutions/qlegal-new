@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { IenAttestationRole } from "@repo/contracts"
+import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
+	IenAttestationRole,
+} from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import type {
@@ -68,6 +72,8 @@ export function useRecordAppointmentIenAttestationMutation() {
 			documentFileId: string
 			role: IenAttestationRole
 			acknowledged: true
+			signerCount?: AttestationSignerCount
+			principalCapacity?: AttestationPrincipalCapacity
 		}) => (orpcClient as any).appointment.recordIenAttestation(input),
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({

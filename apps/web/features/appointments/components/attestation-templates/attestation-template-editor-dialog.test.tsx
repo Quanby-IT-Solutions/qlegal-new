@@ -26,7 +26,7 @@ vi.mock("sonner", () => ({
 }))
 
 describe("AttestationTemplateEditorDialog", () => {
-	it("shows the selected act/session header, card radios, and a static preview", () => {
+	it("shows the selected act/session header and editable field controls", () => {
 		render(
 			<AttestationTemplateEditorDialog
 				open
@@ -44,9 +44,9 @@ describe("AttestationTemplateEditorDialog", () => {
 		expect(screen.getAllByText("Pre-signed document").length).toBeGreaterThan(1)
 		expect(screen.getByText("Who sees this statement")).toBeInTheDocument()
 		expect(screen.getByText("Signing mode")).toBeInTheDocument()
-		expect(screen.getByText("Preview only")).toBeInTheDocument()
-		expect(
-			screen.getByText("This is a static preview. The live checkbox appears during signing.")
-		).toBeInTheDocument()
+		expect(screen.getByText("Prefilled fields")).toBeInTheDocument()
+		expect(screen.getByText("Editable placeholders")).toBeInTheDocument()
+		expect(screen.getByText("Name of ENP")).toBeInTheDocument()
+		expect(screen.queryByText("Preview only")).not.toBeInTheDocument()
 	})
 })

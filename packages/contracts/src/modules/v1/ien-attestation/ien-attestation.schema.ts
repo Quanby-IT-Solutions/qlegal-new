@@ -25,6 +25,8 @@ export const RecordAppointmentIenAttestationSchema = z.object({
 	documentFileId: z.string().min(1),
 	role: z.enum(["principal", "witness", "enp"]),
 	acknowledged: z.literal(true),
+	signerCount: AttestationSignerCountEnum.default("individual"),
+	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
 })
 
 export const ListQuicksignIenAttestationsSchema = z.object({

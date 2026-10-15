@@ -8,12 +8,15 @@ import { toast } from "sonner"
 import {
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	type AttestationPrincipalCapacity,
 	type ListIenAttestationsResponse,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -96,6 +99,8 @@ export function QuicksignEnbSigningSection({
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
 	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
 	const [isSubmittingEnpAttestation, setIsSubmittingEnpAttestation] = React.useState(false)
+	const [principalCapacity, setPrincipalCapacity] =
+		React.useState<AttestationPrincipalCapacity>("individual")
 
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: documentSigningComplete,
@@ -109,15 +114,6 @@ export function QuicksignEnbSigningSection({
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: documentSigningComplete,
 	})
-	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
-		{
-			appointmentId,
-			documentFileId,
-		},
-		{ enabled: documentSigningComplete }
-	)
-	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
-	const enpTemplateMissing = templateReadiness?.ready === false
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: documentSigningComplete })
 	const templates = asAttestationTemplateList(templatesQ.data).templates
 
@@ -129,6 +125,7 @@ export function QuicksignEnbSigningSection({
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	const assignedPrincipalCount = enbSigningData?.assignedPrincipalCount ?? 0
+	const signerCount = assignedPrincipalCount > 1 ? ("multiple" as const) : ("individual" as const)
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
@@ -157,6 +154,25 @@ export function QuicksignEnbSigningSection({
 		sessionMode: "in_person",
 	})
 	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const templateReadinessKeys = React.useMemo(() => {
+		const roles = hasWitnesses
+			? (["enp", "principal", "witness"] as const)
+			: (["enp", "principal"] as const)
+		return roles.map(role => ({
+			notarizationType,
+			sessionMode: "in_person" as const,
+			signingMode: attestations?.signingMode ?? ("live" as const),
+			role,
+			signerCount,
+			principalCapacity,
+		}))
+	}, [attestations?.signingMode, hasWitnesses, notarizationType, principalCapacity, signerCount])
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{ selected: templateReadinessKeys },
+		{ enabled: documentSigningComplete }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
+	const enpTemplateMissing = templateReadiness?.ready === false
 	const enpAlreadyAttested = React.useMemo(() => {
 		const rows = attestations?.attestations ?? []
 		return rows.some(a => a.role === "enp")
@@ -173,8 +189,8 @@ export function QuicksignEnbSigningSection({
 			role: "enp",
 			sessionMode: "in_person",
 			signingMode: attestations?.signingMode ?? "live",
-			signerCount: assignedPrincipalCount > 1 ? "multiple" : "individual",
-			principalCapacity: "individual",
+			signerCount,
+			principalCapacity,
 		})?.content
 		if (fromTemplate?.trim()) return fromTemplate
 		const text = notarialAttestationTextFor({
@@ -182,15 +198,17 @@ export function QuicksignEnbSigningSection({
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: attestations?.signingMode ?? "live",
-			signerCount: assignedPrincipalCount > 1 ? "multiple" : "individual",
-			principalCapacity: "individual",
+			signerCount,
+			principalCapacity,
 		})
 		return text ?? "Please confirm the notarial certification before completing notarization."
 	}, [
 		assignedPrincipalCount,
 		attestations?.signingMode,
 		notarizationType,
+		principalCapacity,
 		recordedEnpText,
+		signerCount,
 		templates,
 	])
 
@@ -265,6 +283,8 @@ export function QuicksignEnbSigningSection({
 				documentFileId,
 				role: "enp",
 				acknowledged: true,
+				signerCount,
+				principalCapacity,
 			})
 			setEnpAttestationOpen(false)
 			setEnpAttestationAcknowledged(false)
@@ -359,6 +379,28 @@ export function QuicksignEnbSigningSection({
 						{/* Start ENB — only before signing is open */}
 						{!enbSigningComplete && enbSigningStatus === "not_started" ? (
 							<div className="space-y-2">
+								<div>
+									<p className="text-sm font-medium">Principal capacity</p>
+									<p className="text-muted-foreground text-xs">
+										Choose whether the principal signs personally or as a representative.
+									</p>
+								</div>
+								<RadioGroup
+									value={principalCapacity}
+									onValueChange={value =>
+										setPrincipalCapacity(value as AttestationPrincipalCapacity)
+									}
+									className="grid gap-2 sm:grid-cols-2"
+								>
+									<Label className="border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs">
+										<RadioGroupItem value="individual" />
+										Individual capacity
+									</Label>
+									<Label className="border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs">
+										<RadioGroupItem value="representative" />
+										Representative capacity
+									</Label>
+								</RadioGroup>
 								{enpTemplateMissing ? (
 									<AttestationTemplateReadinessCard
 										compact
@@ -367,6 +409,8 @@ export function QuicksignEnbSigningSection({
 										initialRole="enp"
 										initialSessionMode="in_person"
 										initialSigningMode="live"
+										initialSignerCount={signerCount}
+										initialPrincipalCapacity={principalCapacity}
 									/>
 								) : null}
 								<Button
