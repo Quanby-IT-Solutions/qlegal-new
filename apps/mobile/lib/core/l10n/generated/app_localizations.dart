@@ -6441,13 +6441,13 @@ abstract class AppL10n {
   /// VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own.
   ///
   /// In en, this message translates to:
-  /// **'Your notary\'s connection dropped'**
+  /// **'Your notary has left the room'**
   String get vidNotaryDroppedTitle;
 
   /// VID-2 / FR-VID-07 — 'this happens sometimes' removes the alarm; the rest tells the user to do nothing, which is correct.
   ///
   /// In en, this message translates to:
-  /// **'This happens sometimes. They\'re rejoining — please wait here. Your appointment is safe.'**
+  /// **'Stay here. They may rejoin. Your appointment is safe.'**
   String get vidNotaryDroppedBody;
 
   /// VID-2 / FR-VID-07 — automatic attempts exhausted.
@@ -6603,7 +6603,7 @@ abstract class AppL10n {
   /// CON-9 — vidNotaryDroppedTitle for a consultation.
   ///
   /// In en, this message translates to:
-  /// **'Your lawyer\'s connection dropped'**
+  /// **'Your lawyer has left the room'**
   String get vidLawyerDroppedTitle;
 
   /// CON-9 — vidScreenShareNotice for a consultation.

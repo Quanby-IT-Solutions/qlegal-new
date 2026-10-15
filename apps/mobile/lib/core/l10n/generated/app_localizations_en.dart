@@ -3799,11 +3799,11 @@ class AppL10nEn extends AppL10n {
   String get vidCheckingEndBody => 'One moment, please stay here.';
 
   @override
-  String get vidNotaryDroppedTitle => 'Your notary\'s connection dropped';
+  String get vidNotaryDroppedTitle => 'Your notary has left the room';
 
   @override
   String get vidNotaryDroppedBody =>
-      'This happens sometimes. They\'re rejoining — please wait here. Your appointment is safe.';
+      'Stay here. They may rejoin. Your appointment is safe.';
 
   @override
   String get vidReconnectFailedTitle => 'We couldn\'t get you back in';
@@ -3894,7 +3894,7 @@ class AppL10nEn extends AppL10n {
   String get vidLawyerNotJoinedTitle => 'Waiting for your lawyer to join';
 
   @override
-  String get vidLawyerDroppedTitle => 'Your lawyer\'s connection dropped';
+  String get vidLawyerDroppedTitle => 'Your lawyer has left the room';
 
   @override
   String get vidLawyerScreenShareNotice =>
@@ -13428,11 +13428,11 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidNotaryDroppedTitle =>
-      '«Ÿôûř ñôţářÿ\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
+      '«Ÿôûř ñôţářÿ ĥáš ļéfţ ţĥé řôôm ng ang mga sa»';
 
   @override
   String get vidNotaryDroppedBody =>
-      '«Ţĥîš ĥáppéñš šôméţîméš. Ţĥéÿ\'řé řéĵôîñîñğ — pļéášé ŵáîţ ĥéřé. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito para ng ang»';
+      '«Šţáÿ ĥéřé. Ţĥéÿ máÿ řéĵôîñ. Ÿôûř áppôîñţméñţ îš šáfé. ng ang mga sa ay at ito para ng»';
 
   @override
   String get vidReconnectFailedTitle =>
@@ -13528,7 +13528,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get vidLawyerDroppedTitle =>
-      '«Ÿôûř ļáŵÿéř\'š çôññéçţîôñ ðřôppéð ng ang mga sa»';
+      '«Ÿôûř ļáŵÿéř ĥáš ļéfţ ţĥé řôôm ng ang mga sa»';
 
   @override
   String get vidLawyerScreenShareNotice =>

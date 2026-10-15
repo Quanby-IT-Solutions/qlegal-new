@@ -4873,11 +4873,11 @@
   "@vidCheckingEndBody": {
     "description": "PAL-83 — under the checking title, while the server is asked."
   },
-  "vidNotaryDroppedTitle": "Your notary's connection dropped",
+  "vidNotaryDroppedTitle": "Your notary has left the room",
   "@vidNotaryDroppedTitle": {
     "description": "VID-2 / FR-VID-07 — the other direction, which the DoD requires drilling. Names whose connection it was, so the user does not blame their own."
   },
-  "vidNotaryDroppedBody": "This happens sometimes. They're rejoining — please wait here. Your appointment is safe.",
+  "vidNotaryDroppedBody": "Stay here. They may rejoin. Your appointment is safe.",
   "@vidNotaryDroppedBody": {
     "description": "VID-2 / FR-VID-07 — 'this happens sometimes' removes the alarm; the rest tells the user to do nothing, which is correct."
   },
@@ -4991,7 +4991,7 @@
   "@vidLawyerNotJoinedTitle": {
     "description": "CON-9 — vidNotaryNotJoinedTitle for a consultation, where the other party is a lawyer."
   },
-  "vidLawyerDroppedTitle": "Your lawyer's connection dropped",
+  "vidLawyerDroppedTitle": "Your lawyer has left the room",
   "@vidLawyerDroppedTitle": {
     "description": "CON-9 — vidNotaryDroppedTitle for a consultation."
   },

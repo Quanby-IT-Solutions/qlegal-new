@@ -405,7 +405,7 @@ void main() {
         session(state: const NotarialSessionState().notaryDisconnected()),
       );
       await tester.pump();
-      expect(find.text("Your notary's connection dropped"), findsOneWidget);
+      expect(find.text("Your notary has left the room"), findsOneWidget);
       expect(
         find.textContaining('Attempt'),
         findsNothing,
@@ -1308,14 +1308,14 @@ void main() {
       await tester.pump();
 
       expect(find.text('Waiting for your notary to join'), findsOneWidget);
-      expect(find.textContaining('connection dropped'), findsNothing);
+      expect(find.textContaining('has left the room'), findsNothing);
       // Confirms the user\'s own side first: the thing they doubt is whether they joined
       // correctly, and leaving is the failure this screen exists to prevent.
       expect(find.textContaining("You're connected"), findsOneWidget);
       expect(find.textContaining('stay on this screen'), findsOneWidget);
     });
 
-    testWidgets('a notary who was here and left still reads as dropped', (
+    testWidgets('a notary who was here and left still reads as having left', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -1326,7 +1326,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.textContaining('connection dropped'), findsOneWidget);
+      expect(find.textContaining('has left the room'), findsOneWidget);
     });
 
     test('the two phases are distinct, and every one is mapped', () {
