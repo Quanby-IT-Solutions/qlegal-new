@@ -144,6 +144,10 @@ vi.mock("./appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
 }))
 
+vi.mock("@/features/edst/components/appointment-edst-details-card", () => ({
+	AppointmentEdstDetailsCard: () => null,
+}))
+
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
 	SessionQreditsConsumedCard: () => <div data-testid="session-qredits-consumed" />,
 }))
