@@ -85,6 +85,9 @@
 /* Quanby Legal global theme — also used by portaled dialogs/sheets outside shell scopes */
 :root,
 .dark {
+	--font-sans:
+		"Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	--font-geist-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 	--background: #0b0414;
 	--foreground: #f5f2fa;
 	--primary: #8b30ec;
