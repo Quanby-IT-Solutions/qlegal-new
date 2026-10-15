@@ -507,6 +507,7 @@ export type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminSyncIdentityAuditResult,
 	AdminResendSubOrgAdminInviteResult,
 	AdminInviteFirmClient,
 	AdminFirmClientInvite,

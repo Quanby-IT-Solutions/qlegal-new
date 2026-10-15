@@ -121,18 +121,15 @@ export class HypervergeKycReconcileService {
 	async reconcileStuckTransactions(now = new Date()): Promise<HypervergeKycReconcileResult> {
 		const startedCutoff = new Date(now.getTime() - STARTED_MIN_AGE_MS)
 
-		const needsReview = await this.selectNeedsReview(now, BATCH_SIZE)
-		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(
-			now,
-			BATCH_SIZE - Math.min(needsReview.length, BATCH_SIZE)
-		)
-		const remaining = BATCH_SIZE - needsReview.length - unverifiedSuccess.length
+		// needs_review rows are never polled: a superadmin syncs them after HyperVerge's reviewer decides.
+		const unverifiedSuccess = await this.selectSuccessWithUnverifiedIdentity(now, BATCH_SIZE)
+		const remaining = BATCH_SIZE - unverifiedSuccess.length
 		const started =
 			remaining > 0 ? await this.selectStuckStarted(now, startedCutoff, remaining) : []
 
 		const seen = new Set<string>()
 		const rows: HypervergeTxn[] = []
-		for (const txn of [...needsReview, ...unverifiedSuccess, ...started]) {
+		for (const txn of [...unverifiedSuccess, ...started]) {
 			if (seen.has(txn.id)) continue
 			seen.add(txn.id)
 			rows.push(txn)
@@ -187,11 +184,14 @@ export class HypervergeKycReconcileService {
 				}
 				const dbStatus = mapHypervergeStatusToDbStatus(hyperStatus)
 				if (dbStatus === "needs_review") {
-					result.skipped += 1
-					await this.touchAttempt(txn, now, {
-						lastReconcileSkip: "still_pending",
-						pendingReconcilePolls: pendingReconcilePolls(txn.rawResponseJson) + 1,
+					// Record it once so the row leaves the polled set and shows in the superadmin queue.
+					await this.webhook.handleVerifiedJsonPayload({
+						transactionId,
+						applicationStatus: hyperStatus,
+						status: hyperStatus,
 					})
+					result.skipped += 1
+					await this.touchAttempt(txn, now, { lastReconcileSkip: "awaiting_admin_review" })
 					continue
 				}
 				if (!txn.webhookReceivedAt || txn.status !== dbStatus) {
@@ -328,24 +328,6 @@ export class HypervergeKycReconcileService {
 		}
 		const logs = await this.kycLogs.getKycLogs(transactionId, { fresh: true, recheckReview: true })
 		return extractHypervergeApplicationStatus(logs)
-	}
-
-	private selectNeedsReview(now: Date, limit: number): Promise<HypervergeTxn[]> {
-		if (limit <= 0) return Promise.resolve([])
-		return db
-			.select()
-			.from(hypervergeTransactions)
-			.where(
-				and(
-					isNull(hypervergeTransactions.deletedAt),
-					isNotNull(hypervergeTransactions.hvTransactionId),
-					eq(hypervergeTransactions.status, "needs_review"),
-					EXCLUDE_NOT_FOUND,
-					pendingPollDue(now)
-				)
-			)
-			.orderBy(asc(hypervergeTransactions.updatedAt))
-			.limit(limit)
 	}
 
 	private selectStuckStarted(now: Date, cutoff: Date, limit: number): Promise<HypervergeTxn[]> {

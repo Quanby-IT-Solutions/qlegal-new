@@ -21,9 +21,13 @@ import {
 import { db } from "@/common/database/database.client"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
+import { logsHaveSettledApplicationStatus } from "./hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkipped } from "./hyperverge-txn-not-found"
 
 const log = new Logger("SyncKycArtifactsFromHyperverge")
+
+/** Settled Results never gain images or OCR later, so stop the backfill after this many misses. */
+export const KYC_ARTIFACTS_MAX_ATTEMPTS = 3
 
 export type SyncKycArtifactsDeps = {
 	kycLogs: HypervergeKycLogsService
@@ -41,6 +45,26 @@ function mergeTxnRaw(raw: unknown, extra: Record<string, unknown>): Record<strin
 	const prior =
 		raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
 	return { ...prior, ...extra }
+}
+
+function priorArtifactAttempts(raw: unknown): number {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0
+	const n = Number((raw as Record<string, unknown>).kycArtifactsAttempts)
+	return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
+/** Count an unsuccessful pass; after the cap the backfill skips this transaction for good. */
+function artifactMissPatch(raw: unknown, now: Date): Record<string, unknown> {
+	const attempts = priorArtifactAttempts(raw) + 1
+	return mergeTxnRaw(raw, {
+		kycArtifactsAttempts: attempts,
+		...(attempts >= KYC_ARTIFACTS_MAX_ATTEMPTS
+			? {
+					kycArtifactsUnavailable: "no_artifacts_in_results",
+					kycArtifactsUnavailableAt: now.toISOString(),
+				}
+			: {}),
+	})
 }
 
 async function uploadIdSide(args: {
@@ -130,6 +154,8 @@ export async function syncKycArtifactsFromHyperverge(
 				}
 				break
 			}
+			// Settled Results are served from the stored snapshot; waiting and re-reading cannot help.
+			if (logsHaveSettledApplicationStatus(logs)) break
 		} catch (error) {
 			if (error instanceof HypervergeRateLimitError) {
 				throw error
@@ -160,7 +186,15 @@ export async function syncKycArtifactsFromHyperverge(
 	}
 
 	if (!logsReady || !ocrJson) {
-		log.warn(`KYC_ARTIFACTS_NO_LOGS userId=${args.userId} transactionId=${args.hvTransactionId}`)
+		const now = new Date()
+		const rawResponseJson = artifactMissPatch(txn.rawResponseJson, now)
+		await db
+			.update(hypervergeTransactions)
+			.set({ rawResponseJson, updatedAt: now })
+			.where(eq(hypervergeTransactions.id, args.txnId))
+		log.warn(
+			`KYC_ARTIFACTS_NO_LOGS userId=${args.userId} transactionId=${args.hvTransactionId} attempt=${rawResponseJson.kycArtifactsAttempts}${rawResponseJson.kycArtifactsUnavailable ? " giving_up=true" : ""}`
+		)
 		return { synced: false }
 	}
 
@@ -208,7 +242,9 @@ export async function syncKycArtifactsFromHyperverge(
 			...(frontFileId ? { idImageFileId: frontFileId } : {}),
 			...(backFileId ? { idImageBackFileId: backFileId } : {}),
 			ocrJson,
-			...(fullySynced ? { kycArtifactsSyncedAt: now } : {}),
+			...(fullySynced
+				? { kycArtifactsSyncedAt: now }
+				: { rawResponseJson: artifactMissPatch(txn.rawResponseJson, now) }),
 			updatedAt: now,
 		})
 		.where(eq(hypervergeTransactions.id, args.txnId))

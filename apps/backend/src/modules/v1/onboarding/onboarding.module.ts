@@ -9,6 +9,7 @@ import { IntegrationModule } from "@/modules/v1/integration/integration.module"
 
 import { HypervergeKycReconcileCron } from "./hyperverge-kyc-reconcile.cron"
 import { HypervergeKycReconcileService } from "./hyperverge-kyc-reconcile.service"
+import { HypervergeManualReviewSyncService } from "./hyperverge-manual-review-sync.service"
 import { HypervergeStatusRefreshService } from "./hyperverge-status-refresh.service"
 import { HypervergeWebhookController } from "./hyperverge-webhook.controller"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
@@ -27,7 +28,8 @@ import { OnboardingService } from "./onboarding.service"
 		HypervergeKycReconcileService,
 		HypervergeKycReconcileCron,
 		HypervergeStatusRefreshService,
+		HypervergeManualReviewSyncService,
 	],
-	exports: [OnboardingService, HypervergeClient],
+	exports: [OnboardingService, HypervergeClient, HypervergeManualReviewSyncService],
 })
 export class OnboardingModule {}
