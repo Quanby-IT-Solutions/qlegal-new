@@ -8,6 +8,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -23,9 +24,13 @@ import 'package:mobile/services/api/api_client.dart';
 /// is invisible until `UIFileSharingEnabled` is declared, so the file sat in a folder
 /// nothing could open.
 ///
-/// Two halves, and this is the half a test can hold: the bytes land on disk, under
-/// `Documents/`, which is what the Files app lists once the flag is set. The flag itself
-/// is asserted in `ios_download_is_visible_test.dart`, because a plist is not Dart.
+/// Android has no such flag, so the same bytes are published a second time into the
+/// system Downloads folder through `MediaStore`.
+///
+/// Three halves, then, and these are the two a Dart test can hold: the bytes land on disk
+/// under `Documents/`, which is what the Files app lists, and the device is offered the
+/// same bytes under the document's own name. The plist is asserted in
+/// `ios_download_is_visible_test.dart` and the `MediaStore` write lives in Kotlin.
 void main() {
   late Directory temp;
 
@@ -48,6 +53,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(402, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
+    final _Downloads downloads = _Downloads();
     final Dio dio = Dio()
       ..interceptors.add(
         InterceptorsWrapper(
@@ -69,6 +75,7 @@ void main() {
           ienSigningReaderProvider.overrideWithValue(_OneDocument()),
           ienSigningClientProvider.overrideWithValue(_Signing()),
           dioProvider.overrideWithValue(dio),
+          deviceDownloadsProvider.overrideWithValue(downloads),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -119,6 +126,17 @@ void main() {
       greaterThan(0),
       reason: 'a named empty file is not a saved document',
     );
+
+    // And the phone's own Downloads folder is offered the same bytes, named for the
+    // document rather than for its id — the name the user will see in the list.
+    expect(
+      downloads.published,
+      hasLength(1),
+      reason:
+          'on Android the app folder is private, so this is the only reachable copy',
+    );
+    expect(downloads.published.single.fileName, 'Deed of Sale.pdf');
+    expect(downloads.published.single.bytes, isNotEmpty);
   });
 }
 
@@ -167,6 +185,21 @@ class _Signing implements IenSigningClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Stands in for the platform channel the Android host answers.
+class _Downloads implements DeviceDownloads {
+  final List<({String fileName, List<int> bytes})> published =
+      <({String fileName, List<int> bytes})>[];
+
+  @override
+  Future<String?> publish({
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    published.add((fileName: fileName, bytes: bytes));
+    return 'content://downloads/1';
+  }
 }
 
 class _Paths extends PathProviderPlatform {

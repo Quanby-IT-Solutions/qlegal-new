@@ -10,27 +10,27 @@ part of 'verify_email_route.dart';
 // ignore_for_file: type=lint, type=warning
 /// The verification transport for a user who **already has a session**.
 ///
-/// Kept because it is the web app's case and the one the backend's own
-/// `/email/verification/*` routes were written for: verifying the address of someone who is
-/// signed in. Onboarding is not that case — see [onboardingEmailVerifier].
+/// This is the route the merged backend exposes: verifying the address of someone who is
+/// signed in. Email signup adopts the session before the user reaches the verification
+/// screen, so onboarding now uses the same transport too.
 
 @ProviderFor(emailVerifier)
 const emailVerifierProvider = EmailVerifierProvider._();
 
 /// The verification transport for a user who **already has a session**.
 ///
-/// Kept because it is the web app's case and the one the backend's own
-/// `/email/verification/*` routes were written for: verifying the address of someone who is
-/// signed in. Onboarding is not that case — see [onboardingEmailVerifier].
+/// This is the route the merged backend exposes: verifying the address of someone who is
+/// signed in. Email signup adopts the session before the user reaches the verification
+/// screen, so onboarding now uses the same transport too.
 
 final class EmailVerifierProvider
     extends $FunctionalProvider<EmailVerifier, EmailVerifier, EmailVerifier>
     with $Provider<EmailVerifier> {
   /// The verification transport for a user who **already has a session**.
   ///
-  /// Kept because it is the web app's case and the one the backend's own
-  /// `/email/verification/*` routes were written for: verifying the address of someone who is
-  /// signed in. Onboarding is not that case — see [onboardingEmailVerifier].
+  /// This is the route the merged backend exposes: verifying the address of someone who is
+  /// signed in. Email signup adopts the session before the user reaches the verification
+  /// screen, so onboarding now uses the same transport too.
   const EmailVerifierProvider._()
     : super(
         from: null,
@@ -66,22 +66,24 @@ final class EmailVerifierProvider
 
 String _$emailVerifierHash() => r'92c4c960ae9cc50d87a54b99e87db21e30d30395';
 
-/// ONB-6's transport, bound to the address ONB-5 stored (BEN-6, `WN-088`).
+/// ONB-6's transport after account creation.
 ///
-/// **A factory rather than a plain provider** because the address is the one thing this
-/// transport cannot look up: the user has no session, so there is no server-side "current
-/// user" whose email could be read. It arrives from FND-6's draft store, which is also what
-/// makes AC 6's resume-after-force-close work.
+/// Email signup now adopts the session returned by Better Auth before this screen is shown,
+/// so the merged backend's session-bound `/email/verification/*` routes are the source of
+/// truth. The email is still accepted by the factory because the route state needs it for
+/// display and for the "change email" path, but the transport no longer posts it to an
+/// anonymous auth plugin route that the merged backend does not expose.
 
 @ProviderFor(onboardingEmailVerifier)
 const onboardingEmailVerifierProvider = OnboardingEmailVerifierProvider._();
 
-/// ONB-6's transport, bound to the address ONB-5 stored (BEN-6, `WN-088`).
+/// ONB-6's transport after account creation.
 ///
-/// **A factory rather than a plain provider** because the address is the one thing this
-/// transport cannot look up: the user has no session, so there is no server-side "current
-/// user" whose email could be read. It arrives from FND-6's draft store, which is also what
-/// makes AC 6's resume-after-force-close work.
+/// Email signup now adopts the session returned by Better Auth before this screen is shown,
+/// so the merged backend's session-bound `/email/verification/*` routes are the source of
+/// truth. The email is still accepted by the factory because the route state needs it for
+/// display and for the "change email" path, but the transport no longer posts it to an
+/// anonymous auth plugin route that the merged backend does not expose.
 
 final class OnboardingEmailVerifierProvider
     extends
@@ -91,12 +93,13 @@ final class OnboardingEmailVerifierProvider
           EmailVerifier Function(String email)
         >
     with $Provider<EmailVerifier Function(String email)> {
-  /// ONB-6's transport, bound to the address ONB-5 stored (BEN-6, `WN-088`).
+  /// ONB-6's transport after account creation.
   ///
-  /// **A factory rather than a plain provider** because the address is the one thing this
-  /// transport cannot look up: the user has no session, so there is no server-side "current
-  /// user" whose email could be read. It arrives from FND-6's draft store, which is also what
-  /// makes AC 6's resume-after-force-close work.
+  /// Email signup now adopts the session returned by Better Auth before this screen is shown,
+  /// so the merged backend's session-bound `/email/verification/*` routes are the source of
+  /// truth. The email is still accepted by the factory because the route state needs it for
+  /// display and for the "change email" path, but the transport no longer posts it to an
+  /// anonymous auth plugin route that the merged backend does not expose.
   const OnboardingEmailVerifierProvider._()
     : super(
         from: null,
@@ -133,7 +136,7 @@ final class OnboardingEmailVerifierProvider
 }
 
 String _$onboardingEmailVerifierHash() =>
-    r'd5fe924e0892de2e73f34ddae22e4f681de0ed0f';
+    r'820f2f248ca3d43bf04b9e9fd4631d5ab526276e';
 
 /// Opens the device's mail app.
 ///

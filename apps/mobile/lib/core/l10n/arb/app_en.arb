@@ -5416,9 +5416,9 @@
   "@delNotReadyBody": {
     "description": "DEL-1 / `WN-262` — says the act succeeded, so a user does not read a wait as a loss."
   },
-  "delSavedConfirmation": "Saved in the app.",
+  "delSavedConfirmation": "Saved to this phone.",
   "@delSavedConfirmation": {
-    "description": "DEL-1 / FR-DEL-03 — confirms the download wrote a file. Names the app rather than the phone: the copy is app-private, so \"saved to this phone\" sent people looking in a Downloads folder it is deliberately never written to."
+    "description": "DEL-1 / FR-DEL-03 — confirms the download wrote a file the user can find: Files on iOS, the Downloads folder on Android. It briefly read \"saved in the app\", which was the honest wording while neither was true."
   },
   "delSavedBody": "You can open it without a connection, or use Share to send a copy.",
   "@delSavedBody": {
@@ -5534,7 +5534,7 @@
   "@delOfflineNotice": {
     "description": "DEL-1 / NFR-OFF-04 — separates what still works offline from what does not, rather than one blanket 'no connection' message."
   },
-  "delDownloadedAt": "Saved in the app on {date}",
+  "delDownloadedAt": "Saved to this phone on {date}",
   "@delDownloadedAt": {
     "description": "DEL-1 / NFR-OFF-04 — tells the user the copy is local, so they know it will open without a connection.",
     "placeholders": {
@@ -6703,9 +6703,9 @@
   "@ctcAccessLockedTitle": {
     "description": "WN-247 — the heading over a notarized document whose file is withheld until the certified-copy request is granted. Distinct from docPreviewUnavailable, which means the file could not be fetched at all."
   },
-  "docPreviewDownloaded": "Saved in the app",
+  "docPreviewDownloaded": "Saved to this phone",
   "@docPreviewDownloaded": {
-    "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. Says *in the app*, not on the phone: the copy is app-private and there is no folder to find it in — Share is how it leaves. `delDownloadedAt` says the same with a date on the delivery screen."
+    "description": "DOC-3 / NFR-OFF-04 — the download control once it has run. True on both platforms now: Files → On My iPhone → NotarioPH, or the phone\u2019s Downloads folder on Android. `delDownloadedAt` says the same with a date on the delivery screen."
   },
   "docPreviewDownloadedReason": "Already saved. You can read it here any time, even without a connection.",
   "@docPreviewDownloadedReason": {

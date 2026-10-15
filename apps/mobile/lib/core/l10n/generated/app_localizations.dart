@@ -7206,10 +7206,10 @@ abstract class AppL10n {
   /// **'The notarization is finished. Publishing the sealed PDF usually takes a few moments — try again shortly.'**
   String get delNotReadyBody;
 
-  /// DEL-1 / FR-DEL-03 — confirms the download wrote a file. Names the app rather than the phone: the copy is app-private, so "saved to this phone" sent people looking in a Downloads folder it is deliberately never written to.
+  /// DEL-1 / FR-DEL-03 — confirms the download wrote a file the user can find: Files on iOS, the Downloads folder on Android. It briefly read "saved in the app", which was the honest wording while neither was true.
   ///
   /// In en, this message translates to:
-  /// **'Saved in the app.'**
+  /// **'Saved to this phone.'**
   String get delSavedConfirmation;
 
   /// DEL-1 / NFR-OFF-04 — says what having saved it is good for, since the file itself is not browsable on the device.
@@ -7371,7 +7371,7 @@ abstract class AppL10n {
   /// DEL-1 / NFR-OFF-04 — tells the user the copy is local, so they know it will open without a connection.
   ///
   /// In en, this message translates to:
-  /// **'Saved in the app on {date}'**
+  /// **'Saved to this phone on {date}'**
   String delDownloadedAt(String date);
 
   /// DEL-1 / R-01 — the download needs an authenticated file stream, which no native client can hold today. Says the app cannot.
@@ -8994,10 +8994,10 @@ abstract class AppL10n {
   /// **'Certified true copy needed'**
   String get ctcAccessLockedTitle;
 
-  /// DOC-3 / NFR-OFF-04 — the download control once it has run. Says *in the app*, not on the phone: the copy is app-private and there is no folder to find it in — Share is how it leaves. `delDownloadedAt` says the same with a date on the delivery screen.
+  /// DOC-3 / NFR-OFF-04 — the download control once it has run. True on both platforms now: Files → On My iPhone → NotarioPH, or the phone’s Downloads folder on Android. `delDownloadedAt` says the same with a date on the delivery screen.
   ///
   /// In en, this message translates to:
-  /// **'Saved in the app'**
+  /// **'Saved to this phone'**
   String get docPreviewDownloaded;
 
   /// Why the download control is unavailable once the file is saved (SF-08: a disabled control says why). Found by MUL-5's test: the saved state had no reason and failed QButton's assertion.

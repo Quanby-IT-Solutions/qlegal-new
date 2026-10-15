@@ -22,6 +22,7 @@ import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/features/documents/data/device_downloads.dart';
 import 'package:mobile/features/documents/data/document_list_cache.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/data/document_uploader.dart';
@@ -422,12 +423,24 @@ class DocumentListRoute extends ConsumerWidget {
     WidgetRef ref,
     DocumentSummary document, {
     String? documentFileId,
+    String? title,
   }) async {
     final _FetchedDocument fetched = await _fetchDocumentFile(
       ref,
       document,
       documentFileId: documentFileId,
     );
+    // **And again, where the phone itself will list it.** The copy above is the one the
+    // reader opens offline, in the app's own folder — browsable on iOS, private on
+    // Android, which is why a download there was on the device and unreachable. This
+    // publishes it to the system Downloads folder; `DeviceDownloads` answers null where
+    // there is nowhere to publish to, which is not a failure.
+    await ref
+        .read(deviceDownloadsProvider)
+        .publish(
+          fileName: '${title ?? document.title}.pdf',
+          bytes: await fetched.file.readAsBytes(),
+        );
     return fetched.password;
   }
 
@@ -750,6 +763,7 @@ class DocumentListRoute extends ConsumerWidget {
                   ref,
                   document,
                   documentFileId: documentFileId,
+                  title: title,
                 )
               : null,
           fileLockedReason: locked ? context.l10n.docFileVoided : null,

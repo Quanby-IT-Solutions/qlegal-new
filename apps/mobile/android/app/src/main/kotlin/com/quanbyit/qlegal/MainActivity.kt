@@ -1,5 +1,10 @@
 package com.quanbyit.qlegal
 
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +32,17 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private companion object {
         const val CHANNEL = "ph.qlegal.mobile/screen_capture"
+
+        /**
+         * DOC-3 / FR-DEL-03 — putting a saved document in the phone's Downloads folder.
+         *
+         * Android has no counterpart to iOS's `UIFileSharingEnabled`: app storage is
+         * private and stays private, so a download written there is on the device and
+         * unreachable — reported as "i dont see the downloaded file on my phone". The
+         * system Downloads folder is the one place a person goes looking, and on API 29
+         * and up `MediaStore` writes there with no permission at all.
+         */
+        const val DOWNLOADS_CHANNEL = "ph.qlegal.mobile/device_downloads"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -51,5 +67,77 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOWNLOADS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveToDownloads" -> {
+                        val name = call.argument<String>("fileName")
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (name.isNullOrBlank() || bytes == null) {
+                            result.error(
+                                "invalid",
+                                "saveToDownloads needs a fileName and bytes",
+                                null,
+                            )
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            result.success(saveToDownloads(name, bytes))
+                        } catch (error: Exception) {
+                            // Answered rather than thrown: the app-private copy has
+                            // already been written, so failing to *publish* a second copy
+                            // is not a failed download. Dart reports null as "kept in the
+                            // app" rather than as an error.
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /**
+     * Writes [bytes] into the phone's Downloads folder, and answers where it went.
+     *
+     * `MediaStore` on API 29 and up, which needs no permission and survives scoped
+     * storage. Below that there is no `MediaStore.Downloads`, so the legacy public
+     * directory is used — and only when it is already writable, because asking a user for
+     * storage permission in order to finish a download they have already been told
+     * succeeded is a worse experience than the file simply staying in the app.
+     */
+    private fun saveToDownloads(fileName: String, bytes: ByteArray): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                // Its own folder inside Downloads, so a notarised instrument is not loose
+                // among everything else the phone has ever downloaded.
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/NotarioPH")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = contentResolver
+            val target: Uri = resolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values,
+            ) ?: return null
+
+            resolver.openOutputStream(target)?.use { it.write(bytes) } ?: return null
+            // Cleared last: until it is, the row is invisible to other apps, so a write
+            // interrupted half way never surfaces as a truncated document.
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(target, values, null, null)
+            return target.toString()
+        }
+
+        val downloads = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS,
+        )
+        val folder = java.io.File(downloads, "NotarioPH")
+        if (!folder.exists() && !folder.mkdirs()) return null
+        val file = java.io.File(folder, fileName)
+        file.writeBytes(bytes)
+        return file.absolutePath
     }
 }
