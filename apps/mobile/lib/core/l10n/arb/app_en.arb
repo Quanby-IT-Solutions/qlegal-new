@@ -4034,6 +4034,14 @@
   "@vidLobbySubtitle": {
     "description": "VID-1 — verbatim from Annex A-2 screen 6."
   },
+  "vidLobbyHostTitle": "Your session is ready",
+  "@vidLobbyHostTitle": {
+    "description": "Lobby heading shown to the lawyer (the host) of a notarisation. The client's heading, vidLobbyTitle, says the notary is available, which is the wrong way round for the notary."
+  },
+  "vidLobbyHostSubtitle": "Check your setup, then join your client.",
+  "@vidLobbyHostSubtitle": {
+    "description": "Lobby subtitle shown to the lawyer (the host) of a notarisation."
+  },
   "vidLobbyConsultationTitle": "Your consultation",
   "@vidLobbyConsultationTitle": {
     "description": "CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session."

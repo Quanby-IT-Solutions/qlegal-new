@@ -3151,6 +3151,12 @@ class AppL10nEn extends AppL10n {
   String get vidLobbySubtitle => 'Your notary is now available.';
 
   @override
+  String get vidLobbyHostTitle => 'Your session is ready';
+
+  @override
+  String get vidLobbyHostSubtitle => 'Check your setup, then join your client.';
+
+  @override
   String get vidLobbyConsultationTitle => 'Your consultation';
 
   @override
@@ -12731,6 +12737,13 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidLobbySubtitle =>
       '«Ÿôûř ñôţářÿ îš ñôŵ áváîļábļé. ng ang mga sa»';
+
+  @override
+  String get vidLobbyHostTitle => '«Ýôûř šéššîôñ îš řéáðÿ ng ang mga»';
+
+  @override
+  String get vidLobbyHostSubtitle =>
+      '«Çĥéçķ ÿôûř šéţûp, ţĥéñ ĵôîñ ÿôûř çļîéñţ. ng ang mga sa ay at»';
 
   @override
   String get vidLobbyConsultationTitle => '«Ÿôûř çôñšûļţáţîôñ ng ang»';

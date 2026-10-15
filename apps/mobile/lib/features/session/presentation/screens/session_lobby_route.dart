@@ -1067,6 +1067,7 @@ class _SessionLobbyRouteState extends ConsumerState<SessionLobbyRoute>
                       : context.l10n.vidLobbyConsultationClosedEnp)
                 : _joinFailure),
         consultation: _consultation,
+        isHost: _isHost,
         onMessage: () => context.push(AppRoutes.messages),
         onReschedule: () => context.go(AppRoutes.requestWizard),
         onRecheck: () => unawaited(_runChecks(userRequested: true)),

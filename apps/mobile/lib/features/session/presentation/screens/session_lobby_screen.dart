@@ -45,6 +45,7 @@ class SessionLobbyScreen extends StatelessWidget {
     this.entryAllowed = true,
     this.entryMessage,
     this.consultation,
+    this.isHost = false,
     this.onMessage,
     this.deviceCheck = LobbyDeviceCheck.none,
   });
@@ -58,6 +59,10 @@ class SessionLobbyScreen extends StatelessWidget {
 
   /// What the lobby knows about a consultation, null for a notarisation (CON-11).
   final LobbyConsultation? consultation;
+
+  /// Whether the viewer is the lawyer hosting the session. The default heading says "Your
+  /// notary is now available", which is the client's news; the lawyer is the notary.
+  final bool isHost;
 
   /// Opens Messages, offered when a consultation's window has closed (CON-11).
   final VoidCallback? onMessage;
@@ -394,7 +399,9 @@ class SessionLobbyScreen extends StatelessWidget {
           // What a screen reader hears is what the card shows (CON copy sweep): this read
           // "Your notary session is ready!" on a consultation whose card said otherwise.
           label: consultation == null
-              ? '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
+              ? isHost
+                    ? '${l10n.vidLobbyHostTitle} ${l10n.vidLobbyHostSubtitle}'
+                    : '${l10n.vidLobbyTitle} ${l10n.vidLobbySubtitle}'
               : '${l10n.vidLobbyConsultationTitle} '
                     '${consultation!.headline(l10n)}',
           excludeSemantics: true,
@@ -408,14 +415,17 @@ class SessionLobbyScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   consultation == null
-                      ? l10n.vidLobbyTitle
+                      ? (isHost ? l10n.vidLobbyHostTitle : l10n.vidLobbyTitle)
                       : l10n.vidLobbyConsultationTitle,
                   style: theme.textTheme.headlineMedium,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   switch (consultation) {
-                    null => l10n.vidLobbySubtitle,
+                    null =>
+                      isHost
+                          ? l10n.vidLobbyHostSubtitle
+                          : l10n.vidLobbySubtitle,
                     final LobbyConsultation c => c.headline(l10n),
                   },
                   style: theme.textTheme.bodyMedium?.copyWith(

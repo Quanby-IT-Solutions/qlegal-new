@@ -5340,6 +5340,18 @@ abstract class AppL10n {
   /// **'Your notary is now available.'**
   String get vidLobbySubtitle;
 
+  /// Lobby heading shown to the lawyer (the host) of a notarisation. The client's heading, vidLobbyTitle, says the notary is available, which is the wrong way round for the notary.
+  ///
+  /// In en, this message translates to:
+  /// **'Your session is ready'**
+  String get vidLobbyHostTitle;
+
+  /// Lobby subtitle shown to the lawyer (the host) of a notarisation.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your setup, then join your client.'**
+  String get vidLobbyHostSubtitle;
+
   /// CON-11 — the lobby heading for a consultation; vidLobbyTitle calls it a notary session.
   ///
   /// In en, this message translates to:
