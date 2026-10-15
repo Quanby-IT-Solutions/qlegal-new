@@ -6,6 +6,18 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- The saved document has to be findable. A download writes into the app's
+	     Documents folder, and on iOS that folder is invisible unless the app says
+	     otherwise — reported as "i downloaded it ... but i dont see it on the downloads
+	     folder". These two keys put it under Files → On My iPhone → NotarioPH.
+
+	     Visible to the person who downloaded it, through the Files app; still not
+	     readable by another app unless they pick it there themselves, which is the part
+	     `HttpNotarizedDocumentDownloader` cares about. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>NotarioPH</string>
 	<key>CFBundleExecutable</key>

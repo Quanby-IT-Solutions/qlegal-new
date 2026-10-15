@@ -418,32 +418,6 @@ class DocumentListRoute extends ConsumerWidget {
   /// the sheet as the separate errand of sending it somewhere. The same bytes and the same
   /// app-private folder as [_viewDocumentFile] — the difference is that the copy outlives
   /// the screen, readable with no connection (NFR-OFF-04).
-  /// Hands the file to the OS share sheet, so the user can keep their own copy.
-  ///
-  /// **The step that was missing.** `_downloadDocumentFile` writes where only this app
-  /// can read — the rule a notarised instrument is kept under — so a client who saved one
-  /// had no way to reach it: "i dont see the downloaded file on my phone". Sharing is how
-  /// it leaves, and the destination is theirs to pick: Files, Drive, mail. The app still
-  /// never writes anywhere shared on its own.
-  ///
-  /// Fetched the same way the other two do, so a document already saved is not fetched
-  /// twice.
-  static Future<void> _shareDocumentFile(
-    WidgetRef ref,
-    DocumentSummary document, {
-    String? documentFileId,
-    String? title,
-  }) async {
-    final _FetchedDocument fetched = await _fetchDocumentFile(
-      ref,
-      document,
-      documentFileId: documentFileId,
-    );
-    await ref
-        .read(shareSheetProvider)
-        .shareFile(fetched.file.path, title: title ?? document.title);
-  }
-
   static Future<String?> _downloadDocumentFile(
     WidgetRef ref,
     DocumentSummary document, {
@@ -536,13 +510,24 @@ class DocumentListRoute extends ConsumerWidget {
     return _FetchedDocument(file: file, password: password);
   }
 
-  /// Writes document bytes where only this app can read them.
+  /// Writes document bytes where the person who downloaded them can find them.
   ///
-  /// App-private, never the shared Documents folder: a notarised instrument readable by
-  /// every app on the device is the rule `HttpNotarizedDocumentDownloader` keeps.
+  /// **Their own device, not a shared folder.** The rule
+  /// `HttpNotarizedDocumentDownloader` keeps is that a notarised instrument is not left
+  /// somewhere every app can read — and the app's own container is exactly that place: no
+  /// other app reaches it unless the user picks the file themselves. What the container
+  /// was *not*, until `UIFileSharingEnabled` was declared, is visible to the user either —
+  /// reported twice, "i downloaded it says saved to the phone but i dont see it".
+  ///
+  /// So it is the same folder, now browsable on iOS under Files → On My iPhone →
+  /// NotarioPH → Documents. Named for the user rather than for the code, because they are
+  /// the one who has to recognise it there.
+  ///
+  /// Android has no equivalent flag: its app storage stays private, and putting a file in
+  /// the system Downloads folder needs `MediaStore`, which is a separate piece of work.
   static Future<File> _writeDocumentFile(String name, List<int> bytes) async {
     final Directory root = await getApplicationDocumentsDirectory();
-    final Directory folder = Directory('${root.path}/documents');
+    final Directory folder = Directory('${root.path}/Documents');
     if (!folder.existsSync()) folder.createSync(recursive: true);
     final File file = File('${folder.path}/$name.pdf');
     await file.writeAsBytes(bytes, flush: true);
@@ -765,14 +750,6 @@ class DocumentListRoute extends ConsumerWidget {
                   ref,
                   document,
                   documentFileId: documentFileId,
-                )
-              : null,
-          onShare: hasFile
-              ? () => _shareDocumentFile(
-                  ref,
-                  document,
-                  documentFileId: documentFileId,
-                  title: title,
                 )
               : null,
           fileLockedReason: locked ? context.l10n.docFileVoided : null,

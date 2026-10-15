@@ -8,8 +8,6 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/delivery/data/delivery_seams.dart';
-import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/documents/domain/document_status.dart';
 import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_route.dart';
@@ -17,21 +15,22 @@ import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
 import 'package:mobile/services/api/api_client.dart';
 
-/// A saved document can be got off the phone.
+/// Download leaves a real file, in the folder the phone can browse.
 ///
-/// Reported twice: "i downloaded it says saved to the phone but i dont see it" and then
-/// "i dont see the downloaded file on my phone". Both were true. Download writes where
-/// only this app can read — deliberately, because a notarised instrument readable by
-/// every app on the device is not something to leave lying about — and the preview had
-/// no control that could hand it over. So the file really was unreachable.
+/// Reported twice — "i downloaded it says saved to the phone but i dont see it on the
+/// downloads folder", then "i dont see the downloaded file on my phone". The write was
+/// always happening; what was missing was anywhere to see it. On iOS an app's container
+/// is invisible until `UIFileSharingEnabled` is declared, so the file sat in a folder
+/// nothing could open.
 ///
-/// Share is the way out, and the destination is the user's to pick: on iOS the sheet
-/// offers Save to Files, which is the folder they went looking in.
+/// Two halves, and this is the half a test can hold: the bytes land on disk, under
+/// `Documents/`, which is what the Files app lists once the flag is set. The flag itself
+/// is asserted in `ios_download_is_visible_test.dart`, because a plist is not Dart.
 void main() {
   late Directory temp;
 
   setUp(() {
-    temp = Directory.systemTemp.createTempSync('preview-share');
+    temp = Directory.systemTemp.createTempSync('download-lands');
     PathProviderPlatform.instance = _Paths(temp.path);
   });
   tearDown(() => temp.deleteSync(recursive: true));
@@ -43,13 +42,12 @@ void main() {
     kind: DocumentRowKind.appointment,
   );
 
-  testWidgets('Share hands the saved file to the OS sheet', (
+  testWidgets('pressing Download writes the file where it can be found', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(402, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final _Sheet sheet = _Sheet();
     final Dio dio = Dio()
       ..interceptors.add(
         InterceptorsWrapper(
@@ -70,7 +68,6 @@ void main() {
           documentListControllerProvider.overrideWith(() => _FixedList(row)),
           ienSigningReaderProvider.overrideWithValue(_OneDocument()),
           ienSigningClientProvider.overrideWithValue(_Signing()),
-          shareSheetProvider.overrideWithValue(sheet),
           dioProvider.overrideWithValue(dio),
         ],
         child: MaterialApp(
@@ -87,33 +84,41 @@ void main() {
     await tester.tap(find.text('Deed of Sale').first);
     await tester.pumpAndSettle();
 
-    final Finder share = find.byKey(const Key('document-preview-share-action'));
-    expect(
-      share,
-      findsOneWidget,
-      reason: 'without this the saved copy cannot be reached at all',
-    );
-
-    await tester.ensureVisible(share);
+    final Finder download = find.text(l10n.delDownload);
+    await tester.ensureVisible(download);
     await tester.pumpAndSettle();
-    await tester.tap(share);
-    // Real disk I/O: the file is written before the sheet is offered it.
-    for (int i = 0; i < 40 && sheet.shared.isEmpty; i++) {
+    await tester.tap(download);
+
+    // Real disk I/O, which the test clock does not advance — and no `pumpAndSettle`,
+    // because a control with a progress indicator never settles. Waits for the control
+    // to say it is done, which is the end of the download rather than a guess at how
+    // long one takes.
+    final Directory browsable = Directory('${temp.path}/Documents');
+    bool finished = false;
+    for (int i = 0; i < 80 && !finished; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
       await tester.pump(const Duration(milliseconds: 25));
+      finished = find.text(l10n.docPreviewDownloaded).evaluate().isNotEmpty;
     }
+    expect(finished, isTrue, reason: 'the download never finished');
 
-    expect(sheet.shared, hasLength(1), reason: 'one press, one share sheet');
     expect(
-      sheet.shared.single.path,
-      endsWith('.pdf'),
-      reason: 'the sheet is handed the written file, not a URL or an id',
+      browsable.existsSync(),
+      isTrue,
+      reason:
+          'the folder the Files app lists is Documents/ — a download anywhere else is a '
+          'download the user cannot reach',
     );
-    expect(File(sheet.shared.single.path).existsSync(), isTrue);
-    expect(sheet.shared.single.title, 'Deed of Sale');
-    expect(l10n.delShare, 'Share');
+    final List<FileSystemEntity> saved = browsable.listSync();
+    expect(saved, hasLength(1));
+    expect(saved.single.path, endsWith('.pdf'));
+    expect(
+      File(saved.single.path).lengthSync(),
+      greaterThan(0),
+      reason: 'a named empty file is not a saved document',
+    );
   });
 }
 
@@ -139,7 +144,6 @@ class _OneDocument implements IenSigningReader {
       );
 }
 
-/// Answers the two reads the fetch makes: the roster, and the sealed bytes.
 class _Signing implements IenSigningClient {
   @override
   Future<MeetingDocumentSigners> signers({
@@ -163,20 +167,6 @@ class _Signing implements IenSigningClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Sheet implements ShareSheet {
-  final List<({String path, String title})> shared =
-      <({String path, String title})>[];
-
-  @override
-  Future<bool> shareFile(String path, {required String title}) async {
-    shared.add((path: path, title: title));
-    return true;
-  }
-
-  @override
-  Future<bool> shareText(String text) async => true;
 }
 
 class _Paths extends PathProviderPlatform {

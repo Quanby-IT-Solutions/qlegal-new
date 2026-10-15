@@ -36,7 +36,6 @@ class DocumentPreviewScreen extends StatefulWidget {
     required this.onGetHelp,
     this.onView,
     this.onDownload,
-    this.onShare,
     this.onCopyPassword,
     this.lifecycle,
     this.fileLockedReason,
@@ -82,20 +81,6 @@ class DocumentPreviewScreen extends StatefulWidget {
   /// the password, because a saved copy opened in a reader will ask for one.
   final Future<String?> Function()? onDownload;
 
-  /// Hands a copy to the OS share sheet (FR-DEL-03).
-  ///
-  /// **The only way the file leaves the app, and so the only way the user gets their
-  /// own.** [onDownload] keeps a copy where nothing but this app can read it — deliberately,
-  /// because a notarised instrument readable by every app on the phone is not something
-  /// to leave lying about — and its own note calls that "a copy on the phone". It is not
-  /// one the user can reach: reported as "i dont see the downloaded file on my phone",
-  /// and there was no control here that could have produced one. The share sheet is how
-  /// they choose where it goes — Files, Drive, mail — which keeps the destination theirs
-  /// rather than the app's.
-  ///
-  /// Null on the rows [onDownload] is null on: there is no file to hand over.
-  final Future<void> Function()? onShare;
-
   /// Puts the password back on the clipboard. A seam for the same reason
   /// [ClipboardWriter] is one: a copy should be assertable without a platform channel.
   final Future<void> Function(String password)? onCopyPassword;
@@ -139,7 +124,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   bool _viewing = false;
   bool _downloading = false;
   bool _downloaded = false;
-  bool _sharing = false;
   String? _openFailure;
 
   /// The password this screen has learnt, if Read or Download answered with one.
@@ -347,7 +331,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
     final String? locked = widget.fileLockedReason;
     final bool canView = locked == null && widget.onView != null;
     final bool canDownload = locked == null && widget.onDownload != null;
-    final bool canShare = locked == null && widget.onShare != null;
     final bool closed = widget.document.status?.isClosed ?? false;
     final bool consultation = widget.document.isConsultation;
 
@@ -478,20 +461,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            // **Where the copy the user can keep actually comes from.** Saving leaves the
-            // file inside the app; this is the step that puts it somewhere they chose.
-            if (canShare) ...<Widget>[
-              QButton.secondary(
-                key: const Key('document-preview-share-action'),
-                label: l10n.delShare,
-                onPressed: blocked != null ? null : _share,
-                disabledReason: blocked,
-                isLoading: _sharing,
-                loadingLabel: l10n.docPreviewSharing,
-                analyticsAction: 'preview_share_document',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
             // The password the sealed PDF will ask for, shown as soon as it is known
             // rather than only after Open has run (`WN-251`).
             if (_password ?? widget.documentPassword
@@ -544,30 +513,6 @@ class _DocumentPreviewScreenState extends State<DocumentPreviewScreen> {
   }
 
   /// Saves the file to the phone. The twin of [_view], failing the same way.
-  Future<void> _share() async {
-    final Future<void> Function()? share = widget.onShare;
-    if (share == null) return;
-    setState(() {
-      _sharing = true;
-      _openFailure = null;
-    });
-    try {
-      await share();
-    } on Object catch (error) {
-      // Reported where the control is, as the other two are: a share that failed with no
-      // sentence is a button that plainly did nothing.
-      if (!mounted) return;
-      setState(
-        () => _openFailure = FailureCopy.of(
-          context.l10n,
-          FailureMapper.map(error),
-        ).body,
-      );
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
-
   Future<void> _download() async {
     final Future<String?> Function()? download = widget.onDownload;
     if (download == null) return;

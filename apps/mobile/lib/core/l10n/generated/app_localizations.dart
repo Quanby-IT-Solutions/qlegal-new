@@ -9006,12 +9006,6 @@ abstract class AppL10n {
   /// **'Already saved. You can read it here any time, even without a connection.'**
   String get docPreviewDownloadedReason;
 
-  /// DOC-3 / FR-DEL-03 — the share control while the file is fetched, before the OS share sheet opens.
-  ///
-  /// In en, this message translates to:
-  /// **'Preparing…'**
-  String get docPreviewSharing;
-
   /// DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere.
   ///
   /// In en, this message translates to:

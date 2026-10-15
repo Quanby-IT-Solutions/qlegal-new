@@ -5274,9 +5274,6 @@ class AppL10nEn extends AppL10n {
       'Already saved. You can read it here any time, even without a connection.';
 
   @override
-  String get docPreviewSharing => 'Preparing…';
-
-  @override
   String get docPreviewDownloading => 'Saving…';
 
   @override
@@ -14958,9 +14955,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get docPreviewDownloadedReason =>
       '«Áļřéáðÿ šávéð. Ÿôû çáñ řéáð îţ ĥéřé áñÿ ţîmé, évéñ ŵîţĥôûţ á çôññéçţîôñ. ng ang mga sa ay at ito para»';
-
-  @override
-  String get docPreviewSharing => '«Přépářîñğ… ng ang»';
 
   @override
   String get docPreviewDownloading => '«Šávîñğ… ng»';
