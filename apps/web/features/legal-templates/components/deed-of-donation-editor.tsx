@@ -7,6 +7,14 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	SavedDocumentClearButton,
+	SavedDocumentSaveButtons,
+	SavedDocumentStatus,
+	useOpenedDocumentJson,
+	useReportDocumentData,
+	WorkingDraftOnly,
+} from "@/features/legal-templates/components/saved-document"
 import { exportDeedOfDonation } from "@/features/legal-templates/lib/pdf-export"
 import { defaultDeedOfDonation, type DeedOfDonationData } from "@/features/legal-templates/types"
 
@@ -182,10 +190,11 @@ function DocumentPreview({ data }: { data: DeedOfDonationData }) {
 }
 
 export function DeedOfDonationEditor({ onBack }: { onBack: () => void }) {
+	const openedDocument = useOpenedDocumentJson()
 	const [data, setData] = React.useState<DeedOfDonationData>(() => {
 		if (typeof window !== "undefined") {
 			try {
-				const saved = localStorage.getItem(DRAFT_KEY)
+				const saved = openedDocument ?? localStorage.getItem(DRAFT_KEY)
 				if (saved) {
 					return {
 						...defaultDeedOfDonation,
@@ -198,6 +207,7 @@ export function DeedOfDonationEditor({ onBack }: { onBack: () => void }) {
 		}
 		return defaultDeedOfDonation
 	})
+	useReportDocumentData(data)
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
 
@@ -234,10 +244,15 @@ export function DeedOfDonationEditor({ onBack }: { onBack: () => void }) {
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
+				<SavedDocumentStatus />
 				<div className="flex-1" />
-				<Button variant="outline" size="sm" onClick={handleSave}>
-					{saved ? "Saved ✓" : "Save Draft"}
-				</Button>
+				<SavedDocumentClearButton />
+				<WorkingDraftOnly>
+					<Button variant="outline" size="sm" onClick={handleSave}>
+						{saved ? "Saved ✓" : "Save Draft"}
+					</Button>
+				</WorkingDraftOnly>
+				<SavedDocumentSaveButtons />
 				<Button size="sm" onClick={handleExport} disabled={exporting}>
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>

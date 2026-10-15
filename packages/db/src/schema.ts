@@ -5772,6 +5772,33 @@ export const legalTemplateFields = createTable(
 	]
 )
 
+/**
+ * Filled-in built-in templates an ENP saved under their own title, to reopen and reuse.
+ * Unlike `legal_template_drafts` (one working draft per template), a user keeps any number
+ * of these per template — one per client or transaction.
+ */
+export const legalTemplateSavedDocuments = createTable(
+	"legal_template_saved_documents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** A built-in TemplateId, e.g. deed-of-absolute-sale. */
+		templateId: t.text("template_id").notNull(),
+		title: t.text("title").notNull(),
+		/** The editor's full form state. */
+		data: t.jsonb("data").$type<Record<string, unknown>>().notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("legal_template_saved_documents_user_updated_idx").on(t.userId, t.updatedAt)]
+)
+
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({

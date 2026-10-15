@@ -35,6 +35,15 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 	}
 }
 
+/** Saved documents are an ENP feature; clients fill in and export templates without saving. */
+function requireEnpUserId(context: unknown, session: UserSession): string {
+	const qlegal = resolveQlegalContext(context, session)
+	if (qlegal.role !== "enp") {
+		throw new ORPCError("FORBIDDEN", { message: "Only ENPs can save documents" })
+	}
+	return qlegal.userId
+}
+
 @Controller()
 export class LegalTemplatesController {
 	constructor(private readonly service: LegalTemplatesService) {}
@@ -166,6 +175,37 @@ export class LegalTemplatesController {
 				userId,
 				templateId: input.templateId,
 				data: input.data,
+			})
+		})
+	}
+
+	@Implement(v1.legalTemplates.listSavedDocuments)
+	async listSavedDocuments(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.listSavedDocuments).handler(async ({ context }) => {
+			return this.service.listSavedDocuments({ userId: requireEnpUserId(context, session) })
+		})
+	}
+
+	@Implement(v1.legalTemplates.createSavedDocument)
+	async createSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.createSavedDocument).handler(async ({ input, context }) => {
+			return this.service.createSavedDocument({ userId: requireEnpUserId(context, session), input })
+		})
+	}
+
+	@Implement(v1.legalTemplates.updateSavedDocument)
+	async updateSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.updateSavedDocument).handler(async ({ input, context }) => {
+			return this.service.updateSavedDocument({ userId: requireEnpUserId(context, session), input })
+		})
+	}
+
+	@Implement(v1.legalTemplates.deleteSavedDocument)
+	async deleteSavedDocument(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.deleteSavedDocument).handler(async ({ input, context }) => {
+			return this.service.deleteSavedDocument({
+				userId: requireEnpUserId(context, session),
+				id: input.id,
 			})
 		})
 	}
