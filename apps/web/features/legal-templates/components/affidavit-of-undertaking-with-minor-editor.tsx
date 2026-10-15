@@ -14,6 +14,14 @@ import {
 } from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	SavedDocumentClearButton,
+	SavedDocumentSaveButtons,
+	SavedDocumentStatus,
+	useOpenedDocumentJson,
+	useReportDocumentData,
+	WorkingDraftOnly,
+} from "@/features/legal-templates/components/saved-document"
 import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportAffidavitOfUndertakingWithMinor } from "@/features/legal-templates/lib/pdf-export"
 import {
@@ -193,10 +201,11 @@ function DocumentPreview({ data }: { data: AffidavitOfUndertakingWithMinorData }
 }
 
 export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () => void }) {
+	const openedDocument = useOpenedDocumentJson()
 	const [data, setData] = React.useState<AffidavitOfUndertakingWithMinorData>(() => {
 		if (typeof window !== "undefined") {
 			try {
-				const saved = localStorage.getItem(DRAFT_KEY)
+				const saved = openedDocument ?? localStorage.getItem(DRAFT_KEY)
 				if (saved) {
 					return {
 						...defaultAffidavitOfUndertakingWithMinor,
@@ -209,6 +218,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 		}
 		return defaultAffidavitOfUndertakingWithMinor
 	})
+	useReportDocumentData(data)
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
 
@@ -236,10 +246,15 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
+				<SavedDocumentStatus />
 				<div className="flex-1" />
-				<Button variant="outline" size="sm" onClick={handleSave}>
-					{saved ? "Saved ✓" : "Save Draft"}
-				</Button>
+				<SavedDocumentClearButton />
+				<WorkingDraftOnly>
+					<Button variant="outline" size="sm" onClick={handleSave}>
+						{saved ? "Saved ✓" : "Save Draft"}
+					</Button>
+				</WorkingDraftOnly>
+				<SavedDocumentSaveButtons />
 				<Button size="sm" onClick={handleExport} disabled={exporting}>
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>

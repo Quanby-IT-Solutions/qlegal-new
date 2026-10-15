@@ -7,6 +7,14 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	SavedDocumentClearButton,
+	SavedDocumentSaveButtons,
+	SavedDocumentStatus,
+	useOpenedDocumentJson,
+	useReportDocumentData,
+	WorkingDraftOnly,
+} from "@/features/legal-templates/components/saved-document"
 import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportPetitionForVoluntaryConfinementTreatment } from "@/features/legal-templates/lib/pdf-export"
 import {
@@ -247,10 +255,11 @@ function DocumentPreview({ data }: { data: PetitionForVoluntaryConfinementTreatm
 }
 
 export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onBack: () => void }) {
+	const openedDocument = useOpenedDocumentJson()
 	const [data, setData] = React.useState<PetitionForVoluntaryConfinementTreatmentData>(() => {
 		if (typeof window !== "undefined") {
 			try {
-				const saved = localStorage.getItem(DRAFT_KEY)
+				const saved = openedDocument ?? localStorage.getItem(DRAFT_KEY)
 				if (saved) {
 					return {
 						...defaultPetitionForVoluntaryConfinementTreatment,
@@ -263,6 +272,7 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 		}
 		return defaultPetitionForVoluntaryConfinementTreatment
 	})
+	useReportDocumentData(data)
 	const [exporting, setExporting] = React.useState(false)
 	const [saved, setSaved] = React.useState(false)
 
@@ -290,10 +300,15 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 				<Button variant="outline" size="sm" onClick={onBack}>
 					← Templates
 				</Button>
+				<SavedDocumentStatus />
 				<div className="flex-1" />
-				<Button variant="outline" size="sm" onClick={handleSave}>
-					{saved ? "Saved ✓" : "Save Draft"}
-				</Button>
+				<SavedDocumentClearButton />
+				<WorkingDraftOnly>
+					<Button variant="outline" size="sm" onClick={handleSave}>
+						{saved ? "Saved ✓" : "Save Draft"}
+					</Button>
+				</WorkingDraftOnly>
+				<SavedDocumentSaveButtons />
 				<Button size="sm" onClick={handleExport} disabled={exporting}>
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>

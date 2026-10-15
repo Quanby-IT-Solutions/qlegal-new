@@ -11,7 +11,6 @@ import {
 	type ContractOfLeaseData,
 	type ContractOfServicesData,
 	type CopyCertificationData,
-	type DeedOfAbsoluteSaleData,
 	type DeedOfDonationData,
 	type GsisBoardOfTrusteesPetitionData,
 	type JudicialAffidavitData,
@@ -40,7 +39,7 @@ const SIZE_BODY = 10
 const SIZE_TITLE = 12
 
 // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function sanitizePdfText(value: string) {
+export function sanitizePdfText(value: string) {
 	return (
 		value
 			// Remove zero-width and word-joiner characters that can render as tofu boxes in PDFs.
@@ -73,7 +72,7 @@ function splitLongToken(token: string, font: PDFFont, size: number, maxWidth: nu
 	return chunks.length > 0 ? chunks : [token]
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+export function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
 	const normalized = sanitizePdfText(text)
 	const paragraphs = normalized.split("\n")
 	const wrapped: string[] = []
@@ -3224,63 +3223,6 @@ export async function exportCopyCertification(data: CopyCertificationData): Prom
 	await downloadPdf(pdf, `copy-certification-${Date.now()}.pdf`)
 }
 
-// Deed of Absolute Sale
-export async function exportDeedOfAbsoluteSale(data: DeedOfAbsoluteSaleData): Promise<void> {
-	const pdf = await PDFDocument.create()
-	const page = pdf.addPage([612, 792])
-	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
-	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
-
-	let y = 720
-
-	page.drawText("DEED OF ABSOLUTE SALE", {
-		x: 236,
-		y,
-		font: helveticaBold,
-		size: 12,
-	})
-
-	y -= 40
-
-	const content = `KNOW ALL MEN BY THESE PRESENTS: This Deed of Absolute Sale is made and executed by: ${f(data.sellerName)}, ${f(data.sellerAge)} years of legal age, ${data.sellerMaritalStatus}, Filipino, and residing at ${f(data.sellerAddress)} (hereinafter referred to as the SELLER); AND - ${f(data.buyerName)}, ${f(data.buyerAge)} years of legal age, ${data.buyerMaritalStatus}, Filipino, and residing at ${f(data.buyerAddress)} (hereinafter referred to as the BUYER).
-
-WITNESSETH: That the SELLER is the registered owner of a certain parcel of land together with all the improvements found therein, as evidenced by Transfer Certificate of Title (TCT) No. ${f(data.propertyTCT)} situated in ${f(data.propertyLocation)}, Philippines, and more particularly described as follows, to wit: ${f(data.propertyImprovements)}, containing an area of ${f(data.propertyArea)} ${data.propertyAreaUnit} including all the existing improvements erected thereon.
-
-That for and in consideration of the sum of ${f(data.price)}, receipt in full is hereby acknowledged. The SELLER/s do hereby SELL, TRANSFER and CONVEY, unto the said BUYER/s, their heirs and assigns, the above-described parcel of lot, with all the improvements found thereon. That the SELLER/s hereby warrants that the title over the land above described, with full right to dispose of the same, free from all liens and encumbrances.
-
-IN WITNESS WHEREOF, I have hereunto signed this deed of absolute sale, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)} at ${f(data.transactionPlace)}, ${f(data.transactionCity)}.
-
-${f(data.sellerName)}
-SELLER
-
-Signed in the presence of:
-
-__________________________          __________________________
-${f(data.witness1Name)}                    ${f(data.witness2Name)}
-Witness                                           Witness
-
-ACKNOWLEDGMENT
-(REPUBLIC OF THE PHILIPPINES)
-${f(data.transactionCity)} SS.
-
-BEFORE ME, A Notary Public for the City of ${f(data.transactionCity)}, this ${f(data.transactionDay)} day of ${f(data.transactionMonth)}, 20${f(data.transactionYear)}, personally appeared the foregoing instrument and they acknowledged to me that the same is their free and voluntary act and deed.
-
-IN WITNESS WHEREOF, I have hereunto set my hand the day, year and place above written.
-
-${f(data.notaryName)}
-Notary Public for ${f(data.transactionCity)}
-Notarial Commission No. ${f(data.notaryCommissionNo)}
-Until ${f(data.notaryCommissionValidUntil)}
-Roll of Attorneys No. ${f(data.rollOfAttorneysNo)}
-IBP No. ${f(data.ibpNo)} / ${f(data.ibpDateChapter)}
-PTR No. ${f(data.ptrNo)} / ${f(data.ptrDateLocation)}
-MCLE Compliance No. ${f(data.mcleNo)} / ${f(data.mcleDate)}`
-
-	y = drawParagraph(page, content, 72, y, helvetica, 10, 468, 14)
-
-	await downloadPdf(pdf, `deed-of-absolute-sale-${Date.now()}.pdf`)
-}
-
 // Special Power of Attorney
 export async function exportSpecialPowerOfAttorney(
 	data: SpecialPowerOfAttorneyData
@@ -3754,7 +3696,7 @@ export async function exportContractOfServices(data: ContractOfServicesData): Pr
 }
 
 // â”€â”€ Download helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-async function downloadPdf(pdf: PDFDocument, filename: string): Promise<void> {
+export async function downloadPdf(pdf: PDFDocument, filename: string): Promise<void> {
 	const bytes = await pdf.save()
 	const blob = new Blob([Uint8Array.from(bytes)], { type: "application/pdf" })
 	const url = URL.createObjectURL(blob)

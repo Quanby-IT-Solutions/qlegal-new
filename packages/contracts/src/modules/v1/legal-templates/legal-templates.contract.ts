@@ -3,6 +3,8 @@ import { z } from "zod"
 
 import {
 	CreateCustomLegalTemplateFormInputSchema,
+	CreateLegalTemplateSavedDocumentInputSchema,
+	DeleteLegalTemplateSavedDocumentResultSchema,
 	DeleteLegalTemplateUploadInputSchema,
 	DeleteLegalTemplateUploadResultSchema,
 	GetDraftInputSchema,
@@ -14,12 +16,15 @@ import {
 	LegalTemplateFormDraftSchema,
 	LegalTemplateFormPreviewSchema,
 	LegalTemplateFormSchema,
+	LegalTemplateSavedDocumentIdInputSchema,
+	LegalTemplateSavedDocumentSchema,
 	LegalTemplateUploadAccessSchema,
 	LegalTemplateUpsertFormDraftSchema,
 	LegalTemplateValidateUploadRequestSchema,
 	LegalTemplateValidateUploadResponseSchema,
 	ListLegalTemplateFormsInputSchema,
 	RegisterLegalTemplateUploadInputSchema,
+	UpdateLegalTemplateSavedDocumentInputSchema,
 	UpsertDraftInputSchema,
 } from "./legal-templates.schema.js"
 
@@ -153,4 +158,43 @@ export const legalTemplatesContract = {
 		})
 		.input(UpsertDraftInputSchema)
 		.output(LegalTemplateDraftSchema),
+
+	listSavedDocuments: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/saved-documents",
+			summary: "List the user's saved legal documents, most recently updated first",
+			tags: ["Legal Templates"],
+		})
+		.output(LegalTemplateSavedDocumentSchema.array()),
+
+	createSavedDocument: oc
+		.route({
+			method: "POST",
+			path: "/legal-templates/saved-documents",
+			summary: "Save a filled-in legal template under a title",
+			tags: ["Legal Templates"],
+		})
+		.input(CreateLegalTemplateSavedDocumentInputSchema)
+		.output(LegalTemplateSavedDocumentSchema),
+
+	updateSavedDocument: oc
+		.route({
+			method: "PATCH",
+			path: "/legal-templates/saved-documents/{id}",
+			summary: "Rename a saved legal document or replace its contents",
+			tags: ["Legal Templates"],
+		})
+		.input(UpdateLegalTemplateSavedDocumentInputSchema)
+		.output(LegalTemplateSavedDocumentSchema),
+
+	deleteSavedDocument: oc
+		.route({
+			method: "DELETE",
+			path: "/legal-templates/saved-documents/{id}",
+			summary: "Delete a saved legal document",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateSavedDocumentIdInputSchema)
+		.output(DeleteLegalTemplateSavedDocumentResultSchema),
 }
