@@ -418,6 +418,32 @@ class DocumentListRoute extends ConsumerWidget {
   /// the sheet as the separate errand of sending it somewhere. The same bytes and the same
   /// app-private folder as [_viewDocumentFile] — the difference is that the copy outlives
   /// the screen, readable with no connection (NFR-OFF-04).
+  /// Hands the file to the OS share sheet, so the user can keep their own copy.
+  ///
+  /// **The step that was missing.** `_downloadDocumentFile` writes where only this app
+  /// can read — the rule a notarised instrument is kept under — so a client who saved one
+  /// had no way to reach it: "i dont see the downloaded file on my phone". Sharing is how
+  /// it leaves, and the destination is theirs to pick: Files, Drive, mail. The app still
+  /// never writes anywhere shared on its own.
+  ///
+  /// Fetched the same way the other two do, so a document already saved is not fetched
+  /// twice.
+  static Future<void> _shareDocumentFile(
+    WidgetRef ref,
+    DocumentSummary document, {
+    String? documentFileId,
+    String? title,
+  }) async {
+    final _FetchedDocument fetched = await _fetchDocumentFile(
+      ref,
+      document,
+      documentFileId: documentFileId,
+    );
+    await ref
+        .read(shareSheetProvider)
+        .shareFile(fetched.file.path, title: title ?? document.title);
+  }
+
   static Future<String?> _downloadDocumentFile(
     WidgetRef ref,
     DocumentSummary document, {
@@ -739,6 +765,14 @@ class DocumentListRoute extends ConsumerWidget {
                   ref,
                   document,
                   documentFileId: documentFileId,
+                )
+              : null,
+          onShare: hasFile
+              ? () => _shareDocumentFile(
+                  ref,
+                  document,
+                  documentFileId: documentFileId,
+                  title: title,
                 )
               : null,
           fileLockedReason: locked ? context.l10n.docFileVoided : null,

@@ -6711,6 +6711,10 @@
   "@docPreviewDownloadedReason": {
     "description": "Why the download control is unavailable once the file is saved (SF-08: a disabled control says why). Found by MUL-5's test: the saved state had no reason and failed QButton's assertion."
   },
+  "docPreviewSharing": "Preparing…",
+  "@docPreviewSharing": {
+    "description": "DOC-3 / FR-DEL-03 — the share control while the file is fetched, before the OS share sheet opens."
+  },
   "docPreviewDownloading": "Saving…",
   "@docPreviewDownloading": {
     "description": "DOC-3 / FR-DEL-03 — the download control while it runs. Says saving, not downloading, because the file is being kept on this phone rather than sent anywhere."
