@@ -589,6 +589,7 @@ export function PrincipalUploadDocumentForm({
 					<NotarizationRequestDetailsStep
 						value={notarizationRequest}
 						notarizationType="acknowledgment"
+						enpId={targetEnpId}
 						onChange={setNotarizationRequest}
 						disabled={createMutation.isPending}
 					/>

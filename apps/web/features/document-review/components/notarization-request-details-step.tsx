@@ -9,6 +9,8 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
 import type { WizardNotarizationType } from "../lib/constants"
 import {
@@ -19,6 +21,7 @@ import {
 interface NotarizationRequestDetailsStepProps {
 	value: NotarizationRequestDetails
 	notarizationType: WizardNotarizationType
+	enpId?: string | null
 	onChange: (value: NotarizationRequestDetails) => void
 	disabled?: boolean
 }
@@ -26,10 +29,14 @@ interface NotarizationRequestDetailsStepProps {
 export function NotarizationRequestDetailsStep({
 	value,
 	notarizationType,
+	enpId = null,
 	onChange,
 	disabled = false,
 }: NotarizationRequestDetailsStepProps) {
 	const validation = validateNotarizationRequestDetails(value)
+	const documentTypesQ = useEnpDocumentTypesForEnpQuery(enpId)
+	const documentTypes = documentTypesQ.data ?? []
+	const selectedDocumentType = documentTypes.find(type => type.name === value.documentType)
 
 	return (
 		<Card>
@@ -53,13 +60,39 @@ export function NotarizationRequestDetailsStep({
 				</div>
 				<div className="space-y-1.5">
 					<Label htmlFor="upload-document-type">Document type</Label>
-					<Input
-						id="upload-document-type"
-						value={value.documentType}
-						onChange={event => onChange({ ...value, documentType: event.target.value })}
-						disabled={disabled}
-						placeholder={`e.g. ${notarizationType === "jurat" ? "Affidavit" : "Special power of attorney"}`}
-					/>
+					{documentTypes.length > 0 ? (
+						<Select
+							value={selectedDocumentType?.name || undefined}
+							onValueChange={documentType =>
+								onChange({ ...value, documentType: documentType ?? "" })
+							}
+							disabled={disabled}
+						>
+							<SelectTrigger id="upload-document-type" className="w-full">
+								{selectedDocumentType?.name ?? "Select document type"}
+							</SelectTrigger>
+							<SelectContent>
+								{documentTypes.map(documentType => (
+									<SelectItem key={documentType.id} value={documentType.name}>
+										{documentType.name} · ₱{documentType.pricePhp.toLocaleString("en-PH")}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					) : (
+						<Input
+							id="upload-document-type"
+							value={value.documentType}
+							onChange={event => onChange({ ...value, documentType: event.target.value })}
+							disabled={disabled}
+							placeholder={`e.g. ${notarizationType === "jurat" ? "Affidavit" : "Special power of attorney"}`}
+						/>
+					)}
+					{documentTypesQ.isLoading ? (
+						<p className="text-muted-foreground text-xs">
+							Loading your notary&apos;s document types…
+						</p>
+					) : null}
 				</div>
 				<div className="space-y-1.5">
 					<Label htmlFor="upload-notarization-schedule">Preferred notarization appointment</Label>
