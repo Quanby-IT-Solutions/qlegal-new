@@ -8,6 +8,50 @@ import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
 import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
 
+export const DocumentSigningPartyDetailSchema = z.object({
+	partyIndex: z.number().int().min(0),
+	name: z.string().trim().min(1).max(255),
+	signedAt: z.string().trim().nullable(),
+	signedLocation: z.string().trim().nullable(),
+})
+
+export const DocumentSigningDetailsSchema = z
+	.object({
+		mode: SigningModeEnum,
+		partyStructure: z.enum(["individual", "multiple"]),
+		parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	})
+	.superRefine((value, ctx) => {
+		if (value.partyStructure === "individual" && value.parties.length !== 1) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties"],
+				message: "Individual signing requires one party",
+			})
+		}
+		if (value.mode === "pre_signed") {
+			value.parties.forEach((party, index) => {
+				if (!party.signedAt) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedAt"],
+						message: "Signing date is required",
+					})
+				}
+				if (!party.signedLocation) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedLocation"],
+						message: "Signing location is required",
+					})
+				}
+			})
+		}
+	})
+
+export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
+export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
+
 /** Machine-readable codes returned on `ORPCError` via `data.quicksign.code` for UI recovery (Flow 8). */
 export const QuicksignErrorCodeSchema = z.enum([
 	"DC_PROJECT_CREATE_FAILED",
@@ -88,6 +132,10 @@ export const CreateQuicksignProjectSchema = z.object({
 	witnesses: z.array(QuicksignSignerInputSchema).max(2).optional(),
 	enpDocumentTypeIds: z.array(z.string().min(1)).min(1).max(10).optional(),
 	signingMode: SigningModeEnum.default("live").optional(),
+	documentSigningDetails: DocumentSigningDetailsSchema.optional(),
+	purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+	documentType: z.string().trim().min(1).max(255).optional(),
+	scheduledNotarizationAt: z.string().datetime().optional(),
 	/** Password for the completed signed PDF (DocOnChain `document_password`). */
 	documentPassword: z.string().min(1).max(128).optional(),
 })

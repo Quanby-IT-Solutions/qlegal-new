@@ -297,11 +297,17 @@ export type {
 } from "./modules/v1/sessions/session-presence.schema.js"
 export type {
 	CreateQuicksignProject,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
 	QuicksignErrorCode,
 	QuicksignProject,
 	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
-export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
+export {
+	DocumentSigningDetailsSchema,
+	DocumentSigningPartyDetailSchema,
+	SetQuicksignSigningModeSchema,
+} from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
