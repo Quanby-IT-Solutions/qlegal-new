@@ -505,7 +505,7 @@ export function useListMeetingDocumentSignersQuery(
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
+			const tabHidden = typeof document !== "undefined" && document.visibilityState === "hidden"
 			const data = query.state.data as
 				| {
 						completed?: boolean
@@ -522,17 +522,16 @@ export function useListMeetingDocumentSignersQuery(
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 			const pdfAvailable =
 				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-			// After the session ends, still watch (DB read only) for the sealed PDF to land —
-			// the panel loads it only once stored.
-			if (!pollWhileSigning) return data.completed && !pdfAvailable ? 20_000 : false
+			// Signed but the webhook-stored PDF not seen yet: a cheap DB read (the server skips
+			// DocOnChain once completed). Runs in hidden tabs too — clients often sign or screen-share
+			// from another tab and can miss the socket push.
+			if (data.completed && !pdfAvailable) return pollWhileSigning ? 4_000 : 20_000
+			if (!pollWhileSigning || tabHidden) return false
 			if (data.totalCount === 0) return 10_000
-			// Keep polling until parties finish, then until the sealed PDF is stored (the panel
-			// only loads the PDF after that). Socket "signing updated" usually arrives first.
 			if (!data.completed) return socketConnected ? 8_000 : 5_000
-			if (!pdfAvailable) return socketConnected ? 15_000 : 10_000
 			return false
 		},
-		refetchIntervalInBackground: false,
+		refetchIntervalInBackground: true,
 	})
 
 	// First paint from the DB-only read (no DocOnChain round trip); disabled once the synced

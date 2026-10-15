@@ -830,9 +830,12 @@ export class MeetingSignersService {
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		const declineKey = `${apt.id}:${documentId}`
 
+		// Completed projects have nothing left to pull from DocOnChain; viewers poll this until the
+		// webhook-stored PDF appears, so keep that poll a DB read.
 		if (
 			opts?.awaitDoconchainSync &&
 			projectUuid &&
+			qs?.status !== "completed" &&
 			(apt.status === "in_session" || apt.status === "confirmed") &&
 			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
