@@ -240,47 +240,57 @@ export function EventsGrid() {
 							</h3>
 							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">{node.subtitle}</p>
 							{index === networkNodes.length - 1 ? (
-								<ul className="mt-4 grid w-full gap-4 text-left lg:grid-cols-2">
-									{notarioEvents.map(event => (
-										<li
-											key={event.id}
-											className="grid items-start gap-4 rounded-xl border border-[var(--brand-royal)]/15 bg-[var(--brand-royal)]/5 p-4 sm:grid-cols-[7rem_minmax(0,1fr)]"
-										>
-											<a
-												href="#notarioph-events"
-												className="mx-auto block w-28 overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
-												aria-label={`View poster: ${event.title}`}
+								<ul className="mt-4 grid w-full grid-flow-row-dense gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
+									{notarioEvents.map(event => {
+										const isLandscape = event.width > event.height
+										return (
+											<li
+												key={event.id}
+												className={cn(
+													"flex flex-col gap-4 rounded-xl border border-[var(--brand-royal)]/15 bg-[var(--brand-royal)]/5 p-4",
+													isLandscape && "sm:col-span-2"
+												)}
 											>
-												<Image
-													src={event.src}
-													alt={event.alt}
-													width={event.width}
-													height={event.height}
-													sizes="112px"
-													className="h-auto w-full"
-												/>
-											</a>
-											<div className="min-w-0">
-												<p className="text-xs font-semibold text-[var(--brand-royal)]">
-													{event.category}
-												</p>
-												<h4 className="mt-1 text-lg font-bold text-[var(--brand-navy)] dark:text-white">
-													{event.title}
-												</h4>
-												<time dateTime={event.date} className="mt-2 block text-sm font-semibold">
-													{event.dateLabel}
-												</time>
-												{event.time ? (
-													<p className="text-muted-foreground mt-1 text-sm">{event.time}</p>
-												) : null}
-												{event.location ? (
-													<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-														{event.location}
+												<a
+													href="#notarioph-events"
+													className="block overflow-hidden rounded-lg border bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
+													aria-label={`View poster: ${event.title}`}
+												>
+													<Image
+														src={event.src}
+														alt={event.alt}
+														width={event.width}
+														height={event.height}
+														sizes={
+															isLandscape
+																? "(max-width: 640px) 90vw, (max-width: 1024px) 80vw, 560px"
+																: "(max-width: 640px) 90vw, (max-width: 1024px) 40vw, 280px"
+														}
+														className="h-auto w-full"
+													/>
+												</a>
+												<div className={cn("min-w-0", isLandscape && "lg:mt-auto")}>
+													<p className="text-xs font-semibold text-[var(--brand-royal)]">
+														{event.category}
 													</p>
-												) : null}
-											</div>
-										</li>
-									))}
+													<h4 className="mt-1 text-lg font-bold text-[var(--brand-navy)] dark:text-white">
+														{event.title}
+													</h4>
+													<time dateTime={event.date} className="mt-2 block text-sm font-semibold">
+														{event.dateLabel}
+													</time>
+													{event.time ? (
+														<p className="text-muted-foreground mt-1 text-sm">{event.time}</p>
+													) : null}
+													{event.location ? (
+														<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+															{event.location}
+														</p>
+													) : null}
+												</div>
+											</li>
+										)
+									})}
 								</ul>
 							) : null}
 							{index === networkNodes.length - 1 ? (
