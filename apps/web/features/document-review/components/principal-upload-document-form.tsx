@@ -225,6 +225,23 @@ export function PrincipalUploadDocumentForm({
 		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
 	}, [sessionMode])
 
+	React.useEffect(() => {
+		const principalName = profile?.name.trim()
+		if (!principalName) return
+		setDocumentSigningDetails(current => {
+			let changed = false
+			const parties = current.parties.map((party, index) =>
+				index === 0 && party.name !== principalName
+					? ((changed = true), { ...party, name: principalName })
+					: party
+			)
+			const principalCapacity = sessionMode === "remote" ? "individual" : current.principalCapacity
+			if (principalCapacity !== current.principalCapacity) changed = true
+			if (!changed) return current
+			return { ...current, parties, principalCapacity }
+		})
+	}, [profile?.name, sessionMode])
+
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
@@ -548,6 +565,8 @@ export function PrincipalUploadDocumentForm({
 					<DocumentSigningDetailsStep
 						value={documentSigningDetails}
 						onChange={setDocumentSigningDetails}
+						principalName={profile?.name}
+						sessionMode={sessionMode ?? undefined}
 						disabled={createMutation.isPending}
 					/>
 				) : (

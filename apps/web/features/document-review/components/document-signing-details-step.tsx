@@ -31,15 +31,26 @@ import {
 interface DocumentSigningDetailsStepProps {
 	value: DocumentSigningDetails
 	onChange: (value: DocumentSigningDetails) => void
+	principalName?: string
+	sessionMode?: "remote" | "in_person" | "hybrid"
 	disabled?: boolean
 }
 
 export function DocumentSigningDetailsStep({
 	value,
 	onChange,
+	principalName = "",
+	sessionMode,
 	disabled = false,
 }: DocumentSigningDetailsStepProps) {
-	const normalized = normalizeSigningDetails(value)
+	const representativeAvailable = sessionMode !== "remote"
+	const normalized = normalizeSigningDetails({
+		...value,
+		principalCapacity: representativeAvailable ? value.principalCapacity : "individual",
+		parties: value.parties.map((party, index) =>
+			index === 0 && principalName.trim() ? { ...party, name: principalName.trim() } : party
+		),
+	})
 	const validation = validateSigningDetails(normalized)
 
 	function update(next: DocumentSigningDetails) {
@@ -114,49 +125,55 @@ export function DocumentSigningDetailsStep({
 					</RadioGroup>
 				</div>
 
-				<div className="space-y-2">
-					<Label>Principal capacity</Label>
-					<p className="text-muted-foreground text-xs">
-						Choose whether the principal signs personally or on behalf of another person or
-						organization.
-					</p>
-					<RadioGroup
-						value={normalized.principalCapacity}
-						onValueChange={value =>
-							update({
-								...normalized,
-								principalCapacity: value as AttestationPrincipalCapacity,
-							})
-						}
-						disabled={disabled}
-						className="grid gap-3 sm:grid-cols-2"
-					>
-						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="individual" />
-							Individual capacity
-						</Label>
-						<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
-							<RadioGroupItem value="representative" />
-							Representative capacity
-						</Label>
-					</RadioGroup>
-				</div>
+				{representativeAvailable ? (
+					<div className="space-y-2">
+						<Label>Principal capacity</Label>
+						<p className="text-muted-foreground text-xs">
+							Choose whether the principal signs personally or on behalf of another person or
+							organization.
+						</p>
+						<RadioGroup
+							value={normalized.principalCapacity}
+							onValueChange={value =>
+								update({
+									...normalized,
+									principalCapacity: value as AttestationPrincipalCapacity,
+								})
+							}
+							disabled={disabled}
+							className="grid gap-3 sm:grid-cols-2"
+						>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="individual" />
+								Individual capacity
+							</Label>
+							<Label className="flex cursor-pointer items-center gap-2 rounded-md border p-3">
+								<RadioGroupItem value="representative" />
+								Representative capacity
+							</Label>
+						</RadioGroup>
+					</div>
+				) : null}
 
 				<div className="space-y-4">
 					{normalized.parties.map((party, index) => (
 						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
 							<div className="space-y-1.5">
 								<Label htmlFor={`upload-party-name-${index}`}>
-									{normalized.partyStructure === "individual"
-										? "Principal name"
-										: `Party ${index + 1} name`}
+									{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
 								</Label>
 								<Input
 									id={`upload-party-name-${index}`}
 									value={party.name}
 									onChange={event => updateParty(index, { name: event.target.value })}
-									disabled={disabled}
+									readOnly={index === 0}
+									disabled={disabled || index === 0}
 								/>
+								{index === 0 ? (
+									<p className="text-muted-foreground text-xs">
+										Fetched from your verified profile and cannot be edited here.
+									</p>
+								) : null}
 							</div>
 							{normalized.mode === "pre_signed" ? (
 								<div className="grid gap-4 sm:grid-cols-2">
