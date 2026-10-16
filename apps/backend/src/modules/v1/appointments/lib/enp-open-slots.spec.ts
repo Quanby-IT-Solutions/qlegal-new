@@ -30,6 +30,46 @@ describe("generateEnpOpenSlots", () => {
 		expect(slots.every(s => Date.parse(s) >= fromMs + 30 * 60_000)).toBe(true)
 	})
 
+	it("holds a consultation from 10:30 through 11:30, so 11:30 cannot be booked", () => {
+		const fromMs = Date.parse("2026-09-21T01:00:00.000Z") // Mon 09:00 Asia/Manila
+		const bookedAt1030 = "2026-09-21T02:30:00.000Z"
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs: fromMs + 4 * 60 * 60_000,
+			nowMs: fromMs - 60_000,
+			timeZone: "Asia/Manila",
+			candidateHoldMinutes: 60,
+			candidateInclusiveEnd: true,
+			bookedHolds: [{ start: bookedAt1030, holdMinutes: 60, inclusiveEnd: true }],
+		})
+
+		expect(slots).toContain("2026-09-21T01:00:00.000Z") // 09:00
+		expect(slots).not.toContain("2026-09-21T01:30:00.000Z") // 09:30
+		expect(slots).not.toContain("2026-09-21T02:00:00.000Z") // 10:00
+		expect(slots).not.toContain(bookedAt1030) // 10:30
+		expect(slots).not.toContain("2026-09-21T03:00:00.000Z") // 11:00
+		expect(slots).not.toContain("2026-09-21T03:30:00.000Z") // 11:30
+		expect(slots).toContain("2026-09-21T04:00:00.000Z") // 12:00
+	})
+
+	it("blocks a notarization start that lands on a consultation's end time", () => {
+		const fromMs = Date.parse("2026-09-21T01:00:00.000Z")
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs: fromMs + 4 * 60 * 60_000,
+			nowMs: fromMs - 60_000,
+			timeZone: "Asia/Manila",
+			bookedHolds: [
+				{ start: "2026-09-21T02:30:00.000Z", holdMinutes: 60, inclusiveEnd: true },
+			],
+		})
+
+		expect(slots).toContain("2026-09-21T02:00:00.000Z") // 10:00, ends as the consultation starts
+		expect(slots).not.toContain("2026-09-21T03:00:00.000Z") // 11:00
+		expect(slots).not.toContain("2026-09-21T03:30:00.000Z") // 11:30
+		expect(slots).toContain("2026-09-21T04:00:00.000Z") // 12:00
+	})
+
 	it("excludes booked appointment starts", () => {
 		const fromMs = manilaMondayMorning
 		const toMs = fromMs + 2 * 60 * 60_000

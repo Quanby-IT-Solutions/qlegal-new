@@ -156,9 +156,9 @@ export function EnpProfileBento({
 			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
 				<SectionLabel
 					icon={Calendar03Icon}
-					hint="Open and block times — clients see these when booking"
+					hint="Switch between notarization and consultation hours"
 				>
-					<span id="enp-profile-schedule">Notarization availability</span>
+					<span id="enp-profile-schedule">Availability</span>
 				</SectionLabel>
 				<BentoCell>{scheduleCard}</BentoCell>
 			</section>

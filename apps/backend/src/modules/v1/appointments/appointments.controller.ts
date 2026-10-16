@@ -607,11 +607,13 @@ export class AppointmentsController {
 
 	@Implement(v1.appointment.publishIenToNotarialBook)
 	async publishIenToNotarialBook(@Session() session: UserSession) {
-		return implement(v1.appointment.publishIenToNotarialBook).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.service.publishIenToNotarialBookForEnp(qlegal, input.id)
-		})
+		return implement(v1.appointment.publishIenToNotarialBook).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.publishIenToNotarialBookForEnp(qlegal, input.id)
+			}
+		)
 	}
 
 	@Implement(v1.appointment.applyClientNoShow)
@@ -668,7 +670,10 @@ export class AppointmentsController {
 				qlegal,
 				input.id,
 				input.documentFileId,
-				input.role
+				input.role,
+				input.signerCount,
+				input.principalCapacity,
+				input.acknowledgmentText
 			)
 		})
 	}
@@ -679,6 +684,23 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.ienAttestation.listForAppointmentDocument(qlegal, input.id, input.documentFileId)
+		})
+	}
+
+	@Implement(v1.appointment.previewIenAttestation)
+	async previewIenAttestation(@Session() session: UserSession) {
+		return implement(v1.appointment.previewIenAttestation).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.previewAppointmentAttestation(
+				qlegal,
+				input.id,
+				input.documentFileId,
+				input.role,
+				input.signingMode,
+				input.signerCount,
+				input.principalCapacity
+			)
 		})
 	}
 

@@ -67,6 +67,7 @@ import {
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary": Home01Icon,
+	"/secretary/availability": Time04Icon,
 	"/secretary/requests": FileEditIcon,
 	"/secretary/enb-access": Shield01FreeIcons,
 	"/secretary/registry": BookOpen01Icon,
@@ -75,7 +76,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 }
 
 const navGroups = [
-	{ label: "Workspace", hrefs: ["/secretary", "/secretary/requests", "/secretary/messages"] },
+	{ label: "Workspace", hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"] },
 	{
 		label: "Records",
 		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
@@ -83,6 +84,11 @@ const navGroups = [
 ] as const
 
 const secretaryPageHeaders = [
+	{
+		path: "/secretary/availability",
+		title: "ENP schedules",
+		description: "Set notarization and consultation hours for ENPs in your organization.",
+	},
 	{
 		path: "/secretary/requests/history",
 		title: "Request history",

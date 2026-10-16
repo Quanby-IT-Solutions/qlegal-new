@@ -35,11 +35,11 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
-import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
@@ -785,7 +785,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<CardTitle>Upload details</CardTitle>
 							<CardDescription>
 								{HIDE_SCHEDULE_TIMES ? null : `${formatTimestamp(request.createdAt)} · `}
-								{sessionModeLabel(request.sessionMode)}
+								{sessionModeLabel(request.sessionMode, request.clientAppearanceMode)}
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="grid gap-4 sm:grid-cols-2">

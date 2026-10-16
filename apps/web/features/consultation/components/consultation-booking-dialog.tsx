@@ -86,7 +86,8 @@ export function ConsultationBookingDialog({
 									className="text-primary size-4"
 									aria-hidden
 								/>
-								{selection.timeLabel} · {selection.durationMinutes} minutes
+								{selection.timeLabel} · {selection.durationMinutes} minutes · held until{" "}
+								{selection.holdUntilLabel}
 							</p>
 							<p className="text-muted-foreground text-xs">
 								{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)} per 30 minutes. You can attach

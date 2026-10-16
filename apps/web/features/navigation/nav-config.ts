@@ -250,6 +250,7 @@ export const adminNavItems: NavItem[] = [
 
 export const secretaryNavItems: NavItem[] = [
 	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
+	{ label: "Schedules", href: "/secretary/availability" as Route },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },

@@ -1,5 +1,6 @@
-/** Hybrid sessions mix in-person and video signers, so they need more than the ENP and client. */
-export const HYBRID_MIN_SESSION_SIGNERS = 3
+import { HYBRID_MIN_SESSION_SIGNERS } from "@repo/contracts"
+
+export { HYBRID_MIN_SESSION_SIGNERS }
 
 /** Returns an error message when a hybrid notarization quote has too few signers. */
 export function hybridQuoteSignerError(args: {

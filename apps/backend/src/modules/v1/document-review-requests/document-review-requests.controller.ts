@@ -1,8 +1,8 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Get, Param, Req, Res } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
-import type { Request } from "express"
+import type { Request, Response } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -56,6 +56,14 @@ function resolveQlegalContext(
 export class DocumentReviewRequestsController {
 	constructor(private readonly service: DocumentReviewRequestsService) {}
 
+	@Implement(v1.documentReviewRequest.getByDmsBatch)
+	async getByDmsBatch(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getByDmsBatch).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.getByDmsBatch(resolveQlegalContext(context, session, req), input.batchId)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.list).handler(async ({ context }) => {
@@ -101,6 +109,9 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.create).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
+			const key = req.headers["idempotency-key"]
+			if (key && key !== input.dmsBatchId)
+				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
 			return this.service.create(qlegal, input)
 		})
 	}
@@ -253,5 +264,28 @@ export class DocumentReviewRequestsController {
 				return this.service.getClientKycId(qlegal, input.id)
 			}
 		)
+	}
+}
+
+@Controller({ path: "document-review-requests", version: "1" })
+export class DmsNotarizedResultsController {
+	constructor(private readonly service: DocumentReviewRequestsService) {}
+	@Get(":id/dms-results/:fileId/content")
+	async download(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Param("fileId") fileId: string,
+		@Res() res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		const bytes = await this.service.downloadDmsResult(ctx, id, fileId)
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader("Content-Length", String(bytes.length))
+		res.setHeader("Content-Disposition", 'attachment; filename="notarized.pdf"')
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		res.send(bytes)
 	}
 }

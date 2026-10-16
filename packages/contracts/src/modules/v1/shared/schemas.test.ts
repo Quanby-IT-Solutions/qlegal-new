@@ -7,6 +7,7 @@ import {
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
 	ExpectedSessionSignerCountSchema,
+	expectedSessionSignerCountForDocumentSigning,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
@@ -26,6 +27,21 @@ import {
 describe("session signer slots", () => {
 	const shared = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
 	const later = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+	it("derives principal and witness seats from client parties", () => {
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "live",
+				parties: [{}, {}],
+			})
+		).toBe(3)
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: [{}, {}],
+			})
+		).toBe(2)
+	})
 
 	it("treats same-minute schedules as shared", () => {
 		expect(

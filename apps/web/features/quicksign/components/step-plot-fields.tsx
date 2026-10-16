@@ -32,6 +32,10 @@ import {
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
+import {
+	ienSessionHeadlineTitle,
+	type IenSessionHeadlinePhase,
+} from "../lib/ien-document-party-signing-status"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -101,6 +105,7 @@ export function StepPlotFields({
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
+	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
@@ -184,6 +189,10 @@ export function StepPlotFields({
 	const plotDone = Boolean(plotCompletedAt)
 	const autoPrepareSingleDoc =
 		ienFromReview && !multiDocReview && reviewQueue?.totalDocuments === 1
+	const sessionPhase: IenSessionHeadlinePhase = showReviewDocumentsPanel
+		? headlinePhase
+		: "plotting"
+	const sessionComplete = sessionPhase === "complete"
 
 	const invalidateProject = React.useCallback(async () => {
 		await queryClient.invalidateQueries({
@@ -330,7 +339,7 @@ export function StepPlotFields({
 				}
 			>
 				<CardHeader>
-					<CardTitle>Plot signatures</CardTitle>
+					<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
 					{reviewQueue ? (
 						showReviewDocumentsPanel || isPreSignedReview ? (
 							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
@@ -339,14 +348,19 @@ export function StepPlotFields({
 						)
 					) : null}
 					<CardDescription>
-						{showReviewDocumentsPanel ? (
+						{sessionComplete ? (
+							<>
+								Your document is notarized. An email copy is sent to{" "}
+								<strong>{signerEmail || "the principal"}</strong>.
+							</>
+						) : showReviewDocumentsPanel ? (
 							<>
 								{isPreSignedReview ? (
 									<>Add any witnesses, plot notary fields, and sign as ENP.</>
 								) : (
 									<>
-										Add any witnesses, then plot fields and send signing links to{" "}
-										<strong>{signerEmail || "the principal"}</strong>.
+										Add any witnesses, then plot the fields. Once notarization is done, an email
+										copy will be sent to <strong>{signerEmail || "the principal"}</strong>.
 									</>
 								)}
 							</>
@@ -452,6 +466,7 @@ export function StepPlotFields({
 							isPreSignedReview={isPreSignedReview}
 							onAllLinksSentChange={setAllLinksSent}
 							onAppointmentIdsChange={setReviewAppointmentIds}
+							onHeadlinePhaseChange={setHeadlinePhase}
 						/>
 					) : needsInitiate ? null : (
 						<>
