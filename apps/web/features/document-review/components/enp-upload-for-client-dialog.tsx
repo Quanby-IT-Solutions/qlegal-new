@@ -77,6 +77,7 @@ function buildDraftRequest(args: {
 		quoteProposedSlots: [],
 		requiresQuoteAvailabilitySlots: false,
 		quoteScheduledAt: null,
+		quoteMeetingAddress: null,
 		quoteDurationMinutes: null,
 		quoteFeePhp: null,
 		quoteTotalPhp: null,
