@@ -632,7 +632,7 @@ export function DocumentReviewCard({
 									<span aria-hidden>·</span>
 								</>
 							)}
-							<span>{sessionModeLabel(r.sessionMode)}</span>
+							<span>{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}</span>
 							{quotedTotal !== null ? (
 								<>
 									<span aria-hidden>·</span>
@@ -739,7 +739,7 @@ export function DocumentReviewCard({
 										</span>
 									</>
 								)}
-								{sessionModeLabel(r.sessionMode)}
+								{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}
 								{quotedTotal !== null ? (
 									<>
 										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
