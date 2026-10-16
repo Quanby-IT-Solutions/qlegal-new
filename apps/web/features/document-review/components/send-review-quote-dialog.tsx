@@ -870,7 +870,7 @@ export function SendReviewQuoteDialog({
 																</p>
 																<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
-																		disabled={sendQuote.isPending}
+																		disabled={false}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
@@ -888,8 +888,7 @@ export function SendReviewQuoteDialog({
 																					documentTypeConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			disabled={sendQuote.isPending}
-																			className="border-input accent-primary size-4 shrink-0 rounded border"
+																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
@@ -985,7 +984,7 @@ export function SendReviewQuoteDialog({
 																/>
 																<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
-																		disabled={sendQuote.isPending}
+																		disabled={false}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
@@ -1001,8 +1000,7 @@ export function SendReviewQuoteDialog({
 																					signingStatusConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			disabled={sendQuote.isPending}
-																			className="border-input accent-primary size-4 shrink-0 rounded border"
+																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
