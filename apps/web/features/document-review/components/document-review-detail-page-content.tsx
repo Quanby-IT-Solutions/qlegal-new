@@ -70,6 +70,7 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
@@ -586,7 +587,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!canOpenIen || quicksignBusy) return
 		setQuicksignBusy(true)
 		try {
-			await prepareReviewQuicksignSession(request)
+			await Promise.all([
+				prepareReviewQuicksignSession(request),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
@@ -597,6 +601,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	return (
 		<div className="space-y-5">
+			<IenSessionLaunchDialog open={quicksignBusy} />
 			<DocumentReviewQuoteDialog
 				request={request}
 				open={reviewQuoteOpen}

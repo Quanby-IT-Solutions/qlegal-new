@@ -102,6 +102,8 @@ export function StepPlotFields({
 	})
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
+	const autoInitiateAttemptedRef = React.useRef(false)
+	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
 
 	const plotting = useQuicksignPlotting(projectId)
@@ -180,25 +182,27 @@ export function StepPlotFields({
 	const plotLoading = plotting.isPlottingPending
 
 	const plotDone = Boolean(plotCompletedAt)
+	const autoPrepareSingleDoc =
+		ienFromReview && !multiDocReview && reviewQueue?.totalDocuments === 1
 
-	async function invalidateProject() {
+	const invalidateProject = React.useCallback(async () => {
 		await queryClient.invalidateQueries({
 			queryKey: api.quicksign.get.key({ input: { id: projectId } }),
 		})
 		await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
-	}
+	}, [projectId, queryClient])
 
-	function toastInitiateSigningFailure(message: string) {
+	const toastInitiateSigningFailure = React.useCallback((message: string) => {
 		// Profile commission/roll gaps are setup guidance, not hard failures.
 		if (/roll number and NPN commission number/i.test(message)) {
 			toast.info(message)
 			return
 		}
 		toast.error(message)
-	}
+	}, [])
 
-	async function handleInitiateSigning() {
+	const handleInitiateSigning = React.useCallback(async () => {
 		if (reviewQueue?.reviewRequestId) {
 			try {
 				const result = await prepareSigning.mutateAsync({
@@ -247,7 +251,37 @@ export function StepPlotFields({
 			)
 			return false
 		}
-	}
+	}, [
+		initiateSigning,
+		invalidateProject,
+		isPreSignedReview,
+		multiDocReview,
+		prepareSigning,
+		projectId,
+		reviewQueue,
+		setAllReviewInitiated,
+		toastInitiateSigningFailure,
+	])
+
+	React.useEffect(() => {
+		if (
+			!autoPrepareSingleDoc ||
+			!needsInitiate ||
+			!projectLoaded ||
+			autoInitiateAttemptedRef.current
+		) {
+			return
+		}
+		autoInitiateAttemptedRef.current = true
+		void handleInitiateSigning().then(ok => {
+			if (!ok) setAutoInitiateFailed(true)
+		})
+	}, [
+		autoPrepareSingleDoc,
+		handleInitiateSigning,
+		needsInitiate,
+		projectLoaded,
+	])
 
 	async function handleDone() {
 		if (reviewAppointmentIds.length === 0) {
@@ -348,12 +382,39 @@ export function StepPlotFields({
 					) : null}
 
 					{needsInitiate ? (
-						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
-							<p className="text-xs leading-relaxed">
-								{multiDocReview
-									? "Continue will create and initiate every document in this review before you plot and send links for each file."
-									: "Continue will create the signing project before you plot signature fields."}
-							</p>
+						<div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
+							{!autoPrepareSingleDoc ? (
+								<p className="text-xs leading-relaxed">
+									{multiDocReview
+										? "Continue will create and initiate every document in this review before you plot and send links for each file."
+										: "Continue will create the signing project before you plot signature fields."}
+								</p>
+							) : autoInitiateFailed ? (
+								<>
+									<p className="text-destructive text-xs leading-relaxed">
+										Could not prepare the signing project. Try again to continue to signature plotting.
+									</p>
+									<Button
+										type="button"
+										size="sm"
+										disabled={initiateLoading || isLoading}
+										onClick={() => {
+											setAutoInitiateFailed(false)
+											void handleInitiateSigning().then(ok => {
+												if (!ok) setAutoInitiateFailed(true)
+											})
+										}}
+									>
+										{initiateLoading && <Spinner className="mr-2" />}
+										Retry preparation
+									</Button>
+								</>
+							) : (
+								<div className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
+									<Spinner className="size-4" />
+									Preparing the signing project…
+								</div>
+							)}
 						</div>
 					) : signingProjectReady && isReviewQueueFlow && !showReviewDocumentsPanel ? (
 						<div className="space-y-2">
@@ -464,7 +525,7 @@ export function StepPlotFields({
 								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
 								Done
 							</Button>
-						) : (
+						) : autoPrepareSingleDoc && needsInitiate ? null : (
 							<Button
 								type="button"
 								disabled={
