@@ -5,6 +5,7 @@ import {
 	REVIEW_SESSION_MODES,
 	reviewSessionModesForPurpose,
 	reviewStatusLabel,
+	sessionModeLabel,
 } from "./constants.js"
 
 describe("reviewSessionModesForPurpose", () => {
@@ -32,5 +33,18 @@ describe("reviewStatusLabel", () => {
 
 	it("shows Completed when notarizationComplete is true for meeting path", () => {
 		expect(reviewStatusLabel("approved", "meeting", true)).toBe("Completed")
+	})
+})
+
+describe("sessionModeLabel", () => {
+	it("shows the client's choice on hybrid uploads", () => {
+		expect(sessionModeLabel("hybrid", "in_person")).toBe("Hybrid - IEN")
+		expect(sessionModeLabel("hybrid", "remote")).toBe("Hybrid - REN")
+	})
+
+	it("keeps plain labels when there is no hybrid choice to show", () => {
+		expect(sessionModeLabel("hybrid", null)).toBe("Hybrid")
+		expect(sessionModeLabel("hybrid")).toBe("Hybrid")
+		expect(sessionModeLabel("remote", "in_person")).toBe(sessionModeLabel("remote"))
 	})
 })

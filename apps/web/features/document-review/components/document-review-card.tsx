@@ -415,7 +415,12 @@ export function DocumentReviewCard({
 	const actionButtons = (
 		<>
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
-				<Button size="default" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
@@ -425,7 +430,12 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
-				<Button size="default" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
@@ -438,7 +448,10 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{detailHref ? (
-						<Link href={detailHref} className={buttonVariants({ size: "default", variant: "outline" })}>
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "default", variant: "outline" })}
+						>
 							View details
 						</Link>
 					) : null}
@@ -496,7 +509,11 @@ export function DocumentReviewCard({
 				</Link>
 			) : null}
 			{isEnp && isApprovedIenQuicksign && (
-				<Button size="default" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+				<Button
+					size="default"
+					onClick={() => void handleOpenQuicksign()}
+					disabled={quicksignLaunchBusy}
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
@@ -543,8 +560,7 @@ export function DocumentReviewCard({
 						</p>
 						{r.quoteMeetingAddress ? (
 							<p className="mt-1.5">
-								Meeting address:{" "}
-								<span className="font-medium">{r.quoteMeetingAddress}</span>
+								Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
 							</p>
 						) : null}
 					</>
@@ -616,7 +632,7 @@ export function DocumentReviewCard({
 									<span aria-hidden>·</span>
 								</>
 							)}
-							<span>{sessionModeLabel(r.sessionMode)}</span>
+							<span>{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}</span>
 							{quotedTotal !== null ? (
 								<>
 									<span aria-hidden>·</span>
@@ -723,7 +739,7 @@ export function DocumentReviewCard({
 										</span>
 									</>
 								)}
-								{sessionModeLabel(r.sessionMode)}
+								{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}
 								{quotedTotal !== null ? (
 									<>
 										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
@@ -790,8 +806,7 @@ export function DocumentReviewCard({
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">
-									Meeting address:{" "}
-									<span className="font-medium">{r.quoteMeetingAddress}</span>
+									Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
 								</p>
 							) : null}
 							{r.quoteNotes ? (
