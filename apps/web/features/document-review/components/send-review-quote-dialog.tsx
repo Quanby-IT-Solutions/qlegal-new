@@ -486,6 +486,19 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		if (!isConsultation) {
+			const unconfirmed = lines.filter(
+				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
+			)
+			if (unconfirmed.length > 0) {
+				const labels = unconfirmed.map(line => line.label).join(", ")
+				toast.error(
+					`Confirm the document type and signing status for ${labels} before sending the quote.`
+				)
+				return
+			}
+		}
+
 		const lineItems = []
 		for (const line of lines) {
 			const resolved = isConsultation
@@ -883,6 +896,7 @@ export function SendReviewQuoteDialog({
 																			type="checkbox"
 																			id={`rq-document-type-confirm-${line.fileObjectId}`}
 																			checked={line.documentTypeConfirmed}
+																			required={!isConsultationQuote}
 																			onChange={event =>
 																				patchLine(line.fileObjectId, {
 																					documentTypeConfirmed: event.currentTarget.checked,
@@ -995,6 +1009,7 @@ export function SendReviewQuoteDialog({
 																			type="checkbox"
 																			id={`rq-signing-status-confirm-${line.fileObjectId}`}
 																			checked={line.signingStatusConfirmed}
+																			required={!isConsultationQuote}
 																			onChange={event =>
 																				patchLine(line.fileObjectId, {
 																					signingStatusConfirmed: event.currentTarget.checked,
