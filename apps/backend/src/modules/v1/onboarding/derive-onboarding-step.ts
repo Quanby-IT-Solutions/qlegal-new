@@ -13,9 +13,18 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 	return Boolean(displayName) && Boolean(enp.phoneE164?.trim())
 }
 
+/**
+ * Superadmin approval of the uploaded commission certificate finishes ENP setup immediately.
+ * The applicant must not stay on practice-profile / course steps after that approval.
+ */
+function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
+	return enp.commissionCertificateStatus === "approved"
+}
+
 /** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */
 export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 	if (!enp) return false
+	if (hasApprovedCommissionCertificate(enp)) return true
 	if (!isEnpPracticeProfileComplete(enp)) return false
 	if (!enp.courseCompletedAt) return false
 	if (isLmsCertificationPath()) return true
@@ -24,6 +33,7 @@ export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 }
 
 function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {
+	if (hasApprovedCommissionCertificate(enp)) return "complete"
 	if (!isEnpPracticeProfileComplete(enp)) return "professional_profile"
 	if (!enp.courseCompletedAt) return "certification_course"
 	if (isLmsCertificationPath()) {

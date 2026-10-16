@@ -748,7 +748,7 @@ export function ProfilePageContent({
 		</div>
 	)
 
-	const notarialCredentialsCard = isEnp ? (
+	const notarialCredentialsCard = isEnp || isLawyer ? (
 		<div id="profile-notarial-credentials" className="scroll-mt-24">
 			<TooltipProvider delay={200}>
 				<EditableCard
