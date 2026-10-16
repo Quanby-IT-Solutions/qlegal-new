@@ -2,10 +2,14 @@ import path from "path"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vitest/config"
 
+// Pin the timezone before workers start so date assertions do not depend on the machine's clock.
+process.env.TZ = "Asia/Manila"
+
 export default defineConfig({
 	plugins: [react()],
 	test: {
 		environment: "jsdom",
+		globalSetup: ["./vitest.global-setup.ts"],
 		setupFiles: ["./vitest.setup.ts"],
 		globals: true,
 		// Avoid intermittent Windows child-process launch failures (spawn UNKNOWN).
