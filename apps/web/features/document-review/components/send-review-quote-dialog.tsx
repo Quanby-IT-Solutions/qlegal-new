@@ -33,7 +33,6 @@ import {
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
-import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -131,7 +130,7 @@ function ConfirmationTooltip({
 							>
 								?
 							</span>
-							}
+						}
 					/>
 					<TooltipContent>{message}</TooltipContent>
 				</Tooltip>
@@ -869,9 +868,9 @@ export function SendReviewQuoteDialog({
 																	Confirm the client&apos;s suggested type or change it before
 																	sending.
 																</p>
-										<div className="flex items-start gap-2 text-sm">
+																<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
-								disabled={sendQuote.isPending}
+																		disabled={sendQuote.isPending}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
@@ -880,24 +879,26 @@ export function SendReviewQuoteDialog({
 																					: "The client document type has not reached this request yet. Refresh the request or create a new upload."
 																		}
 																	>
-																		<Checkbox
-													id={`rq-document-type-confirm-${line.fileObjectId}`}
+																		<input
+																			type="checkbox"
+																			id={`rq-document-type-confirm-${line.fileObjectId}`}
 																			checked={line.documentTypeConfirmed}
-																			onCheckedChange={checked =>
+																			onChange={event =>
 																				patchLine(line.fileObjectId, {
-																					documentTypeConfirmed: checked === true,
+																					documentTypeConfirmed: event.currentTarget.checked,
 																				})
 																			}
 																			disabled={sendQuote.isPending}
+																			className="border-input accent-primary size-4 shrink-0 rounded border"
 																		/>
 																	</ConfirmationTooltip>
-											<Label
-												htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
-												className="cursor-pointer text-sm font-normal"
-											>
-												I confirm this is the correct document type.
-											</Label>
-										</div>
+																	<Label
+																		htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
+																		className="cursor-pointer text-sm font-normal"
+																	>
+																		I confirm this is the correct document type.
+																	</Label>
+																</div>
 															</div>
 															{!isConsultationQuote ? (
 																<div className="space-y-2">
@@ -982,33 +983,35 @@ export function SendReviewQuoteDialog({
 																	}
 																	disabled={sendQuote.isPending}
 																/>
-										<div className="flex items-start gap-2 text-sm">
+																<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
-								disabled={sendQuote.isPending}
+																		disabled={sendQuote.isPending}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
 																				: "Confirm the signing status selected above."
 																		}
 																	>
-																		<Checkbox
-													id={`rq-signing-status-confirm-${line.fileObjectId}`}
+																		<input
+																			type="checkbox"
+																			id={`rq-signing-status-confirm-${line.fileObjectId}`}
 																			checked={line.signingStatusConfirmed}
-																			onCheckedChange={checked =>
+																			onChange={event =>
 																				patchLine(line.fileObjectId, {
-																					signingStatusConfirmed: checked === true,
+																					signingStatusConfirmed: event.currentTarget.checked,
 																				})
 																			}
 																			disabled={sendQuote.isPending}
+																			className="border-input accent-primary size-4 shrink-0 rounded border"
 																		/>
 																	</ConfirmationTooltip>
-											<Label
-												htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
-												className="cursor-pointer text-sm font-normal"
-											>
-												I confirm this signing status is correct.
-											</Label>
-										</div>
+																	<Label
+																		htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
+																		className="cursor-pointer text-sm font-normal"
+																	>
+																		I confirm this signing status is correct.
+																	</Label>
+																</div>
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
 																	value={line.sessionSignerSlots}
