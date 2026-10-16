@@ -679,6 +679,7 @@ export class AppointmentsController {
 				input.id,
 				input.documentFileId,
 				input.role,
+				input.signingMode,
 				input.signerCount,
 				input.principalCapacity
 			)

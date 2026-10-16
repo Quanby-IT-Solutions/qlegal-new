@@ -350,13 +350,18 @@ export function AppointmentLobbyContent({
 	const lobbyAttestationNeeded = Boolean(
 		aptHint && !isGuestInvite && renSessionAttestationRequired(aptHint)
 	)
+	const documentSigningMode = React.useMemo(() => {
+		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
+		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
+		return "live" as const
+	}, [attachmentsQ.data])
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
 	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
 		appointmentId,
 		ienLobbyDocumentFileId,
 		lobbyAttestationRole,
-		{ enabled: lobbyAttestationNeeded }
+		{ enabled: lobbyAttestationNeeded, signingMode: documentSigningMode }
 	)
 	const attestationPreviewText = (attestationPreviewQ.data as { content?: string } | undefined)
 		?.content
@@ -365,12 +370,6 @@ export function AppointmentLobbyContent({
 	React.useEffect(() => {
 		if (attestationPreviewText?.trim()) setAttestationDraft(attestationPreviewText)
 	}, [attestationPreviewText])
-
-	const documentSigningMode = React.useMemo(() => {
-		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
-		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
-		return "live" as const
-	}, [attachmentsQ.data])
 
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint

@@ -498,6 +498,7 @@ export class IenAttestationService {
 		appointmentId: string,
 		documentFileId: string,
 		role: IenAttestationRole,
+		signingMode: SigningMode = "live",
 		signerCount: AttestationSignerCount = "individual",
 		principalCapacity: AttestationPrincipalCapacity = "individual"
 	): Promise<{ content: string }> {
@@ -512,7 +513,13 @@ export class IenAttestationService {
 
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
-		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		let resolvedSigningMode = signingMode
+		try {
+			resolvedSigningMode = (await this.loadProjectForAppointmentDocument(apt, documentFileId))
+				.signingMode
+		} catch (error) {
+			if (!(error instanceof ORPCError) || error.code !== "NOT_FOUND") throw error
+		}
 
 		return {
 			content: await this.resolveAttestationText({
@@ -520,7 +527,7 @@ export class IenAttestationService {
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				role,
-				signingMode: project.signingMode,
+				signingMode: resolvedSigningMode,
 				appointmentId: apt.id,
 				documentFileId,
 				signerUserId: ctx.userId,

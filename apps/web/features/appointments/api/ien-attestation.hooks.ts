@@ -4,6 +4,7 @@ import type {
 	AttestationPrincipalCapacity,
 	AttestationSignerCount,
 	IenAttestationRole,
+	SigningMode,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -90,7 +91,7 @@ export function usePreviewAppointmentIenAttestationQuery(
 	appointmentId: string | null,
 	documentFileId: string | null,
 	role: IenAttestationRole,
-	options?: { enabled?: boolean }
+	options?: { enabled?: boolean; signingMode?: SigningMode }
 ) {
 	return useQuery({
 		...api.appointment.previewIenAttestation.queryOptions({
@@ -98,6 +99,7 @@ export function usePreviewAppointmentIenAttestationQuery(
 				id: appointmentId ?? "__skip__",
 				documentFileId: documentFileId ?? "__skip__",
 				role,
+				signingMode: options?.signingMode ?? "live",
 			},
 		}),
 		enabled: Boolean(appointmentId && documentFileId) && (options?.enabled ?? true),

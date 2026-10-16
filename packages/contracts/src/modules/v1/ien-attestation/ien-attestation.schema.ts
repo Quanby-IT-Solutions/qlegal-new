@@ -34,6 +34,7 @@ export const PreviewAppointmentIenAttestationSchema = z.object({
 	id: z.coerce.string(),
 	documentFileId: z.string().min(1),
 	role: IenAttestationRoleEnum,
+	signingMode: SigningModeEnum.default("live"),
 	signerCount: AttestationSignerCountEnum.default("individual"),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
 })
