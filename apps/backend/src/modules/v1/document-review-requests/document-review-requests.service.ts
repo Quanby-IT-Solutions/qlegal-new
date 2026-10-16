@@ -712,7 +712,13 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+        expectedSessionSignerCount:
+          input.expectedSessionSignerCount ??
+          (input.documentSigningDetails
+            ? input.documentSigningDetails.mode === "pre_signed"
+              ? 1
+              : input.documentSigningDetails.parties.length + 1
+            : 2),
         uploadLimitMb,
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -727,13 +733,23 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
     }
 
+    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
+    const initialSignerCount =
+      input.expectedSessionSignerCount ??
+      (input.documentSigningDetails
+        ? input.documentSigningDetails.mode === "pre_signed"
+          ? 1
+          : input.documentSigningDetails.parties.length + 1
+        : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
       displayName: doc.displayName?.trim() || null,
-      documentType: doc.documentType?.trim() || null,
-		clientDocumentType: doc.documentType?.trim() || null,
-		clientSigningMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      signingMode: initialSigningMode,
+      clientSigningMode: initialSigningMode,
+      expectedSessionSignerCount: initialSignerCount,
       sortOrder: index,
       createdAt: now,
     }))
@@ -911,7 +927,13 @@ export class DocumentReviewRequestsService {
             : [],
         // The schema refuses a consultation without it; this is when we received it.
         clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-        expectedSessionSignerCount: input.expectedSessionSignerCount ?? 2,
+        expectedSessionSignerCount:
+          input.expectedSessionSignerCount ??
+          (input.documentSigningDetails
+            ? input.documentSigningDetails.mode === "pre_signed"
+              ? 1
+              : input.documentSigningDetails.parties.length + 1
+            : 2),
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
         signerAdmissionMode,
@@ -924,13 +946,23 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
     }
 
+    const initialSigningMode = normalizeReviewSigningMode(input.sessionMode, input.signingMode)
+    const initialSignerCount =
+      input.expectedSessionSignerCount ??
+      (input.documentSigningDetails
+        ? input.documentSigningDetails.mode === "pre_signed"
+          ? 1
+          : input.documentSigningDetails.parties.length + 1
+        : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
       displayName: doc.displayName?.trim() || null,
-      documentType: doc.documentType?.trim() || null,
-		clientDocumentType: doc.documentType?.trim() || null,
-		clientSigningMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+      documentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      clientDocumentType: input.documentType?.trim() || doc.documentType?.trim() || null,
+      signingMode: initialSigningMode,
+      clientSigningMode: initialSigningMode,
+      expectedSessionSignerCount: initialSignerCount,
       sortOrder: index,
       createdAt: now,
     }))
