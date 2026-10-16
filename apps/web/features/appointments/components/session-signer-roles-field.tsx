@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import {
 	areSignerSchedulesShared,
 	clampPreSignedSessionSignerCount,
@@ -7,6 +9,7 @@ import {
 	defaultSessionSignerRoles,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	HYBRID_MIN_SESSION_SIGNERS,
 	migrateSessionSignerSlotsToSigningMode,
 	nonEnpSessionSignerSlots,
 	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
@@ -189,7 +192,11 @@ export function SessionSignerRolesField({
 		HIDE_SCHEDULE_TIMES ? scheduleSlotsNow(slots) : slots,
 		signingMode
 	)
-	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
+	const isHybrid = sessionMode === "hybrid"
+	const allCountOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
+	const countOptions = isHybrid
+		? allCountOptions.filter(count => count >= HYBRID_MIN_SESSION_SIGNERS)
+		: allCountOptions
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
 	const isRenMeeting = sessionMode !== undefined && sessionUsesVideoMeeting(sessionMode)
@@ -208,6 +215,15 @@ export function SessionSignerRolesField({
 				: next
 		)
 	}
+
+	// Hybrid quotes need at least three signers; lift an existing 2-signer draft to the minimum.
+	React.useEffect(() => {
+		if (!isHybrid || disabled || slots.length >= HYBRID_MIN_SESSION_SIGNERS) return
+		emitSlots(
+			resizeSlotsForMode(slots, HYBRID_MIN_SESSION_SIGNERS, signingMode, fallbackScheduledAt)
+		)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- only react to the slot count
+	}, [isHybrid, disabled, slots.length])
 
 	return (
 		<div className="space-y-3">
@@ -241,7 +257,9 @@ export function SessionSignerRolesField({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isPreSigned
 						? "The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
-						: "Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one client are required."}
+						: isHybrid
+							? `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers: you, the client, and at least one more. Assign each signer as ENP, client (principal), or witness.`
+							: "Assign each signer as ENP, client (principal), or witness. Exactly one ENP and at least one client are required."}
 				</p>
 			</div>
 

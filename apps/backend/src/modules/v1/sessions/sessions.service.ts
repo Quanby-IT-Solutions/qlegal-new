@@ -1062,6 +1062,53 @@ export class SessionsService {
 		return sent
 	}
 
+	/**
+	 * Hybrid, at plot completion: any invited guest the ENP never gave a mode is moved to remote
+	 * (REN) and emailed the meeting link, since modes freeze now and they would otherwise be
+	 * stranded without a way to join. Returns how many guests were emailed.
+	 */
+	async assignUnsetHybridGuestsToRemote(apt: typeof appointments.$inferSelect): Promise<number> {
+		if (apt.sessionMode !== "hybrid") return 0
+		const [room] = await db
+			.select({ id: sessionRooms.id, endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, apt.id))
+			.limit(1)
+		if (!room || room.endedAt) return 0
+
+		const unset = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+					isNull(sessionRoomGuestInvites.appearanceMode)
+				)
+			)
+
+		let sent = 0
+		for (const invite of unset) {
+			try {
+				await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+					recipientEmail: invite.inviteeEmail,
+					intendedRole: invite.intendedRole === "principal" ? "principal" : "witness",
+					appearanceMode: "remote",
+					sendEmail: true,
+				})
+				sent += 1
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(
+					`Hybrid default-to-REN invite failed appointment=…${apt.id.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+		return sent
+	}
+
 	/** Current link for a hybrid signer's appearance (mints a fresh meeting token for REN). */
 	async buildHybridSignerLink(
 		apt: typeof appointments.$inferSelect,

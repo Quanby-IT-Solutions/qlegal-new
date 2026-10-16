@@ -2,6 +2,8 @@ import { z } from "zod"
 
 /** Client-declared session signers (includes ENP + principal + co-signers). */
 export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+/** Hybrid sessions mix IEN and REN signers, so the notary and client need at least one more signer. */
+export const HYBRID_MIN_SESSION_SIGNERS = 3 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
