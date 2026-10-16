@@ -889,8 +889,10 @@ export class AuthProfileService {
 				certificateStatus:
 					enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
 				onboardingStep,
-				commissionNumber: null,
-				commissionExpiry: null,
+				commissionNumber: enpInProgress ? (enpRow?.npnCommissionNo ?? null) : null,
+				commissionExpiry: enpInProgress
+					? calendarYmdFromDate(enpRow?.commissionValidUntil ?? undefined)
+					: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
 				subOrgName,

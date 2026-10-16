@@ -100,8 +100,8 @@ export function assertPushTargetAllowed(
 		`Refusing to push a schema to "${databaseUrl.hostname}", which is not this machine.\n` +
 			"`drizzle-kit push` drops every table src/schema.ts does not declare, and this " +
 			"database is shared.\n" +
-			`Check your branch has the schema you expect, then re-run with ${REMOTE_PUSH_OPT_IN}=1 ` +
-			"if you meant it."
+			"Check your branch has the schema you expect, then run `pnpm db:push --remote` " +
+			`from the repository root if intended (or set ${REMOTE_PUSH_OPT_IN}=1).`
 	)
 }
 

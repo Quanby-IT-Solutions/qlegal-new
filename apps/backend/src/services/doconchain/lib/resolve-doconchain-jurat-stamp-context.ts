@@ -53,6 +53,10 @@ export type DoconchainJuratStampContext = {
 	signers: DoconchainStampSigner[]
 	electronicNotary: DoconchainElectronicNotaryFields
 	edst: DoconchainEdstStampFields | null
+	/** Instrument name used to pick the DocOnChain notarial certificate template. */
+	documentType: string | null
+	/** Notarial act (`jurat`, `acknowledgment`, …) when the ENP has classified the file. */
+	notarizationType: string | null
 }
 
 type SignerCandidate = {
@@ -104,11 +108,12 @@ async function loadDocumentContext(args: {
 	fileObjectId: string
 	appointmentId: string | null
 }) {
-	const [apptDoc, reviewDoc, quicksign, edstReceipt] = await Promise.all([
+	const [apptDoc, reviewDoc, quicksign, apptEdstReceipt, reviewEdstReceipt] = await Promise.all([
 		args.appointmentId
 			? db
 					.select({
 						documentType: appointmentDocuments.documentType,
+						notarizationType: appointmentDocuments.notarizationType,
 						edstCount: appointmentDocuments.edstCount,
 					})
 					.from(appointmentDocuments)
@@ -124,6 +129,7 @@ async function loadDocumentContext(args: {
 		db
 			.select({
 				documentType: documentReviewRequestFiles.documentType,
+				notarizationType: documentReviewRequestFiles.notarizationType,
 				edstCount: documentReviewRequestFiles.edstCount,
 			})
 			.from(documentReviewRequestFiles)
@@ -162,7 +168,25 @@ async function loadDocumentContext(args: {
 			.orderBy(desc(appointmentDocuments.edstPaidAt))
 			.limit(1)
 			.then(rows => rows[0]),
+		/** IEN uploads have no appointment row until signing; the receipt lives on the upload file. */
+		db
+			.select({
+				transactionNo: documentReviewRequestFiles.edstTransactionNo,
+				paidAt: documentReviewRequestFiles.edstPaidAt,
+				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.fileObjectId, args.fileObjectId),
+					isNotNull(documentReviewRequestFiles.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(documentReviewRequestFiles.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
 	])
+	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
 
 	const quicksignDocType = quicksign
 		? await db
@@ -181,10 +205,11 @@ async function loadDocumentContext(args: {
 		quicksignProjectId: quicksign?.id ?? null,
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
-			trimmed(apptDoc?.documentType) ||
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
+		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
 		edstReceipt: edstReceipt ?? null,
 	}
@@ -525,6 +550,8 @@ export async function resolveDoconchainJuratStampContext(args: {
 			signedAt: args.signedAt ?? new Date(),
 			ipLocation,
 		},
+		documentType: doc.documentType,
+		notarizationType: doc.notarizationType,
 		edst:
 			doc.edstCount > 0
 				? {

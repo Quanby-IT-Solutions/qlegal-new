@@ -716,6 +716,113 @@ export class QuicksignService {
 		return true
 	}
 
+	/**
+	 * Hybrid: once the ENP confirms plotting, send the in-person (IEN) signing links. The booking
+	 * client gets theirs through {@link sendHybridClientIenSigningLink}; every other in-person
+	 * principal or witness is emailed and messaged here. Remote (REN) signers already hold their
+	 * meeting link and are skipped. The project's witness-invite flag makes repeat calls no-ops.
+	 */
+	async sendHybridPlotCompleteLinks(
+		appointmentId: string,
+		documentFileObjectId: string
+	): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (
+			!apt ||
+			apt.sessionMode !== "hybrid" ||
+			(apt.status !== "confirmed" && apt.status !== "in_session")
+		) {
+			return
+		}
+
+		// Guests the ENP never gave a mode would otherwise have no link at all; they join by video.
+		await this.sessions.assignUnsetHybridGuestsToRemote(apt)
+
+		await this.sendHybridClientIenSigningLink(appointmentId)
+
+		const [project] = await db
+			.select({ id: quicksignProjects.id, title: quicksignProjects.title })
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.appointmentId, appointmentId),
+					eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
+				)
+			)
+			.limit(1)
+		if (!project) return
+
+		const inPersonSigners = await db
+			.select({
+				userId: meetingSignatureRequests.signerUserId,
+				role: meetingSignatureRequests.signerRole,
+				email: users.email,
+				name: users.name,
+			})
+			.from(meetingSignatureRequests)
+			.innerJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileObjectId),
+					eq(meetingSignatureRequests.appearanceMode, "in_person"),
+					ne(meetingSignatureRequests.signerRole, "notary"),
+					ne(meetingSignatureRequests.signerUserId, apt.clientUserId),
+					ne(meetingSignatureRequests.signerUserId, apt.enpUserId)
+				)
+			)
+		if (!inPersonSigners.length) return
+
+		if (!(await this.claimInviteSentFlag(project.id, "witnessSigningInvitesSentAt"))) return
+
+		const enpRow = await this.loadEnpRow(apt.enpUserId)
+		const enpName = enpRow ? formatEnpName(enpRow) : "Your notary"
+		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
+		const lobbyUrl = `${publicAppUrl().replace(/\/$/, "")}/appointments/${encodeURIComponent(apt.id)}/lobby`
+		const scheduledAtLabel = apt.scheduledAt ? formatIenScheduleLabel(apt.scheduledAt) : null
+
+		for (const signer of inPersonSigners) {
+			const role = signer.role === "witness" ? ("witness" as const) : ("principal" as const)
+			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+				appointmentId,
+				documentFileObjectId,
+				role
+			)
+			try {
+				const invite = buildIenSigningTurnInviteEmail({
+					recipientName: signer.name?.trim() || signer.email,
+					enpName,
+					documentTitle: project.title,
+					notarizationTypeLabel,
+					role,
+					joinSessionUrl: lobbyUrl,
+					signDocumentUrl,
+				})
+				await this.email.sendQuicksignSessionInvite(signer.email, invite)
+			} catch (error) {
+				this.log.error(
+					`Hybrid in-person signing link email failed appointment=${apt.id} signer=${signer.userId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+			await this.sendIenSigningLinkDm({
+				enpUserId: apt.enpUserId,
+				recipientUserId: signer.userId,
+				signDocumentUrl,
+				documentTitle: project.title,
+				role,
+				recipientLabel: `${role} ${signer.email}`,
+				scheduledAtLabel,
+				projectId: project.id,
+			})
+		}
+	}
+
 	private async sendIenWitnessSigningInvites(args: {
 		enpUserId: string
 		projectId: string

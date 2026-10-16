@@ -105,15 +105,48 @@ export function useDocumentReviewQreditPreview(
 	opts?: { enabled?: boolean }
 ) {
 	const estimateQ = useDocumentReviewTokenEstimateQuery(reviewRequestId, opts)
+	// No review exists yet (ENP uploading for a client): estimate from the draft and the wallet.
+	const draftOnly = !reviewRequestId && Boolean(liveDraft)
+	const balanceQ = useTokenBalanceQuery(draftOnly && opts?.enabled !== false)
 
 	const preview = React.useMemo((): SessionTokenChargePreview | undefined => {
+		if (draftOnly) {
+			if (!liveDraft || !balanceQ.data) return undefined
+			const balance = balanceQ.data
+			return mergeLiveDraftPreview(
+				{
+					expectedSessionSignerCount: liveDraft.expectedSessionSignerCount,
+					livenessTokens: 0,
+					documentTokens: 0,
+					livekitTokens: 0,
+					kycTokens: 0,
+					totalTokens: 0,
+					participantCount: 0,
+					documentCount: 0,
+					alreadyCharged: false,
+					isEstimate: true,
+					breakdown: [],
+					availableTokens: balance.availableTokens,
+					tokenDebt: balance.tokenDebt,
+					bonusTokens: balance.bonusTokens,
+					pendingApprovalTokens: balance.pendingApprovalTokens,
+					billerooAvailableVouchers: balance.billerooAvailableVouchers,
+					postpaidActive: balance.postpaid?.active,
+					postpaidSuspended: balance.postpaid?.suspended,
+				},
+				liveDraft
+			)
+		}
 		if (!estimateQ.data) return undefined
 		if (!liveDraft || !estimateQ.data.isEstimate) return estimateQ.data
 		return mergeLiveDraftPreview(estimateQ.data, liveDraft)
-	}, [estimateQ.data, liveDraft])
+	}, [draftOnly, balanceQ.data, estimateQ.data, liveDraft])
 
 	return {
 		...estimateQ,
+		...(draftOnly
+			? { isLoading: balanceQ.isLoading, isError: balanceQ.isError }
+			: {}),
 		preview,
 		shortfall: sessionQreditShortfall(preview),
 		insufficientQredits: hasInsufficientSessionQredits(preview),

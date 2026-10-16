@@ -504,6 +504,23 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your document"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary prepared a document for notarization"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} uploaded "${title}" for notarization and sent you a quote${total ? ` of ₱${total}` : ""}.`,
+		"Review the document and pay the quote to confirm your session:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderSubOrgTokenAllocationApprovedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -919,6 +936,10 @@ export function renderTransactionalEmail(
 
 	if (template === "sub_org_token_allocation_approved") {
 		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_document_ready_to_pay") {
+		return renderEnpDocumentReadyToPayEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

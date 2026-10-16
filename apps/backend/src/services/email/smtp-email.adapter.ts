@@ -40,6 +40,7 @@ const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	client_billing_payment_submitted: "A client submitted a statement payment",
 	client_billing_payment_confirmed: "Your statement payment was confirmed",
 	client_billing_payment_rejected: "Your statement payment was not confirmed",
+	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
 }
 
 @Injectable()

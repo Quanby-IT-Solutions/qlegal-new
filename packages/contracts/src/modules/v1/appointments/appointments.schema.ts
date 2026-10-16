@@ -618,6 +618,10 @@ export const BookingQuoteLineItemSchema = z
 		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
 		/** Free-text instrument name when ENP classifies without a catalog entry. */
 		documentType: z.string().min(1).max(255).optional(),
+		/** ENP/secretary must explicitly confirm the selected document type before quoting. */
+		documentTypeConfirmed: z.boolean().optional(),
+		/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
+		signingStatusConfirmed: z.boolean().optional(),
 		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 		edstCount: EdstCountSchema.optional().default(0),
 	})
@@ -904,6 +908,9 @@ export const NotaryDirectoryEntrySchema = z.object({
 	avatarUrl: z.string().nullable(),
 })
 
+/** Which weekly schedule a booking should read. */
+export const AvailabilityPurposeSchema = z.enum(["notarization", "consultation"])
+
 /** Firm client: list bookable open slots for an offline firm ENP. */
 export const ListEnpOpenSlotsInputSchema = z.object({
 	enpId: z.string().min(1),
@@ -911,6 +918,11 @@ export const ListEnpOpenSlotsInputSchema = z.object({
 	from: z.string().datetime({ offset: true }).optional(),
 	/** Exclusive window end (ISO). Capped to 14 days from `from`. */
 	to: z.string().datetime({ offset: true }).optional(),
+	/**
+	 * Notarization reads the notarization week. Consultation reads its own week once saved,
+	 * and the notarization week until then.
+	 */
+	purpose: AvailabilityPurposeSchema.optional(),
 })
 
 export const ListEnpOpenSlotsResultSchema = z.object({
@@ -971,18 +983,33 @@ export const GetMyEnpAvailabilityResultSchema = z.object({
 	weekly: EnpWeeklyAvailabilitySchema,
 	/** True once the ENP saved a weekly schedule (it then drives every date). */
 	weeklyConfigured: z.boolean(),
+	/**
+	 * Consultation week. When `consultationWeeklyConfigured` is false this mirrors the
+	 * notarization week so the editor can start from those hours.
+	 */
+	consultationWeekly: EnpWeeklyAvailabilitySchema,
+	/** True once a consultation week has been saved separately from notarization. */
+	consultationWeeklyConfigured: z.boolean(),
 })
 
 export const UpdateMyEnpAvailabilitySchema = z
 	.object({
 		/** Merge these date → available-times maps into the saved schedule. */
 		days: EnpAvailabilityDaysSchema.optional(),
-		/** Replace the recurring weekly schedule (applies to every week). */
+		/** Replace the recurring notarization week (applies to every week). */
 		weekly: EnpWeeklyAvailabilitySchema.optional(),
+		/** Replace the recurring consultation week (applies to every week). */
+		consultationWeekly: EnpWeeklyAvailabilitySchema.optional(),
 	})
-	.refine(input => input.days !== undefined || input.weekly !== undefined, {
-		message: "Provide days or weekly",
-	})
+	.refine(
+		input =>
+			input.days !== undefined ||
+			input.weekly !== undefined ||
+			input.consultationWeekly !== undefined,
+		{
+			message: "Provide days, weekly, or consultationWeekly",
+		}
+	)
 
 export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
 

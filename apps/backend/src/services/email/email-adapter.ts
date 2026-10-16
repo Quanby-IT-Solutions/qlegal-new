@@ -32,6 +32,7 @@ export type TransactionalEmailTemplate =
 	| "client_billing_payment_submitted"
 	| "client_billing_payment_confirmed"
 	| "client_billing_payment_rejected"
+	| "enp_document_ready_to_pay"
 
 export interface EmailAdapter {
 	sendTransactional(

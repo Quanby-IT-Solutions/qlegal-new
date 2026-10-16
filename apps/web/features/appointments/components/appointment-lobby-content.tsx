@@ -16,6 +16,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -46,11 +47,13 @@ import {
 	asAttestationTemplateReadiness,
 	useIenAttestationTemplateReadinessQuery,
 	useIenAttestationTemplatesQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
+	useHybridSignerSetupQuery,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
@@ -74,6 +77,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
+import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
@@ -290,6 +294,9 @@ export function AppointmentLobbyContent({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
 		enabled: !isGuestInvite,
 	})
+	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
+	const ienLobbyDocumentFileId =
+		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
 	const currentUserIdHint = session?.user?.id
@@ -346,14 +353,26 @@ export function AppointmentLobbyContent({
 	const lobbyAttestationNeeded = Boolean(
 		aptHint && !isGuestInvite && renSessionAttestationRequired(aptHint)
 	)
-	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
-		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
-
 	const documentSigningMode = React.useMemo(() => {
 		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
 		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
 		return "live" as const
 	}, [attachmentsQ.data])
+	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
+		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		ienLobbyDocumentFileId,
+		lobbyAttestationRole,
+		{ enabled: lobbyAttestationNeeded, signingMode: documentSigningMode }
+	)
+	const attestationPreviewText = (attestationPreviewQ.data as { content?: string } | undefined)
+		?.content
+	const [attestationDraft, setAttestationDraft] = React.useState("")
+
+	React.useEffect(() => {
+		if (attestationPreviewText?.trim()) setAttestationDraft(attestationPreviewText)
+	}, [attestationPreviewText])
 
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
@@ -366,6 +385,8 @@ export function AppointmentLobbyContent({
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
 			role,
+			signerCount: "individual" as const,
+			principalCapacity: "individual" as const,
 		}))
 	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
@@ -384,6 +405,8 @@ export function AppointmentLobbyContent({
 			role: lobbyAttestationRole,
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
+			signerCount: "individual",
+			principalCapacity: "individual",
 		})
 		return match?.content.trim() || undefined
 	}, [aptHint, documentSigningMode, lobbyAttestationRole, templates])
@@ -391,6 +414,21 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
+
+	// Hybrid: the notary must set IEN or REN for every invited signer before starting.
+	const hybridSetupQ = useHybridSignerSetupQuery(
+		appointmentId,
+		Boolean(
+			!isGuestInvite &&
+			apt?.sessionMode === "hybrid" &&
+			apt.status === "confirmed" &&
+			currentUserId &&
+			currentUserId === apt.enpId
+		)
+	)
+	const hybridModesMissing = (hybridSetupQ.data?.slots ?? []).some(
+		slot => !slot.isBookingClient && slot.email && !slot.appearanceMode
+	)
 
 	const meetingAptEarly = apt
 	// Legacy-only compatibility: dedicated ENA commission hearings now use
@@ -417,10 +455,6 @@ export function AppointmentLobbyContent({
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 
-	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
-	const ienLobbyDocumentFileId = ienLobbyAttachments
-		.find(a => a.fileObjectId?.trim())
-		?.fileObjectId?.trim()
 	const shouldRedirectIenLobby = Boolean(
 		!isGuestInvite &&
 		apt &&
@@ -794,31 +828,33 @@ export function AppointmentLobbyContent({
 		!isConsultation &&
 		templateReadiness?.ready === false
 
-	const enterBlockedReason = !identityOk
-		? "Complete today's liveness check on your Profile before entering this session."
-		: !geoOk
-			? "Complete the location verification before entering this session."
-			: !attestationOk
-				? "Confirm the notarial acknowledgment before entering this session."
-				: enpTemplateMissing
-					? "Set attestation template before starting this session."
-					: hearingOutsideStartWindow
-						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-						: renOutsideStartWindow
-							? isConsultation
-								? "This consultation's scheduled window has ended. Reschedule to continue."
-								: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-							: isGuestInvite && !guestPrejoinReady
-								? "Complete the guest pre-join checks before entering this session."
-								: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-									? "Your notarial commission must be active to start this session."
-									: !canEnterMeeting && meetingNotStartedYet
-										? isCommissionHearing
-											? "The ENA has not started this hearing yet."
-											: "This meeting is not open yet. Start activates at the scheduled time."
-										: !canEnterMeeting
-											? "You cannot enter this session from the lobby yet."
-											: null
+	const enterBlockedReason = hybridModesMissing
+		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
+		: !identityOk
+			? "Complete today's liveness check on your Profile before entering this session."
+			: !geoOk
+				? "Complete the location verification before entering this session."
+				: !attestationOk
+					? "Confirm the notarial acknowledgment before entering this session."
+					: enpTemplateMissing
+						? "Set attestation template before starting this session."
+						: hearingOutsideStartWindow
+							? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+							: renOutsideStartWindow
+								? isConsultation
+									? "This consultation's scheduled window has ended. Reschedule to continue."
+									: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+								: isGuestInvite && !guestPrejoinReady
+									? "Complete the guest pre-join checks before entering this session."
+									: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+										? "Your notarial commission must be active to start this session."
+										: !canEnterMeeting && meetingNotStartedYet
+											? isCommissionHearing
+												? "The ENA has not started this hearing yet."
+												: "This meeting is not open yet. Start activates at the scheduled time."
+											: !canEnterMeeting
+												? "You cannot enter this session from the lobby yet."
+												: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -838,6 +874,8 @@ export function AppointmentLobbyContent({
 					documentFileId,
 					role: lobbyAttestationRole,
 					acknowledged: true,
+					acknowledgmentText:
+						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
 				})
 			}
 			return true
@@ -992,6 +1030,16 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent>
 						<p className="text-base leading-snug font-semibold">{title}</p>
+						{meetingApt?.sessionMode === "hybrid" ? (
+							<Badge variant="secondary" className="mt-2">
+								{isGuestInvite
+									? "Hybrid - REN"
+									: sessionModeDisplayLabel(
+											meetingApt,
+											isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+										)}
+							</Badge>
+						) : null}
 					</CardContent>
 				</Card>
 
@@ -1051,7 +1099,10 @@ export function AppointmentLobbyContent({
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}
-						attestationText={resolvedLobbyAttestationText}
+						attestationText={attestationPreviewText || resolvedLobbyAttestationText}
+						editable={isEnpForAppointment}
+						editableText={isEnpForAppointment ? attestationDraft : undefined}
+						onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
 					/>
 				) : null}
 

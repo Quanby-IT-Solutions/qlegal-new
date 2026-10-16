@@ -9,7 +9,11 @@ import {
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
 import {
 	ExternalPaymentDetailsSchema,
@@ -101,9 +105,56 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 
 export const DocumentReviewApprovalPathEnum = z.enum(["meeting", "quicksign"])
 
+export const DocumentReviewInitiatedByEnum = z.enum(["client", "enp"])
+
 export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPathEnum>
 
+/** DMS correlation metadata, never authorization to modify a DMS record. */
+export const DmsDocumentReferenceSchema = z
+	.object({
+		recordId: z.string().trim().min(1).max(200),
+		documentId: z.string().trim().min(1).max(200),
+		requestId: z.string().uuid(),
+	})
+	.strict()
+
+/** DMS-selected hints only; the ENP determines the final instrument and notarial act. */
+export const DmsDocumentMetadataSchema = z
+	.object({
+		category: z.string().trim().min(1).max(180),
+		subtype: z.string().trim().min(1).max(180),
+		notarialAct: z.string().trim().min(1).max(80),
+	})
+	.strict()
+
+export const DmsNotarizedResultSchema = z
+	.object({
+		status: z.enum(["pending", "completed"]),
+		completedAt: z.string().nullable(),
+		fileId: z.string().nullable(),
+		appointmentId: z.string().nullable(),
+		checksumSha256: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.nullable(),
+		sizeBytes: z.number().int().positive().nullable(),
+	})
+	.superRefine((value, ctx) => {
+		if (
+			value.status === "completed" &&
+			(!value.completedAt ||
+				!value.fileId ||
+				!value.appointmentId ||
+				!value.checksumSha256 ||
+				!value.sizeBytes)
+		)
+			ctx.addIssue({ code: "custom", message: "Completed results require all artifact fields" })
+	})
+
 export const DocumentReviewRequestFileSchema = z.object({
+	notarizedResult: DmsNotarizedResultSchema.optional(),
+	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
+	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -126,9 +177,67 @@ export const DocumentReviewRequestFileSchema = z.object({
 	/** Per-signer role + schedule set when sending the quote. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	enpDocumentTypeId: z.string().nullable(),
+	/** Original client proposal, retained when the reviewer changes the quote value. */
+	clientDocumentType: z.string().nullable().optional().default(null),
+	/** Original client signing status, retained when the reviewer changes the quote value. */
+	clientSigningMode: SigningModeEnum.nullable().optional().default(null),
+	documentTypeConfirmedAt: z.string().nullable().optional().default(null),
+	signingStatusConfirmedAt: z.string().nullable().optional().default(null),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
 })
+
+export const DocumentSigningPartyDetailSchema = z.object({
+	partyIndex: z.number().int().min(0),
+	name: z.string().trim().min(1).max(255),
+	signedAt: z.string().trim().nullable(),
+	signedLocation: z.string().trim().nullable(),
+})
+
+export const DocumentSigningDetailsSchema = z
+	.object({
+		mode: SigningModeEnum,
+		partyStructure: z.enum(["individual", "multiple"]),
+		principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
+		parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	})
+	.superRefine((value, ctx) => {
+		if (value.partyStructure === "individual" && value.parties.length !== 1) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["parties"],
+				message: "Individual signing requires one party",
+			})
+		}
+		value.parties.forEach((party, index) => {
+			if (!party.name) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["parties", index, "name"],
+					message: "Party name is required",
+				})
+			}
+			if (value.mode === "pre_signed") {
+				if (!party.signedAt) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedAt"],
+						message: "Signing date is required",
+					})
+				}
+				if (!party.signedLocation) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["parties", index, "signedLocation"],
+						message: "Signing location is required",
+					})
+				}
+			}
+		})
+	})
+
+export type DocumentSigningPartyDetail = z.infer<typeof DocumentSigningPartyDetailSchema>
+export type DocumentSigningDetails = z.infer<typeof DocumentSigningDetailsSchema>
 
 export const DocumentReviewQuicksignQueueSchema = z.object({
 	reviewRequestId: z.string(),
@@ -163,6 +272,10 @@ export const DocumentReviewRequestSchema = z.object({
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.default("no_client_time"),
+	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
@@ -174,6 +287,8 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Firm / sub-org notarization quotes require five ENP availability times. */
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
+	/** In-person (IEN) quotes: where the ENP and client meet. */
+	quoteMeetingAddress: z.string().nullable().default(null),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
@@ -228,6 +343,8 @@ export const DocumentReviewRequestSchema = z.object({
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
 	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
+	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
+	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -237,6 +354,7 @@ export const DocumentReviewRequestSchema = z.object({
 
 export const CreateDocumentReviewRequestSchema = z
 	.object({
+		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
 		title: z.string().min(1).max(255),
@@ -245,6 +363,10 @@ export const CreateDocumentReviewRequestSchema = z
 		sessionMode: AppointmentSessionModeEnum.default("remote"),
 		/** IEN uploads: principal confirms signatures were affixed before the notary session. */
 		signingMode: SigningModeEnum.default("live").optional(),
+		documentSigningDetails: DocumentSigningDetailsSchema.optional(),
+		purposeOfNotarization: z.string().trim().min(1).max(255).optional(),
+		documentType: z.string().trim().min(1).max(255).optional(),
+		scheduledNotarizationAt: z.string().datetime().optional(),
 		/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 		/**
@@ -261,6 +383,8 @@ export const CreateDocumentReviewRequestSchema = z
 			.array(
 				z.object({
 					fileObjectId: z.string().min(1),
+					dmsReference: DmsDocumentReferenceSchema.optional(),
+					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 					displayName: z.string().min(1).max(255).optional(),
 					/** Instrument / document type — set by the ENP when sending a quote. */
 					documentType: z.string().min(1).max(255).optional(),
@@ -270,9 +394,8 @@ export const CreateDocumentReviewRequestSchema = z
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
-		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
-			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-		).optional(),
+		/** Optional legacy override; when omitted the server derives it from documentSigningDetails. */
+		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 		/** Aggregate upload cap; 50MB adds the upload-limit fee to the ENP's quote. */
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
 		/**
@@ -284,6 +407,24 @@ export const CreateDocumentReviewRequestSchema = z
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
+		if (value.dmsBatchId) {
+			const refs = value.documents.map(doc => doc.dmsReference)
+			const documentIds = refs.map(ref => ref?.documentId)
+			const requestIds = refs.map(ref => ref?.requestId)
+			if (
+				refs.some(ref => !ref) ||
+				new Set(refs.map(ref => ref?.recordId)).size !== 1 ||
+				new Set(documentIds).size !== refs.length ||
+				new Set(requestIds).size !== refs.length ||
+				new Set(value.documents.map(doc => doc.fileObjectId)).size !== refs.length
+			)
+				ctx.addIssue({
+					code: "custom",
+					path: ["documents"],
+					message:
+						"A DMS batch requires distinct documents, request IDs and uploads from one record",
+				})
+		}
 		const purpose = value.appointmentPurpose ?? "notarization"
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
@@ -358,16 +499,25 @@ export const RejectDocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().min(1).max(2000),
 })
 
-export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/**
 	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
 	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
+	/** How the reviewer handled the client's suggested appointment time. */
+	clientTimeDecision: z
+		.enum(["accept_client_time", "propose_another_time", "no_client_time"])
+		.optional()
+		.default("no_client_time"),
+	/** Required when the reviewer rejects a client-proposed time. */
+	reviewerProposedSlot: z.string().datetime().optional(),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** Required for in-person notarization quotes — where the ENP and client meet. */
+	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
@@ -385,7 +535,93 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+})
+
+function refineSendDocumentReviewQuote(
+	value: z.infer<typeof SendDocumentReviewQuoteBaseSchema>,
+	ctx: z.RefinementCtx
+) {
+	value.lineItems.forEach((lineItem, index) => {
+		if (lineItem.documentTypeConfirmed !== true) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["lineItems", index, "documentTypeConfirmed"],
+				message: "Confirm the document type before sending the quote.",
+			})
+		}
+		if (lineItem.signingStatusConfirmed !== true) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["lineItems", index, "signingStatusConfirmed"],
+				message: "Confirm the signing status before sending the quote.",
+			})
+		}
+	})
+	if (value.clientTimeDecision === "propose_another_time" && !value.reviewerProposedSlot) {
+		ctx.addIssue({
+			code: "custom",
+			path: ["reviewerProposedSlot"],
+			message: "Provide another time when rejecting the client's suggested time.",
+		})
+	}
+}
+
+export const SendDocumentReviewQuoteSchema = SendDocumentReviewQuoteBaseSchema.superRefine(
+	refineSendDocumentReviewQuote
+).superRefine(refineQuotePaymentChannel)
+
+/** A client the ENP may upload documents for (past requests/appointments, or same firm). */
+export const EnpClientSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string(),
+})
+
+export const ListEnpClientsInputSchema = z.object({
+	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/**
+ * ENP uploads already-prepared documents for a client and sends the quote in the same step.
+ * The request lands on the client as `quote_sent`, ready to pay.
+ */
+export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBaseSchema.omit({
+	id: true,
+	consultationFeePhp: true,
+	consultationScheduledAt: true,
+})
+	.extend({
+		clientUserId: z.string().min(1),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+				})
+			)
+			.min(1, "Attach at least one document for notarization.")
+			.max(10),
+		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	})
+	.superRefine((val, ctx) => {
+		refineQuotePaymentChannel(val, ctx)
+		const docIds = new Set(val.documents.map(d => d.fileObjectId))
+		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
+		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Quote must include exactly one line item per uploaded document",
+				path: ["lineItems"],
+			})
+		}
+	})
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
@@ -470,6 +706,12 @@ export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewReq
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
+export type EnpClient = z.infer<typeof EnpClientSchema>
+export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type CreateEnpInitiatedDocumentReview = z.infer<
+	typeof CreateEnpInitiatedDocumentReviewSchema
+>
+export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedByEnum>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>

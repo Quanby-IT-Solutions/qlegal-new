@@ -25,6 +25,35 @@ function differentTimeText(): string {
 }
 
 describe("SessionSignerRolesField", () => {
+	it("lifts a two-signer hybrid draft to the three-signer minimum and says why", () => {
+		const onChange = vi.fn()
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				sessionMode="hybrid"
+				onChange={onChange}
+			/>
+		)
+
+		expect(screen.getByText(/Hybrid sessions need at least 3 signers/)).toBeInTheDocument()
+		expect(onChange).toHaveBeenCalledTimes(1)
+		expect(onChange.mock.calls[0]?.[0]).toHaveLength(3)
+	})
+
+	it("leaves a remote two-signer draft alone", () => {
+		const onChange = vi.fn()
+		render(
+			<SessionSignerRolesField
+				value={defaultSessionSignerSlots("live", FIXED_SCHEDULE)}
+				sessionMode="remote"
+				onChange={onChange}
+			/>
+		)
+
+		expect(screen.queryByText(/Hybrid sessions need at least 3 signers/)).not.toBeInTheDocument()
+		expect(onChange).not.toHaveBeenCalled()
+	})
+
 	it("renders signer count, role pickers, and schedules", () => {
 		render(
 			<SessionSignerRolesField

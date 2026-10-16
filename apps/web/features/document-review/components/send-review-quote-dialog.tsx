@@ -3,15 +3,18 @@
 import * as React from "react"
 import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	notarialActRateFor,
 	parseQuotedFeePhp,
@@ -19,11 +22,13 @@ import {
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
+	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
 	type NotarialActRates,
+	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
 	type SignerAdmissionMode,
 	type SigningMode,
@@ -42,6 +47,12 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	QuoteEinvoiceRequirementNotice,
@@ -55,19 +66,17 @@ import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
-import {
-	defaultSessionSignerSlots,
-	SessionSignerRolesField,
-} from "@/features/appointments/components/session-signer-roles-field"
+import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useClientBillingEligibilityQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
 import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
 } from "@/features/legal-templates/lib/document-instrument-options"
 import {
 	consultationQreditCountLabel,
@@ -90,8 +99,10 @@ import {
 } from "../lib/consultation-duration"
 import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
 import { downloadReviewFile } from "../lib/review-file-actions"
+import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { MeetingAddressField } from "./meeting-address-field"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -100,18 +111,70 @@ function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+function ConfirmationTooltip({
+	disabled,
+	message,
+	children,
+}: {
+	disabled: boolean
+	message: string
+	children: React.ReactNode
+}) {
+	if (!disabled) return <>{children}</>
+
+	return (
+		<>
+			{children}
+			<TooltipProvider delay={200}>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<span
+								aria-label="Why is this confirmation unavailable?"
+								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[11px]"
+								tabIndex={0}
+							>
+								?
+							</span>
+						}
+					/>
+					<TooltipContent>{message}</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		</>
+	)
+}
+
 interface QuoteLineDraft {
 	fileObjectId: string
 	label: string
 	notarizationType: NotarizationType
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
-	enpDocumentTypeId: string
-	instrumentSelected: string
-	instrumentCustomTitle: string
+	documentType: string
+	documentTypeSelection: string
+	enpDocumentTypeId?: string
 	signingMode: SigningMode
 	sessionSignerSlots: SessionSignerSlot[]
 	edstCount: number
+	documentTypeConfirmed: boolean
+	signingStatusConfirmed: boolean
+}
+
+export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
+
+/**
+ * No review exists yet: the parent creates it together with the quote
+ * (ENP uploading a prepared document for a client).
+ */
+export interface DraftQuoteSubmit {
+	pending: boolean
+	error: unknown
+	submit: (quote: DraftQuotePayload) => Promise<void>
+	title: string
+	description: string
+	submitLabel: string
+	onBack?: () => void
 }
 
 interface SendReviewQuoteDialogProps {
@@ -119,6 +182,7 @@ interface SendReviewQuoteDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void
+	draft?: DraftQuoteSubmit
 }
 
 export function SendReviewQuoteDialog({
@@ -126,11 +190,15 @@ export function SendReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onSent,
+	draft,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
+	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
-	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
+	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [meetingAddress, setMeetingAddress] = React.useState("")
+	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
 		React.useState<SignerAdmissionMode>("shared_room")
@@ -151,12 +219,17 @@ export function SendReviewQuoteDialog({
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
 	const [consultationMeetingIso, setConsultationMeetingIso] = React.useState<string | null>(null)
+	const [clientTimeDecision, setClientTimeDecision] = React.useState<
+		"accept_client_time" | "propose_another_time" | "no_client_time"
+	>("no_client_time")
+	const [reviewerProposedSlot, setReviewerProposedSlot] = React.useState<string | null>(null)
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const initializedRequestRef = React.useRef<string | null>(null)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -165,8 +238,38 @@ export function SendReviewQuoteDialog({
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
 	const actRates = profileQ.data?.notarialActRates
 	const actRatesKey = JSON.stringify(actRates ?? {})
+	const documentTypeOptions = React.useMemo(() => {
+		const configured = (documentTypesQ.data ?? []).map(documentType => ({
+			value: documentType.id,
+			label: `${documentType.name} · ₱${documentType.pricePhp.toLocaleString("en-PH")}`,
+			name: documentType.name,
+		}))
+		const configuredNames = new Set(configured.map(option => option.name))
+		const builtIns = DOCUMENT_INSTRUMENT_OPTIONS.filter(
+			option => !configuredNames.has(option.value)
+		).map(option => ({ ...option, name: option.value }))
+		const knownValues = new Set([
+			...configured.map(option => option.value),
+			...builtIns.map(option => option.value),
+		])
+		const clientTypes = (request?.files ?? [])
+			.map(file => file.clientDocumentType?.trim() || file.documentType?.trim() || null)
+			.map(value => value?.trim())
+			.filter(
+				(value): value is string =>
+					typeof value === "string" && value.length > 0 && !knownValues.has(value)
+			)
+			.filter((value, index, values) => values.indexOf(value) === index)
+			.map(value => ({ value, label: value, name: value }))
+		return [...configured, ...builtIns, ...clientTypes]
+	}, [documentTypesQ.data, request?.files])
 	React.useEffect(() => {
-		if (!open || !request) return
+		if (!open || !request) {
+			if (!open) initializedRequestRef.current = null
+			return
+		}
+		if (initializedRequestRef.current === request.id) return
+		initializedRequestRef.current = request.id
 		const clientProposed = request.proposedSlots?.[0]?.trim()
 		const seededAt =
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
@@ -176,27 +279,58 @@ export function SendReviewQuoteDialog({
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
-			request.files.map(f => ({
-				fileObjectId: f.fileObjectId,
-				label: f.displayName ?? f.fileObjectId.slice(0, 8),
-				notarizationType: initialAct,
-				feePhp: String(
-					isConsultation
-						? seedQuotedFeePhp(
-								typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
-									? request.quoteFeePhp
-									: 0,
-								EDST_COUNT_DEFAULT
+			request.files.map(f => {
+				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
+				const configured = documentTypeOptions.find(
+					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
+				)
+				const selection =
+					configured?.value ??
+					(documentTypeOptions.some(option => option.value === clientDocumentType)
+						? (clientDocumentType ?? "")
+						: clientDocumentType
+							? DOCUMENT_INSTRUMENT_OTHER_VALUE
+							: "")
+				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+				const signerCount = f.expectedSessionSignerCount ?? 2
+				const scheduledAt = seededAt ?? new Date().toISOString()
+				const savedSlots =
+					f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
+						? f.sessionSignerSlots
+						: sessionSignerSlotsFromRoles(
+								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
+								scheduledAt
 							)
-						: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
-				),
-				enpDocumentTypeId: "",
-				instrumentSelected: "",
-				instrumentCustomTitle: "",
-				signingMode: "live",
-				sessionSignerSlots: defaultSessionSignerSlots("live", seededAt),
-				edstCount: EDST_COUNT_DEFAULT,
-			}))
+				const sessionSignerSlots = seededAt
+					? savedSlots.map(slot =>
+							slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
+						)
+					: savedSlots
+				return {
+					fileObjectId: f.fileObjectId,
+					label: f.displayName ?? f.fileObjectId.slice(0, 8),
+					notarizationType: initialAct,
+					feePhp: String(
+						isConsultation
+							? seedQuotedFeePhp(
+									typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+										? request.quoteFeePhp
+										: 0,
+									EDST_COUNT_DEFAULT
+								)
+							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
+					),
+					documentType: clientDocumentType ?? configured?.name ?? "",
+					documentTypeSelection: selection,
+					enpDocumentTypeId:
+						configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
+					signingMode,
+					sessionSignerSlots,
+					edstCount: EDST_COUNT_DEFAULT,
+					documentTypeConfirmed: false,
+					signingStatusConfirmed: false,
+				}
+			})
 		)
 		setConsultationFeePhp(
 			typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
@@ -205,6 +339,8 @@ export function SendReviewQuoteDialog({
 		)
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
+		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
+		setReviewerProposedSlot(null)
 		setNotes("")
 		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
@@ -212,8 +348,39 @@ export function SendReviewQuoteDialog({
 		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct, actRatesKey])
 
+	React.useEffect(() => {
+		if (!open || !request || !documentTypesQ.data?.length) return
+		setLines(current =>
+			current.map(line => {
+				const configured = documentTypeOptions.find(
+					option =>
+						option.name === line.documentType &&
+						documentTypesQ.data?.some(type => type.id === option.value)
+				)
+				if (!configured || line.documentTypeSelection === configured.value) return line
+				return {
+					...line,
+					documentTypeSelection: configured.value,
+					enpDocumentTypeId: configured.value,
+				}
+			})
+		)
+	}, [documentTypeOptions, documentTypesQ.data, open, request?.id])
+
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
-		setLines(prev => prev.map(l => (l.fileObjectId === fileObjectId ? { ...l, ...patch } : l)))
+		setLines(prev =>
+			prev.map(l => {
+				if (l.fileObjectId !== fileObjectId) return l
+				const next = { ...l, ...patch }
+				return {
+					...next,
+					...resetReviewerConfirmations(next, {
+						documentTypeChanged: "documentTypeSelection" in patch || "documentType" in patch,
+						signingModeChanged: "signingMode" in patch,
+					}),
+				}
+			})
+		)
 	}
 
 	function handleView(fileObjectId: string, displayName: string | null) {
@@ -232,19 +399,26 @@ export function SendReviewQuoteDialog({
 		}
 	}
 
-	function sendReviewQuote(draft: {
+	function sendReviewQuote(quoteDraft: {
 		id: string
 		quoteProposedSlots: string[]
+		clientTimeDecision: "accept_client_time" | "propose_another_time" | "no_client_time"
+		reviewerProposedSlot?: string
 		notes?: string
 		lineItems: Array<Record<string, unknown>>
 		consultationFeePhp?: number
 		durationMinutes?: number
 	}) {
-		if (!request || sendQuote.isPending) return
+		if (!request || sendPending) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (isConsultation && !isFutureSlot(consultationMeetingIso)) {
 			toast.error("Choose a future meeting time for this consultation.")
+			return
+		}
+		const needsMeetingAddress = !isConsultation && request.sessionMode === "in_person"
+		if (needsMeetingAddress && meetingAddress.trim().length < MEETING_ADDRESS_MIN_LENGTH) {
+			toast.error("Add the meeting address for this in-person session.")
 			return
 		}
 
@@ -270,36 +444,56 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		const quote: DraftQuotePayload = {
+			...payment,
+			quoteProposedSlots: quoteDraft.quoteProposedSlots,
+			clientTimeDecision: quoteDraft.clientTimeDecision,
+			...(quoteDraft.reviewerProposedSlot
+				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
+				: {}),
+			notes: quoteDraft.notes,
+			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
+				? enpRecordingRequested
+				: false,
+			signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+				? signerAdmissionMode
+				: "shared_room",
+			lineItems: quoteDraft.lineItems as never,
+			...(needsMeetingAddress ? { meetingAddress: meetingAddress.trim() } : {}),
+			...(quoteDraft.consultationFeePhp !== undefined
+				? { consultationFeePhp: quoteDraft.consultationFeePhp }
+				: {}),
+			...(isConsultation
+				? {
+						durationMinutes: clampConsultationDurationMinutes(
+							quoteDraft.durationMinutes ?? consultationDurationMinutes
+						),
+						...(consultationMeetingIso ? { consultationScheduledAt: consultationMeetingIso } : {}),
+					}
+				: {}),
+		}
+
+		if (draft) {
+			draft
+				.submit(quote)
+				.then(() => {
+					onOpenChange(false)
+					onSent?.()
+				})
+				.catch(err => {
+					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+				})
+			return
+		}
+
 		sendQuote.mutate(
-			{
-				id: draft.id,
-				...payment,
-				quoteProposedSlots: draft.quoteProposedSlots,
-				notes: draft.notes,
-				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
-					? enpRecordingRequested
-					: false,
-				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
-				lineItems: draft.lineItems as never,
-				...(draft.consultationFeePhp !== undefined
-					? { consultationFeePhp: draft.consultationFeePhp }
-					: {}),
-				...(isConsultation
-					? {
-							durationMinutes: clampConsultationDurationMinutes(
-								draft.durationMinutes ?? consultationDurationMinutes
-							),
-							...(consultationMeetingIso
-								? { consultationScheduledAt: consultationMeetingIso }
-								: {}),
-						}
-					: {}),
-			},
+			{ id: quoteDraft.id, ...quote },
 			{
 				onSuccess: () => {
 					toast.success("Quote sent to client")
+					if (needsMeetingAddress) {
+						void queryClient.invalidateQueries({ queryKey: enpSavedAddressesQueryKey() })
+					}
 					onOpenChange(false)
 					onSent?.()
 				},
@@ -312,7 +506,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending || esnappedBlocked) return
+		if (!request || sendPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -327,6 +521,22 @@ export function SendReviewQuoteDialog({
 			sendReviewQuote({
 				id: request.id,
 				quoteProposedSlots: [],
+				clientTimeDecision: isConsultation
+					? consultationMeetingIso
+						? request.proposedSlots?.[0] &&
+							isSameSlot(consultationMeetingIso, request.proposedSlots[0])
+							? "accept_client_time"
+							: "propose_another_time"
+						: "no_client_time"
+					: clientTimeDecision,
+				...(isConsultation &&
+				consultationMeetingIso &&
+				request.proposedSlots?.[0] &&
+				!isSameSlot(consultationMeetingIso, request.proposedSlots[0])
+					? { reviewerProposedSlot: consultationMeetingIso }
+					: !isConsultation && reviewerProposedSlot
+						? { reviewerProposedSlot }
+						: {}),
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
@@ -335,20 +545,21 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const lineItems = []
-		for (const line of lines) {
-			if (catalogTypes.length > 0) {
-				if (!line.enpDocumentTypeId) {
-					toast.error(`Select a document type for ${line.label}`)
-					return
-				}
-			} else if (
-				!isDocumentInstrumentSelectionValid(line.instrumentSelected, line.instrumentCustomTitle)
-			) {
-				toast.error(`Select a document type for ${line.label}`)
+		if (!isConsultation) {
+			const unconfirmed = lines.filter(
+				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
+			)
+			if (unconfirmed.length > 0) {
+				const labels = unconfirmed.map(line => line.label).join(", ")
+				toast.error(
+					`Confirm the document type and signing status for ${labels} before sending the quote.`
+				)
 				return
 			}
+		}
 
+		const lineItems = []
+		for (const line of lines) {
 			const resolved = isConsultation
 				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0 }
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount)
@@ -372,6 +583,8 @@ export function SendReviewQuoteDialog({
 				notarizationType: line.notarizationType,
 				feePhp,
 				edstCount,
+				documentTypeConfirmed: line.documentTypeConfirmed,
+				signingStatusConfirmed: line.signingStatusConfirmed,
 				...(isConsultation
 					? {}
 					: {
@@ -380,21 +593,16 @@ export function SendReviewQuoteDialog({
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
 							sessionSignerSlots: slotsForQuote,
 						}),
+				...(line.documentType ? { documentType: line.documentType } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
-				...(catalogTypes.length === 0
-					? {
-							documentType: resolveDocumentInstrumentTitle(
-								line.instrumentSelected,
-								line.instrumentCustomTitle
-							),
-						}
-					: {}),
 			})
 		}
 
 		sendReviewQuote({
 			id: request.id,
 			quoteProposedSlots: [],
+			clientTimeDecision,
+			...(reviewerProposedSlot ? { reviewerProposedSlot } : {}),
 			notes: notes.trim() || undefined,
 			lineItems,
 			durationMinutes: consultationDurationMinutes,
@@ -416,7 +624,6 @@ export function SendReviewQuoteDialog({
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 
-	const catalogTypes = docTypesQ.data ?? []
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
 		: lines.length > 0
@@ -462,9 +669,13 @@ export function SendReviewQuoteDialog({
 			consultationDurationMinutes,
 		]
 	)
-	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
-		enabled: open && Boolean(request),
-	})
+	const qreditPreviewQ = useDocumentReviewQreditPreview(
+		draft ? null : request?.id,
+		qreditLiveDraft,
+		{
+			enabled: open && Boolean(request),
+		}
+	)
 	const qreditGateTitle =
 		qreditPreviewQ.insufficientQredits && qreditPreviewQ.shortfall > 0
 			? `You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more before you can send this quote. Buy Qredits on Profile.`
@@ -486,10 +697,11 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
-							<DialogTitle className="text-lg">Send quote</DialogTitle>
+							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
+								{draft ? `${draft.description} ` : null}
 								{consultationOnlyQuote
 									? "Set your consultation fee and send the quote to the client."
 									: "Review each document and send quote."}
@@ -574,7 +786,7 @@ export function SendReviewQuoteDialog({
 														variant="outline"
 														size="sm"
 														disabled={
-															sendQuote.isPending ||
+															sendPending ||
 															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
 														}
 														onClick={() =>
@@ -590,7 +802,7 @@ export function SendReviewQuoteDialog({
 														variant="outline"
 														size="sm"
 														disabled={
-															sendQuote.isPending ||
+															sendPending ||
 															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
 														}
 														onClick={() =>
@@ -621,14 +833,14 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
 																	{line.label}
 																</p>
 															</div>
-															<div className="flex shrink-0 gap-2">
+															<div className={draft ? "hidden" : "flex shrink-0 gap-2"}>
 																<Button
 																	type="button"
 																	variant="outline"
@@ -654,51 +866,70 @@ export function SendReviewQuoteDialog({
 
 														<div className="grid gap-4 sm:grid-cols-2">
 															<div className="space-y-2 sm:col-span-2">
-																{catalogTypes.length > 0 ? (
-																	<>
-																		<Label>Document type</Label>
-																		<Select
-																			value={line.enpDocumentTypeId || undefined}
-																			onValueChange={v => {
-																				const t = catalogTypes.find(bt => bt.id === v)
+																<DocumentInstrumentSelect
+																	id={`rq-document-type-${line.fileObjectId}`}
+																	selected={line.documentTypeSelection}
+																	customTitle={line.documentType}
+																	options={documentTypeOptions}
+																	onSelectedChange={selected => {
+																		const option = documentTypeOptions.find(
+																			item => item.value === selected
+																		)
+																		patchLine(line.fileObjectId, {
+																			documentTypeSelection: selected,
+																			documentType:
+																				option?.name ??
+																				(selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
+																					? ""
+																					: selected),
+																			enpDocumentTypeId: documentTypesQ.data?.some(
+																				type => type.id === selected
+																			)
+																				? selected
+																				: undefined,
+																		})
+																	}}
+																	onCustomTitleChange={customTitle =>
+																		patchLine(line.fileObjectId, { documentType: customTitle })
+																	}
+																	disabled={sendQuote.isPending}
+																	placeholder="Select document type"
+																/>
+																<p className="text-muted-foreground text-xs">
+																	Confirm the client&apos;s suggested type or change it before
+																	sending.
+																</p>
+																<div className="flex items-start gap-2 text-sm">
+																	<ConfirmationTooltip
+																		disabled={false}
+																		message={
+																			sendQuote.isPending
+																				? "This confirmation is temporarily locked while the quote is being sent."
+																				: line.documentType.trim()
+																					? "Confirm the document type shown above."
+																					: "The client document type has not reached this request yet. Refresh the request or create a new upload."
+																		}
+																	>
+																		<input
+																			type="checkbox"
+																			id={`rq-document-type-confirm-${line.fileObjectId}`}
+																			checked={line.documentTypeConfirmed}
+																			required={!isConsultationQuote}
+																			onChange={event =>
 																				patchLine(line.fileObjectId, {
-																					enpDocumentTypeId: v ?? "",
-																					...(t
-																						? {
-																								feePhp: String(
-																									seedQuotedFeePhp(t.pricePhp, line.edstCount)
-																								),
-																							}
-																						: {}),
+																					documentTypeConfirmed: event.currentTarget.checked,
 																				})
-																			}}
-																		>
-																			<SelectTrigger className="w-full">
-																				{catalogTypes.find(t => t.id === line.enpDocumentTypeId)
-																					?.name ?? "Select document type"}
-																			</SelectTrigger>
-																			<SelectContent>
-																				{catalogTypes.map(t => (
-																					<SelectItem key={t.id} value={t.id}>
-																						{t.name} · {formatPhpLabel(t.pricePhp)}
-																					</SelectItem>
-																				))}
-																			</SelectContent>
-																		</Select>
-																	</>
-																) : (
-																	<DocumentInstrumentSelect
-																		id={`rq-doc-type-${line.fileObjectId}`}
-																		selected={line.instrumentSelected}
-																		customTitle={line.instrumentCustomTitle}
-																		onSelectedChange={v =>
-																			patchLine(line.fileObjectId, { instrumentSelected: v })
-																		}
-																		onCustomTitleChange={v =>
-																			patchLine(line.fileObjectId, { instrumentCustomTitle: v })
-																		}
-																	/>
-																)}
+																			}
+																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																		/>
+																	</ConfirmationTooltip>
+																	<Label
+																		htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
+																		className="cursor-pointer text-sm font-normal"
+																	>
+																		I confirm this is the correct document type.
+																	</Label>
+																</div>
 															</div>
 															{!isConsultationQuote ? (
 																<div className="space-y-2">
@@ -710,7 +941,7 @@ export function SendReviewQuoteDialog({
 																			const rate = notarialActRateFor(actRates, act)
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
-																				...(rate !== null && !line.enpDocumentTypeId
+																				...(rate !== null
 																					? {
 																							feePhp: String(
 																								seedQuotedFeePhp(rate, line.edstCount)
@@ -781,8 +1012,37 @@ export function SendReviewQuoteDialog({
 																			),
 																		})
 																	}
-																	disabled={sendQuote.isPending}
+																	disabled={sendPending}
 																/>
+																<div className="flex items-start gap-2 text-sm">
+																	<ConfirmationTooltip
+																		disabled={false}
+																		message={
+																			sendQuote.isPending
+																				? "This confirmation is temporarily locked while the quote is being sent."
+																				: "Confirm the signing status selected above."
+																		}
+																	>
+																		<input
+																			type="checkbox"
+																			id={`rq-signing-status-confirm-${line.fileObjectId}`}
+																			checked={line.signingStatusConfirmed}
+																			required={!isConsultationQuote}
+																			onChange={event =>
+																				patchLine(line.fileObjectId, {
+																					signingStatusConfirmed: event.currentTarget.checked,
+																				})
+																			}
+																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																		/>
+																	</ConfirmationTooltip>
+																	<Label
+																		htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
+																		className="cursor-pointer text-sm font-normal"
+																	>
+																		I confirm this signing status is correct.
+																	</Label>
+																</div>
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
 																	value={line.sessionSignerSlots}
@@ -791,7 +1051,7 @@ export function SendReviewQuoteDialog({
 																	onChange={sessionSignerSlots =>
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
-																	disabled={sendQuote.isPending}
+																	disabled={sendPending}
 																/>
 															</>
 														) : null}
@@ -800,14 +1060,7 @@ export function SendReviewQuoteDialog({
 																editable
 																count={line.edstCount}
 																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
-																documentType={
-																	catalogTypes.find(t => t.id === line.enpDocumentTypeId)?.name ||
-																	resolveDocumentInstrumentTitle(
-																		line.instrumentSelected,
-																		line.instrumentCustomTitle
-																	) ||
-																	line.label
-																}
+																documentType={line.documentType || line.label}
 																onCountChange={edstCount =>
 																	patchLine(line.fileObjectId, {
 																		edstCount,
@@ -841,7 +1094,7 @@ export function SendReviewQuoteDialog({
 												variant="outline"
 												size="sm"
 												disabled={
-													sendQuote.isPending ||
+													sendPending ||
 													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
 												}
 												onClick={() =>
@@ -857,7 +1110,7 @@ export function SendReviewQuoteDialog({
 												variant="outline"
 												size="sm"
 												disabled={
-													sendQuote.isPending ||
+													sendPending ||
 													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
 												}
 												onClick={() =>
@@ -886,6 +1139,14 @@ export function SendReviewQuoteDialog({
 										className="min-h-20 resize-none"
 									/>
 								</section>
+
+								{!isConsultationQuote && request.sessionMode === "in_person" ? (
+									<MeetingAddressField
+										key={`${request.id}-${open}`}
+										onChange={setMeetingAddress}
+										disabled={sendQuote.isPending}
+									/>
+								) : null}
 
 								{isVideoMeeting ? (
 									<div className="space-y-2">
@@ -929,7 +1190,7 @@ export function SendReviewQuoteDialog({
 											setEnpRecordingRequested(checked)
 											if (checked) setHighlightRecording(false)
 										}}
-										disabled={sendQuote.isPending}
+										disabled={sendPending}
 										highlighted={highlightRecording}
 										containerRef={recordingCheckboxRef}
 										label="Record my screen in this session"
@@ -962,14 +1223,14 @@ export function SendReviewQuoteDialog({
 								{totalPhp > 0 ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}
-										disabled={sendQuote.isPending}
+										disabled={sendPending}
 										idPrefix="review-quote-payment"
 										eligibility={billingEligibilityQ.data ?? null}
 									/>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
 									<QuoteEinvoiceRequirementNotice
-										error={sendQuote.error}
+										error={draft ? draft.error : sendQuote.error}
 										blocked={esnappedBlocked}
 									/>
 								) : null}
@@ -987,28 +1248,28 @@ export function SendReviewQuoteDialog({
 						<div className="flex shrink-0 flex-row justify-end gap-2">
 							<Button
 								variant="outline"
-								onClick={() => onOpenChange(false)}
-								disabled={sendQuote.isPending}
+								onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
+								disabled={sendPending}
 							>
-								Cancel
+								{draft?.onBack ? "Back" : "Cancel"}
 							</Button>
 							<Button
 								type="submit"
 								form="send-review-quote-form"
 								disabled={
-									sendQuote.isPending ||
+									sendPending ||
 									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}
 							>
-								{sendQuote.isPending ? "Sending…" : "Send quote"}
+								{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
 							</Button>
 						</div>
 					</div>
 				</DialogContent>
 			</Dialog>
-			{request ? (
+			{request && !draft ? (
 				<EnpReviewDocumentDialog
 					open={reviewDialogOpen}
 					onOpenChange={next => {

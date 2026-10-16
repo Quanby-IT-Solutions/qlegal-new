@@ -127,7 +127,13 @@ export function DocumentReviewQuoteDialog({
 		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
-	const reviewDescription = requiresSlot
+	const enpInitiated = request?.initiatedBy === "enp"
+	const reviewDescription =
+		enpInitiated && !requiresSlot
+		? feeRequired
+			? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
+			: "Your notary prepared this document for you at no charge. Accept to confirm your session."
+		: requiresSlot
 		? feeRequired
 			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
 			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
@@ -292,7 +298,11 @@ export function DocumentReviewQuoteDialog({
 			{ id: request.id, declineReason: reason },
 			{
 				onSuccess: () => {
-					toast.success("Quote declined — upload returned to the open pool for other notaries")
+					toast.success(
+						request.initiatedBy === "enp"
+							? "Quote declined — your notary has been notified"
+							: "Quote declined — upload returned to the open pool for other notaries"
+					)
 					onOpenChange(false)
 					onResponded?.()
 				},
@@ -316,7 +326,7 @@ export function DocumentReviewQuoteDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
+				<div className="shrink-0 space-y-1.5 border-b px-4 pb-3 pr-12 pt-4">
 					<DialogHeader className="gap-1.5">
 						<DialogTitle>
 							{mode === "decline" ? "Decline quote" : "Review notary quote"}
@@ -331,7 +341,7 @@ export function DocumentReviewQuoteDialog({
 
 				{mode === "review" ? (
 					<>
-						<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
+						<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4">
 							<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 								<p className="text-muted-foreground text-xs font-medium">
 									{isVideoMeeting ? "Meeting" : "Visit"}
@@ -340,6 +350,19 @@ export function DocumentReviewQuoteDialog({
 							</div>
 
 							{request ? <ConsultationScheduleSummary request={request} viewer="client" /> : null}
+
+							{request && request.clientTimeDecision !== "no_client_time" ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">
+										Scheduling confirmation
+									</p>
+									<p>
+										{request.clientTimeDecision === "accept_client_time"
+											? "The notary confirmed your suggested time."
+											: "The notary proposed a different time for your review."}
+									</p>
+								</div>
+							) : null}
 
 							{requiresSlot ? (
 								<div className="space-y-2">
@@ -384,6 +407,20 @@ export function DocumentReviewQuoteDialog({
 														sessionSignerSlots={line.sessionSignerSlots}
 														showSigningDetails={showSigningDetails}
 													/>
+													{line.clientDocumentType &&
+													line.clientDocumentType !== line.documentType ? (
+														<p className="text-muted-foreground text-xs">
+															Client suggested: {line.clientDocumentType}
+														</p>
+													) : null}
+													{line.clientSigningMode && line.clientSigningMode !== line.signingMode ? (
+														<p className="text-muted-foreground text-xs">
+															Client suggested signing:{" "}
+															{line.clientSigningMode === "pre_signed"
+																? "Already signed"
+																: "Sign live"}
+														</p>
+													) : null}
 												</div>
 												<p className="shrink-0 text-right font-medium tabular-nums">
 													{formatPhp(line.feePhp ?? 0)}
@@ -397,6 +434,15 @@ export function DocumentReviewQuoteDialog({
 										</li>
 									))}
 								</ul>
+							) : null}
+
+							{request?.quoteMeetingAddress ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">Meeting address</p>
+									<p className="leading-relaxed whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
 							) : null}
 
 							{request?.quoteNotes ? (

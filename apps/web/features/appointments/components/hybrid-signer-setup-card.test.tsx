@@ -24,9 +24,6 @@ describe("HybridSignerSetupCard", () => {
 			appointmentId: "apt_1",
 			editable: true,
 			viewerRole: "client",
-			enpAppearanceMode: null,
-			effectiveEnpAppearanceMode: "in_person",
-			enpForcedRemote: false,
 			slots: [
 				{
 					role: "principal",
@@ -46,22 +43,23 @@ describe("HybridSignerSetupCard", () => {
 		}
 	})
 
-	it("lets the client pick only their own mode and invites guests to choose", async () => {
+	it("lets the client change only their own mode and never invite guests", async () => {
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
+		expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
 		expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+		expect(screen.getByText("Your notary invites this signer.")).toBeInTheDocument()
 		await userEvent.selectOptions(screen.getByLabelText("You (principal) appearance"), "remote")
-		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
 		await userEvent.click(screen.getByRole("button", { name: "Save" }))
 
 		expect(mutateAsync).toHaveBeenCalledWith({
 			appointmentId: "apt_1",
 			clientAppearanceMode: "remote",
-			guests: [{ role: "witness", email: "witness@example.com" }],
+			guests: [],
 		})
 	})
 
-	it("shows a guest who has not chosen yet as waiting", () => {
+	it("shows a guest without a mode as waiting for the notary", () => {
 		setupData.slots[1] = {
 			...setupData.slots[1]!,
 			email: "witness@example.com",
@@ -69,16 +67,16 @@ describe("HybridSignerSetupCard", () => {
 		}
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByText("Waiting for them to choose")).toBeInTheDocument()
+		expect(screen.getByText(/Waiting for your notary to choose IEN or REN/)).toBeInTheDocument()
 	})
 
-	it("lets the ENP pick their own mode and override a guest", async () => {
+	it("lets the ENP set each guest's mode and never offers an ENP mode", async () => {
 		setupData = { ...setupData, viewerRole: "enp" }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
 		expect(screen.getByText("Client (principal)")).toBeInTheDocument()
 		expect(screen.getByText("You (notary)")).toBeInTheDocument()
-		await userEvent.selectOptions(screen.getByLabelText("Your appearance"), "in_person")
+		expect(screen.queryByLabelText("Your appearance")).not.toBeInTheDocument()
 		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
 		await userEvent.selectOptions(screen.getByLabelText("Witness appearance"), "remote")
 		await userEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -86,29 +84,62 @@ describe("HybridSignerSetupCard", () => {
 		expect(mutateAsync).toHaveBeenCalledWith({
 			appointmentId: "apt_1",
 			clientAppearanceMode: "in_person",
-			enpAppearanceMode: "in_person",
 			guests: [{ role: "witness", email: "witness@example.com", appearanceMode: "remote" }],
 		})
 	})
 
-	it("tells the ENP when a REN signer forces video", () => {
-		setupData = {
-			...setupData,
-			viewerRole: "enp",
-			enpAppearanceMode: "in_person",
-			effectiveEnpAppearanceMode: "remote",
-			enpForcedRemote: true,
-		}
+	it("blocks the ENP from saving until every invited signer has IEN or REN", async () => {
+		setupData = { ...setupData, viewerRole: "enp" }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByText(/A signer chose REN/)).toBeInTheDocument()
+		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
+		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+		expect(
+			screen.getByText(/can't start the meeting until each one has a mode/)
+		).toBeInTheDocument()
+
+		await userEvent.selectOptions(screen.getByLabelText("Witness appearance"), "in_person")
+		expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+	})
+
+	it("tells the ENP they always join by video", () => {
+		setupData = { ...setupData, viewerRole: "enp" }
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByText(/You always run the video meeting \(REN\)/)).toBeInTheDocument()
+	})
+
+	it("labels guests Hybrid - IEN or Hybrid - REN once the notary sets their mode", () => {
+		setupData.slots[1] = {
+			...setupData.slots[1]!,
+			email: "witness@example.com",
+			appearanceMode: "in_person",
+			invitedAt: null,
+		}
+		const { rerender } = render(
+			<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />
+		)
+		expect(screen.getByText(/Hybrid - IEN/)).toBeInTheDocument()
+
+		setupData.slots[1] = { ...setupData.slots[1]!, appearanceMode: "remote" }
+		rerender(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+		expect(screen.getByText(/Hybrid - REN/)).toBeInTheDocument()
 	})
 
 	it("locks inputs once the session has started", () => {
-		setupData = { ...setupData, editable: false }
+		setupData = { ...setupData, viewerRole: "enp", editable: false }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
 		expect(screen.getByLabelText("Witness email")).toBeDisabled()
+		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
+	})
+
+	it("explains the lock once the notary finished plotting", () => {
+		setupData = { ...setupData, viewerRole: "enp", editable: false, locked: true }
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByLabelText("Witness email")).toBeDisabled()
+		expect(screen.getByText(/finished plotting signatures/)).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
 	})
 })

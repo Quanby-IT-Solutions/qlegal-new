@@ -32,6 +32,7 @@ import {
 	formatSlotIso,
 	notarizationLabel,
 	REVIEW_STATUS_VARIANT,
+	reviewStatusBadgeClass,
 	reviewStatusLabel,
 	sessionModeLabel,
 } from "../lib/constants"
@@ -46,6 +47,7 @@ import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 
 function formatPhp(amount: number): string {
@@ -83,6 +85,41 @@ function meetingReadyScheduleLine(quoteScheduledAt: string): string {
 	return scheduledMs > Date.now() ? `Scheduled for ${label}` : `Ready since ${label}`
 }
 
+const SESSION_POLICY_TEXT =
+	"The ENP and client have a waiting time of 10 minutes after their scheduled session before the session automatically closes. A No show fee will be charged if either ENP or client does not show up during their scheduled session. You may reschedule at least one hour before your session to avoid any inconvenience for both parties."
+
+function SessionReadyDetails({
+	appointmentLabel,
+	scheduledAt,
+	address,
+}: {
+	/** e.g. "an IEN", "a REN" */
+	appointmentLabel: string
+	scheduledAt: string | null
+	address?: string | null
+}) {
+	const when = scheduledAt && !HIDE_SCHEDULE_TIMES ? formatSlotIso(scheduledAt) : ""
+	const where = address?.trim()
+	return (
+		<>
+			<p className="mt-0.5">
+				You have {appointmentLabel} appointment on{" "}
+				<span className="font-semibold text-red-600 dark:text-red-400">
+					{when || "a date and time to be confirmed"}
+				</span>
+				{where ? (
+					<>
+						{" "}
+						at <span className="font-medium">{where}</span>
+					</>
+				) : null}
+				.
+			</p>
+			<p className="text-muted-foreground mt-1.5">{SESSION_POLICY_TEXT}</p>
+		</>
+	)
+}
+
 function hasQuotedFees(request: DocumentReviewRequest): boolean {
 	return request.files.some(f => typeof f.feePhp === "number" && f.feePhp > 0)
 }
@@ -91,7 +128,7 @@ function ReviewCallout({ children, className }: { children: React.ReactNode; cla
 	return (
 		<div
 			className={cn(
-				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
+				"border-foreground/20 rounded-lg border px-3 py-2.5 text-sm leading-relaxed",
 				className
 			)}
 		>
@@ -162,10 +199,10 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{group.documentType ?? "Documents"}
 							</p>
-							<span className="text-muted-foreground text-[11px]">
+							<span className="text-muted-foreground text-xs">
 								{group.files.length} file{group.files.length === 1 ? "" : "s"}
 							</span>
 						</div>
@@ -181,7 +218,7 @@ function ReviewRequestFilesList({
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background border-border flex flex-col gap-2 rounded-lg border px-2.5 text-xs sm:flex-row sm:items-center",
+										"bg-background border-border flex flex-col gap-2 rounded-lg border px-2.5 text-sm sm:flex-row sm:items-center",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
@@ -216,9 +253,9 @@ function ReviewRequestFilesList({
 									<div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
 										<Button
 											type="button"
-											size="sm"
+											size="default"
 											variant="outline"
-											className="h-7 px-2.5 text-xs"
+											className="h-8 px-3 text-sm"
 											onClick={() => onView(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
 											aria-label={`Review ${f.displayName ?? "document"}`}
@@ -235,7 +272,7 @@ function ReviewRequestFilesList({
 										) : null}
 										<Button
 											type="button"
-											size="icon-sm"
+											size="icon"
 											variant="ghost"
 											onClick={() => onDownload(f.fileObjectId, f.displayName)}
 											disabled={anyBusy}
@@ -244,7 +281,7 @@ function ReviewRequestFilesList({
 										>
 											<HugeiconsIcon
 												icon={Download04FreeIcons}
-												className="size-3.5"
+												className="size-4"
 												strokeWidth={2}
 											/>
 										</Button>
@@ -330,7 +367,7 @@ export function DocumentReviewCard({
 	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
 	const showConsultationBadge = isEnp && isConsultation
 	const detailHref = resolveDocumentReviewDetailHref(r)
-	const showEnpReviewQuoteLink = isEnp && r.status === "pending" && Boolean(detailHref)
+	const enpQuoteNotYetSent = isEnp && r.status === "pending"
 	const replaceRequest = clientCanReplaceReviewFiles(r, isEnp) ? r : undefined
 	const displayTitle = formatAppointmentTitleDisplay(r.title)
 	const partyLine = isEnp
@@ -361,7 +398,10 @@ export function DocumentReviewCard({
 		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
 		setQuicksignLaunchBusy(true)
 		try {
-			await prepareReviewQuicksignSession(r)
+			await Promise.all([
+				prepareReviewQuicksignSession(r),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not open IEN session")
@@ -379,34 +419,48 @@ export function DocumentReviewCard({
 	const actionButtons = (
 		<>
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
-				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onReviewQuote && (
-				<Button size="sm" onClick={() => onReviewQuote(r)}>
+				<Button size="default" onClick={() => onReviewQuote(r)}>
 					Review quote
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
-				<Button size="sm" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
 			{isEnp && enpCanMessageClient(r.status) && onMessageClient && (
-				<Button size="sm" variant="outline" onClick={() => onMessageClient(r)}>
-					Messages
+				<Button size="default" variant="outline" onClick={() => onMessageClient(r)}>
+					{/* The sheet this opens is QChat; the sidebar calls it that and so does the app. */}
+					QChat
 				</Button>
 			)}
 			{isEnp && r.status === "open" && (
 				<>
 					{detailHref ? (
-						<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "default", variant: "outline" })}
+						>
 							View details
 						</Link>
 					) : null}
 					<Button
-						size="sm"
+						size="default"
 						onClick={() => onApprove?.(r.id)}
 						disabled={
 							approvePending ||
@@ -428,38 +482,32 @@ export function DocumentReviewCard({
 			)}
 			{isEnp && (r.status === "pending" || r.status === "quote_sent") && (
 				<>
-					<Button size="sm" variant="outline" onClick={() => onReject?.(r)}>
-						{r.status === "quote_sent" ? "Cancel quote" : "Reject"}
+					<Button size="default" variant="outline" onClick={() => onReject?.(r)}>
+						{r.status === "quote_sent" ? "Cancel quote" : "Decline"}
 					</Button>
 					{r.status === "pending" ? (
-						detailHref ? (
-							<Link
-								href={detailHref}
-								className={buttonVariants({ size: "sm" })}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Link>
-						) : (
-							<Button
-								size="sm"
-								onClick={() => onSendQuote?.(r)}
-								disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
-								title={qreditGateTitle}
-							>
-								Send quote
-							</Button>
-						)
+						<Button
+							size="default"
+							onClick={() => onSendQuote?.(r)}
+							disabled={Boolean(qreditGateQ.preview && qreditGateQ.insufficientQredits)}
+							title={qreditGateTitle}
+						>
+							Send quote
+						</Button>
 					) : null}
 				</>
 			)}
-			{detailHref && !showEnpReviewQuoteLink && (!isEnp || r.status !== "open") ? (
-				<Link href={detailHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+			{detailHref && !enpQuoteNotYetSent && (!isEnp || r.status !== "open") ? (
+				<Link href={detailHref} className={buttonVariants({ size: "default", variant: "outline" })}>
 					View details
 				</Link>
 			) : null}
 			{isEnp && isApprovedIenQuicksign && (
-				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+				<Button
+					size="default"
+					onClick={() => void handleOpenQuicksign()}
+					disabled={quicksignLaunchBusy}
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
@@ -490,15 +538,27 @@ export function DocumentReviewCard({
 		!isNotarizationComplete && r.status === "approved" && r.approvedPath === "quicksign" ? (
 			<ReviewCallout className="border-primary/20 bg-primary/5">
 				<p className="font-medium">
-					{isEnp ? "IEN quote accepted — session ready" : "Approved for in-person notarization"}
+					{isEnp ? "IEN quote paid — session ready" : "Approved for in-person notarization"}
 				</p>
-				<p className="text-muted-foreground mt-0.5">
-					{isEnp
-						? r.signingMode === "pre_signed"
-							? "When the client is with you, open the IEN session to apply the notarial seal and finish notarization."
-							: "When the client is with you, open the IEN session to add witnesses and complete signing."
-						: "Visit your notary at the agreed time. They will complete notarization in the IEN session."}
-				</p>
+				{isEnp ? (
+					<SessionReadyDetails
+						appointmentLabel="an IEN"
+						scheduledAt={r.quoteScheduledAt}
+						address={r.quoteMeetingAddress}
+					/>
+				) : (
+					<>
+						<p className="text-muted-foreground mt-0.5">
+							Visit your notary at the agreed time. They will complete notarization in the IEN
+							session.
+						</p>
+						{r.quoteMeetingAddress ? (
+							<p className="mt-1.5">
+								Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
+							</p>
+						) : null}
+					</>
+				)}
 				{isEnp && r.quicksignQueue ? (
 					<p className="text-muted-foreground mt-1.5 text-xs">
 						Document {r.quicksignQueue.currentIndex} of {r.quicksignQueue.totalDocuments}
@@ -530,37 +590,44 @@ export function DocumentReviewCard({
 	if (layout === "grid") {
 		return (
 			<>
+				<IenSessionLaunchDialog open={quicksignLaunchBusy} />
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
-							<CardTitle className="min-w-0 text-sm leading-snug break-words" title={r.title}>
+							<CardTitle className="min-w-0 text-base leading-snug break-words" title={r.title}>
 								{displayTitle}
 							</CardTitle>
 							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 								{showConsultationBadge ? (
-									<Badge variant="outline" className="text-[10px]">
+									<Badge variant="outline" className="text-xs">
 										Consultation
 									</Badge>
 								) : null}
-								<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+								<Badge
+									variant={REVIEW_STATUS_VARIANT[r.status]}
+									className={cn(
+										"text-xs",
+										reviewStatusBadgeClass(r.status, r.approvedPath, r.notarizationComplete)
+									)}
+								>
 									{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 								</Badge>
 							</div>
 						</div>
-						<CardDescription className="line-clamp-3 text-xs leading-snug break-words">
+						<CardDescription className="line-clamp-3 text-sm leading-snug break-words">
 							{partyLine}
 						</CardDescription>
 					</CardHeader>
 
 					<CardContent className="flex flex-1 flex-col gap-3">
-						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+						<div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
 							{HIDE_SCHEDULE_TIMES ? null : (
 								<>
 									<span>{formatTimestamp(r.createdAt)}</span>
 									<span aria-hidden>·</span>
 								</>
 							)}
-							<span>{sessionModeLabel(r.sessionMode)}</span>
+							<span>{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}</span>
 							{quotedTotal !== null ? (
 								<>
 									<span aria-hidden>·</span>
@@ -571,7 +638,7 @@ export function DocumentReviewCard({
 
 						{!isNotarizationComplete && r.files.length > 0 ? (
 							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 									{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
 								</p>
 								<ReviewRequestFilesList
@@ -589,7 +656,7 @@ export function DocumentReviewCard({
 
 						{r.status === "open" ? (
 							<div className="space-y-2">
-								<p className="text-muted-foreground text-xs leading-relaxed">
+								<p className="text-muted-foreground text-sm leading-relaxed">
 									{isEnp
 										? "Approve this upload to claim it exclusively, then send a quote."
 										: "Shared with certified notaries until one approves it. If a quote is cancelled, it returns to the pool for other notaries."}
@@ -601,7 +668,7 @@ export function DocumentReviewCard({
 						) : null}
 
 						{r.note ? (
-							<p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed">
+							<p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">
 								<span className="text-foreground/80 font-medium">
 									{isEnp ? "Client note: " : "Your note: "}
 								</span>
@@ -626,29 +693,36 @@ export function DocumentReviewCard({
 
 	return (
 		<>
+			<IenSessionLaunchDialog open={quicksignLaunchBusy} />
 			<Card size="sm" className={cn("w-full", cardClassName)}>
 				<CardContent className="flex flex-col gap-3">
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
 								<h3
-									className="min-w-0 flex-1 text-sm leading-snug font-semibold break-words"
+									className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
 									title={r.title}
 								>
 									{displayTitle}
 								</h3>
 								<div className="flex shrink-0 flex-wrap items-center gap-1.5">
 									{showConsultationBadge ? (
-										<Badge variant="outline" className="text-[10px]">
+										<Badge variant="outline" className="text-xs">
 											Consultation
 										</Badge>
 									) : null}
-									<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+									<Badge
+										variant={REVIEW_STATUS_VARIANT[r.status]}
+										className={cn(
+											"text-xs",
+											reviewStatusBadgeClass(r.status, r.approvedPath, r.notarizationComplete)
+										)}
+									>
 										{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 									</Badge>
 								</div>
 							</div>
-							<p className="text-muted-foreground text-xs leading-snug break-words">
+							<p className="text-muted-foreground text-sm leading-snug break-words">
 								{partyLine}
 								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 									·
@@ -661,7 +735,7 @@ export function DocumentReviewCard({
 										</span>
 									</>
 								)}
-								{sessionModeLabel(r.sessionMode)}
+								{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}
 								{quotedTotal !== null ? (
 									<>
 										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
@@ -684,8 +758,23 @@ export function DocumentReviewCard({
 					</div>
 
 					{r.status === "open" && (
-						<ReviewCallout className="bg-muted/50">
-							<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
+						<ReviewCallout
+							className={
+								isEnp && !isConsultation ? "border-green-500/30 bg-green-500/5" : "bg-muted/50"
+							}
+						>
+							<p
+								className={cn(
+									"font-medium",
+									isEnp && !isConsultation && "font-semibold text-green-600 dark:text-green-400"
+								)}
+							>
+								{isEnp
+									? isConsultation
+										? "New client upload"
+										: "Client document for approval"
+									: "Waiting for a notary"}
+							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{isEnp
 									? "Approve this upload to claim it exclusively, then send a quote."
@@ -711,6 +800,11 @@ export function DocumentReviewCard({
 										? "The visit is confirmed as soon as the client pays."
 										: "Pay to confirm your visit immediately — no scheduling step."}
 							</p>
+							{r.quoteMeetingAddress ? (
+								<p className="mt-1.5">
+									Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
+								</p>
+							) : null}
 							{r.quoteNotes ? (
 								<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 							) : null}
@@ -735,11 +829,18 @@ export function DocumentReviewCard({
 											? "REN meeting ready"
 											: "Your REN meeting is ready"}
 								</p>
-								<p className="text-muted-foreground mt-0.5">
-									{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
-										? meetingReadyScheduleLine(r.quoteScheduledAt)
-										: "The appointment session is ready."}
-								</p>
+								{isEnp ? (
+									<SessionReadyDetails
+										appointmentLabel={r.sessionMode === "hybrid" ? "a hybrid" : "a REN"}
+										scheduledAt={r.quoteScheduledAt}
+									/>
+								) : (
+									<p className="text-muted-foreground mt-0.5">
+										{r.quoteScheduledAt && !HIDE_SCHEDULE_TIMES
+											? meetingReadyScheduleLine(r.quoteScheduledAt)
+											: "The appointment session is ready."}
+									</p>
+								)}
 							</ReviewCallout>
 						)}
 
@@ -770,7 +871,7 @@ export function DocumentReviewCard({
 						r.proposedSlots.length > 0 &&
 						r.status === "pending" && (
 							<div className="flex flex-wrap items-center gap-1.5">
-								<span className="text-muted-foreground text-xs">Preferred times:</span>
+								<span className="text-muted-foreground text-sm">Preferred times:</span>
 								{r.proposedSlots.map(s => (
 									<Badge key={s} variant="secondary" className="text-[10px] font-normal">
 										{formatSlotIso(s)}
@@ -792,7 +893,7 @@ export function DocumentReviewCard({
 					)}
 
 					{r.note ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
+						<p className="text-muted-foreground text-sm leading-relaxed">
 							<span className="text-foreground/80 font-medium">
 								{isEnp ? "Client note: " : "Your note: "}
 							</span>

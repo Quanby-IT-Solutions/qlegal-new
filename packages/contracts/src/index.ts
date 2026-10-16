@@ -248,8 +248,6 @@ export type {
 	InviteSessionGuestInput,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
-	MyHybridSignerChoice,
-	ChooseMyHybridAppearanceInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
@@ -387,10 +385,12 @@ export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	HYBRID_MIN_SESSION_SIGNERS,
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
+	expectedSessionSignerCountForDocumentSigning,
 	migrateSessionSignerRolesToSigningMode,
 	migrateSessionSignerSlotsToSigningMode,
 	normalizeSessionSignerRoles,
@@ -836,6 +836,8 @@ export {
 export type {
 	AttestationTemplate,
 	AttestationTemplateKey,
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationEntry,
 	IenAttestationRole,
 	IenPartyAttestationStatus,
@@ -852,6 +854,8 @@ export {
 	NotarialAttestationActTypeEnum,
 	NotarialAttestationSessionModeEnum,
 	SigningModeEnum,
+	AttestationPrincipalCapacityEnum,
+	AttestationSignerCountEnum,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
@@ -868,6 +872,7 @@ export {
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
+export { normalizeNotarialAttestationText } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
@@ -881,27 +886,39 @@ export type {
 	ApproveDocumentReviewRequest,
 	ApproveDocumentReviewRequestResponse,
 	CreateDocumentReviewRequest,
+	CreateEnpInitiatedDocumentReview,
 	DeclineDocumentReviewQuote,
 	DocumentReviewApprovalPath,
+	DocumentReviewInitiatedBy,
+	EnpClient,
+	ListEnpClientsInput,
 	DocumentReviewClientKycId,
 	DocumentReviewClientKycImage,
 	DocumentReviewOffer,
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	DocumentSigningDetails,
+	DocumentSigningPartyDetail,
 	DocumentUploadLimitMb,
 	RejectDocumentReviewRequest,
 	ReplaceDocumentReviewFile,
 	SelectDocumentReviewOffer,
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export {
+	DocumentSigningDetailsSchema,
+	DocumentSigningPartyDetailSchema,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_DURATION_STEP_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,
 	isConsultationDurationMinutes,
@@ -965,6 +982,11 @@ export type {
 	ListEnpDocumentTypesInput,
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
+export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export {
+	MEETING_ADDRESS_MAX_LENGTH,
+	MEETING_ADDRESS_MIN_LENGTH,
+} from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type {
 	AccountRoleBadge,

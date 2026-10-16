@@ -20,6 +20,7 @@ import { EnbAccessModule } from "./enb-access/enb-access.module"
 import { EnpClientInviteModule } from "./enp-client-invite/enp-client-invite.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
+import { EnpSavedAddressesModule } from "./enp-saved-addresses/enp-saved-addresses.module"
 import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnterpriseApplicationsModule } from "./enterprise-applications/enterprise-applications.module"
 import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
@@ -120,6 +121,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		EnpCommissionApplicationsModule,
 		CommissionHearingsModule,
 		EnpDocumentTypesModule,
+		EnpSavedAddressesModule,
 		LegalTemplatesModule,
 		LivekitUsageModule,
 		WalletModule,

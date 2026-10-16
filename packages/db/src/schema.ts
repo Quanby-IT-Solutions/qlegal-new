@@ -1854,6 +1854,13 @@ export const enpProfiles = createTable(
 		weeklyAvailabilityJson: t
 			.jsonb("weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly hours for consultations (`"0"` Sunday … `"6"` Saturday → `HH:mm`).
+		 * Null = not saved yet; booking then uses `weeklyAvailabilityJson`.
+		 */
+		consultationWeeklyAvailabilityJson: t
+			.jsonb("consultation_weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -3745,6 +3752,8 @@ export const appointments = createTable(
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
 		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
+		/** Hybrid: set when the ENP confirms plotting is done; signer IEN/REN modes are frozen after. */
+		hybridSignersLockedAt: t.timestamp("hybrid_signers_locked_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -4228,6 +4237,16 @@ export const enpNotarialAttestationTemplates = createTable(
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		signingMode: t.text("signing_mode").notNull().$type<"live" | "pre_signed">(),
 		role: t.text("role").notNull().$type<"enp" | "principal" | "witness">(),
+		signerCount: t
+			.text("signer_count")
+			.notNull()
+			.default("individual")
+			.$type<"individual" | "multiple">(),
+		principalCapacity: t
+			.text("principal_capacity")
+			.notNull()
+			.default("individual")
+			.$type<"individual" | "representative">(),
 		content: t.text("content").notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4239,7 +4258,9 @@ export const enpNotarialAttestationTemplates = createTable(
 			t.notarizationType,
 			t.sessionMode,
 			t.signingMode,
-			t.role
+			t.role,
+			t.signerCount,
+			t.principalCapacity
 		),
 	]
 )
@@ -4747,6 +4768,8 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		dmsBatchId: t.uuid("dms_batch_id"),
+		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -4792,6 +4815,12 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default(sql`'[]'::jsonb`)
 			.$type<string[]>(),
+		/** Reviewer decision about the client's proposed appointment time. */
+		quoteClientTimeDecision: t
+			.text("quote_client_time_decision")
+			.$type<"accept_client_time" | "propose_another_time" | "no_client_time">(),
+		/** Reviewer-proposed alternative when the client time is rejected. */
+		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
@@ -4802,6 +4831,8 @@ export const documentReviewRequests = createTable(
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** In-person (IEN) quotes: where the ENP and client meet. */
+		quoteMeetingAddress: t.text("quote_meeting_address"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
@@ -4850,11 +4881,17 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("shared_room")
 			.$type<"shared_room" | "queued_1to1">(),
+		/**
+		 * `enp` = the ENP uploaded the document for the client and sent the quote in one step.
+		 * Declining such a quote closes the request instead of releasing it to the open pool.
+		 */
+		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
@@ -4952,8 +4989,18 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Original DMS destination, supplied as correlation metadata with the file. */
+		dmsReference: t
+			.jsonb("dms_reference")
+			.$type<{ recordId: string; documentId: string; requestId: string }>(),
+		/** DMS-selected hints, not the ENP's final classification. */
+		dmsMetadata: t
+			.jsonb("dms_metadata")
+			.$type<{ category: string; subtype: string; notarialAct: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
+		/** Immutable copy of the client's original document type proposal. */
+		clientDocumentType: t.text("client_document_type"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
@@ -4967,8 +5014,16 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** Immutable copy of the client's original signing status proposal. */
+		clientSigningMode: t.text("client_signing_mode").$type<"live" | "pre_signed" | null>(),
+		documentTypeConfirmedAt: t.timestamp("document_type_confirmed_at"),
+		signingStatusConfirmedAt: t.timestamp("signing_status_confirmed_at"),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -5317,6 +5372,25 @@ export const enpDocumentTypes = createTable(
 		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
 		index("enp_document_types_is_active_idx").on(t.isActive),
 	]
+)
+
+/** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
+export const enpSavedAddresses = createTable(
+	"enp_saved_addresses",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		address: t.text("address").notNull(),
+		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
 export const appointmentDocumentTypes = createTable(
@@ -6046,6 +6120,7 @@ export const relations = defineRelations(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7425,6 +7500,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

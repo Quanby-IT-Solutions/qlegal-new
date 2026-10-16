@@ -12,7 +12,10 @@ import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
-import { DocumentReviewRequestsController } from "./document-review-requests.controller"
+import {
+	DmsNotarizedResultsController,
+	DocumentReviewRequestsController,
+} from "./document-review-requests.controller"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 @Module({
@@ -29,7 +32,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		TokensModule,
 		WalletModule,
 	],
-	controllers: [DocumentReviewRequestsController],
+	controllers: [DocumentReviewRequestsController, DmsNotarizedResultsController],
 	providers: [DocumentReviewRequestsService, emailAdapterProvider],
 	exports: [DocumentReviewRequestsService],
 })

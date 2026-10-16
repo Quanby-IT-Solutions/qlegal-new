@@ -169,6 +169,39 @@ export class FilesController {
 		})
 	}
 
+	/** ENP uploads a prepared document for a client before sending the quote in one step. */
+	// No @Roles("enp"): firm owners who are ENPs resolve to sub_org_admin. The service
+	// requires a certified ENP and a client in that ENP's scope instead.
+	@Post("for-client")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadForClient(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawClientId = body["client_user_id"] ?? req.query["client_user_id"]
+		if (typeof rawClientId !== "string" || rawClientId.trim().length === 0) {
+			throw new BadRequestException("Form field `client_user_id` is required")
+		}
+		return this.filesService.uploadAppointmentAttachmentForClientByEnp({
+			enpUserId: q.userId,
+			clientUserId: rawClientId.trim(),
+			file,
+		})
+	}
+
 	@Post("for-open-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	async uploadForOpenPool(
