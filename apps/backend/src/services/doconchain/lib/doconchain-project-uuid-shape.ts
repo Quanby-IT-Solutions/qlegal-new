@@ -1,7 +1,8 @@
 /**
  * Vault list/detail row ids are dashed UUIDs (e.g. `9c3b2b1f-8432-8d34-8017-15abc591029a`).
  * Create-project `data.uuid` values are short opaque slugs (e.g. `fXXe0MgbwOdWUKE`) — never pass a vault
- * row id into `GET /api/v2/projects/{uuid}` or `/projects/{uuid}/download` (DocOnChain loops / E_ROUTE_NOT_FOUND).
+ * row id into `GET /api/v2/projects/{uuid}` (DocOnChain returns E_ROUTE_NOT_FOUND). Sealed PDFs
+ * download only from `GET /api/v2/vault/items/{vaultItemUuid}/download`.
  */
 export function isDoconchainVaultItemUuidShape(id: string): boolean {
 	return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.trim())

@@ -32,6 +32,15 @@ import {
 } from "./document-review-requests.schema.js"
 
 export const documentReviewRequestsContract = {
+	getByDmsBatch: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/by-dms-batch/{batchId}",
+			summary: "Recover the authenticated client’s DMS batch",
+			tags: ["Document Review Requests"],
+		})
+		.input(z.object({ batchId: z.string().uuid() }))
+		.output(DocumentReviewRequestSchema),
 	list: oc
 		.route({
 			method: "GET",

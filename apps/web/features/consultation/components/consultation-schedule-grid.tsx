@@ -4,6 +4,8 @@ import * as React from "react"
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { consultationBookingHoldMinutes } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
@@ -21,6 +23,7 @@ export interface ConsultationSlotSelection {
 	dateLabel: string
 	timeLabel: string
 	durationMinutes: number
+	holdUntilLabel: string
 }
 
 interface ConsultationScheduleGridProps {
@@ -38,13 +41,14 @@ export function ConsultationScheduleGrid({
 	onSelectSlot,
 	purpose = "consultation",
 }: ConsultationScheduleGridProps) {
-	const slotsQ = useEnpOpenSlotsQuery(enpId)
+	const slotsQ = useEnpOpenSlotsQuery(enpId, { purpose })
 	const [page, setPage] = React.useState(0)
 	const [expanded, setExpanded] = React.useState(false)
 	const [windowStartMs] = React.useState(() => Date.now())
 
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
+	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
 
 	const days = React.useMemo(() => {
 		const slotsByDay = new Map<string, string[]>()
@@ -155,6 +159,11 @@ export function ConsultationScheduleGrid({
 													}),
 													timeLabel,
 													durationMinutes,
+													holdUntilLabel: formatInZone(
+														new Date(date.getTime() + holdMinutes * 60_000),
+														timeZone,
+														{ hour: "numeric", minute: "2-digit" }
+													),
 												})
 											}
 											className={cn(
@@ -197,8 +206,9 @@ export function ConsultationScheduleGrid({
 			) : null}
 
 			<p className="text-muted-foreground mt-auto text-center text-[0.7rem]">
-				{durationMinutes}-minute sessions · times in {timeZone.replaceAll("_", " ")}
+				30-minute start times · 1-hour booking hold · times in {timeZone.replaceAll("_", " ")}
 			</p>
 		</div>
 	)
 }
+

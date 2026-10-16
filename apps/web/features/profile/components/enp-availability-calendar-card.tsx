@@ -5,7 +5,7 @@ import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { EnpWeeklyAvailability } from "@repo/contracts"
+import type { EnpWeeklyAvailability, GetMyEnpAvailabilityResult, UpdateMyEnpAvailability } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -27,6 +27,12 @@ import {
 } from "@/features/profile/lib/enp-sample-schedule"
 
 type WeekdayKey = keyof EnpWeeklyAvailability
+type AvailabilityPurpose = "notarization" | "consultation"
+
+const PURPOSE_TABS: { id: AvailabilityPurpose; label: string }[] = [
+	{ id: "notarization", label: "Notarization" },
+	{ id: "consultation", label: "Consultation" },
+]
 
 const DEFAULT_TIME_ZONE = "Asia/Manila"
 
@@ -103,20 +109,53 @@ export function EnpAvailabilityCalendarCard({
 	className,
 	title = "Schedule & Availability",
 	description,
+	purposes = ["notarization", "consultation"],
+	source,
 }: {
 	className?: string
 	title?: string
 	description?: string
+	/** Lawyers only set consultation hours. ENPs switch between both. */
+	purposes?: AvailabilityPurpose[]
+	/** When set, edit another person's schedule instead of the signed-in ENP. */
+	source?: {
+		data: GetMyEnpAvailabilityResult | undefined
+		isPending: boolean
+		isSaving: boolean
+		save: (input: UpdateMyEnpAvailability) => Promise<unknown>
+	}
 }) {
 	const [todayKey] = React.useState(() => toDateKeyInZone(new Date(), DEFAULT_TIME_ZONE))
-	const availabilityQ = useMyEnpAvailabilityQuery({ fromDate: todayKey, toDate: todayKey })
-	const saveMutation = useUpdateMyEnpAvailabilityMutation()
+	const selfQuery = useMyEnpAvailabilityQuery({
+		fromDate: todayKey,
+		toDate: todayKey,
+		enabled: !source,
+	})
+	const selfSave = useUpdateMyEnpAvailabilityMutation()
+	const availability = source?.data ?? selfQuery.data
+	const isPending = source ? source.isPending : selfQuery.isPending
+	const isSaving = source ? source.isSaving : selfSave.isPending
 
-	const [draft, setDraft] = React.useState<EnpWeeklyAvailability | null>(null)
-	const saved = availabilityQ.data?.weekly ?? null
+	const availablePurposes = PURPOSE_TABS.filter(tab => purposes.includes(tab.id))
+	const [purpose, setPurpose] = React.useState<AvailabilityPurpose>(
+		availablePurposes[0]?.id ?? "notarization"
+	)
+	const activePurpose = availablePurposes.some(tab => tab.id === purpose)
+		? purpose
+		: (availablePurposes[0]?.id ?? "notarization")
+	const [drafts, setDrafts] = React.useState<
+		Partial<Record<AvailabilityPurpose, EnpWeeklyAvailability>>
+	>({})
+	const saved =
+		(activePurpose === "consultation" ? availability?.consultationWeekly : availability?.weekly) ??
+		null
+	const consultationConfigured = availability?.consultationWeeklyConfigured === true
+	const draft = drafts[activePurpose] ?? null
 	const week = draft ?? saved ?? emptyWeek()
 	const dirty = draft !== null
-	const timeZoneLabel = (availabilityQ.data?.timeZone ?? DEFAULT_TIME_ZONE).replaceAll("_", " ")
+	const usingConsultationFallback =
+		activePurpose === "consultation" && !consultationConfigured && !dirty
+	const timeZoneLabel = (availability?.timeZone ?? DEFAULT_TIME_ZONE).replaceAll("_", " ")
 	const weeklyOpenCount = WEEKDAYS.reduce((sum, day) => sum + week[day.key].length, 0)
 	const [selectedPeriod, setSelectedPeriod] = React.useState<number | null>(null)
 	const periodIndex = selectedPeriod ?? (saved ? busiestPeriodIndex(saved) : 1)
@@ -130,9 +169,9 @@ export function EnpAvailabilityCalendarCard({
 	})
 
 	function updateDay(key: WeekdayKey, next: (times: string[]) => string[]) {
-		setDraft(current => {
-			const base = current ?? saved ?? emptyWeek()
-			return { ...base, [key]: sortTimes(next(base[key])) }
+		setDrafts(current => {
+			const base = current[activePurpose] ?? saved ?? emptyWeek()
+			return { ...current, [activePurpose]: { ...base, [key]: sortTimes(next(base[key])) } }
 		})
 	}
 
@@ -154,14 +193,30 @@ export function EnpAvailabilityCalendarCard({
 
 	async function handleSave() {
 		if (!draft) return
+		const payload =
+			activePurpose === "consultation" ? { consultationWeekly: draft } : { weekly: draft }
 		try {
-			await saveMutation.mutateAsync({ weekly: draft })
-			toast.success("Weekly schedule saved — it now repeats every week")
-			setDraft(null)
+			if (source) await source.save(payload)
+			else await selfSave.mutateAsync(payload)
+			toast.success(
+				activePurpose === "consultation"
+					? "Consultation schedule saved — clients see it when booking a consultation"
+					: "Notarization schedule saved — clients see it when booking a notarization"
+			)
+			setDrafts(current => {
+				const next = { ...current }
+				delete next[activePurpose]
+				return next
+			})
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not save schedule")
 		}
 	}
+
+	const scheduleIntro =
+		activePurpose === "consultation"
+			? "Consultation hours repeat every week. Clients see them when booking a consultation."
+			: "Notarization hours repeat every week. Clients see them when booking a notarization."
 
 	return (
 		<Card id={tourAnchors.profileScheduleAvailability} className={cn("scroll-mt-24", className)}>
@@ -182,29 +237,69 @@ export function EnpAvailabilityCalendarCard({
 								variant="ghost"
 								size="xs"
 								type="button"
-								disabled={saveMutation.isPending}
-								onClick={() => setDraft(null)}
+								disabled={isSaving}
+								onClick={() =>
+									setDrafts(current => {
+										const next = { ...current }
+										delete next[activePurpose]
+										return next
+									})
+								}
 							>
 								Discard
 							</Button>
 							<Button
 								size="xs"
 								type="button"
-								disabled={saveMutation.isPending}
+								disabled={isSaving}
 								onClick={() => void handleSave()}
 							>
-								{saveMutation.isPending ? "Saving…" : "Save schedule"}
+								{isSaving ? "Saving…" : "Save schedule"}
 							</Button>
 						</>
 					) : null}
 				</CardAction>
 			</CardHeader>
 			<CardContent className="space-y-3">
+				{availablePurposes.length > 1 ? (
+					<div
+						role="tablist"
+						aria-label="Schedule type"
+						className="bg-muted/60 grid grid-cols-2 gap-1 rounded-xl p-1"
+					>
+						{availablePurposes.map(tab => {
+							const active = tab.id === activePurpose
+							return (
+								<button
+									key={tab.id}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									onClick={() => setPurpose(tab.id)}
+									className={cn(
+										"focus-visible:ring-ring rounded-lg px-3 py-2 text-sm font-semibold transition-colors outline-none focus-visible:ring-2",
+										active
+											? "bg-background text-foreground shadow-sm"
+											: "text-muted-foreground hover:text-foreground"
+									)}
+								>
+									{tab.label}
+								</button>
+							)
+						})}
+					</div>
+				) : null}
 				<p className="text-muted-foreground text-xs">
-					Your weekly hours repeat every week and can cover any time of day. Turn a day on, pick a
-					part of the day below, then tap times to open or block them. 30-minute slots ·{" "}
-					{timeZoneLabel}
+					{description ?? scheduleIntro} Turn a day on, pick a part of the day below, then tap times
+					to open or block them. 30-minute slots · {timeZoneLabel}
 				</p>
+				{usingConsultationFallback ? (
+					<p className="text-muted-foreground text-xs">
+						{source
+							? "These match notarization hours until a consultation schedule is saved."
+							: "These match your notarization hours until you save a consultation schedule."}
+					</p>
+				) : null}
 
 				<div
 					role="tablist"
@@ -242,7 +337,7 @@ export function EnpAvailabilityCalendarCard({
 					})}
 				</div>
 
-				{availabilityQ.isPending ? (
+				{isPending ? (
 					<div className="space-y-2">
 						{WEEKDAYS.map(day => (
 							<Skeleton key={day.key} className="h-12 rounded-lg" />

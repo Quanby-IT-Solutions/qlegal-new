@@ -162,7 +162,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Schedule & Availability",
 			content:
-				"Tap times to open or block them (or Block day for the whole day), then Save schedule so clients see the update on Find a Lawyer.",
+				"Use the Notarization and Consultation tabs to set each schedule, then Save schedule. Clients see the matching hours when they book.",
 			selector: `#${tourAnchors.profileScheduleAvailability}`,
 		},
 		{

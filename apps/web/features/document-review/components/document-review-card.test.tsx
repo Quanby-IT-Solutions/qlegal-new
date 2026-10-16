@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
@@ -72,10 +72,21 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 }
 
 describe("DocumentReviewCard", () => {
-	it("routes ENPs to the focused upload page to review and send a quote", () => {
-		render(<DocumentReviewCard request={request()} isEnp />)
+	it("opens the send quote dialog for ENPs instead of routing to the upload page", () => {
+		const onSendQuote = vi.fn()
+		const r = request()
+		render(<DocumentReviewCard request={r} isEnp onSendQuote={onSendQuote} />)
 
-		expect(screen.getByRole("link", { name: "Send quote" })).toHaveAttribute(
+		expect(screen.queryByRole("link", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "View details" })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onSendQuote).toHaveBeenCalledWith(r)
+	})
+
+	it("routes ENPs to the focused upload page once the quote is sent", () => {
+		render(<DocumentReviewCard request={request({ status: "quote_sent" })} isEnp />)
+
+		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
 			"href",
 			"/upload-document/review_123"
 		)

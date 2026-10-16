@@ -1218,6 +1218,7 @@ export function ProfilePageContent({
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
 						description="Open times appear on Find a Lawyer and repeat every week."
+						purposes={["consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}

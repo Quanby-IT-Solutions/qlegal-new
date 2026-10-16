@@ -739,6 +739,9 @@ export class QuicksignService {
 			return
 		}
 
+		// Guests the ENP never gave a mode would otherwise have no link at all; they join by video.
+		await this.sessions.assignUnsetHybridGuestsToRemote(apt)
+
 		await this.sendHybridClientIenSigningLink(appointmentId)
 
 		const [project] = await db

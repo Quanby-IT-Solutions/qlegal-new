@@ -3,12 +3,25 @@ import { describe, expect, it } from "vitest"
 import {
 	ENB_SIGNATURE_ACK_TEXT,
 	enbSignatureAckTextFor,
+	normalizeNotarialAttestationText,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./notarial-attestation-texts.js"
+
+describe("normalizeNotarialAttestationText", () => {
+	it("repairs split legal compounds and per-word whitespace", () => {
+		expect(
+			normalizeNotarialAttestationText(
+				"IN WITNESS WHEREOF,  I have here unto set my hand .\u00a0\n\n\nThe statement is there in the record."
+			)
+		).toBe(
+			"IN WITNESS WHEREOF, I have hereunto set my hand.\n\nThe statement is therein the record."
+		)
+	})
+})
 
 describe("notarialAttestationChannel", () => {
 	it("maps in-person sessions to IEN and remote to REN", () => {
@@ -131,7 +144,7 @@ describe("notarialAttestationTextFor", () => {
 		}
 	})
 
-	it("falls back to live ENP certification when no pre-signed ENP acknowledgment text exists", () => {
+	it("returns the default ENP acknowledgment certificate for each signing mode", () => {
 		expect(
 			notarialAttestationTextFor({
 				notarizationType: "acknowledgment",
@@ -139,7 +152,46 @@ describe("notarialAttestationTextFor", () => {
 				role: "enp",
 				signingMode: "pre_signed",
 			})
-		).toContain("personally appeared before me")
+		).toContain("{{NOTARIZATION_DATE}}")
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "acknowledgment",
+				sessionMode: "in_person",
+				role: "enp",
+				signingMode: "live",
+			})
+		).toContain("electronically signed the foregoing electronic instrument/document")
+	})
+
+	it("supports multiple principals and IEN representative capacity", () => {
+		const multiple = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: "in_person",
+			role: "enp",
+			signingMode: "live",
+			signerCount: "multiple",
+			principalCapacity: "representative",
+		})
+		const individualRepresentative = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: "in_person",
+			role: "enp",
+			signingMode: "pre_signed",
+			principalCapacity: "representative",
+		})
+		const renRepresentative = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			role: "enp",
+			signingMode: "live",
+			principalCapacity: "representative",
+		})
+
+		expect(multiple).toContain("Each Principal")
+		expect(multiple).toContain("for and on behalf of the person or entity identified above")
+		expect(individualRepresentative).toContain("{{CAPACITY}}")
+		expect(individualRepresentative).toContain("{{PERSON_OR_ENTITY_REPRESENTED}}")
+		expect(renRepresentative).not.toContain("{{CAPACITY}}")
 	})
 
 	it("returns pre-signed oath or affirmation text for ENP and principal", () => {
@@ -207,7 +259,7 @@ describe("notarialAttestationTextFor", () => {
 				role: "enp",
 				signingMode: "live",
 			})
-		).toContain("personally appeared before me")
+		).toContain("electronically signed the foregoing electronic instrument/document")
 
 		expect(
 			notarialAttestationTextFor({

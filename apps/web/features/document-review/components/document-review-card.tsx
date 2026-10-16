@@ -198,7 +198,7 @@ function ReviewRequestFilesList({
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
 						<div className="flex items-baseline justify-between gap-2">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 								{group.documentType ?? "Documents"}
 							</p>
 							<span className="text-muted-foreground text-xs">
@@ -420,7 +420,12 @@ export function DocumentReviewCard({
 	const actionButtons = (
 		<>
 			{!isEnp && (r.status === "pending" || r.status === "open") && onCancel && (
-				<Button size="default" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
@@ -430,7 +435,12 @@ export function DocumentReviewCard({
 				</Button>
 			)}
 			{!isEnp && r.status === "quote_sent" && onCancel && (
-				<Button size="default" variant="outline" onClick={() => onCancel(r.id)} disabled={cancelPending}>
+				<Button
+					size="default"
+					variant="outline"
+					onClick={() => onCancel(r.id)}
+					disabled={cancelPending}
+				>
 					Cancel
 				</Button>
 			)}
@@ -443,7 +453,10 @@ export function DocumentReviewCard({
 			{isEnp && r.status === "open" && (
 				<>
 					{detailHref ? (
-						<Link href={detailHref} className={buttonVariants({ size: "default", variant: "outline" })}>
+						<Link
+							href={detailHref}
+							className={buttonVariants({ size: "default", variant: "outline" })}
+						>
 							View details
 						</Link>
 					) : null}
@@ -501,7 +514,11 @@ export function DocumentReviewCard({
 				</Link>
 			) : null}
 			{isEnp && isApprovedIenQuicksign && (
-				<Button size="default" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+				<Button
+					size="default"
+					onClick={() => void handleOpenQuicksign()}
+					disabled={quicksignLaunchBusy}
+				>
 					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
 				</Button>
 			)}
@@ -548,8 +565,7 @@ export function DocumentReviewCard({
 						</p>
 						{r.quoteMeetingAddress ? (
 							<p className="mt-1.5">
-								Meeting address:{" "}
-								<span className="font-medium">{r.quoteMeetingAddress}</span>
+								Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
 							</p>
 						) : null}
 					</>
@@ -564,7 +580,7 @@ export function DocumentReviewCard({
 		) : null
 
 	const cardClassName = cn(
-		"border-border bg-card border shadow-xs ring-0",
+		"border-border bg-card shadow-xs border ring-0",
 		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 
@@ -588,7 +604,7 @@ export function DocumentReviewCard({
 				<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 					<CardHeader className="border-b pb-3">
 						<div className="flex min-w-0 flex-col gap-2">
-							<CardTitle className="min-w-0 text-base leading-snug break-words" title={r.title}>
+							<CardTitle className="min-w-0 break-words text-base leading-snug" title={r.title}>
 								{displayTitle}
 							</CardTitle>
 							<div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -613,7 +629,7 @@ export function DocumentReviewCard({
 								</Badge>
 							</div>
 						</div>
-						<CardDescription className="line-clamp-3 text-sm leading-snug break-words">
+						<CardDescription className="line-clamp-3 break-words text-sm leading-snug">
 							{partyLine}
 						</CardDescription>
 					</CardHeader>
@@ -626,7 +642,7 @@ export function DocumentReviewCard({
 									<span aria-hidden>·</span>
 								</>
 							)}
-							<span>{sessionModeLabel(r.sessionMode)}</span>
+							<span>{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}</span>
 							{quotedTotal !== null ? (
 								<>
 									<span aria-hidden>·</span>
@@ -637,7 +653,7 @@ export function DocumentReviewCard({
 
 						{!isNotarizationComplete && r.files.length > 0 ? (
 							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 									{r.files.length === 1 ? "Document" : `${r.files.length} documents`}
 								</p>
 								<ReviewRequestFilesList
@@ -702,7 +718,7 @@ export function DocumentReviewCard({
 						<div className="min-w-0 flex-1 space-y-1.5">
 							<div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
 								<h3
-									className="min-w-0 flex-1 text-base leading-snug font-semibold break-words"
+									className="min-w-0 flex-1 break-words text-base font-semibold leading-snug"
 									title={r.title}
 								>
 									{displayTitle}
@@ -729,7 +745,7 @@ export function DocumentReviewCard({
 									</Badge>
 								</div>
 							</div>
-							<p className="text-muted-foreground text-sm leading-snug break-words">
+							<p className="text-muted-foreground break-words text-sm leading-snug">
 								{partyLine}
 								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 									·
@@ -742,7 +758,7 @@ export function DocumentReviewCard({
 										</span>
 									</>
 								)}
-								{sessionModeLabel(r.sessionMode)}
+								{sessionModeLabel(r.sessionMode, r.clientAppearanceMode)}
 								{quotedTotal !== null ? (
 									<>
 										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
@@ -815,8 +831,7 @@ export function DocumentReviewCard({
 							</p>
 							{r.quoteMeetingAddress ? (
 								<p className="mt-1.5">
-									Meeting address:{" "}
-									<span className="font-medium">{r.quoteMeetingAddress}</span>
+									Meeting address: <span className="font-medium">{r.quoteMeetingAddress}</span>
 								</p>
 							) : null}
 							{r.quoteNotes ? (

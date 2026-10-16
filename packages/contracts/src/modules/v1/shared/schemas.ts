@@ -2,6 +2,8 @@ import { z } from "zod"
 
 /** Client-declared session signers (includes ENP + principal + co-signers). */
 export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
+/** Hybrid sessions mix IEN and REN signers, so the notary and client need at least one more signer. */
+export const HYBRID_MIN_SESSION_SIGNERS = 3 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
@@ -9,6 +11,20 @@ export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
+
+/**
+ * Derive session seats from the client's signing-party list.
+ * The first party is the principal for live signing; added parties are
+ * witnesses. For pre-signed documents, the principal has already signed.
+ */
+export function expectedSessionSignerCountForDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): number {
+	const partyCount = Math.max(1, details.parties.length)
+	const count = details.mode === "pre_signed" ? partyCount : partyCount + 1
+	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, count)
+}
 
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
@@ -110,8 +126,8 @@ export function resolveSplitBookingClientChildId(
 		)
 	const key = normalizeSignerScheduleMinuteKey(firstPrincipal.scheduledAt)
 	return (
-		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)
-			?.id ?? null
+		principalChildren.find(c => normalizeSignerScheduleMinuteKey(c.slot.scheduledAt) === key)?.id ??
+		null
 	)
 }
 

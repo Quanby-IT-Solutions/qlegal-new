@@ -504,7 +504,7 @@ POST /api/v1/document-review-requests
 | `notarizationType` | [enum](#14-enum-reference) | — | Hint; ENP sets the final type per document |
 | `clientAppearanceMode` | `in_person` \| `remote` | `in_person` | Hybrid only |
 | `clientRecordingRequested` | boolean | `false` | REN only |
-| `documents` | `[{ fileObjectId, displayName?, documentType? }]` ≤100 | `[]` | At least 1 for notarization |
+| `documents` | `[{ fileObjectId, displayName?, documentType?, dmsReference? }]` ≤100 | `[]` | At least 1 for notarization |
 | `proposedSlots` | ISO string[] ≤3 | `[]` | Suggested times |
 | `expectedSessionSignerCount` | int 1–10 | `2` | |
 | `durationMinutes` | 30…180 (steps of 30) | — | Consultation only (₱50 per 30 min) |
@@ -532,6 +532,28 @@ Common errors:
 - `ENP not found or not certified`
 - `One or more files are missing, not owned by you, or not marked as appointment attachments`
 - `Total upload size cannot exceed 15MB per request`
+
+#### DMS record and document reference
+
+When submitting a DMS document, include the original destination on that file:
+
+```json
+{
+  "fileObjectId": "qlegal-uploaded-file-id",
+  "displayName": "Lease.pdf",
+  "dmsReference": {
+    "recordId": "original-dms-record-id",
+    "documentId": "original-dms-document-id",
+    "requestId": "ab3f5af8-a293-4dc1-b605-27bb930f270e"
+  }
+}
+```
+
+QLegal persists this metadata on each review file and returns it in `files[].dmsReference` when creating or reading the review. The record and document IDs are nonempty strings up to 200 characters; the request ID is the DMS notarization request UUID. Ordinary uploads may omit the reference. Historical files return no reference or null.
+
+The DMS sender takes these IDs from its own stored notarization request and requires the create response to echo the exact reference. A missing or mismatched reference leaves the handoff uncertain; do not repeat the create POST automatically. Correlation metadata does not grant access to a DMS record. The DMS must use its own stored, authorized record/document mapping when publishing the result; never trust a destination URL or caller-supplied metadata alone.
+
+Deploy the QLegal `20261016110000_document_review_dms_reference` database migration and backend before deploying the updated DMS sender. No new environment variable is needed for these IDs. This change adds correlation only; publishing the returned PDF into the document's source version history is a separate DMS operation. It must create a new current version of that same document and retain the original version.
 
 ### 6.3 List / get
 

@@ -115,12 +115,15 @@ export function useEnpOpenSlotsQuery(
 		enabled?: boolean
 		/** When true (e.g. booking dialog open), poll so ENP schedule edits appear without a full page refresh. */
 		live?: boolean
+		/** Consultation bookings read the consultation week; notarization is the default. */
+		purpose?: "notarization" | "consultation"
 	}
 ) {
 	const id = enpId?.trim() || ""
 	const live = opts?.live ?? false
+	const purpose = opts?.purpose ?? "notarization"
 	return useQuery<ListEnpOpenSlotsResult>({
-		queryKey: ["appointments", "enp-open-slots", id],
+		queryKey: ["appointments", "enp-open-slots", id, purpose],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: live ? 0 : 15 * 1000,
 		gcTime: 60 * 1000,
@@ -131,7 +134,7 @@ export function useEnpOpenSlotsQuery(
 		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
-			const input: ListEnpOpenSlotsInput = { enpId: id }
+			const input: ListEnpOpenSlotsInput = { enpId: id, purpose }
 			return (orpcClient as any).appointment.listEnpOpenSlots(
 				input
 			) as Promise<ListEnpOpenSlotsResult>

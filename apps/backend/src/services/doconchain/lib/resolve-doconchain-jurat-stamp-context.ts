@@ -53,6 +53,10 @@ export type DoconchainJuratStampContext = {
 	signers: DoconchainStampSigner[]
 	electronicNotary: DoconchainElectronicNotaryFields
 	edst: DoconchainEdstStampFields | null
+	/** Instrument name used to pick the DocOnChain notarial certificate template. */
+	documentType: string | null
+	/** Notarial act (`jurat`, `acknowledgment`, …) when the ENP has classified the file. */
+	notarizationType: string | null
 }
 
 type SignerCandidate = {
@@ -109,6 +113,7 @@ async function loadDocumentContext(args: {
 			? db
 					.select({
 						documentType: appointmentDocuments.documentType,
+						notarizationType: appointmentDocuments.notarizationType,
 						edstCount: appointmentDocuments.edstCount,
 					})
 					.from(appointmentDocuments)
@@ -124,6 +129,7 @@ async function loadDocumentContext(args: {
 		db
 			.select({
 				documentType: documentReviewRequestFiles.documentType,
+				notarizationType: documentReviewRequestFiles.notarizationType,
 				edstCount: documentReviewRequestFiles.edstCount,
 			})
 			.from(documentReviewRequestFiles)
@@ -199,10 +205,11 @@ async function loadDocumentContext(args: {
 		quicksignProjectId: quicksign?.id ?? null,
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
-			trimmed(apptDoc?.documentType) ||
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
+		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
 		edstReceipt: edstReceipt ?? null,
 	}
@@ -543,6 +550,8 @@ export async function resolveDoconchainJuratStampContext(args: {
 			signedAt: args.signedAt ?? new Date(),
 			ipLocation,
 		},
+		documentType: doc.documentType,
+		notarizationType: doc.notarizationType,
 		edst:
 			doc.edstCount > 0
 				? {

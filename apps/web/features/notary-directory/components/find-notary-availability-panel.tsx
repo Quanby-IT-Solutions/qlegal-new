@@ -62,6 +62,7 @@ export function FindNotaryAvailabilityPanel({
 	const slotsQ = useEnpOpenSlotsQuery(notaryId, {
 		enabled: Boolean(notaryId),
 		live,
+		purpose: "consultation",
 	})
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const slots = slotsQ.data?.slots ?? []

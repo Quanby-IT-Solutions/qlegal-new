@@ -26,6 +26,8 @@ import type {
 	AppointmentReassignmentProposal,
 	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
+	GetMyEnpAvailabilityInput,
+	GetMyEnpAvailabilityResult,
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
@@ -43,6 +45,7 @@ import type {
 	SecretaryRequestFile,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
+	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -64,6 +67,10 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	readEnpAvailabilityRecord,
+	writeEnpAvailabilityRecord,
+} from "@/modules/v1/appointments/lib/enp-availability-record"
 import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
@@ -169,6 +176,41 @@ export class SecretaryService {
 				assignmentId: row.assignmentId,
 				assignedAt: requiredIso(row.assignedAt),
 			}))
+	}
+
+	async getEnpAvailability(
+		secretaryUserId: string,
+		input: GetMyEnpAvailabilityInput & { enpUserId: string }
+	): Promise<GetMyEnpAvailabilityResult> {
+		await this.assertEnpInSubOrg(secretaryUserId, input.enpUserId)
+		if (input.toDate < input.fromDate) {
+			throw new BadRequestException("toDate must be on or after fromDate")
+		}
+		const result = await readEnpAvailabilityRecord({
+			enpUserId: input.enpUserId,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+		})
+		if (!result) throw new NotFoundException("ENP not found")
+		return result
+	}
+
+	async updateEnpAvailability(
+		secretaryUserId: string,
+		input: UpdateMyEnpAvailability & { enpUserId: string }
+	): Promise<GetMyEnpAvailabilityResult> {
+		await this.assertEnpInSubOrg(secretaryUserId, input.enpUserId)
+		const { enpUserId, ...patch } = input
+		const result = await writeEnpAvailabilityRecord({ enpUserId, patch })
+		if (!result) throw new NotFoundException("ENP not found")
+		return result
+	}
+
+	private async assertEnpInSubOrg(secretaryUserId: string, enpUserId: string): Promise<void> {
+		const assigned = await this.listAssignedEnps(secretaryUserId, enpUserId)
+		if (assigned.length === 0) {
+			throw new ForbiddenException("That ENP is not in your sub-organization.")
+		}
 	}
 
 	async listFirmClients(

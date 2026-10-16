@@ -24,6 +24,11 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
+import {
+	buildDoconchainNotarialCertificate,
+	doconchainCertificatePageCount,
+	resolveDoconchainNotarialTemplate,
+} from "@/utils/doconchain-notarial-template"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
@@ -204,15 +209,36 @@ export class DoconchainProjectProvisionService {
 				`DC jurat stamp ${args.logContext} signers=${jurat.signers.length} missingIdNumber=${missingId} edst=${jurat.edst ? "yes" : "no"} ipLocation=${jurat.electronicNotary.ipLocation ? "set" : "—"}`
 			)
 		}
+		const stampLayout = args.stampLayout ?? "presigned"
+		const notarialTemplate = resolveDoconchainNotarialTemplate({
+			documentType: jurat?.documentType || args.documentName,
+			notarizationType: jurat?.notarizationType,
+		})
+		const certificatePageCount =
+			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
+		const certificate =
+			notarialTemplate === 0 || certificatePageCount === null
+				? null
+				: buildDoconchainNotarialCertificate({
+						template: notarialTemplate,
+						signedAt: jurat?.electronicNotary.signedAt ?? new Date(),
+						pageCount: certificatePageCount,
+					})
+		if (notarialTemplate) {
+			this.log.log(
+				`DC notarial template ${args.logContext} template=${notarialTemplate} documentType=${jurat?.documentType || args.documentName} notarizationType=${jurat?.notarizationType ?? "—"} pages=${certificatePageCount ?? "—"}`
+			)
+		}
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
-			layout: args.stampLayout ?? "presigned",
+			layout: stampLayout,
 			notarialBook: args.notarialBook,
 			entryNumber: args.entryNumber,
 			publicAppUrl: publicAppUrlForDoconchainCommissionQr(),
 			signers: jurat?.signers,
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
+			certificate,
 		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {
@@ -309,6 +335,7 @@ export class DoconchainProjectProvisionService {
 					userListEditable: false,
 					projectType: "DOCUMENT",
 					documentPassword,
+					notarialTemplate,
 					allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
 				})
 				uuid = created.uuid

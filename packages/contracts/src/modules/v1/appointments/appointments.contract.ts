@@ -4,6 +4,8 @@ import { z } from "zod"
 import {
 	ListAppointmentIenAttestationsSchema,
 	ListIenAttestationsResponseSchema,
+	PreviewAppointmentIenAttestationResponseSchema,
+	PreviewAppointmentIenAttestationSchema,
 	RecordAppointmentIenAttestationSchema,
 	ResolveIenSignUrlResponseSchema,
 	ResolveIenSignUrlSchema,
@@ -27,6 +29,7 @@ import {
 	CancelAppointmentSchema,
 	CompleteVisaSrcPaymentInputSchema,
 	CompleteVisaSrcPaymentResultSchema,
+	ConfirmExternalQuotePaymentSchema,
 	CreateAppointmentSchema,
 	CreateBookingQuotePaymentInputSchema,
 	CreateBookingQuotePaymentResultSchema,
@@ -37,15 +40,12 @@ import {
 	DeclineBookingQuoteSchema,
 	DeleteMeetingDocumentResultSchema,
 	DeleteMeetingRecordingInputSchema,
-	ConfirmExternalQuotePaymentSchema,
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
 	ExternalQuotePaymentProofUrlSchema,
-	GetExternalQuotePaymentProofUrlSchema,
-	RejectExternalQuotePaymentSchema,
-	SubmitExternalQuotePaymentSchema,
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
+	GetExternalQuotePaymentProofUrlSchema,
 	GetMeetingPaymentStatusInputSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
@@ -61,6 +61,7 @@ import {
 	MeetingPaymentStatusSchema,
 	MeetingRecordingSchema,
 	NotaryDirectoryEntrySchema,
+	RejectExternalQuotePaymentSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 	ResolveBookingInviteInputSchema,
@@ -68,6 +69,7 @@ import {
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
 	SigningScreenShareStatusSchema,
+	SubmitExternalQuotePaymentSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	UpdateMyEnpAvailabilityResultSchema,
@@ -657,6 +659,16 @@ export const appointmentsContract = {
 		})
 		.input(RecordAppointmentIenAttestationSchema)
 		.output(ListIenAttestationsResponseSchema),
+
+	previewIenAttestation: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/ien-attestation-preview",
+			summary: "IEN: preview the resolved notarial statement before acknowledgment",
+			tags: ["Appointments"],
+		})
+		.input(PreviewAppointmentIenAttestationSchema)
+		.output(PreviewAppointmentIenAttestationResponseSchema),
 
 	listIenAttestations: oc
 		.route({
