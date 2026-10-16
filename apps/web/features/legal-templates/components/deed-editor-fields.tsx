@@ -435,7 +435,7 @@ export function NotarialVenue({
 	place: string
 	typeInputId: string
 	placeInputId: string
-	/** Whether an IEN place ends with ", through the Electronic Notarial Facility". */
+	/** Whether an IEN place ends with ", through <facility>, an Electronic Notarial Facility". */
 	withFacility?: boolean
 }) {
 	if (type === "ren") {

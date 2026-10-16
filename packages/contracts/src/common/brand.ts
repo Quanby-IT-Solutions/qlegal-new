@@ -53,11 +53,11 @@ export type Brand = {
 	 */
 	operator: string
 	/**
-	 * The Electronic Notarial Facility named on a remotely notarized instrument: "executed at
-	 * QLegal, an Electronic Notarial Facility".
+	 * The Electronic Notarial Facility named on a notarized instrument: "at NotarioPH by
+	 * Qlegal, an accredited Electronic Notarial Facility".
 	 *
-	 * **Constant across the white label**, like the operator: the facility is the same one
-	 * whichever door the notary came through.
+	 * Named as the door the notary came through presents it — the white label's lockup
+	 * already says who runs it ("by Qlegal").
 	 */
 	notarialFacility: string
 	/** Where this brand's app lives — links in mail have to point at the door the reader came through. */
@@ -138,7 +138,7 @@ export const NOTARIOPH: Brand = {
 	name: "NotarioPH by Qlegal",
 	shortName: "NotarioPH",
 	operator: "Quanby Legal",
-	notarialFacility: "QLegal",
+	notarialFacility: "NotarioPH by Qlegal",
 	appUrl: "https://notario.ph",
 	emailLogoPath: "/notarioph-logo-header.png",
 	emailFromName: "NotarioPH",

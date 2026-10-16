@@ -9,9 +9,9 @@ export const NOTARIZATION_TYPES: Array<{ value: NotarizationType; short: string;
 
 /** The Electronic Notarial Facility a remote notarization is executed at. */
 export const ENF_NAME = brand.notarialFacility
-export const ENF_DESCRIPTION = "an Electronic Notarial Facility"
+export const ENF_DESCRIPTION = "an accredited Electronic Notarial Facility"
 /** Follows the stated place of an in-person electronic notarization. */
-export const ENF_SUFFIX = "through the Electronic Notarial Facility"
+export const ENF_SUFFIX = `through ${ENF_NAME}, an Electronic Notarial Facility`
 
 export function asNotarizationType(value: unknown): NotarizationType {
 	return value === "ien" ? "ien" : "ren"
@@ -26,7 +26,7 @@ export function withCountry(place: string): string {
 
 /**
  * Where a deed says it "is made and executed":
- * REN — "at QLegal, an Electronic Notarial Facility"
+ * REN — "at NotarioPH by Qlegal, an accredited Electronic Notarial Facility"
  * IEN — "in Legazpi City, Philippines"
  */
 export function executionVenue(type: NotarizationType, place: string): string {
@@ -35,8 +35,8 @@ export function executionVenue(type: NotarizationType, place: string): string {
 
 /**
  * Where the deed says it was signed, after "at":
- * REN — "QLegal, an Electronic Notarial Facility"
- * IEN — "Legazpi City, Philippines, through the Electronic Notarial Facility"
+ * REN — "NotarioPH by Qlegal, an accredited Electronic Notarial Facility"
+ * IEN — "Legazpi City, Philippines, through NotarioPH by Qlegal, an Electronic Notarial Facility"
  */
 export function notarialVenue(type: NotarizationType, place: string): string {
 	return type === "ren" ? `${ENF_NAME}, ${ENF_DESCRIPTION}` : `${withCountry(place)}, ${ENF_SUFFIX}`
