@@ -40,7 +40,6 @@ const REN = {
 	fileName: ienLiveDemo.upload.fileName,
 	fileSizeLabel: ienLiveDemo.upload.fileSizeLabel,
 	scheduledLabel: "2026-07-13 at 10:00",
-	location: "1452 Taft Ave, Manila, 1000 Metro Manila, Philippines",
 	feePhp: 100,
 	principalEmail: ienLiveDemo.session.principalEmail,
 	enpEmail: "mavismontesor@gmail.com",
@@ -160,8 +159,7 @@ function LobbyScreen() {
 								✓
 							</span>
 							<div className="min-w-0">
-								<p className="text-xs font-medium">Verified: {REN.location}</p>
-								<p className="text-muted-foreground text-[11px]">{REN.location}</p>
+								<p className="text-xs font-medium">Location Verified</p>
 							</div>
 						</div>
 					</CardContent>
