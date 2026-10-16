@@ -244,6 +244,25 @@ export function PrincipalUploadDocumentForm({
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
+	function advanceFromRequestStep() {
+		if (!isValid) return
+		if (
+			shouldNudgeRenRecordingPreference({
+				sessionMode,
+				recordingRequested: clientRecordingRequested,
+				appointmentPurpose,
+			}) &&
+			!recordingNudgeShownRef.current
+		) {
+			recordingNudgeShownRef.current = true
+			setHighlightRecording(true)
+			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+			toast.message("Confirm whether you want this meeting recorded before continuing.")
+			return
+		}
+		setWizardStep("signing")
+	}
+
 	const title = resolveUploadRequestTitle(uploadedDocs, { appointmentPurpose })
 	const isConsultation = appointmentPurpose === "consultation"
 	const baseValid =
@@ -295,21 +314,6 @@ export function PrincipalUploadDocumentForm({
 
 		if (isConsultation && !isFutureSlot(scheduledSlotIso)) {
 			toast.error("Choose a date and time in the future for your consultation.")
-			return
-		}
-
-		if (
-			shouldNudgeRenRecordingPreference({
-				sessionMode,
-				recordingRequested: clientRecordingRequested,
-				appointmentPurpose,
-			}) &&
-			!recordingNudgeShownRef.current
-		) {
-			recordingNudgeShownRef.current = true
-			setHighlightRecording(true)
-			recordingCheckboxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-			toast.message("Confirm whether you want this meeting recorded.")
 			return
 		}
 
@@ -625,7 +629,7 @@ export function PrincipalUploadDocumentForm({
 					onClick={
 						wizardStep === "request" && !isConsultation
 							? () => {
-									if (isValid) setWizardStep("signing")
+									advanceFromRequestStep()
 								}
 							: wizardStep === "signing"
 								? () => {

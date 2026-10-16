@@ -9,6 +9,7 @@ import {
 	adjustQuotedFeePhpForEdstCount,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	defaultSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -19,6 +20,7 @@ import {
 	resolveQuotedFeeAndEdst,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
+	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validateSessionSignerSlots,
@@ -56,10 +58,7 @@ import {
 	RenRecordingPreferenceCheckbox,
 	shouldNudgeRenRecordingPreference,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
-import {
-	defaultSessionSignerSlots,
-	SessionSignerRolesField,
-} from "@/features/appointments/components/session-signer-roles-field"
+import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -175,13 +174,24 @@ export function SendReviewQuoteDialog({
 			name: documentType.name,
 		}))
 		const configuredNames = new Set(configured.map(option => option.name))
-		return [
-			...configured,
-			...DOCUMENT_INSTRUMENT_OPTIONS.filter(option => !configuredNames.has(option.value)).map(
-				option => ({ ...option, name: option.value })
-			),
-		]
-	}, [documentTypesQ.data])
+		const builtIns = DOCUMENT_INSTRUMENT_OPTIONS.filter(
+			option => !configuredNames.has(option.value)
+		).map(option => ({ ...option, name: option.value }))
+		const knownValues = new Set([
+			...configured.map(option => option.value),
+			...builtIns.map(option => option.value),
+		])
+		const clientTypes = (request?.files ?? [])
+			.map(file => file.clientDocumentType ?? file.documentType)
+			.map(value => value?.trim())
+			.filter(
+				(value): value is string =>
+					typeof value === "string" && value.length > 0 && !knownValues.has(value)
+			)
+			.filter((value, index, values) => values.indexOf(value) === index)
+			.map(value => ({ value, label: value, name: value }))
+		return [...configured, ...builtIns, ...clientTypes]
+	}, [documentTypesQ.data, request?.files])
 	React.useEffect(() => {
 		if (!open || !request) return
 		const clientProposed = request.proposedSlots?.[0]?.trim()
@@ -194,16 +204,27 @@ export function SendReviewQuoteDialog({
 		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
 			request.files.map(f => {
+				const clientDocumentType = f.clientDocumentType ?? f.documentType
 				const configured = documentTypeOptions.find(
-					option => option.value === f.enpDocumentTypeId || option.name === f.documentType
+					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
 				)
 				const selection =
 					configured?.value ??
-					(documentTypeOptions.some(option => option.value === f.documentType)
-						? (f.documentType ?? "")
-						: f.documentType
+					(documentTypeOptions.some(option => option.value === clientDocumentType)
+						? (clientDocumentType ?? "")
+						: clientDocumentType
 							? DOCUMENT_INSTRUMENT_OTHER_VALUE
 							: "")
+				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
+				const signerCount = f.expectedSessionSignerCount ?? 2
+				const scheduledAt = seededAt ?? new Date().toISOString()
+				const sessionSignerSlots =
+					f.sessionSignerSlots && f.sessionSignerSlots.length > 0
+						? f.sessionSignerSlots
+						: sessionSignerSlotsFromRoles(
+								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
+								scheduledAt
+							)
 				return {
 					fileObjectId: f.fileObjectId,
 					label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -218,15 +239,12 @@ export function SendReviewQuoteDialog({
 								)
 							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, EDST_COUNT_DEFAULT)
 					),
-					documentType: f.documentType ?? configured?.name ?? "",
+					documentType: clientDocumentType ?? configured?.name ?? "",
 					documentTypeSelection: selection,
 					enpDocumentTypeId:
 						configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
-					signingMode: f.clientSigningMode ?? f.signingMode ?? "live",
-					sessionSignerSlots: defaultSessionSignerSlots(
-						f.clientSigningMode ?? f.signingMode ?? "live",
-						seededAt
-					),
+					signingMode,
+					sessionSignerSlots,
 					edstCount: EDST_COUNT_DEFAULT,
 					documentTypeConfirmed: false,
 					signingStatusConfirmed: false,
@@ -539,7 +557,7 @@ export function SendReviewQuoteDialog({
 		<>
 			<Dialog open={open} onOpenChange={onOpenChange}>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
 							<DialogTitle className="text-lg">Send quote</DialogTitle>
 							<DialogDescription className="leading-relaxed">
@@ -720,7 +738,7 @@ export function SendReviewQuoteDialog({
 													>
 														<div className="flex items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 																	Document {index + 1}
 																</p>
 																<p className="truncate text-sm font-medium" title={line.label}>
