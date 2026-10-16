@@ -1853,6 +1853,13 @@ export const enpProfiles = createTable(
 		weeklyAvailabilityJson: t
 			.jsonb("weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly hours for consultations (`"0"` Sunday … `"6"` Saturday → `HH:mm`).
+		 * Null = not saved yet; booking then uses `weeklyAvailabilityJson`.
+		 */
+		consultationWeeklyAvailabilityJson: t
+			.jsonb("consultation_weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
