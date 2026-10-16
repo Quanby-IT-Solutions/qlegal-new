@@ -762,11 +762,11 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 										<span
 											className={
 												step.done
-													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
+													? "shrink-0 font-semibold text-green-600 dark:text-green-400"
 													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
 											}
 										>
-											{step.done ? "Complete" : "Pending"}
+											{step.done ? "VERIFIED" : "Pending"}
 										</span>
 									</li>
 								))}
