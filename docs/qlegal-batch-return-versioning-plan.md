@@ -1,6 +1,6 @@
 # Send a DMS record's files to one QLegal entry and return per-file versions
 
-Status: implementation plan, not implemented. The agreed product behavior is that a
+Status: design plan. A polling-based implementation has been added locally in QLegal and DMS; migration, deployment, and database-backed staging validation remain pending. See [implementation and rollout](integrations/qlegal-batch-return-rollout.md). Metadata callbacks remain planned. The agreed product behavior is that a
 successfully notarized PDF becomes the **current source version of its own DMS file**.
 The original and every earlier version remain available. A record's metadata
 `version` counter is separate from these file version numbers.

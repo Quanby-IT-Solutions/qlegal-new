@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
@@ -123,6 +124,7 @@ import {
   emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
+import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
@@ -555,11 +557,36 @@ export class DocumentReviewRequestsService {
     return updated ?? row
   }
 
+  async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
+    const review = await this.getOne(ctx, id)
+    const matches = review.files.filter(file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId)
+    if (matches.length !== 1) throw new ORPCError("NOT_FOUND", { message: "Finalized result not found for this review" })
+    const result = matches[0]!.notarizedResult!
+    const bytes = await this.files.readStoredFileBuffer(fileId)
+    if (!bytes || bytes.length !== result.sizeBytes || createHash("sha256").update(bytes).digest("hex") !== result.checksumSha256) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Finalized result integrity check failed" })
+    return bytes
+  }
+
+  async getByDmsBatch(ctx: QlegalSessionContext | null, batchId: string) {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED")
+    const [row] = await db.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, batchId))).limit(1)
+    if (!row) throw new ORPCError("NOT_FOUND", { message: "DMS batch not found" })
+    return this.getOne(ctx, row.id)
+  }
+
   async create(
     ctx: QlegalSessionContext | null,
     input: CreateDocumentReviewRequest
   ): Promise<DocumentReviewRequest> {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    const submissionHash = input.dmsBatchId ? dmsSubmissionHash(input) : null
+    if (input.dmsBatchId) {
+      const [existing] = await db.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, input.dmsBatchId))).limit(1)
+      if (existing) {
+        if (existing.dmsSubmissionHash !== submissionHash) throw new ORPCError("CONFLICT", { message: "DMS batch ID was already used for different input" })
+        return this.getOne(ctx, existing.id)
+      }
+    }
     await assertNotarizeModuleEnabled()
 
     // Bootstrap a client profile if missing (mirrors appointments.create logic)
@@ -711,10 +738,13 @@ export class DocumentReviewRequestsService {
     })
 
     const now = new Date()
-    const [inserted] = await db
+    const creation = await db.transaction(async tx => {
+    const [inserted] = await tx
       .insert(documentReviewRequests)
       .values({
         clientUserId: ctx.userId,
+        dmsBatchId: input.dmsBatchId ?? null,
+        dmsSubmissionHash: submissionHash,
         enpUserId: targetEnpId,
         workspaceSubOrgId: ctx.activeSubOrgId ?? null,
         title: input.title.trim(),
@@ -748,27 +778,32 @@ export class DocumentReviewRequestsService {
         createdAt: now,
         updatedAt: now,
       })
+      .onConflictDoNothing()
       .returning()
 
     if (!inserted) {
-      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+      if (!input.dmsBatchId) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+      const [existing] = await tx.select().from(documentReviewRequests).where(and(eq(documentReviewRequests.clientUserId, ctx.userId), eq(documentReviewRequests.dmsBatchId, input.dmsBatchId))).limit(1)
+      if (!existing || existing.dmsSubmissionHash !== submissionHash) throw new ORPCError("CONFLICT", { message: "DMS batch ID was already used for different input" })
+      return { row: existing, created: false }
     }
 
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
       dmsReference: doc.dmsReference ?? null,
+      dmsMetadata: doc.dmsMetadata ?? null,
       displayName: doc.displayName?.trim() || null,
       documentType: doc.documentType?.trim() || null,
       sortOrder: index,
       createdAt: now,
     }))
     if (fileRows.length > 0) {
-      await db.insert(documentReviewRequestFiles).values(fileRows)
+      await tx.insert(documentReviewRequestFiles).values(fileRows)
     }
 
     if (selectedDocTypes.length) {
-      await db.insert(documentReviewRequestDocumentTypes).values(
+      await tx.insert(documentReviewRequestDocumentTypes).values(
         selectedDocTypes.map(t => ({
           reviewRequestId: inserted.id,
           enpDocumentTypeId: t.id,
@@ -777,6 +812,11 @@ export class DocumentReviewRequestsService {
         }))
       )
     }
+
+    return { row: inserted, created: true }
+    })
+    const inserted = creation.row
+    if (!creation.created) return this.getOne(ctx, inserted.id)
 
     if (targetEnpId) {
       this.events.emitToUser(targetEnpId, "document-review:pending", {
@@ -5082,6 +5122,7 @@ export class DocumentReviewRequestsService {
         .select({
           reviewRequestId: documentReviewRequestFiles.reviewRequestId,
           dmsReference: documentReviewRequestFiles.dmsReference,
+          dmsMetadata: documentReviewRequestFiles.dmsMetadata,
           fileObjectId: documentReviewRequestFiles.fileObjectId,
           displayName: documentReviewRequestFiles.displayName,
           documentType: documentReviewRequestFiles.documentType,
@@ -5108,6 +5149,18 @@ export class DocumentReviewRequestsService {
         )
       : []
 
+    const projectIdsForResults = [...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id)))]
+    const resultRows = projectIdsForResults.length ? await db.select({
+      projectId: quicksignProjects.id, status: quicksignProjects.status,
+      signingMode: quicksignProjects.signingMode, appointmentId: quicksignProjects.appointmentId,
+      completedAt: quicksignProjects.completedAt, resultFileId: fileObjects.id,
+      checksum: fileObjects.sha256, size: fileObjects.sizeBytes,
+      archivedAt: fileObjects.createdAt, enbStatus: appointments.enbSigningStatus, appointmentStatus: appointments.status,
+    }).from(quicksignProjects)
+      .innerJoin(fileObjects, and(eq(fileObjects.id, quicksignProjects.notarizedFileObjectId), isNull(fileObjects.deletedAt)))
+      .innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+      .where(inArray(quicksignProjects.id, projectIdsForResults)) : []
+    const resultsByProject = new Map(resultRows.map(row => [row.projectId, row]))
     const filesByRequest = new Map<string, DocumentReviewRequest["files"]>()
     const rawFilesByRequest = new Map<
       string,
@@ -5119,9 +5172,13 @@ export class DocumentReviewRequestsService {
         typeof f.sizeBytes === "number" && Number.isFinite(f.sizeBytes) && f.sizeBytes >= 0
           ? Math.floor(f.sizeBytes)
           : 0
+      const result = f.quicksignProjectId ? resultsByProject.get(f.quicksignProjectId) : null
+      const ready = result?.status === "completed" && result.appointmentId && result.size > 0 && /^[a-f0-9]{64}$/.test(result.checksum) && (result.signingMode !== "pre_signed" || result.enbStatus === "completed" || result.appointmentStatus === "ended")
       arr.push({
+        notarizedResult: { status: ready ? "completed" : "pending", fileId: ready ? result!.resultFileId : null, appointmentId: ready ? result!.appointmentId : null, checksumSha256: ready ? result!.checksum : null, sizeBytes: ready ? result!.size : null, completedAt: ready ? dateToIsoOrEpoch(result!.completedAt ?? result!.archivedAt) : null },
         fileObjectId: f.fileObjectId,
         dmsReference: f.dmsReference ?? null,
+        dmsMetadata: f.dmsMetadata ?? null,
         displayName: f.displayName ?? null,
         documentType: f.documentType?.trim() || null,
         mimeType: f.mime ?? "application/octet-stream",

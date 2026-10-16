@@ -114,8 +114,43 @@ export const DmsDocumentReferenceSchema = z
 	})
 	.strict()
 
+/** DMS-selected hints only; the ENP determines the final instrument and notarial act. */
+export const DmsDocumentMetadataSchema = z
+	.object({
+		category: z.string().trim().min(1).max(180),
+		subtype: z.string().trim().min(1).max(180),
+		notarialAct: z.string().trim().min(1).max(80),
+	})
+	.strict()
+
+export const DmsNotarizedResultSchema = z
+	.object({
+		status: z.enum(["pending", "completed"]),
+		completedAt: z.string().nullable(),
+		fileId: z.string().nullable(),
+		appointmentId: z.string().nullable(),
+		checksumSha256: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.nullable(),
+		sizeBytes: z.number().int().positive().nullable(),
+	})
+	.superRefine((value, ctx) => {
+		if (
+			value.status === "completed" &&
+			(!value.completedAt ||
+				!value.fileId ||
+				!value.appointmentId ||
+				!value.checksumSha256 ||
+				!value.sizeBytes)
+		)
+			ctx.addIssue({ code: "custom", message: "Completed results require all artifact fields" })
+	})
+
 export const DocumentReviewRequestFileSchema = z.object({
+	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
+	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -251,6 +286,7 @@ export const DocumentReviewRequestSchema = z.object({
 
 export const CreateDocumentReviewRequestSchema = z
 	.object({
+		dmsBatchId: z.string().uuid().optional(),
 		/** When omitted, the upload is posted to the open pool for any certified ENP to claim. */
 		enpId: z.string().min(1).optional(),
 		title: z.string().min(1).max(255),
@@ -276,6 +312,7 @@ export const CreateDocumentReviewRequestSchema = z
 				z.object({
 					fileObjectId: z.string().min(1),
 					dmsReference: DmsDocumentReferenceSchema.optional(),
+					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 					displayName: z.string().min(1).max(255).optional(),
 					/** Instrument / document type — set by the ENP when sending a quote. */
 					documentType: z.string().min(1).max(255).optional(),
@@ -299,6 +336,24 @@ export const CreateDocumentReviewRequestSchema = z
 		signerAdmissionMode: SignerAdmissionModeEnum.optional(),
 	})
 	.superRefine((value, ctx) => {
+		if (value.dmsBatchId) {
+			const refs = value.documents.map(doc => doc.dmsReference)
+			const documentIds = refs.map(ref => ref?.documentId)
+			const requestIds = refs.map(ref => ref?.requestId)
+			if (
+				refs.some(ref => !ref) ||
+				new Set(refs.map(ref => ref?.recordId)).size !== 1 ||
+				new Set(documentIds).size !== refs.length ||
+				new Set(requestIds).size !== refs.length ||
+				new Set(value.documents.map(doc => doc.fileObjectId)).size !== refs.length
+			)
+				ctx.addIssue({
+					code: "custom",
+					path: ["documents"],
+					message:
+						"A DMS batch requires distinct documents, request IDs and uploads from one record",
+				})
+		}
 		const purpose = value.appointmentPurpose ?? "notarization"
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
