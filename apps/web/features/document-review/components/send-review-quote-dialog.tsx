@@ -114,18 +114,25 @@ function ConfirmationTooltip({
 	children: React.ReactNode
 }) {
 	return (
-		<TooltipProvider delay={200}>
-			<Tooltip>
-				<TooltipTrigger
-					render={
-						<span className="inline-flex" title={message}>
-							{children}
-						</span>
-					}
-				/>
-				<TooltipContent>{message}</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
+		<>
+			{children}
+			<TooltipProvider delay={200}>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<span
+								aria-label="Why is this confirmation unavailable?"
+								className="text-muted-foreground inline-flex size-4 cursor-help items-center justify-center text-[11px]"
+								tabIndex={0}
+							>
+								?
+							</span>
+							}
+					/>
+					<TooltipContent>{message}</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		</>
 	)
 }
 
