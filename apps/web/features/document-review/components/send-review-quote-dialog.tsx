@@ -869,7 +869,7 @@ export function SendReviewQuoteDialog({
 																	Confirm the client&apos;s suggested type or change it before
 																	sending.
 																</p>
-																<label className="flex items-start gap-2 text-sm">
+										<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
 								disabled={sendQuote.isPending}
 																		message={
@@ -881,6 +881,7 @@ export function SendReviewQuoteDialog({
 																		}
 																	>
 																		<Checkbox
+													id={`rq-document-type-confirm-${line.fileObjectId}`}
 																			checked={line.documentTypeConfirmed}
 																			onCheckedChange={checked =>
 																				patchLine(line.fileObjectId, {
@@ -890,8 +891,13 @@ export function SendReviewQuoteDialog({
 																			disabled={sendQuote.isPending}
 																		/>
 																	</ConfirmationTooltip>
-																	<span>I confirm this is the correct document type.</span>
-																</label>
+											<Label
+												htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
+												className="cursor-pointer text-sm font-normal"
+											>
+												I confirm this is the correct document type.
+											</Label>
+										</div>
 															</div>
 															{!isConsultationQuote ? (
 																<div className="space-y-2">
@@ -976,7 +982,7 @@ export function SendReviewQuoteDialog({
 																	}
 																	disabled={sendQuote.isPending}
 																/>
-																<label className="flex items-start gap-2 text-sm">
+										<div className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
 								disabled={sendQuote.isPending}
 																		message={
@@ -986,6 +992,7 @@ export function SendReviewQuoteDialog({
 																		}
 																	>
 																		<Checkbox
+													id={`rq-signing-status-confirm-${line.fileObjectId}`}
 																			checked={line.signingStatusConfirmed}
 																			onCheckedChange={checked =>
 																				patchLine(line.fileObjectId, {
@@ -995,8 +1002,13 @@ export function SendReviewQuoteDialog({
 																			disabled={sendQuote.isPending}
 																		/>
 																	</ConfirmationTooltip>
-																	<span>I confirm this signing status is correct.</span>
-																</label>
+											<Label
+												htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
+												className="cursor-pointer text-sm font-normal"
+											>
+												I confirm this signing status is correct.
+											</Label>
+										</div>
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
 																	value={line.sessionSignerSlots}
