@@ -10,6 +10,7 @@ import {
   defaultSessionSignerRoles,
   DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
   DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+  expectedSessionSignerCountForDocumentSigning,
   isConsultationDurationMinutes,
   normalizeDocumentUploadLimitMb,
   normalizeEdstCount,
@@ -715,9 +716,7 @@ export class DocumentReviewRequestsService {
         expectedSessionSignerCount:
           input.expectedSessionSignerCount ??
           (input.documentSigningDetails
-            ? input.documentSigningDetails.mode === "pre_signed"
-              ? 1
-              : input.documentSigningDetails.parties.length + 1
+            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
             : 2),
         uploadLimitMb,
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
@@ -737,9 +736,7 @@ export class DocumentReviewRequestsService {
     const initialSignerCount =
       input.expectedSessionSignerCount ??
       (input.documentSigningDetails
-        ? input.documentSigningDetails.mode === "pre_signed"
-          ? 1
-          : input.documentSigningDetails.parties.length + 1
+        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
         : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
@@ -930,9 +927,7 @@ export class DocumentReviewRequestsService {
         expectedSessionSignerCount:
           input.expectedSessionSignerCount ??
           (input.documentSigningDetails
-            ? input.documentSigningDetails.mode === "pre_signed"
-              ? 1
-              : input.documentSigningDetails.parties.length + 1
+            ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
             : 2),
         quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
         quoteFeePhp: consultationQuote?.feePhp ?? null,
@@ -950,9 +945,7 @@ export class DocumentReviewRequestsService {
     const initialSignerCount =
       input.expectedSessionSignerCount ??
       (input.documentSigningDetails
-        ? input.documentSigningDetails.mode === "pre_signed"
-          ? 1
-          : input.documentSigningDetails.parties.length + 1
+        ? expectedSessionSignerCountForDocumentSigning(input.documentSigningDetails)
         : 2)
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
