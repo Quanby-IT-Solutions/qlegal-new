@@ -197,19 +197,41 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		)
 	})
 
-	it("only registers a guest the ENP has not given a mode yet", async () => {
+	it("does not let the client invite any guest", async () => {
 		arrange("client")
+
+		await expect(
+			service.saveSetup(ctxFor("client-1"), { appointmentId: "apt-1", guests: [witnessGuest()] })
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		expect(sessions.registerGuestAwaitingAppearance).not.toHaveBeenCalled()
+	})
+
+	it("lets the client change their own mode without touching invited guests", async () => {
+		arrange("client")
+		const { db } = jest.requireMock("@/common/database/database.client") as {
+			db: { update: jest.Mock }
+		}
+		db.update.mockReturnValue({
+			set: () => ({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "witness@example.com",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				updatedAt: new Date(),
+			},
+		])
 
 		await service.saveSetup(ctxFor("client-1"), {
 			appointmentId: "apt-1",
-			guests: [witnessGuest()],
+			clientAppearanceMode: "remote",
+			guests: [],
 		})
 
-		expect(sessions.registerGuestAwaitingAppearance).toHaveBeenCalledWith(
-			"room-1",
-			"client-1",
-			expect.objectContaining({ recipientEmail: "witness@example.com", intendedRole: "witness" })
-		)
+		expect(sessions.removeGuestInvite).not.toHaveBeenCalled()
 		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
 })

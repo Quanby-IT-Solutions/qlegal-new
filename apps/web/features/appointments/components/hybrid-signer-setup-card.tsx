@@ -167,16 +167,19 @@ export function HybridSignerSetupCard({
 		const payload: SaveHybridSignerSetupInput = {
 			appointmentId,
 			...(clientAppearanceMode ? { clientAppearanceMode } : {}),
-			guests: guests.map(row => ({
-				role: row.role,
-				email: row.email.trim(),
-				...(isEnpViewer && row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
-			})),
+			// Only the notary invites guests; the client's save changes just their own mode.
+			guests: isEnpViewer
+				? guests.map(row => ({
+						role: row.role,
+						email: row.email.trim(),
+						...(row.appearanceMode ? { appearanceMode: row.appearanceMode } : {}),
+					}))
+				: [],
 		}
 		try {
 			await saveMut.mutateAsync(payload)
 			toast.success(
-				guests.length > 0
+				isEnpViewer && guests.length > 0
 					? "Saved. REN signers were emailed their meeting link; IEN signers get their signing link once you finish plotting."
 					: "Signer setup saved."
 			)
@@ -194,7 +197,7 @@ export function HybridSignerSetupCard({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isEnpViewer
 						? "Ask each signer whether they will join by video (REN) or sign in person (IEN), then set it here. You always join by video. This locks once you finish plotting signatures."
-						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself, then add the other signers' emails. The notary will set IEN or REN for each of them."}
+						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself. Your notary invites the other signers and sets IEN or REN for each of them."}
 				</p>
 			</div>
 
@@ -226,6 +229,12 @@ export function HybridSignerSetupCard({
 										{isEnpViewer
 											? "Booking client — signs from their own account, no invite needed."
 											: "No invite needed — use this page."}
+									</p>
+								) : !isEnpViewer ? (
+									<p className="text-muted-foreground self-center text-xs">
+										{row.email
+											? `Invited by your notary: ${row.email}`
+											: "Your notary invites this signer."}
 									</p>
 								) : (
 									<div className="space-y-1">

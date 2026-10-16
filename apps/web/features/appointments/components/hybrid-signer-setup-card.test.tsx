@@ -43,18 +43,19 @@ describe("HybridSignerSetupCard", () => {
 		}
 	})
 
-	it("lets the client pick only their own mode and adds guest emails without modes", async () => {
+	it("lets the client change only their own mode and never invite guests", async () => {
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
+		expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
 		expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+		expect(screen.getByText("Your notary invites this signer.")).toBeInTheDocument()
 		await userEvent.selectOptions(screen.getByLabelText("You (principal) appearance"), "remote")
-		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
 		await userEvent.click(screen.getByRole("button", { name: "Save" }))
 
 		expect(mutateAsync).toHaveBeenCalledWith({
 			appointmentId: "apt_1",
 			clientAppearanceMode: "remote",
-			guests: [{ role: "witness", email: "witness@example.com" }],
+			guests: [],
 		})
 	})
 
@@ -126,7 +127,7 @@ describe("HybridSignerSetupCard", () => {
 	})
 
 	it("locks inputs once the session has started", () => {
-		setupData = { ...setupData, editable: false }
+		setupData = { ...setupData, viewerRole: "enp", editable: false }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
 		expect(screen.getByLabelText("Witness email")).toBeDisabled()
@@ -134,7 +135,7 @@ describe("HybridSignerSetupCard", () => {
 	})
 
 	it("explains the lock once the notary finished plotting", () => {
-		setupData = { ...setupData, editable: false, locked: true }
+		setupData = { ...setupData, viewerRole: "enp", editable: false, locked: true }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
 		expect(screen.getByLabelText("Witness email")).toBeDisabled()
