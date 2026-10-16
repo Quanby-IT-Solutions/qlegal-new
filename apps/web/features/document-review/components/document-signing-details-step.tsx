@@ -158,21 +158,40 @@ export function DocumentSigningDetailsStep({
 				<div className="space-y-4">
 					{normalized.parties.map((party, index) => (
 						<div key={party.partyIndex} className="space-y-4 rounded-md border p-4">
-							<div className="space-y-1.5">
-								<Label htmlFor={`upload-party-name-${index}`}>
-									{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
-								</Label>
-								<Input
-									id={`upload-party-name-${index}`}
-									value={party.name}
-									onChange={event => updateParty(index, { name: event.target.value })}
-									readOnly={index === 0}
-									disabled={disabled || index === 0}
-								/>
-								{index === 0 ? (
-									<p className="text-muted-foreground text-xs">
-										Fetched from your verified profile and cannot be edited here.
-									</p>
+							<div className="flex items-start justify-between gap-3">
+								<div className="space-y-1.5">
+									<Label htmlFor={`upload-party-name-${index}`}>
+										{index === 0 ? "Principal name" : `Additional party ${index + 1} name`}
+									</Label>
+									<Input
+										id={`upload-party-name-${index}`}
+										value={party.name}
+										onChange={event => updateParty(index, { name: event.target.value })}
+										readOnly={index === 0}
+										disabled={disabled || index === 0}
+									/>
+									{index === 0 ? (
+										<p className="text-muted-foreground text-xs">
+											Fetched from your verified profile and cannot be edited here.
+										</p>
+									) : null}
+								</div>
+								{index > 0 ? (
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										onClick={() =>
+											update({
+												...normalized,
+												parties: normalized.parties.filter((_, partyIndex) => partyIndex !== index),
+											})
+										}
+										disabled={disabled}
+										aria-label={`Remove additional party ${index + 1}`}
+									>
+										Remove
+									</Button>
 								) : null}
 							</div>
 							{normalized.mode === "pre_signed" ? (

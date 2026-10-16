@@ -9,6 +9,7 @@ import { toast } from "sonner"
 
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
+	expectedSessionSignerCountForDocumentSigning,
 	isConsultationDurationMinutes,
 	type ConsultationDurationMinutes,
 	type DocumentSigningDetails,
@@ -324,6 +325,9 @@ export function PrincipalUploadDocumentForm({
 				sessionMode,
 				signingMode: isConsultation ? "live" : documentSigningDetails.mode,
 				documentSigningDetails: isConsultation ? undefined : documentSigningDetails,
+				expectedSessionSignerCount: isConsultation
+					? undefined
+					: expectedSessionSignerCountForDocumentSigning(documentSigningDetails),
 				purposeOfNotarization: isConsultation
 					? undefined
 					: notarizationRequest.purposeOfNotarization.trim(),
