@@ -71,6 +71,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
+import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
 import {
   assertSameFirmOrIndependent,
   FIRM_OPEN_POOL_MESSAGE,
@@ -714,6 +715,14 @@ export class DocumentReviewRequestsService {
       return d.toISOString()
     })
 
+    if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
+      await assertConsultationSlotsOpen({
+        enpId: targetEnpId,
+        slots: proposedSlots,
+        durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+      })
+    }
+
     const now = new Date()
     const [inserted] = await db
       .insert(documentReviewRequests)
@@ -908,6 +917,14 @@ export class DocumentReviewRequestsService {
       }
       return d.toISOString()
     })
+
+    if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {
+      await assertConsultationSlotsOpen({
+        enpId,
+        slots: proposedSlots,
+        durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+      })
+    }
 
     const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
 
@@ -1790,6 +1807,15 @@ export class DocumentReviewRequestsService {
           })
         )
       })()
+    if (isConsultation) {
+      await assertConsultationSlotsOpen({
+        enpId: requireAssignedEnpUserId(row),
+        slots: quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+        durationMinutes: resolvedDurationMinutes,
+        excludeReviewId: row.id,
+        excludeAppointmentId: row.quoteAppointmentId ?? undefined,
+      })
+    }
     await this.googleCalendar.assertSlotsAvailable(
       requireAssignedEnpUserId(row),
       quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
@@ -2192,6 +2218,15 @@ export class DocumentReviewRequestsService {
         ? CONSULTATION_DEFAULT_DURATION_MINUTES
         : 60
     const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
+    if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+      await assertConsultationSlotsOpen({
+        enpId: enpUserId,
+        slots: [scheduledAt.toISOString()],
+        durationMinutes: quoteDurationMinutes,
+        excludeReviewId: row.id,
+        excludeAppointmentId: row.quoteAppointmentId ?? undefined,
+      })
+    }
     if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
       await this.googleCalendar.assertSlotsAvailable(
         enpUserId,

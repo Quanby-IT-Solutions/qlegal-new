@@ -167,6 +167,31 @@ export function effectiveAvailabilityForOpenSlots(
 	})
 }
 
+export type AvailabilityPurpose = "notarization" | "consultation"
+
+/**
+ * Notarization bookings read the notarization week (and any older per-date overrides).
+ * A saved consultation week replaces that for consultation bookings. Until it is saved,
+ * consultations keep using the notarization schedule.
+ */
+export function resolveOpenSlotSchedule(input: {
+	purpose: AvailabilityPurpose
+	openAvailabilityJson: unknown
+	weeklyAvailabilityJson: unknown
+	consultationWeeklyAvailabilityJson: unknown
+}): { openAvailabilityJson: unknown; weeklyAvailabilityJson: unknown } {
+	if (input.purpose === "consultation" && input.consultationWeeklyAvailabilityJson != null) {
+		return {
+			openAvailabilityJson: null,
+			weeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
+		}
+	}
+	return {
+		openAvailabilityJson: input.openAvailabilityJson,
+		weeklyAvailabilityJson: input.weeklyAvailabilityJson,
+	}
+}
+
 export function mergeAvailabilityMaps(
 	current: EnpOpenAvailabilityMap,
 	patch: EnpOpenAvailabilityMap

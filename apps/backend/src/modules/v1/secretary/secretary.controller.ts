@@ -152,4 +152,18 @@ export class SecretaryController {
 			return this.service.getReports(await requireEnpSecretary(req), input)
 		})
 	}
+
+	@Implement(v1.secretary.enpAvailability)
+	async enpAvailability(@Req() req: Request) {
+		return implement(v1.secretary.enpAvailability).handler(async ({ input }) => {
+			return this.service.getEnpAvailability(secretaryUserId(req), input)
+		})
+	}
+
+	@Implement(v1.secretary.updateEnpAvailability)
+	async updateEnpAvailability(@Req() req: Request) {
+		return implement(v1.secretary.updateEnpAvailability).handler(async ({ input }) => {
+			return this.service.updateEnpAvailability(secretaryUserId(req), input)
+		})
+	}
 }

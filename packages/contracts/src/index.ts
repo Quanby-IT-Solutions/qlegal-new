@@ -899,10 +899,12 @@ export type {
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_DURATION_STEP_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,
 	isConsultationDurationMinutes,
