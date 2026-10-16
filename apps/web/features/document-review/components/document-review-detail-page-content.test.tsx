@@ -144,6 +144,10 @@ vi.mock("./send-review-quote-dialog", () => ({
 		open ? <div role="dialog">Send quote dialog</div> : null,
 }))
 
+vi.mock("@/features/edst/components/edst-details-card", () => ({
+	EdstDetailsCard: () => null,
+}))
+
 vi.mock("./split-ren-child-meeting-actions", () => ({
 	SplitRenChildMeetingActions: ({ childAppointmentIds }: { childAppointmentIds: string[] }) => (
 		<div data-testid="split-ren-actions">
