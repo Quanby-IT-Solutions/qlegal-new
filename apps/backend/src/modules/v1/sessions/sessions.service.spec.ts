@@ -89,6 +89,8 @@ jest.mock("@repo/contracts", () => ({
 		}
 	),
 	canAccessRenSessionRecording: jest.fn().mockReturnValue(true),
+	nonEnpSessionSignerSlots: (slots: unknown[]) => slots,
+	areSignerSchedulesShared: () => true,
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -359,7 +361,9 @@ describe("SessionsService inviteSessionGuest", () => {
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
 		;(
 			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
-		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
+		).resolveGuestSlotScheduledAt = jest
+			.fn()
+			.mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-1",
@@ -424,7 +428,9 @@ describe("SessionsService inviteSessionGuest", () => {
 		).registerInvitedGuestForSignerList = jest.fn().mockResolvedValue(undefined)
 		;(
 			service as unknown as { resolveGuestSlotScheduledAt: jest.Mock }
-		).resolveGuestSlotScheduledAt = jest.fn().mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
+		).resolveGuestSlotScheduledAt = jest
+			.fn()
+			.mockResolvedValue(new Date("2030-01-01T00:00:00.000Z"))
 
 		const result = await service.inviteSessionGuest(ctx, {
 			appointmentId: "apt-hybrid",
@@ -437,6 +443,11 @@ describe("SessionsService inviteSessionGuest", () => {
 		expect(result.inviteKind).toBe("signing")
 		expect(result.joinMeetingUrl).toContain("/ien-sign")
 		expect(result.joinMeetingUrl).not.toContain("guest=")
+		// IEN signers use a fixed URL; minting would overwrite the room's shared meeting token.
+		expect(
+			(service as unknown as { mintGuestInviteToken: jest.Mock }).mintGuestInviteToken
+		).not.toHaveBeenCalled()
+		expect(result.guestInviteToken).toBe("")
 		expect(
 			(service as unknown as { buildHybridInPersonSigningInviteUrl: jest.Mock })
 				.buildHybridInPersonSigningInviteUrl
@@ -563,6 +574,112 @@ describe("SessionsService inviteSessionGuest", () => {
 			code: "BAD_REQUEST",
 			message: expect.stringContaining("confirmed"),
 		})
+	})
+})
+
+describe("SessionsService hybrid guest lobby check", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "guest-1",
+		sessionId: "session-1",
+		role: "client",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+
+	let service: SessionsService
+	let internals: {
+		verifyGuestInvite: jest.Mock
+		hasHybridInPersonInviteForUser: jest.Mock
+		hasMeetingInviteForUser: jest.Mock
+		loadLobbyAppointmentMeta: jest.Mock
+		hasSuccessfulHyperverge: jest.Mock
+		assertAppointmentLivenessOk: jest.Mock
+		loadDisplayName: jest.Mock
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+		internals = service as unknown as typeof internals
+		internals.verifyGuestInvite = jest.fn().mockResolvedValue("ok")
+		internals.hasHybridInPersonInviteForUser = jest.fn().mockResolvedValue(false)
+		internals.hasMeetingInviteForUser = jest.fn().mockResolvedValue(true)
+		internals.loadLobbyAppointmentMeta = jest.fn().mockResolvedValue({
+			appointmentTitle: "Hybrid",
+			enpName: "ENP",
+		})
+		internals.hasSuccessfulHyperverge = jest.fn().mockResolvedValue(true)
+		internals.assertAppointmentLivenessOk = jest.fn().mockResolvedValue({ ok: true })
+		internals.loadDisplayName = jest.fn().mockResolvedValue("Guest")
+	})
+
+	function mockHybridInSession() {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				status: "in_session",
+				sessionMode: "hybrid",
+				kind: "standard",
+				enpUserId: "enp-1",
+				clientUserId: "client-1",
+				scheduledAt: new Date("2030-01-01T00:00:00.000Z"),
+			},
+		])
+		mockSelectLimitOnce([
+			{ id: "room-1", livekitRoomName: "room", endedAt: null, guestInviteIntendedRole: "witness" },
+		])
+	}
+
+	it("refuses a guest with a valid room token once the ENP moved them to in-person", async () => {
+		mockHybridInSession()
+		internals.hasHybridInPersonInviteForUser.mockResolvedValue(true)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result).toEqual({ kind: "guest_invite_invalid" })
+		expect(internals.hasHybridInPersonInviteForUser).toHaveBeenCalledWith("room-1", "guest-1")
+	})
+
+	it("admits a remote hybrid guest holding the valid room token", async () => {
+		mockHybridInSession()
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "shared-token",
+		})
+
+		expect(result.kind).toBe("ok")
+		expect(internals.hasHybridInPersonInviteForUser).toHaveBeenCalledTimes(1)
+	})
+
+	it("still refuses an in-person guest whose older token no longer matches", async () => {
+		mockHybridInSession()
+		internals.verifyGuestInvite.mockResolvedValue("invalid")
+		internals.hasMeetingInviteForUser.mockResolvedValue(false)
+
+		const result = await service.lobbyCheck(ctx, {
+			appointmentId: "apt-1",
+			guestInviteToken: "old-token",
+		})
+
+		expect(result).toEqual({ kind: "guest_invite_invalid" })
 	})
 })
 

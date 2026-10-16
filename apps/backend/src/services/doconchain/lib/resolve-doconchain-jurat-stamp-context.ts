@@ -104,7 +104,7 @@ async function loadDocumentContext(args: {
 	fileObjectId: string
 	appointmentId: string | null
 }) {
-	const [apptDoc, reviewDoc, quicksign, edstReceipt] = await Promise.all([
+	const [apptDoc, reviewDoc, quicksign, apptEdstReceipt, reviewEdstReceipt] = await Promise.all([
 		args.appointmentId
 			? db
 					.select({
@@ -162,7 +162,25 @@ async function loadDocumentContext(args: {
 			.orderBy(desc(appointmentDocuments.edstPaidAt))
 			.limit(1)
 			.then(rows => rows[0]),
+		/** IEN uploads have no appointment row until signing; the receipt lives on the upload file. */
+		db
+			.select({
+				transactionNo: documentReviewRequestFiles.edstTransactionNo,
+				paidAt: documentReviewRequestFiles.edstPaidAt,
+				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.fileObjectId, args.fileObjectId),
+					isNotNull(documentReviewRequestFiles.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(documentReviewRequestFiles.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
 	])
+	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
 
 	const quicksignDocType = quicksign
 		? await db
