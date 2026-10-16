@@ -338,7 +338,7 @@ export function SendReviewQuoteDialog({
 				const next = { ...l, ...patch }
 				return {
 					...next,
-					...resetReviewerConfirmations(l, {
+					...resetReviewerConfirmations(next, {
 						documentTypeChanged: "documentTypeSelection" in patch || "documentType" in patch,
 						signingModeChanged: "signingMode" in patch,
 					}),
