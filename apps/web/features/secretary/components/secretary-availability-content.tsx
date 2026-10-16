@@ -43,9 +43,14 @@ export function SecretaryAvailabilityContent() {
 					disabled={enpsQ.isPending || enps.length === 0}
 				>
 					<SelectTrigger id="secretary-availability-enp" className="mt-2 w-full">
-						<SelectValue
-							placeholder={enpsQ.isPending ? "Loading ENPs…" : "No ENPs in this organization"}
-						/>
+						<SelectValue>
+							{(value: string | null) => {
+								if (!value) {
+									return enpsQ.isPending ? "Loading ENPs…" : "No ENPs in this organization"
+								}
+								return enps.find(enp => enp.id === value)?.name ?? value
+							}}
+						</SelectValue>
 					</SelectTrigger>
 					<SelectContent>
 						{enps.map(enp => (
