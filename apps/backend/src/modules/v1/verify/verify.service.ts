@@ -12,6 +12,7 @@ import { doconchainDevMockOnFailure, doconchainOrgEmailFallback } from "@/config
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import {
 	formatDcCommissionValidUntil,
+	formatDcRollDate,
 	formatEnpSealName,
 	normalizeDoconchainCommissionLookupId,
 } from "@/utils/build-doconchain-document-stamp"
@@ -540,6 +541,83 @@ export class VerifyService {
 			message,
 		}
 	}
+
+	/**
+	 * Public letterhead QR target. Returns the ENP photo and notarial credentials only.
+	 */
+	async lookupEnpPublicProfile(userId: string): Promise<VerifyEnpPublicProfileResult> {
+		const id = userId.trim()
+		const [row] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+				image: users.image,
+				rollNo: enpProfiles.rollNo,
+				rollDate: enpProfiles.rollDate,
+				npnCommissionNo: enpProfiles.npnCommissionNo,
+				commissionValidUntil: enpProfiles.commissionValidUntil,
+				scCommissionStatus: enpProfiles.scCommissionStatus,
+				certificateStatus: enpProfiles.certificateStatus,
+				ptrNo: enpProfiles.ptrNo,
+				ptrDate: enpProfiles.ptrDate,
+				ptrLocation: enpProfiles.ptrLocation,
+				ibpNo: enpProfiles.ibpNo,
+				ibpDate: enpProfiles.ibpDate,
+				ibpChapter: enpProfiles.ibpChapter,
+				mcleNo: enpProfiles.mcleNo,
+				mclePeriod: enpProfiles.mclePeriod,
+				mcleDate: enpProfiles.mcleDate,
+				ulasCompliance: enpProfiles.ulasCompliance,
+				notaryAddress: enpProfiles.notaryAddress,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, id))
+			.limit(1)
+
+		if (!row) {
+			return emptyEnpPublicProfile(
+				"Not found",
+				"No Electronic Notary Public matches this verification link."
+			)
+		}
+
+		const commissionRecordStatus = deriveEnpCommissionRecordStatus(row)
+		const commissionValidUntil = formatDcRollDate(row.commissionValidUntil) || null
+		const scStatus = present(row.scCommissionStatus)
+		const { headline, message } = describePublicEnpCommissionStatus({
+			commissionRecordStatus,
+			scCommissionStatus: scStatus,
+			commissionValidUntil,
+		})
+
+		return {
+			found: true,
+			enpName: formatEnpSealName(row),
+			avatarUrl: publicProfilePhotoUrl(row.image),
+			rollNo: present(row.rollNo),
+			rollDate: formatDcRollDate(row.rollDate) || null,
+			commissionNo: present(row.npnCommissionNo),
+			commissionValidUntil,
+			scCommissionStatus: scStatus,
+			commissionRecordStatus,
+			ptrNo: present(row.ptrNo),
+			ptrDate: formatDcRollDate(row.ptrDate) || null,
+			ptrLocation: present(row.ptrLocation),
+			ibpNo: present(row.ibpNo),
+			ibpDate: present(row.ibpDate),
+			ibpChapter: present(row.ibpChapter),
+			mcleNo: present(row.mcleNo),
+			mclePeriod: present(row.mclePeriod),
+			mcleDate: formatDcRollDate(row.mcleDate) || null,
+			ulasCompliance: present(row.ulasCompliance),
+			officeAddress: present(row.notaryAddress),
+			headline,
+			message,
+		}
+	}
 }
 
 function describePublicEnpCommissionStatus(input: {
@@ -577,5 +655,71 @@ function describePublicEnpCommissionStatus(input: {
 		message: input.commissionValidUntil
 			? `This ENP's commission validity ended on ${input.commissionValidUntil}.`
 			: "This ENP's commission validity has expired.",
+	}
+}
+
+export type VerifyEnpPublicProfileResult = {
+	found: boolean
+	enpName: string | null
+	avatarUrl: string | null
+	rollNo: string | null
+	rollDate: string | null
+	commissionNo: string | null
+	commissionValidUntil: string | null
+	scCommissionStatus: string | null
+	commissionRecordStatus: "active" | "expired" | "suspended" | null
+	ptrNo: string | null
+	ptrDate: string | null
+	ptrLocation: string | null
+	ibpNo: string | null
+	ibpDate: string | null
+	ibpChapter: string | null
+	mcleNo: string | null
+	mclePeriod: string | null
+	mcleDate: string | null
+	ulasCompliance: string | null
+	officeAddress: string | null
+	headline: string | null
+	message: string | null
+}
+
+function present(value: string | null | undefined): string | null {
+	const trimmed = value?.trim()
+	return trimmed ? trimmed : null
+}
+
+/** Only expose the public profile-photo route or an https URL. */
+function publicProfilePhotoUrl(image: string | null): string | null {
+	const value = present(image)
+	if (!value) return null
+	if (value.startsWith("/api/v1/profile-photos/")) return value
+	if (value.startsWith("https://")) return value
+	return null
+}
+
+function emptyEnpPublicProfile(headline: string, message: string): VerifyEnpPublicProfileResult {
+	return {
+		found: false,
+		enpName: null,
+		avatarUrl: null,
+		rollNo: null,
+		rollDate: null,
+		commissionNo: null,
+		commissionValidUntil: null,
+		scCommissionStatus: null,
+		commissionRecordStatus: null,
+		ptrNo: null,
+		ptrDate: null,
+		ptrLocation: null,
+		ibpNo: null,
+		ibpDate: null,
+		ibpChapter: null,
+		mcleNo: null,
+		mclePeriod: null,
+		mcleDate: null,
+		ulasCompliance: null,
+		officeAddress: null,
+		headline,
+		message,
 	}
 }

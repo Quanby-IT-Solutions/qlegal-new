@@ -205,11 +205,11 @@ async function loadDocumentContext(args: {
 		quicksignProjectId: quicksign?.id ?? null,
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
-			trimmed(apptDoc?.documentType) ||
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
-		notarizationType: apptDoc?.notarizationType ?? reviewDoc?.notarizationType ?? null,
+		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
 		edstReceipt: edstReceipt ?? null,
 	}
