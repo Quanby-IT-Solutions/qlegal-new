@@ -159,6 +159,7 @@ export function SendReviewQuoteDialog({
 	} | null>(null)
 	const [reviewTarget, setReviewTarget] = React.useState<EnpReviewDocumentTarget | null>(null)
 	const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false)
+	const initializedRequestRef = React.useRef<string | null>(null)
 
 	const actOptions = React.useMemo(
 		() => resolveEnpNotarialActOptions(profileQ.data?.directorySpecializations),
@@ -193,7 +194,12 @@ export function SendReviewQuoteDialog({
 		return [...configured, ...builtIns, ...clientTypes]
 	}, [documentTypesQ.data, request?.files])
 	React.useEffect(() => {
-		if (!open || !request) return
+		if (!open || !request) {
+			if (!open) initializedRequestRef.current = null
+			return
+		}
+		if (initializedRequestRef.current === request.id) return
+		initializedRequestRef.current = request.id
 		const clientProposed = request.proposedSlots?.[0]?.trim()
 		const seededAt =
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
@@ -219,7 +225,7 @@ export function SendReviewQuoteDialog({
 				const signerCount = f.expectedSessionSignerCount ?? 2
 				const scheduledAt = seededAt ?? new Date().toISOString()
 				const sessionSignerSlots =
-					f.sessionSignerSlots && f.sessionSignerSlots.length > 0
+					f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
 						? f.sessionSignerSlots
 						: sessionSignerSlotsFromRoles(
 								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
@@ -265,7 +271,26 @@ export function SendReviewQuoteDialog({
 		setSignerAdmissionMode(request.signerAdmissionMode ?? "shared_room")
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
-	}, [open, request, defaultAct, actRatesKey, documentTypeOptions])
+	}, [open, request, defaultAct, actRatesKey])
+
+	React.useEffect(() => {
+		if (!open || !request || !documentTypesQ.data?.length) return
+		setLines(current =>
+			current.map(line => {
+				const configured = documentTypeOptions.find(
+					option =>
+						option.name === line.documentType &&
+						documentTypesQ.data?.some(type => type.id === option.value)
+				)
+				if (!configured || line.documentTypeSelection === configured.value) return line
+				return {
+					...line,
+					documentTypeSelection: configured.value,
+					enpDocumentTypeId: configured.value,
+				}
+			})
+		)
+	}, [documentTypeOptions, documentTypesQ.data, open, request?.id])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
 		setLines(prev =>
@@ -812,7 +837,7 @@ export function SendReviewQuoteDialog({
 																				documentTypeConfirmed: checked === true,
 																			})
 																		}
-																		disabled={!line.documentType || sendQuote.isPending}
+																		disabled={sendQuote.isPending}
 																	/>
 																	<span>I confirm this is the correct document type.</span>
 																</label>
