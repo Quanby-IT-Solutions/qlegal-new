@@ -908,7 +908,7 @@ export {
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
-export { normalizeNotarialAttestationText } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
+// export { normalizeNotarialAttestationText } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
