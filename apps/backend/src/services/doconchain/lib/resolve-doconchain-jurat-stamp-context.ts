@@ -1,12 +1,7 @@
 import { Logger } from "@nestjs/common"
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
 
-import {
-	EDST_ATC_CODE,
-	EDST_HEADER,
-	edstInclusiveFeePhp,
-	normalizeEdstCount,
-} from "@repo/contracts"
+import { EDST_ATC_CODE, EDST_HEADER, edstInclusiveFeePhp, normalizeEdstCount } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -383,7 +378,9 @@ async function loadSignerIdentity(
 				email: candidate.email,
 				validIdType,
 				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,
-				idDateOfIssuance: evidence.issueYmd ? new Date(`${evidence.issueYmd}T12:00:00.000Z`) : null,
+				idDateOfIssuance: evidence.issueYmd
+					? new Date(`${evidence.issueYmd}T12:00:00.000Z`)
+					: null,
 				idPlaceOfIssuance: placeOfIssue,
 			}
 		})
@@ -405,16 +402,10 @@ async function resolveIdEvidence(
 		  }
 		| undefined,
 	kycLogs: HypervergeKycLogsService | undefined
-): Promise<{
-	ocr: Record<string, unknown> | null
-	idType: string | null
-	issueYmd: string | null
-}> {
+): Promise<{ ocr: Record<string, unknown> | null; idType: string | null; issueYmd: string | null }> {
 	const stored = flattenKycOcrJson(txn?.ocrJson)
 	let ocr = stored
-	let idType = formatGovernmentIdTypeLabel(
-		readHypervergeTransactionDocumentType(txn?.rawResponseJson)
-	)
+	let idType = formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson))
 
 	const hvTransactionId = trimmed(txn?.hvTransactionId)
 	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType

@@ -59,11 +59,7 @@ describe("billerooUpsertCompanies", () => {
 				)
 			)
 			.mockRejectedValueOnce(
-				new BillerooHttpError(
-					"Billeroo POST /voucher/company failed (405)",
-					405,
-					"Method Not Allowed"
-				)
+				new BillerooHttpError("Billeroo POST /voucher/company failed (405)", 405, "Method Not Allowed")
 			)
 
 		await expect(billerooUpsertCompanies([company])).rejects.toMatchObject({

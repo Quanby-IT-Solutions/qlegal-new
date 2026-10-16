@@ -111,7 +111,9 @@ export function NotaryProfileSheet({
 
 					{notary.legalSpecializations?.length ? (
 						<div className="space-y-2">
-							<h4 className="text-xs font-medium tracking-wide uppercase">Legal Specializations</h4>
+							<h4 className="text-xs font-medium tracking-wide uppercase">
+								Legal Specializations
+							</h4>
 							<div className="flex flex-wrap gap-1">
 								{notary.legalSpecializations.map(s => (
 									<Badge key={s} variant="outline" className="text-[10px] font-normal">

@@ -32,15 +32,7 @@ async function copyValue(value: string, label: string) {
 	}
 }
 
-function DetailRow({
-	label,
-	value,
-	copyable,
-}: {
-	label: string
-	value: string
-	copyable?: boolean
-}) {
+function DetailRow({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) {
 	return (
 		<div className="flex items-center justify-between gap-3 px-3 py-2">
 			<dt className="text-muted-foreground">{label}</dt>

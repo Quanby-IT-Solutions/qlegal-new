@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { NOTARIAL_ACT_RATE_MAX_PHP, type Appointment, type NotarialActRates } from "@repo/contracts"
+import {
+	NOTARIAL_ACT_RATE_MAX_PHP,
+	type Appointment,
+	type NotarialActRates,
+} from "@repo/contracts"
 
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"

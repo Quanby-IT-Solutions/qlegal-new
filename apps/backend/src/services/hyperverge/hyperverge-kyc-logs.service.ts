@@ -291,8 +291,7 @@ export class HypervergeKycLogsService {
 		}
 		const stored = usableSnapshot(state.snapshot?.modules, opts)
 		if (stored) {
-			if (opts.storeAsDefault && logsHaveDetailedKycPayload(stored))
-				cacheLogs(transactionId, stored)
+			if (opts.storeAsDefault && logsHaveDetailedKycPayload(stored)) cacheLogs(transactionId, stored)
 			return stored
 		}
 		if (state.linkKycModulesAbsent) return this.fetchKycLogs(transactionId, opts, state)
@@ -404,9 +403,7 @@ export class HypervergeKycLogsService {
 			}
 			throw error
 		}
-		this.logger.log(
-			`HV_RESULTS_CALL endpoint=${source} via=kyc_logs transactionId=${transactionId}`
-		)
+		this.logger.log(`HV_RESULTS_CALL endpoint=${source} via=kyc_logs transactionId=${transactionId}`)
 
 		const idvBase = hypervergeResultsApiBase()
 		const idvFallback = hypervergeResultsFallbackBase()

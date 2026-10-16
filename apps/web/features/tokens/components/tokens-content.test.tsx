@@ -48,9 +48,7 @@ vi.mock("@/core/hooks/use-auto-tlpe-payment-link", () => ({
 		return { paymentUrl: null, linkReady: false, preparing: false, checkoutError: null }
 	},
 }))
-vi.mock("@/core/hooks/use-refetch-on-payment-return", () => ({
-	useRefetchOnPaymentReturn: () => {},
-}))
+vi.mock("@/core/hooks/use-refetch-on-payment-return", () => ({ useRefetchOnPaymentReturn: () => {} }))
 vi.mock("@/services/ws/ws-client", () => ({ subscribeQlegalEvent: () => () => {} }))
 vi.mock("@/features/appointments/components/meeting/meeting-payment-panel", () => ({
 	MeetingPaymentLinkDisplay: () => null,

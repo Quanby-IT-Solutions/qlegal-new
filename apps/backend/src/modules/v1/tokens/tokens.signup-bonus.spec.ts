@@ -21,9 +21,7 @@ describe("TokensService Profile KYC / signup bonus invariants", () => {
 		expect(method).toMatch(
 			/if \(await this\.isPostpaidEnp\(userId\)\) \{\s*return this\.forfeitSignupBonusForPostpaid\(/
 		)
-		expect(method.indexOf("isPostpaidEnp")).toBeLessThan(
-			method.indexOf("atomicCreditTokenWalletAgainstDebt")
-		)
+		expect(method.indexOf("isPostpaidEnp")).toBeLessThan(method.indexOf("atomicCreditTokenWalletAgainstDebt"))
 		expect(source).toMatch(/entryType: "signup_bonus_forfeit"/)
 	})
 

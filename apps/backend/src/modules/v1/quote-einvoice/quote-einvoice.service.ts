@@ -20,12 +20,12 @@ import {
 	type EnsuredQuoteBillerooCompany,
 } from "@/services/billeroo/billeroo.service"
 import { EsnappedApiError } from "@/services/esnapped/esnapped-errors"
-import {
-	safeEsnappedPaymentUrl,
-	type EsnappedCreateInvoiceRequest,
-	type EsnappedInvoice,
-	type EsnappedInvoiceStatus,
+import type {
+	EsnappedCreateInvoiceRequest,
+	EsnappedInvoice,
+	EsnappedInvoiceStatus,
 } from "@/services/esnapped/esnapped-invoices"
+import { safeEsnappedPaymentUrl } from "@/services/esnapped/esnapped-invoices"
 import {
 	applyEsnappedCreditToItems,
 	buildEsnappedBilling,

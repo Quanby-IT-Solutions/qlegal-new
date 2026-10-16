@@ -1,8 +1,8 @@
+import { env } from "@/env"
 import {
 	readUploadErrorMessage,
 	validateQuotePaymentProofFile,
 } from "@/features/appointments/lib/upload-quote-payment-proof"
-import { env } from "@/env"
 
 /** Uploads the ENP's proof of a bank transfer to Quanby for a Qredit purchase. */
 export async function uploadQreditPurchaseProof(

@@ -1,11 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
 
-import {
-	clientTokenWallets,
-	enpProfiles,
-	postpaidStatements,
-	type PostpaidStatementStatus,
-} from "@repo/db/schema"
+import { clientTokenWallets, enpProfiles, postpaidStatements } from "@repo/db/schema"
+import type { PostpaidStatementStatus } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import {
@@ -39,8 +35,7 @@ export function computePostpaidHeadroom(input: {
 }): PostpaidHeadroom {
 	const creditLimitTokens = Math.max(0, Math.floor(input.limit))
 	const outstandingTokens =
-		Math.max(0, Math.floor(input.unbilled)) +
-		Math.max(0, Math.floor(input.outstandingStatementTokens))
+		Math.max(0, Math.floor(input.unbilled)) + Math.max(0, Math.floor(input.outstandingStatementTokens))
 	const remainingTokens = Math.max(0, creditLimitTokens - outstandingTokens)
 	return {
 		creditLimitTokens,
@@ -153,9 +148,6 @@ export async function loadPostpaidWalletStatus(
 	}
 }
 
-export async function isPostpaidActive(
-	userId: string,
-	workspaceSubOrgId: string
-): Promise<boolean> {
+export async function isPostpaidActive(userId: string, workspaceSubOrgId: string): Promise<boolean> {
 	return (await loadPostpaidWalletStatus(userId, workspaceSubOrgId)).active
 }

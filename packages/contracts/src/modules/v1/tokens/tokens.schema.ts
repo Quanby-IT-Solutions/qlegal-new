@@ -356,9 +356,7 @@ export type OpenExternalTokenPurchase = z.infer<typeof OpenExternalTokenPurchase
 export type SubmitExternalTokenPurchaseProofInput = z.infer<
 	typeof SubmitExternalTokenPurchaseProofInputSchema
 >
-export type RejectExternalTokenPurchaseInput = z.infer<
-	typeof RejectExternalTokenPurchaseInputSchema
->
+export type RejectExternalTokenPurchaseInput = z.infer<typeof RejectExternalTokenPurchaseInputSchema>
 export type ExternalTokenPurchaseProofUrl = z.infer<typeof ExternalTokenPurchaseProofUrlSchema>
 export type AdminExternalTokenPurchaseFilter = z.infer<typeof AdminExternalTokenPurchaseFilterEnum>
 export type AdminListExternalTokenPurchasesInput = z.infer<

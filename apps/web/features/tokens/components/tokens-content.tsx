@@ -94,11 +94,7 @@ const DEFAULT_PURCHASE_PHP = 500
 
 const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
 	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
-	{
-		value: "external",
-		label: "Bank transfer to Quanby",
-		hint: "BDO / UnionBank, confirmed by Quanby",
-	},
+	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
 ]
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
@@ -1011,8 +1007,8 @@ export function TokensContent({
 										{status?.billerooInvoiceReference ? (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
 												{formatQreditsLabel(status.tokensToCredit ?? tokensFromPhp(amountPhp))} are
-												pending approval. They&apos;ll be added to your balance once approves the
-												vouchers.
+												pending approval. They&apos;ll be added to your balance once
+											    approves the vouchers.
 											</p>
 										) : (
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
@@ -1049,8 +1045,8 @@ export function TokensContent({
 								{!purchaseConfirmed && !awaitingBillerooEmail && !linkReady ? (
 									<div className="space-y-2">
 										<p className="text-muted-foreground text-xs leading-relaxed">
-											Confirming creates a Billeroo invoice and emails it to you. Open that email to
-											pay — Qredits credit after Billeroo confirms payment.
+											Confirming creates a Billeroo invoice and emails it to you. Open that email
+											to pay — Qredits credit after Billeroo confirms payment.
 										</p>
 										<Button
 											type="button"
@@ -1086,19 +1082,22 @@ export function TokensContent({
 										<AlertDescription>
 											<p className="text-muted-foreground text-left text-xs leading-relaxed">
 												We sent a Billeroo purchase request
-												{billerooInvoiceReference ? ` (${billerooInvoiceReference})` : ""}. Check
+												{billerooInvoiceReference
+													? ` (${billerooInvoiceReference})`
+													: ""}
+												. Check
 												{billerooPaymentEmail ? (
 													<>
 														{" "}
-														<span className="text-foreground font-medium">
+														<span className="font-medium text-foreground">
 															{billerooPaymentEmail}
 														</span>
 													</>
 												) : (
 													" your email"
 												)}{" "}
-												to complete payment. Your Qredits will appear here once Billeroo confirms
-												generation.
+												to complete payment. Your Qredits will appear here once Billeroo
+												confirms generation.
 											</p>
 										</AlertDescription>
 									</Alert>

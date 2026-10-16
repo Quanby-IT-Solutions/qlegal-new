@@ -487,9 +487,7 @@ export async function uploadEnbToSupremeCourt(args: {
 	pdfBytes: Buffer
 }): Promise<ScEnbUploadResult> {
 	if (!Number.isInteger(args.notarialBookNumber) || args.notarialBookNumber <= 0) {
-		throw new Error(
-			`ENB notarialBookNumber must be a positive integer (got ${args.notarialBookNumber})`
-		)
+		throw new Error(`ENB notarialBookNumber must be a positive integer (got ${args.notarialBookNumber})`)
 	}
 
 	let resp: Record<string, unknown>
@@ -509,10 +507,7 @@ export async function uploadEnbToSupremeCourt(args: {
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
 		if (msg.includes("SC API 409")) {
-			return {
-				status: "already_exists",
-				detail: msg.replace(/^SC API 409 on \/enb\/upload:\s*/, ""),
-			}
+			return { status: "already_exists", detail: msg.replace(/^SC API 409 on \/enb\/upload:\s*/, "") }
 		}
 		throw e
 	}
@@ -521,9 +516,7 @@ export async function uploadEnbToSupremeCourt(args: {
 	const s3Key = typeof resp.s3Key === "string" ? resp.s3Key : ""
 	const documentId = typeof resp.documentId === "string" ? resp.documentId : ""
 	if (!uploadUrl) {
-		throw new Error(
-			`SC /enb/upload response missing uploadUrl: ${JSON.stringify(resp).slice(0, 200)}`
-		)
+		throw new Error(`SC /enb/upload response missing uploadUrl: ${JSON.stringify(resp).slice(0, 200)}`)
 	}
 
 	const putRes = await scFetchWithBackoff(uploadUrl, () => ({

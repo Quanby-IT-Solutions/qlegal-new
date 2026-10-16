@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
 import { env } from "@/env"
+import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any

@@ -604,11 +604,7 @@ export class TokensService {
 					reason: "signup_bonus_forfeit",
 				})
 			}
-			return {
-				credited: false,
-				availableTokens: result.availableTokens,
-				tokenDebt: result.tokenDebt,
-			}
+			return { credited: false, availableTokens: result.availableTokens, tokenDebt: result.tokenDebt }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("client_token_ledger_signup_bonus_forfeit_uidx") || msg.includes("unique")) {
@@ -1855,9 +1851,7 @@ export class TokensService {
 						debitedFromBalance: applied.debitedFromBalance,
 						tokenDebtAfter: applied.tokenDebt,
 						bonusTokensUsed: plan.fromBonus,
-						...(plan.postpaid
-							? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-							: {}),
+						...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 						...billerooRedeemLedgerMetadata(redeem),
 					},
 					createdAt: now,
@@ -3646,10 +3640,7 @@ export class TokensService {
 		}
 	}
 
-	private async loadWalletBuckets(
-		userId: string,
-		workspaceSubOrgId: string
-	): Promise<WalletBuckets> {
+	private async loadWalletBuckets(userId: string, workspaceSubOrgId: string): Promise<WalletBuckets> {
 		return this.loadWalletBucketsTx(db, userId, workspaceSubOrgId)
 	}
 

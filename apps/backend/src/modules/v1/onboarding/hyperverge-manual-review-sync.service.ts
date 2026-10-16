@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+import { randomUUID } from "node:crypto"
 import { and, eq, isNull } from "drizzle-orm"
 
 import { auditEvents, hypervergeTransactions } from "@repo/db/schema"
@@ -98,8 +98,7 @@ export class HypervergeManualReviewSyncService {
 		if (isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))) {
 			throw new ORPCError("BAD_REQUEST", { message: "Liveness checks are not reviewed here" })
 		}
-		const awaitingReview =
-			txn.status === "needs_review" || hvManualDecisionReady(txn.rawResponseJson)
+		const awaitingReview = txn.status === "needs_review" || hvManualDecisionReady(txn.rawResponseJson)
 		const repairArtifacts = !awaitingReview && kycArtifactsMissing(txn)
 		if (!awaitingReview && !repairArtifacts) {
 			throw new ORPCError("BAD_REQUEST", {

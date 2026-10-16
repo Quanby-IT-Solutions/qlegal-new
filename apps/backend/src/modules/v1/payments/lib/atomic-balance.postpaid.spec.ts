@@ -1,9 +1,3 @@
-import {
-	atomicApplyPostpaidDebit,
-	atomicMoveUnbilledToStatement,
-	splitPostpaidDebit,
-} from "./atomic-balance"
-
 const mockDefaultLimit = jest.fn(async () => 1000)
 const mockUnpaidStatementTokens = jest.fn(async () => 0)
 
@@ -15,6 +9,12 @@ jest.mock("@/modules/v1/postpaid/lib/postpaid-status", () => ({
 	...jest.requireActual("@/modules/v1/postpaid/lib/postpaid-status"),
 	loadUnpaidStatementTokens: () => mockUnpaidStatementTokens(),
 }))
+
+import {
+	atomicApplyPostpaidDebit,
+	atomicMoveUnbilledToStatement,
+	splitPostpaidDebit,
+} from "./atomic-balance"
 
 function walletTx(row: Record<string, number> | undefined) {
 	const updates: Record<string, unknown>[] = []
@@ -69,11 +69,7 @@ describe("splitPostpaidDebit", () => {
 
 describe("atomicApplyPostpaidDebit", () => {
 	it("debits the balance bonus-first and adds the remainder to unbilled usage", async () => {
-		const { tx, updates } = walletTx({
-			availableTokens: 2,
-			tokenDebt: 0,
-			postpaidUnbilledTokens: 5,
-		})
+		const { tx, updates } = walletTx({ availableTokens: 2, tokenDebt: 0, postpaidUnbilledTokens: 5 })
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",
@@ -86,11 +82,7 @@ describe("atomicApplyPostpaidDebit", () => {
 	})
 
 	it("leaves bonus/purchased buckets alone when nothing comes from the balance", async () => {
-		const { tx, updates } = walletTx({
-			availableTokens: 0,
-			tokenDebt: 0,
-			postpaidUnbilledTokens: 0,
-		})
+		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 0 })
 		await atomicApplyPostpaidDebit(tx, { userId: "enp-1", workspaceSubOrgId: "ws-1", tokens: 3 })
 		expect(updates[0]).toMatchObject({ availableTokens: 0, postpaidUnbilledTokens: 3 })
 		expect(updates[0]).not.toHaveProperty("bonusTokens")
@@ -124,11 +116,7 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 	it("posts a spend that fits inside the remaining headroom", async () => {
 		mockDefaultLimit.mockResolvedValue(10)
 		mockUnpaidStatementTokens.mockResolvedValue(4)
-		const { tx, updates } = walletTx({
-			availableTokens: 1,
-			tokenDebt: 0,
-			postpaidUnbilledTokens: 2,
-		})
+		const { tx, updates } = walletTx({ availableTokens: 1, tokenDebt: 0, postpaidUnbilledTokens: 2 })
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",
@@ -142,11 +130,7 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 	it("returns null without writing when the unbilled part passes the limit", async () => {
 		mockDefaultLimit.mockResolvedValue(10)
 		mockUnpaidStatementTokens.mockResolvedValue(4)
-		const { tx, updates } = walletTx({
-			availableTokens: 0,
-			tokenDebt: 0,
-			postpaidUnbilledTokens: 2,
-		})
+		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 2 })
 		await expect(
 			atomicApplyPostpaidDebit(tx, {
 				userId: "enp-1",
@@ -178,11 +162,7 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 
 	it("still posts past the limit without enforceLimit (end-of-session charges)", async () => {
 		mockDefaultLimit.mockResolvedValue(1)
-		const { tx, updates } = walletTx({
-			availableTokens: 0,
-			tokenDebt: 0,
-			postpaidUnbilledTokens: 5,
-		})
+		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 5 })
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",

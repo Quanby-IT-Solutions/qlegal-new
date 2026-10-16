@@ -76,10 +76,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 }
 
 const navGroups = [
-	{
-		label: "Workspace",
-		hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"],
-	},
+	{ label: "Workspace", hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"] },
 	{
 		label: "Records",
 		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],

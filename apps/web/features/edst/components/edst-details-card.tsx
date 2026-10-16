@@ -158,16 +158,8 @@ function EdstReceiptForm({
 
 			{editable ? (
 				<div className="flex justify-end">
-					<Button
-						type="button"
-						onClick={() => void save()}
-						disabled={!canSave || updateMut.isPending}
-					>
-						{updateMut.isPending
-							? "Saving..."
-							: saved
-								? "Update eDST details"
-								: "Save eDST details"}
+					<Button type="button" onClick={() => void save()} disabled={!canSave || updateMut.isPending}>
+						{updateMut.isPending ? "Saving..." : saved ? "Update eDST details" : "Save eDST details"}
 					</Button>
 				</div>
 			) : null}

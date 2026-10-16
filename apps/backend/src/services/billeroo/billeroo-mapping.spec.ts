@@ -129,7 +129,9 @@ describe("billeroo-mapping", () => {
 
 	it("builds alphanumeric merchant reference from payment intent id", () => {
 		const id = "a140db89-9272-4081-91eb-c13a3f06f46f"
-		expect(billerooMerchantReferenceFromIntentId(id)).toBe("QLA140DB899272408191EBC13A3F06F46F")
+		expect(billerooMerchantReferenceFromIntentId(id)).toBe(
+			"QLA140DB899272408191EBC13A3F06F46F"
+		)
 	})
 
 	it("detects Billeroo generate-credit intents", () => {

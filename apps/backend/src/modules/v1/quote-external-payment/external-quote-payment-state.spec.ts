@@ -17,10 +17,7 @@ const DETAILS = {
 }
 const NOW = new Date("2026-10-13T08:00:00.000Z")
 
-function makeIntent(
-	overrides: Record<string, unknown> = {},
-	metadata: Record<string, unknown> = {}
-) {
+function makeIntent(overrides: Record<string, unknown> = {}, metadata: Record<string, unknown> = {}) {
 	return {
 		id: "intent-1",
 		provider: "external",
@@ -140,7 +137,9 @@ describe("applyProofRejection", () => {
 	})
 
 	it("refuses when no proof is under review", () => {
-		expect(() => applyProofRejection(makeIntent(), "reason", NOW)).toThrow(/no submitted proof/)
+		expect(() => applyProofRejection(makeIntent(), "reason", NOW)).toThrow(
+			/no submitted proof/
+		)
 	})
 })
 
@@ -151,13 +150,17 @@ describe("assertCanConfirmExternalPayment", () => {
 	})
 
 	it("refuses before the client submits proof", () => {
-		expect(() => assertCanConfirmExternalPayment(makeIntent())).toThrow(/has not submitted proof/)
+		expect(() => assertCanConfirmExternalPayment(makeIntent())).toThrow(
+			/has not submitted proof/
+		)
 	})
 })
 
 describe("sameExternalDetails", () => {
 	it("ignores surrounding whitespace", () => {
-		expect(sameExternalDetails(DETAILS, { ...DETAILS, accountName: " Juan Dela Cruz " })).toBe(true)
+		expect(
+			sameExternalDetails(DETAILS, { ...DETAILS, accountName: " Juan Dela Cruz " })
+		).toBe(true)
 	})
 
 	it("detects a changed account number", () => {

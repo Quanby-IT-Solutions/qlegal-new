@@ -105,6 +105,7 @@ export type BillerooPurchaseRequestResponseData = z.infer<
 	typeof BillerooPurchaseRequestResponseDataSchema
 >
 
+
 /** Uppercase, no ambiguous characters (0/O, 1/I). */
 export const QREDIT_VOUCHER_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 export const QREDIT_VOUCHER_CODE_LENGTH = 6

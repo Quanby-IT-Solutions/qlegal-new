@@ -94,8 +94,10 @@ export function QuoteAvailabilitySlotsFields({
 			const selected = list.querySelector<HTMLElement>("[data-selected='true']")
 			const firstOpen = list.querySelector<HTMLElement>("button[data-time]:not(:disabled)")
 			const firstOpenTime = firstOpen?.dataset.time ?? DEFAULT_SCROLL_TIME
-			const scrollTime = firstOpenTime > DEFAULT_SCROLL_TIME ? firstOpenTime : DEFAULT_SCROLL_TIME
-			const target = selected ?? list.querySelector<HTMLElement>(`[data-time='${scrollTime}']`)
+			const scrollTime =
+				firstOpenTime > DEFAULT_SCROLL_TIME ? firstOpenTime : DEFAULT_SCROLL_TIME
+			const target =
+				selected ?? list.querySelector<HTMLElement>(`[data-time='${scrollTime}']`)
 			const viewport = list.closest<HTMLElement>("[data-slot='scroll-area-viewport']")
 			if (!target || !viewport) return
 			viewport.scrollTop +=

@@ -28,7 +28,9 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		return node
 	})
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-		Promise.resolve().then(result).then(resolve, reject)
+		Promise.resolve()
+			.then(result)
+			.then(resolve, reject)
 	return node
 }
 
@@ -122,7 +124,9 @@ const input = {
 	],
 	quoteProposedSlots: [],
 	paymentChannel: "altpaynet" as const,
-	lineItems: [{ fileObjectId: "file-1", notarizationType: "jurat", feePhp: 500, edstCount: 1 }],
+	lineItems: [
+		{ fileObjectId: "file-1", notarizationType: "jurat", feePhp: 500, edstCount: 1 },
+	],
 }
 
 function makeService() {

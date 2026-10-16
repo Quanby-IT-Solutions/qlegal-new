@@ -21,10 +21,10 @@ import {
 } from "drizzle-orm"
 
 import {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
 	CLIENT_CANCEL_REASON_OPTIONS,
-	CONSULTATION_BOOKING_HOLD_MINUTES,
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
@@ -57,7 +57,6 @@ import {
 	type DeclineBookingQuote,
 	type DirectorySearchInput,
 	type EnpDocumentTypeOverview,
-	type ExternalQuotePaymentProofUrl,
 	type FinalizeSecretaryCancellationInput,
 	type GetMyEnpAvailabilityInput,
 	type GetMyEnpAvailabilityResult,
@@ -70,14 +69,15 @@ import {
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type NotaryDirectoryEntry,
-	type RejectExternalQuotePayment,
 	type RescheduleIenSignerSlots,
 	type RescheduleRenSignerSlots,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
+	type ExternalQuotePaymentProofUrl,
+	type RejectExternalQuotePayment,
+	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
-	type SubmitExternalQuotePayment,
 	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
@@ -205,7 +205,6 @@ import {
 	listAppointmentEdstDocuments,
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
-import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
@@ -213,9 +212,9 @@ import {
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
+import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectorySearchWhereClause,
@@ -228,6 +227,7 @@ import {
 	resolveOpenSlotSchedule,
 	toDateKeyInTimeZone,
 } from "./lib/enp-availability"
+import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
 import {
 	readEnpAvailabilityRecord,
 	writeEnpAvailabilityRecord,

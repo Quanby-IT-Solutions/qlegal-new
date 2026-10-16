@@ -164,10 +164,7 @@ describe("LobbyLocationBlocker", () => {
 		await userEvent.click(await screen.findByRole("button", { name: /try again/i }))
 
 		await waitFor(() => {
-			expect(mockUseGeolocation).toHaveBeenLastCalledWith(
-				expect.objectContaining({ cycle: 1 }),
-				true
-			)
+			expect(mockUseGeolocation).toHaveBeenLastCalledWith(expect.objectContaining({ cycle: 1 }), true)
 		})
 	})
 

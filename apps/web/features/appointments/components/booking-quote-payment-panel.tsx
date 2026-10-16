@@ -132,7 +132,9 @@ export function BookingQuotePaymentPanel({
 	}, [appointmentId, onPaid, paid, queryClient, status])
 
 	if (!status && !statusQ.isError) {
-		return <EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
+		return (
+			<EinvoicePaymentStatus einvoice={null} amountDuePhp={expectedAmountDuePhp} checking />
+		)
 	}
 	if (statusQ.isError) {
 		return (

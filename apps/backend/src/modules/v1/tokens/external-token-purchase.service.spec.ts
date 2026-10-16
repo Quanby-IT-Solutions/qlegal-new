@@ -34,16 +34,8 @@ function chain(result: () => unknown, onArg?: (v: Row) => void) {
 
 const fakeDb = {
 	select: () => chain(() => selectResults.shift() ?? []),
-	update: () =>
-		chain(
-			() => undefined,
-			v => updates.push(v)
-		),
-	insert: () =>
-		chain(
-			() => undefined,
-			v => inserts.push(v)
-		),
+	update: () => chain(() => undefined, v => updates.push(v)),
+	insert: () => chain(() => undefined, v => inserts.push(v)),
 	transaction: async (fn: (t: unknown) => unknown) => fn(fakeDb),
 }
 
@@ -82,12 +74,7 @@ function intent(overrides: Row = {}, metadata: Row = {}): Row {
 		status: "processing",
 		purpose: "token_purchase",
 		provider: "external",
-		metadata: {
-			tokensToCredit: 10,
-			workspaceSubOrgId: "ws-1",
-			proofFileObjectId: "file-1",
-			...metadata,
-		},
+		metadata: { tokensToCredit: 10, workspaceSubOrgId: "ws-1", proofFileObjectId: "file-1", ...metadata },
 		paidAt: null,
 		createdAt: NOW,
 		updatedAt: NOW,
@@ -186,10 +173,7 @@ describe("ExternalTokenPurchaseService.submitProof", () => {
 
 	it("moves the ENP's pending purchase to processing", async () => {
 		const { svc } = makeReviewService()
-		selectResults.push(
-			[{ id: "file-1" }],
-			[intent({ status: "pending" }, { proofFileObjectId: null })]
-		)
+		selectResults.push([{ id: "file-1" }], [intent({ status: "pending" }, { proofFileObjectId: null })])
 		returningRow = intent()
 
 		await svc.submitProof(ENP_CTX, {
@@ -199,10 +183,7 @@ describe("ExternalTokenPurchaseService.submitProof", () => {
 		})
 
 		expect(updates[0]).toMatchObject({ status: "processing" })
-		expect(updates[0]?.metadata).toMatchObject({
-			proofFileObjectId: "file-1",
-			referenceNo: "REF-9",
-		})
+		expect(updates[0]?.metadata).toMatchObject({ proofFileObjectId: "file-1", referenceNo: "REF-9" })
 	})
 
 	it("hides other ENPs' purchases", async () => {
@@ -224,10 +205,7 @@ describe("ExternalTokenPurchaseService.getProofUrl", () => {
 		const { svc, files } = makeReviewService()
 		selectResults.push([intent({ userId: "enp-2" })], [{ mime: "image/png" }])
 
-		const result = await svc.getProofUrl(
-			{ userId: "admin-1", role: "super_admin" } as never,
-			"pi-1"
-		)
+		const result = await svc.getProofUrl({ userId: "admin-1", role: "super_admin" } as never, "pi-1")
 
 		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300)
 		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
@@ -312,7 +290,9 @@ describe("TokensService external purchases", () => {
 		})
 		selectResults.push([])
 
-		const result = await svc.creditFromSucceededPurchase(intent({ status: "succeeded" }) as never)
+		const result = await svc.creditFromSucceededPurchase(
+			intent({ status: "succeeded" }) as never
+		)
 
 		expect(creditPending).not.toHaveBeenCalled()
 		expect(creditAgainstDebt).toHaveBeenCalledWith(
@@ -327,7 +307,9 @@ describe("TokensService external purchases", () => {
 		const { svc } = makeTokensService()
 		selectResults.push([{ id: "ledger-1" }])
 
-		const result = await svc.creditFromSucceededPurchase(intent({ status: "succeeded" }) as never)
+		const result = await svc.creditFromSucceededPurchase(
+			intent({ status: "succeeded" }) as never
+		)
 
 		expect(creditAgainstDebt).not.toHaveBeenCalled()
 		expect(result.credited).toBe(false)

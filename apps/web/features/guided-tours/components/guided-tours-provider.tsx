@@ -11,7 +11,6 @@ import {
 	prepareTourStep,
 	scrollTourTargetIntoView,
 } from "@/features/guided-tours/lib/advance-tour-step"
-import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import {
 	resetEnpApplyDemo,
 	resetEnpDemo,
@@ -20,6 +19,7 @@ import {
 	resetRenSessionDemo,
 	resetSessionDemo,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,

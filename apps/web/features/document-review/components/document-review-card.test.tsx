@@ -179,26 +179,22 @@ describe("DocumentReviewCard", () => {
 	})
 
 	it("offers the notary Decline rather than Reject on a pending request", () => {
-		render(<DocumentReviewCard request={request({ status: "pending" })} isEnp onReject={vi.fn()} />)
+		render(
+			<DocumentReviewCard request={request({ status: "pending" })} isEnp onReject={vi.fn()} />
+		)
 
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument()
 	})
 
 	it("colours Awaiting review orange and Approved green", () => {
-		const { unmount } = render(
-			<DocumentReviewCard request={request({ status: "pending" })} isEnp />
-		)
+		const { unmount } = render(<DocumentReviewCard request={request({ status: "pending" })} isEnp />)
 		expect(screen.getByText("Awaiting review").className).toContain("bg-orange-500")
 		unmount()
 
 		render(
 			<DocumentReviewCard
-				request={request({
-					status: "approved",
-					approvedPath: "quicksign",
-					sessionMode: "in_person",
-				})}
+				request={request({ status: "approved", approvedPath: "quicksign", sessionMode: "in_person" })}
 				isEnp
 			/>
 		)

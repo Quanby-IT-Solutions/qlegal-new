@@ -174,9 +174,7 @@ export function EnpTemplateManager() {
 					)
 					return
 				}
-				toast.success(
-					`Uploaded ${selectedTemplate.title}. Open it from Legal Templates to fill in.`
-				)
+				toast.success(`Uploaded ${selectedTemplate.title}. Open it from Legal Templates to fill in.`)
 			} else {
 				toast.success(
 					`Uploaded ${selectedTemplate.title}. PDF templates are stored only and cannot be filled in.`

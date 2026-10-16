@@ -149,9 +149,7 @@ export class BillerooService {
 		// Quote e-invoices are issued by e-Snapped; the Billeroo company code is only a reference,
 		// so a failed Billeroo upsert must not block sending the quote.
 		const company = firmSubOrgId
-			? await this.ensureFirmCompany(enpUserId, firmSubOrgId, buyer, {
-					tolerateUpsertFailure: true,
-				})
+			? await this.ensureFirmCompany(enpUserId, firmSubOrgId, buyer, { tolerateUpsertFailure: true })
 			: await this.ensureEnpCompany(enpUserId, buyer, { tolerateUpsertFailure: true })
 		return {
 			...company,

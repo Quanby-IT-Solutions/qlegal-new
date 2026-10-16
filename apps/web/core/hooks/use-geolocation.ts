@@ -116,7 +116,10 @@ export function useGeolocation(
 				setBestPosition(current =>
 					!current || fresh.coords.accuracy < current.coords.accuracy ? fresh : current
 				)
-				if (targetAccuracyMeters !== undefined && fresh.coords.accuracy <= targetAccuracyMeters) {
+				if (
+					targetAccuracyMeters !== undefined &&
+					fresh.coords.accuracy <= targetAccuracyMeters
+				) {
 					clearTimeoutRef()
 				}
 				setError(null)

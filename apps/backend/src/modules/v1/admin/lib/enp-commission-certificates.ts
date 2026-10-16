@@ -131,7 +131,10 @@ export async function rejectEnpCommissionCertificate(
 			updatedAt: now,
 		})
 		.where(
-			and(eq(enpProfiles.userId, userId), eq(enpProfiles.commissionCertificateStatus, "pending"))
+			and(
+				eq(enpProfiles.userId, userId),
+				eq(enpProfiles.commissionCertificateStatus, "pending")
+			)
 		)
 		.returning({ userId: enpProfiles.userId })
 	if (!updated) {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,

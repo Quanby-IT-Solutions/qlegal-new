@@ -30,8 +30,8 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
-import { BillerooService } from "@/services/billeroo/billeroo.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { BillerooService } from "@/services/billeroo/billeroo.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -493,9 +493,7 @@ export class SubOrgTokensService {
 		}
 	}
 
-	async listRestockPaymentBrands(
-		ctx: QlegalSessionContext | null
-	): Promise<SubOrgRestockPaymentBrands> {
+	async listRestockPaymentBrands(ctx: QlegalSessionContext | null): Promise<SubOrgRestockPaymentBrands> {
 		this.requireTenantSubOrgId(ctx)
 
 		if (this.billeroo.isConfigured()) {

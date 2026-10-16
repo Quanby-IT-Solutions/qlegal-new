@@ -204,10 +204,7 @@ describe("HypervergeManualReviewSyncService", () => {
 
 	it("fetches missing ID images for an approved case with one Link KYC read", async () => {
 		mockTxn({ status: "success", idImageFileId: null, ocrJson: null })
-		getKycLogs.mockResolvedValue({
-			status: "success",
-			result: { applicationStatus: "auto_approved" },
-		})
+		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
 		jest.mocked(syncKycArtifactsFromHyperverge).mockResolvedValue({ synced: true })
 
 		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
@@ -232,10 +229,7 @@ describe("HypervergeManualReviewSyncService", () => {
 
 	it("reports when HyperVerge has no ID images for an approved case", async () => {
 		mockTxn({ status: "success", idImageFileId: null, ocrJson: null })
-		getKycLogs.mockResolvedValue({
-			status: "success",
-			result: { applicationStatus: "auto_approved" },
-		})
+		getKycLogs.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
 		jest.mocked(syncKycArtifactsFromHyperverge).mockResolvedValue({ synced: false })
 
 		await expect(service.syncFromHyperverge("txn-1", "admin-1")).resolves.toEqual({
@@ -263,16 +257,12 @@ describe("kycArtifactsMissing", () => {
 
 	it("flags approved onboarding KYC without saved ID images or OCR", () => {
 		expect(kycArtifactsMissing(base)).toBe(true)
-		expect(kycArtifactsMissing({ ...base, idImageFileId: "f", ocrJson: { modules: [] } })).toBe(
-			false
-		)
+		expect(kycArtifactsMissing({ ...base, idImageFileId: "f", ocrJson: { modules: [] } })).toBe(false)
 	})
 
 	it("ignores undecided, liveness and not-found transactions", () => {
 		expect(kycArtifactsMissing({ ...base, status: "needs_review" })).toBe(false)
-		expect(kycArtifactsMissing({ ...base, rawResponseJson: { workflowKind: "liveness" } })).toBe(
-			false
-		)
+		expect(kycArtifactsMissing({ ...base, rawResponseJson: { workflowKind: "liveness" } })).toBe(false)
 		expect(
 			kycArtifactsMissing({
 				...base,

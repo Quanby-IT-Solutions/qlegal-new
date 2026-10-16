@@ -46,9 +46,7 @@ export const UpdateAppointmentDocumentEdstSchema = z.object({
 })
 
 export type AppointmentEdstDocument = z.infer<typeof AppointmentEdstDocumentSchema>
-export type AppointmentEdstDocumentsResponse = z.infer<
-	typeof AppointmentEdstDocumentsResponseSchema
->
+export type AppointmentEdstDocumentsResponse = z.infer<typeof AppointmentEdstDocumentsResponseSchema>
 export type UpdateAppointmentDocumentEdst = z.infer<typeof UpdateAppointmentDocumentEdstSchema>
 
 export function normalizeEdstCount(value: unknown): number {

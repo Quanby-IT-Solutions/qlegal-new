@@ -68,9 +68,7 @@ describe("DoconchainAdapterService.createSubOrganization", () => {
 			.spyOn(service as never, "getParentOrgAccessToken" as never)
 			.mockResolvedValueOnce("revoked-token" as never)
 			.mockResolvedValueOnce("fresh-token" as never)
-		jest
-			.spyOn(service as never, "clearTokenCacheForEmail" as never)
-			.mockResolvedValue(undefined as never)
+		jest.spyOn(service as never, "clearTokenCacheForEmail" as never).mockResolvedValue(undefined as never)
 		const fetchMock = jest
 			.fn()
 			.mockResolvedValueOnce({

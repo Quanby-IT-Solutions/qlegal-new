@@ -17,11 +17,11 @@ import {
 	formatTime12Text,
 	joinDateTimeLocal,
 	joinTime12,
+	type Meridiem,
 	normalizeTime12Text,
 	parseTime12Text,
 	splitDateTimeLocal,
 	splitTime12,
-	type Meridiem,
 } from "@/core/lib/date-time-parts"
 import { cn } from "@/core/lib/utils"
 
@@ -210,7 +210,10 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 					setText(next)
 					emit(next, meridiem)
 				}}
-				className={cn("bg-background tabular-nums", compact ? "h-8 w-16 text-xs" : "h-9 w-20")}
+				className={cn(
+					"bg-background tabular-nums",
+					compact ? "h-8 w-16 text-xs" : "h-9 w-20"
+				)}
 			/>
 			<NativeSelect
 				value={meridiem}

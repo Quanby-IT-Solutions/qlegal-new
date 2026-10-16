@@ -217,9 +217,7 @@ export function useUpdateSecretaryEnpAvailabilityMutation(enpUserId: string) {
 			}) as Promise<GetMyEnpAvailabilityResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.secretary.enpAvailability.key() })
-			await queryClient.invalidateQueries({
-				queryKey: ["appointments", "enp-open-slots", enpUserId],
-			})
+			await queryClient.invalidateQueries({ queryKey: ["appointments", "enp-open-slots", enpUserId] })
 		},
 	})
 }

@@ -45,7 +45,9 @@ export function sessionQreditShortfall(
 
 /** Postpaid ENPs are never short: the shortfall is billed on their next statement. */
 export function hasInsufficientSessionQredits(
-	preview: { totalTokens: number; availableTokens: number; postpaidActive?: boolean } | undefined
+	preview:
+		| { totalTokens: number; availableTokens: number; postpaidActive?: boolean }
+		| undefined
 ): boolean {
 	if (preview?.postpaidActive) return false
 	return sessionQreditShortfall(preview) > 0

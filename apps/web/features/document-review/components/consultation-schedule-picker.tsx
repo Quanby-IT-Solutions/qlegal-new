@@ -137,8 +137,8 @@ export function ConsultationSchedulePicker({
 				<div className="min-w-0">
 					<h3 className="text-sm font-semibold tracking-tight">When should we meet?</h3>
 					<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
-						Pick your preferred date and time (Philippine time). Booking holds 1 hour, so the time
-						it ends cannot be booked. The lawyer confirms it with their quote.
+						Pick your preferred date and time (Philippine time). Booking holds 1 hour, so the time it
+						ends cannot be booked. The lawyer confirms it with their quote.
 					</p>
 				</div>
 			</div>

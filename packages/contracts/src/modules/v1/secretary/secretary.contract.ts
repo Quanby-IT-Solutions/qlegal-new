@@ -1,10 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import {
-	AppointmentSchema,
-	GetMyEnpAvailabilityResultSchema,
-} from "../appointments/appointments.schema.js"
+import { AppointmentSchema, GetMyEnpAvailabilityResultSchema } from "../appointments/appointments.schema.js"
 import {
 	CreateSecretaryDocumentReviewInputSchema,
 	CreateSecretaryReassignmentProposalInputSchema,
@@ -183,8 +180,7 @@ export const secretaryContract = {
 		.route({
 			method: "GET",
 			path: "/secretary/enp-availability",
-			summary:
-				"Read notarization and consultation hours for an ENP in the secretary sub-organization",
+			summary: "Read notarization and consultation hours for an ENP in the secretary sub-organization",
 			tags: ["Secretary"],
 		})
 		.input(SecretaryEnpAvailabilityInputSchema)
@@ -194,8 +190,7 @@ export const secretaryContract = {
 		.route({
 			method: "PUT",
 			path: "/secretary/enp-availability",
-			summary:
-				"Save notarization or consultation hours for an ENP in the secretary sub-organization",
+			summary: "Save notarization or consultation hours for an ENP in the secretary sub-organization",
 			tags: ["Secretary"],
 		})
 		.input(SecretaryUpdateEnpAvailabilitySchema)

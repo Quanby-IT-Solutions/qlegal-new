@@ -120,8 +120,8 @@ function InviteSentPanel({
 				<div className="space-y-1">
 					<CardTitle className="text-base">Invite sent to {result.email}</CardTitle>
 					<p className="text-muted-foreground text-sm">
-						{result.name} becomes a {SECRETARY_KIND_COPY[result.kind].label} after signing up with
-						this email, either with a password or with Google. The invite expires in 7 days.
+						{result.name} becomes a {SECRETARY_KIND_COPY[result.kind].label} after signing up
+						with this email, either with a password or with Google. The invite expires in 7 days.
 					</p>
 				</div>
 				<Button variant="ghost" size="sm" onClick={onDismiss}>

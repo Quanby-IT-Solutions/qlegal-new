@@ -20,8 +20,8 @@ function RecordingsDescription({ isEnp }: { isEnp: boolean }) {
 	return (
 		<div className="space-y-3">
 			<p>
-				Each REN appointment may include continuous video and screen-sharing recording, which is
-				automatically saved when the ENP ends the session.
+				Each REN appointment may include continuous video and screen-sharing recording, which
+				is automatically saved when the ENP ends the session.
 			</p>
 			<p>
 				{isEnp ? (

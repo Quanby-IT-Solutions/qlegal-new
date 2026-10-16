@@ -316,15 +316,13 @@ describe("uploadEnbToSupremeCourt", () => {
 	it("reports 409 as already_exists instead of throwing", async () => {
 		global.fetch = jest.fn(async () =>
 			jsonResponse(409, {
-				detail:
-					"ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
+				detail: "ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
 			})
 		) as unknown as typeof fetch
 
 		await expect(uploadEnbToSupremeCourt(args)).resolves.toEqual({
 			status: "already_exists",
-			detail:
-				"ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
+			detail: "ENB already exists for NFN-2026-00001 / NPN-2026-00074 / Year 2026 / Month 10 / Book 10",
 		})
 	})
 

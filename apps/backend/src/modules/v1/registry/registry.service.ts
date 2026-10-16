@@ -40,8 +40,8 @@ import {
 	type CtcComplianceForm,
 	type DecideEnbAccessRequest,
 	type EnbAccessRequest,
-	type EnbEntryLookupResult,
 	type EnpLedgerSignature,
+	type EnbEntryLookupResult,
 	type EnpMonthlyActCount,
 	type EnpRegistryStats,
 	type FinalizeSessionDraftInput,
@@ -89,12 +89,12 @@ import {
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
-import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
+import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
 	getSupremeCourtAccessToken,
 	isCompleteScAddress,
@@ -114,12 +114,15 @@ import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	billerooRedeemLedgerMetadata,
+	TokensService,
+} from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
-import { billerooRedeemLedgerMetadata, TokensService } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import {
@@ -1656,10 +1659,7 @@ export class RegistryService {
 		}
 	}
 
-	async saveLedgerSignature(
-		enpUserId: string,
-		imageData: string | null
-	): Promise<EnpLedgerSignature> {
+	async saveLedgerSignature(enpUserId: string, imageData: string | null): Promise<EnpLedgerSignature> {
 		const now = new Date()
 		const [row] = await db
 			.update(enpProfiles)
@@ -1704,9 +1704,7 @@ export class RegistryService {
 				)
 				.returning({ id: registryActs.id })
 			if (repaired.length > 0) {
-				this.log.log(
-					`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`
-				)
+				this.log.log(`Restored ${repaired.length} ended-session act(s) to completed for ENP ${enpUserId}`)
 			}
 		} catch (e) {
 			this.log.warn(`Ended-session act repair skipped: ${e instanceof Error ? e.message : e}`)
@@ -3363,9 +3361,7 @@ export class RegistryService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`
-			)
+			this.log.warn(`SC ENB upload failed enp=${enpUserId} book=${bookYearKey}: ${msg.slice(0, 300)}`)
 			return {
 				...base,
 				status: "failed",
@@ -3374,8 +3370,7 @@ export class RegistryService {
 			}
 		}
 
-		const envLabel =
-			supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
+		const envLabel = supremeCourtEnvironment() === "production" ? "Supreme Court" : "Supreme Court (staging)"
 		if (result.status === "already_exists") {
 			this.log.log(`SC ENB already on file enp=${enpUserId} book=${bookYearKey}: ${result.detail}`)
 			return {

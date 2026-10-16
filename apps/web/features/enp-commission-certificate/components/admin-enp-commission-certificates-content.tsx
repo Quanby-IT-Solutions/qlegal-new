@@ -123,8 +123,8 @@ export function AdminEnpCommissionCertificatesContent() {
 					<div className="space-y-1.5">
 						<CardTitle>Commission certificates</CardTitle>
 						<CardDescription>
-							Approving a certificate marks the applicant&apos;s course complete, so they skip
-							QLearn and become an ENP right away.
+							Approving a certificate marks the applicant&apos;s course complete, so they skip QLearn
+							and become an ENP right away.
 						</CardDescription>
 					</div>
 					<Tabs value={filter} onValueChange={value => setFilter(value as StatusFilter)}>

@@ -169,7 +169,10 @@ export function FullPageSocialAuth({
 	)
 
 	return (
-		<AuthBrandShell formWidth={isLogin ? "narrow" : "wide"} contentVariant="card">
+		<AuthBrandShell
+			formWidth={isLogin ? "narrow" : "wide"}
+			contentVariant="card"
+		>
 			<AuthColumnHeading
 				headingKey={isLogin ? "login" : "register"}
 				title={dialogTitle}

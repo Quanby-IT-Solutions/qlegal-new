@@ -40,7 +40,8 @@ export async function readEnpAvailabilityRecord(input: {
 	const weekly = normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
 	const consultationWeekly = normalizeWeeklyAvailability(enp.consultationWeeklyAvailabilityJson)
 	const configured =
-		weekly !== null || (enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
+		weekly !== null ||
+		(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
 	const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
 
 	return {

@@ -78,6 +78,7 @@ export function ExternalPaymentReviewCard({
 		typeof status.amountDuePhp === "number" ? status.amountDuePhp : (status.totalFeePhp ?? 0)
 	const busy = confirm.isPending || reject.isPending
 
+
 	function handleConfirm() {
 		confirm.mutate(
 			{ id: appointmentId },
@@ -141,7 +142,12 @@ export function ExternalPaymentReviewCard({
 						Check that the amount arrived in your account before confirming.
 					</p>
 					<div className="flex flex-wrap gap-2">
-						<Button type="button" variant="outline" size="sm" onClick={() => setProofOpen(true)}>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => setProofOpen(true)}
+						>
 							View proof
 						</Button>
 						<Button type="button" size="sm" onClick={handleConfirm} disabled={busy}>

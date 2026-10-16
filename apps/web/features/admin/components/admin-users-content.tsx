@@ -75,14 +75,14 @@ import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
 	usePromoteUserToEnpMutation,
+	useSetUserAccountTierMutation,
+	useSetUserKycBypassMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
 	useRevokeCertificateMutation,
 	useSetComplianceAccessMutation,
 	useSetEnpScCommissionStatusMutation,
-	useSetUserAccountTierMutation,
 	useSetUserEmailMfaMutation,
-	useSetUserKycBypassMutation,
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -1703,9 +1703,7 @@ function AdminUserActionsMenu({
 										closeDialog()
 									})
 									.catch((err: unknown) => {
-										toast.error(
-											err instanceof Error ? err.message : "Could not update account type"
-										)
+										toast.error(err instanceof Error ? err.message : "Could not update account type")
 									})
 							}}
 						>

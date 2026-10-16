@@ -6,8 +6,8 @@ import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { EventsModule } from "../events/events.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { PostpaidOverdueCron } from "./postpaid-overdue.cron"
-import { PostpaidStatementCron } from "./postpaid-statement.cron"
 import { PostpaidController } from "./postpaid.controller"
+import { PostpaidStatementCron } from "./postpaid-statement.cron"
 import { PostpaidService } from "./postpaid.service"
 
 @Module({

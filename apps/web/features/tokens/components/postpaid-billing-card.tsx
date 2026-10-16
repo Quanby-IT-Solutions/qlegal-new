@@ -61,8 +61,8 @@ export function PostpaidBillingCard({ compact = false }: { compact?: boolean }) 
 					<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} />
 					<AlertTitle>Postpaid billing paused</AlertTitle>
 					<AlertDescription>
-						A statement is past due, so new spends need Qredits in your balance. Paying the Billeroo
-						invoice restores postpaid billing automatically.
+						A statement is past due, so new spends need Qredits in your balance. Paying the
+						Billeroo invoice restores postpaid billing automatically.
 					</AlertDescription>
 				</Alert>
 			) : summary.active && limit.level === "reached" ? (

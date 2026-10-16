@@ -48,12 +48,7 @@ function paidExternalStatus(hasProof = true): MeetingPaymentStatus {
 }
 
 function exportInput(hasProof = true): SessionChargesExportInput {
-	const input = buildSessionChargesExportInput(
-		"appt-1",
-		"Deed of sale",
-		[],
-		paidExternalStatus(hasProof)
-	)
+	const input = buildSessionChargesExportInput("appt-1", "Deed of sale", [], paidExternalStatus(hasProof))
 	if (!input) throw new Error("expected a receipt input")
 	return input
 }
@@ -99,14 +94,9 @@ describe("external quote payment receipts", () => {
 	})
 
 	it("fetches the proof bytes from the backend stream with credentials", async () => {
-		const fetchMock = vi
-			.fn()
-			.mockResolvedValue(
-				new Response(TINY_PNG, {
-					status: 200,
-					headers: { "content-type": "image/png; charset=binary" },
-				})
-			)
+		const fetchMock = vi.fn().mockResolvedValue(
+			new Response(TINY_PNG, { status: 200, headers: { "content-type": "image/png; charset=binary" } })
+		)
 		vi.stubGlobal("fetch", fetchMock)
 
 		const proof = await fetchQuotePaymentProof("appt-1")

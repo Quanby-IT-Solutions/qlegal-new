@@ -58,11 +58,7 @@ function externalStatus(hasProof: boolean): MeetingPaymentStatus {
 
 async function openReceipt() {
 	render(
-		<AppointmentPaymentReceiptDisclosure
-			appointmentId="appt-1"
-			appointmentTitle="Deed of sale"
-			status="ended"
-		/>
+		<AppointmentPaymentReceiptDisclosure appointmentId="appt-1" appointmentTitle="Deed of sale" status="ended" />
 	)
 	await userEvent.click(screen.getByRole("button", { name: "Open payment receipt" }))
 }
