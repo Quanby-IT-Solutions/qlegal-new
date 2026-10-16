@@ -105,7 +105,17 @@ export const DocumentReviewInitiatedByEnum = z.enum(["client", "enp"])
 
 export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPathEnum>
 
+/** DMS correlation metadata, never authorization to modify a DMS record. */
+export const DmsDocumentReferenceSchema = z
+	.object({
+		recordId: z.string().trim().min(1).max(200),
+		documentId: z.string().trim().min(1).max(200),
+		requestId: z.string().uuid(),
+	})
+	.strict()
+
 export const DocumentReviewRequestFileSchema = z.object({
+	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -265,6 +275,7 @@ export const CreateDocumentReviewRequestSchema = z
 			.array(
 				z.object({
 					fileObjectId: z.string().min(1),
+					dmsReference: DmsDocumentReferenceSchema.optional(),
 					displayName: z.string().min(1).max(255).optional(),
 					/** Instrument / document type — set by the ENP when sending a quote. */
 					documentType: z.string().min(1).max(255).optional(),

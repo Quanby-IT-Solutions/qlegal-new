@@ -4783,6 +4783,10 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Original DMS destination, supplied as correlation metadata with the file. */
+		dmsReference: t
+			.jsonb("dms_reference")
+			.$type<{ recordId: string; documentId: string; requestId: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */

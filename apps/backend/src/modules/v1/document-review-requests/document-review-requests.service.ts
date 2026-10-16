@@ -757,6 +757,7 @@ export class DocumentReviewRequestsService {
     const fileRows = uniqueDocuments.map((doc, index) => ({
       reviewRequestId: inserted.id,
       fileObjectId: doc.fileObjectId,
+      dmsReference: doc.dmsReference ?? null,
       displayName: doc.displayName?.trim() || null,
       documentType: doc.documentType?.trim() || null,
       sortOrder: index,
@@ -5080,6 +5081,7 @@ export class DocumentReviewRequestsService {
       ? await db
         .select({
           reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+          dmsReference: documentReviewRequestFiles.dmsReference,
           fileObjectId: documentReviewRequestFiles.fileObjectId,
           displayName: documentReviewRequestFiles.displayName,
           documentType: documentReviewRequestFiles.documentType,
@@ -5119,6 +5121,7 @@ export class DocumentReviewRequestsService {
           : 0
       arr.push({
         fileObjectId: f.fileObjectId,
+        dmsReference: f.dmsReference ?? null,
         displayName: f.displayName ?? null,
         documentType: f.documentType?.trim() || null,
         mimeType: f.mime ?? "application/octet-stream",
