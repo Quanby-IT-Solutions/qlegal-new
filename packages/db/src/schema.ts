@@ -4592,6 +4592,8 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		dmsBatchId: t.uuid("dms_batch_id"),
+		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		notarizationType: t
@@ -4713,6 +4715,7 @@ export const documentReviewRequests = createTable(
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
+		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
@@ -4810,6 +4813,14 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Original DMS destination, supplied as correlation metadata with the file. */
+		dmsReference: t
+			.jsonb("dms_reference")
+			.$type<{ recordId: string; documentId: string; requestId: string }>(),
+		/** DMS-selected hints, not the ENP's final classification. */
+		dmsMetadata: t
+			.jsonb("dms_metadata")
+			.$type<{ category: string; subtype: string; notarialAct: string }>(),
 		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
 		documentType: t.text("document_type"),
 		/** Immutable copy of the client's original document type proposal. */
