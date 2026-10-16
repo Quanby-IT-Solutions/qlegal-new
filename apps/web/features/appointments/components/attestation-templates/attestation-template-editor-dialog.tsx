@@ -82,6 +82,27 @@ const ROLE_DESCRIPTIONS: Record<IenAttestationRole, string> = {
 	witness: "Statement shown to a witness when the act requires one.",
 }
 
+function placeholdersMatch(
+	current: readonly AttestationPlaceholder[],
+	next: readonly AttestationPlaceholder[]
+) {
+	if (current.length !== next.length) return false
+	for (let index = 0; index < current.length; index += 1) {
+		const left = current[index]
+		const right = next[index]
+		if (!left || !right) return false
+		if (
+			left.key !== right.key ||
+			left.token !== right.token ||
+			left.label !== right.label ||
+			left.kind !== right.kind
+		) {
+			return false
+		}
+	}
+	return true
+}
+
 function seedForKey(
 	templates: ReturnType<typeof asAttestationTemplateList>["templates"],
 	key: AttestationTemplateKey
@@ -179,8 +200,10 @@ export function AttestationTemplateEditorDialog({
 	React.useEffect(() => {
 		if (!open) return
 		const seeded = seedForKey(templates, key)
-		setContent(seeded.content)
-		setDefaultContent(seeded.defaultContent)
+		setContent(current => (current === seeded.content ? current : seeded.content))
+		setDefaultContent(current =>
+			current === seeded.defaultContent ? current : seeded.defaultContent
+		)
 		const knownTokens = new Set([
 			...PREFILLED_ATTESTATION_PLACEHOLDERS.map(item => item.token),
 			...DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS.map(item => item.token),
@@ -189,7 +212,13 @@ export function AttestationTemplateEditorDialog({
 			.filter(token => !knownTokens.has(token))
 			.map(customPlaceholderFromToken)
 			.filter((item): item is AttestationPlaceholder => item !== null)
-		setCustomPlaceholders([...DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS, ...savedCustomPlaceholders])
+		const nextPlaceholders = [
+			...DEFAULT_CUSTOM_ATTESTATION_PLACEHOLDERS,
+			...savedCustomPlaceholders,
+		]
+		setCustomPlaceholders(current =>
+			placeholdersMatch(current, nextPlaceholders) ? current : nextPlaceholders
+		)
 	}, [key, open, templates])
 
 	const busy = upsert.isPending || reset.isPending
@@ -573,7 +602,7 @@ function createPlaceholderChip(placeholder: AttestationPlaceholder): HTMLSpanEle
 
 function placeholderChipClasses(placeholder: AttestationPlaceholder): string {
 	return cn(
-		"mx-0.5 inline-flex select-none items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-xs font-medium",
+		"mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-xs font-medium select-none",
 		placeholder.kind === "prefilled"
 			? "border-sky-300/60 bg-sky-100 text-sky-800 dark:border-sky-400/40 dark:bg-sky-950/40 dark:text-sky-200"
 			: "border-amber-300/60 bg-amber-100 text-amber-800 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-200"
