@@ -31,7 +31,7 @@ import { SessionQreditsConsumedCard } from "@/features/tokens/components/session
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
 	NOTARIZATION_TYPE_LABELS,
-	SESSION_MODE_LABELS,
+	sessionModeDisplayLabel,
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
@@ -339,7 +339,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
 							<DetailItem label="Notary" value={appointment.enpName} />
 							<DetailItem label="Client" value={appointment.clientName} />
-							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
+							<DetailItem
+								label="Session"
+								value={sessionModeDisplayLabel(
+									appointment,
+									isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+								)}
+							/>
 							{isConsultation ? (
 								<DetailItem
 									label="Duration"

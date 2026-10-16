@@ -22,7 +22,7 @@ import { cn } from "@/core/lib/utils"
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
 import { sortAppointmentsEarliestFirst } from "../lib/appointment-sorting"
 import type { EnpAppointmentsLayout } from "../lib/enp-appointments-layout"
-import { NOTARIZATION_TYPE_LABELS, SESSION_MODE_LABELS, STATUS_LABELS } from "../lib/labels"
+import { NOTARIZATION_TYPE_LABELS, sessionModeDisplayLabel, STATUS_LABELS } from "../lib/labels"
 import { AppointmentRow } from "./appointment-row"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
@@ -74,7 +74,7 @@ function appointmentMatchesQuery(appointment: Appointment, query: string): boole
 		appointment.description ?? "",
 		purpose,
 		NOTARIZATION_TYPE_LABELS[appointment.notarizationType],
-		SESSION_MODE_LABELS[appointment.sessionMode],
+		sessionModeDisplayLabel(appointment, "enp"),
 		STATUS_LABELS[appointment.status],
 		format(parseISO(appointment.scheduledAt), "h:mm a"),
 		format(parseISO(appointment.scheduledAt), "MMM d, yyyy"),

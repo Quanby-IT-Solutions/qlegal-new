@@ -31,6 +31,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
@@ -316,6 +317,12 @@ export class FilesService {
 		notaryUserId: string
 		userId: string
 		file: Express.Multer.File
+		/**
+		 * ENP-initiated uploads are already limited to clients the ENP has worked
+		 * with or clients of their firm. Firm pairing is the client-booking rule
+		 * and rejects those same clients when their active workspace is personal.
+		 */
+		skipFirmPairing?: boolean
 	}): Promise<FileUploadResult> {
 		const [notary] = await db
 			.select({
@@ -334,7 +341,13 @@ export class FilesService {
 			throw new BadRequestException("Selected notary is not certified")
 		}
 
-		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+		if (!args.skipFirmPairing) {
+			try {
+				await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+			} catch (error) {
+				rethrowOrpcAsHttpException(error)
+			}
+		}
 
 		return this.uploadMultipart({
 			subOrgId: notary.subOrgId,
@@ -368,7 +381,11 @@ export class FilesService {
 		if (!client) {
 			throw new BadRequestException("Client not found")
 		}
-		await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		try {
+			await assertSameFirmOrIndependent(args.clientUserId, args.notaryUserId)
+		} catch (error) {
+			rethrowOrpcAsHttpException(error)
+		}
 		return this.uploadAppointmentAttachmentForNotary({
 			notaryUserId: args.notaryUserId,
 			userId: args.clientUserId,
@@ -394,6 +411,7 @@ export class FilesService {
 			notaryUserId: args.enpUserId,
 			userId: args.clientUserId,
 			file: args.file,
+			skipFirmPairing: true,
 		})
 	}
 
