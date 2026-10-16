@@ -21,15 +21,17 @@ import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
 import { isSharedRenSignerSchedule } from "@/features/document-review/lib/ren-signer-meeting-schedules"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
+import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
 import {
 	NOTARIZATION_TYPE_LABELS,
-	SESSION_MODE_LABELS,
+	sessionModeDisplayLabel,
 	STATUS_LABELS,
 	type AppointmentStatus,
 } from "../lib/labels"
@@ -194,6 +196,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		!isConsultation &&
 		(appointment.status === "in_session" ||
 			(appointment.status === "confirmed" && !showHybridSignerSetup))
+	const showEdstDetails =
+		isEnpForAppointment &&
+		!isConsultation &&
+		(appointment.status === "confirmed" ||
+			appointment.status === "in_session" ||
+			appointment.status === "ended")
 	const showKycHint = usesMeetingLobby && !kycVerified
 	const documentsLabel = `${appointment.documentsCount} ${
 		appointment.documentsCount === 1 ? "document" : "documents"
@@ -320,6 +328,8 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				</div>
 			</header>
 
+			{showEdstDetails ? <EdstDetailsCard source="appointment" id={appointment.id} /> : null}
+
 			<div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
 				<Card className="min-w-0">
 					<CardHeader>
@@ -329,7 +339,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						<div className="grid max-w-2xl min-w-0 gap-x-8 gap-y-4 sm:grid-cols-2">
 							<DetailItem label="Notary" value={appointment.enpName} />
 							<DetailItem label="Client" value={appointment.clientName} />
-							<DetailItem label="Session" value={SESSION_MODE_LABELS[appointment.sessionMode]} />
+							<DetailItem
+								label="Session"
+								value={sessionModeDisplayLabel(
+									appointment,
+									isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+								)}
+							/>
 							{isConsultation ? (
 								<DetailItem
 									label="Duration"
@@ -414,6 +430,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 								variant="compact"
 								presentation="dialog"
 								className="w-full"
+							/>
+						) : null}
+						{isEnpForAppointment && appointment.status === "ended" ? (
+							<SessionQreditsConsumedCard
+								appointmentId={appointment.id}
+								appointmentPurpose={appointment.appointmentPurpose ?? "notarization"}
 							/>
 						) : null}
 						{!appointment.appliedSavedPaymentCredit &&

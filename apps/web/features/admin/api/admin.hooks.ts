@@ -26,6 +26,7 @@ import type {
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
+	AdminSyncIdentityAuditResult,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -126,6 +127,23 @@ export function useAdminIdentityAuditsQuery() {
 		...api.admin.identityAudits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useSyncIdentityAuditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						syncIdentityAudit: (input: { id: string }) => Promise<AdminSyncIdentityAuditResult>
+					}
+				}
+			).admin.syncIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
 	})
 }
 

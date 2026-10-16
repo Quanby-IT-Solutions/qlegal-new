@@ -2,6 +2,11 @@ import { and, eq, sql } from "drizzle-orm"
 
 import { clientTokenWallets, clientWallets, enpWallets } from "@repo/db/schema"
 
+import { loadPostpaidDefaultCreditLimitTokens } from "@/modules/v1/platform-modules/lib/postpaid-billing-module"
+import {
+	computePostpaidHeadroom,
+	loadUnpaidStatementTokens,
+} from "@/modules/v1/postpaid/lib/postpaid-status"
 import { applyTokenCreditAgainstDebt } from "@/modules/v1/tokens/lib/token-purchase"
 
 type TokenWalletState = { availableTokens: number; tokenDebt: number }
@@ -182,6 +187,159 @@ export async function atomicCreditPurchasedTokensPending(
 		})
 		.returning(returning)
 	return inserted[0]
+}
+
+export type PostpaidDebitResult = TokenWalletState & {
+	debitedFromBalance: number
+	postpaidTokens: number
+	postpaidUnbilledTokens: number
+}
+
+/**
+ * Split a postpaid spend: balance first (capped by `maxFromBalance`, e.g. bonus plus the
+ * purchased Qredits actually redeemed on Billeroo), the rest becomes unbilled usage.
+ */
+export function splitPostpaidDebit(input: {
+	availableTokens: number
+	tokens: number
+	maxFromBalance?: number | null
+}): { debitedFromBalance: number; postpaidTokens: number } {
+	const spend = Math.max(0, Math.floor(input.tokens))
+	const available = Math.max(0, Math.floor(input.availableTokens))
+	const cap =
+		input.maxFromBalance == null ? available : Math.max(0, Math.floor(input.maxFromBalance))
+	const debitedFromBalance = Math.min(spend, available, cap)
+	return { debitedFromBalance, postpaidTokens: spend - debitedFromBalance }
+}
+
+type PostpaidDebitInput = {
+	userId: string
+	workspaceSubOrgId: string
+	tokens: number
+	maxFromBalance?: number | null
+	now?: Date
+}
+
+/**
+ * Lock the wallet row, spend from the balance (bonus first), and add the remainder to
+ * `postpaidUnbilledTokens`. Without `enforceLimit` it never fails for lack of balance; with
+ * it, returns null when the unbilled part would exceed the wallet's postpaid credit limit.
+ */
+export async function atomicApplyPostpaidDebit(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: PostpaidDebitInput & { enforceLimit: true }
+): Promise<PostpaidDebitResult | null>
+export async function atomicApplyPostpaidDebit(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: PostpaidDebitInput & { enforceLimit?: false }
+): Promise<PostpaidDebitResult>
+export async function atomicApplyPostpaidDebit(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: PostpaidDebitInput & { enforceLimit?: boolean }
+): Promise<PostpaidDebitResult | null> {
+	const tokens = Math.floor(input.tokens)
+	if (tokens <= 0) {
+		throw new Error("atomicApplyPostpaidDebit requires a positive token debit")
+	}
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
+	const now = input.now ?? new Date()
+	const where = and(
+		eq(clientTokenWallets.userId, input.userId),
+		eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+	)
+	const [before] = await tx
+		.select({
+			availableTokens: clientTokenWallets.availableTokens,
+			tokenDebt: clientTokenWallets.tokenDebt,
+			postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens,
+			postpaidCreditLimitTokens: clientTokenWallets.postpaidCreditLimitTokens,
+		})
+		.from(clientTokenWallets)
+		.where(where)
+		.for("update")
+		.limit(1)
+	if (!before) {
+		throw new Error("atomicApplyPostpaidDebit requires an existing wallet row")
+	}
+
+	const { debitedFromBalance, postpaidTokens } = splitPostpaidDebit({
+		availableTokens: before.availableTokens,
+		tokens,
+		maxFromBalance: input.maxFromBalance,
+	})
+
+	if (input.enforceLimit && postpaidTokens > 0) {
+		const [limit, statementTokens] = await Promise.all([
+			before.postpaidCreditLimitTokens == null
+				? loadPostpaidDefaultCreditLimitTokens(tx)
+				: Promise.resolve(before.postpaidCreditLimitTokens),
+			loadUnpaidStatementTokens(tx, input.userId, workspaceSubOrgId),
+		])
+		const { remainingTokens } = computePostpaidHeadroom({
+			limit,
+			unbilled: before.postpaidUnbilledTokens,
+			outstandingStatementTokens: statementTokens,
+		})
+		if (postpaidTokens > remainingTokens) return null
+	}
+	const availableTokens = before.availableTokens - debitedFromBalance
+	const postpaidUnbilledTokens = before.postpaidUnbilledTokens + postpaidTokens
+
+	await tx
+		.update(clientTokenWallets)
+		.set({
+			availableTokens,
+			postpaidUnbilledTokens,
+			...(debitedFromBalance > 0 ? bonusFirstDebitSet(debitedFromBalance) : {}),
+			updatedAt: now,
+		})
+		.where(where)
+
+	return {
+		availableTokens,
+		tokenDebt: before.tokenDebt,
+		debitedFromBalance,
+		postpaidTokens,
+		postpaidUnbilledTokens,
+	}
+}
+
+/**
+ * Lock the wallet row and take `tokens` (the billed ledger sum) off `postpaidUnbilledTokens`.
+ * Usage recorded after the statement cutoff stays unbilled. Returns the amount removed.
+ */
+export async function atomicMoveUnbilledToStatement(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- drizzle tx
+	tx: any,
+	input: { userId: string; workspaceSubOrgId: string; tokens: number; now?: Date }
+): Promise<number> {
+	const tokens = Math.max(0, Math.floor(input.tokens))
+	const workspaceSubOrgId = requireWorkspace(input.workspaceSubOrgId)
+	const where = and(
+		eq(clientTokenWallets.userId, input.userId),
+		eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+	)
+	const [before] = await tx
+		.select({ postpaidUnbilledTokens: clientTokenWallets.postpaidUnbilledTokens })
+		.from(clientTokenWallets)
+		.where(where)
+		.for("update")
+		.limit(1)
+	if (!before) return 0
+	const moved = Math.min(tokens, Math.max(0, before.postpaidUnbilledTokens))
+	if (moved > 0) {
+		await tx
+			.update(clientTokenWallets)
+			.set({
+				postpaidUnbilledTokens: before.postpaidUnbilledTokens - moved,
+				updatedAt: input.now ?? new Date(),
+			})
+			.where(where)
+	}
+	return moved
 }
 
 /** PMT-3: atomic PHP wallet debit/credit via guarded SQL. */

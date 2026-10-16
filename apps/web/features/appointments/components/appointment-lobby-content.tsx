@@ -16,6 +16,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -75,6 +76,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
+import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
 	canAccessMeetingLobby,
@@ -1010,6 +1012,16 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent>
 						<p className="text-base leading-snug font-semibold">{title}</p>
+						{meetingApt?.sessionMode === "hybrid" ? (
+							<Badge variant="secondary" className="mt-2">
+								{isGuestInvite
+									? "Hybrid - REN"
+									: sessionModeDisplayLabel(
+											meetingApt,
+											isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+										)}
+							</Badge>
+						) : null}
 					</CardContent>
 				</Card>
 

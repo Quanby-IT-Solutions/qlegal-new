@@ -61,6 +61,8 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminSyncIdentityAuditResultSchema,
+	AdminSyncIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -427,6 +429,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
+	syncIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/sync",
+			summary:
+				"Pull HyperVerge's reviewer decision for a needs-review KYC case and apply it (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSyncIdentityAuditSchema)
+		.output(AdminSyncIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",

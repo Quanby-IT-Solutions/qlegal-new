@@ -1853,6 +1853,13 @@ export const enpProfiles = createTable(
 		weeklyAvailabilityJson: t
 			.jsonb("weekly_availability_json")
 			.$type<Record<string, string[]> | null>(),
+		/**
+		 * Recurring weekly hours for consultations (`"0"` Sunday … `"6"` Saturday → `HH:mm`).
+		 * Null = not saved yet; booking then uses `weeklyAvailabilityJson`.
+		 */
+		consultationWeeklyAvailabilityJson: t
+			.jsonb("consultation_weekly_availability_json")
+			.$type<Record<string, string[]> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2476,6 +2483,16 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 	 * existing user's `users.email_mfa_enabled`; per-user overrides happen after that.
 	 */
 	emailMfaDefaultEnabled: t.boolean("email_mfa_default_enabled").notNull().default(true),
+	/**
+	 * When true, ENPs spend Qredits past their balance and are billed monthly for the usage.
+	 * When false, everyone follows prepaid rules (balance required, debt blocks sessions).
+	 */
+	postpaidBillingEnabled: t.boolean("postpaid_billing_enabled").notNull().default(true),
+	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
+	postpaidDefaultCreditLimitTokens: t
+		.integer("postpaid_default_credit_limit_tokens")
+		.notNull()
+		.default(1000),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2548,6 +2565,7 @@ export const paymentIntents = createTable(
 				| "enb_access_request"
 				| "cancellation_fee"
 				| "token_purchase"
+				| "postpaid_statement"
 				| "sub_org_token_allocation"
 				| "document_upload_limit"
 				| "wallet_topup"
@@ -2908,6 +2926,14 @@ export const clientTokenWallets = createTable(
 		 * voucher count is pending AltPayNet approval and not spendable.
 		 */
 		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
+		/** Postpaid Qredits spent past the balance in the current period and not yet on a statement. */
+		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
+		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
+		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
+		/** Per-wallet postpaid credit limit; null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`. */
+		postpaidCreditLimitTokens: t.integer("postpaid_credit_limit_tokens"),
+		/** Set when the 80% limit warning was sent; cleared once usage drops back below 80%. */
+		postpaidLimitWarnedAt: t.timestamp("postpaid_limit_warned_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2939,6 +2965,104 @@ export type ClientTokenLedgerEntryType =
 	| "ren_reschedule"
 	| "voucher_redeem"
 	| "billeroo_sync"
+	| "postpaid_settlement"
+	| "signup_bonus_forfeit"
+
+export type PostpaidStatementStatus =
+	| "pending_issue"
+	| "issued"
+	| "overdue"
+	| "paid"
+	| "settled"
+	| "void"
+
+/** Monthly bill for an ENP wallet's postpaid Qredit usage, collected as a Billeroo invoice. */
+export const postpaidStatements = createTable(
+	"postpaid_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Inclusive start of the billed month (Asia/Manila midnight, stored as UTC). */
+		periodStart: t.timestamp("period_start").notNull(),
+		/** Exclusive end of the billed month. */
+		periodEnd: t.timestamp("period_end").notNull(),
+		usageTokens: t.integer("usage_tokens").notNull(),
+		amountPhp: t.integer("amount_php").notNull(),
+		status: t.text("status").notNull().default("pending_issue").$type<PostpaidStatementStatus>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		billerooInvoiceReference: t.text("billeroo_invoice_reference"),
+		issuedAt: t.timestamp("issued_at"),
+		dueAt: t.timestamp("due_at"),
+		paidAt: t.timestamp("paid_at"),
+		settledAt: t.timestamp("settled_at"),
+		/** Last time the "due soon" reminder was sent, so the daily job sends it once. */
+		reminderSentAt: t.timestamp("reminder_sent_at"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("postpaid_statements_wallet_period_uidx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.periodStart
+		),
+		index("postpaid_statements_status_idx").on(t.status, t.dueAt),
+		index("postpaid_statements_payment_intent_idx").on(t.paymentIntentId),
+	]
+)
+
+export type PostpaidReloadRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** ENP request to raise their postpaid credit limit; approval adds the Qredits to the wallet's limit. */
+export const postpaidReloadRequests = createTable(
+	"postpaid_reload_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		/** Qredits actually added on approval (the admin may change the amount). */
+		approvedTokens: t.integer("approved_tokens"),
+		status: t.text("status").notNull().default("pending").$type<PostpaidReloadRequestStatus>(),
+		limitBeforeTokens: t.integer("limit_before_tokens"),
+		limitAfterTokens: t.integer("limit_after_tokens"),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("postpaid_reload_requests_status_idx").on(t.status, t.createdAt),
+		uniqueIndex("postpaid_reload_requests_open_uidx")
+			.on(t.userId, t.workspaceSubOrgId)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
 
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
@@ -3006,11 +3130,22 @@ export const clientTokenLedger = createTable(
 		sourceLedgerId: t
 			.text("source_ledger_id")
 			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
+		/** Part of this debit that went to postpaid usage instead of the balance. */
+		postpaidTokens: t.integer("postpaid_tokens").notNull().default(0),
+		/** Statement that billed `postpaidTokens`; null while the usage is unbilled. */
+		postpaidStatementId: t
+			.text("postpaid_statement_id")
+			.references(() => postpaidStatements.id, { onDelete: "set null" }),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("client_token_ledger_user_id_idx").on(t.userId),
+		index("client_token_ledger_postpaid_idx").on(
+			t.userId,
+			t.workspaceSubOrgId,
+			t.postpaidStatementId
+		),
 		index("client_token_ledger_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
@@ -3023,6 +3158,9 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
+		uniqueIndex("client_token_ledger_signup_bonus_forfeit_uidx")
+			.on(t.userId)
+			.where(sql`${t.entryType} = 'signup_bonus_forfeit'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
 		index("client_token_ledger_billeroo_redeem_ref_idx")
 			.on(sql`(${t.metadata} ->> 'billerooRedeemReference')`)
@@ -3443,6 +3581,8 @@ export const appointments = createTable(
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
 		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
+		/** Hybrid: set when the ENP confirms plotting is done; signer IEN/REN modes are frozen after. */
+		hybridSignersLockedAt: t.timestamp("hybrid_signers_locked_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -4403,6 +4543,10 @@ export const appointmentDocuments = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details the ENP enters after the client pays; printed on the certificate. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** ENP sets per document when sending a quote. */
 		expectedSessionSignerCount: t.integer("expected_session_signer_count").notNull().default(2),
 		sessionSignerRoles: t
@@ -4509,6 +4653,8 @@ export const documentReviewRequests = createTable(
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** In-person (IEN) quotes: where the ENP and client meet. */
+		quoteMeetingAddress: t.text("quote_meeting_address"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
@@ -4557,6 +4703,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("shared_room")
 			.$type<"shared_room" | "queued_1to1">(),
+		/**
+		 * `enp` = the ENP uploaded the document for the client and sent the quote in one step.
+		 * Declining such a quote closes the request instead of releasing it to the open pool.
+		 */
+		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4676,6 +4827,10 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** Immutable copy of the client's original signing status proposal. */
@@ -5030,6 +5185,25 @@ export const enpDocumentTypes = createTable(
 		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
 		index("enp_document_types_is_active_idx").on(t.isActive),
 	]
+)
+
+/** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
+export const enpSavedAddresses = createTable(
+	"enp_saved_addresses",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		address: t.text("address").notNull(),
+		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
 export const appointmentDocumentTypes = createTable(
@@ -5759,6 +5933,7 @@ export const relations = defineRelations(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7138,6 +7313,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

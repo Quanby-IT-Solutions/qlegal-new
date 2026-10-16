@@ -10,10 +10,28 @@ const createExternalMutate = vi.fn()
 const autoCheckout = vi.fn()
 let externalStatus: TokenPurchaseStatus | undefined
 
-const balanceQ = {
-	data: { availableTokens: 5, tokenDebt: 0, outstandingDebts: [] },
+const prepaidBalance = { availableTokens: 5, tokenDebt: 0, outstandingDebts: [] }
+const balanceQ: { data: Record<string, unknown>; isError: boolean; refetch: () => void } = {
+	data: prepaidBalance,
 	isError: false,
 	refetch: vi.fn(),
+}
+
+function postpaidBalance(overrides: Record<string, unknown> = {}) {
+	return {
+		...prepaidBalance,
+		postpaid: {
+			active: true,
+			enabled: true,
+			suspended: false,
+			unbilledTokens: 0,
+			unbilledPhp: 0,
+			creditLimitTokens: 1000,
+			remainingTokens: 1000,
+			nearLimit: false,
+			...overrides,
+		},
+	}
 }
 const idleQuery = { data: undefined, refetch: vi.fn() }
 const idleMutation = { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false }
@@ -43,6 +61,7 @@ vi.mock("@/features/sub-org-tokens/api/sub-org-tokens.hooks", () => ({
 	useCreateEnpGrantRequestMutation: () => idleMutation,
 }))
 vi.mock("./token-purchase-supplement-dialog", () => ({ TokenPurchaseSupplementDialog: () => null }))
+vi.mock("./postpaid-billing-card", () => ({ PostpaidBillingCard: () => null }))
 vi.mock("../api/tokens.hooks", () => ({
 	OPEN_EXTERNAL_TOKEN_PURCHASE_QUERY_KEY: ["tokens", "external-purchase", "open"],
 	clearStoredLastTokenPurchaseIntentId: vi.fn(),
@@ -88,8 +107,40 @@ async function openBuyDialog() {
 	await userEvent.click(screen.getByRole("button", { name: "Buy Qredits" }))
 }
 
+describe("TokensContent postpaid", () => {
+	beforeEach(() => {
+		balanceQ.data = prepaidBalance
+	})
+
+	it("hides Buy Qredits while postpaid is active", () => {
+		balanceQ.data = postpaidBalance()
+		render(<TokensContent role="enp" />)
+
+		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.getByText("Available postpaid Qredits")).toBeInTheDocument()
+		expect(screen.getByText("1,005")).toBeInTheDocument()
+		expect(screen.getByText("Includes 5 Qredits from your balance")).toBeInTheDocument()
+	})
+
+	it("hides Buy Qredits when the postpaid limit is reached", () => {
+		balanceQ.data = postpaidBalance({ remainingTokens: 0 })
+		render(<TokensContent role="enp" />)
+
+		expect(screen.queryByRole("button", { name: "Buy Qredits" })).not.toBeInTheDocument()
+		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
+	})
+
+	it("shows Buy Qredits again while postpaid is paused", () => {
+		balanceQ.data = postpaidBalance({ active: false, suspended: true })
+		render(<TokensContent role="enp" />)
+
+		expect(screen.getByRole("button", { name: "Buy Qredits" })).toBeInTheDocument()
+	})
+})
+
 describe("TokensContent payment method", () => {
 	beforeEach(() => {
+		balanceQ.data = prepaidBalance
 		createExternalMutate.mockReset()
 		autoCheckout.mockReset()
 		externalStatus = undefined

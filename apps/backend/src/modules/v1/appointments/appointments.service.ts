@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm"
 
 import {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
 	CLIENT_CANCEL_REASON_OPTIONS,
@@ -42,6 +43,8 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
+	type AppointmentEdstDocument,
+	type AppointmentEdstDocumentsResponse,
 	type AppointmentListResponse,
 	type AppointmentReassignmentProposal,
 	type AppointmentStatusCounts,
@@ -75,6 +78,7 @@ import {
 	type SubmitExternalQuotePayment,
 	type SessionSignerSlot,
 	type SigningScreenShareStatus,
+	type UpdateAppointmentDocumentEdst,
 	type UpdateMyEnpAvailability,
 	type UpdateMyEnpAvailabilityResult,
 } from "@repo/contracts"
@@ -198,6 +202,10 @@ import {
 	mergeDocumentTypeOverviews,
 } from "./lib/aggregate-document-type-overview"
 import {
+	listAppointmentEdstDocuments,
+	updateAppointmentDocumentEdst,
+} from "./lib/appointment-edst-documents"
+import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
@@ -213,20 +221,23 @@ import {
 	resolveDirectoryFirmAudience,
 } from "./lib/directory-search-filters"
 import {
-	defaultWeeklyAvailability,
 	effectiveAvailabilityForOpenSlots,
-	mergeAvailabilityMaps,
 	normalizeAvailabilityMap,
 	normalizeWeeklyAvailability,
-	resolveAvailabilityDaysForRange,
+	resolveOpenSlotSchedule,
 	toDateKeyInTimeZone,
-	toLocalDateKey,
 } from "./lib/enp-availability"
+import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
+import {
+	readEnpAvailabilityRecord,
+	writeEnpAvailabilityRecord,
+} from "./lib/enp-availability-record"
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
 	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
+	type BookedHold,
 	type BusyPeriod,
 } from "./lib/enp-open-slots"
 import { resolveAppointmentQuoteVatApplied, resolveEnpQuoteVatApplied } from "./lib/enp-quote-vat"
@@ -858,17 +869,18 @@ export class AppointmentsService {
 		const toIso = new Date(toMs).toISOString()
 
 		try {
-			const [[enpRow], { timeZone, busy }, bookedStarts] = await Promise.all([
+			const [[enpRow], { timeZone, busy }, booked] = await Promise.all([
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
 				this.googleCalendar.getBusyPeriodsForUser(enpId, fromIso, toIso),
-				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
+				loadBookedHoldsForOpenSlots(enpId, fromMs, toMs),
 			])
 
 			return this.buildListEnpOpenSlotsResult({
@@ -877,9 +889,12 @@ export class AppointmentsService {
 				toMs,
 				timeZone,
 				busy,
-				bookedStarts,
+				bookedStarts: booked.starts,
+				bookedHolds: booked.holds,
+				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
+				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
 		} catch (error) {
 			if (error instanceof ORPCError) throw error
@@ -887,16 +902,17 @@ export class AppointmentsService {
 				`listEnpOpenSlots failed for enp=${enpId}: ${error instanceof Error ? error.message : String(error)}`
 			)
 
-			const [[enpRow], bookedStarts] = await Promise.all([
+			const [[enpRow], booked] = await Promise.all([
 				db
 					.select({
 						openAvailabilityJson: enpProfiles.openAvailabilityJson,
 						weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
+						consultationWeeklyAvailabilityJson: enpProfiles.consultationWeeklyAvailabilityJson,
 					})
 					.from(enpProfiles)
 					.where(eq(enpProfiles.userId, enpId))
 					.limit(1),
-				this.loadBookedStartsForOpenSlots(enpId, fromMs, toMs),
+				loadBookedHoldsForOpenSlots(enpId, fromMs, toMs),
 			])
 
 			return this.buildListEnpOpenSlotsResult({
@@ -905,9 +921,12 @@ export class AppointmentsService {
 				toMs,
 				timeZone: null,
 				busy: [],
-				bookedStarts,
+				bookedStarts: booked.starts,
+				bookedHolds: booked.holds,
+				purpose: input.purpose,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
+				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
 		}
 	}
@@ -937,23 +956,38 @@ export class AppointmentsService {
 		timeZone: string | null | undefined
 		busy: BusyPeriod[]
 		bookedStarts: string[]
+		bookedHolds: BookedHold[]
+		purpose?: "notarization" | "consultation"
 		openAvailabilityJson: unknown
 		weeklyAvailabilityJson: unknown
+		consultationWeeklyAvailabilityJson: unknown
 	}): ListEnpOpenSlotsResult {
 		const resolvedTimeZone = resolveEnpOpenSlotsTimeZone(input.timeZone)
-		const saved = normalizeAvailabilityMap(input.openAvailabilityJson)
-		const weekly = normalizeWeeklyAvailability(input.weeklyAvailabilityJson)
+		const schedule = resolveOpenSlotSchedule({
+			purpose: input.purpose ?? "notarization",
+			openAvailabilityJson: input.openAvailabilityJson,
+			weeklyAvailabilityJson: input.weeklyAvailabilityJson,
+			consultationWeeklyAvailabilityJson: input.consultationWeeklyAvailabilityJson,
+		})
+		const saved = normalizeAvailabilityMap(schedule.openAvailabilityJson)
+		const weekly = normalizeWeeklyAvailability(schedule.weeklyAvailabilityJson)
 		const configured =
 			weekly !== null ||
-			(input.openAvailabilityJson !== null && input.openAvailabilityJson !== undefined)
+			(schedule.openAvailabilityJson !== null && schedule.openAvailabilityJson !== undefined)
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
+		const isConsultation = (input.purpose ?? "notarization") === "consultation"
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
 			bookedStarts: input.bookedStarts,
+			bookedHolds: isConsultation
+				? input.bookedHolds
+				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
+			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
+			candidateInclusiveEnd: isConsultation,
 			availableByDate: configured
 				? effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly)
 				: null,
@@ -967,45 +1001,6 @@ export class AppointmentsService {
 		}
 	}
 
-	private async loadBookedStartsForOpenSlots(
-		enpId: string,
-		fromMs: number,
-		toMs: number
-	): Promise<string[]> {
-		const [appointmentRows, reviewRows] = await Promise.all([
-			db
-				.select({ scheduledAt: appointments.scheduledAt })
-				.from(appointments)
-				.where(
-					and(
-						eq(appointments.enpUserId, enpId),
-						gte(appointments.scheduledAt, new Date(fromMs)),
-						lt(appointments.scheduledAt, new Date(toMs)),
-						notInArray(appointments.status, ["cancelled", "declined"])
-					)
-				),
-			db
-				.select({ proposedSlots: documentReviewRequests.proposedSlots })
-				.from(documentReviewRequests)
-				.where(
-					and(
-						eq(documentReviewRequests.enpUserId, enpId),
-						inArray(documentReviewRequests.status, ["pending", "quote_sent"])
-					)
-				),
-		])
-
-		const heldFromReviews = reviewRows.flatMap(row =>
-			Array.isArray(row.proposedSlots) ? row.proposedSlots : []
-		)
-		const heldInWindow = heldFromReviews.filter(iso => {
-			const ms = Date.parse(iso)
-			return Number.isFinite(ms) && ms >= fromMs && ms < toMs
-		})
-
-		return [...appointmentRows.map(r => r.scheduledAt.toISOString()), ...heldInWindow]
-	}
-
 	async getMyEnpAvailability(
 		ctx: QlegalSessionContext | null,
 		input: GetMyEnpAvailabilityInput
@@ -1016,50 +1011,28 @@ export class AppointmentsService {
 		if (input.toDate < input.fromDate) {
 			throw new ORPCError("BAD_REQUEST", { message: "toDate must be on or after fromDate" })
 		}
+		return this.readEnpAvailability(ctx.userId, input)
+	}
 
+	async readEnpAvailability(
+		enpUserId: string,
+		input: GetMyEnpAvailabilityInput
+	): Promise<GetMyEnpAvailabilityResult> {
 		const fromIso = new Date(`${input.fromDate}T00:00:00.000Z`).toISOString()
 		const toIso = new Date(`${input.toDate}T23:59:59.999Z`).toISOString()
-
-		const [[enp], calendarBusy] = await Promise.all([
-			db
-				.select({
-					openAvailabilityJson: enpProfiles.openAvailabilityJson,
-					weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
-					certificateStatus: enpProfiles.certificateStatus,
-				})
-				.from(enpProfiles)
-				.where(eq(enpProfiles.userId, ctx.userId))
-				.limit(1),
-			this.googleCalendar
-				.getBusyPeriodsForUser(ctx.userId, fromIso, toIso)
-				.catch(() => ({ timeZone: null as string | null, busy: [] })),
-		])
-		if (!enp) {
-			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
-		}
-
-		const timeZone = resolveEnpOpenSlotsTimeZone(calendarBusy.timeZone)
-		const weekly = normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
-		const configured =
-			weekly !== null ||
-			(enp.openAvailabilityJson !== null && enp.openAvailabilityJson !== undefined)
-		const saved = normalizeAvailabilityMap(enp.openAvailabilityJson)
-		const days = resolveAvailabilityDaysForRange({
-			configured,
-			saved,
+		const calendarBusy = await this.googleCalendar
+			.getBusyPeriodsForUser(enpUserId, fromIso, toIso)
+			.catch(() => ({ timeZone: null as string | null, busy: [] }))
+		const result = await readEnpAvailabilityRecord({
+			enpUserId,
 			fromDate: input.fromDate,
 			toDate: input.toDate,
-			weekly,
+			timeZone: calendarBusy.timeZone,
 		})
-
-		return {
-			configured,
-			timeZone,
-			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-			days,
-			weekly: weekly ?? defaultWeeklyAvailability(),
-			weeklyConfigured: weekly !== null,
+		if (!result) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
 		}
+		return result
 	}
 
 	async updateMyEnpAvailability(
@@ -1069,62 +1042,26 @@ export class AppointmentsService {
 		if (!ctx?.userId) {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
+		return this.writeEnpAvailability(ctx.userId, input)
+	}
 
-		const [enp] = await db
-			.select({
-				openAvailabilityJson: enpProfiles.openAvailabilityJson,
-				weeklyAvailabilityJson: enpProfiles.weeklyAvailabilityJson,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, ctx.userId))
-			.limit(1)
-		if (!enp) {
+	async writeEnpAvailability(
+		enpUserId: string,
+		input: UpdateMyEnpAvailability
+	): Promise<UpdateMyEnpAvailabilityResult> {
+		const now = new Date()
+		const calendarBusy = await this.googleCalendar
+			.getBusyPeriodsForUser(enpUserId, now.toISOString(), now.toISOString())
+			.catch(() => ({ timeZone: null as string | null, busy: [] }))
+		const result = await writeEnpAvailabilityRecord({
+			enpUserId,
+			patch: input,
+			timeZone: calendarBusy.timeZone,
+		})
+		if (!result) {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can manage open availability" })
 		}
-
-		const current = normalizeAvailabilityMap(enp.openAvailabilityJson)
-		const merged = input.days
-			? mergeAvailabilityMaps(current, normalizeAvailabilityMap(input.days))
-			: current
-		const weekly = input.weekly
-			? normalizeWeeklyAvailability(input.weekly)
-			: normalizeWeeklyAvailability(enp.weeklyAvailabilityJson)
-		const now = new Date()
-		await db
-			.update(enpProfiles)
-			.set({
-				openAvailabilityJson: merged,
-				...(input.weekly ? { weeklyAvailabilityJson: weekly } : {}),
-				updatedAt: now,
-			})
-			.where(eq(enpProfiles.userId, ctx.userId))
-
-		const dateKeys = Object.keys(input.days ?? {}).toSorted()
-		const fromDate = dateKeys[0] ?? toLocalDateKey(new Date())
-		const toDate = dateKeys[dateKeys.length - 1] ?? fromDate
-
-		const timeZone = resolveEnpOpenSlotsTimeZone(
-			(
-				await this.googleCalendar
-					.getBusyPeriodsForUser(ctx.userId, now.toISOString(), now.toISOString())
-					.catch(() => ({ timeZone: null as string | null, busy: [] }))
-			).timeZone
-		)
-
-		return {
-			configured: true,
-			timeZone,
-			slotDurationMinutes: ENP_OPEN_SLOT_DURATION_MINUTES,
-			days: resolveAvailabilityDaysForRange({
-				configured: true,
-				saved: merged,
-				fromDate,
-				toDate,
-				weekly,
-			}),
-			weekly: weekly ?? defaultWeeklyAvailability(),
-			weeklyConfigured: weekly !== null,
-		}
+		return result
 	}
 
 	async resolveBookingInvite(
@@ -1740,6 +1677,22 @@ export class AppointmentsService {
 		}
 
 		return this.getOne(ctx, appointmentId)
+	}
+
+	async listEdstDocuments(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<AppointmentEdstDocumentsResponse> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return listAppointmentEdstDocuments(ctx.userId, appointmentId)
+	}
+
+	async updateDocumentEdst(
+		ctx: QlegalSessionContext | null,
+		input: UpdateAppointmentDocumentEdst
+	): Promise<AppointmentEdstDocument> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return updateAppointmentDocumentEdst(ctx.userId, input)
 	}
 
 	async rescheduleRenSignerSlots(

@@ -12,6 +12,12 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
 import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "./edst.schema.js"
+import {
 	AcceptBookingQuoteSchema,
 	AcknowledgeSigningScreenShareSchema,
 	AppointmentAttachmentSchema,
@@ -381,6 +387,26 @@ export const appointmentsContract = {
 		})
 		.input(RescheduleRenSignerSlotsSchema)
 		.output(AppointmentSchema),
+
+	listEdstDocuments: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/edst-documents",
+			summary: "ENP lists instruments with eDST stamps and their BIR receipt details",
+			tags: ["Appointments"],
+		})
+		.input(ListAppointmentEdstDocumentsSchema)
+		.output(AppointmentEdstDocumentsResponseSchema),
+
+	updateDocumentEdst: oc
+		.route({
+			method: "PUT",
+			path: "/appointments/{id}/edst-documents/{fileObjectId}",
+			summary: "ENP records BIR eDST receipt details printed on the notarial certificate",
+			tags: ["Appointments"],
+		})
+		.input(UpdateAppointmentDocumentEdstSchema)
+		.output(AppointmentEdstDocumentSchema),
 
 	sendBookingQuote: oc
 		.route({

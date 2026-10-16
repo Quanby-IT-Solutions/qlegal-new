@@ -23,7 +23,7 @@ import { RateNotaryDialog } from "@/features/notary-directory/components/rate-no
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
@@ -73,10 +73,7 @@ export function ClientAppointmentCard({
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
 	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
-	const modeLabel =
-		a.sessionMode === "in_person"
-			? SESSION_MODE_LABELS.in_person
-			: SESSION_MODE_LABELS[a.sessionMode]
+	const modeLabel = sessionModeDisplayLabel(a, "client")
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
 		? "Start consultation"

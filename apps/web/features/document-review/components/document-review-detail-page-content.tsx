@@ -35,6 +35,7 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
@@ -455,6 +456,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const showEdstDetails =
+		isAssignedEnp &&
+		request.status === "approved" &&
+		(request.appointmentPurpose ?? "notarization") !== "consultation"
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
@@ -760,6 +765,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</div>
 
+			{showEdstDetails ? (
+				request.approvedAppointmentId ? (
+					<EdstDetailsCard source="appointment" id={request.approvedAppointmentId} />
+				) : (
+					<EdstDetailsCard source="documentReviewRequest" id={request.id} />
+				)
+			) : null}
+
 			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
 				<div className="space-y-4">
 					<Card>
@@ -788,7 +801,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Quote
 								</p>
 								<p className="text-sm font-medium">
-									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
+									{totalPhp
+										? formatPhp(totalPhp)
+										: request.quoteSentAt
+											? "No notarial fee"
+											: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -799,6 +816,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{request.quoteMeetingAddress ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Meeting address
+									</p>
+									<p className="text-sm font-medium whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
 							{consultationDurationLabel ? (
 								<div className="space-y-1">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">

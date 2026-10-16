@@ -69,6 +69,7 @@ import {
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
+import { PostpaidBillingCard } from "./postpaid-billing-card"
 import { TokenCoinMark } from "./token-coin-mark"
 import { TokenPurchaseSupplementDialog } from "./token-purchase-supplement-dialog"
 
@@ -238,8 +239,11 @@ export function TokensContent({
 		if (stored) trackIntentId(stored, { confirming: true })
 	}, [isPaymentReturn, returnPaymentIntentId, trackIntentId])
 
+	const balanceLoaded = balanceQ.data !== undefined
+	const postpaidActive = balanceQ.data?.postpaid?.active === true
+
 	React.useEffect(() => {
-		if (!focusTokens) return
+		if (!focusTokens || !balanceLoaded || postpaidActive) return
 		if (grantFromSubOrg) {
 			const hasPending = myGrantsQ.data?.items.some(item => item.status === "pending")
 			if (!hasPending) setGrantOpen(true)
@@ -253,6 +257,8 @@ export function TokensContent({
 		setBuyOpen(true)
 	}, [
 		focusTokens,
+		balanceLoaded,
+		postpaidActive,
 		tokenPurchaseDisabled,
 		grantFromSubOrg,
 		myGrantsQ.data,
@@ -430,7 +436,15 @@ export function TokensContent({
 	React.useEffect(() => {
 		return subscribeQlegalEvent("tokens:balance-updated", payload => {
 			if (typeof payload.availableTokens === "number") {
-				patchTokenBalanceCache(queryClient, payload.availableTokens, payload.tokenDebt)
+				patchTokenBalanceCache(
+					queryClient,
+					payload.availableTokens,
+					payload.tokenDebt,
+					payload.postpaid
+				)
+			}
+			if (payload.postpaid) {
+				void queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] })
 			}
 			if (payload.paymentIntentId) {
 				void queryClient.invalidateQueries({
@@ -521,6 +535,8 @@ export function TokensContent({
 	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
 	const pendingApprovalTokens = balanceQ.data?.pendingApprovalTokens ?? 0
 	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
+	const postpaidRemainingTokens = balanceQ.data?.postpaid?.remainingTokens ?? null
+	const showPostpaidTotal = postpaidActive && postpaidRemainingTokens !== null
 	const pendingGrant = myGrantsQ.data?.items.find(item => item.status === "pending")
 	const recentGrants = myGrantsQ.data?.items.slice(0, 8) ?? []
 	const balanceErrorMessage = balanceQ.isError
@@ -545,7 +561,7 @@ export function TokensContent({
 						<div className="min-w-0">
 							<div className="flex items-center gap-1.5">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Available Qredits
+									{showPostpaidTotal ? "Available postpaid Qredits" : "Available Qredits"}
 								</p>
 								<Popover>
 									<PopoverTrigger
@@ -565,13 +581,15 @@ export function TokensContent({
 									>
 										<p className="mb-2 text-sm font-medium">How Qredits work</p>
 										<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
-											<li>
-												New accounts start with{" "}
-												<span className="text-foreground font-medium">
-													{TOKEN_SIGNUP_BONUS} free Qredits
-												</span>
-												.
-											</li>
+											{postpaidActive ? null : (
+												<li>
+													New accounts start with{" "}
+													<span className="text-foreground font-medium">
+														{TOKEN_SIGNUP_BONUS} free Qredits
+													</span>
+													.
+												</li>
+											)}
 											<li>
 												When a notarization session ends, you are charged{" "}
 												<span className="text-foreground font-medium">
@@ -580,14 +598,25 @@ export function TokensContent({
 												(client, you, and witnesses). Recording and session length do not add extra
 												Qredits.
 											</li>
-											<li>
-												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}
-												and must be cleared (
-												{grantFromSubOrg
-													? "via a grant from your sub-organization admin"
-													: "via purchase"}
-												) before starting another session.
-											</li>
+											{postpaidActive ? (
+												<li>
+													Anything your balance doesn&apos;t cover is{" "}
+													<span className="text-foreground font-medium">
+														billed on your monthly statement
+													</span>{" "}
+													(₱{TOKEN_PHP_PER_TOKEN} per Qredit), invoiced on the 1st.
+												</li>
+											) : (
+												<li>
+													Shortfall becomes{" "}
+													<span className="text-foreground font-medium">debt</span> and must be
+													cleared (
+													{grantFromSubOrg
+														? "via a grant from your sub-organization admin"
+														: "via purchase"}
+													) before starting another session.
+												</li>
+											)}
 											<li>
 												<span className="text-foreground font-medium">
 													Identity verification (KYC)
@@ -595,9 +624,11 @@ export function TokensContent({
 												on Profile is free — Qredits are only used for notarization sessions.
 											</li>
 											<li>
-												{grantFromSubOrg
-													? "Grants from your sub-organization admin credit your balance; if you have debt, grants repay debt first."
-													: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 Qredit).`}
+												{postpaidActive
+													? "When you reach your postpaid limit, request a reload on this page. Reloads are still billed on your monthly statement."
+													: grantFromSubOrg
+														? "Grants from your sub-organization admin credit your balance; if you have debt, grants repay debt first."
+														: `Purchases credit your balance; if you have debt, purchases repay debt first (₱${TOKEN_PHP_PER_TOKEN} = 1 Qredit).`}
 											</li>
 										</ul>
 									</PopoverContent>
@@ -617,8 +648,17 @@ export function TokensContent({
 											isSummary ? "text-2xl" : "text-3xl sm:text-4xl"
 										)}
 									>
-										{formatTokens(availableTokens)}
+										{formatTokens(
+											showPostpaidTotal
+												? availableTokens + Math.max(0, postpaidRemainingTokens)
+												: availableTokens
+										)}
 									</p>
+									{showPostpaidTotal && availableTokens > 0 ? (
+										<p className="text-muted-foreground mt-1 text-sm">
+											Includes {formatQreditsLabel(availableTokens)} from your balance
+										</p>
+									) : null}
 									{pendingApprovalTokens > 0 ? (
 										<p className="text-muted-foreground mt-1 text-sm">
 											{formatQreditsLabel(pendingApprovalTokens)} pending approval
@@ -629,11 +669,16 @@ export function TokensContent({
 											{formatTokens(fromCancellationTokens)} from cancelled bookings
 										</p>
 									) : null}
+									{showPostpaidTotal && postpaidRemainingTokens <= 0 ? (
+										<p className="text-destructive mt-1 text-sm font-medium">
+											Postpaid limit reached
+										</p>
+									) : null}
 								</>
 							)}
 						</div>
 					</div>
-					{grantFromSubOrg ? null : tokenPurchaseDisabled ? (
+					{grantFromSubOrg || postpaidActive ? null : tokenPurchaseDisabled ? (
 						<TooltipProvider delay={200}>
 							<Tooltip>
 								<TooltipTrigger
@@ -717,7 +762,9 @@ export function TokensContent({
 				) : null}
 			</section>
 
-			{grantFromSubOrg && !isSummary ? (
+			<PostpaidBillingCard compact={isSummary} />
+
+			{grantFromSubOrg && !postpaidActive && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">
 					<div>
 						<h2 className="text-sm font-semibold">Request Qredits from your admin</h2>

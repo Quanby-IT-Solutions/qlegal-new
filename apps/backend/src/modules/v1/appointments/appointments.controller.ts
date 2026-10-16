@@ -372,6 +372,24 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.listEdstDocuments)
+	async listEdstDocuments(@Session() session: UserSession) {
+		return implement(v1.appointment.listEdstDocuments).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listEdstDocuments(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.updateDocumentEdst)
+	async updateDocumentEdst(@Session() session: UserSession) {
+		return implement(v1.appointment.updateDocumentEdst).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.updateDocumentEdst(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.sendBookingQuote)
 	async sendBookingQuote(@Session() session: UserSession) {
 		return implement(v1.appointment.sendBookingQuote).handler(async ({ input, context }) => {

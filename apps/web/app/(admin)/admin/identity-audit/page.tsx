@@ -12,7 +12,7 @@ export default function AdminIdentityAuditPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="KYC"
-				description="Review pending KYC cases. Status updates after verification is recorded."
+				description="Review pending KYC cases. After approving or declining a case in HyperVerge, sync it here to update the user."
 			/>
 			<AdminIdentityAuditContent />
 		</div>

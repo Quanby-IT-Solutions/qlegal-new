@@ -127,7 +127,13 @@ export function DocumentReviewQuoteDialog({
 		: quoteTotalPhp
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
-	const reviewDescription = requiresSlot
+	const enpInitiated = request?.initiatedBy === "enp"
+	const reviewDescription =
+		enpInitiated && !requiresSlot
+		? feeRequired
+			? "Your notary prepared this document for you and sent the quote. Pay below to confirm your session."
+			: "Your notary prepared this document for you at no charge. Accept to confirm your session."
+		: requiresSlot
 		? feeRequired
 			? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then pay below."
 			: "Your notary reviewed your document at no charge and offered meeting times. Choose a time, then accept."
@@ -292,7 +298,11 @@ export function DocumentReviewQuoteDialog({
 			{ id: request.id, declineReason: reason },
 			{
 				onSuccess: () => {
-					toast.success("Quote declined — upload returned to the open pool for other notaries")
+					toast.success(
+						request.initiatedBy === "enp"
+							? "Quote declined — your notary has been notified"
+							: "Quote declined — upload returned to the open pool for other notaries"
+					)
 					onOpenChange(false)
 					onResponded?.()
 				},
@@ -424,6 +434,15 @@ export function DocumentReviewQuoteDialog({
 										</li>
 									))}
 								</ul>
+							) : null}
+
+							{request?.quoteMeetingAddress ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">Meeting address</p>
+									<p className="leading-relaxed whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
 							) : null}
 
 							{request?.quoteNotes ? (

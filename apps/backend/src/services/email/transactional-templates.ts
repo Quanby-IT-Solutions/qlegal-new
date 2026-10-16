@@ -504,6 +504,23 @@ function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderEnpDocumentReadyToPayEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your document"
+	const total = vars.totalPhp?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your notary prepared a document for notarization"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} uploaded "${title}" for notarization and sent you a quote${total ? ` of ₱${total}` : ""}.`,
+		"Review the document and pay the quote to confirm your session:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderSubOrgTokenAllocationApprovedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -547,6 +564,119 @@ function renderEnpTokenGrantDecisionEmail(
 				`Your request for ${tokens} tokens was not approved. Contact your sub-organization admin if you need more information.`,
 			].join("\n")
 	return { subject, text }
+}
+
+type PostpaidStatementTemplate =
+	| "postpaid_statement_issued"
+	| "postpaid_statement_reminder"
+	| "postpaid_statement_overdue"
+	| "postpaid_statement_settled"
+
+/** Subjects name the billing month, so the adapters' generic fallback is not used. */
+function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const period = vars.period?.trim() || "last month"
+	const tokens = vars.tokens?.trim() || "0"
+	const amountPhp = vars.amountPhp?.trim() || "0"
+	const dueDate = vars.dueDate?.trim() || ""
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	const breakdown = vars.breakdown?.trim() || ""
+	const total = `${tokens} Qredits (PHP ${amountPhp})`
+
+	const copy: Record<PostpaidStatementTemplate, { subject: string; lines: (string | null)[] }> = {
+		postpaid_statement_issued: {
+			subject: `Your QLegal Qredit statement for ${period}`,
+			lines: [
+				`Your postpaid Qredit usage for ${period} comes to ${total}.`,
+				...(breakdown ? ["", "Breakdown:", breakdown] : []),
+				"",
+				vars.invoiceReference?.trim()
+					? `A Billeroo invoice (reference ${vars.invoiceReference.trim()}) has been sent to this email address.`
+					: "Our team will contact you about payment for this statement.",
+				dueDate ? `Please pay by ${dueDate} to keep postpaid billing active.` : null,
+			],
+		},
+		postpaid_statement_reminder: {
+			subject: `Reminder: your ${period} Qredit statement is due soon`,
+			lines: [
+				`Your ${period} statement of ${total} is still unpaid.`,
+				dueDate ? `It is due on ${dueDate}.` : null,
+				"If it stays unpaid past the due date, postpaid billing is paused and sessions will need prepaid Qredits.",
+			],
+		},
+		postpaid_statement_overdue: {
+			subject: `Your ${period} Qredit statement is overdue`,
+			lines: [
+				`Your ${period} statement of ${total} is past due.`,
+				"Postpaid billing is paused: new spends now need Qredits in your balance.",
+				"Paying the Billeroo invoice restores postpaid billing automatically.",
+			],
+		},
+		postpaid_statement_settled: {
+			subject: `Payment received for your ${period} Qredit statement`,
+			lines: [
+				`Thanks — we received payment for your ${period} statement of ${total}.`,
+				"Postpaid billing remains active on your account.",
+			],
+		},
+	}
+
+	const { subject, lines } = copy[template]
+	const text = [
+		`Hello ${name},`,
+		"",
+		...lines.filter((line): line is string => line !== null),
+		"",
+		`See your Qredit usage: ${usageUrl}`,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderPostpaidLimitWarningEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const limitTokens = vars.limitTokens?.trim() || "0"
+	const outstandingTokens = vars.outstandingTokens?.trim() || "0"
+	const remainingTokens = vars.remainingTokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You owe ${outstandingTokens} postpaid Qredits out of your ${limitTokens}-Qredit limit (${remainingTokens} left).`,
+		"Once the limit is reached, new sessions are blocked until your statement is paid or your limit is raised.",
+		"Request a reload on Profile or pay your open statement to keep working without interruption.",
+		"",
+		`See your Qredit usage: ${usageUrl}`,
+	].join("\n")
+	return { subject: "You're close to your postpaid Qredit limit", text }
+}
+
+function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const tokens = vars.tokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	if (vars.approved === "true") {
+		const limitTokens = vars.limitTokens?.trim() || "0"
+		const text = [
+			`Hello ${name},`,
+			"",
+			`Your postpaid reload was approved: ${tokens} Qredits were added to your postpaid limit, which is now ${limitTokens} Qredits.`,
+			"Usage is still billed on your monthly statement.",
+			"",
+			`See your Qredit usage: ${usageUrl}`,
+		].join("\n")
+		return { subject: "Your postpaid reload was approved", text }
+	}
+	const reason = vars.reason?.trim()
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your request to reload ${tokens} postpaid Qredits was not approved.`,
+		reason ? `Reason: ${reason}` : null,
+		"Contact Quanby support if you need more information.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
+	return { subject: "Your postpaid reload request was not approved", text }
 }
 
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
@@ -714,6 +844,27 @@ export function renderTransactionalEmail(
 
 	if (template === "sub_org_token_allocation_approved") {
 		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_document_ready_to_pay") {
+		return renderEnpDocumentReadyToPayEmail(vars, opts?.subjectFallback)
+	}
+
+	if (
+		template === "postpaid_statement_issued" ||
+		template === "postpaid_statement_reminder" ||
+		template === "postpaid_statement_overdue" ||
+		template === "postpaid_statement_settled"
+	) {
+		return renderPostpaidStatementEmail(template, vars)
+	}
+
+	if (template === "postpaid_limit_warning") {
+		return renderPostpaidLimitWarningEmail(vars)
+	}
+
+	if (template === "postpaid_reload_decided") {
+		return renderPostpaidReloadDecidedEmail(vars)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

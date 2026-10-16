@@ -5,9 +5,11 @@ import {
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
+	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
+	type EnpClient,
 	type RejectDocumentReviewRequest,
 	type ReplaceDocumentReviewFile,
 	type SelectDocumentReviewOffer,
@@ -167,6 +169,29 @@ export function useSendDocumentReviewQuoteMutation() {
 	return useMutation({
 		mutationFn: async (input: SendDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useEnpClientsQuery(q: string, enabled: boolean) {
+	return useQuery<EnpClient[]>({
+		...api.documentReviewRequest.listEnpClients.queryOptions({
+			input: { q: q.trim() || undefined, limit: 50 },
+		}),
+		enabled,
+		staleTime: 30_000,
+	})
+}
+
+export function useCreateEnpDocumentReviewWithQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateEnpInitiatedDocumentReview) =>
+			(orpcClient as any).documentReviewRequest.createByEnpWithQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

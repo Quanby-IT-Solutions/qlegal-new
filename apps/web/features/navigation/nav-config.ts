@@ -181,6 +181,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Postpaid statements",
+		shortLabel: "Postpaid",
+		href: "/admin/postpaid-statements" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Qredit vouchers",
 		shortLabel: "Vouchers",
 		href: "/admin/vouchers" as Route,
@@ -244,6 +250,7 @@ export const adminNavItems: NavItem[] = [
 
 export const secretaryNavItems: NavItem[] = [
 	{ label: "Overview", href: "/secretary" as Route, activeMatch: "exact" },
+	{ label: "Schedules", href: "/secretary/availability" as Route },
 	{ label: "Requests", href: "/secretary/requests" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
 	{ label: "Registry", href: "/secretary/registry" as Route },

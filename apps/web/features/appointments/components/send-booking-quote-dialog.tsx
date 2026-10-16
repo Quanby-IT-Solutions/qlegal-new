@@ -543,6 +543,7 @@ export function SendBookingQuoteDialog({
 									isLoading={qreditPreviewQ.isLoading}
 									isError={qreditPreviewQ.isError}
 									availableTokens={qreditPreviewQ.preview?.availableTokens}
+									postpaidActive={qreditPreviewQ.preview?.postpaidActive}
 									tokenDebt={qreditPreviewQ.preview?.tokenDebt}
 									isEstimate={qreditPreviewQ.preview?.isEstimate ?? false}
 									isConsultation={isConsultationQuote}

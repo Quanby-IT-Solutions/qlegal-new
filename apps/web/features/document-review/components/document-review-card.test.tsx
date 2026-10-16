@@ -14,7 +14,6 @@ vi.mock("./enp-review-document-dialog", () => ({
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
-	DocumentReviewQreditEstimate: () => null,
 	useDocumentReviewQreditPreview: () => ({
 		insufficientQredits: false,
 		preview: null,
@@ -45,6 +44,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		quoteProposedSlots: [],
 		requiresQuoteAvailabilitySlots: false,
 		quoteScheduledAt: null,
+		quoteMeetingAddress: null,
 		quoteDurationMinutes: null,
 		quoteTotalPhp: null,
 		quoteAppointmentId: null,
@@ -159,5 +159,99 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Completed")).toBeInTheDocument()
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+	})
+
+	/**
+	 * The button opens the QChat sheet, and the sidebar, the nav and the page itself all call
+	 * that QChat. Calling it "Messages" here made it look like a different place.
+	 */
+	it("names the chat button after where it goes", () => {
+		render(
+			<DocumentReviewCard
+				request={request({ status: "pending" })}
+				isEnp
+				onMessageClient={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByRole("button", { name: "QChat" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Messages" })).not.toBeInTheDocument()
+	})
+
+	it("offers the notary Decline rather than Reject on a pending request", () => {
+		render(
+			<DocumentReviewCard request={request({ status: "pending" })} isEnp onReject={vi.fn()} />
+		)
+
+		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument()
+	})
+
+	it("colours Awaiting review orange and Approved green", () => {
+		const { unmount } = render(<DocumentReviewCard request={request({ status: "pending" })} isEnp />)
+		expect(screen.getByText("Awaiting review").className).toContain("bg-orange-500")
+		unmount()
+
+		render(
+			<DocumentReviewCard
+				request={request({ status: "approved", approvedPath: "quicksign", sessionMode: "in_person" })}
+				isEnp
+			/>
+		)
+		expect(screen.getByText("Approved").className).toContain("bg-green-600")
+	})
+
+	it("tells the notary when and where a paid IEN session is", () => {
+		const scheduledAt = "2026-10-20T02:00:00.000Z"
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "approved",
+					approvedPath: "quicksign",
+					sessionMode: "in_person",
+					quoteScheduledAt: scheduledAt,
+					quoteMeetingAddress: "123 Ayala Ave, Makati City",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("IEN quote paid — session ready")).toBeInTheDocument()
+		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
+		expect(screen.getByText(/waiting time of 10 minutes/)).toBeInTheDocument()
+		const when = screen.getByText(/You have an IEN appointment on/).querySelector("span")
+		expect(when?.className).toContain("text-red-600")
+	})
+
+	it("shows the client where to meet for a paid IEN session", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "approved",
+					approvedPath: "quicksign",
+					sessionMode: "in_person",
+					quoteMeetingAddress: "123 Ayala Ave, Makati City",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Approved for in-person notarization")).toBeInTheDocument()
+		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
+		expect(screen.queryByText("IEN quote paid — session ready")).not.toBeInTheDocument()
+		expect(screen.queryByText(/waiting time of 10 minutes/)).not.toBeInTheDocument()
+	})
+
+	it("shows the meeting address on a pending in-person quote", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					sessionMode: "in_person",
+					quoteMeetingAddress: "123 Ayala Ave, Makati City",
+				})}
+			/>
+		)
+
+		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
 	})
 })

@@ -104,7 +104,7 @@ async function loadDocumentContext(args: {
 	fileObjectId: string
 	appointmentId: string | null
 }) {
-	const [apptDoc, reviewDoc, quicksign] = await Promise.all([
+	const [apptDoc, reviewDoc, quicksign, apptEdstReceipt, reviewEdstReceipt] = await Promise.all([
 		args.appointmentId
 			? db
 					.select({
@@ -145,7 +145,42 @@ async function loadDocumentContext(args: {
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(1)
 			.then(rows => rows[0]),
+		/** By file, not appointment: QuickSign and split REN children sign the parent's instrument. */
+		db
+			.select({
+				transactionNo: appointmentDocuments.edstTransactionNo,
+				paidAt: appointmentDocuments.edstPaidAt,
+				amountCentavos: appointmentDocuments.edstAmountCentavos,
+			})
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.fileObjectId, args.fileObjectId),
+					isNotNull(appointmentDocuments.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(appointmentDocuments.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
+		/** IEN uploads have no appointment row until signing; the receipt lives on the upload file. */
+		db
+			.select({
+				transactionNo: documentReviewRequestFiles.edstTransactionNo,
+				paidAt: documentReviewRequestFiles.edstPaidAt,
+				amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.fileObjectId, args.fileObjectId),
+					isNotNull(documentReviewRequestFiles.edstTransactionNo)
+				)
+			)
+			.orderBy(desc(documentReviewRequestFiles.edstPaidAt))
+			.limit(1)
+			.then(rows => rows[0]),
 	])
+	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
 
 	const quicksignDocType = quicksign
 		? await db
@@ -169,6 +204,7 @@ async function loadDocumentContext(args: {
 			trimmed(quicksignDocType) ||
 			null,
 		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
+		edstReceipt: edstReceipt ?? null,
 	}
 }
 
@@ -493,8 +529,11 @@ export async function resolveDoconchainJuratStampContext(args: {
 			pendingAffiants: args.pendingAffiants ?? [],
 		}),
 		loadEnpSessionLocation(args.enpUserId, doc.appointmentId),
-		doc.edstCount > 0 ? loadSessionPaidAt(doc.appointmentId) : Promise.resolve(null),
+		doc.edstCount > 0 && !doc.edstReceipt?.paidAt
+			? loadSessionPaidAt(doc.appointmentId)
+			: Promise.resolve(null),
 	])
+	const receipt = doc.edstReceipt
 
 	const signers = await loadSignerIdentity(candidates, args.kycLogs)
 
@@ -508,11 +547,14 @@ export async function resolveDoconchainJuratStampContext(args: {
 			doc.edstCount > 0
 				? {
 						header: EDST_HEADER,
-						amountPhp: edstInclusiveFeePhp(doc.edstCount),
+						amountPhp:
+							typeof receipt?.amountCentavos === "number"
+								? receipt.amountCentavos / 100
+								: edstInclusiveFeePhp(doc.edstCount),
 						atcCode: EDST_ATC_CODE,
 						documentType: doc.documentType || trimmed(args.documentName),
-						transactionNo: null,
-						paidAt,
+						transactionNo: receipt?.transactionNo ?? null,
+						paidAt: receipt?.paidAt ?? paidAt,
 					}
 				: null,
 	}
