@@ -1,12 +1,12 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
-import { env } from "@/env"
-
 import type {
 	AppointmentAttachment,
 	MeetingFeeBreakdown,
 	MeetingPaymentStatus,
 } from "@repo/contracts"
+
+import { env } from "@/env"
 
 export interface SessionChargesLineItem {
 	name: string
@@ -151,7 +151,14 @@ function createReceiptLayout(pageWidth: number, margin: number, regular: PDFFont
 	const amountRight = pageWidth - margin
 	const amountColWidth = regular.widthOfTextAtSize("PHP 9,999,999.99", RECEIPT_AMOUNT_SIZE) + 4
 	const labelMaxWidth = contentWidth - amountColWidth - 8
-	const metaLabels = ["Receipt no.", "Date", "Session", "Reference", "Payment option", "Reference no."]
+	const metaLabels = [
+		"Receipt no.",
+		"Date",
+		"Session",
+		"Reference",
+		"Payment option",
+		"Reference no.",
+	]
 	const metaLabelCol =
 		Math.max(...metaLabels.map(label => regular.widthOfTextAtSize(label, RECEIPT_FONT_SM))) + 14
 
@@ -617,7 +624,9 @@ async function convertImageToPng(bytes: Uint8Array, mimeType: string): Promise<U
 	return new Uint8Array(await blob.arrayBuffer())
 }
 
-export async function fetchQuotePaymentProof(appointmentId: string): Promise<QuotePaymentProofFile> {
+export async function fetchQuotePaymentProof(
+	appointmentId: string
+): Promise<QuotePaymentProofFile> {
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const res = await fetch(
 		`${base}/v1/files/quote-payment-proof/${encodeURIComponent(appointmentId)}/content`,

@@ -20,10 +20,15 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 vi.mock("@/features/appointments/lib/upload-quote-payment-proof", async importOriginal => {
 	const actual =
 		await importOriginal<typeof import("@/features/appointments/lib/upload-quote-payment-proof")>()
-	return { ...actual, uploadQuotePaymentProof: (...args: unknown[]) => uploadQuotePaymentProof(...args) }
+	return {
+		...actual,
+		uploadQuotePaymentProof: (...args: unknown[]) => uploadQuotePaymentProof(...args),
+	}
 })
 
-function summary(overrides: Partial<ExternalQuotePaymentSummary> = {}): ExternalQuotePaymentSummary {
+function summary(
+	overrides: Partial<ExternalQuotePaymentSummary> = {}
+): ExternalQuotePaymentSummary {
 	return {
 		details: { method: "gcash", accountName: "Juan Dela Cruz", accountNumber: "09171234567" },
 		proofStatus: "awaiting_proof",
@@ -91,7 +96,9 @@ describe("ExternalPaymentPanel", () => {
 
 		expect(screen.getByText("Waiting for your notary to confirm")).toBeInTheDocument()
 		expect(screen.getByText(/reference REF-9/)).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Submit proof of payment" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
 	})
 
 	it("shows the rejection reason and lets the client resubmit", () => {

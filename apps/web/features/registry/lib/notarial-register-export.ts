@@ -90,7 +90,11 @@ function lines(items: string[]): string {
 
 const EMPTY = text("—")
 
-function identityEvidenceFor(act: RegistryAct, name: string, role: "principal" | "witness"): string | null {
+function identityEvidenceFor(
+	act: RegistryAct,
+	name: string,
+	role: "principal" | "witness"
+): string | null {
 	const key = name.trim().toLowerCase()
 	const row = (act.partyIdentityEvidence ?? []).find(
 		r => r.role === role && r.name.trim().toLowerCase() === key
@@ -122,7 +126,11 @@ function signatureImageSrc(data: string | null | undefined): string | null {
 	return `data:image/png;base64,${value}`
 }
 
-function signatureCell(act: RegistryAct, role: "principal" | "witness", partyCount: number): string {
+function signatureCell(
+	act: RegistryAct,
+	role: "principal" | "witness",
+	partyCount: number
+): string {
 	const signatures = (act.principalEnbSignatures ?? []).filter(
 		s => (s.signerRole ?? "principal") === role
 	)
@@ -216,7 +224,10 @@ function purposeCell(act: RegistryAct): string {
 	const requests = act.enbAccessRequests ?? []
 	if (requests.length === 0) return EMPTY
 	return requests
-		.map(req => `<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`)
+		.map(
+			req =>
+				`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
+		)
 		.join("")
 }
 
@@ -227,7 +238,10 @@ function requestedDocumentInfoCell(act: RegistryAct): string {
 		.map(req => {
 			const form = req.enbComplianceForm ?? req.ctcComplianceForm
 			if (!form) return `<div class="req">${text(req.registryActTitle?.trim() || "—")}</div>`
-			const rows = [`${form.notarialActDate} ${form.documentType}`, `Principal: ${form.principalNames}`]
+			const rows = [
+				`${form.notarialActDate} ${form.documentType}`,
+				`Principal: ${form.principalNames}`,
+			]
 			if (form.witnessNames?.trim()) rows.push(`Witness: ${form.witnessNames.trim()}`)
 			return `<div class="req">${lines(rows)}</div>`
 		})
@@ -279,7 +293,11 @@ function registerRowCells(act: RegistryAct, profile: UserProfile, nfn: string | 
 	]
 }
 
-function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile, nfn: string | null): string {
+function buildRegisterBodyRows(
+	acts: RegistryAct[],
+	profile: UserProfile,
+	nfn: string | null
+): string {
 	const minRows = 3
 	const rows = acts.map(act => {
 		const cells = registerRowCells(act, profile, nfn)
@@ -294,7 +312,11 @@ function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile, nfn: s
 	return rows.join("")
 }
 
-function footerPageMeta(acts: RegistryAct[]): { pageNo: string; bookMonthNo: string; yearNo: string } {
+function footerPageMeta(acts: RegistryAct[]): {
+	pageNo: string
+	bookMonthNo: string
+	yearNo: string
+} {
 	const ref = acts[0]
 	const d = ref ? new Date(ref.executedAt || ref.date) : new Date()
 	const monthNo = String(d.getMonth() + 1).padStart(2, "0")

@@ -98,7 +98,10 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async advanceQuicksign(")
 		)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
-		const cancelFn = source.slice(source.indexOf("async cancel("), source.indexOf("async replaceFile("))
+		const cancelFn = source.slice(
+			source.indexOf("async cancel("),
+			source.indexOf("async replaceFile(")
+		)
 		for (const fn of [declineFn, rejectFn, cancelFn]) {
 			expect(fn.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
 			expect(fn.indexOf("closeEnpInitiatedReview")).toBeLessThan(

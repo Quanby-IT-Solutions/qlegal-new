@@ -125,7 +125,9 @@ export function BookingQuotePaymentContent({
 						<div className="flex items-center gap-2 rounded-lg border p-3">
 							<RadioGroupItem value="online" id={`${idPrefix}-online`} />
 							<Label htmlFor={`${idPrefix}-online`} className="cursor-pointer font-normal">
-								{externalMode ? "Pay your notary directly online" : "Pay online through the e-invoice"}
+								{externalMode
+									? "Pay your notary directly online"
+									: "Pay online through the e-invoice"}
 							</Label>
 						</div>
 						<div className="flex items-center gap-2 rounded-lg border p-3">

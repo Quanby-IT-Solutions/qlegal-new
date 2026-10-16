@@ -301,7 +301,7 @@ export function SecretaryRequestsContent() {
 						</label>
 						<HugeiconsIcon
 							icon={Search01Icon}
-							className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
 							strokeWidth={2}
 						/>
 						<Input
@@ -352,7 +352,7 @@ export function SecretaryRequestsContent() {
 								type="button"
 								aria-current={selected ? "page" : undefined}
 								className={cn(
-									"flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors",
+									"flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors",
 									selected
 										? "bg-card text-foreground font-medium shadow-sm"
 										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
@@ -368,7 +368,7 @@ export function SecretaryRequestsContent() {
 								{typeof count === "number" ? (
 									<span
 										className={cn(
-											"rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none",
+											"rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
 											selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
 										)}
 									>
@@ -491,7 +491,7 @@ function QueueSummary({
 	return (
 		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
 			<CardContent className="p-4 sm:p-5">
-				<p className="text-muted-foreground text-[11px] font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
 					{label}
 				</p>
 				<div className="mt-1 flex items-baseline gap-2">
@@ -502,7 +502,7 @@ function QueueSummary({
 						</>
 					) : (
 						<>
-							<p className="text-3xl font-semibold tabular-nums leading-none">{value}</p>
+							<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
 							<p className="text-muted-foreground truncate text-sm">{helper}</p>
 						</>
 					)}
@@ -1124,7 +1124,7 @@ function RequestCardList({
 							</div>
 							<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 								<div className="min-w-0 space-y-2">
-									<div className="wrap-break-word text-sm font-medium">{primary}</div>
+									<div className="text-sm font-medium wrap-break-word">{primary}</div>
 									{details.length > 0 ? (
 										<dl className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 											{details.map((cell, detailIndex) => (
@@ -1132,7 +1132,7 @@ function RequestCardList({
 													key={detailIndex}
 													className="flex min-w-0 items-center gap-1.5 text-sm"
 												>
-													<dt className="text-muted-foreground text-[10px] font-medium uppercase tracking-wide">
+													<dt className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
 														{headers[detailIndex + 1]}
 													</dt>
 													<dd className="text-foreground/90 min-w-0">{cell}</dd>

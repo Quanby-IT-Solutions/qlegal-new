@@ -573,7 +573,10 @@ type PostpaidStatementTemplate =
 	| "postpaid_statement_settled"
 
 /** Subjects name the billing month, so the adapters' generic fallback is not used. */
-function renderPostpaidStatementEmail(template: PostpaidStatementTemplate, vars: Vars): RenderedEmail {
+function renderPostpaidStatementEmail(
+	template: PostpaidStatementTemplate,
+	vars: Vars
+): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const period = vars.period?.trim() || "last month"
 	const tokens = vars.tokens?.trim() || "0"

@@ -111,11 +111,7 @@ export function ConsultationBookingDialog({
 									right back to finish booking with this lawyer.
 								</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button
-										type="button"
-										className="flex-1"
-										onClick={() => continueTo("register")}
-									>
+									<Button type="button" className="flex-1" onClick={() => continueTo("register")}>
 										Sign up to book
 									</Button>
 									<Button

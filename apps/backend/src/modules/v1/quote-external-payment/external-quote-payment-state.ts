@@ -148,7 +148,9 @@ export function applyProofRejection(
 }
 
 /** ENP may only confirm once the client has submitted proof. */
-export function assertCanConfirmExternalPayment(current: PaymentIntentRow | null): PaymentIntentRow {
+export function assertCanConfirmExternalPayment(
+	current: PaymentIntentRow | null
+): PaymentIntentRow {
 	const { intent, meta } = requireExternalIntent(current)
 	if (intent.status !== "processing" || !meta.proofFileObjectId) {
 		throw new ORPCError("BAD_REQUEST", {

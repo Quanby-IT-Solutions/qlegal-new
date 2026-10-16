@@ -657,14 +657,12 @@ export function SubOrgRestockApnCard() {
 												<AlertDescription>
 													<p className="text-muted-foreground text-left text-xs leading-relaxed">
 														We sent a Billeroo purchase request
-														{billerooInvoiceReference
-															? ` (${billerooInvoiceReference})`
-															: ""}
-														. Check
+														{billerooInvoiceReference ? ` (${billerooInvoiceReference})` : ""}.
+														Check
 														{billerooPaymentEmail ? (
 															<>
 																{" "}
-																<span className="font-medium text-foreground">
+																<span className="text-foreground font-medium">
 																	{billerooPaymentEmail}
 																</span>
 															</>

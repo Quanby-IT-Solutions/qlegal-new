@@ -383,7 +383,10 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 		enabled,
 		staleTime: 30_000,
 		queryFn: async () =>
-			tokensApi().listPostpaidStatements({ limit, offset }) as Promise<ListPostpaidStatementsResult>,
+			tokensApi().listPostpaidStatements({
+				limit,
+				offset,
+			}) as Promise<ListPostpaidStatementsResult>,
 	})
 }
 
@@ -463,7 +466,9 @@ export function useCreatePostpaidReloadRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (requestedTokens: number) =>
-			tokensApi().createPostpaidReloadRequest({ requestedTokens }) as Promise<PostpaidReloadRequest>,
+			tokensApi().createPostpaidReloadRequest({
+				requestedTokens,
+			}) as Promise<PostpaidReloadRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }

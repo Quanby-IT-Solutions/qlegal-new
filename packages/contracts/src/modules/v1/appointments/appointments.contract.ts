@@ -12,12 +12,6 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
 import {
-	AppointmentEdstDocumentSchema,
-	AppointmentEdstDocumentsResponseSchema,
-	ListAppointmentEdstDocumentsSchema,
-	UpdateAppointmentDocumentEdstSchema,
-} from "./edst.schema.js"
-import {
 	AcceptBookingQuoteSchema,
 	AcknowledgeSigningScreenShareSchema,
 	AppointmentAttachmentSchema,
@@ -87,6 +81,12 @@ import {
 	VisaSrcPrepareProfileInputSchema,
 	VisaSrcPrepareProfileResultSchema,
 } from "./appointments.schema.js"
+import {
+	AppointmentEdstDocumentSchema,
+	AppointmentEdstDocumentsResponseSchema,
+	ListAppointmentEdstDocumentsSchema,
+	UpdateAppointmentDocumentEdstSchema,
+} from "./edst.schema.js"
 
 export const appointmentsContract = {
 	searchDirectory: oc

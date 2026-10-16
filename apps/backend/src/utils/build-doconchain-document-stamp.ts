@@ -716,7 +716,9 @@ export function buildDoconchainDocumentStampJson(
 			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
 			quanby_url: commissionQrUrl,
 		},
-		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
+		...(electronicNotary
+			? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) }
+			: {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
 		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.

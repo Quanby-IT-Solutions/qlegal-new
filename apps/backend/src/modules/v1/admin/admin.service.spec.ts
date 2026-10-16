@@ -1791,9 +1791,7 @@ describe("AdminService secretary management", () => {
 
 	it("revokes a pending invite in the sub-org instead of deactivating a user", async () => {
 		const service = secretaryService(createService())
-		dbMock.select.mockReturnValueOnce(
-			selectLimit([{ id: "invite-1", email: "secretary@firm.ph" }])
-		)
+		dbMock.select.mockReturnValueOnce(selectLimit([{ id: "invite-1", email: "secretary@firm.ph" }]))
 		const updates: unknown[] = []
 		const tx = {
 			update: jest.fn((table: unknown) => {

@@ -10,7 +10,11 @@ import { DoconchainProjectProvisionService } from "./doconchain-project-provisio
 @Global()
 @Module({
 	imports: [FilesModule, DocusignModule],
-	providers: [DoconchainAdapterService, DoconchainProjectProvisionService, HypervergeKycLogsService],
+	providers: [
+		DoconchainAdapterService,
+		DoconchainProjectProvisionService,
+		HypervergeKycLogsService,
+	],
 	exports: [DoconchainAdapterService, DoconchainProjectProvisionService],
 })
 export class DoconchainModule {}

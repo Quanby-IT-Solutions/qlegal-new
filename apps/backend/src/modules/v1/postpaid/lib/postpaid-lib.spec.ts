@@ -1,9 +1,3 @@
-jest.mock("@/common/database/database.client", () => ({ db: {} }))
-jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
-	isPostpaidBillingModuleEnabled: jest.fn(async () => true),
-	loadPostpaidDefaultCreditLimitTokens: jest.fn(async () => 1000),
-}))
-
 import {
 	postpaidDueAt,
 	postpaidPeriodContaining,
@@ -16,6 +10,12 @@ import {
 	resolvePostpaidActive,
 } from "./postpaid-status"
 import { postpaidChargeLabel, summarizePostpaidUsage } from "./postpaid-usage"
+
+jest.mock("@/common/database/database.client", () => ({ db: {} }))
+jest.mock("@/modules/v1/platform-modules/lib/postpaid-billing-module", () => ({
+	isPostpaidBillingModuleEnabled: jest.fn(async () => true),
+	loadPostpaidDefaultCreditLimitTokens: jest.fn(async () => 1000),
+}))
 
 describe("postpaid periods (Asia/Manila)", () => {
 	it("uses the Manila calendar month, not the UTC one", () => {
@@ -41,7 +41,9 @@ describe("postpaid periods (Asia/Manila)", () => {
 
 describe("resolvePostpaidActive", () => {
 	it("needs the module on, an ENP, and no suspension", () => {
-		expect(resolvePostpaidActive({ moduleEnabled: true, isEnp: true, suspendedAt: null })).toBe(true)
+		expect(resolvePostpaidActive({ moduleEnabled: true, isEnp: true, suspendedAt: null })).toBe(
+			true
+		)
 		expect(resolvePostpaidActive({ moduleEnabled: false, isEnp: true, suspendedAt: null })).toBe(
 			false
 		)

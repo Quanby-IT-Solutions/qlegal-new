@@ -159,9 +159,7 @@ export function AppointmentGuestInviteActions({
 												{guest.intendedSignerRole === "principal" ? "Client" : "Witness"}
 											</Badge>
 										) : null}
-										{guest.pendingJoin ? (
-											<Badge variant="outline">No account yet</Badge>
-										) : null}
+										{guest.pendingJoin ? <Badge variant="outline">No account yet</Badge> : null}
 									</li>
 								))}
 							</ul>

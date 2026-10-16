@@ -4,12 +4,12 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { scNormalizeId } from "@/services/sc-registry/supreme-court-client"
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
-import { scNormalizeId } from "@/services/sc-registry/supreme-court-client"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"

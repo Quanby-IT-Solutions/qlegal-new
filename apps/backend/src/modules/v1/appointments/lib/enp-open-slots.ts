@@ -87,7 +87,10 @@ function localSlotStamp(
 		minute: "2-digit",
 		hourCycle: "h23",
 	}).formatToParts(new Date(instantMs))
-	const map = Object.fromEntries(parts.map(part => [part.type, part.value])) as Record<string, string>
+	const map = Object.fromEntries(parts.map(part => [part.type, part.value])) as Record<
+		string,
+		string
+	>
 	if (!map.year || !map.month || !map.day || map.hour == null || map.minute == null) return null
 	return {
 		dateKey: `${map.year}-${map.month}-${map.day}`,

@@ -69,7 +69,8 @@ export function AdminPostpaidReloadRequestsCard() {
 	const listQ = useQuery({
 		queryKey: QUERY_KEY,
 		staleTime: 15_000,
-		queryFn: () => client.tokens.adminListPostpaidReloadRequests({ status: "pending", limit: 100, offset: 0 }),
+		queryFn: () =>
+			client.tokens.adminListPostpaidReloadRequests({ status: "pending", limit: 100, offset: 0 }),
 	})
 
 	const onDecided = () =>

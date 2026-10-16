@@ -27,7 +27,12 @@ export const PostpaidStatementSchema = z.object({
 	createdAt: z.string(),
 })
 
-export const PostpaidReloadRequestStatusEnum = z.enum(["pending", "approved", "rejected", "cancelled"])
+export const PostpaidReloadRequestStatusEnum = z.enum([
+	"pending",
+	"approved",
+	"rejected",
+	"cancelled",
+])
 
 export const PostpaidReloadRequestSchema = z.object({
 	id: z.string(),
@@ -246,11 +251,15 @@ export type PostpaidUsageSubtotal = z.infer<typeof PostpaidUsageSubtotalSchema>
 export type ListPostpaidUsageInput = z.infer<typeof ListPostpaidUsageInputSchema>
 export type ListPostpaidUsageResult = z.infer<typeof ListPostpaidUsageResultSchema>
 export type AdminPostpaidStatement = z.infer<typeof AdminPostpaidStatementSchema>
-export type AdminListPostpaidStatementsInput = z.infer<typeof AdminListPostpaidStatementsInputSchema>
+export type AdminListPostpaidStatementsInput = z.infer<
+	typeof AdminListPostpaidStatementsInputSchema
+>
 export type AdminListPostpaidStatementsResult = z.infer<
 	typeof AdminListPostpaidStatementsResultSchema
 >
-export type AdminSetPostpaidCreditLimitInput = z.infer<typeof AdminSetPostpaidCreditLimitInputSchema>
+export type AdminSetPostpaidCreditLimitInput = z.infer<
+	typeof AdminSetPostpaidCreditLimitInputSchema
+>
 export type AdminSetPostpaidCreditLimitResult = z.infer<
 	typeof AdminSetPostpaidCreditLimitResultSchema
 >

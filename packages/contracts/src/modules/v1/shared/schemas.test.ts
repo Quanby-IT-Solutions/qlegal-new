@@ -6,8 +6,8 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
-	ExpectedSessionSignerCountSchema,
 	expectedSessionSignerCountForDocumentSigning,
+	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
@@ -332,9 +332,10 @@ describe("resolveSplitBookingClientChildId", () => {
 	it("returns null for witness-only bookings", () => {
 		const witness = { role: "witness" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
 		expect(
-			resolveSplitBookingClientChildId([enp, witness], [
-				{ id: "child_w", sessionSignerSlots: [enp, witness] },
-			])
+			resolveSplitBookingClientChildId(
+				[enp, witness],
+				[{ id: "child_w", sessionSignerSlots: [enp, witness] }]
+			)
 		).toBeNull()
 	})
 })

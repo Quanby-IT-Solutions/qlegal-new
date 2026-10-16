@@ -59,9 +59,7 @@ describe("generateEnpOpenSlots", () => {
 			toMs: fromMs + 4 * 60 * 60_000,
 			nowMs: fromMs - 60_000,
 			timeZone: "Asia/Manila",
-			bookedHolds: [
-				{ start: "2026-09-21T02:30:00.000Z", holdMinutes: 60, inclusiveEnd: true },
-			],
+			bookedHolds: [{ start: "2026-09-21T02:30:00.000Z", holdMinutes: 60, inclusiveEnd: true }],
 		})
 
 		expect(slots).toContain("2026-09-21T02:00:00.000Z") // 10:00, ends as the consultation starts

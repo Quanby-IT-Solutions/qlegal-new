@@ -6294,7 +6294,9 @@ export class DoconchainAdapterService {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		const trimmed = email.trim()
 		if (!baseUrl || !trimmed) return false
-		const credentials = await resolveDoconchainApiCredentialsForEmail(trimmed, { forceParent: true })
+		const credentials = await resolveDoconchainApiCredentialsForEmail(trimmed, {
+			forceParent: true,
+		})
 		if (!credentials?.clientKey || !credentials.clientSecret) return false
 		const minted = await this.mintAndCacheTokenForEmail(
 			trimmed,

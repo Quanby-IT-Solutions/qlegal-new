@@ -573,7 +573,7 @@ function createPlaceholderChip(placeholder: AttestationPlaceholder): HTMLSpanEle
 
 function placeholderChipClasses(placeholder: AttestationPlaceholder): string {
 	return cn(
-		"mx-0.5 inline-flex select-none items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-xs font-medium",
+		"mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-xs font-medium select-none",
 		placeholder.kind === "prefilled"
 			? "border-sky-300/60 bg-sky-100 text-sky-800 dark:border-sky-400/40 dark:bg-sky-950/40 dark:text-sky-200"
 			: "border-amber-300/60 bg-amber-100 text-amber-800 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-200"

@@ -551,8 +551,8 @@ export function LobbyLocationBlocker({
 				: isWaitingForBetterAccuracy
 					? (improvingAccuracyLabel ?? "Verifying your location…")
 					: isClientValidationPending
-					? "Cross-checking your network…"
-					: "Verifying your location…"
+						? "Cross-checking your network…"
+						: "Verifying your location…"
 		} else if (locationStatus === "verifying") {
 			statusLabel = "Verifying your location…"
 		} else if (locationStatus === "verified") {

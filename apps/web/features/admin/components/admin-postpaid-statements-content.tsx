@@ -117,7 +117,9 @@ function canVoid(status: PostpaidStatementStatus): boolean {
 }
 
 function canMarkPaid(status: PostpaidStatementStatus): boolean {
-	return status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
+	return (
+		status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
+	)
 }
 
 export function AdminPostpaidStatementsContent() {
@@ -492,10 +494,9 @@ function CreditLimitDialog({
 						<DialogHeader>
 							<DialogTitle>Postpaid limit</DialogTitle>
 							<DialogDescription>
-								{statement.enpName} · currently{" "}
-								{formatQreditsLabel(statement.creditLimitTokens)}
-								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked
-								once unbilled usage plus unpaid statements reach this limit.
+								{statement.enpName} · currently {formatQreditsLabel(statement.creditLimitTokens)}
+								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked once
+								unbilled usage plus unpaid statements reach this limit.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-1.5">
@@ -523,7 +524,12 @@ function CreditLimitDialog({
 								Use default
 							</Button>
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" disabled={saveM.isPending} onClick={onClose}>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={saveM.isPending}
+									onClick={onClose}
+								>
 									Cancel
 								</Button>
 								<Button type="submit" disabled={!valid || saveM.isPending}>

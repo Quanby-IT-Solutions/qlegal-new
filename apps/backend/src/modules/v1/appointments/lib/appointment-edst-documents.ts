@@ -183,7 +183,8 @@ export async function updateAppointmentDocumentEdst(
 	const appointment = await loadEnpOwnedAppointment(enpUserId, input.id)
 	if (!EDST_EDITABLE_APPOINTMENT_STATUSES.has(appointment.status)) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "eDST details can only be entered after the quote is paid and before the session ends",
+			message:
+				"eDST details can only be entered after the quote is paid and before the session ends",
 		})
 	}
 

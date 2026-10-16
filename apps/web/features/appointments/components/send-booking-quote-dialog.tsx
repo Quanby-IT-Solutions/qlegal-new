@@ -332,7 +332,7 @@ export function SendBookingQuoteDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-				<div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4">
+				<div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4">
 					<DialogHeader>
 						<DialogTitle>Send booking quote</DialogTitle>
 						<DialogDescription>
@@ -361,7 +361,7 @@ export function SendBookingQuoteDialog({
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="break-all text-sm font-medium leading-snug">{line.label}</p>
+												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
