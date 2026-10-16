@@ -248,8 +248,6 @@ export type {
 	InviteSessionGuestInput,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
-	MyHybridSignerChoice,
-	ChooseMyHybridAppearanceInput,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,

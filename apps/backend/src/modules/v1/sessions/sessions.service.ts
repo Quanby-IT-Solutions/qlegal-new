@@ -37,10 +37,7 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	buildHybridAppearanceChoiceEmail,
-	buildSessionGuestInviteEmail,
-} from "@/services/email/session-guest-invite-email"
+import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
@@ -980,14 +977,13 @@ export class SessionsService {
 	}
 
 	/**
-	 * Hybrid: registers an invite without an appearance and emails the guest a page where
-	 * they choose IEN or REN themselves; the matching link is sent once they choose.
+	 * Hybrid: registers an invite whose IEN/REN mode the ENP has not set yet. Nothing is emailed;
+	 * the link goes out when the ENP assigns a mode.
 	 */
-	async inviteGuestToChooseAppearance(
-		apt: typeof appointments.$inferSelect,
+	async registerGuestAwaitingAppearance(
 		sessionRoomId: string,
 		invitedByUserId: string,
-		input: { recipientEmail: string; intendedRole: "principal" | "witness"; rescheduled?: boolean }
+		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
 	): Promise<void> {
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -995,24 +991,6 @@ export class SessionsService {
 			input.recipientEmail,
 			input.intendedRole
 		)
-		const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
-		const base = publicAppUrl().replace(/\/$/, "")
-		const email = buildHybridAppearanceChoiceEmail({
-			enpName,
-			appointmentTitle: apt.title,
-			intendedRoleLabel: input.intendedRole === "principal" ? "a principal" : "a witness",
-			choiceUrl: `${base}/appointments/${encodeURIComponent(apt.id)}/signer-choice`,
-			scheduledAtLabel: formatIenScheduleLabel(
-				await this.resolveGuestSlotScheduledAt(
-					apt,
-					sessionRoomId,
-					{ emailNorm: input.recipientEmail.trim().toLowerCase() },
-					input.intendedRole
-				)
-			),
-			rescheduled: input.rescheduled,
-		})
-		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
 	}
 
 	/**
@@ -1065,20 +1043,14 @@ export class SessionsService {
 			if (before.getTime() === after.getTime()) continue
 
 			try {
-				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) {
-					await this.inviteGuestToChooseAppearance(apt, room.id, apt.enpUserId, {
-						recipientEmail: invite.inviteeEmail,
-						intendedRole: role,
-						rescheduled: true,
-					})
-				} else {
-					await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
-						recipientEmail: invite.inviteeEmail,
-						intendedRole: role,
-						appearanceMode: invite.appearanceMode ?? undefined,
-						rescheduled: true,
-					})
-				}
+				// Hybrid guests whose mode the ENP has not set yet have no link to resend.
+				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) continue
+				await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+					recipientEmail: invite.inviteeEmail,
+					intendedRole: role,
+					appearanceMode: invite.appearanceMode ?? undefined,
+					rescheduled: true,
+				})
 				sent += 1
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)

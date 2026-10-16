@@ -123,6 +123,7 @@ import {
   emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
+import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -1413,6 +1414,14 @@ export class DocumentReviewRequestsService {
     const quoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+    const hybridSignerErrorOnSend = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerErrorOnSend) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerErrorOnSend })
+    }
     await this.tokens.assertSufficientSessionQredits({
       enpUserId: ctx.userId,
       expectedSessionSignerCount: quoteSignerCount,
@@ -1729,6 +1738,14 @@ export class DocumentReviewRequestsService {
     const quoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+    const hybridSignerError = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerError) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
+    }
     const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
       consultationScheduledAt: isConsultation
         ? parseConsultationScheduledAtForSend(input.consultationScheduledAt)

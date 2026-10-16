@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
-	ChooseMyHybridAppearanceInput,
 	HybridSignerSetup,
 	InviteSessionGuestInput,
 	LobbyCheckResult,
-	MyHybridSignerChoice,
 	SaveHybridSignerSetupInput,
 } from "@repo/contracts"
 
@@ -88,39 +86,6 @@ export function useSaveHybridSignerSetupMutation() {
 					queryKey: api.session.listMeetingSignerParticipants.key(),
 				}),
 			])
-		},
-	})
-}
-
-export function useMyHybridSignerChoiceQuery(appointmentId: string, enabled = true) {
-	return useQuery<MyHybridSignerChoice>({
-		...api.session.getMyHybridSignerChoice.queryOptions({ input: { appointmentId } }),
-		enabled: Boolean(appointmentId) && enabled,
-		retry: false,
-	})
-}
-
-export function useChooseMyHybridAppearanceMutation() {
-	const queryClient = useQueryClient()
-
-	return useMutation({
-		mutationFn: async (payload: ChooseMyHybridAppearanceInput) =>
-			(
-				orpcClient as {
-					session: {
-						chooseMyHybridAppearance: (
-							p: ChooseMyHybridAppearanceInput
-						) => Promise<MyHybridSignerChoice>
-					}
-				}
-			).session.chooseMyHybridAppearance(payload),
-		onSuccess: (data, variables) => {
-			queryClient.setQueryData(
-				api.session.getMyHybridSignerChoice.queryKey({
-					input: { appointmentId: variables.appointmentId },
-				}),
-				data
-			)
 		},
 	})
 }

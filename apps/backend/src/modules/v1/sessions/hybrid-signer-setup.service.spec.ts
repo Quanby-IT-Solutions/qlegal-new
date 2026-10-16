@@ -67,7 +67,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 	let sessions: {
 		prepareGuestInviteRoom: jest.Mock
 		deliverGuestInvite: jest.Mock
-		inviteGuestToChooseAppearance: jest.Mock
+		registerGuestAwaitingAppearance: jest.Mock
 		removeGuestInvite: jest.Mock
 	}
 	let internals: Record<string, jest.Mock>
@@ -80,7 +80,7 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		sessions = {
 			prepareGuestInviteRoom: jest.fn().mockResolvedValue({ id: "room-1" }),
 			deliverGuestInvite: jest.fn().mockResolvedValue(undefined),
-			inviteGuestToChooseAppearance: jest.fn().mockResolvedValue(undefined),
+			registerGuestAwaitingAppearance: jest.fn().mockResolvedValue(undefined),
 			removeGuestInvite: jest.fn().mockResolvedValue(undefined),
 		}
 		service = new HybridSignerSetupService(sessions as never, {} as never)
@@ -142,8 +142,42 @@ describe("HybridSignerSetupService.saveSetup", () => {
 				recipientEmail: "witness@example.com",
 				intendedRole: "witness",
 				appearanceMode: "in_person",
+				// IEN signing links wait until the ENP confirms plotting.
+				sendEmail: false,
 			})
 		)
+	})
+
+	it("emails the meeting link right away for a REN guest", async () => {
+		arrange("enp")
+
+		await service.saveSetup(ctxFor("enp-1"), {
+			appointmentId: "apt-1",
+			guests: [witnessGuest("remote")],
+		})
+
+		expect(sessions.deliverGuestInvite).toHaveBeenCalledWith(
+			expect.anything(),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({ appearanceMode: "remote", sendEmail: true })
+		)
+	})
+
+	it("only registers a guest the ENP has not given a mode yet", async () => {
+		arrange("client")
+
+		await service.saveSetup(ctxFor("client-1"), {
+			appointmentId: "apt-1",
+			guests: [witnessGuest()],
+		})
+
+		expect(sessions.registerGuestAwaitingAppearance).toHaveBeenCalledWith(
+			"room-1",
+			"client-1",
+			expect.objectContaining({ recipientEmail: "witness@example.com", intendedRole: "witness" })
+		)
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
 	})
 })
 

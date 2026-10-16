@@ -46,12 +46,17 @@ function rowLabel(row: DraftRow, index: number, rows: DraftRow[], isEnpViewer: b
 }
 
 function guestStatus(slot: HybridSignerSetupSlot | undefined): React.ReactNode {
-	if (!slot?.invitedAt) return <Badge variant="outline">Not invited</Badge>
-	if (!slot.appearanceMode) return <Badge variant="outline">Waiting for them to choose</Badge>
+	if (!slot?.email && !slot?.invitedAt) return <Badge variant="outline">Not invited</Badge>
+	if (!slot.appearanceMode) return <Badge variant="outline">Notary sets IEN or REN</Badge>
+	if (slot.appearanceMode === "in_person") {
+		return <Badge variant="secondary">Hybrid - IEN · signing link sent when plotting is done</Badge>
+	}
 	return (
 		<Badge variant="secondary">
-			Chose {slot.appearanceMode === "in_person" ? "IEN — signing link" : "REN — meeting link"} sent
-			{HIDE_SCHEDULE_TIMES ? null : ` ${format(parseISO(slot.invitedAt), "MMM d, h:mm a")}`}
+			Hybrid - REN · meeting link sent
+			{HIDE_SCHEDULE_TIMES || !slot.invitedAt
+				? null
+				: ` ${format(parseISO(slot.invitedAt), "MMM d, h:mm a")}`}
 		</Badge>
 	)
 }
@@ -105,13 +110,11 @@ export function HybridSignerSetupCard({
 	const setupQ = useHybridSignerSetupQuery(appointmentId)
 	const saveMut = useSaveHybridSignerSetupMutation()
 	const [rows, setRows] = React.useState<DraftRow[]>([])
-	const [enpChoice, setEnpChoice] = React.useState<SignerAppearanceMode | "">("")
 
 	const setupData = setupQ.data
 	React.useEffect(() => {
 		if (!setupData) return
 		setRows(toDraft(setupData.slots))
-		setEnpChoice(setupData.enpAppearanceMode ?? "")
 	}, [setupData])
 
 	if (setupQ.isPending || setupQ.isError || !setupQ.data) return null
@@ -138,7 +141,6 @@ export function HybridSignerSetupCard({
 		const payload: SaveHybridSignerSetupInput = {
 			appointmentId,
 			...(clientAppearanceMode ? { clientAppearanceMode } : {}),
-			...(isEnpViewer && enpChoice ? { enpAppearanceMode: enpChoice } : {}),
 			guests: guests.map(row => ({
 				role: row.role,
 				email: row.email.trim(),
@@ -149,7 +151,7 @@ export function HybridSignerSetupCard({
 			await saveMut.mutateAsync(payload)
 			toast.success(
 				guests.length > 0
-					? "Saved. New signers were emailed to choose IEN or REN."
+					? "Saved. REN signers were emailed their meeting link; IEN signers get their signing link once you finish plotting."
 					: "Signer setup saved."
 			)
 		} catch (e) {
@@ -160,37 +162,23 @@ export function HybridSignerSetupCard({
 	return (
 		<div className="space-y-3 sm:col-span-2">
 			<div className="space-y-1">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 					Signer setup
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					{isEnpViewer
-						? "Each signer chooses IEN or REN for themselves. You can override a choice until the session starts."
-						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself, then add the other signers' emails. Each of them will be emailed to choose for themselves."}
+						? "Ask each signer whether they will join by video (REN) or sign in person (IEN), then set it here. You always join by video. This locks once you finish plotting signatures."
+						: "Choose IEN (sign in person with the notary) or REN (join by video) for yourself, then add the other signers' emails. The notary will set IEN or REN for each of them."}
 				</p>
 			</div>
 
 			<ul className="space-y-3">
 				{isEnpViewer ? (
-					<li className="space-y-2 rounded-md border p-3">
+					<li className="space-y-1 rounded-md border p-3">
 						<span className="text-sm font-medium">You (notary)</span>
-						<div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
-							<p className="text-muted-foreground self-center text-xs">
-								{setup.enpForcedRemote
-									? "A signer chose REN, so you'll run the video meeting (REN)."
-									: setup.effectiveEnpAppearanceMode === "in_person"
-										? "Everyone is IEN — no video meeting; signers use their signing links."
-										: "You'll host the video meeting."}
-							</p>
-							<AppearanceSelect
-								id="hybrid-enp-appearance"
-								label="Your"
-								value={enpChoice}
-								onChange={setEnpChoice}
-								disabled={disabled}
-								placeholder="Choose IEN or REN"
-							/>
-						</div>
+						<p className="text-muted-foreground text-xs">
+							You always run the video meeting (REN), even when every signer is in person (IEN).
+						</p>
 					</li>
 				) : null}
 
@@ -236,7 +224,7 @@ export function HybridSignerSetupCard({
 										value={row.appearanceMode}
 										onChange={appearanceMode => updateRow(index, { appearanceMode })}
 										disabled={disabled}
-										placeholder={row.isBookingClient ? "Choose IEN or REN" : "Let them choose"}
+										placeholder={row.isBookingClient ? "Choose IEN or REN" : "Set IEN or REN"}
 									/>
 								) : null}
 							</div>
