@@ -16,6 +16,7 @@ export function resolveAttestationPlaceholders(
 		.replaceAll("{{ENP_NAME}}", values.enpName)
 		.replaceAll("{{ID_USED_FOR_VERIFICATION}}", values.idUsedForVerification)
 		.replaceAll("{{ENP_SIGNING_DATE}}", values.enpSigningDate)
+		.replace(/\{\{[A-Z0-9_]+\}\}/g, "____________________________")
 }
 
 export function formatAttestationDate(value: Date): string {

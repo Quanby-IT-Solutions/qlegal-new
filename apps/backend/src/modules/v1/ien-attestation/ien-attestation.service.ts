@@ -403,7 +403,8 @@ export class IenAttestationService {
 		documentFileId: string,
 		role: IenAttestationRole,
 		signerCount: AttestationSignerCount = "individual",
-		principalCapacity: AttestationPrincipalCapacity = "individual"
+		principalCapacity: AttestationPrincipalCapacity = "individual",
+		acknowledgmentText?: string
 	): Promise<ListIenAttestationsResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -425,6 +426,11 @@ export class IenAttestationService {
 		}
 
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+		if (acknowledgmentText?.trim() && role !== "enp") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only the assigned ENP may edit the notarial acknowledgment text",
+			})
+		}
 
 		if (
 			project.signingMode === "pre_signed" &&
@@ -440,7 +446,7 @@ export class IenAttestationService {
 		}
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
-		const acknowledgmentText = await this.resolveAttestationText({
+		const resolvedAcknowledgmentText = await this.resolveAttestationText({
 			enpUserId: apt.enpUserId,
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
@@ -453,6 +459,7 @@ export class IenAttestationService {
 			principalCapacity,
 			signerCount,
 		})
+		const finalAcknowledgmentText = acknowledgmentText?.trim() || resolvedAcknowledgmentText
 		const now = new Date()
 		await db
 			.insert(ienNotarialAttestations)
@@ -464,7 +471,7 @@ export class IenAttestationService {
 				userId: ctx.userId,
 				signerEmail: user.email.trim(),
 				signerName,
-				acknowledgmentText,
+				acknowledgmentText: finalAcknowledgmentText,
 				confirmedAt: now,
 				createdAt: now,
 			})
@@ -484,6 +491,44 @@ export class IenAttestationService {
 			})
 
 		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+	}
+
+	async previewAppointmentAttestation(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole,
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual"
+	): Promise<{ content: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notarial attestations do not apply to this session",
+			})
+		}
+
+		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
+		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+
+		return {
+			content: await this.resolveAttestationText({
+				enpUserId: apt.enpUserId,
+				notarizationType: apt.notarizationType,
+				sessionMode: apt.sessionMode,
+				role,
+				signingMode: project.signingMode,
+				appointmentId: apt.id,
+				documentFileId,
+				signerUserId: ctx.userId,
+				principalUserId: apt.clientUserId,
+				principalCapacity,
+				signerCount,
+			}),
+		}
 	}
 
 	/** Records a notarial attestation when required; no-op if already recorded or not applicable. */

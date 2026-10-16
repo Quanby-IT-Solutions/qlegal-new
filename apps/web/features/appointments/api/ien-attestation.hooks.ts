@@ -72,6 +72,7 @@ export function useRecordAppointmentIenAttestationMutation() {
 			documentFileId: string
 			role: IenAttestationRole
 			acknowledged: true
+			acknowledgmentText?: string
 			signerCount?: AttestationSignerCount
 			principalCapacity?: AttestationPrincipalCapacity
 		}) => (orpcClient as any).appointment.recordIenAttestation(input),
@@ -82,6 +83,25 @@ export function useRecordAppointmentIenAttestationMutation() {
 				}),
 			})
 		},
+	})
+}
+
+export function usePreviewAppointmentIenAttestationQuery(
+	appointmentId: string | null,
+	documentFileId: string | null,
+	role: IenAttestationRole,
+	options?: { enabled?: boolean }
+) {
+	return useQuery({
+		...api.appointment.previewIenAttestation.queryOptions({
+			input: {
+				id: appointmentId ?? "__skip__",
+				documentFileId: documentFileId ?? "__skip__",
+				role,
+			},
+		}),
+		enabled: Boolean(appointmentId && documentFileId) && (options?.enabled ?? true),
+		staleTime: 15 * 1000,
 	})
 }
 

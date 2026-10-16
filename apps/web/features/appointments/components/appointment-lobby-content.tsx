@@ -46,6 +46,7 @@ import {
 	asAttestationTemplateReadiness,
 	useIenAttestationTemplateReadinessQuery,
 	useIenAttestationTemplatesQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
@@ -290,6 +291,9 @@ export function AppointmentLobbyContent({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
 		enabled: !isGuestInvite,
 	})
+	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
+	const ienLobbyDocumentFileId =
+		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
 	const currentUserIdHint = session?.user?.id
@@ -348,6 +352,19 @@ export function AppointmentLobbyContent({
 	)
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		ienLobbyDocumentFileId,
+		lobbyAttestationRole,
+		{ enabled: lobbyAttestationNeeded }
+	)
+	const attestationPreviewText = (attestationPreviewQ.data as { content?: string } | undefined)
+		?.content
+	const [attestationDraft, setAttestationDraft] = React.useState("")
+
+	React.useEffect(() => {
+		if (attestationPreviewText?.trim()) setAttestationDraft(attestationPreviewText)
+	}, [attestationPreviewText])
 
 	const documentSigningMode = React.useMemo(() => {
 		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
@@ -421,10 +438,6 @@ export function AppointmentLobbyContent({
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 
-	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
-	const ienLobbyDocumentFileId = ienLobbyAttachments
-		.find(a => a.fileObjectId?.trim())
-		?.fileObjectId?.trim()
 	const shouldRedirectIenLobby = Boolean(
 		!isGuestInvite &&
 		apt &&
@@ -842,6 +855,8 @@ export function AppointmentLobbyContent({
 					documentFileId,
 					role: lobbyAttestationRole,
 					acknowledged: true,
+					acknowledgmentText:
+						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
 				})
 			}
 			return true
@@ -995,7 +1010,7 @@ export function AppointmentLobbyContent({
 						<CardDescription>Subject of this booking.</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<p className="text-base font-semibold leading-snug">{title}</p>
+						<p className="text-base leading-snug font-semibold">{title}</p>
 					</CardContent>
 				</Card>
 
@@ -1006,13 +1021,13 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="grid gap-3 sm:grid-cols-2">
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isGuestInvite ? "You" : isCommissionHearing ? "ENA" : "Client"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{clientLabel}</p>
 						</div>
 						<div className="bg-muted/40 rounded-lg px-3 py-2.5">
-							<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 								{isCommissionHearing ? "Applicant (ENP)" : "Electronic Notary Public"}
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
@@ -1055,7 +1070,10 @@ export function AppointmentLobbyContent({
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}
-						attestationText={resolvedLobbyAttestationText}
+						attestationText={attestationPreviewText || resolvedLobbyAttestationText}
+						editable={isEnpForAppointment}
+						editableText={isEnpForAppointment ? attestationDraft : undefined}
+						onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
 					/>
 				) : null}
 

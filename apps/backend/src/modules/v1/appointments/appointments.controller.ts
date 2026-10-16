@@ -654,7 +654,8 @@ export class AppointmentsController {
 				input.documentFileId,
 				input.role,
 				input.signerCount,
-				input.principalCapacity
+				input.principalCapacity,
+				input.acknowledgmentText
 			)
 		})
 	}
@@ -665,6 +666,22 @@ export class AppointmentsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.ienAttestation.listForAppointmentDocument(qlegal, input.id, input.documentFileId)
+		})
+	}
+
+	@Implement(v1.appointment.previewIenAttestation)
+	async previewIenAttestation(@Session() session: UserSession) {
+		return implement(v1.appointment.previewIenAttestation).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.previewAppointmentAttestation(
+				qlegal,
+				input.id,
+				input.documentFileId,
+				input.role,
+				input.signerCount,
+				input.principalCapacity
+			)
 		})
 	}
 
