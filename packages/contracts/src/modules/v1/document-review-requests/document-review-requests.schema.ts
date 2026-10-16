@@ -8,6 +8,7 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
@@ -176,6 +177,8 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Firm / sub-org notarization quotes require five ENP availability times. */
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
+	/** In-person (IEN) quotes: where the ENP and client meet. */
+	quoteMeetingAddress: z.string().nullable().default(null),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
@@ -372,6 +375,8 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** Required for in-person notarization quotes — where the ENP and client meet. */
+	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**

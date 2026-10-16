@@ -4628,6 +4628,8 @@ export const documentReviewRequests = createTable(
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** In-person (IEN) quotes: where the ENP and client meet. */
+		quoteMeetingAddress: t.text("quote_meeting_address"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
@@ -5152,6 +5154,25 @@ export const enpDocumentTypes = createTable(
 		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
 		index("enp_document_types_is_active_idx").on(t.isActive),
 	]
+)
+
+/** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
+export const enpSavedAddresses = createTable(
+	"enp_saved_addresses",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		address: t.text("address").notNull(),
+		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
 export const appointmentDocumentTypes = createTable(
@@ -5881,6 +5902,7 @@ export const relations = defineRelations(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7260,6 +7282,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

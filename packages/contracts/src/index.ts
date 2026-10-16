@@ -966,6 +966,11 @@ export type {
 	ListEnpDocumentTypesInput,
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
+export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export {
+	MEETING_ADDRESS_MAX_LENGTH,
+	MEETING_ADDRESS_MIN_LENGTH,
+} from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type {
 	AccountRoleBadge,

@@ -409,6 +409,15 @@ export function DocumentReviewQuoteDialog({
 								</ul>
 							) : null}
 
+							{request?.quoteMeetingAddress ? (
+								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
+									<p className="text-muted-foreground text-xs font-medium">Meeting address</p>
+									<p className="leading-relaxed whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
+
 							{request?.quoteNotes ? (
 								<div className="bg-muted/50 space-y-1 rounded-lg p-3 text-left text-sm">
 									<p className="text-muted-foreground text-xs font-medium">Notary notes</p>

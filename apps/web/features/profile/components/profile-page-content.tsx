@@ -784,7 +784,7 @@ export function ProfilePageContent({
 									</NotarialCredentialField>
 									<NotarialCredentialField
 										htmlFor="nc-roll-date"
-										label="Roll date"
+										label="Commission start date"
 										sample={NOTARIAL_FIELD_HINTS.rollDate}
 										error={notarialFieldErrors.rollDate}
 									>
@@ -1032,7 +1032,7 @@ export function ProfilePageContent({
 								/>
 								<ReadOnlyField
 									id={tourAnchors.profileNcRollDate}
-									label="Roll date"
+									label="Commission start date"
 									value={form.rollDate}
 								/>
 								<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />

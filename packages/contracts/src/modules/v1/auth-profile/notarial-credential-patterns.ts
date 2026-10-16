@@ -176,7 +176,7 @@ export function collectNotarialCredentialIssues(
 	}
 
 	const rollDate = trimOptional(input.rollDate)
-	pushCalendarDateIssue(issues, "rollDate", "Roll date", rollDate)
+	pushCalendarDateIssue(issues, "rollDate", "Commission start date", rollDate)
 
 	const commissionNumber = trimOptional(input.commissionNumber)
 	if (commissionNumber && !NPN_COMMISSION_REGEX.test(commissionNumber)) {
@@ -198,7 +198,7 @@ export function collectNotarialCredentialIssues(
 	) {
 		issues.push({
 			field: "commissionExpiry",
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	}
 

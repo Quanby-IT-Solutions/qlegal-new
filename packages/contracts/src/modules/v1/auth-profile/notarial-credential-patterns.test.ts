@@ -93,7 +93,7 @@ describe("notarial IBP date and MCLE note", () => {
 		)
 	})
 
-	it("flags commission expiry before roll date", () => {
+	it("flags commission expiry before commission start date", () => {
 		expect(
 			collectNotarialCredentialIssues({
 				rollDate: "2024-06-01",
@@ -101,7 +101,7 @@ describe("notarial IBP date and MCLE note", () => {
 			})
 		).toContainEqual({
 			field: "commissionExpiry",
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	})
 

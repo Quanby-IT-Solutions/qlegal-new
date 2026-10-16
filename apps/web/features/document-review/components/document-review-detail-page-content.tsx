@@ -801,7 +801,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Quote
 								</p>
 								<p className="text-sm font-medium">
-									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
+									{totalPhp
+										? formatPhp(totalPhp)
+										: request.quoteSentAt
+											? "No notarial fee"
+											: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -812,6 +816,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{request.quoteMeetingAddress ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Meeting address
+									</p>
+									<p className="text-sm font-medium whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
 							{consultationDurationLabel ? (
 								<div className="space-y-1">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">

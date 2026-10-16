@@ -93,6 +93,10 @@ import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/asser
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import {
+  normalizeMeetingAddress,
+  rememberEnpMeetingAddress,
+} from "../enp-saved-addresses/enp-saved-addresses.service"
 import { EventsService } from "../events/events.service"
 import {
   assertMeetingDocumentRequestTotalBytes,
@@ -1695,6 +1699,15 @@ export class DocumentReviewRequestsService {
           "Accept the Online Consultation Disclaimer and Professional Acknowledgment before sending this quote.",
       })
     }
+    const meetingAddress =
+      !isConsultation && row.sessionMode === "in_person"
+        ? normalizeMeetingAddress(input.meetingAddress ?? "")
+        : ""
+    if (!isConsultation && row.sessionMode === "in_person" && !meetingAddress) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Add the meeting address for this in-person session",
+      })
+    }
     const resolvedDurationMinutes =
       input.durationMinutes ??
       (isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -1967,6 +1980,7 @@ export class DocumentReviewRequestsService {
           ? sharedOrEarliestSignerSchedule(quoteSignerSlots)
           : null,
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
+        quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
@@ -1978,6 +1992,9 @@ export class DocumentReviewRequestsService {
 
     if (!updated) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+    }
+    if (meetingAddress) {
+      await rememberEnpMeetingAddress(requireAssignedEnpUserId(row), meetingAddress)
     }
 
     this.events.emitToUser(row.clientUserId, "document-review:updated", {
@@ -4395,6 +4412,7 @@ export class DocumentReviewRequestsService {
                   : {}),
                 quoteNotes: row.quoteNotes,
                 notes: row.quoteNotes ?? null,
+                location: row.quoteMeetingAddress ?? null,
                 ...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
                 quoteVatApplied: row.quoteVatApplied,
               }
@@ -4503,6 +4521,7 @@ export class DocumentReviewRequestsService {
             ? CONSULTATION_DEFAULT_DURATION_MINUTES
             : 60),
         notes: row.quoteNotes ?? null,
+        location: row.quoteMeetingAddress ?? null,
         notarizationType: primaryNotarizationType,
         sessionMode: row.sessionMode,
         appointmentPurpose: row.appointmentPurpose ?? "notarization",
@@ -5279,6 +5298,7 @@ export class DocumentReviewRequestsService {
           Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&
           (row.appointmentPurpose ?? "notarization") === "notarization",
         quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
+        quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
