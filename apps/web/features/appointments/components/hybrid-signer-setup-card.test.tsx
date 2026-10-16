@@ -66,7 +66,7 @@ describe("HybridSignerSetupCard", () => {
 		}
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByText("Notary sets IEN or REN")).toBeInTheDocument()
+		expect(screen.getByText(/Waiting for your notary to choose IEN or REN/)).toBeInTheDocument()
 	})
 
 	it("lets the ENP set each guest's mode and never offers an ENP mode", async () => {

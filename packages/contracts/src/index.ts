@@ -385,6 +385,7 @@ export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	HYBRID_MIN_SESSION_SIGNERS,
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,

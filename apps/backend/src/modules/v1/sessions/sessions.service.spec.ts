@@ -683,6 +683,75 @@ describe("SessionsService hybrid guest lobby check", () => {
 	})
 })
 
+describe("SessionsService assignUnsetHybridGuestsToRemote", () => {
+	let service: SessionsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never
+		)
+	})
+
+	function mockUnsetInvites(rows: unknown[]) {
+		const where = jest.fn().mockResolvedValue(rows)
+		const from = jest.fn().mockReturnValue({ where })
+		mockDb.select.mockReturnValueOnce({ from })
+	}
+
+	const hybridApt = { id: "apt-hybrid", enpUserId: "enp-1", sessionMode: "hybrid" } as never
+
+	it("emails the meeting link to guests the ENP never gave a mode", async () => {
+		mockSelectLimitOnce([{ id: "room-1", endedAt: null }])
+		mockUnsetInvites([{ inviteeEmail: "witness@example.com", intendedRole: "witness" }])
+		const deliver = jest.fn().mockResolvedValue(undefined)
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(service.assignUnsetHybridGuestsToRemote(hybridApt)).resolves.toBe(1)
+		expect(deliver).toHaveBeenCalledWith(hybridApt, "room-1", "enp-1", {
+			recipientEmail: "witness@example.com",
+			intendedRole: "witness",
+			appearanceMode: "remote",
+			sendEmail: true,
+		})
+	})
+
+	it("does nothing for non-hybrid appointments", async () => {
+		const deliver = jest.fn()
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(
+			service.assignUnsetHybridGuestsToRemote({ id: "a", sessionMode: "remote" } as never)
+		).resolves.toBe(0)
+		expect(deliver).not.toHaveBeenCalled()
+	})
+
+	it("keeps going when one guest's invite fails", async () => {
+		mockSelectLimitOnce([{ id: "room-1", endedAt: null }])
+		mockUnsetInvites([
+			{ inviteeEmail: "a@example.com", intendedRole: "witness" },
+			{ inviteeEmail: "b@example.com", intendedRole: "principal" },
+		])
+		const deliver = jest
+			.fn()
+			.mockRejectedValueOnce(new Error("smtp"))
+			.mockResolvedValueOnce(undefined)
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = deliver
+
+		await expect(service.assignUnsetHybridGuestsToRemote(hybridApt)).resolves.toBe(1)
+		expect(deliver).toHaveBeenCalledTimes(2)
+	})
+})
+
 describe("SessionsService startServerRecording", () => {
 	const ctx: QlegalSessionContext = {
 		userId: "enp-1",
