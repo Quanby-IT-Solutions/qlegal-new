@@ -248,11 +248,11 @@ export function IenReviewDocumentsPanel({
 		[]
 	)
 
-	if (reviewQ.isLoading) {
+	if (reviewQ.isLoading || (rows.length > 0 && projectsQ.isLoading)) {
 		return (
 			<div className="text-muted-foreground flex items-center gap-2 text-xs">
 				<Spinner className="size-4" />
-				Loading review documents…
+				Loading IEN document status…
 			</div>
 		)
 	}
