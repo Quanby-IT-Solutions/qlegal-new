@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono, Inter } from "next/font/google"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
@@ -11,23 +10,6 @@ import "@/core/styles/globals.css"
 import "@/core/styles/notarioph-theme.css"
 import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
-
-/** Brand typography: Inter as the primary sans font. */
-const inter = Inter({
-	variable: "--font-sans",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
-})
-
-const geistSans = Geist({
-	variable: "--font-geist-sans",
-	subsets: ["latin"],
-})
-
-const geistMono = Geist_Mono({
-	variable: "--font-geist-mono",
-	subsets: ["latin"],
-})
 
 export const metadata: Metadata = {
 	metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
@@ -64,11 +46,8 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={`${inter.variable} scroll-smooth`} suppressHydrationWarning>
-			<body
-				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
-				suppressHydrationWarning
-			>
+		<html lang="en" className="scroll-smooth" suppressHydrationWarning>
+			<body className="font-sans antialiased" suppressHydrationWarning>
 				<GoogleAnalytics
 					adsConversionId={env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID}
 					measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID}
