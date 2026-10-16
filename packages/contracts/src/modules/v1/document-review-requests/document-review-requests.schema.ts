@@ -8,6 +8,7 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { MeetingAddressSchema } from "../enp-saved-addresses/enp-saved-addresses.schema.js"
 import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { SignerAppearanceModeEnum } from "../sessions/sessions.schema.js"
@@ -101,6 +102,8 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 
 export const DocumentReviewApprovalPathEnum = z.enum(["meeting", "quicksign"])
 
+export const DocumentReviewInitiatedByEnum = z.enum(["client", "enp"])
+
 export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPathEnum>
 
 export const DocumentReviewRequestFileSchema = z.object({
@@ -174,6 +177,8 @@ export const DocumentReviewRequestSchema = z.object({
 	/** Firm / sub-org notarization quotes require five ENP availability times. */
 	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
+	/** In-person (IEN) quotes: where the ENP and client meet. */
+	quoteMeetingAddress: z.string().nullable().default(null),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	/** Consultation-only fee quoted on the review row; file-fee quotes use per-file fees instead. */
 	quoteFeePhp: z.number().int().nonnegative().nullable(),
@@ -228,6 +233,8 @@ export const DocumentReviewRequestSchema = z.object({
 	viewerBusyWithExclusiveUpload: z.boolean().optional().default(false),
 	/** Enterprise/firm may set `queued_1to1`; default is shared LiveKit room. */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
+	/** `enp` when the ENP uploaded the document for the client and sent the quote in one step. */
+	initiatedBy: DocumentReviewInitiatedByEnum.default("client"),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
@@ -358,7 +365,7 @@ export const RejectDocumentReviewRequestSchema = z.object({
 	rejectionReason: z.string().min(1).max(2000),
 })
 
-export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
+const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	/**
 	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
@@ -368,6 +375,8 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	/** ENP sets live vs pre-signed when sending the quote (no longer chosen by the client at upload). */
 	signingMode: SigningModeEnum.optional(),
 	notes: z.string().max(2000).optional(),
+	/** Required for in-person notarization quotes — where the ENP and client meet. */
+	meetingAddress: MeetingAddressSchema.optional(),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	/**
@@ -385,7 +394,63 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
-}).superRefine(refineQuotePaymentChannel)
+})
+
+export const SendDocumentReviewQuoteSchema =
+	SendDocumentReviewQuoteBaseSchema.superRefine(refineQuotePaymentChannel)
+
+/** A client the ENP may upload documents for (past requests/appointments, or same firm). */
+export const EnpClientSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string(),
+})
+
+export const ListEnpClientsInputSchema = z.object({
+	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/**
+ * ENP uploads already-prepared documents for a client and sends the quote in the same step.
+ * The request lands on the client as `quote_sent`, ready to pay.
+ */
+export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBaseSchema.omit({
+	id: true,
+	consultationFeePhp: true,
+	consultationScheduledAt: true,
+})
+	.extend({
+		clientUserId: z.string().min(1),
+		title: z.string().min(1).max(255),
+		note: z.string().max(2000).optional(),
+		sessionMode: AppointmentSessionModeEnum.default("remote"),
+		clientAppearanceMode: SignerAppearanceModeEnum.optional(),
+		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
+		documents: z
+			.array(
+				z.object({
+					fileObjectId: z.string().min(1),
+					displayName: z.string().min(1).max(255).optional(),
+				})
+			)
+			.min(1, "Attach at least one document for notarization.")
+			.max(10),
+		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(10),
+	})
+	.superRefine((val, ctx) => {
+		refineQuotePaymentChannel(val, ctx)
+		const docIds = new Set(val.documents.map(d => d.fileObjectId))
+		const lineIds = new Set(val.lineItems.map(li => li.fileObjectId))
+		if (docIds.size !== lineIds.size || [...docIds].some(id => !lineIds.has(id))) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Quote must include exactly one line item per uploaded document",
+				path: ["lineItems"],
+			})
+		}
+	})
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/** Required when accepting one of several open-pool marketplace offers. */
@@ -470,6 +535,12 @@ export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewReq
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
 export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewRequestSchema>
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
+export type EnpClient = z.infer<typeof EnpClientSchema>
+export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type CreateEnpInitiatedDocumentReview = z.infer<
+	typeof CreateEnpInitiatedDocumentReviewSchema
+>
+export type DocumentReviewInitiatedBy = z.infer<typeof DocumentReviewInitiatedByEnum>
 export type AcceptDocumentReviewQuote = z.infer<typeof AcceptDocumentReviewQuoteSchema>
 export type SelectDocumentReviewOffer = z.infer<typeof SelectDocumentReviewOfferSchema>
 export type DeclineDocumentReviewQuote = z.infer<typeof DeclineDocumentReviewQuoteSchema>

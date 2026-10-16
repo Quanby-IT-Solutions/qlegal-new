@@ -246,6 +246,37 @@ export async function uploadDocumentReviewFileOnBehalf(args: {
 	)
 }
 
+/** ENP uploads a prepared document owned by one of their clients (upload + quote in one step). */
+export async function uploadDocumentReviewFileForClient(args: {
+	file: File
+	clientUserId: string
+}): Promise<AppointmentUploadResult> {
+	const file = await prepareMeetingDocumentPdf(args.file)
+
+	const form = new FormData()
+	form.append("file", file)
+	form.append("client_user_id", args.clientUserId)
+
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const url = `${base}/v1/files/for-client`
+	const res = await fetch(url, {
+		method: "POST",
+		body: form,
+		credentials: "include",
+	})
+
+	if (!res.ok) {
+		throw new Error(await readUploadErrorMessage(res))
+	}
+
+	return parseUploadResult(
+		(await res.json()) as {
+			fileObjectId?: string
+			compression?: AppointmentUploadResult["compression"]
+		}
+	)
+}
+
 /** Open-pool principal upload — no notary selected yet. */
 export async function uploadOpenDocumentFile(args: {
 	file: File

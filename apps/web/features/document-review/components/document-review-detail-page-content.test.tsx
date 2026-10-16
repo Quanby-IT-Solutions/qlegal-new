@@ -144,6 +144,10 @@ vi.mock("./send-review-quote-dialog", () => ({
 		open ? <div role="dialog">Send quote dialog</div> : null,
 }))
 
+vi.mock("@/features/edst/components/edst-details-card", () => ({
+	EdstDetailsCard: () => null,
+}))
+
 vi.mock("./split-ren-child-meeting-actions", () => ({
 	SplitRenChildMeetingActions: ({ childAppointmentIds }: { childAppointmentIds: string[] }) => (
 		<div data-testid="split-ren-actions">
@@ -430,6 +434,32 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.queryByText("Duration")).not.toBeInTheDocument()
+	})
+
+	it("shows the meeting address for an in-person quote", () => {
+		requestData = {
+			...requestFixture,
+			sessionMode: "in_person",
+			quoteMeetingAddress: "123 Ayala Ave, Makati City",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Meeting address")).toBeVisible()
+		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeVisible()
+	})
+
+	it("labels a sent quote without fees instead of calling it unquoted", () => {
+		requestData = {
+			...requestFixture,
+			quoteTotalPhp: null,
+			files: requestFixture.files.map(f => ({ ...f, feePhp: 0 })),
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("No notarial fee")).toBeVisible()
+		expect(screen.queryByText("Not quoted yet")).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {

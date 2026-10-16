@@ -23,20 +23,26 @@ import {
   type AcceptDocumentReviewQuote,
   type AcceptDocumentReviewQuoteResponse,
   type AdvanceDocumentReviewQuicksignResponse,
+  type AppointmentEdstDocument,
+  type AppointmentEdstDocumentsResponse,
   type ApproveDocumentReviewQuicksignBootstrap,
   type ApproveDocumentReviewRequest,
   type ApproveDocumentReviewRequestResponse,
   type CreateDocumentReviewRequest,
+  type CreateEnpInitiatedDocumentReview,
   type DeclineDocumentReviewQuote,
   type DocumentReviewClientKycId,
   type DocumentReviewClientKycImage,
   type DocumentReviewOffer,
   type DocumentReviewQuicksignQueue,
   type DocumentReviewRequest,
+  type EnpClient,
+  type ListEnpClientsInput,
   type ReplaceDocumentReviewFile,
   type SelectDocumentReviewOffer,
   type SendDocumentReviewQuote,
   type SessionSignerSlot,
+  type UpdateAppointmentDocumentEdst,
 } from "@repo/contracts"
 import {
   appointmentDocuments,
@@ -74,6 +80,10 @@ import {
 import { resolveEnpSubOrgKind } from "@/modules/v1/sub-orgs/lib/resolve-enp-sub-org-kind"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
+import {
+  listReviewRequestEdstDocuments,
+  updateReviewRequestDocumentEdst,
+} from "../appointments/lib/appointment-edst-documents"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
@@ -83,6 +93,10 @@ import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/asser
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import {
+  normalizeMeetingAddress,
+  rememberEnpMeetingAddress,
+} from "../enp-saved-addresses/enp-saved-addresses.service"
 import { EventsService } from "../events/events.service"
 import {
   assertMeetingDocumentRequestTotalBytes,
@@ -112,6 +126,8 @@ import {
   assertEnpCanViewClientKycForReview,
   emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
+import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
+import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -402,6 +418,22 @@ export class DocumentReviewRequestsService {
       // Hide open uploads this ENP already approved once (cannot approve again).
       return !alreadyApprovedIds.has(request.id)
     })
+  }
+
+  async listEdstDocuments(
+    ctx: QlegalSessionContext | null,
+    id: string
+  ): Promise<AppointmentEdstDocumentsResponse> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    return listReviewRequestEdstDocuments(ctx.userId, id)
+  }
+
+  async updateDocumentEdst(
+    ctx: QlegalSessionContext | null,
+    input: UpdateAppointmentDocumentEdst
+  ): Promise<AppointmentEdstDocument> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    return updateReviewRequestDocumentEdst(ctx.userId, input)
   }
 
   async getOne(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
@@ -956,6 +988,215 @@ export class DocumentReviewRequestsService {
     return (await this.shapeMany([inserted]))[0]!
   }
 
+  async listEnpClients(
+    ctx: QlegalSessionContext | null,
+    input: ListEnpClientsInput
+  ): Promise<EnpClient[]> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    if (!(await this.userIsCertifiedEnp(ctx.userId))) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only certified Electronic Notaries can upload documents for clients",
+      })
+    }
+    return listEnpClients(ctx.userId, input)
+  }
+
+  /**
+   * ENP already holds the correct document: upload it for the client and send the quote in
+   * one step so the client lands directly on pay. Reuses `sendQuote` for every quote rule
+   * (calendar, Qredits, e-invoice / external payment).
+   */
+  async createByEnpWithQuote(
+    ctx: QlegalSessionContext | null,
+    input: CreateEnpInitiatedDocumentReview
+  ): Promise<DocumentReviewRequest> {
+    if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+    await assertNotarizeModuleEnabled()
+
+    const enpUserId = ctx.userId
+    if (!(await this.userIsCertifiedEnp(enpUserId))) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "Only certified Electronic Notaries can upload documents for clients",
+      })
+    }
+    const enpKyc = await assertProfileKycVerified(enpUserId, "enp")
+    if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+    const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+    if (!commission.ok) throw new ORPCError("FORBIDDEN", { message: commission.detail })
+
+    const clientUserId = input.clientUserId.trim()
+    if (clientUserId === enpUserId) {
+      throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
+    }
+    if (!(await enpCanUploadForClient(enpUserId, clientUserId))) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "You can only upload for clients you have worked with or clients of your firm",
+      })
+    }
+
+    const clientKyc = await assertProfileKycVerified(clientUserId, "client", "booking")
+    if (!clientKyc.ok) {
+      throw new ORPCError("FORBIDDEN", {
+        message: `This client cannot be notarized yet: ${clientKyc.detail}`,
+      })
+    }
+    const clientGovId = await assertGovernmentIdAllowsNotarialActs(clientUserId)
+    if (!clientGovId.ok) {
+      throw new ORPCError("FORBIDDEN", {
+        message: `This client cannot be notarized yet: ${clientGovId.detail}`,
+      })
+    }
+    await assertSameFirmOrIndependent(clientUserId, enpUserId)
+
+    const seenFileIds = new Set<string>()
+    const uniqueDocuments = input.documents.filter(doc => {
+      if (seenFileIds.has(doc.fileObjectId)) return false
+      seenFileIds.add(doc.fileObjectId)
+      return true
+    })
+    const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
+    await this.assertClientUploadFiles(
+      clientUserId,
+      uniqueDocuments.map(d => d.fileObjectId),
+      { maxBytes: requestMaxBytesForLimitMb(uploadLimitMb) }
+    )
+    await this.assertFreshEnpUploadsForClient(
+      enpUserId,
+      uniqueDocuments.map(d => d.fileObjectId)
+    )
+
+    const now = new Date()
+    const [inserted] = await db
+      .insert(documentReviewRequests)
+      .values({
+        clientUserId,
+        enpUserId,
+        workspaceSubOrgId: await firmSubOrgIdForEnpUser(enpUserId),
+        title: input.title.trim(),
+        note: input.note?.trim() || null,
+        notarizationType: input.notarizationType ?? input.lineItems[0]?.notarizationType ?? null,
+        sessionMode: input.sessionMode,
+        clientAppearanceMode: resolveClientAppearanceModeForSession({
+          sessionMode: input.sessionMode,
+          preferred: input.clientAppearanceMode,
+        }),
+        signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+        appointmentPurpose: "notarization",
+        clientRecordingRequested: false,
+        enpRecordingRequested: false,
+        status: "pending",
+        initiatedBy: "enp",
+        proposedSlots: [],
+        uploadLimitMb,
+        signerAdmissionMode: DEFAULT_SIGNER_ADMISSION_MODE,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+    if (!inserted) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+    }
+
+    await db.insert(documentReviewRequestFiles).values(
+      uniqueDocuments.map((doc, index) => ({
+        reviewRequestId: inserted.id,
+        fileObjectId: doc.fileObjectId,
+        displayName: doc.displayName?.trim() || null,
+        sortOrder: index,
+        createdAt: now,
+      }))
+    )
+
+    let quoted: DocumentReviewRequest
+    try {
+      quoted = await this.sendQuote(ctx, {
+        id: inserted.id,
+        quoteProposedSlots: input.quoteProposedSlots,
+        durationMinutes: input.durationMinutes,
+        notarizationType: input.notarizationType,
+        signingMode: input.signingMode,
+        notes: input.notes,
+        enpRecordingRequested: input.enpRecordingRequested,
+        signerAdmissionMode: input.signerAdmissionMode,
+        lineItems: input.lineItems,
+        paymentChannel: input.paymentChannel,
+        externalPayment: input.externalPayment,
+      })
+    } catch (err) {
+      // A quote that never went out leaves nothing for the client; drop the draft.
+      await db
+        .delete(documentReviewRequests)
+        .where(
+          and(
+            eq(documentReviewRequests.id, inserted.id),
+            eq(documentReviewRequests.status, "pending")
+          )
+        )
+      throw err
+    }
+
+    void this.notifyClientOfEnpUpload(quoted).catch(err => {
+      this.log.warn(
+        `ENP upload email failed for review=${quoted.id}: ${err instanceof Error ? err.message : String(err)}`
+      )
+    })
+
+    return quoted
+  }
+
+  /**
+   * Client-owned files alone are not enough: the ENP could otherwise attach any of the
+   * client's earlier uploads. Require files stored under this ENP and not on another request.
+   */
+  private async assertFreshEnpUploadsForClient(enpUserId: string, fileIds: string[]) {
+    const [enp] = await db
+      .select({ subOrgId: enpProfiles.subOrgId })
+      .from(enpProfiles)
+      .where(eq(enpProfiles.userId, enpUserId))
+      .limit(1)
+    const inEnpStorage = enp
+      ? await db
+        .select({ id: fileObjects.id })
+        .from(fileObjects)
+        .where(and(inArray(fileObjects.id, fileIds), eq(fileObjects.subOrgId, enp.subOrgId)))
+      : []
+    if (inEnpStorage.length !== fileIds.length) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Upload the documents again from this dialog before sending",
+      })
+    }
+    const [linked] = await db
+      .select({ id: documentReviewRequestFiles.fileObjectId })
+      .from(documentReviewRequestFiles)
+      .where(inArray(documentReviewRequestFiles.fileObjectId, fileIds))
+      .limit(1)
+    if (linked) {
+      throw new ORPCError("BAD_REQUEST", {
+        message:
+          "A document is already attached to another request. Check your list before sending again",
+      })
+    }
+  }
+
+  private async notifyClientOfEnpUpload(review: DocumentReviewRequest): Promise<void> {
+    const [clientUser] = await db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, review.clientId))
+      .limit(1)
+    if (!clientUser?.email) return
+    await this.email.sendTransactional(clientUser.email, "enp_document_ready_to_pay", {
+      name: review.clientName,
+      enpName: review.enpName ?? "Your notary",
+      title: review.title,
+      totalPhp:
+        typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
+          ? review.quoteTotalPhp.toLocaleString("en-PH")
+          : "",
+      reviewUrl: `${publicAppUrl()}/upload-document/${review.id}`,
+    })
+  }
+
   async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
     if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -1177,6 +1418,14 @@ export class DocumentReviewRequestsService {
     const quoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+    const hybridSignerErrorOnSend = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerErrorOnSend) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerErrorOnSend })
+    }
     await this.tokens.assertSufficientSessionQredits({
       enpUserId: ctx.userId,
       expectedSessionSignerCount: quoteSignerCount,
@@ -1450,6 +1699,15 @@ export class DocumentReviewRequestsService {
           "Accept the Online Consultation Disclaimer and Professional Acknowledgment before sending this quote.",
       })
     }
+    const meetingAddress =
+      !isConsultation && row.sessionMode === "in_person"
+        ? normalizeMeetingAddress(input.meetingAddress ?? "")
+        : ""
+    if (!isConsultation && row.sessionMode === "in_person" && !meetingAddress) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Add the meeting address for this in-person session",
+      })
+    }
     const resolvedDurationMinutes =
       input.durationMinutes ??
       (isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -1493,6 +1751,14 @@ export class DocumentReviewRequestsService {
     const quoteSignerRoles = isConsultation
       ? defaultSessionSignerRoles(2)
       : deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+    const hybridSignerError = hybridQuoteSignerError({
+      sessionMode: row.sessionMode,
+      isConsultation,
+      signerCount: quoteSignerCount,
+    })
+    if (hybridSignerError) {
+      throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
+    }
     const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
       consultationScheduledAt: isConsultation
         ? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -1714,6 +1980,7 @@ export class DocumentReviewRequestsService {
           ? sharedOrEarliestSignerSchedule(quoteSignerSlots)
           : null,
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
+        quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
@@ -1725,6 +1992,9 @@ export class DocumentReviewRequestsService {
 
     if (!updated) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+    }
+    if (meetingAddress) {
+      await rememberEnpMeetingAddress(requireAssignedEnpUserId(row), meetingAddress)
     }
 
     this.events.emitToUser(row.clientUserId, "document-review:updated", {
@@ -2201,6 +2471,14 @@ export class DocumentReviewRequestsService {
       throw new ORPCError("BAD_REQUEST", {
         message: "Only review requests with a sent quote can be declined",
       })
+    }
+
+    if (row.initiatedBy === "enp") {
+      const closed = await this.closeEnpInitiatedReview(row, {
+        status: "declined",
+        declineReason: input.declineReason.trim(),
+      })
+      return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
     }
 
     const previousEnpUserId = row.enpUserId
@@ -2789,6 +3067,14 @@ export class DocumentReviewRequestsService {
     const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
     if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 
+    if (row.initiatedBy === "enp") {
+      const closed = await this.closeEnpInitiatedReview(row, {
+        status: "cancelled",
+        rejectionReason: rejectionReason.trim(),
+      })
+      return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
+    }
+
     const previousEnpUserId = row.enpUserId
     const released = await this.releaseUploadToOpenPool(row, {
       previousEnpUserId,
@@ -2870,6 +3156,11 @@ export class DocumentReviewRequestsService {
         )
 
       return (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
+    }
+
+    if (row.initiatedBy === "enp") {
+      const closed = await this.closeEnpInitiatedReview(row, { status: "cancelled" })
+      return (await this.shapeMany([closed], { viewerUserId: ctx.userId }))[0]!
     }
 
     // Disagreement after an ENP approved: release back to the open pool for other ENPs.
@@ -3616,6 +3907,59 @@ export class DocumentReviewRequestsService {
    * After ENP/client disagreement, clear exclusive assignment and quote state so other
    * ENPs can approve the upload. The previous ENP stays recorded and cannot approve again.
    */
+  /**
+   * ENP-initiated uploads belong to that ENP's engagement with the client, so they are
+   * closed (never released to the open pool) when the quote is declined or withdrawn.
+   */
+  private async closeEnpInitiatedReview(
+    row: typeof documentReviewRequests.$inferSelect,
+    opts: {
+      status: "declined" | "cancelled"
+      declineReason?: string
+      rejectionReason?: string
+    }
+  ): Promise<typeof documentReviewRequests.$inferSelect> {
+    const now = new Date()
+    const reason = opts.declineReason ?? opts.rejectionReason ?? "Quote closed"
+
+    if (row.quoteAppointmentId) {
+      await db
+        .update(appointments)
+        .set({ status: "cancelled", declineReason: reason, updatedAt: now })
+        .where(
+          and(
+            eq(appointments.id, row.quoteAppointmentId),
+            inArray(appointments.status, ["quote_sent", "confirmed"])
+          )
+        )
+      await this.quoteEinvoice.supersedeOpen({ appointmentId: row.quoteAppointmentId }, reason)
+      await this.quoteExternalPayment.supersedeOpen(row.quoteAppointmentId, reason)
+    }
+
+    const [updated] = await db
+      .update(documentReviewRequests)
+      .set({
+        status: opts.status,
+        ...(opts.declineReason ? { declineReason: opts.declineReason } : {}),
+        ...(opts.rejectionReason ? { rejectionReason: opts.rejectionReason } : {}),
+        respondedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(documentReviewRequests.id, row.id))
+      .returning()
+    if (!updated) {
+      throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to close review request" })
+    }
+
+    const payload = { reviewRequestId: row.id, status: opts.status }
+    this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+    if (row.enpUserId) {
+      this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+      this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+    }
+    return updated
+  }
+
   private async releaseUploadToOpenPool(
     row: typeof documentReviewRequests.$inferSelect,
     opts: {
@@ -4068,6 +4412,7 @@ export class DocumentReviewRequestsService {
                   : {}),
                 quoteNotes: row.quoteNotes,
                 notes: row.quoteNotes ?? null,
+                location: row.quoteMeetingAddress ?? null,
                 ...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
                 quoteVatApplied: row.quoteVatApplied,
               }
@@ -4176,6 +4521,7 @@ export class DocumentReviewRequestsService {
             ? CONSULTATION_DEFAULT_DURATION_MINUTES
             : 60),
         notes: row.quoteNotes ?? null,
+        location: row.quoteMeetingAddress ?? null,
         notarizationType: primaryNotarizationType,
         sessionMode: row.sessionMode,
         appointmentPurpose: row.appointmentPurpose ?? "notarization",
@@ -4952,6 +5298,7 @@ export class DocumentReviewRequestsService {
           Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&
           (row.appointmentPurpose ?? "notarization") === "notarization",
         quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
+        quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,
@@ -4979,6 +5326,7 @@ export class DocumentReviewRequestsService {
         alreadyApprovedByViewer: alreadyApprovedIds.has(row.id),
         viewerBusyWithExclusiveUpload,
         signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
+        initiatedBy: row.initiatedBy ?? "client",
         respondedAt: dateToIsoOrNull(row.respondedAt),
         files: filesByRequest.get(row.id) ?? [],
         createdAt: dateToIsoOrEpoch(row.createdAt),

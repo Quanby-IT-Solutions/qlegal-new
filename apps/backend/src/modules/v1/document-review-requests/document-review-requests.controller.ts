@@ -74,6 +74,28 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.listEdstDocuments)
+	async listEdstDocuments(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listEdstDocuments).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listEdstDocuments(qlegal, input.id)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.updateDocumentEdst)
+	async updateDocumentEdst(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.updateDocumentEdst).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.updateDocumentEdst(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.create)
 	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.create).handler(async ({ input, context }) => {
@@ -81,6 +103,28 @@ export class DocumentReviewRequestsController {
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.create(qlegal, input)
 		})
+	}
+
+	@Implement(v1.documentReviewRequest.listEnpClients)
+	async listEnpClients(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listEnpClients).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listEnpClients(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.createByEnpWithQuote)
+	async createByEnpWithQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.createByEnpWithQuote).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.createByEnpWithQuote(qlegal, input)
+			}
+		)
 	}
 
 	@Implement(v1.documentReviewRequest.approve)

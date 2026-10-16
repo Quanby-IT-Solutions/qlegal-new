@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, or, sql } from "drizzle-orm"
 
 import { appointmentSupportsIenSigning } from "@repo/contracts"
 import {
@@ -6,6 +6,8 @@ import {
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
+	sessionRoomGuestInvites,
+	sessionRooms,
 	users,
 } from "@repo/db/schema"
 
@@ -60,6 +62,32 @@ async function loadUserEmail(userId: string): Promise<string | null> {
 		.limit(1)
 	const email = row?.email?.trim().toLowerCase()
 	return email || null
+}
+
+/**
+ * Hybrid: a guest the ENP invited as in-person (IEN) before any document signer row exists.
+ * Matches the invite by user id or email so late registrations still get access.
+ */
+async function hasInPersonHybridInvite(appointmentId: string, userId: string): Promise<boolean> {
+	const email = await loadUserEmail(userId)
+	const [row] = await db
+		.select({ id: sessionRoomGuestInvites.id })
+		.from(sessionRoomGuestInvites)
+		.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuestInvites.sessionRoomId))
+		.where(
+			and(
+				eq(sessionRooms.appointmentId, appointmentId),
+				eq(sessionRoomGuestInvites.appearanceMode, "in_person"),
+				email
+					? or(
+							eq(sessionRoomGuestInvites.inviteeUserId, userId),
+							eq(sessionRoomGuestInvites.inviteeEmail, email)
+						)
+					: eq(sessionRoomGuestInvites.inviteeUserId, userId)
+			)
+		)
+		.limit(1)
+	return !!row
 }
 
 /** True when a QuickSign project on this appointment lists the user's email as a witness signer. */
@@ -268,7 +296,7 @@ export async function isIenQuicksignWitnessOnAppointment(
 	if (!isIenSigningAppointment(apt)) return false
 	if (apt.sessionMode === "hybrid") {
 		if (await isAssignedInPersonWitness(apt.id, userId)) return true
-		return false
+		return hasInPersonHybridInvite(apt.id, userId)
 	}
 	if (await isAssignedWitness(apt.id, userId)) return true
 

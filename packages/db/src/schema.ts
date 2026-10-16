@@ -3574,6 +3574,8 @@ export const appointments = createTable(
 		enpAppearanceMode: t.text("enp_appearance_mode").$type<"in_person" | "remote" | null>(),
 		/** Hybrid: when the booking client's IEN signing link was emailed/messaged (cleared on REN). */
 		hybridClientLinkSentAt: t.timestamp("hybrid_client_link_sent_at"),
+		/** Hybrid: set when the ENP confirms plotting is done; signer IEN/REN modes are frozen after. */
+		hybridSignersLockedAt: t.timestamp("hybrid_signers_locked_at"),
 		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
 		appointmentPurpose: t
 			.text("appointment_purpose")
@@ -4626,6 +4628,8 @@ export const documentReviewRequests = createTable(
 		quoteNotes: t.text("quote_notes"),
 		/** Proposed meeting time bundled with the quote (legacy single slot; set when client accepts). */
 		quoteScheduledAt: t.timestamp("quote_scheduled_at"),
+		/** In-person (IEN) quotes: where the ENP and client meet. */
+		quoteMeetingAddress: t.text("quote_meeting_address"),
 		/** Up to five ISO timestamps the ENP offers; client picks one when accepting the quote. */
 		quoteProposedSlots: t
 			.jsonb("quote_proposed_slots")
@@ -4674,6 +4678,11 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("shared_room")
 			.$type<"shared_room" | "queued_1to1">(),
+		/**
+		 * `enp` = the ENP uploaded the document for the client and sent the quote in one step.
+		 * Declining such a quote closes the request instead of releasing it to the open pool.
+		 */
+		initiatedBy: t.text("initiated_by").notNull().default("client").$type<"client" | "enp">(),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -4791,6 +4800,10 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
+		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */
+		edstTransactionNo: t.text("edst_transaction_no"),
+		edstPaidAt: t.timestamp("edst_paid_at"),
+		edstAmountCentavos: t.integer("edst_amount_centavos"),
 		/** ENP sets per document when sending a quote (live = unsigned, pre_signed = signed). */
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
 		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
@@ -5141,6 +5154,25 @@ export const enpDocumentTypes = createTable(
 		index("enp_document_types_enp_user_id_idx").on(t.enpUserId),
 		index("enp_document_types_is_active_idx").on(t.isActive),
 	]
+)
+
+/** Meeting addresses an ENP has used on in-person quotes, offered again on later quotes. */
+export const enpSavedAddresses = createTable(
+	"enp_saved_addresses",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		address: t.text("address").notNull(),
+		lastUsedAt: t.timestamp("last_used_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enp_saved_addresses_enp_address_uidx").on(t.enpUserId, t.address)]
 )
 
 export const appointmentDocumentTypes = createTable(
@@ -5870,6 +5902,7 @@ export const relations = defineRelations(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,
@@ -7249,6 +7282,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		commissionHearingMessages,
 		commissionHearingRoomParticipants,
 		enpDocumentTypes,
+		enpSavedAddresses,
 		appointmentDocumentTypes,
 		documentReviewRequestDocumentTypes,
 		quicksignProjects,

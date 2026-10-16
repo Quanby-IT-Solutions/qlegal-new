@@ -30,6 +30,7 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	postpaid_statement_settled: "Payment received for your Qredit statement",
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
+	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
 }
 
 @Injectable()

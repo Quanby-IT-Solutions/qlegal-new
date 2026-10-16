@@ -43,3 +43,22 @@ export const SESSION_MODE_LABELS: Record<Appointment["sessionMode"], string> = {
 	in_person: "In-Person",
 	hybrid: "Hybrid",
 }
+
+export type SessionModeViewer = "client" | "enp" | "other"
+
+/**
+ * Hybrid sessions mix video (REN) and in-person (IEN) signers, so the label says how the viewer
+ * takes part: the notary always joins by video; the booking client follows their own choice.
+ * Other participants only see "Hybrid" because their mode is not part of the appointment.
+ */
+export function sessionModeDisplayLabel(
+	appointment: Pick<Appointment, "sessionMode" | "clientAppearanceMode">,
+	viewer: SessionModeViewer = "other"
+): string {
+	if (appointment.sessionMode !== "hybrid") return SESSION_MODE_LABELS[appointment.sessionMode]
+	if (viewer === "enp") return "Hybrid - REN"
+	if (viewer === "client" && appointment.clientAppearanceMode) {
+		return appointment.clientAppearanceMode === "in_person" ? "Hybrid - IEN" : "Hybrid - REN"
+	}
+	return SESSION_MODE_LABELS.hybrid
+}
