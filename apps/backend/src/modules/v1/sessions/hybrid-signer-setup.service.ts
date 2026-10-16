@@ -89,6 +89,22 @@ export class HybridSignerSetupService {
 		}
 
 		const isEnpViewer = viewerRole === "enp"
+		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
+		const existing = await this.loadInvites(room.id)
+		const existingByEmail = new Map(existing.map(invite => [invite.inviteeEmail, invite]))
+		const nextEmails = new Set(guests.map(guest => guest.email))
+
+		// The ENP decides IEN or REN for every guest, so nobody is saved without a mode.
+		if (isEnpViewer) {
+			const unset = guests.find(
+				guest => !(guest.appearanceMode ?? existingByEmail.get(guest.email)?.appearanceMode)
+			)
+			if (unset) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Choose IEN or REN for ${unset.email} before saving.`,
+				})
+			}
+		}
 		const now = new Date()
 		const patch: Partial<AppointmentRow> = {}
 		if (input.clientAppearanceMode) patch.clientAppearanceMode = input.clientAppearanceMode
@@ -99,11 +115,6 @@ export class HybridSignerSetupService {
 				.where(eq(appointments.id, apt.id))
 		}
 		const updatedApt: AppointmentRow = { ...apt, ...patch }
-
-		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
-		const existing = await this.loadInvites(room.id)
-		const existingByEmail = new Map(existing.map(invite => [invite.inviteeEmail, invite]))
-		const nextEmails = new Set(guests.map(guest => guest.email))
 
 		for (const invite of existing) {
 			if (!nextEmails.has(invite.inviteeEmail)) {

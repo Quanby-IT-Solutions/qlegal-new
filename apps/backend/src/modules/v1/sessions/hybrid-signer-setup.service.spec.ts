@@ -148,6 +148,39 @@ describe("HybridSignerSetupService.saveSetup", () => {
 		)
 	})
 
+	it("rejects an ENP save that leaves a guest without IEN or REN", async () => {
+		arrange("enp")
+
+		await expect(
+			service.saveSetup(ctxFor("enp-1"), {
+				appointmentId: "apt-1",
+				guests: [witnessGuest()],
+			})
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("Choose IEN or REN"),
+		})
+		expect(sessions.deliverGuestInvite).not.toHaveBeenCalled()
+		expect(sessions.registerGuestAwaitingAppearance).not.toHaveBeenCalled()
+	})
+
+	it("accepts an ENP save for a guest who already has a stored mode", async () => {
+		arrange("enp")
+		internals.loadInvites = jest.fn().mockResolvedValue([
+			{
+				inviteeEmail: "witness@example.com",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: "remote",
+				updatedAt: new Date(),
+			},
+		])
+
+		await expect(
+			service.saveSetup(ctxFor("enp-1"), { appointmentId: "apt-1", guests: [witnessGuest()] })
+		).resolves.toBeDefined()
+	})
+
 	it("emails the meeting link right away for a REN guest", async () => {
 		arrange("enp")
 

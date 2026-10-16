@@ -87,6 +87,20 @@ describe("HybridSignerSetupCard", () => {
 		})
 	})
 
+	it("blocks the ENP from saving until every invited signer has IEN or REN", async () => {
+		setupData = { ...setupData, viewerRole: "enp" }
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
+		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+		expect(
+			screen.getByText(/can't start the meeting until each one has a mode/)
+		).toBeInTheDocument()
+
+		await userEvent.selectOptions(screen.getByLabelText("Witness appearance"), "in_person")
+		expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+	})
+
 	it("tells the ENP they always join by video", () => {
 		setupData = { ...setupData, viewerRole: "enp" }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
