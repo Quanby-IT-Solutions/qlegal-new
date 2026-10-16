@@ -25,6 +25,7 @@ export type TransactionalEmailTemplate =
 	| "postpaid_statement_settled"
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
+	| "enp_document_ready_to_pay"
 
 export interface EmailAdapter {
 	sendTransactional(

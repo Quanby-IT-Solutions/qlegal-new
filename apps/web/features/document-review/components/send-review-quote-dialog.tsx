@@ -24,6 +24,7 @@ import {
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
 	type NotarialActRates,
+	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
 	type SignerAdmissionMode,
 	type SigningMode,
@@ -113,11 +114,28 @@ interface QuoteLineDraft {
 	edstCount: number
 }
 
+export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
+
+/**
+ * No review exists yet: the parent creates it together with the quote
+ * (ENP uploading a prepared document for a client).
+ */
+export interface DraftQuoteSubmit {
+	pending: boolean
+	error: unknown
+	submit: (quote: DraftQuotePayload) => Promise<void>
+	title: string
+	description: string
+	submitLabel: string
+	onBack?: () => void
+}
+
 interface SendReviewQuoteDialogProps {
 	request: ReviewRequest | null
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void
+	draft?: DraftQuoteSubmit
 }
 
 export function SendReviewQuoteDialog({
@@ -125,8 +143,10 @@ export function SendReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onSent,
+	draft,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
+	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
@@ -227,7 +247,7 @@ export function SendReviewQuoteDialog({
 		}
 	}
 
-	function sendReviewQuote(draft: {
+	function sendReviewQuote(quoteDraft: {
 		id: string
 		quoteProposedSlots: string[]
 		notes?: string
@@ -235,7 +255,7 @@ export function SendReviewQuoteDialog({
 		consultationFeePhp?: number
 		durationMinutes?: number
 	}) {
-		if (!request || sendQuote.isPending) return
+		if (!request || sendPending) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		if (isConsultation && !isFutureSlot(consultationMeetingIso)) {
@@ -265,33 +285,47 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
+		const quote: DraftQuotePayload = {
+			...payment,
+			quoteProposedSlots: quoteDraft.quoteProposedSlots,
+			notes: quoteDraft.notes,
+			enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
+				? enpRecordingRequested
+				: false,
+			signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
+				? signerAdmissionMode
+				: "shared_room",
+			lineItems: quoteDraft.lineItems as never,
+			...(quoteDraft.consultationFeePhp !== undefined
+				? { consultationFeePhp: quoteDraft.consultationFeePhp }
+				: {}),
+			...(isConsultation
+				? {
+						durationMinutes: clampConsultationDurationMinutes(
+							quoteDraft.durationMinutes ?? consultationDurationMinutes
+						),
+						...(consultationMeetingIso
+							? { consultationScheduledAt: consultationMeetingIso }
+							: {}),
+					}
+				: {}),
+		}
+
+		if (draft) {
+			draft
+				.submit(quote)
+				.then(() => {
+					onOpenChange(false)
+					onSent?.()
+				})
+				.catch(err => {
+					toast.error(err instanceof Error ? err.message : "Failed to send quote")
+				})
+			return
+		}
+
 		sendQuote.mutate(
-			{
-				id: draft.id,
-				...payment,
-				quoteProposedSlots: draft.quoteProposedSlots,
-				notes: draft.notes,
-				enpRecordingRequested: sessionUsesVideoMeeting(request.sessionMode)
-					? enpRecordingRequested
-					: false,
-				signerAdmissionMode: sessionUsesVideoMeeting(request.sessionMode)
-					? signerAdmissionMode
-					: "shared_room",
-				lineItems: draft.lineItems as never,
-				...(draft.consultationFeePhp !== undefined
-					? { consultationFeePhp: draft.consultationFeePhp }
-					: {}),
-				...(isConsultation
-					? {
-							durationMinutes: clampConsultationDurationMinutes(
-								draft.durationMinutes ?? consultationDurationMinutes
-							),
-							...(consultationMeetingIso
-								? { consultationScheduledAt: consultationMeetingIso }
-								: {}),
-						}
-					: {}),
-			},
+			{ id: quoteDraft.id, ...quote },
 			{
 				onSuccess: () => {
 					toast.success("Quote sent to client")
@@ -307,7 +341,7 @@ export function SendReviewQuoteDialog({
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!request || sendQuote.isPending || esnappedBlocked) return
+		if (!request || sendPending || esnappedBlocked) return
 
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const hasNoDocuments = lines.length === 0
@@ -457,7 +491,7 @@ export function SendReviewQuoteDialog({
 			consultationDurationMinutes,
 		]
 	)
-	const qreditPreviewQ = useDocumentReviewQreditPreview(request?.id, qreditLiveDraft, {
+	const qreditPreviewQ = useDocumentReviewQreditPreview(draft ? null : request?.id, qreditLiveDraft, {
 		enabled: open && Boolean(request),
 	})
 	const qreditGateTitle =
@@ -483,8 +517,9 @@ export function SendReviewQuoteDialog({
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 						<DialogHeader className="space-y-2 pb-1 text-left">
-							<DialogTitle className="text-lg">Send quote</DialogTitle>
+							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
 							<DialogDescription className="leading-relaxed">
+								{draft ? `${draft.description} ` : null}
 								{consultationOnlyQuote
 									? "Set your consultation fee and send the quote to the client."
 									: "Review each document and send quote."}
@@ -569,7 +604,7 @@ export function SendReviewQuoteDialog({
 														variant="outline"
 														size="sm"
 														disabled={
-															sendQuote.isPending ||
+															sendPending ||
 															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
 														}
 														onClick={() =>
@@ -585,7 +620,7 @@ export function SendReviewQuoteDialog({
 														variant="outline"
 														size="sm"
 														disabled={
-															sendQuote.isPending ||
+															sendPending ||
 															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
 														}
 														onClick={() =>
@@ -623,7 +658,7 @@ export function SendReviewQuoteDialog({
 																	{line.label}
 																</p>
 															</div>
-															<div className="flex shrink-0 gap-2">
+															<div className={draft ? "hidden" : "flex shrink-0 gap-2"}>
 																<Button
 																	type="button"
 																	variant="outline"
@@ -776,7 +811,7 @@ export function SendReviewQuoteDialog({
 																			),
 																		})
 																	}
-																	disabled={sendQuote.isPending}
+																	disabled={sendPending}
 																/>
 																<SessionSignerRolesField
 																	id={`rq-signers-${line.fileObjectId}`}
@@ -786,7 +821,7 @@ export function SendReviewQuoteDialog({
 																	onChange={sessionSignerSlots =>
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
-																	disabled={sendQuote.isPending}
+																	disabled={sendPending}
 																/>
 															</>
 														) : null}
@@ -836,7 +871,7 @@ export function SendReviewQuoteDialog({
 												variant="outline"
 												size="sm"
 												disabled={
-													sendQuote.isPending ||
+													sendPending ||
 													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
 												}
 												onClick={() =>
@@ -852,7 +887,7 @@ export function SendReviewQuoteDialog({
 												variant="outline"
 												size="sm"
 												disabled={
-													sendQuote.isPending ||
+													sendPending ||
 													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
 												}
 												onClick={() =>
@@ -924,7 +959,7 @@ export function SendReviewQuoteDialog({
 											setEnpRecordingRequested(checked)
 											if (checked) setHighlightRecording(false)
 										}}
-										disabled={sendQuote.isPending}
+										disabled={sendPending}
 										highlighted={highlightRecording}
 										containerRef={recordingCheckboxRef}
 										label="Record my screen in this session"
@@ -957,13 +992,13 @@ export function SendReviewQuoteDialog({
 								{totalPhp > 0 ? (
 									<QuotePaymentChannelFields
 										state={paymentChannel}
-										disabled={sendQuote.isPending}
+										disabled={sendPending}
 										idPrefix="review-quote-payment"
 									/>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || totalPhp <= 0 ? (
 									<QuoteEinvoiceRequirementNotice
-										error={sendQuote.error}
+										error={draft ? draft.error : sendQuote.error}
 										blocked={esnappedBlocked}
 									/>
 								) : null}
@@ -981,28 +1016,28 @@ export function SendReviewQuoteDialog({
 						<div className="flex shrink-0 flex-row justify-end gap-2">
 							<Button
 								variant="outline"
-								onClick={() => onOpenChange(false)}
-								disabled={sendQuote.isPending}
+								onClick={() => (draft?.onBack ? draft.onBack() : onOpenChange(false))}
+								disabled={sendPending}
 							>
-								Cancel
+								{draft?.onBack ? "Back" : "Cancel"}
 							</Button>
 							<Button
 								type="submit"
 								form="send-review-quote-form"
 								disabled={
-									sendQuote.isPending ||
+									sendPending ||
 									esnappedBlocked ||
 									Boolean(qreditPreviewQ.preview && qreditPreviewQ.insufficientQredits)
 								}
 								title={qreditGateTitle}
 							>
-								{sendQuote.isPending ? "Sending…" : "Send quote"}
+								{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
 							</Button>
 						</div>
 					</div>
 				</DialogContent>
 			</Dialog>
-			{request ? (
+			{request && !draft ? (
 				<EnpReviewDocumentDialog
 					open={reviewDialogOpen}
 					onOpenChange={next => {
