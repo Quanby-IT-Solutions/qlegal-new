@@ -951,13 +951,22 @@ export function ProfilePageContent({
 											sample={NOTARIAL_FIELD_HINTS.mcleNumber}
 											error={notarialFieldErrors.mcleNumber}
 										>
-											<Input
-												id="nc-mcle"
-												autoComplete="off"
-												value={form.mcleNumber}
-												onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
-												placeholder="e.g. VIII-0012345"
-											/>
+											<div className="space-y-1.5">
+												<Input
+													id="nc-mcle"
+													autoComplete="off"
+													aria-invalid={notarialFieldErrors.mcleNumber ? true : undefined}
+													aria-describedby="nc-mcle-format"
+													value={form.mcleNumber}
+													onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
+													placeholder="e.g. VIII-0012345"
+												/>
+												{/* The rule the regex enforces, said before it is broken rather than after. */}
+												<p id="nc-mcle-format" className="text-muted-foreground text-xs">
+													Compliance period in Roman numerals, then letters and numbers — VIII-0012345 or
+													VIII-CED0012345, not 8-0012345.
+												</p>
+											</div>
 										</NotarialCredentialField>
 									)}
 									<NotarialCredentialField
