@@ -311,7 +311,7 @@ export function StepPlotFields({
 									<>Add any witnesses, plot notary fields, and sign as ENP.</>
 								) : (
 									<>
-										Add any witnesses, then plot fields and send signing links to{" "}
+										Once notarizationnn is done an email copy will be sent to{" "}
 										<strong>{signerEmail || "the principal"}</strong>.
 									</>
 								)}

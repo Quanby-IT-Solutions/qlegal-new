@@ -8,6 +8,9 @@ export default defineConfig({
 		environment: "jsdom",
 		setupFiles: ["./vitest.setup.ts"],
 		globals: true,
+		// Avoid intermittent Windows child-process launch failures (spawn UNKNOWN).
+		// Threads retain per-file isolation without launching a Node process per file.
+		pool: process.platform === "win32" ? "threads" : "forks",
 		maxWorkers: 2,
 		// Interactive component tests routinely exceed 5s under full-suite load (pre-push).
 		testTimeout: 15_000,

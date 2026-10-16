@@ -30,6 +30,8 @@ import {
 	type VerifiedLobbyLocation,
 } from "@/features/sessions/components/lobby-location-blocker"
 
+import { signedContract } from "../../../../../.worktrees/merge-notario-mobile-schema-backend/packages/contracts/src/modules/v1/signed/signed.contract"
+
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
 	returnPath: string
@@ -132,10 +134,11 @@ export function EnpLocationAnchorCard({
 						<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
 					</div>
 					<div className="min-w-0 space-y-1">
-						<CardTitle className="text-base">Set signing location</CardTitle>
+						<CardTitle className="text-base">Confirm signing location</CardTitle>
 						<CardDescription>
-							Capture your verified location before sending signing links. Clients must be within{" "}
-							{anchorData?.radiusMeters ?? 50}m of this point when they sign.
+							Your signing location is captures in the system. Turn off any VPN. Make sure your IP
+							location or geo location is accessible during this process to proceed for
+							notarization.
 						</CardDescription>
 					</div>
 				</div>
