@@ -263,13 +263,16 @@ export function SendReviewQuoteDialog({
 				const signingMode = f.clientSigningMode ?? f.signingMode ?? "live"
 				const signerCount = f.expectedSessionSignerCount ?? 2
 				const scheduledAt = seededAt ?? new Date().toISOString()
-				const sessionSignerSlots =
+				const savedSlots =
 					f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
 						? f.sessionSignerSlots
 						: sessionSignerSlotsFromRoles(
 								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
 								scheduledAt
 							)
+				const sessionSignerSlots = seededAt
+					? savedSlots.map(slot => ({ ...slot, scheduledAt: seededAt }))
+					: savedSlots
 				return {
 					fileObjectId: f.fileObjectId,
 					label: f.displayName ?? f.fileObjectId.slice(0, 8),
@@ -311,6 +314,23 @@ export function SendReviewQuoteDialog({
 		setHighlightRecording(false)
 		recordingNudgeShownRef.current = false
 	}, [open, request, defaultAct, actRatesKey])
+
+	function updateAllSignerSchedules(scheduledAt: string) {
+		setLines(current =>
+			current.map(line => ({
+				...line,
+				sessionSignerSlots: line.sessionSignerSlots.map(slot => ({
+					...slot,
+					scheduledAt,
+				})),
+			}))
+		)
+	}
+
+	function handleReviewerScheduleChange(value: string | null) {
+		setReviewerProposedSlot(value)
+		if (value) updateAllSignerSchedules(value)
+	}
 
 	React.useEffect(() => {
 		if (!open || !request || !documentTypesQ.data?.length) return
@@ -487,6 +507,14 @@ export function SendReviewQuoteDialog({
 		}
 
 		if (!isConsultation) {
+			if (
+				request.proposedSlots?.[0] &&
+				clientTimeDecision === "propose_another_time" &&
+				!isFutureSlot(reviewerProposedSlot)
+			) {
+				toast.error("Choose a new future schedule or confirm the client's suggested schedule.")
+				return
+			}
 			const unconfirmed = lines.filter(
 				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
 			)
@@ -680,42 +708,35 @@ export function SendReviewQuoteDialog({
 											<h3 className="text-sm font-medium">Client suggested time</h3>
 											<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">
 												Client proposed {formatConsultationSchedule(request.proposedSlots[0])}.
-												Accept it or propose another time.
+												Confirm it for the signer schedules, or provide a replacement schedule.
 											</p>
 										</div>
-										<Select
-											value={
-												clientTimeDecision === "accept_client_time"
-													? "accept_client_time"
-													: "propose_another_time"
-											}
-											onValueChange={value => {
-												if (value === "accept_client_time") {
-													setClientTimeDecision("accept_client_time")
-													setReviewerProposedSlot(null)
-												} else {
+										<label className="flex items-start gap-2 text-sm">
+											<input
+												type="checkbox"
+												checked={clientTimeDecision === "accept_client_time"}
+												disabled={sendQuote.isPending}
+												onChange={event => {
+													if (event.currentTarget.checked) {
+														setClientTimeDecision("accept_client_time")
+														setReviewerProposedSlot(null)
+														const clientSchedule = request.proposedSlots?.[0]?.trim()
+														if (clientSchedule && isFutureSlot(clientSchedule)) {
+															updateAllSignerSchedules(new Date(clientSchedule).toISOString())
+														}
+														return
+													}
 													setClientTimeDecision("propose_another_time")
-												}
-											}}
-											disabled={sendQuote.isPending}
-										>
-											<SelectTrigger className="w-full">
-												<span>
-													{clientTimeDecision === "accept_client_time"
-														? "Accept client's time"
-														: "Propose another time"}
-												</span>
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="accept_client_time">Accept client's time</SelectItem>
-												<SelectItem value="propose_another_time">Propose another time</SelectItem>
-											</SelectContent>
-										</Select>
+												}}
+												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+											/>
+											<span>I confirm the client's suggested schedule for the signer roles.</span>
+										</label>
 										{clientTimeDecision === "propose_another_time" ? (
 											<ConsultationDateTimeFields
 												id="quote-reviewer-counter-slot"
 												value={reviewerProposedSlot}
-												onChange={setReviewerProposedSlot}
+												onChange={handleReviewerScheduleChange}
 											/>
 										) : null}
 									</section>
