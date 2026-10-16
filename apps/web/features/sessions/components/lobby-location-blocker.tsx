@@ -36,7 +36,6 @@ import {
 } from "@/features/sessions/api/location-verification.hooks"
 import { LocationErrorDialog } from "@/features/sessions/components/dialogs/location-error-dialog"
 import { VpnDetectedDialog } from "@/features/sessions/components/dialogs/vpn-detected-dialog"
-import { formatDistance } from "@/features/sessions/lib/location-reverification-copy"
 import {
 	buildLobbyGeolocationOptions,
 	locationStatusFromGeoErrorCode,
@@ -557,14 +556,7 @@ export function LobbyLocationBlocker({
 		} else if (locationStatus === "verifying") {
 			statusLabel = "Verifying your location…"
 		} else if (locationStatus === "verified") {
-			const detail = verificationResult?.details
-			if (detail?.nearbyEmbassy && detail.distanceToEmbassyKm !== undefined) {
-				statusLabel = `Verified near ${detail.nearbyEmbassy.name} (${formatDistance(detail.distanceToEmbassyKm)})`
-			} else if (detail?.formattedAddress) {
-				statusLabel = `Verified: ${detail.formattedAddress}`
-			} else {
-				statusLabel = "Location verified."
-			}
+			statusLabel = "Location Verified"
 		} else if (locationStatus === "vpn_detected") {
 			statusLabel = "VPN or proxy detected — turn it off to continue"
 		}
@@ -619,13 +611,6 @@ export function LobbyLocationBlocker({
 								<p className={cn("font-medium", compact ? "text-xs sm:text-sm" : "text-sm")}>
 									{statusLabel}
 								</p>
-								{locationStatus === "verified" &&
-									verificationResult?.details?.formattedAddress &&
-									verificationResult.details.formattedAddress !== statusLabel && (
-										<p className="text-muted-foreground text-xs">
-											{verificationResult.details.formattedAddress}
-										</p>
-									)}
 								{!livenessVerified ? (
 									<p className="text-muted-foreground text-xs">{awaitingLivenessMessage}</p>
 								) : locationStatus === "vpn_detected" ? (
