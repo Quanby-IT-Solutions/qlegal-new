@@ -93,6 +93,10 @@ import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/asser
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import {
+  normalizeMeetingAddress,
+  rememberEnpMeetingAddress,
+} from "../enp-saved-addresses/enp-saved-addresses.service"
 import { EventsService } from "../events/events.service"
 import {
 	assertMeetingDocumentRequestTotalBytes,
@@ -123,6 +127,7 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
+import { hybridQuoteSignerError } from "./lib/hybrid-quote-signers.js"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
@@ -1044,7 +1049,8 @@ export class DocumentReviewRequestsService {
 				message: `This client cannot be notarized yet: ${clientGovId.detail}`,
 			})
 		}
-		await assertSameFirmOrIndependent(clientUserId, enpUserId)
+		// Client scope is enpCanUploadForClient. Firm pairing is the booking rule and
+		// rejects personal-workspace clients the ENP is otherwise allowed to upload for.
 
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter(doc => {
@@ -1416,6 +1422,14 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const hybridSignerErrorOnSend = hybridQuoteSignerError({
+			sessionMode: row.sessionMode,
+			isConsultation,
+			signerCount: quoteSignerCount,
+		})
+		if (hybridSignerErrorOnSend) {
+			throw new ORPCError("BAD_REQUEST", { message: hybridSignerErrorOnSend })
+		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
 			expectedSessionSignerCount: quoteSignerCount,
@@ -1689,6 +1703,15 @@ export class DocumentReviewRequestsService {
 					"Accept the Online Consultation Disclaimer and Professional Acknowledgment before sending this quote.",
 			})
 		}
+		const meetingAddress =
+			!isConsultation && row.sessionMode === "in_person"
+				? normalizeMeetingAddress(input.meetingAddress ?? "")
+				: ""
+		if (!isConsultation && row.sessionMode === "in_person" && !meetingAddress) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Add the meeting address for this in-person session",
+			})
+		}
 		const resolvedDurationMinutes =
 			input.durationMinutes ??
 			(isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -1732,6 +1755,14 @@ export class DocumentReviewRequestsService {
 		const quoteSignerRoles = isConsultation
 			? defaultSessionSignerRoles(2)
 			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const hybridSignerError = hybridQuoteSignerError({
+			sessionMode: row.sessionMode,
+			isConsultation,
+			signerCount: quoteSignerCount,
+		})
+		if (hybridSignerError) {
+			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
+		}
 		const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
 			consultationScheduledAt: isConsultation
 				? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -1953,6 +1984,7 @@ export class DocumentReviewRequestsService {
 					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
 					: null,
 				quoteDurationMinutes: resolvedDurationMinutes ?? null,
+				quoteMeetingAddress: meetingAddress || null,
 				quoteFeePhp: consultationOnlyFee,
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
@@ -1964,6 +1996,9 @@ export class DocumentReviewRequestsService {
 
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+		}
+		if (meetingAddress) {
+			await rememberEnpMeetingAddress(requireAssignedEnpUserId(row), meetingAddress)
 		}
 
 		this.events.emitToUser(row.clientUserId, "document-review:updated", {
@@ -4381,6 +4416,7 @@ export class DocumentReviewRequestsService {
 										: {}),
 									quoteNotes: row.quoteNotes,
 									notes: row.quoteNotes ?? null,
+									location: row.quoteMeetingAddress ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
 									quoteVatApplied: row.quoteVatApplied,
 								}
@@ -4489,6 +4525,7 @@ export class DocumentReviewRequestsService {
 						? CONSULTATION_DEFAULT_DURATION_MINUTES
 						: 60),
 				notes: row.quoteNotes ?? null,
+				location: row.quoteMeetingAddress ?? null,
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
@@ -5266,6 +5303,7 @@ export class DocumentReviewRequestsService {
 					Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&
 					(row.appointmentPurpose ?? "notarization") === "notarization",
 				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
+				quoteMeetingAddress: row.quoteMeetingAddress ?? null,
 				quoteDurationMinutes: row.quoteDurationMinutes,
 				quoteFeePhp: row.quoteFeePhp,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,

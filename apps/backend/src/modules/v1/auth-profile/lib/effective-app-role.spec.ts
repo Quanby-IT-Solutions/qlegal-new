@@ -135,6 +135,21 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole("none", incompleteEnp(), createClient())).toBe("client")
 	})
 
+	it("returns enp when the commission certificate is approved, even if practice details are unfinished", () => {
+		expect(
+			effectiveAppRole(
+				"none",
+				incompleteEnp({
+					firstName: "",
+					lastName: "",
+					phoneE164: null,
+					commissionCertificateStatus: "approved",
+				}),
+				createClient()
+			)
+		).toBe("enp")
+	})
+
 	it("returns client when only a client profile exists", () => {
 		expect(effectiveAppRole("none", undefined, createClient())).toBe("client")
 	})

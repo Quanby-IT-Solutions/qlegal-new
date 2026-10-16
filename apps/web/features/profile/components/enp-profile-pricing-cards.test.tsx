@@ -47,7 +47,7 @@ describe("EnpLegalSpecializationsCard", () => {
 		const user = userEvent.setup()
 		render(<EnpLegalSpecializationsCard saved={[]} />)
 
-		expect(screen.getByText("Legal Specializations")).toBeInTheDocument()
+		expect(screen.getByText("Legal Expertise")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Edit" }))
 		// The same grouped field a client picks when describing their concern.
 		await user.click(screen.getByRole("button", { name: "Corporate & Commercial Law" }))

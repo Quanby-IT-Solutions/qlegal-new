@@ -72,6 +72,20 @@ describe("SendDocumentReviewQuoteSchema", () => {
 		expect(result.success).toBe(true)
 		if (result.success) expect(result.data.consultationScheduledAt).toBe(at)
 	})
+
+	it("trims a meeting address for an in-person quote", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({
+			id: "r1",
+			meetingAddress: "  123 Ayala Ave, Makati City  ",
+		})
+		expect(result.success).toBe(true)
+		if (result.success) expect(result.data.meetingAddress).toBe("123 Ayala Ave, Makati City")
+	})
+
+	it("rejects a meeting address too short to find", () => {
+		const result = SendDocumentReviewQuoteSchema.safeParse({ id: "r1", meetingAddress: "abc" })
+		expect(result.success).toBe(false)
+	})
 })
 
 describe("CreateEnpInitiatedDocumentReviewSchema", () => {

@@ -27,7 +27,7 @@ export function assertCommissionExpiryOnOrAfterRollDate(
 	if (!isCalendarYmd(roll) || !isCalendarYmd(commission)) return
 	if (compareCalendarYmd(commission, roll) < 0) {
 		throw new ORPCError("BAD_REQUEST", {
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	}
 }
