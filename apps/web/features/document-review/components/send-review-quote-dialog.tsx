@@ -107,12 +107,16 @@ function formatPhpLabel(amount: number): string {
 }
 
 function ConfirmationTooltip({
+	disabled,
 	message,
 	children,
 }: {
+	disabled: boolean
 	message: string
 	children: React.ReactNode
 }) {
+	if (!disabled) return <>{children}</>
+
 	return (
 		<>
 			{children}
@@ -867,6 +871,7 @@ export function SendReviewQuoteDialog({
 																</p>
 																<label className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
+								disabled={sendQuote.isPending}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
@@ -973,6 +978,7 @@ export function SendReviewQuoteDialog({
 																/>
 																<label className="flex items-start gap-2 text-sm">
 																	<ConfirmationTooltip
+								disabled={sendQuote.isPending}
 																		message={
 																			sendQuote.isPending
 																				? "This confirmation is temporarily locked while the quote is being sent."
