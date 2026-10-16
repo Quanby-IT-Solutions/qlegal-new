@@ -86,10 +86,25 @@ describe("DocumentReviewRequestsService source contract", () => {
 			source.indexOf("async advanceQuicksign(")
 		)
 		expect(declineFn).toContain("releaseUploadToOpenPool")
-		expect(declineFn).not.toContain('status: "declined"')
+		expect(declineFn).not.toMatch(/\.set\(\{[^}]*status: "declined"/)
 		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
 		expect(rejectFn).toContain("releaseUploadToOpenPool")
 		expect(rejectFn).not.toContain('status: "rejected"')
+	})
+
+	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {
+		const declineFn = source.slice(
+			source.indexOf("async declineQuote("),
+			source.indexOf("async advanceQuicksign(")
+		)
+		const rejectFn = source.slice(source.indexOf("async reject("), source.indexOf("async cancel("))
+		const cancelFn = source.slice(source.indexOf("async cancel("), source.indexOf("async replaceFile("))
+		for (const fn of [declineFn, rejectFn, cancelFn]) {
+			expect(fn.indexOf('row.initiatedBy === "enp"')).toBeGreaterThan(-1)
+			expect(fn.indexOf("closeEnpInitiatedReview")).toBeLessThan(
+				fn.indexOf("releaseUploadToOpenPool")
+			)
+		}
 	})
 
 	it("applies marketplace offers with ENP personal workspace, not the client's activeSubOrgId", () => {
@@ -129,5 +144,19 @@ describe("DocumentReviewRequestsService source contract", () => {
 
 		// Both create paths: the client's own upload and the one raised on their behalf.
 		expect(stamps?.length ?? 0).toBe(2)
+	})
+
+	/** The meeting place is part of an in-person quote, and the notary gets it back next time. */
+	it("requires and remembers the meeting address on an in-person notarization quote", () => {
+		const sendQuote = source.slice(
+			source.indexOf("async sendQuote("),
+			source.indexOf("async acceptQuote(")
+		)
+
+		expect(sendQuote).toContain('row.sessionMode === "in_person" && !meetingAddress')
+		expect(sendQuote).toContain("Add the meeting address for this in-person session")
+		expect(sendQuote).toContain("quoteMeetingAddress: meetingAddress || null")
+		expect(sendQuote).toContain("rememberEnpMeetingAddress(")
+		expect(source).toContain("location: row.quoteMeetingAddress ?? null")
 	})
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	ENF_NAME,
 	asNotarizationType,
 	executionVenue,
 	notarialVenue,
@@ -9,19 +10,23 @@ import {
 
 describe("notarialVenue", () => {
 	it("names the Electronic Notarial Facility for remote notarization", () => {
-		expect(notarialVenue("ren", "Legazpi City")).toBe("QLegal, an Electronic Notarial Facility")
+		expect(notarialVenue("ren", "Legazpi City")).toBe(
+			`${ENF_NAME}, an accredited Electronic Notarial Facility`
+		)
 	})
 
 	it("names the stated place for in-person electronic notarization", () => {
 		expect(notarialVenue("ien", "Legazpi City")).toBe(
-			"Legazpi City, Philippines, through the Electronic Notarial Facility"
+			`Legazpi City, Philippines, through ${ENF_NAME}, an Electronic Notarial Facility`
 		)
 	})
 })
 
 describe("executionVenue", () => {
 	it("says where the deed is made and executed", () => {
-		expect(executionVenue("ren", "Legazpi City")).toBe("at QLegal, an Electronic Notarial Facility")
+		expect(executionVenue("ren", "Legazpi City")).toBe(
+			`at ${ENF_NAME}, an accredited Electronic Notarial Facility`
+		)
 		expect(executionVenue("ien", "Legazpi City")).toBe("in Legazpi City, Philippines")
 	})
 })

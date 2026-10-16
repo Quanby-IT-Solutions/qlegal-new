@@ -339,6 +339,7 @@ export function buildNotarialRegisterHtml(
 	const enpName = formatEnpDisplayName(profile)
 	const roll = profile.rollNumber?.trim() || "—"
 	const commission = profile.commissionNumber?.trim() || "—"
+	const commissionStart = formatCommissionDate(profile.rollDate)
 	const commissionEnd = formatCommissionDate(profile.commissionExpiry)
 	const enfAccreditation = ctx.enfAccreditationNo?.trim() || ENF_ACCREDITATION_PLACEHOLDER
 	const { pageNo, bookMonthNo, yearNo } = footerPageMeta(acts)
@@ -524,7 +525,7 @@ export function buildNotarialRegisterHtml(
       <div><strong>Roll Number:</strong> ${escapeHtml(roll)}</div>
       <div>ENP Commission No.: ${escapeHtml(commission)}</div>
       <div>Commissioning Validity:</div>
-      <div class="indent">Start: — &nbsp;&nbsp; End: ${escapeHtml(commissionEnd)}</div>
+      <div class="indent">Start: ${escapeHtml(commissionStart)} &nbsp;&nbsp; End: ${escapeHtml(commissionEnd)}</div>
     </div>
     <div class="title-seals">
       <img class="seal-img" src="${escapeHtml(scSealUrl)}" alt="Supreme Court of the Philippines" />

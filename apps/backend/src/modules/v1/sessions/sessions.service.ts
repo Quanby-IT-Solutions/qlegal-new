@@ -37,23 +37,20 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	buildHybridAppearanceChoiceEmail,
-	buildSessionGuestInviteEmail,
-} from "@/services/email/session-guest-invite-email"
+import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
-import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
-import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
-import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
+import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
+import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -363,6 +360,13 @@ export class SessionsService {
 		}
 
 		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
+		if (guestOk === "ok" && apt.sessionMode === "hybrid") {
+			// The room token is shared, so a valid token alone must not admit a guest the ENP
+			// has since moved to in-person (IEN) signing.
+			if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
+				return { kind: "guest_invite_invalid" }
+			}
+		}
 		if (guestOk !== "ok") {
 			/**
 			 * The room keeps one link token, so each new invite replaces it. Guests invited
@@ -973,14 +977,13 @@ export class SessionsService {
 	}
 
 	/**
-	 * Hybrid: registers an invite without an appearance and emails the guest a page where
-	 * they choose IEN or REN themselves; the matching link is sent once they choose.
+	 * Hybrid: registers an invite whose IEN/REN mode the ENP has not set yet. Nothing is emailed;
+	 * the link goes out when the ENP assigns a mode.
 	 */
-	async inviteGuestToChooseAppearance(
-		apt: typeof appointments.$inferSelect,
+	async registerGuestAwaitingAppearance(
 		sessionRoomId: string,
 		invitedByUserId: string,
-		input: { recipientEmail: string; intendedRole: "principal" | "witness"; rescheduled?: boolean }
+		input: { recipientEmail: string; intendedRole: "principal" | "witness" }
 	): Promise<void> {
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -988,24 +991,6 @@ export class SessionsService {
 			input.recipientEmail,
 			input.intendedRole
 		)
-		const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
-		const base = publicAppUrl().replace(/\/$/, "")
-		const email = buildHybridAppearanceChoiceEmail({
-			enpName,
-			appointmentTitle: apt.title,
-			intendedRoleLabel: input.intendedRole === "principal" ? "a principal" : "a witness",
-			choiceUrl: `${base}/appointments/${encodeURIComponent(apt.id)}/signer-choice`,
-			scheduledAtLabel: formatIenScheduleLabel(
-				await this.resolveGuestSlotScheduledAt(
-					apt,
-					sessionRoomId,
-					{ emailNorm: input.recipientEmail.trim().toLowerCase() },
-					input.intendedRole
-				)
-			),
-			rescheduled: input.rescheduled,
-		})
-		await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), email)
 	}
 
 	/**
@@ -1058,25 +1043,66 @@ export class SessionsService {
 			if (before.getTime() === after.getTime()) continue
 
 			try {
-				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) {
-					await this.inviteGuestToChooseAppearance(apt, room.id, apt.enpUserId, {
-						recipientEmail: invite.inviteeEmail,
-						intendedRole: role,
-						rescheduled: true,
-					})
-				} else {
-					await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
-						recipientEmail: invite.inviteeEmail,
-						intendedRole: role,
-						appearanceMode: invite.appearanceMode ?? undefined,
-						rescheduled: true,
-					})
-				}
+				// Hybrid guests whose mode the ENP has not set yet have no link to resend.
+				if (apt.sessionMode === "hybrid" && !invite.appearanceMode) continue
+				await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+					recipientEmail: invite.inviteeEmail,
+					intendedRole: role,
+					appearanceMode: invite.appearanceMode ?? undefined,
+					rescheduled: true,
+				})
 				sent += 1
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
 					`resend guest invite after reschedule appointment=…${appointmentId.slice(-8)}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+		return sent
+	}
+
+	/**
+	 * Hybrid, at plot completion: any invited guest the ENP never gave a mode is moved to remote
+	 * (REN) and emailed the meeting link, since modes freeze now and they would otherwise be
+	 * stranded without a way to join. Returns how many guests were emailed.
+	 */
+	async assignUnsetHybridGuestsToRemote(apt: typeof appointments.$inferSelect): Promise<number> {
+		if (apt.sessionMode !== "hybrid") return 0
+		const [room] = await db
+			.select({ id: sessionRooms.id, endedAt: sessionRooms.endedAt })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, apt.id))
+			.limit(1)
+		if (!room || room.endedAt) return 0
+
+		const unset = await db
+			.select({
+				inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+					isNull(sessionRoomGuestInvites.appearanceMode)
+				)
+			)
+
+		let sent = 0
+		for (const invite of unset) {
+			try {
+				await this.deliverGuestInvite(apt, room.id, apt.enpUserId, {
+					recipientEmail: invite.inviteeEmail,
+					intendedRole: invite.intendedRole === "principal" ? "principal" : "witness",
+					appearanceMode: "remote",
+					sendEmail: true,
+				})
+				sent += 1
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(
+					`Hybrid default-to-REN invite failed appointment=…${apt.id.slice(-8)}: ${msg.slice(0, 200)}`
 				)
 			}
 		}
@@ -1140,24 +1166,27 @@ export class SessionsService {
 			{ emailNorm: input.recipientEmail.trim().toLowerCase() },
 			input.intendedRole
 		)
-		const { token, expiresAt } = await this.mintGuestInviteToken(
-			sessionRoomId,
-			input.intendedRole,
-			slotScheduledAt
-		)
 
 		const usesIenSigningInvite = signerUsesIenSigningPath(
 			apt.sessionMode,
 			input.appearanceMode ?? null
 		)
+		// IEN signers use a fixed signing URL, so minting would only overwrite the room's single
+		// token and invalidate another guest's meeting link.
+		const minted = usesIenSigningInvite
+			? null
+			: await this.mintGuestInviteToken(sessionRoomId, input.intendedRole, slotScheduledAt)
 		const inviteKind = usesIenSigningInvite ? ("signing" as const) : ("meeting" as const)
 		const intendedRole =
 			input.intendedRole === "principal" || input.intendedRole === "witness"
 				? input.intendedRole
 				: "witness"
-		const joinMeetingUrl = usesIenSigningInvite
-			? await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
-			: this.buildGuestMeetingUrl(apt.id, token)
+		const joinMeetingUrl = minted
+			? this.buildGuestMeetingUrl(apt.id, minted.token)
+			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
+		const token = minted?.token ?? ""
+		const expiresAt =
+			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: slotScheduledAt })
 
 		await this.registerInvitedGuestForSignerList(
 			sessionRoomId,
@@ -1771,6 +1800,30 @@ export class SessionsService {
 		if (!invite) return false
 		if (apt.sessionMode === "hybrid") return invite.appearanceMode === "remote"
 		return !signerUsesIenSigningPath(apt.sessionMode, invite.appearanceMode ?? null)
+	}
+
+	/** True when this user's invite on a hybrid room is marked in-person (IEN). */
+	private async hasHybridInPersonInviteForUser(
+		sessionRoomId: string,
+		userId: string
+	): Promise<boolean> {
+		const emailNorm = await this.loadUserEmailNorm(userId)
+		const [invite] = await db
+			.select({ appearanceMode: sessionRoomGuestInvites.appearanceMode })
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					emailNorm
+						? or(
+								eq(sessionRoomGuestInvites.inviteeUserId, userId),
+								eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+							)
+						: eq(sessionRoomGuestInvites.inviteeUserId, userId)
+				)
+			)
+			.limit(1)
+		return invite?.appearanceMode === "in_person"
 	}
 
 	/** Revokes a pending or accepted email invite (seat reassigned or cleared). */

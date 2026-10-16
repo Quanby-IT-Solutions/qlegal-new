@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest"
+
+import {
+	buildEnpVerificationUrl,
+	formatNotarialSealDisplayName,
+	notarialSealCaptionLines,
+	notarialSealFileSlug,
+} from "./notarial-seal"
+
+describe("notarial seal copy", () => {
+	it("strips the attorney prefix and title-cases the letterhead name", () => {
+		expect(formatNotarialSealDisplayName("Atty. CHRISTIAN montesor")).toBe("Christian Montesor")
+	})
+
+	it("prints the three letterhead lines under the name", () => {
+		expect(notarialSealCaptionLines("1")).toEqual([
+			"Roll of Attorneys No. 1",
+			"Electronic Notary Public",
+			"Republic of the Philippines",
+		])
+	})
+
+	it("points the QR code at that ENP's verification page", () => {
+		expect(buildEnpVerificationUrl("https://qlegal.example.com/", "usr_enp_001")).toBe(
+			"https://qlegal.example.com/verify/enp/usr_enp_001"
+		)
+		expect(notarialSealFileSlug("Christian Montesor")).toBe("christian-montesor")
+	})
+})

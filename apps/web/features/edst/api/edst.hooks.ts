@@ -10,24 +10,30 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see `api` above
+const client = orpcClient as any
 
-export function useAppointmentEdstDocumentsQuery(appointmentId: string, enabled: boolean) {
+/** eDST receipts are edited from the appointment page or, for IEN uploads, the upload page. */
+export type EdstDocumentsSource = "appointment" | "documentReviewRequest"
+
+export function useEdstDocumentsQuery(source: EdstDocumentsSource, id: string) {
 	return useQuery<AppointmentEdstDocumentsResponse>({
-		...api.appointment.listEdstDocuments.queryOptions({ input: { id: appointmentId } }),
-		enabled,
+		...api[source].listEdstDocuments.queryOptions({ input: { id } }),
 		staleTime: 30 * 1000,
 	})
 }
 
-export function useUpdateAppointmentDocumentEdstMutation() {
+export function useUpdateEdstDocumentMutation(source: EdstDocumentsSource) {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: UpdateAppointmentDocumentEdst) =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see `api` above
-			(orpcClient as any).appointment.updateDocumentEdst(input) as Promise<AppointmentEdstDocument>,
-		onSuccess: (_data, variables) =>
-			queryClient.invalidateQueries({
-				queryKey: api.appointment.listEdstDocuments.queryKey({ input: { id: variables.id } }),
-			}),
+			client[source].updateDocumentEdst(input) as Promise<AppointmentEdstDocument>,
+		onSuccess: () =>
+			Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.listEdstDocuments.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.listEdstDocuments.key(),
+				}),
+			]),
 	})
 }

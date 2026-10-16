@@ -114,7 +114,8 @@ function ConsultationBookingDialogContent({
 									className="text-primary size-4"
 									aria-hidden
 								/>
-								{selection.timeLabel} · {selection.durationMinutes} minutes
+								{selection.timeLabel} · {selection.durationMinutes} minutes · held until{" "}
+								{selection.holdUntilLabel}
 							</p>
 							<p className="text-muted-foreground text-xs">
 								{isNotarization

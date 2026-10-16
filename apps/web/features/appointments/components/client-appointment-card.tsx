@@ -23,7 +23,7 @@ import { RateNotaryDialog } from "@/features/notary-directory/components/rate-no
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import { sessionModeDisplayLabel, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
@@ -50,6 +50,13 @@ const STATUS_VARIANT: Record<
 const STATUS_BADGE_UI =
 	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
 
+function clientDisplayedSchedule(appointment: Appointment): string {
+	return (
+		appointment.sessionSignerSlots?.find(slot => slot.role === "enp")?.scheduledAt ??
+		appointment.scheduledAt
+	)
+}
+
 export function ClientAppointmentCard({
 	appointment: a,
 	kycVerified,
@@ -73,11 +80,9 @@ export function ClientAppointmentCard({
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
 	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
-	const modeLabel =
-		a.sessionMode === "in_person"
-			? SESSION_MODE_LABELS.in_person
-			: SESSION_MODE_LABELS[a.sessionMode]
+	const modeLabel = sessionModeDisplayLabel(a, "client")
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const displayedScheduledAt = clientDisplayedSchedule(a)
 	const startMeetingLabel = isConsultation
 		? "Start consultation"
 		: a.sessionMode === "remote"
@@ -305,7 +310,7 @@ export function ClientAppointmentCard({
 							<p className="text-muted-foreground text-sm">
 								{HIDE_SCHEDULE_TIMES ? null : (
 									<>
-										{format(parseISO(a.scheduledAt), "h:mm a")}
+										{format(parseISO(displayedScheduledAt), "h:mm a")}
 										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
 											·
 										</span>
@@ -358,7 +363,7 @@ export function ClientAppointmentCard({
 								<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
 								{HIDE_SCHEDULE_TIMES ? null : (
 									<p className="text-muted-foreground text-sm">
-										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+										{format(parseISO(displayedScheduledAt), "MMM d, yyyy · h:mm a")}
 									</p>
 								)}
 								{statusHint ? (
@@ -384,7 +389,7 @@ export function ClientAppointmentCard({
 								<p className="text-muted-foreground text-sm">{titleModeLine}</p>
 								{HIDE_SCHEDULE_TIMES ? null : (
 									<p className="text-muted-foreground text-sm">
-										{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+										{format(parseISO(displayedScheduledAt), "MMM d, yyyy · h:mm a")}
 									</p>
 								)}
 								{statusHint ? (

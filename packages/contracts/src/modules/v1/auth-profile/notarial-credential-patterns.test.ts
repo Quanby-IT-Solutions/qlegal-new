@@ -93,7 +93,7 @@ describe("notarial IBP date and MCLE note", () => {
 		)
 	})
 
-	it("flags commission expiry before roll date", () => {
+	it("flags commission expiry before commission start date", () => {
 		expect(
 			collectNotarialCredentialIssues({
 				rollDate: "2024-06-01",
@@ -101,7 +101,7 @@ describe("notarial IBP date and MCLE note", () => {
 			})
 		).toContainEqual({
 			field: "commissionExpiry",
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	})
 
@@ -134,6 +134,8 @@ describe("notarial IBP date and MCLE note", () => {
 			collectNotarialCredentialIssues({ mcleNumber }).map(issue => issue.field)
 		expect(fieldsFor("VIII-0012345")).toEqual([])
 		expect(fieldsFor("VII-1234567")).toEqual([])
+		expect(fieldsFor("VIII-CED0012345")).toEqual([])
+		expect(fieldsFor("viii-ced0012345")).toEqual([])
 		expect(fieldsFor("1234567")).toEqual(["mcleNumber"])
 		expect(fieldsFor("IIII-1234567")).toEqual(["mcleNumber"])
 		expect(fieldsFor("VIII-")).toEqual(["mcleNumber"])

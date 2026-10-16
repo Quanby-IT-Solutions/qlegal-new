@@ -2526,6 +2526,30 @@ export class MeetingSignersService {
 				updatedAt: now,
 			})
 			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+		// Hybrid: once plotting is confirmed, IEN/REN modes can no longer change.
+		const lockedNow = await db
+			.update(appointments)
+			.set({ hybridSignersLockedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(appointments.id, args.appointmentId),
+					eq(appointments.sessionMode, "hybrid"),
+					sql`${appointments.hybridSignersLockedAt} is null`
+				)
+			)
+			.returning({ id: appointments.id })
+		if (lockedNow.length > 0) {
+			// Plotting is the moment in-person (IEN) signers have something to sign, so their
+			// links go out now; remote (REN) signers already hold their meeting link.
+			try {
+				await this.quicksign.sendHybridPlotCompleteLinks(args.appointmentId, args.documentId)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(
+					`Hybrid signing links after plot appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
 		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
 		return now.toISOString()
 	}

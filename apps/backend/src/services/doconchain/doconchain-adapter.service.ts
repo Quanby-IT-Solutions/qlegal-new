@@ -979,6 +979,11 @@ export class DoconchainAdapterService {
 		projectType?: "DOCUMENT" | "TEMPLATE"
 		/** Password for the completed signed PDF (`document_password` on Create Project). */
 		documentPassword?: string
+		/**
+		 * DocOnChain notarial certificate.
+		 * `0` default, `1` affidavit with jurat, `2` motor-vehicle deed, `3` contract affecting land.
+		 */
+		notarialTemplate?: 0 | 1 | 2 | 3
 		allowMock?: boolean
 	}): Promise<{ uuid: string }> {
 		const allowMock = args.allowMock ?? true
@@ -1006,6 +1011,9 @@ export class DoconchainAdapterService {
 			)
 		}
 		fields.document_password = documentPassword
+		if (args.notarialTemplate !== undefined) {
+			fields.notarial_template = String(args.notarialTemplate)
+		}
 
 		// Must be on `fields` before multipart framing — otherwise DocOnChain never receives
 		// top-level quanby_url and the seal QR falls back to DOC Verify.
@@ -1014,7 +1022,7 @@ export class DoconchainAdapterService {
 			fields.quanby_url = quanbyUrl
 		}
 		this.log.log(
-			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} notarialTemplate=${fields.notarial_template ?? "—"} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)} quanbyUrl=${quanbyUrl ?? "—"}`
 		)
 		if (quanbyUrl?.includes("localhost") || quanbyUrl?.includes("127.0.0.1")) {
 			this.log.warn(
@@ -5526,3 +5534,4 @@ export class DoconchainAdapterService {
 		})
 	}
 }
+

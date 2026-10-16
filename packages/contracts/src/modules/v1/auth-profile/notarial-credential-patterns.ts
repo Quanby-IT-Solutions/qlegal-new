@@ -12,9 +12,12 @@ export const PTR_NUMBER_REGEX = /^\d{6,8}$/
 /** IBP membership number (e.g. `583375`). */
 export const IBP_NUMBER_REGEX = /^\d{5,7}$/
 
-/** MCLE compliance number — Roman-numeral compliance period + number (e.g. `VIII-0012345`). */
+/**
+ * MCLE compliance number — Roman-numeral period, then letters and digits
+ * (e.g. `VIII-0012345` or `VIII-CED0012345`).
+ */
 export const MCLE_NUMBER_REGEX =
-	/^(?=[MDCLXVI])M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})-\d{4,10}$/
+	/^(?=[MDCLXVI])M{0,4}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})-[A-Z0-9]{1,20}$/i
 
 export const MCLE_STATUSES = ["newly_admitted", "practicing"] as const
 export type McleStatus = (typeof MCLE_STATUSES)[number]
@@ -175,7 +178,7 @@ export function collectNotarialCredentialIssues(
 	}
 
 	const rollDate = trimOptional(input.rollDate)
-	pushCalendarDateIssue(issues, "rollDate", "Roll date", rollDate)
+	pushCalendarDateIssue(issues, "rollDate", "Commission start date", rollDate)
 
 	const commissionNumber = trimOptional(input.commissionNumber)
 	if (commissionNumber && !NPN_COMMISSION_REGEX.test(commissionNumber)) {
@@ -197,7 +200,7 @@ export function collectNotarialCredentialIssues(
 	) {
 		issues.push({
 			field: "commissionExpiry",
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	}
 
@@ -266,7 +269,7 @@ export function collectNotarialCredentialIssues(
 		issues.push({
 			field: "mcleNumber",
 			message:
-				"Enter the MCLE compliance no. with its Roman-numeral compliance period (e.g. VIII-0012345).",
+				"Enter the MCLE compliance no. with its Roman-numeral compliance period (e.g. VIII-0012345 or VIII-CED0012345).",
 		})
 	}
 

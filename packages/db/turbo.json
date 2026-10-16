@@ -11,7 +11,7 @@
 		"push": {
 			"cache": false,
 			"interactive": true,
-			"passThroughEnv": ["ALLOW_REMOTE_PUSH"]
+			"passThroughEnv": ["ALLOW_REMOTE_PUSH", "DATABASE_URL"]
 		},
 		"studio": {
 			"cache": false,
