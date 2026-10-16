@@ -12,6 +12,7 @@ import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { Spinner } from "@/core/components/ui/spinner"
 import {
 	Select,
 	SelectContent,
@@ -851,25 +852,42 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					</nav>
 				)}
 
-				{sessionReady && state.step === "plot_fields" && state.projectId && (
-					<StepPlotFields
-						projectId={state.projectId}
-						projectRef={state.projectRef ?? ""}
-						documentTitle={state.upload.fileName.trim()}
-						signerEmail={state.signer.email.trim()}
-						ienFromReview={state.ienFromReview}
-						reviewQueue={state.reviewQueue}
-						plotCompletedAt={plotCompletedAt}
-						notarizationType={state.upload.notarizationType}
-						meeting={state.meeting}
-						principal={state.signer}
-						signingMode={state.signingMode}
-						isLoading={state.isLoading}
-						error={state.error}
-						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
-						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
-					/>
-				)}
+				{sessionReady && state.step === "plot_fields" && state.projectId &&
+					(state.ienFromReview && activeProjectQ.isPending ? (
+						<Card className="w-full">
+							<CardContent className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
+								<Spinner />
+								Loading IEN session details…
+							</CardContent>
+						</Card>
+					) : state.ienFromReview && activeProjectQ.isError ? (
+						<Card className="w-full">
+							<CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm">
+								<p className="text-destructive">Could not load the IEN session details.</p>
+								<Button type="button" variant="outline" onClick={() => void activeProjectQ.refetch()}>
+									Try again
+								</Button>
+							</CardContent>
+						</Card>
+					) : (
+						<StepPlotFields
+							projectId={state.projectId}
+							projectRef={state.projectRef ?? ""}
+							documentTitle={state.upload.fileName.trim()}
+							signerEmail={state.signer.email.trim()}
+							ienFromReview={state.ienFromReview}
+							reviewQueue={state.reviewQueue}
+							plotCompletedAt={plotCompletedAt}
+							notarizationType={state.upload.notarizationType}
+							meeting={state.meeting}
+							principal={state.signer}
+							signingMode={state.signingMode}
+							isLoading={state.isLoading}
+							error={state.error}
+							onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
+							onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
+						/>
+					))}
 
 				{sessionReady && showStandaloneWizard && state.step === "assign_signer" && (
 					<StepAssignSigner

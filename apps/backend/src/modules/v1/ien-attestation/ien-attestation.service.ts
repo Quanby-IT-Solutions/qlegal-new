@@ -486,7 +486,7 @@ export class IenAttestationService {
 					appointmentId: apt.id,
 					signerEmail: user.email.trim(),
 					signerName,
-					acknowledgmentText,
+					acknowledgmentText: finalAcknowledgmentText,
 				},
 			})
 
