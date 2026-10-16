@@ -26,6 +26,7 @@ export type QlegalFilePurpose =
 	| "profile_photo"
 	| "quote_payment_proof"
 	| "qredit_purchase_proof"
+	| "billing_payment_proof"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -47,6 +48,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"profile_photo",
 		"quote_payment_proof",
 		"qredit_purchase_proof",
+		"billing_payment_proof",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -181,7 +183,9 @@ export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: st
 		}
 		throw new BadRequestException("Commission certificates must be a PDF, PNG, JPG, or WEBP file")
 	}
-	if (purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") {
+	if (purpose === "quote_payment_proof" ||
+		purpose === "qredit_purchase_proof" ||
+		purpose === "billing_payment_proof") {
 		if (m === "application/pdf" || m === "image/png" || m === "image/jpeg" || m === "image/webp") {
 			return
 		}
@@ -215,7 +219,9 @@ export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: 
 		throw new PayloadTooLargeException("Commission certificate exceeds the 10MB limit")
 	}
 	if (
-		(purpose === "quote_payment_proof" || purpose === "qredit_purchase_proof") &&
+		(purpose === "quote_payment_proof" ||
+		purpose === "qredit_purchase_proof" ||
+		purpose === "billing_payment_proof") &&
 		sizeBytes > QUOTE_PAYMENT_PROOF_MAX_BYTES
 	) {
 		throw new PayloadTooLargeException("Proof of payment exceeds the 10MB limit")

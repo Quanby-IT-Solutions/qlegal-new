@@ -13,6 +13,7 @@ import {
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
+	Invoice01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
 	Settings01FreeIcons,
@@ -96,6 +97,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/enb-access": AccessIcon,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
+	"/billing-accounts": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -115,7 +117,7 @@ const enpNavGroups = [
 		],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
 ] as const
 
 /** Lawyer portal: consultations only — hide notarial book / ENB tools. */
@@ -125,7 +127,7 @@ const lawyerNavGroups = [
 		label: "Work",
 		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
 	},
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/billing-accounts"] },
 ] as const
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))

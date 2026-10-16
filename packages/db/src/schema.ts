@@ -1359,6 +1359,7 @@ export const fileObjects = createTable(
 				| "profile_photo"
 				| "quote_payment_proof"
 				| "qredit_purchase_proof"
+				| "billing_payment_proof"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -3057,6 +3058,176 @@ export const postpaidReloadRequests = createTable(
 	]
 )
 
+export type ClientBillingAccountStatus = "active" | "suspended" | "closed"
+
+/** ENP-granted pay-later account: billed quotes accumulate and are invoiced on a monthly statement. */
+export const clientBillingAccounts = createTable(
+	"client_billing_accounts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		workspaceSubOrgId: t
+			.text("workspace_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: t.text("status").notNull().default("active").$type<ClientBillingAccountStatus>(),
+		/** Days after a statement is issued before it is due. */
+		termsDays: t.integer("terms_days").notNull().default(30),
+		/** Maximum unpaid balance (unbilled + statement balances); null means no limit. */
+		creditLimitPhp: t.integer("credit_limit_php"),
+		notes: t.text("notes"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_accounts_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("client_billing_accounts_client_idx").on(t.clientUserId),
+	]
+)
+
+export type ClientBillingChargeKind = "charge" | "adjustment"
+
+/** One billed quote (or a manual adjustment) waiting for, or already on, a statement. */
+export const clientBillingCharges = createTable(
+	"client_billing_charges",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		documentReviewRequestId: t
+			.text("document_review_request_id")
+			.references(() => documentReviewRequests.id, { onDelete: "set null" }),
+		kind: t.text("kind").notNull().default("charge").$type<ClientBillingChargeKind>(),
+		/** Negative for credits (e.g. a cancelled appointment already on a statement). */
+		amountPhp: t.integer("amount_php").notNull(),
+		description: t.text("description").notNull(),
+		chargedAt: t.timestamp("charged_at").notNull().defaultNow(),
+		statementId: t
+			.text("statement_id")
+			.references(() => clientBillingStatements.id, { onDelete: "set null" }),
+		voidedAt: t.timestamp("voided_at"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_charges_account_idx").on(t.accountId, t.statementId),
+		uniqueIndex("client_billing_charges_appointment_uidx")
+			.on(t.appointmentId)
+			.where(sql`${t.kind} = 'charge'`),
+	]
+)
+
+export type ClientBillingStatementStatus = "issued" | "partially_paid" | "paid" | "overdue" | "void"
+
+/** Monthly statement of account for a client billing account. */
+export const clientBillingStatements = createTable(
+	"client_billing_statements",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		/** Inclusive start of the billed month (Asia/Manila midnight, stored as UTC). */
+		periodStart: t.timestamp("period_start").notNull(),
+		/** Exclusive end of the billed month. */
+		periodEnd: t.timestamp("period_end").notNull(),
+		/** Unpaid balance of earlier statements when this one was issued (shown, not re-billed). */
+		previousBalancePhp: t.integer("previous_balance_php").notNull().default(0),
+		newChargesPhp: t.integer("new_charges_php").notNull().default(0),
+		/** Confirmed payments applied to this statement. */
+		paymentsPhp: t.integer("payments_php").notNull().default(0),
+		/** Amount billed on this statement (its charges); the balance is totalDue - payments. */
+		totalDuePhp: t.integer("total_due_php").notNull(),
+		status: t.text("status").notNull().default("issued").$type<ClientBillingStatementStatus>(),
+		issuedAt: t.timestamp("issued_at").notNull().defaultNow(),
+		dueAt: t.timestamp("due_at").notNull(),
+		paidAt: t.timestamp("paid_at"),
+		reminderSentAt: t.timestamp("reminder_sent_at"),
+		overdueNotifiedAt: t.timestamp("overdue_notified_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("client_billing_statements_account_period_uidx").on(t.accountId, t.periodStart),
+		index("client_billing_statements_status_idx").on(t.status, t.dueAt),
+	]
+)
+
+export type ClientBillingPaymentMethod =
+	| "gcash"
+	| "maya"
+	| "bank_transfer"
+	| "cash"
+	| "cheque"
+	| "other"
+export type ClientBillingPaymentStatus = "submitted" | "confirmed" | "rejected"
+
+/** Payment against a statement: client-submitted proof the ENP confirms, or an ENP-recorded payment. */
+export const clientBillingPayments = createTable(
+	"client_billing_payments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accountId: t
+			.text("account_id")
+			.notNull()
+			.references(() => clientBillingAccounts.id, { onDelete: "cascade" }),
+		statementId: t
+			.text("statement_id")
+			.notNull()
+			.references(() => clientBillingStatements.id, { onDelete: "cascade" }),
+		amountPhp: t.integer("amount_php").notNull(),
+		method: t.text("method").notNull().$type<ClientBillingPaymentMethod>(),
+		referenceNo: t.text("reference_no"),
+		proofFileObjectId: t
+			.text("proof_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		status: t.text("status").notNull().default("submitted").$type<ClientBillingPaymentStatus>(),
+		rejectReason: t.text("reject_reason"),
+		submittedByUserId: t
+			.text("submitted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		confirmedByUserId: t
+			.text("confirmed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		confirmedAt: t.timestamp("confirmed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_billing_payments_statement_idx").on(t.statementId, t.status),
+		index("client_billing_payments_account_idx").on(t.accountId, t.status),
+	]
+)
+
 /** Super-admin issued single-use codes that grant Qredits to an ENP's personal wallet. */
 export const qreditVouchers = createTable(
 	"qredit_vouchers",
@@ -3599,14 +3770,19 @@ export const appointments = createTable(
 		/** ENP VAT status captured when the quote was sent; drives VAT on the client total. */
 		quoteVatApplied: t.boolean("quote_vat_applied").notNull().default(false),
 		quoteNotes: t.text("quote_notes"),
-		/** `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP directly. */
+		/**
+		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the ENP
+		 * directly; `billing_arrangement` adds the quote to the client's billing account statement.
+		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external">(),
+			.$type<"altpaynet" | "external" | "billing_arrangement">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
-		bookingPaymentMethod: t.text("booking_payment_method").$type<"cash" | "online" | null>(),
+		bookingPaymentMethod: t
+			.text("booking_payment_method")
+			.$type<"cash" | "online" | "billed" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		canStart: t.boolean("can_start").notNull().default(false),
 		canRejoin: t.boolean("can_rejoin").notNull().default(false),

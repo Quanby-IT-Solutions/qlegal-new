@@ -25,6 +25,13 @@ export type TransactionalEmailTemplate =
 	| "postpaid_statement_settled"
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
+	| "client_billing_account_granted"
+	| "client_billing_statement_issued"
+	| "client_billing_statement_reminder"
+	| "client_billing_statement_overdue"
+	| "client_billing_payment_submitted"
+	| "client_billing_payment_confirmed"
+	| "client_billing_payment_rejected"
 
 export interface EmailAdapter {
 	sendTransactional(

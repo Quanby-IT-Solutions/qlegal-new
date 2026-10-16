@@ -1,7 +1,10 @@
 import { z } from "zod"
 
-/** How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice) or directly to the ENP. */
-export const QuotePaymentChannelEnum = z.enum(["altpaynet", "external"])
+/**
+ * How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice), directly to the ENP, or billed
+ * to the client's billing account and paid later on a monthly statement.
+ */
+export const QuotePaymentChannelEnum = z.enum(["altpaynet", "external", "billing_arrangement"])
 
 export const ExternalPaymentMethodEnum = z.enum(["gcash", "maya", "bank_transfer"])
 
@@ -63,6 +66,15 @@ export const ExternalQuotePaymentSummarySchema = z.object({
 	hasProof: z.boolean(),
 })
 
+/** Client-facing billing account terms for a quote sent with the `billing_arrangement` channel. */
+export const QuoteBillingArrangementSummarySchema = z.object({
+	accountId: z.string(),
+	accountStatus: z.enum(["active", "suspended", "closed"]),
+	termsDays: z.number().int().positive(),
+	/** True when the quote amount has been added to the billing account. */
+	charged: z.boolean(),
+})
+
 /** Adds `paymentChannel` + `externalPayment` validation to a send-quote input. */
 export function refineQuotePaymentChannel(
 	val: { paymentChannel?: z.infer<typeof QuotePaymentChannelEnum>; externalPayment?: unknown },
@@ -82,3 +94,4 @@ export type ExternalPaymentMethod = z.infer<typeof ExternalPaymentMethodEnum>
 export type ExternalPaymentDetails = z.infer<typeof ExternalPaymentDetailsSchema>
 export type ExternalPaymentProofStatus = z.infer<typeof ExternalPaymentProofStatusEnum>
 export type ExternalQuotePaymentSummary = z.infer<typeof ExternalQuotePaymentSummarySchema>
+export type QuoteBillingArrangementSummary = z.infer<typeof QuoteBillingArrangementSummarySchema>

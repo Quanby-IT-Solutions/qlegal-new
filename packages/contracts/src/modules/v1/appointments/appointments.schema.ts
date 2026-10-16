@@ -9,6 +9,7 @@ import { AppointmentStatusEnum } from "../shared/enums.js"
 import {
 	ExternalPaymentDetailsSchema,
 	ExternalQuotePaymentSummarySchema,
+	QuoteBillingArrangementSummarySchema,
 	QuotePaymentChannelEnum,
 	refineQuotePaymentChannel,
 } from "../shared/external-payment.schema.js"
@@ -136,8 +137,10 @@ export const AppointmentSchema = z.object({
 	quoteNotes: z.string().nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Set when the client accepts the booking quote (cash or online). */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** How the client pays the quote: AltPayNet, directly to the ENP, or billed to their account. */
+	quotePaymentChannel: QuotePaymentChannelEnum.optional(),
+	/** Set when the client accepts the booking quote (cash, online, or billed to their account). */
+	bookingPaymentMethod: z.enum(["cash", "online", "billed"]).nullable().optional(),
 	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
 	confirmedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
@@ -513,8 +516,10 @@ export const MeetingPaymentStatusSchema = z.object({
 	outstandingCancellationFeePhp: z.number().int().nonnegative().optional(),
 	/** Number of pending cancellation-fee debts included in outstandingCancellationFeePhp. */
 	outstandingCancellationFeeCount: z.number().int().nonnegative().optional(),
-	/** Set when fees were committed as cash at quote acceptance. */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when fees were committed as cash, online, or billed at quote acceptance. */
+	bookingPaymentMethod: z.enum(["cash", "online", "billed"]).nullable().optional(),
+	/** Present when the quote is billed to the client's billing account (monthly statement). */
+	billingArrangement: QuoteBillingArrangementSummarySchema.nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
@@ -727,7 +732,7 @@ export const SigningScreenShareStatusSchema = z.object({
 	signerRole: SigningScreenShareSignerRoleSchema,
 })
 
-export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed"])
 
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentMethod: BookingPaymentMethodEnum.optional(),

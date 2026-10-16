@@ -401,6 +401,36 @@ export class FilesController {
 		})
 	}
 
+	@Post("billing-payment-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadBillingPaymentProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawStatementId = body["statement_id"]
+		if (typeof rawStatementId !== "string" || rawStatementId.trim().length === 0) {
+			throw new BadRequestException("Form field `statement_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadBillingPaymentProof({
+			userId: q.userId,
+			statementId: rawStatementId.trim(),
+			file,
+		})
+	}
+
 	@Post("enterprise-intake-template-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)

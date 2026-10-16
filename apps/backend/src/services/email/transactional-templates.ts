@@ -662,6 +662,98 @@ function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
 	return { subject: "Your postpaid reload request was not approved", text }
 }
 
+type ClientBillingTemplate =
+	| "client_billing_account_granted"
+	| "client_billing_statement_issued"
+	| "client_billing_statement_reminder"
+	| "client_billing_statement_overdue"
+	| "client_billing_payment_submitted"
+	| "client_billing_payment_confirmed"
+	| "client_billing_payment_rejected"
+
+const CLIENT_BILLING_TEMPLATES = new Set<string>([
+	"client_billing_account_granted",
+	"client_billing_statement_issued",
+	"client_billing_statement_reminder",
+	"client_billing_statement_overdue",
+	"client_billing_payment_submitted",
+	"client_billing_payment_confirmed",
+	"client_billing_payment_rejected",
+])
+
+function renderClientBillingEmail(template: ClientBillingTemplate, vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const enpName = vars.enpName?.trim() || "your notary"
+	const clientName = vars.clientName?.trim() || "A client"
+	const period = vars.period?.trim() || "last month"
+	const amountPhp = `PHP ${vars.amountPhp?.trim() || "0"}`
+	const dueDate = vars.dueDate?.trim() || ""
+	const termsDays = vars.termsDays?.trim() || "30"
+	const reason = vars.reason?.trim() || ""
+	const url = vars.url?.trim() || publicAppUrl()
+
+	const copy: Record<ClientBillingTemplate, { subject: string; lines: (string | null)[] }> = {
+		client_billing_account_granted: {
+			subject: `${enpName} opened a billing account for you on QLegal`,
+			lines: [
+				`${enpName} can now send you quotes billed to your account instead of paying upfront.`,
+				`Billed quotes are listed on a monthly statement of account, due ${termsDays} days after it is issued.`,
+			],
+		},
+		client_billing_statement_issued: {
+			subject: `Your ${period} statement of account from ${enpName}`,
+			lines: [
+				`Your statement of account from ${enpName} for ${period} comes to ${amountPhp}.`,
+				dueDate ? `Please pay by ${dueDate}.` : null,
+				"You can pay by GCash, Maya, or bank transfer and upload your proof of payment on QLegal.",
+			],
+		},
+		client_billing_statement_reminder: {
+			subject: `Reminder: your ${period} statement from ${enpName} is due soon`,
+			lines: [
+				`Your ${period} statement from ${enpName} still has ${amountPhp} unpaid.`,
+				dueDate ? `It is due on ${dueDate}.` : null,
+			],
+		},
+		client_billing_statement_overdue: {
+			subject: `Your ${period} statement from ${enpName} is overdue`,
+			lines: [
+				`Your ${period} statement from ${enpName} is past due with ${amountPhp} unpaid.`,
+				"New quotes can't be billed to your account until it is paid.",
+			],
+		},
+		client_billing_payment_submitted: {
+			subject: `${clientName} submitted a payment for their ${period} statement`,
+			lines: [
+				`${clientName} submitted proof of a ${amountPhp} payment for their ${period} statement.`,
+				"Review the proof and confirm or reject the payment.",
+			],
+		},
+		client_billing_payment_confirmed: {
+			subject: `${enpName} confirmed your statement payment`,
+			lines: [`${enpName} confirmed your ${amountPhp} payment for your ${period} statement.`],
+		},
+		client_billing_payment_rejected: {
+			subject: `${enpName} could not confirm your statement payment`,
+			lines: [
+				`${enpName} could not confirm your ${amountPhp} payment for your ${period} statement.`,
+				reason ? `Reason: ${reason}` : null,
+				"Please check the details and submit your payment again.",
+			],
+		},
+	}
+
+	const { subject, lines } = copy[template]
+	const text = [
+		`Hello ${name},`,
+		"",
+		...lines.filter((line): line is string => line !== null),
+		"",
+		`Open QLegal: ${url}`,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = firstName(String(vars.name ?? ""))
 	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
@@ -844,6 +936,10 @@ export function renderTransactionalEmail(
 
 	if (template === "postpaid_reload_decided") {
 		return renderPostpaidReloadDecidedEmail(vars)
+	}
+
+	if (CLIENT_BILLING_TEMPLATES.has(template)) {
+		return renderClientBillingEmail(template as ClientBillingTemplate, vars)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

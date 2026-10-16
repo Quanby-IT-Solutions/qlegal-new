@@ -12,6 +12,8 @@ import { canAccessRenSessionRecording } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
+	clientBillingAccounts,
+	clientBillingStatements,
 	clientProfiles,
 	commissionHearingRooms,
 	dmConversations,
@@ -104,6 +106,7 @@ const PURPOSES = [
 	"profile_photo",
 	"quote_payment_proof",
 	"qredit_purchase_proof",
+	"billing_payment_proof",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -572,6 +575,41 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "qredit_purchase_proof",
+		})
+		return { fileObjectId }
+	}
+
+	/** Client's proof of a payment against one of their billing statements. */
+	async uploadBillingPaymentProof(args: {
+		userId: string
+		statementId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [row] = await db
+			.select({
+				clientUserId: clientBillingAccounts.clientUserId,
+				status: clientBillingStatements.status,
+			})
+			.from(clientBillingStatements)
+			.innerJoin(
+				clientBillingAccounts,
+				eq(clientBillingAccounts.id, clientBillingStatements.accountId)
+			)
+			.where(eq(clientBillingStatements.id, args.statementId))
+			.limit(1)
+		if (!row || row.clientUserId !== args.userId) {
+			throw new BadRequestException("Statement not found")
+		}
+		if (row.status !== "issued" && row.status !== "partially_paid" && row.status !== "overdue") {
+			throw new BadRequestException("This statement is not awaiting payment")
+		}
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: await this.resolveUploaderSubOrgId(args.userId),
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "billing_payment_proof",
 		})
 		return { fileObjectId }
 	}

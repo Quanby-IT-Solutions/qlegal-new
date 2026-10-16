@@ -1971,7 +1971,9 @@ export function AppointmentMeetingContent({
 															sessionFeesSatisfied
 																? apt?.bookingPaymentMethod === "cash"
 																	? "Client will pay cash in person"
-																	: "Client payment received"
+																	: apt?.bookingPaymentMethod === "billed"
+																		? "Billed to the client's account"
+																		: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden

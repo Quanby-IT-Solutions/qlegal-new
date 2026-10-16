@@ -26,6 +26,10 @@ export interface BookingQuotePaymentContentProps {
 	onBack?: () => void
 	/** When set (e.g. document review IEN), cash confirm uses this instead of appointment accept. */
 	onAcceptCash?: () => void
+	/** When set (e.g. document review), billed accept uses this instead of appointment accept. */
+	onAcceptBilled?: () => void
+	/** True while `onAcceptBilled` is in flight. */
+	acceptBilledPending?: boolean
 	idPrefix?: string
 	/** Hide server fee breakdown when quotation is already shown above. */
 	hideFeeBreakdown?: boolean
@@ -41,6 +45,125 @@ export interface BookingQuotePaymentContentProps {
 
 /** Inline payment UI for quote review (e-invoice, or cash for in-person sessions). */
 export function BookingQuotePaymentContent({
+	appointment,
+	enabled = true,
+	onConfirmed,
+	onBack,
+	onAcceptCash,
+	onAcceptBilled,
+	acceptBilledPending,
+	idPrefix = "quote-pay",
+	hideFeeBreakdown = false,
+	expectedAmountDuePhp,
+	onOnlineFacilityPreviewChange,
+}: BookingQuotePaymentContentProps) {
+	const billingMode = appointment.quotePaymentChannel === "billing_arrangement"
+	if (billingMode) {
+		return (
+			<BilledQuoteAcceptContent
+				appointment={appointment}
+				enabled={enabled}
+				onConfirmed={onConfirmed}
+				onBack={onBack}
+				onAcceptBilled={onAcceptBilled}
+				acceptBilledPending={acceptBilledPending}
+			/>
+		)
+	}
+	return (
+		<PaidQuoteContent
+			appointment={appointment}
+			enabled={enabled}
+			onConfirmed={onConfirmed}
+			onBack={onBack}
+			onAcceptCash={onAcceptCash}
+			idPrefix={idPrefix}
+			hideFeeBreakdown={hideFeeBreakdown}
+			expectedAmountDuePhp={expectedAmountDuePhp}
+			onOnlineFacilityPreviewChange={onOnlineFacilityPreviewChange}
+		/>
+	)
+}
+
+/** Billing arrangement quotes: accept now, the fee goes on the client's next statement. */
+export function BilledQuoteAcceptContent({
+	appointment,
+	enabled = true,
+	onConfirmed,
+	onBack,
+	onAcceptBilled,
+	acceptBilledPending,
+}: Pick<
+	BookingQuotePaymentContentProps,
+	"appointment" | "enabled" | "onConfirmed" | "onBack" | "onAcceptBilled" | "acceptBilledPending"
+>) {
+	const acceptQuote = useAcceptBookingQuoteMutation()
+	const appointmentConfirmed = appointment.status === "confirmed"
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
+		enabled: enabled && !appointmentConfirmed,
+	})
+	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const termsDays = paymentStatus?.billingArrangement?.termsDays
+	const pending = onAcceptBilled ? Boolean(acceptBilledPending) : acceptQuote.isPending
+	const totalPhp = paymentStatus?.totalFeePhp ?? appointment.quoteTotalPhp ?? 0
+
+	function handleAcceptBilled() {
+		if (onAcceptBilled) {
+			onAcceptBilled()
+			return
+		}
+		if (acceptQuote.isPending) return
+		acceptQuote.mutate(
+			{ id: appointment.id, paymentMethod: "billed" },
+			{
+				onSuccess: () => {
+					toast.success("Quote accepted — added to your billing account")
+					onConfirmed?.()
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
+				},
+			}
+		)
+	}
+
+	return (
+		<div className="space-y-4">
+			<div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
+				<p className="font-medium">Billed to your account</p>
+				<p className="text-muted-foreground text-xs">
+					This will be added to your billing account with {appointment.enpName || "your notary"}{" "}
+					and appear on your next monthly statement
+					{termsDays ? ` (due ${termsDays} days after it is issued)` : ""}. No payment is needed
+					now.
+				</p>
+				{totalPhp > 0 ? (
+					<p className="font-semibold">Amount billed: ₱{totalPhp.toLocaleString("en-PH")}</p>
+				) : null}
+			</div>
+			<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+				{onBack ? (
+					<Button type="button" variant="outline" onClick={onBack}>
+						Back
+					</Button>
+				) : (
+					<span />
+				)}
+				{appointmentConfirmed ? (
+					<Button type="button" onClick={() => onConfirmed?.()}>
+						Done
+					</Button>
+				) : (
+					<Button type="button" onClick={handleAcceptBilled} disabled={pending}>
+						{pending ? "Confirming…" : "Accept and bill my account"}
+					</Button>
+				)}
+			</div>
+		</div>
+	)
+}
+
+function PaidQuoteContent({
 	appointment,
 	enabled = true,
 	onConfirmed,

@@ -33,6 +33,13 @@ const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	postpaid_statement_settled: "Payment received for your Qredit statement",
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
+	client_billing_account_granted: "You have a billing account on QLegal",
+	client_billing_statement_issued: "Your QLegal statement of account",
+	client_billing_statement_reminder: "Your statement of account is due soon",
+	client_billing_statement_overdue: "Your statement of account is overdue",
+	client_billing_payment_submitted: "A client submitted a statement payment",
+	client_billing_payment_confirmed: "Your statement payment was confirmed",
+	client_billing_payment_rejected: "Your statement payment was not confirmed",
 }
 
 @Injectable()

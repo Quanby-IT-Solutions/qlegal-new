@@ -3,8 +3,10 @@
 import * as React from "react"
 
 import {
+	CLIENT_BILLING_INELIGIBLE_REASON_LABELS,
 	EXTERNAL_PAYMENT_METHOD_LABELS,
 	ExternalPaymentDetailsSchema,
+	type ClientBillingEligibility,
 	type ExternalPaymentDetails,
 	type ExternalPaymentMethod,
 	type QuotePaymentChannel,
@@ -41,6 +43,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 export type QuotePaymentSelection =
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
+	| { paymentChannel: "billing_arrangement" }
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
@@ -78,6 +81,7 @@ export function useQuotePaymentChannelDraft({
 	/** Validates the draft; returns null (and shows field errors) when invalid. */
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
+		if (channel === "billing_arrangement") return { paymentChannel: "billing_arrangement" }
 		const parsed = ExternalPaymentDetailsSchema.safeParse({
 			method: draft.method,
 			accountName: draft.accountName,
@@ -114,13 +118,28 @@ export function QuotePaymentChannelFields({
 	state,
 	disabled,
 	idPrefix = "quote-payment",
+	eligibility,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
 	idPrefix?: string
+	/** Billing arrangement eligibility for this client; omit to hide the option. */
+	eligibility?: ClientBillingEligibility | null
 }) {
 	const { channel, setChannel, draft, patchDraft, errors } = state
 	const isBank = draft.method === "bank_transfer"
+	const showBilling = eligibility !== undefined
+	const billingEligible = Boolean(eligibility?.eligible)
+	const billingHint = billingEligible
+		? `Added to the client's account and billed on their monthly statement (due ${eligibility?.account?.termsDays ?? 30} days after issue).`
+		: eligibility?.reason
+			? `${CLIENT_BILLING_INELIGIBLE_REASON_LABELS[eligibility.reason]}.`
+			: "Checking the client's billing account..."
+
+	const billingRuledOut = Boolean(eligibility && !eligibility.eligible)
+	React.useEffect(() => {
+		if (channel === "billing_arrangement" && billingRuledOut) setChannel("altpaynet")
+	}, [billingRuledOut, channel, setChannel])
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
@@ -152,6 +171,22 @@ export function QuotePaymentChannelFields({
 						</span>
 					</span>
 				</label>
+				{showBilling ? (
+					<label
+						className={`flex items-start gap-2 text-sm ${billingEligible ? "" : "opacity-60"}`}
+					>
+						<RadioGroupItem
+							value="billing_arrangement"
+							aria-label="Billing arrangement (bill to client's account)"
+							className="mt-0.5"
+							disabled={!billingEligible}
+						/>
+						<span>
+							<span className="font-medium">Billing arrangement (bill to client&apos;s account)</span>
+							<span className="text-muted-foreground block text-xs">{billingHint}</span>
+						</span>
+					</label>
+				) : null}
 			</RadioGroup>
 
 			{channel === "external" ? (

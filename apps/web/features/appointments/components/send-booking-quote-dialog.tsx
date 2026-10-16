@@ -58,6 +58,7 @@ import {
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
+import { useClientBillingEligibilityQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	downloadReviewFile,
@@ -113,6 +114,10 @@ export function SendBookingQuoteDialog({
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
+	})
+	const billingEligibilityQ = useClientBillingEligibilityQuery(appointment?.clientId, {
+		enpUserId: appointment?.enpId,
+		enabled: open,
 	})
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -553,6 +558,7 @@ export function SendBookingQuoteDialog({
 									state={paymentChannel}
 									disabled={sendQuote.isPending}
 									idPrefix="booking-quote-payment"
+									eligibility={billingEligibilityQ.data ?? null}
 								/>
 							) : null}
 							{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (

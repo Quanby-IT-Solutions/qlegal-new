@@ -153,6 +153,7 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
+import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-requests/lib/finalize-document-review-quote-payment"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
@@ -207,6 +208,7 @@ import {
 import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
+	resolveBilledQuoteAcceptance,
 } from "./lib/booking-quote-payment"
 import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
@@ -393,7 +395,8 @@ export class AppointmentsService {
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
-		private readonly quoteExternalPayment: QuoteExternalPaymentService
+		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly clientBilling: ClientBillingService
 	) {}
 
 	private enqueueIndependentEnpCalendarSync(appointmentId: string): void {
@@ -4087,8 +4090,12 @@ export class AppointmentsService {
 			0
 		)
 		const needsOnlinePayment = quotedTotalPhp > 0 && row.bookingPaymentMethod !== "cash"
+		const useBillingArrangement =
+			needsOnlinePayment && input.paymentChannel === "billing_arrangement"
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
-		if (useExternalPayment) {
+		if (useBillingArrangement) {
+			await this.clientBilling.assertCanBillClient(row.enpUserId, row.clientUserId, quotedTotalPhp)
+		} else if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
 		} else if (needsOnlinePayment) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
@@ -4129,7 +4136,11 @@ export class AppointmentsService {
 				quoteSentAt: now,
 				quoteVatApplied,
 				quoteNotes: input.notes?.trim() || null,
-				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+				quotePaymentChannel: useBillingArrangement
+					? "billing_arrangement"
+					: useExternalPayment
+						? "external"
+						: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -4185,6 +4196,13 @@ export class AppointmentsService {
 		}
 
 		const paymentMethod = input.paymentMethod
+		const billedAcceptance = resolveBilledQuoteAcceptance(row.quotePaymentChannel, paymentMethod)
+		if (billedAcceptance !== null) {
+			if (billedAcceptance !== "billed") {
+				throw new ORPCError("BAD_REQUEST", { message: billedAcceptance.error })
+			}
+			return this.acceptBilledBookingQuote(row, ctx.userId)
+		}
 		if (paymentMethod === "cash") {
 			if (!bookingQuoteCashAllowed(row.sessionMode)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -4209,6 +4227,35 @@ export class AppointmentsService {
 		}
 
 		return this.finalizeBookingQuoteAcceptance(row, "online")
+	}
+
+	private async acceptBilledBookingQuote(
+		row: typeof appointments.$inferSelect,
+		actorUserId: string
+	): Promise<Appointment> {
+		const { breakdown } = await this.quoteEinvoice.appointmentPricing(row)
+		const existing = await this.clientBilling.quoteSummary(row.enpUserId, row.clientUserId, row.id)
+		if (!existing?.charged) {
+			await this.clientBilling.assertCanBillClient(
+				row.enpUserId,
+				row.clientUserId,
+				breakdown.totalPhp
+			)
+		}
+		await this.clientBilling.recordQuoteCharge({
+			enpUserId: row.enpUserId,
+			clientUserId: row.clientUserId,
+			appointmentId: row.id,
+			amountPhp: breakdown.totalPhp,
+			description: `Notarization: ${row.title}`,
+			actorUserId,
+		})
+		try {
+			return await this.finalizeBookingQuoteAcceptance(row, "billed")
+		} catch (e) {
+			await this.clientBilling.voidChargeForAppointment(row.id, actorUserId).catch(() => undefined)
+			throw e
+		}
 	}
 
 	private async quoteCoveredByWalletCredit(
@@ -4304,7 +4351,7 @@ export class AppointmentsService {
 
 	private async finalizeBookingQuoteAcceptance(
 		row: typeof appointments.$inferSelect,
-		bookingPaymentMethod: "cash" | "online" | null
+		bookingPaymentMethod: "cash" | "online" | "billed" | null
 	): Promise<Appointment> {
 		if (row.status === "confirmed") {
 			return (await this.shapeMany([row]))[0]!
@@ -4424,6 +4471,9 @@ export class AppointmentsService {
 			const preserveQuoteForSubOrgReassignment = Boolean(
 				enpProfile?.subOrgId && (succeeded || row.bookingPaymentMethod || row.quoteSentAt)
 			)
+			if (!preserveQuoteForSubOrgReassignment) {
+				await this.clientBilling.voidChargeForAppointment(row.id, ctx.userId)
+			}
 
 			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
 				skipWalletCredit: preserveQuoteForSubOrgReassignment,
@@ -4459,6 +4509,7 @@ export class AppointmentsService {
 			appointmentId: row.id,
 			cancelledBy: "client",
 		})
+		await this.clientBilling.voidChargeForAppointment(row.id, ctx.userId)
 
 		/** 2nd+ client cancel: defer ₱50 to the next paid quote (no wallet debit now). */
 		if (preview.cancellationFeePhp > 0) {
@@ -4549,6 +4600,7 @@ export class AppointmentsService {
 			appointmentId: appointment.id,
 			cancelledBy: "enp",
 		})
+		await this.clientBilling.voidChargeForAppointment(appointment.id, ctx.userId)
 
 		const now = new Date()
 		await db.transaction(async tx => {
@@ -5533,7 +5585,7 @@ export class AppointmentsService {
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
-		bookingPaymentMethod?: "cash" | "online" | null,
+		bookingPaymentMethod?: "cash" | "online" | "billed" | null,
 		feeMode: "card" | "tokens" = "card",
 		includeProcessingFee = true
 	): Promise<{
@@ -5549,6 +5601,16 @@ export class AppointmentsService {
 			return {
 				notarialFeePhp,
 				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp, qreditsConsumed),
+			}
+		}
+		if (bookingPaymentMethod === "billed") {
+			return {
+				notarialFeePhp,
+				breakdown: computeMeetingPaymentBreakdown(notarialFeePhp, {
+					qreditsConsumed,
+					vatApplicable,
+					includeProcessingFee: false,
+				}),
 			}
 		}
 		if (feeMode === "tokens") {
@@ -5721,7 +5783,7 @@ export class AppointmentsService {
 		breakdown: MeetingFeeBreakdown,
 		intent: typeof paymentIntents.$inferSelect | null,
 		opts?: {
-			bookingPaymentMethod?: "cash" | "online" | null
+			bookingPaymentMethod?: "cash" | "online" | "billed" | null
 			appointmentStatus?: (typeof appointments.$inferSelect)["status"]
 			tokenCreditAppliedPhp?: number
 			tokenCreditAppliedTokens?: number
@@ -5732,6 +5794,7 @@ export class AppointmentsService {
 		}
 	): MeetingPaymentStatus {
 		const isCashSettlement = opts?.bookingPaymentMethod === "cash"
+		const isBilledSettlement = opts?.bookingPaymentMethod === "billed"
 		const outstandingCancellationFeePhp = Math.max(
 			0,
 			Math.floor(opts?.outstandingCancellationFeePhp ?? 0)
@@ -5749,6 +5812,7 @@ export class AppointmentsService {
 		/** Token-credit-only (or fully covered) quotes have no succeeded intent — still treat as paid. */
 		const paid =
 			cashReceiptReady ||
+			isBilledSettlement ||
 			!required ||
 			intent?.status === "succeeded" ||
 			(required && amountDuePhp <= 0 && tokenCreditAppliedPhp > 0)
@@ -5764,9 +5828,10 @@ export class AppointmentsService {
 			intentStatus: intent?.status,
 		})
 		const paymentProvider = this.intentPaymentProvider(intent)
-		const status = cashReceiptReady
-			? "succeeded"
-			: this.normalizeMeetingPaymentIntentStatus(intent?.status)
+		const status =
+			cashReceiptReady || isBilledSettlement
+				? "succeeded"
+				: this.normalizeMeetingPaymentIntentStatus(intent?.status)
 
 		return {
 			appointmentId,
@@ -5787,7 +5852,9 @@ export class AppointmentsService {
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement
 				? "Cash"
-				: (externalPaymentBrandLabel(intent) ?? meta.paymentBrandLabel),
+				: isBilledSettlement
+					? "Billing account"
+					: (externalPaymentBrandLabel(intent) ?? meta.paymentBrandLabel),
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
 			...settlementFieldsForApi(intent),
 			paidWithTokenCreditPhp: intentPaidWithSavedPaymentCreditPhp(intent, appointmentId),
@@ -5971,6 +6038,12 @@ export class AppointmentsService {
 			this.emitMeetingPaymentRefresh(appointmentId, channelRow.clientUserId, channelRow.enpUserId)
 			return
 		}
+		if (channelRow?.quotePaymentChannel === "billing_arrangement") {
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Billed to billing account")
+			await this.quoteEinvoice.supersedeOpen({ appointmentId }, "Billed to billing account")
+			this.emitMeetingPaymentRefresh(appointmentId, channelRow.clientUserId, channelRow.enpUserId)
+			return
+		}
 		await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
 		if (!this.quoteEinvoice.isEnabled()) return
 		try {
@@ -6129,6 +6202,7 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
+		if (apt?.quotePaymentChannel === "billing_arrangement") return
 		if (
 			apt?.status === "quote_sent" &&
 			(this.quoteEinvoice.isEnabled() || apt.quotePaymentChannel === "external")
@@ -6244,7 +6318,7 @@ export class AppointmentsService {
 				!isExternalPaymentIntent(active ?? succeeded)
 			)
 			const wrap = (status: MeetingPaymentStatus) =>
-				this.withMeetingPaymentDevSimulateFlag(status, row)
+				this.withBillingArrangementSummary(this.withMeetingPaymentDevSimulateFlag(status, row), row)
 			if (succeeded) {
 				await this.healOnlineBookingPaymentSideEffects(
 					appointmentId,
@@ -6406,6 +6480,7 @@ export class AppointmentsService {
 
 		if (
 			isClient &&
+			row.quotePaymentChannel !== "billing_arrangement" &&
 			(this.quoteEinvoice.isEnabled() || row.quotePaymentChannel === "external") &&
 			row.status === "quote_sent" &&
 			!row.bookingPaymentMethod &&
@@ -6420,7 +6495,26 @@ export class AppointmentsService {
 			tlpeTransactionId,
 			feeMode: "card",
 		})
-		return this.withMeetingPaymentDevSimulateFlag(status, row)
+		return this.withBillingArrangementSummary(
+			this.withMeetingPaymentDevSimulateFlag(status, row),
+			row
+		)
+	}
+
+	private async withBillingArrangementSummary(
+		status: MeetingPaymentStatus,
+		row: Pick<
+			typeof appointments.$inferSelect,
+			"id" | "enpUserId" | "clientUserId" | "quotePaymentChannel"
+		>
+	): Promise<MeetingPaymentStatus> {
+		if (row.quotePaymentChannel !== "billing_arrangement") return status
+		const billingArrangement = await this.clientBilling.quoteSummary(
+			row.enpUserId,
+			row.clientUserId,
+			row.id
+		)
+		return { ...status, billingArrangement }
 	}
 
 	private async canActAsQuoteEnp(userId: string, enpUserId: string): Promise<boolean> {
@@ -7789,8 +7883,8 @@ export class AppointmentsService {
 					"tokens"
 				)
 				if (notarialFeePhp > 0 || outstandingPhp > 0) {
-					if (row.bookingPaymentMethod === "cash") {
-						// Cash bookings are settled in person; no online intent required.
+					if (row.bookingPaymentMethod === "cash" || row.bookingPaymentMethod === "billed") {
+						// Cash bookings settle in person and billed bookings settle on the client's statement.
 					} else if (
 						row.bookingPaymentMethod === "online" ||
 						bookingQuoteRequiresOnlinePayment(row.sessionMode)
@@ -8750,6 +8844,7 @@ export class AppointmentsService {
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,
+				quotePaymentChannel: row.quotePaymentChannel,
 				bookingPaymentMethod: row.bookingPaymentMethod ?? null,
 				confirmedAt: row.confirmedAt?.toISOString() ?? null,
 				documentsCount: countMap.get(row.id) ?? 0,
