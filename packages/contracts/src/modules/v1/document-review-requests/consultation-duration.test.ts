@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
+	CONSULTATION_BOOKING_HOLD_MINUTES,
+	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,
 	isConsultationDurationMinutes,
@@ -21,6 +23,13 @@ describe("consultation duration pricing", () => {
 		expect(CONSULTATION_DURATION_OPTIONS_MINUTES).toEqual([30, 60, 90, 120, 150, 180])
 		expect(isConsultationDurationMinutes(45)).toBe(false)
 		expect(isConsultationDurationMinutes(120)).toBe(true)
+	})
+
+	it("holds the calendar for at least 1 hour, including a 30-minute session", () => {
+		expect(CONSULTATION_BOOKING_HOLD_MINUTES).toBe(60)
+		expect(consultationBookingHoldMinutes(30)).toBe(60)
+		expect(consultationBookingHoldMinutes(undefined)).toBe(60)
+		expect(consultationBookingHoldMinutes(90)).toBe(90)
 	})
 
 	it("formats duration labels", () => {

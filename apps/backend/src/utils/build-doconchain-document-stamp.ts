@@ -279,10 +279,37 @@ export function formatDcDigitallySignedAt(d: Date): string {
 	return `${p.day} ${LONG_MONTHS[p.month - 1]} ${p.year} / ${p.time} (UTC+8:00)`
 }
 
+export type DoconchainNotarialDateParts = {
+	/** `18th` */
+	ordinalDay: string
+	/** `August` */
+	month: string
+	/** `2026` */
+	year: string
+	/** `26` */
+	yearShort: string
+	/** `18th day of August, 2026` */
+	juratDate: string
+}
+
+/** Philippine-time pieces used by the three DocOnChain notarial certificate templates. */
+export function formatDcNotarialDateParts(d: Date): DoconchainNotarialDateParts {
+	const p = manilaDateParts(d)
+	const day = ordinalDay(p.day)
+	const month = LONG_MONTHS[p.month - 1] ?? ""
+	const year = String(p.year)
+	return {
+		ordinalDay: day,
+		month,
+		year,
+		yearShort: year.slice(-2),
+		juratDate: `${day} day of ${month}, ${year}`,
+	}
+}
+
 /** Jurat clause date: `18th day of August, 2026` (Philippine time). */
 export function formatDcJuratDateSigned(d: Date): string {
-	const p = manilaDateParts(d)
-	return `${ordinalDay(p.day)} day of ${LONG_MONTHS[p.month - 1]}, ${p.year}`
+	return formatDcNotarialDateParts(d).juratDate
 }
 
 /** eDST payment timestamp: `18.Aug.2026 10.31` (Philippine time). */
@@ -655,6 +682,14 @@ export type DoconchainDocumentStampOptions = {
 	electronicNotary?: DoconchainElectronicNotaryFields | null
 	/** Only when eDST stamps are attached to this instrument. */
 	edst?: DoconchainEdstStampFields | null
+	/**
+	 * Certificate prose for the selected DocOnChain notarial template.
+	 * `mainText` is `description.main_text`; extra acknowledgment paragraphs are `additional_texts`.
+	 */
+	certificate?: {
+		mainText: string
+		additionalTexts?: readonly string[]
+	} | null
 }
 
 export function buildDoconchainDocumentStampJson(
@@ -708,6 +743,7 @@ export function buildDoconchainDocumentStampJson(
 		(layout === "live" ? { signedAt: new Date(), ipLocation: null } : null)
 	const signers = options?.signers ?? (layout === "live" ? [] : null)
 
+	const additionalTexts = options?.certificate?.additionalTexts?.filter(text => text.trim()) ?? []
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -719,6 +755,10 @@ export function buildDoconchainDocumentStampJson(
 		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
+		...(options?.certificate?.mainText
+			? { description: { main_text: options.certificate.mainText } }
+			: {}),
+		...(additionalTexts.length ? { additional_texts: additionalTexts } : {}),
 		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.
 		quanby_url: commissionQrUrl,
 	}

@@ -385,6 +385,7 @@ export {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
+	HYBRID_MIN_SESSION_SIGNERS,
 	clampPreSignedSessionSignerCount,
 	defaultSessionSignerRoles,
 	defaultPreSignedSessionSignerRoles,
@@ -899,10 +900,12 @@ export type {
 export { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export { DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_DURATION_STEP_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
 	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,
 	isConsultationDurationMinutes,
@@ -966,6 +969,11 @@ export type {
 	ListEnpDocumentTypesInput,
 	UpdateEnpDocumentType,
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
+export type { EnpSavedAddress } from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
+export {
+	MEETING_ADDRESS_MAX_LENGTH,
+	MEETING_ADDRESS_MIN_LENGTH,
+} from "./modules/v1/enp-saved-addresses/enp-saved-addresses.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type {
 	AccountRoleBadge,

@@ -59,7 +59,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 			return
 		}
 		if (atLimit) {
-			toast.error(`You can add up to ${LEGAL_SPECIALIZATIONS_MAX} specializations.`)
+			toast.error(`You can add up to ${LEGAL_SPECIALIZATIONS_MAX} areas of expertise.`)
 			return
 		}
 		setSelected(previous => [...previous, value])
@@ -71,17 +71,17 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 			await updateProfile.mutateAsync({
 				legalSpecializations: normalizeLegalSpecializations(selected),
 			})
-			toast.success("Legal specializations saved")
+			toast.success("Legal expertise saved")
 			return true
 		} catch {
-			toast.error("Could not save legal specializations")
+			toast.error("Could not save expertise")
 			return false
 		}
 	}
 
 	return (
 		<EditableCard
-			title="Legal Specializations"
+			title="Legal Expertise"
 			onSave={save}
 			onCancel={() => {
 				setSelected([...saved])
@@ -157,7 +157,7 @@ export function EnpLegalSpecializationsCard({ saved }: { saved: readonly string[
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm">
-						No specializations yet. Click Edit to add the areas of law you practice.
+						No expertise added yet. Click Edit to add the areas of law you practice.
 					</p>
 				)
 			}

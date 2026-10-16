@@ -45,9 +45,20 @@ function rowLabel(row: DraftRow, index: number, rows: DraftRow[], isEnpViewer: b
 	return sameRole.length > 1 ? `${base} ${position.length}` : base
 }
 
-function guestStatus(slot: HybridSignerSetupSlot | undefined): React.ReactNode {
+function guestStatus(
+	slot: HybridSignerSetupSlot | undefined,
+	isEnpViewer: boolean
+): React.ReactNode {
 	if (!slot?.email && !slot?.invitedAt) return <Badge variant="outline">Not invited</Badge>
-	if (!slot.appearanceMode) return <Badge variant="outline">Notary sets IEN or REN</Badge>
+	if (!slot.appearanceMode) {
+		return (
+			<Badge variant="outline">
+				{isEnpViewer
+					? "Set IEN or REN to send their link"
+					: "Waiting for your notary to choose IEN or REN. No link is sent until then."}
+			</Badge>
+		)
+	}
 	if (slot.appearanceMode === "in_person") {
 		return <Badge variant="secondary">Hybrid - IEN · signing link sent when plotting is done</Badge>
 	}
@@ -192,7 +203,7 @@ export function HybridSignerSetupCard({
 						<li key={`${row.role}-${index}`} className="space-y-2 rounded-md border p-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
 								<span className="text-sm font-medium">{label}</span>
-								{row.isBookingClient ? null : guestStatus(saved)}
+								{row.isBookingClient ? null : guestStatus(saved, isEnpViewer)}
 							</div>
 							<div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
 								{row.isBookingClient ? (

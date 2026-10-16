@@ -35,11 +35,11 @@ import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/compon
 import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
-import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
 import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 import {
@@ -780,7 +780,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<CardTitle>Upload details</CardTitle>
 							<CardDescription>
 								{HIDE_SCHEDULE_TIMES ? null : `${formatTimestamp(request.createdAt)} · `}
-								{sessionModeLabel(request.sessionMode)}
+								{sessionModeLabel(request.sessionMode, request.clientAppearanceMode)}
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="grid gap-4 sm:grid-cols-2">
@@ -801,7 +801,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Quote
 								</p>
 								<p className="text-sm font-medium">
-									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
+									{totalPhp
+										? formatPhp(totalPhp)
+										: request.quoteSentAt
+											? "No notarial fee"
+											: "Not quoted yet"}
 								</p>
 							</div>
 							<div className="space-y-1">
@@ -812,6 +816,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{request.files.length} document{request.files.length === 1 ? "" : "s"}
 								</p>
 							</div>
+							{request.quoteMeetingAddress ? (
+								<div className="space-y-1 sm:col-span-2">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										Meeting address
+									</p>
+									<p className="text-sm font-medium whitespace-pre-wrap">
+										{request.quoteMeetingAddress}
+									</p>
+								</div>
+							) : null}
 							{consultationDurationLabel ? (
 								<div className="space-y-1">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">

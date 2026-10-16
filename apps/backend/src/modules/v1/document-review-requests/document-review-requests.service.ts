@@ -72,6 +72,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
+import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
 import {
   assertSameFirmOrIndependent,
   FIRM_OPEN_POOL_MESSAGE,
@@ -94,6 +95,10 @@ import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/asser
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
+import {
+  normalizeMeetingAddress,
+  rememberEnpMeetingAddress,
+} from "../enp-saved-addresses/enp-saved-addresses.service"
 import { EventsService } from "../events/events.service"
 import {
   assertMeetingDocumentRequestTotalBytes,
@@ -737,6 +742,14 @@ export class DocumentReviewRequestsService {
       return d.toISOString()
     })
 
+    if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
+      await assertConsultationSlotsOpen({
+        enpId: targetEnpId,
+        slots: proposedSlots,
+        durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+      })
+    }
+
     const now = new Date()
     const creation = await db.transaction(async tx => {
     const [inserted] = await tx
@@ -945,6 +958,14 @@ export class DocumentReviewRequestsService {
       }
       return d.toISOString()
     })
+
+    if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {
+      await assertConsultationSlotsOpen({
+        enpId,
+        slots: proposedSlots,
+        durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+      })
+    }
 
     const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
 
@@ -1736,6 +1757,15 @@ export class DocumentReviewRequestsService {
           "Accept the Online Consultation Disclaimer and Professional Acknowledgment before sending this quote.",
       })
     }
+    const meetingAddress =
+      !isConsultation && row.sessionMode === "in_person"
+        ? normalizeMeetingAddress(input.meetingAddress ?? "")
+        : ""
+    if (!isConsultation && row.sessionMode === "in_person" && !meetingAddress) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Add the meeting address for this in-person session",
+      })
+    }
     const resolvedDurationMinutes =
       input.durationMinutes ??
       (isConsultation && typeof row.quoteDurationMinutes === "number"
@@ -1818,6 +1848,15 @@ export class DocumentReviewRequestsService {
           })
         )
       })()
+    if (isConsultation) {
+      await assertConsultationSlotsOpen({
+        enpId: requireAssignedEnpUserId(row),
+        slots: quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
+        durationMinutes: resolvedDurationMinutes,
+        excludeReviewId: row.id,
+        excludeAppointmentId: row.quoteAppointmentId ?? undefined,
+      })
+    }
     await this.googleCalendar.assertSlotsAvailable(
       requireAssignedEnpUserId(row),
       quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
@@ -2008,6 +2047,7 @@ export class DocumentReviewRequestsService {
           ? sharedOrEarliestSignerSchedule(quoteSignerSlots)
           : null,
         quoteDurationMinutes: resolvedDurationMinutes ?? null,
+        quoteMeetingAddress: meetingAddress || null,
         quoteFeePhp: consultationOnlyFee,
         enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
           ? Boolean(input.enpRecordingRequested)
@@ -2019,6 +2059,9 @@ export class DocumentReviewRequestsService {
 
     if (!updated) {
       throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
+    }
+    if (meetingAddress) {
+      await rememberEnpMeetingAddress(requireAssignedEnpUserId(row), meetingAddress)
     }
 
     this.events.emitToUser(row.clientUserId, "document-review:updated", {
@@ -2216,6 +2259,15 @@ export class DocumentReviewRequestsService {
         ? CONSULTATION_DEFAULT_DURATION_MINUTES
         : 60
     const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
+    if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+      await assertConsultationSlotsOpen({
+        enpId: enpUserId,
+        slots: [scheduledAt.toISOString()],
+        durationMinutes: quoteDurationMinutes,
+        excludeReviewId: row.id,
+        excludeAppointmentId: row.quoteAppointmentId ?? undefined,
+      })
+    }
     if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
       await this.googleCalendar.assertSlotsAvailable(
         enpUserId,
@@ -4436,6 +4488,7 @@ export class DocumentReviewRequestsService {
                   : {}),
                 quoteNotes: row.quoteNotes,
                 notes: row.quoteNotes ?? null,
+                location: row.quoteMeetingAddress ?? null,
                 ...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
                 quoteVatApplied: row.quoteVatApplied,
               }
@@ -4544,6 +4597,7 @@ export class DocumentReviewRequestsService {
             ? CONSULTATION_DEFAULT_DURATION_MINUTES
             : 60),
         notes: row.quoteNotes ?? null,
+        location: row.quoteMeetingAddress ?? null,
         notarizationType: primaryNotarizationType,
         sessionMode: row.sessionMode,
         appointmentPurpose: row.appointmentPurpose ?? "notarization",
@@ -5339,6 +5393,7 @@ export class DocumentReviewRequestsService {
           Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&
           (row.appointmentPurpose ?? "notarization") === "notarization",
         quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
+        quoteMeetingAddress: row.quoteMeetingAddress ?? null,
         quoteDurationMinutes: row.quoteDurationMinutes,
         quoteFeePhp: row.quoteFeePhp,
         quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,

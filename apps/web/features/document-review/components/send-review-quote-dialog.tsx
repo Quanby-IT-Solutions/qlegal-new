@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
@@ -12,6 +13,7 @@ import {
 	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	notarialActRateFor,
 	parseQuotedFeePhp,
@@ -65,6 +67,7 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
 import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
@@ -92,6 +95,7 @@ import { formatConsultationSchedule, isFutureSlot, isSameSlot } from "../lib/con
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
+import { MeetingAddressField } from "./meeting-address-field"
 import { QuoteSigningModeField } from "./quote-signing-mode-field"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
@@ -150,6 +154,8 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [meetingAddress, setMeetingAddress] = React.useState("")
+	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [signerAdmissionMode, setSignerAdmissionMode] =
 		React.useState<SignerAdmissionMode>("shared_room")
@@ -262,6 +268,11 @@ export function SendReviewQuoteDialog({
 			toast.error("Choose a future meeting time for this consultation.")
 			return
 		}
+		const needsMeetingAddress = !isConsultation && request.sessionMode === "in_person"
+		if (needsMeetingAddress && meetingAddress.trim().length < MEETING_ADDRESS_MIN_LENGTH) {
+			toast.error("Add the meeting address for this in-person session.")
+			return
+		}
 
 		if (
 			shouldNudgeRenRecordingPreference({
@@ -296,6 +307,7 @@ export function SendReviewQuoteDialog({
 				? signerAdmissionMode
 				: "shared_room",
 			lineItems: quoteDraft.lineItems as never,
+			...(needsMeetingAddress ? { meetingAddress: meetingAddress.trim() } : {}),
 			...(quoteDraft.consultationFeePhp !== undefined
 				? { consultationFeePhp: quoteDraft.consultationFeePhp }
 				: {}),
@@ -329,6 +341,9 @@ export function SendReviewQuoteDialog({
 			{
 				onSuccess: () => {
 					toast.success("Quote sent to client")
+					if (needsMeetingAddress) {
+						void queryClient.invalidateQueries({ queryKey: enpSavedAddressesQueryKey() })
+					}
 					onOpenChange(false)
 					onSent?.()
 				},
@@ -916,6 +931,14 @@ export function SendReviewQuoteDialog({
 										className="min-h-20 resize-none"
 									/>
 								</section>
+
+								{!isConsultationQuote && request.sessionMode === "in_person" ? (
+									<MeetingAddressField
+										key={`${request.id}-${open}`}
+										onChange={setMeetingAddress}
+										disabled={sendQuote.isPending}
+									/>
+								) : null}
 
 								{isVideoMeeting ? (
 									<div className="space-y-2">

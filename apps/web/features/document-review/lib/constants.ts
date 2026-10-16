@@ -92,8 +92,14 @@ export function notarizationLabel(value: string | null | undefined): string {
 	return NOTARIZATION_TYPE_OPTIONS.find(o => o.value === value)?.label ?? value
 }
 
-export function sessionModeLabel(value: string): string {
-	return SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
+/** Hybrid shows how the client chose to take part, e.g. "Hybrid - IEN" or "Hybrid - REN". */
+export function sessionModeLabel(
+	value: string,
+	clientAppearanceMode?: "in_person" | "remote" | null
+): string {
+	const base = SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
+	if (value !== "hybrid" || !clientAppearanceMode) return base
+	return `${base} - ${clientAppearanceMode === "in_person" ? "IEN" : "REN"}`
 }
 
 export function appointmentPurposeLabel(value: string | null | undefined): string {
@@ -143,6 +149,19 @@ export function reviewStatusLabel(
 		case "cancelled":
 			return "Cancelled"
 	}
+}
+
+/** Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting review" orange, "Approved" green. */
+export function reviewStatusBadgeClass(
+	status: ReviewRequestStatus,
+	approvedPath?: ReviewApprovedPath,
+	notarizationComplete?: boolean
+): string | undefined {
+	if (status === "pending") return "border-transparent bg-orange-500 text-white"
+	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
+		return "border-transparent bg-green-600 text-white"
+	}
+	return undefined
 }
 
 export const REVIEW_STATUS_VARIANT: Record<
